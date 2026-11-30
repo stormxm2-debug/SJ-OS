@@ -104,9 +104,11 @@ class NotificationListener : NotificationListenerService() {
             wl.acquire(6000)
         } catch (_: Exception) {}
         Otp.autoOpenAt = now
+        val overlay = android.provider.Settings.canDrawOverlays(this)
         try {
             intent.send()
-            Otp.log(this, "[자동열기] $key 창 여는 중…")
+            if (overlay) Otp.log(this, "[자동열기] $key 창 여는 중…")
+            else Otp.log(this, "[자동열기] $key 시도 — ③'다른 앱 위에 표시' 꺼져 있으면 폰 사용 중엔 안 열릴 수 있음")
         } catch (e: Exception) {
             Otp.log(this, "[자동열기 실패] $key — 폰 잠금 해제 필요할 수 있음")
         }
