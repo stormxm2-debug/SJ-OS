@@ -44,9 +44,10 @@ class NotificationListener : NotificationListenerService() {
         val isKakao = pkg == "com.kakao.talk"
         val code = Otp.extractCode(body)
 
-        // 보안 알림톡(내용 숨김): 카톡 금융/보험 채널인데 본문에 코드가 없으면 그 창을 자동으로 연다.
+        // 보안 알림톡(내용 숨김)만 자동으로 연다: '메시지가 도착했습니다' 류 + 금융/보험 채널일 때.
+        // (내용이 보이는 일반 단톡방은 열지 않음 — 방이 열린 채 남는 오작동 방지)
         if (isKakao && code == null) {
-            if (autoOpenEnabled() && looksFinance(title, body)) maybeAutoOpen(sbn, title)
+            if (autoOpenEnabled() && isSecureAlimtalk(title, body)) maybeAutoOpen(sbn, title)
             return
         }
 
@@ -75,8 +76,11 @@ class NotificationListener : NotificationListenerService() {
     private fun autoOpenEnabled(): Boolean =
         getSharedPreferences(Otp.PREFS, Context.MODE_PRIVATE).getBoolean("auto_open", true)
 
-    private fun looksFinance(title: String, body: String): Boolean {
+    /** 내용 숨긴 보안 알림톡인가: '메시지가 도착/알림톡' 마커 + 금융·보험 채널일 때만 true. */
+    private fun isSecureAlimtalk(title: String, body: String): Boolean {
         val t = "$title $body"
+        val hidden = body.contains("메시지가 도착") || t.contains("알림톡")
+        if (!hidden) return false
         return Otp.FINANCE_HINTS.any { t.contains(it, ignoreCase = true) }
     }
 
