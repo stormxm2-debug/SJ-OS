@@ -2,14 +2,16 @@ package com.sjinvest.otp
 
 import android.content.Context
 import android.os.Bundle
+import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import kotlin.concurrent.thread
 
 /**
  * 알림 접근으로 인증번호를 캡처한다. (문자 읽기 권한 불필요)
- * 자기 앱·시스템 제외, 모든 알림에서 '인증 키워드 + 숫자'면 전송. 카톡 알림톡 포함.
- * MessagingStyle(삼성 메시지/카톡) 본문은 android.messages 배열에 있으므로 모두 읽는다.
+ * 자기 앱·시스템 제외, 모든 알림에서 '인증번호 + 숫자'면 전송. 카톡 알림톡 포함.
+ * 보안 알림톡(내용 숨김)은 본문에 숫자가 없으므로, 금융/보험 채널이면 그 카톡창을
+ * 자동으로 열어(화면 깨우기) 접근성 리더가 읽게 한다. (설정에서 끌 수 있음)
  */
 class NotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -40,21 +42,24 @@ class NotificationListener : NotificationListenerService() {
         val title = ex.getCharSequence("android.title")?.toString() ?: ""
         val body = parts.joinToString(" ").trim()
         val isKakao = pkg == "com.kakao.talk"
-        val hasKw = Otp.KEYWORDS.any { body.contains(it, ignoreCase = true) }
-
-        // 관련 없는 알림은 조용히 무시 (로그 스팸 방지)
-        if (!isKakao && !hasKw) return
-
-        val tag = if (isKakao) "카톡알림" else "문자알림"
-        if (body.isBlank()) { Otp.log(this, "[$tag] 내용 비어있음"); return }
-        if (!hasKw) { Otp.log(this, "[$tag] 키워드없음: ${body.take(40)}"); return }
         val code = Otp.extractCode(body)
-        if (code == null) { Otp.log(this, "[$tag] 숫자없음: ${body.take(40)}"); return }
+
+        // 보안 알림톡(내용 숨김): 카톡 금융/보험 채널인데 본문에 코드가 없으면 그 창을 자동으로 연다.
+        if (isKakao && code == null) {
+            if (autoOpenEnabled() && looksFinance(title, body)) maybeAutoOpen(sbn, title)
+            return
+        }
+
+        val hasKw = Otp.KEYWORDS.any { body.contains(it, ignoreCase = true) }
+        if (!isKakao && !hasKw) return
+        if (code == null) return
+
         if (Otp.isDuplicate(code)) return
 
         val insurer = Otp.INSURERS.firstOrNull { body.contains(it) }
             ?: if (isKakao) title.takeIf { it.isNotBlank() && it != "카카오톡" } else null
         val sender = if (isKakao) "카카오톡" else title.ifBlank { "문자" }
+        val tag = if (isKakao) "카톡알림" else "문자알림"
 
         val prefs = getSharedPreferences(Otp.PREFS, Context.MODE_PRIVATE)
         val url = prefs.getString("url", "") ?: ""
@@ -67,7 +72,44 @@ class NotificationListener : NotificationListenerService() {
         }
     }
 
+    private fun autoOpenEnabled(): Boolean =
+        getSharedPreferences(Otp.PREFS, Context.MODE_PRIVATE).getBoolean("auto_open", true)
+
+    private fun looksFinance(title: String, body: String): Boolean {
+        val t = "$title $body"
+        return Otp.FINANCE_HINTS.any { t.contains(it, ignoreCase = true) }
+    }
+
+    /** 금융 보안 알림톡 창을 자동으로 연다(화면 깨우고 알림의 contentIntent 실행). 30초 내 동일 채널 1회. */
+    private fun maybeAutoOpen(sbn: StatusBarNotification, title: String) {
+        val key = title.ifBlank { sbn.packageName?.toString() ?: "kakao" }
+        val now = System.currentTimeMillis()
+        synchronized(lastOpen) {
+            lastOpen.entries.removeAll { now - it.value > 30_000 }
+            if (lastOpen.containsKey(key)) return
+            lastOpen[key] = now
+        }
+        val intent = sbn.notification?.contentIntent
+        if (intent == null) { Otp.log(this, "[자동열기] intent없음: $key"); return }
+        try {
+            @Suppress("DEPRECATION")
+            val wl = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE,
+                "sjotp:open"
+            )
+            wl.acquire(6000)
+        } catch (_: Exception) {}
+        Otp.autoOpenAt = now
+        try {
+            intent.send()
+            Otp.log(this, "[자동열기] $key 창 여는 중…")
+        } catch (e: Exception) {
+            Otp.log(this, "[자동열기 실패] $key — 폰 잠금 해제 필요할 수 있음")
+        }
+    }
+
     companion object {
+        private val lastOpen = HashMap<String, Long>()
         private val IGNORED_PREFIXES = listOf(
             "com.android.systemui",
             "com.google.android.gms",

@@ -97,11 +97,22 @@
             android:text="② 카톡 화면 읽기 허용 (접근성)"
             android:textColor="#E6C877" />
 
+        <CheckBox
+            android:id="@+id/autoOpen"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:checked="true"
+            android:text="보안 알림톡 자동 열기 (내용 숨긴 보험사 카톡을 잠깐 열어 읽음)"
+            android:textColor="#C9D3E6"
+            android:textSize="12sp"
+            android:buttonTint="#E6C877" />
+
         <TextView
             android:id="@+id/status"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="12dp"
             android:text="'알림 접근'을 허용해야 자동 전달됩니다."
             android:textColor="#E6C877"
             android:textSize="13sp" />
