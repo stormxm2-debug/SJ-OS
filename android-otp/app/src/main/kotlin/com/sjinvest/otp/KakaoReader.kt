@@ -43,9 +43,19 @@ class KakaoReader : AccessibilityService() {
         val token = prefs.getString("token", "") ?: ""
         if (url.isBlank() || token.isBlank()) { Otp.log(this, "[카톡화면] $code → 토큰 미저장"); return }
 
+        // 자동 열기로 열린 창이면, 읽은 뒤 뒤로가기로 원래 화면 복귀.
+        val autoOpened = System.currentTimeMillis() - Otp.autoOpenAt < 10_000
+        if (autoOpened) Otp.autoOpenAt = 0L
+
         thread {
             val rc = Sender.post(url, token, code, insurer, "카카오톡(화면)", body.take(200))
             Otp.log(applicationContext, "[카톡화면] $code → ${Otp.resultText(rc)}")
+        }
+
+        if (autoOpened) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                try { performGlobalAction(GLOBAL_ACTION_BACK) } catch (_: Exception) {}
+            }, 500)
         }
     }
 

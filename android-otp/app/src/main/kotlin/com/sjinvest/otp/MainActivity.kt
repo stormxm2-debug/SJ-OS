@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -25,6 +26,12 @@ class MainActivity : AppCompatActivity() {
         urlEt.setText(prefs.getString("url", getString(R.string.default_url)))
         tokenEt.setText(prefs.getString("token", ""))
         findViewById<TextView>(R.id.version).text = "버전 " + appVersion()
+
+        val autoOpen = findViewById<CheckBox>(R.id.autoOpen)
+        autoOpen.isChecked = prefs.getBoolean("auto_open", true)
+        autoOpen.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("auto_open", checked).apply()
+        }
 
         findViewById<Button>(R.id.save).setOnClickListener {
             prefs.edit()
