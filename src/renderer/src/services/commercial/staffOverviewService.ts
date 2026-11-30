@@ -1,5 +1,6 @@
 import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
 import { SHORT_TERM_RATE } from './performanceRecordsService'
+import { fetchAllPages } from './pagedFetch'
 
 /**
  * 관리자 "직원 현황" 데이터 — 선택한 직원 한 명의 고객/일정/상담/실적/출퇴근을
@@ -76,7 +77,11 @@ export async function loadStaffTable(month: string): Promise<StaffTableRow[]> {
 
   const [profiles, customers, entries, excel, sched, att] = await Promise.all([
     client.from('profiles').select('id, name, role, status').eq('status', 'active').order('name'),
-    client.from('customers').select('owner_staff_id'),
+    // 1,000행 제한 없이 FC별 고객 수를 세도록 끝까지 가져온다.
+    fetchAllPages<{ owner_staff_id: string | null }>(async (f, t) => {
+      const res = await client.from('customers').select('owner_staff_id').order('id', { ascending: true }).range(f, t)
+      return { rows: (res.data ?? []) as { owner_staff_id: string | null }[], error: res.error }
+    }).then((r) => ({ data: r.rows })),
     client.from('performance_entries').select('staff_id, category, amount').eq('month', month),
     client.from('performance_records').select('staff_id, life_premium, non_life_premium, short_term_premium, contract_count').eq('month', month).eq('source', 'excel'),
     client.from('schedule_events').select('staff_id').eq('status', 'planned').gte('starts_at', nowIso),
