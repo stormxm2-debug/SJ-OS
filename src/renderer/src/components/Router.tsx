@@ -19,6 +19,7 @@ import WorkersPage from '@renderer/pages/WorkersPage'
 import WorkerDetailPage from '@renderer/pages/WorkerDetailPage'
 import SalesActivityWorkspacePage from '@renderer/pages/SalesActivityWorkspacePage'
 import PerformancePage from '@renderer/pages/PerformancePage'
+import PerformanceCoachingPage from '@renderer/pages/PerformanceCoachingPage'
 import SalaryCalculatorPage from '@renderer/pages/SalaryCalculatorPage'
 import FcOsPage from '@renderer/pages/FcOsPage'
 import InsuranceAnalysisPage from '@renderer/pages/InsuranceAnalysisPage'
@@ -135,6 +136,8 @@ export default function Router(): JSX.Element {
       return <SharedSchedulePage />
     case 'performance':
       return <PerformancePage />
+    case 'perf-coaching':
+      return <PerformanceCoachingPage />
     case 'salary':
       return <SalaryCalculatorPage />
     case 'consultation':

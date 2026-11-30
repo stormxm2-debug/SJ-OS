@@ -204,6 +204,7 @@ const NAV_GROUPS: NavGroup[] = [
       { key: 'staff-team', label: '직원 / 팀 관리', icon: UsersRound, view: { name: 'staff-team' }, match: ['staff-team'] },
       { key: 'announcements', label: '공지사항 관리', icon: Megaphone, view: { name: 'announcements' }, match: ['announcements'] },
       { key: 'registration-admin', label: '고객등록 관리', icon: ShieldCheck, view: { name: 'registration-admin' }, match: ['registration-admin'] },
+      { key: 'perf-coaching', label: '실적 미달 관리', icon: BarChart3, view: { name: 'perf-coaching' }, match: ['perf-coaching'] },
       { key: 'approvals', label: '승인 센터', icon: ShieldCheck, view: { name: 'approvals' }, match: ['approvals'] },
       { key: 'security-center', label: '보안 모듈 학습', icon: Radar, view: { name: 'security-center' }, match: ['security-center'] },
       { key: 'config-status', label: '서버 설정 상태', icon: Settings, view: { name: 'config-status' }, match: ['config-status'] },
