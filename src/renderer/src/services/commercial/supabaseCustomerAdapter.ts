@@ -1,6 +1,7 @@
 import type { CustomerAttachment, CustomerRecord, CustomerStatus } from '@shared/commercial/models'
 import type { CustomerInput } from './customerValidation'
 import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
+import { fetchAllPages } from './pagedFetch'
 
 /**
  * Supabase customer adapter — real queries against public.customers.
@@ -96,11 +97,15 @@ export const supabaseCustomerAdapter = {
     if (!uid) return err('no-session', '로그인 세션이 없습니다.')
     // mineOnly: 본인(owner_staff_id = 내 uid) 고객만. (RLS는 그대로, 표시 범위만 좁힘)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let query: any = client.from('customers').select(SELECT_COLS)
-    if (opts?.mineOnly) query = query.eq('owner_staff_id', uid)
-    const { data, error } = await query.order('updated_at', { ascending: false })
+    // PostgREST 기본 1,000행 제한 때문에 고객이 1,000명에서 잘리던 문제 — 페이지를 끝까지 가져온다.
+    // 정렬 키에 id 를 더해 페이지 경계에서 행이 중복·누락되지 않게 한다.
+    const { rows, error } = await fetchAllPages<Record<string, unknown>>(async (from, to) => {
+      let query: any = client.from('customers').select(SELECT_COLS)
+      if (opts?.mineOnly) query = query.eq('owner_staff_id', uid)
+      const res = await query.order('updated_at', { ascending: false }).order('id', { ascending: true }).range(from, to)
+      return { rows: (res.data ?? []) as Record<string, unknown>[], error: res.error }
+    })
     if (error) return err('error', '고객 목록을 불러오지 못했습니다.')
-    const rows = (data ?? []) as Array<Record<string, unknown>>
     const ownerNames = await ownerNamesFor(client, rows)
     return { ok: true, data: rows.map((r) => mapRow(r, ownerNames)) }
   },
