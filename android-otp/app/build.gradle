@@ -10,9 +10,11 @@ android {
     defaultConfig {
         applicationId 'com.sjinvest.otp'
         minSdk 24
-        targetSdk 34
-        versionCode 11
-        versionName '2.0'
+        // targetSdk 28: Android 10의 백그라운드 액티비티 시작(BAL) 제한을 피해
+        // 보안 알림톡 '자동 열기'가 폰 사용 중/백그라운드에서도 동작하게 함. (내부 전용 앱)
+        targetSdk 28
+        versionCode 12
+        versionName '2.1'
     }
 
     buildTypes {

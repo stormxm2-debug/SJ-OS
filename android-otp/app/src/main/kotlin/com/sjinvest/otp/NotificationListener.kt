@@ -47,7 +47,12 @@ class NotificationListener : NotificationListenerService() {
         // 보안 알림톡(내용 숨김)만 자동으로 연다: '메시지가 도착했습니다' 류 + 금융/보험 채널일 때.
         // (내용이 보이는 일반 단톡방은 열지 않음 — 방이 열린 채 남는 오작동 방지)
         if (isKakao && code == null) {
-            if (autoOpenEnabled() && isSecureAlimtalk(title, body)) maybeAutoOpen(sbn, title)
+            when {
+                autoOpenEnabled() && isSecureAlimtalk(title, body) -> maybeAutoOpen(sbn, title)
+                // 금융 채널인데 조건 미충족 → 알림 원문을 남겨 진단(필요 시 조건 확장).
+                Otp.FINANCE_HINTS.any { "$title $body".contains(it, true) } ->
+                    Otp.log(this, "[자동열기X] ${title.take(16)} | ${body.take(22)}")
+            }
             return
         }
 
