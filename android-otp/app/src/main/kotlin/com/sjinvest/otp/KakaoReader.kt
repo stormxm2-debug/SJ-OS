@@ -17,9 +17,10 @@ class KakaoReader : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
         if (event.packageName?.toString() != "com.kakao.talk") return
-        // 과도한 스캔 방지 (0.6초 간격)
+        // 과도한 스캔 방지(0.4초). 단, 방금 자동 열기가 일어났으면 바로 읽도록 스로틀 생략.
         val now = System.currentTimeMillis()
-        if (now - lastScan < 600) return
+        val autoFresh = now - Otp.autoOpenAt < 10_000
+        if (!autoFresh && now - lastScan < 400) return
         lastScan = now
 
         val root = rootInActiveWindow ?: return
