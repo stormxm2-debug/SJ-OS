@@ -66,6 +66,16 @@ class MainActivity : AppCompatActivity() {
             catch (e: Exception) { status.text = "설정 > 접근성에서 'SJ 인증번호'를 켜주세요." }
         }
 
+        findViewById<Button>(R.id.overlay).setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    android.net.Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                try { startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)) }
+                catch (_: Exception) { status.text = "설정 > 다른 앱 위에 표시에서 'SJ 인증번호'를 켜주세요." }
+            }
+        }
+
         findViewById<Button>(R.id.refresh).setOnClickListener { refreshLog(logView) }
         findViewById<Button>(R.id.clearlog).setOnClickListener {
             Otp.clearLog(this); refreshLog(logView)
@@ -93,11 +103,13 @@ class MainActivity : AppCompatActivity() {
     private fun updateStatus(status: TextView) {
         val notif = isNotificationAccessEnabled()
         val acc = isAccessibilityEnabled()
+        val overlay = android.provider.Settings.canDrawOverlays(this)
         status.text = when {
-            notif && acc -> "준비 완료 ✓ 문자·카톡 인증번호가 자동으로 전달됩니다."
             !notif && !acc -> "① '알림 접근', ② '접근성'을 둘 다 켜주세요."
             !notif -> "① '알림 접근 허용'을 켜주세요. (문자·카톡 알림용)"
-            else -> "② '카톡 화면 읽기(접근성)'을 켜주세요. (알림톡이 안 뜨는 보험사용)"
+            !acc -> "② '카톡 화면 읽기(접근성)'을 켜주세요. (알림톡이 안 뜨는 보험사용)"
+            !overlay -> "준비 완료 ✓ — ③ '다른 앱 위에 표시'도 켜면 폰 사용 중에도 보안 알림톡이 자동으로 열립니다."
+            else -> "준비 완료 ✓✓ 모든 권한 켜짐. 폰 사용 중에도 자동으로 전달됩니다."
         }
     }
 

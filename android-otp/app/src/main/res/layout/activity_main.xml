@@ -97,6 +97,15 @@
             android:text="② 카톡 화면 읽기 허용 (접근성)"
             android:textColor="#E6C877" />
 
+        <Button
+            android:id="@+id/overlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#1B3A6B"
+            android:text="③ 다른 앱 위에 표시 허용 (자동 열기)"
+            android:textColor="#E6C877" />
+
         <CheckBox
             android:id="@+id/autoOpen"
             android:layout_width="match_parent"
