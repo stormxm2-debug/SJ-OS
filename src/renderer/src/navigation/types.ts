@@ -23,6 +23,7 @@ export type View =
   | { name: 'schedule' }
   | { name: 'shared-schedule' }
   | { name: 'performance' }
+  | { name: 'perf-coaching' }
   | { name: 'salary' }
   | { name: 'consultation' }
   | { name: 'manager-contacts' }
