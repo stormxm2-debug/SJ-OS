@@ -5,7 +5,8 @@ import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import { listCustomers, filterCustomers } from '@renderer/services/commercial/customerService'
 import type { CustomerRecord } from '@shared/commercial/models'
-import { listPolicies, uploadPolicy, policyUrl, deletePolicy, type PolicyDoc } from '@renderer/services/commercial/policyVaultService'
+import { Sparkles } from 'lucide-react'
+import { listPolicies, uploadPolicy, policyUrl, deletePolicy, analyzePolicyExemptions, type PolicyDoc } from '@renderer/services/commercial/policyVaultService'
 
 /**
  * 고객 증권 보관함.
@@ -20,6 +21,8 @@ export default function PolicyVaultPage(): JSX.Element {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>()
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [analyzingId, setAnalyzingId] = useState<string | null>(null)
+  const [note, setNote] = useState<string | undefined>()
 
   const load = async (): Promise<void> => {
     setLoading(true)
@@ -53,6 +56,21 @@ export default function PolicyVaultPage(): JSX.Element {
     if (!res.ok) setError(res.error)
     else void load()
   }
+  const analyze = async (p: PolicyDoc): Promise<void> => {
+    if (!canManage) return
+    setError(undefined)
+    setAnalyzingId(p.id)
+    setNote('AI가 증권을 읽는 중… (30초~1분)')
+    const res = await analyzePolicyExemptions(p, (m) => setNote(m))
+    setAnalyzingId(null)
+    if (!res.ok) {
+      setNote(undefined)
+      setError(res.error)
+      return
+    }
+    setNote(`${p.customerName}: 면책 ${res.count}건을 담당 FC 앞으로 등록했어요 — '면책기간 알람'에 자동 반영됩니다.`)
+    void load()
+  }
 
   return (
     <div className="space-y-4">
@@ -68,6 +86,11 @@ export default function PolicyVaultPage(): JSX.Element {
         {error ? (
           <div className="mb-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {error}
+          </div>
+        ) : null}
+        {note ? (
+          <div className="mb-2 flex items-start gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-[12px] text-indigo-700">
+            {analyzingId ? <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" /> : <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />} {note}
           </div>
         ) : null}
 
@@ -108,6 +131,17 @@ export default function PolicyVaultPage(): JSX.Element {
                       >
                         <ExternalLink className="h-3 w-3" /> 열기
                       </button>
+                      {canManage ? (
+                        <button
+                          type="button"
+                          onClick={() => void analyze(p)}
+                          disabled={analyzingId === p.id}
+                          title="AI가 증권을 읽어 면책기간을 담당 FC 앞으로 등록"
+                          className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-indigo-600 hover:bg-indigo-50 disabled:opacity-50"
+                        >
+                          {analyzingId === p.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />} 면책 분석
+                        </button>
+                      ) : null}
                       {canManage ? (
                         <button
                           type="button"

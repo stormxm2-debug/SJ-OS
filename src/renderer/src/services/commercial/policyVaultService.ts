@@ -7,6 +7,7 @@
  */
 import { initSupabaseClient, getSupabaseClient } from './supabaseClient'
 import { getBackendConfig } from './backendConfig'
+import { extractExemptionsFromPolicy } from './exemptionExtractService'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -130,6 +131,75 @@ export async function policyUrl(filePath: string): Promise<string | null> {
   } catch {
     return null
   }
+}
+
+function addDays(iso: string, days: number): string {
+  const d = new Date(iso + 'T00:00:00')
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * [면책 분석] — 증권 PDF를 AI(claim-expert)로 판독해, 그 고객의 '담당 FC' 앞으로
+ * 면책(policy_exemptions)을 등록한다(엣지함수 policy-exemption-register, service_role).
+ * 등록되면 기존 cron이 D-7/도래 알림을 FC·고객에게 자동 발송한다.
+ * 보관함 카드 표시용으로 customer_policies에도 요약·면책종료일을 저장한다.
+ */
+export async function analyzePolicyExemptions(
+  p: PolicyDoc,
+  onProgress?: (msg: string) => void
+): Promise<{ ok: boolean; count?: number; summary?: string; error?: string }> {
+  const c = await sb()
+  if (!c) return { ok: false, error: '서버 연동이 필요합니다.' }
+  // 1) 파일 내려받아 File로.
+  const url = await policyUrl(p.filePath)
+  if (!url) return { ok: false, error: '증권 파일을 불러오지 못했습니다.' }
+  let file: File
+  try {
+    onProgress?.('증권 파일 준비 중…')
+    const blob = await (await fetch(url)).blob()
+    file = new File([blob], p.fileName || '증권.pdf', { type: 'application/pdf' })
+  } catch {
+    return { ok: false, error: '증권 파일을 불러오지 못했습니다.' }
+  }
+  // 2) AI 판독(기존 서비스 재사용).
+  const ex = await extractExemptionsFromPolicy([file], onProgress)
+  if (!ex.ok || !ex.extraction) return { ok: false, error: ex.error ?? '증권 판독에 실패했습니다.' }
+  const startDate = ex.extraction.startDate || p.policyDate || ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+    return { ok: false, error: '보장개시일(가입일)을 못 읽었습니다. 보관함에서 가입일을 입력하고 다시 시도해 주세요.' }
+  }
+  const insurer = ex.extraction.insurer || p.insurer || null
+  // 3) 담당 FC 앞으로 등록(엣지함수).
+  onProgress?.('담당 FC 앞으로 면책 등록 중…')
+  let data: any = null
+  try {
+    const res = await c.functions.invoke('policy-exemption-register', {
+      body: {
+        customerId: p.customerId,
+        startDate,
+        insurer,
+        productName: ex.extraction.productName,
+        items: ex.extraction.items
+      }
+    })
+    data = res.data
+    if (res.error) return { ok: false, error: '면책 등록 중 오류가 발생했습니다.' }
+  } catch {
+    return { ok: false, error: '면책 등록 중 오류가 발생했습니다.' }
+  }
+  if (!data?.ok) return { ok: false, error: data?.error ?? '면책 등록에 실패했습니다.' }
+
+  // 4) 보관함 카드 표시용 요약 저장.
+  const ends = ex.extraction.items.map((it) => addDays(startDate, it.waitingDays))
+  const exemptionEnd = ends.sort().slice(-1)[0] ?? null
+  const summary = `담보 ${ex.extraction.items.length}개 · 보장개시 ${startDate}${exemptionEnd ? ` · 면책 종료 ~${exemptionEnd}` : ''}`
+  try {
+    await c.from('customer_policies').update({ exemption_summary: summary, exemption_end: exemptionEnd, updated_at: new Date().toISOString() }).eq('id', p.id)
+  } catch {
+    /* 표시용 — 실패해도 면책 등록은 이미 됨 */
+  }
+  return { ok: true, count: Number(data.count) || ex.extraction.items.length, summary }
 }
 
 /** 증권 삭제(총무·관리자). 파일 + 행. */
