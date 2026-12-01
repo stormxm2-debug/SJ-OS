@@ -151,7 +151,7 @@ function mapLead(r: Record<string, any>): Lead {
   }
 }
 
-/** 분배 대상 = 활성 영업직원 + 대표(직접 골라 배정할 때만 — 자동 균등 배정에서는 제외). 관리자·총무 제외. */
+/** 분배 대상 = 활성 영업직원 + 대표(대표 지시: 자동 배정에도 포함). 관리자·총무 제외. */
 export async function listSalesStaff(): Promise<SalesStaff[]> {
   const client = await getClient()
   if (!client) return []
@@ -184,8 +184,7 @@ export async function distributeLeads(inputs: LeadInput[], dbType?: string, vend
   const me = await uid(client)
   if (!me) return { ok: false, assigned: 0, perStaff: {}, error: '로그인 후 사용할 수 있습니다.' }
 
-  // 자동 균등 배정은 영업 직원끼리만 — 대표는 직접 골라 배정할 때만 받는다.
-  const staff = (await listSalesStaff()).filter((s) => s.role !== 'owner')
+  const staff = await listSalesStaff()
   if (staff.length === 0) return { ok: false, assigned: 0, perStaff: {}, error: '분배할 활성 직원이 없습니다. 직원을 먼저 등록·활성화해 주세요.' }
 
   // 현재 미콜(new) 부하 집계.

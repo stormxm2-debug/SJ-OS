@@ -271,8 +271,7 @@ export default function LeadDistributionPage(): JSX.Element {
     void listCustomerAddresses().then(setCustAddr)
   }, [admin, custLoaded, assignMode])
   const affinity = useMemo(() => customerAffinity(custAddr, regionLevel), [custAddr, regionLevel])
-  // 지역 담당 자동 추천·균등 나누기는 영업 직원끼리만 (대표는 직접 고를 때만)
-  const staffIds = useMemo(() => staff.filter((st) => st.role !== 'owner').map((st) => st.id), [staff])
+  const staffIds = useMemo(() => staff.map((st) => st.id), [staff])
   useEffect(() => {
     if (assignMode !== 'region') return
     setRegionMap((prev) => {
