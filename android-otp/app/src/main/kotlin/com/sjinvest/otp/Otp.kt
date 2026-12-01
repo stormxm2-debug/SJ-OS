@@ -30,8 +30,9 @@ object Otp {
         "(?:인증\\s*번호|인증\\s*코드|인증\\s*확인\\s*번호|OTP|verification(?:\\s*code)?)\\D{0,8}(\\d{4,8})",
         RegexOption.IGNORE_CASE
     )
+    // 숫자가 키워드 앞에 오는 포맷(예: DB손해보험 "[639742]휴대폰 SMS 인증번호") — 사이 간격을 넓게 허용.
     private val CODE_BEFORE = Regex(
-        "(\\d{4,8})\\D{0,4}(?:인증\\s*번호|인증\\s*코드)",
+        "(\\d{4,8})[^0-9\\n]{0,16}?인증\\s*(?:번호|코드)",
         RegexOption.IGNORE_CASE
     )
 
