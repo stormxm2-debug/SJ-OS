@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ShieldCheck, Loader2, Eye, EyeOff, CheckCircle2, AlertTriangle, Smartphone } from 'lucide-react'
 import { publicHrInfo, publicHrStart, publicHrConfirm } from '@renderer/services/commercial/healthRecordService'
+import { identityProblem } from '@renderer/services/health-record/identityCheck'
 
 /**
  * 고객 '링크 입력' 공개 페이지 (?hr=1&r=<id>&t=<token>) — 로그인·세션 없이 렌더.
@@ -101,6 +102,12 @@ export default function HealthInputPage(): JSX.Element {
     setError(null)
     if (digits(rrn).length !== idLen) {
       setError(idField === 'birth' ? '생년월일 8자리를 입력해 주세요.' : '주민등록번호 13자리를 입력해 주세요.')
+      return
+    }
+    // 명백한 오타(생년월일·성별 자리)는 인증 요청 전에 바로 알려준다
+    const problem = identityProblem(rrn, idField)
+    if (problem) {
+      setError(problem)
       return
     }
     setBusy(true)

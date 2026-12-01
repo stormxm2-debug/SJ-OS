@@ -36,6 +36,7 @@ import SonsonEstimator from '@renderer/components/health-record/SonsonEstimator'
 import RecentCareTable from '@renderer/components/health-record/RecentCareTable'
 import { admissionSummary, buildCareRecords, CARE_PERIODS, careListSummary, calendarMonthsAgo, filterCareResult, localYmd, periodStart, validCareDate, type CarePeriod, type CareRecord, type HrUnderwritingContext, type SummaryKindFilter } from '@renderer/services/health-record/careWorkspace'
 import { aiGuideNote, type GuideLoadStatus } from '@renderer/services/health-record/guideLoadState'
+import { clampPeriod, identityProblem } from '@renderer/services/health-record/identityCheck'
 
 /**
  * 고객 건강기록 조회 — CODEF 간편인증. 상품(건강보험공단/심평원)별로 입력·요청변수가 달라
@@ -432,8 +433,9 @@ export default function HealthRecordPage(): JSX.Element {
       ...(selected.extraParams ?? {})
     }
     if (needDate) {
-      p.startDate = digits(startDate)
-      p.endDate = digits(endDate)
+      // 허용 범위를 벗어난 기간은 자동으로 맞춰 보낸다 (CF-13001 조회기간 오류 방지)
+      p.startDate = fixedPeriod.start
+      p.endDate = fixedPeriod.end
     }
     if (needTelecom) p.telecom = telecom
     if (selected.supportsSensitive) p.type = includeSensitive ? '1' : '0'
@@ -446,15 +448,13 @@ export default function HealthRecordPage(): JSX.Element {
   const period = selected.periodWindow ?? { backMonths: 14, recentMonths: 2 }
   const minStart = monthsAgoStr(period.backMonths)
   const maxEnd = monthsAgoStr(period.recentMonths)
-  const validPeriod =
-    !needDate ||
-    (validCareDate(digits(startDate)) &&
-      validCareDate(digits(endDate)) &&
-      digits(startDate) < digits(endDate) &&
-      digits(startDate) >= minStart &&
-      digits(endDate) <= maxEnd)
+  // 범위를 벗어나면 오류 대신 허용 범위 안으로 자동 조정한다.
+  const fixedPeriod = clampPeriod(startDate, endDate, minStart, maxEnd)
+  const validPeriod = !needDate || (validCareDate(fixedPeriod.start) && validCareDate(fixedPeriod.end))
+  // 주민번호/생년월일 형식 검사 — 명백한 오타는 전송 전에 막는다 (CF-13000 방지)
+  const idProblem = identityProblem(idValue, selected.idField)
   const canStart =
-    Boolean(name.trim()) && digits(idValue).length === idLen && digits(phone).length >= 10 && validPeriod
+    Boolean(name.trim()) && digits(idValue).length === idLen && !idProblem && digits(phone).length >= 10 && validPeriod
 
   const onStart = async (): Promise<void> => {
     const task = beginForeground()
@@ -464,6 +464,15 @@ export default function HealthRecordPage(): JSX.Element {
     setResult(null)
     setTwoWay(undefined)
     setRequestId(undefined)
+    if (needDate && fixedPeriod.changed) {
+      setStartDate(fixedPeriod.start)
+      setEndDate(fixedPeriod.end)
+    }
+    if (!canStart && idProblem && digits(idValue).length === idLen) {
+      setError(idProblem)
+      fg.invalidate()
+      return
+    }
     if (!canStart) {
       const idMsg = selected.idField === 'birth' ? '생년월일(8자리)' : '주민등록번호(13자리)'
       const dateMsg = needDate ? ` 조회기간은 ${ymd(minStart)} ~ ${ymd(maxEnd)} 안이어야 합니다.` : ''
@@ -660,7 +669,9 @@ export default function HealthRecordPage(): JSX.Element {
         ? `조회기간은 ${ymd(minStart)} ~ ${ymd(maxEnd)} 안이어야 합니다.`
         : inputMode === 'staff' && digits(idValue).length !== idLen
           ? `${selected.idField === 'birth' ? '생년월일 8자리' : '주민등록번호 13자리'}를 입력하세요.`
-          : ''
+          : inputMode === 'staff' && idProblem
+            ? idProblem
+            : ''
   type Phase = EntryPhase
   // 새 인증/링크 작업 상태가 결과 표시보다 우선(entryPhase.ts 참고).
   const phase: Phase = deriveEntryPhase({
@@ -826,7 +837,7 @@ export default function HealthRecordPage(): JSX.Element {
                       </div>
                     </div>
                     <p className={`mt-1 text-[12px] ${validPeriod ? 'text-slate-500' : 'font-semibold text-rose-700'}`}>
-                      가능 기간 {ymd(minStart)} ~ {ymd(maxEnd)}{period.recentMonths >= 2 ? ' (최근 2개월은 공단 반영 전)' : ''}
+                      가능 기간 {ymd(minStart)} ~ {ymd(maxEnd)}{period.recentMonths >= 2 ? ' (최근 2개월은 공단 반영 전)' : ''}{needDate && fixedPeriod.changed ? ` · 조회 시 ${ymd(fixedPeriod.start)} ~ ${ymd(fixedPeriod.end)}로 자동 조정됩니다` : ''}
                     </p>
                   </div>
                 ) : null}
