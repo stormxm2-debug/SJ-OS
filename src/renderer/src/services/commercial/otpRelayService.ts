@@ -94,6 +94,23 @@ export async function listRecentCodes(limit = 30): Promise<OtpCode[]> {
   return rows.map((r) => ({ ...r, staffName: r.staff?.name }))
 }
 
+/** 직접 입력 — 아이폰(카톡)·수동용. 본인 계정으로 코드를 보드에 올린다(RLS: 본인만). */
+export async function submitManualCode(code: string, insurer?: string): Promise<boolean> {
+  const c = await client()
+  if (!c) return false
+  const uid = (await c.auth.getUser()).data?.user?.id
+  if (!uid) return false
+  const clean = code.replace(/\D/g, '').slice(0, 8)
+  if (clean.length < 4) return false
+  const ins = await c.from('otp_codes').insert({
+    staff_id: uid,
+    code: clean,
+    insurer: insurer && insurer.trim() ? insurer.trim().slice(0, 40) : null,
+    sender: '직접입력'
+  })
+  return !ins.error
+}
+
 /** otp_codes INSERT 실시간 구독. 반환된 해제 함수를 호출해 구독 종료. */
 export function subscribeCodes(onInsert: (row: OtpCode) => void): () => void {
   let channel: unknown = null
