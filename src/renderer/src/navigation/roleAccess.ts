@@ -61,6 +61,7 @@ export const STAFF_ROUTES: ViewName[] = [
   'plan-request',
   'files',
   'a4-print',
+  'policy-vault',
   'memo',
   'ai-team-guide',
   'app-install',

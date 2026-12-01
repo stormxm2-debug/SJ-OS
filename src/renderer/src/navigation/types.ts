@@ -45,6 +45,7 @@ export type View =
   | { name: 'sales-recruiting' }
   | { name: 'files' }
   | { name: 'a4-print' }
+  | { name: 'policy-vault' }
   | { name: 'memo' }
   | { name: 'content-board' }
   | { name: 'ai-team-guide' }
