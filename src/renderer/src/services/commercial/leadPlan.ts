@@ -37,7 +37,8 @@ export function normalizeRegion(raw: string): string {
   return t.split(/\s+/)[0].slice(0, 10)
 }
 
-const REGION_HEADER = /^(지역|시도|시\/도|광역|시군구|시\/군\/구|군구|구군|시군|주소|거주|소재지)/
+// 머리글 어디에든 들어 있으면 지역 열로 본다 (희망지역·고객주소·거주지 등). '주소록'처럼 엉뚱한 건 값 검사에서 걸러진다.
+const REGION_HEADER = /(지역|시도|시\/도|광역|시군구|시\/군\/구|군구|구군|시군|주소|거주|소재지|주거|사는\s*곳|동네)/
 
 /** 지역을 나누는 단위: 시·도(전남) 또는 시·군·구(전남 화순군). */
 export type RegionLevel = 'sido' | 'sigungu'
@@ -72,7 +73,74 @@ export function regionOfLead(lead: LeadInput, level: RegionLevel = 'sido'): stri
     const value = part.slice(i + 1).trim()
     if (REGION_HEADER.test(header) && value) values.push(value)
   }
-  return values.length > 0 ? regionFromText(values.join(' '), level) : ''
+  if (values.length > 0) return regionFromText(values.join(' '), level)
+  // 지역 머리글이 없으면(머리글 없는 파일·붙여넣기) 값 중에서 시·도 이름으로 시작하는 칸을 찾는다.
+  const candidates = [...memo.split(' / ').map((part) => {
+    const i = part.indexOf(':')
+    return (i >= 0 ? part.slice(i + 1) : part).trim()
+  }), (lead.source ?? '').trim()]
+  for (const v of candidates) {
+    const t = v.replace(/^[([]?\d{5}[)\]]?[\s,]*/, '')
+    if (SIDO.some(([, keys]) => keys.some((k) => t.startsWith(k)))) return regionFromText(t, level)
+  }
+  return ''
+}
+
+/** 전화번호 숫자만 (+82 → 0). */
+export function phoneDigits(raw?: string): string {
+  let d = (raw ?? '').replace(/\D/g, '')
+  if (d.startsWith('82') && d.length >= 11) d = '0' + d.slice(2)
+  return d
+}
+
+/** 이름 비교용: 공백·기호 제거. */
+function nameKey(raw?: string): string {
+  return (raw ?? '').replace(/[\s.,·()\-_'"`]/g, '').toLowerCase()
+}
+
+/** 두 번호가 같은 사람으로 볼 만큼 비슷한지: 같거나, 길이가 같고 1자리만 다름(오타). */
+function phonesClose(a: string, b: string): boolean {
+  if (a.length < 10 || b.length < 10) return false
+  if (a === b) return true
+  if (a.slice(-8) === b.slice(-8)) return true // 010/011 등 앞자리만 다른 경우
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i] && ++diff > 1) return false
+  return true
+}
+
+export interface DupMark {
+  dup: boolean
+  /** 화면 표시용 사유 (예: '같은 번호 · 이미 등록(홍길동)') */
+  reason?: string
+}
+
+/**
+ * 동일인 추정: 이름·휴대폰이 비슷하면 같은 사람으로 본다.
+ *  - 번호가 같으면 이름이 달라도 동일인 (예: 홍길동 / 홍 길동 / 홍길동님)
+ *  - 이름이 같고 번호가 1자리 차이·뒤 8자리 같음이면 동일인 (오타·번호 표기 차이)
+ * existing = 이미 DB에 있는 리드, rows = 이번에 올린 행(위에서부터 처음 나온 사람만 살린다).
+ */
+export function markDuplicates(rows: LeadInput[], existing: { name?: string; phone?: string }[]): DupMark[] {
+  const ex = existing.map((e) => ({ nm: nameKey(e.name), d: phoneDigits(e.phone), name: e.name ?? '' }))
+  const seen: { nm: string; d: string; name: string }[] = []
+  return rows.map((r) => {
+    const nm = nameKey(r.name)
+    const d = phoneDigits(r.phone)
+    const check = (pool: { nm: string; d: string; name: string }[]): { why: string; name: string } | null => {
+      for (const o of pool) {
+        if (d.length >= 10 && o.d === d) return { why: '같은 번호', name: o.name }
+        if (nm.length >= 2 && nm === o.nm && phonesClose(d, o.d)) return { why: '이름 같고 번호 거의 같음', name: o.name }
+      }
+      return null
+    }
+    const inDb = check(ex)
+    const inFile = inDb ? null : check(seen)
+    seen.push({ nm, d, name: r.name ?? '' })
+    if (inDb) return { dup: true, reason: `${inDb.why} · 이미 등록(${inDb.name || '이름없음'})` }
+    if (inFile) return { dup: true, reason: `${inFile.why} · 이번 파일에 이미 있음(${inFile.name || '이름없음'})` }
+    return { dup: false }
+  })
 }
 
 const PHONE_OK = /^01\d-?\d{3,4}-?\d{4}$/

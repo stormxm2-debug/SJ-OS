@@ -32,7 +32,7 @@ import {
   distributeLeads,
   assignLeadsTo,
   assignByCounts,
-  findExistingPhones,
+  listExistingLeadContacts,
   listRegionMapping,
   listCustomerAddresses,
   saveRegionMapping,
@@ -63,7 +63,7 @@ import {
 import { parseLeadFiles } from '@renderer/services/commercial/leadImport'
 import { buildSummary, type LeadSummary } from '@renderer/services/commercial/leadSummary'
 import { copySummaryPng, downloadSummaryPng } from '@renderer/services/commercial/leadSummaryImage'
-import { affinityTop, analyzeLeads, customerAffinity, equalCounts, planByCounts, planByRegion, toCount, type RegionLevel } from '@renderer/services/commercial/leadPlan'
+import { affinityTop, analyzeLeads, customerAffinity, equalCounts, markDuplicates, planByCounts, planByRegion, toCount, type RegionLevel } from '@renderer/services/commercial/leadPlan'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 
 const RT_TABLES = ['leads', 'lead_db_types', 'lead_vendors']
@@ -141,7 +141,7 @@ export default function LeadDistributionPage(): JSX.Element {
   const [busy, setBusy] = useState(false)
   const [distMsg, setDistMsg] = useState('')
   // 파일 업로드 판독 결과 (행별 선택 배정)
-  const [imported, setImported] = useState<{ row: LeadInput; checked: boolean; dup?: boolean }[]>([])
+  const [imported, setImported] = useState<{ row: LeadInput; checked: boolean; dup?: boolean; dupReason?: string }[]>([])
   const [importSummary, setImportSummary] = useState('')
   // 배정 방식: 'auto' = 최소부하 자동, 그 외 = 선택한 직원 id
   const [assignMode, setAssignMode] = useState('auto')
@@ -242,7 +242,7 @@ export default function LeadDistributionPage(): JSX.Element {
     [parsed, imported]
   )
   const overdue = useMemo(() => leads.filter(isOverdue), [leads])
-  const analysis = useMemo(() => analyzeLeads(imported.map((i) => i.row), regionLevel), [imported, regionLevel])
+  const analysis = useMemo(() => analyzeLeads([...parsed, ...imported.map((i) => i.row)], regionLevel), [parsed, imported, regionLevel])
   // 지역 모드로 들어오거나 파일의 지역이 바뀌면, 아직 정하지 않은 지역은 저장된 담당 FC로 채운다.
   const regionKey = analysis.regions.map((r) => r.region).join('|')
   useEffect(() => {
@@ -310,22 +310,17 @@ export default function LeadDistributionPage(): JSX.Element {
       setDistMsg(res.error ?? '파일 판독에 실패했습니다.')
       return
     }
-    // 이미 등록된 번호는 같은 사람이 두 번 배정되지 않도록 기본으로 선택 해제한다.
-    const existing = await findExistingPhones(res.rows.map((r) => r.phone ?? '').filter(Boolean))
-    const keyOf = (r: LeadInput): string => `${r.name}:${(r.phone ?? '').replace(/\D/g, '')}`
-    // 앞서 올린 파일은 그대로 두고 이어서 붙인다(파일을 나눠서 올려도 됨). 이미 목록에 있는 사람은 한 번만.
-    const have = new Set(imported.map((i) => keyOf(i.row)))
-    const fresh = res.rows.filter((r) => !have.has(keyOf(r)))
-    const items = fresh.map((row) => {
-      const digits = (row.phone ?? '').replace(/\D/g, '')
-      const dup = digits.length > 0 && existing.has(digits)
-      return { row, checked: !dup, dup }
-    })
+    // 동일인 추정: 이미 등록된 리드·앞서 올린 목록·이번 파일 안에서 이름·번호가 비슷하면
+    // 같은 사람으로 보고 기본 선택 해제한다 (필요하면 다시 체크해서 배정 가능).
+    const existing = await listExistingLeadContacts()
+    const pool = [...existing, ...imported.map((i) => ({ name: i.row.name, phone: i.row.phone ?? '' }))]
+    const marks = markDuplicates(res.rows, pool)
+    const items = res.rows.map((row, idx) => ({ row, checked: !marks[idx].dup, dup: marks[idx].dup, dupReason: marks[idx].reason }))
     const dupCount = items.filter((i) => i.dup).length
     const total = imported.length + items.length
     setImported((prev) => [...prev, ...items])
     setImportSummary(
-      `${files.length > 1 || imported.length > 0 ? `총 ${total}건 (이번 ${items.length}건 추가)` : res.summary ?? `${items.length}건 판독`}${dupCount > 0 ? ` · 이미 등록된 번호 ${dupCount}건(선택 해제됨)` : ''}`
+      `${files.length > 1 || imported.length > 0 ? `총 ${total}건 (이번 ${items.length}건 추가)` : res.summary ?? `${items.length}건 판독`}${dupCount > 0 ? ` · 동일인 추정 ${dupCount}건(선택 해제됨)` : ''}`
     )
     const perFile = res.files.filter((f) => !f.error).map((f) => `${f.name} ${f.count}건`).join(' · ')
     const lines: string[] = []
@@ -774,7 +769,7 @@ export default function LeadDistributionPage(): JSX.Element {
                   <span className="rounded-full border border-amber-300/50 bg-amber-500/10 px-2 py-0.5 text-amber-300">전화 형식 확인 {analysis.invalidPhone}건</span>
                 ) : null}
                 {imported.some((i) => i.dup) ? (
-                  <span className="rounded-full border border-rose-300/40 bg-rose-500/10 px-2 py-0.5 text-rose-300">이미 등록 {imported.filter((i) => i.dup).length}건</span>
+                  <span className="rounded-full border border-rose-300/40 bg-rose-500/10 px-2 py-0.5 text-rose-300">동일인 추정 {imported.filter((i) => i.dup).length}건</span>
                 ) : null}
                 {analysis.regions.slice(0, 8).map((r) => (
                   <span key={r.region} className="rounded-full border border-[#c6982f]/40 bg-[#c6982f]/10 px-2 py-0.5 text-[#e6c877]">{r.region} {r.count}</span>
@@ -809,7 +804,7 @@ export default function LeadDistributionPage(): JSX.Element {
                         </td>
                         <td className="px-2 py-1.5 font-semibold text-slate-100">
                           {item.row.name}
-                          {item.dup ? <span className="ml-1 rounded bg-rose-500/15 px-1 text-[10px] font-bold text-rose-300">이미 등록</span> : null}
+                          {item.dup ? <span title={item.dupReason} className="ml-1 rounded bg-rose-500/15 px-1 text-[10px] font-bold text-rose-300">동일인 추정{item.dupReason ? ` · ${item.dupReason}` : ''}</span> : null}
                         </td>
                         <td className="px-2 py-1.5 text-slate-300">{item.row.phone ?? ''}</td>
                         <td className="max-w-[280px] truncate px-2 py-1.5 text-slate-500">{item.row.memo ?? ''}</td>
