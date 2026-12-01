@@ -172,6 +172,9 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
   const [picked, setPicked] = useState<CustomerRecord | null>(null)
   const [insurer, setInsurer] = useState('')
   const [policyDate, setPolicyDate] = useState('')
+  const [kind, setKind] = useState<'ours' | 'existing'>('ours')
+  const [renewalDate, setRenewalDate] = useState('')
+  const [paidupDate, setPaidupDate] = useState('')
   const [uploading, setUploading] = useState(false)
   const [done, setDone] = useState<string | undefined>()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -195,7 +198,7 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
     onError(undefined)
     let ok = 0
     for (const f of files) {
-      const res = await uploadPolicy(picked.id, f, { insurer, policyDate })
+      const res = await uploadPolicy(picked.id, f, { insurer, policyDate, kind, renewalDate, paidupDate })
       if (res.ok) ok++
       else onError(res.error)
     }
@@ -204,6 +207,8 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
       setDone(`${picked.name} 고객에게 증권 ${ok}건 업로드 완료.`)
       setInsurer('')
       setPolicyDate('')
+      setRenewalDate('')
+      setPaidupDate('')
       onUploaded()
     }
   }
@@ -258,6 +263,24 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
       {/* 메타 + 업로드 */}
       {picked ? (
         <div className="mt-2 space-y-2">
+          {/* 자사/기존 구분 — 소개 엔진은 '자사'만 대상 */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-500">증권 구분</span>
+            <button
+              type="button"
+              onClick={() => setKind('ours')}
+              className={['rounded-full px-3 py-1.5 text-[12px] font-semibold transition', kind === 'ours' ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400' : 'border border-slate-800 bg-white text-slate-400'].join(' ')}
+            >
+              자사 (우리가 체결)
+            </button>
+            <button
+              type="button"
+              onClick={() => setKind('existing')}
+              className={['rounded-full px-3 py-1.5 text-[12px] font-semibold transition', kind === 'existing' ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400' : 'border border-slate-800 bg-white text-slate-400'].join(' ')}
+            >
+              기존 (타사)
+            </button>
+          </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <input
               value={insurer}
@@ -266,7 +289,7 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
               className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-100 focus:outline-none"
             />
             <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-white px-3">
-              <span className="text-[11px] text-slate-500">가입일</span>
+              <span className="whitespace-nowrap text-[11px] text-slate-500">가입일</span>
               <input
                 type="date"
                 value={policyDate}
@@ -275,6 +298,21 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
               />
             </div>
           </div>
+          {kind === 'ours' ? (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-white px-3">
+                <span className="whitespace-nowrap text-[11px] text-slate-500">갱신 시작일</span>
+                <input type="date" value={renewalDate} onChange={(e) => setRenewalDate(e.target.value)} className="w-full py-2.5 text-sm text-slate-100 focus:outline-none" />
+              </div>
+              <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-white px-3">
+                <span className="whitespace-nowrap text-[11px] text-slate-500">납입만료일</span>
+                <input type="date" value={paidupDate} onChange={(e) => setPaidupDate(e.target.value)} className="w-full py-2.5 text-sm text-slate-100 focus:outline-none" />
+              </div>
+            </div>
+          ) : null}
+          {kind === 'ours' ? (
+            <p className="text-[11px] text-slate-500">자사 증권은 가입일·갱신 시작일·완납일을 넣으면 <b className="text-slate-300">소개 보드</b>에 소개 타이밍이 자동으로 뜹니다.</p>
+          ) : null}
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
