@@ -39,6 +39,7 @@ import {
   listAllLeads,
   listMyLeads,
   listSalesStaff,
+  unassignLeads,
   markCalled,
   reassignLead,
   updateLeadStatus,
@@ -287,18 +288,21 @@ export default function LeadDistributionPage(): JSX.Element {
   )
   const countSum = useMemo(() => staff.reduce((a, st) => a + toCount(counts[st.id]), 0), [staff, counts])
   const byStaff = useMemo(() => {
-    const m = new Map<string, { name: string; total: number; uncalled: number; overdue: number }>()
+    const m = new Map<string, { fcId: string; name: string; total: number; uncalled: number; overdue: number }>()
+    const sales = new Set(staff.map((st) => st.id))
     for (const l of leads) {
       const key = l.assignedFcId ?? 'none'
+      // 직원별 현황에는 영업 라인만 — 총무·관리자 계정에 걸린 건은 표시하지 않는다(미배정은 표시)
+      if (key !== 'none' && staff.length > 0 && !sales.has(key)) continue
       const name = l.assignedFcName ?? '미배정'
-      const cur = m.get(key) ?? { name, total: 0, uncalled: 0, overdue: 0 }
+      const cur = m.get(key) ?? { fcId: key, name, total: 0, uncalled: 0, overdue: 0 }
       cur.total += 1
       if (l.status === 'new') cur.uncalled += 1
       if (isOverdue(l)) cur.overdue += 1
       m.set(key, cur)
     }
     return [...m.values()].sort((a, b) => b.overdue - a.overdue || b.uncalled - a.uncalled)
-  }, [leads])
+  }, [leads, staff])
 
   /** 파일 업로드 → 판독 → 미리보기(전체 체크 상태). */
   const importFiles = async (files: File[]): Promise<void> => {
@@ -511,6 +515,16 @@ export default function LeadDistributionPage(): JSX.Element {
     const res = await updateLeadStatus(lead.id, status, { stampFirstCall: !lead.firstCallAt && status !== 'new' })
     if (res.ok) await load()
     else setError(res.error ?? '상태 변경에 실패했습니다. 다시 시도해 주세요.')
+  }
+
+  /** 배정 취소 — 미배정으로 되돌려 다시 배정할 수 있게 한다. */
+  const doUnassign = async (targets: Lead[], label: string): Promise<void> => {
+    if (targets.length === 0) return
+    if (typeof window !== 'undefined' && !window.confirm(`${label} 배정을 취소할까요?\n\n미배정으로 돌아가 다시 배정할 수 있습니다. (콜 기록·진행 상태는 초기화됩니다)`)) return
+    const res = await unassignLeads(targets.map((l) => l.id))
+    await load()
+    if (!res.ok) setError(res.error ?? '배정 취소에 실패했습니다. 다시 시도해 주세요.')
+    else setDistMsg(`배정 취소 ${res.count}건 — 미배정으로 돌아갔습니다. 위에서 다시 배정하거나 목록의 '재배정'으로 담당자를 고르세요.`)
   }
 
   const doReassign = async (lead: Lead, fcId: string): Promise<void> => {
@@ -1195,6 +1209,20 @@ export default function LeadDistributionPage(): JSX.Element {
                   <span className="text-sky-600">미콜 {s.uncalled}</span>
                   {s.overdue > 0 ? <span className="font-bold text-rose-600">초과 {s.overdue}</span> : null}
                 </div>
+                {s.fcId !== 'none' && s.uncalled > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void doUnassign(
+                        leads.filter((l) => l.assignedFcId === s.fcId && l.status === 'new'),
+                        `${s.name} 미콜 ${s.uncalled}건`
+                      )
+                    }
+                    className="mt-2 w-full rounded-lg border border-rose-200 bg-white px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                  >
+                    미콜 {s.uncalled}건 배정 취소
+                  </button>
+                ) : null}
               </div>
             ))}
           </div>
@@ -1336,14 +1364,23 @@ export default function LeadDistributionPage(): JSX.Element {
                         </button>
                       )
                     ) : null}
+                    {admin && l.assignedFcId ? (
+                      <button
+                        type="button"
+                        onClick={() => void doUnassign([l], `${l.name}님(${l.assignedFcName ?? '담당자'})`)}
+                        className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                      >
+                        배정 취소
+                      </button>
+                    ) : null}
                     {admin && staff.length > 0 ? (
                       <select
                         value={l.assignedFcId ?? ''}
                         onChange={(e) => void doReassign(l, e.target.value)}
-                        className="ml-auto rounded-lg border border-slate-800 bg-white px-2 py-1 text-[11px] text-slate-600 outline-none"
+                        className={[l.assignedFcId ? '' : 'ml-auto', 'rounded-lg border border-slate-800 bg-white px-2 py-1 text-[11px] text-slate-600 outline-none'].join(' ')}
                         title="재배정"
                       >
-                        <option value="" disabled>재배정…</option>
+                        <option value="" disabled>{l.assignedFcId ? '재배정…' : '배정하기…'}</option>
                         {staff.map((s) => (
                           <option key={s.id} value={s.id}>{s.name}</option>
                         ))}

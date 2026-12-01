@@ -163,7 +163,8 @@ export async function listSalesStaff(): Promise<SalesStaff[]> {
       .order('name')
     if (error) return []
     return ((data as any[]) ?? [])
-      .filter((p) => p.role !== 'owner' && p.role !== 'admin')
+      // 배정 대상은 영업 라인(FC·팀장)만 — 대표·관리자·총무비서는 뺀다 (대표 지시: 총무 라인은 안 뜨게)
+      .filter((p) => p.role !== 'owner' && p.role !== 'admin' && p.role !== 'back-office')
       .map((p) => ({ id: String(p.id), name: p.name ?? '이름없음', role: p.role ?? 'fc', teamId: p.team_id }))
   } catch {
     return []
@@ -586,6 +587,32 @@ export async function reassignLead(leadId: string, fcId: string, fcName: string)
     return { ok: true }
   } catch {
     return { ok: false, error: '재배정 중 오류가 발생했습니다.' }
+  }
+}
+
+/**
+ * 배정 취소 — 잘못 배정한 리드를 미배정으로 되돌린다 (다시 배정 가능).
+ * 콜 기록·진행 상태도 초기화해 새 담당자가 처음부터 받게 한다.
+ */
+export async function unassignLeads(leadIds: string[]): Promise<{ ok: boolean; count: number; error?: string }> {
+  const ids = [...new Set(leadIds)].filter(Boolean)
+  if (ids.length === 0) return { ok: true, count: 0 }
+  const client = await getClient()
+  if (!client) return { ok: false, count: 0, error: '서버 연결 후 사용할 수 있습니다.' }
+  let count = 0
+  try {
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await client
+        .from('leads')
+        .update({ assigned_fc_id: null, assigned_fc_name: null, assigned_at: null, status: 'new', first_call_at: null })
+        .in('id', ids.slice(i, i + 200))
+        .select('id')
+      if (error) return { ok: false, count, error: error.message }
+      count += Array.isArray(data) ? data.length : 0
+    }
+    return { ok: true, count }
+  } catch {
+    return { ok: false, count, error: '배정 취소 중 오류가 발생했습니다.' }
   }
 }
 
