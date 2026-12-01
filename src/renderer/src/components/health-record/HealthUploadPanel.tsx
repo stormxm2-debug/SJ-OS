@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FileUp, Loader2, Trash2, ChevronDown, ChevronRight, FileText } from 'lucide-react'
+import { FileUp, Loader2, Trash2, ChevronDown, ChevronRight, FileText, ExternalLink } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
@@ -16,6 +16,29 @@ import {
  * 건강기록 '자료 직접 올리기' — API 조회가 안 될 때, 고객이 건강보험·심평원 앱에서 받은
  * PDF·캡처를 올려 바로 열어 본다. 고객별로 목록에 남고 30일 만료 정책을 따른다.
  */
+
+/**
+ * 자료 받는 곳 — 공식 기관 홈페이지 첫 화면으로 연결한다(하위 메뉴 주소는 기관 개편 때 자주 바뀌어
+ * 깨질 수 있으므로). 들어가서 누를 메뉴 경로를 함께 보여준다.
+ */
+const SOURCES: { title: string; what: string; url: string; path: string; app?: string }[] = [
+  {
+    title: '국민건강보험공단',
+    what: '진료받은 내용 · 건강검진 결과',
+    url: 'https://www.nhis.or.kr',
+    path: '로그인(간편인증) → 건강iN → 진료 및 건강검진 → 진료받은 내용 / 건강검진결과 → PDF 저장·출력',
+    app: 'The건강보험'
+  },
+  {
+    title: '건강보험심사평가원',
+    what: '내가 먹는 약 · 내 진료정보 열람',
+    url: 'https://www.hira.or.kr',
+    path: '로그인(간편인증) → 내가 먹는 약 한눈에 / 내 진료정보 열람 → 조회 → PDF 저장·화면 캡처',
+    app: '건강e음'
+  }
+]
+
+const playSearch = (q: string): string => `https://play.google.com/store/search?q=${encodeURIComponent(q)}&c=apps`
 
 const inputCls = 'w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2e4a74]'
 
@@ -89,6 +112,37 @@ export default function HealthUploadPanel({ customers }: { customers: CustomerRe
             고객 휴대폰의 <b>The건강보험 앱 → 진료받은 내용</b> 또는 <b>건강e음/심평원 → 내가 먹는 약</b> 화면을 PDF·캡처로 받아 올리세요.
             파일은 보안 저장소에 보관되고, 올린 본인과 관리자만 열 수 있으며 30일 뒤 목록에서 만료됩니다.
           </p>
+          {/* 자료 받는 곳 — 누르면 기관 사이트가 새 창으로 열린다 */}
+          <div className="grid gap-2 sm:grid-cols-2">
+            {SOURCES.map((src) => (
+              <div key={src.url} className="rounded-xl border border-[#e6c877] bg-white p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[13px] font-bold text-[#0e1e3a]">{src.title}</div>
+                    <div className="text-[11px] font-semibold text-[#b0821f]">{src.what}</div>
+                  </div>
+                  <a
+                    href={src.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0e1e3a] px-2.5 py-1.5 text-[11px] font-bold text-white hover:brightness-125"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> 사이트 열기
+                  </a>
+                </div>
+                <p className="mt-1.5 text-[11px] leading-5 text-slate-500">{src.path}</p>
+                {src.app ? (
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    폰에서는 <b>{src.app}</b> 앱이 더 편해요 —{' '}
+                    <a href={playSearch(src.app)} target="_blank" rel="noopener noreferrer" className="font-semibold text-indigo-600 hover:underline">
+                      안드로이드 설치
+                    </a>
+                    {' · '}아이폰은 App Store에서 &quot;{src.app}&quot; 검색
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </div>
           <div className="grid gap-2 sm:grid-cols-2">
             <select
               value={customerId}
