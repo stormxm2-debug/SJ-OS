@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Upload, Search, Loader2, AlertTriangle, Trash2, ExternalLink, ShieldCheck, FolderOpen } from 'lucide-react'
+import { FileText, Upload, Search, Loader2, AlertTriangle, Trash2, ExternalLink, ShieldCheck, FolderOpen, Copy, Check } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import { listCustomers, filterCustomers } from '@renderer/services/commercial/customerService'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { Sparkles } from 'lucide-react'
-import { listPolicies, uploadPolicy, policyUrl, deletePolicy, analyzePolicyExemptions, type PolicyDoc } from '@renderer/services/commercial/policyVaultService'
+import { listPolicies, uploadPolicy, policyUrl, deletePolicy, analyzePolicyExemptions, noticeMessageFor, type PolicyDoc } from '@renderer/services/commercial/policyVaultService'
 
 /**
  * 고객 증권 보관함.
@@ -23,6 +23,17 @@ export default function PolicyVaultPage(): JSX.Element {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
   const [note, setNote] = useState<string | undefined>()
+  const [noticeCopied, setNoticeCopied] = useState<string | null>(null)
+
+  const copyNotice = async (p: PolicyDoc): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(noticeMessageFor(p))
+      setNoticeCopied(p.id)
+      window.setTimeout(() => setNoticeCopied((c) => (c === p.id ? null : c)), 1500)
+    } catch {
+      /* 클립보드 차단 시 무시 */
+    }
+  }
 
   const load = async (): Promise<void> => {
     setLoading(true)
@@ -113,7 +124,8 @@ export default function PolicyVaultPage(): JSX.Element {
                 </div>
                 <div className="space-y-1.5">
                   {g.items.map((p) => (
-                    <div key={p.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-950 px-2.5 py-2">
+                    <div key={p.id} className="rounded-lg border border-slate-200 bg-slate-950 px-2.5 py-2">
+                      <div className="flex flex-wrap items-center gap-2">
                       <FileText className="h-4 w-4 shrink-0 text-rose-600" />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-[12.5px] font-semibold text-slate-100">
@@ -152,6 +164,27 @@ export default function PolicyVaultPage(): JSX.Element {
                         >
                           {busyId === p.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                         </button>
+                      ) : null}
+                      </div>
+
+                      {/* 알릴의무 요약 (보장개시일·면책·감액) + 고객 안내문 복붙 */}
+                      {p.exemptionSummary ? (
+                        <div className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50/60 p-2">
+                          <div className="flex items-start gap-1.5">
+                            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#c6982f]" />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[10px] font-bold text-[#b0821f]">알릴의무 (고객에게 안내)</div>
+                              <div className="whitespace-pre-wrap break-words text-[12px] leading-5 text-slate-100">{p.exemptionSummary}</div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => void copyNotice(p)}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e6c877] bg-white px-2 py-1 text-[11px] font-bold text-[#b0821f] hover:bg-amber-50"
+                            >
+                              {noticeCopied === p.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} {noticeCopied === p.id ? '복사됨' : '안내문 복사'}
+                            </button>
+                          </div>
+                        </div>
                       ) : null}
                     </div>
                   ))}
