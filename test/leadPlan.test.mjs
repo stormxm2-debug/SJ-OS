@@ -293,3 +293,32 @@ test('지역별 개수: 전부 0이면 막고, 지역 없는 행은 (지역 없�
   const p = lp.planByRegion(r, { 광주: ['x'] })
   assert.deepEqual(p.byRegion.find((x) => x.region === '(지역 없음)'), { region: '(지역 없음)', total: 1, assigned: 0 })
 })
+
+// ── 동일인 추정 · 지역 인식 보강 ──
+test('동일인 추정: 같은 번호(이름 표기 달라도), 이름 같고 번호 1자리 차이', () => {
+  const rows = [
+    { name: '홍길동', phone: '010-1234-5678' },
+    { name: '홍 길동', phone: '01012345678' }, // 같은 번호
+    { name: '김철수', phone: '010-2222-3333' },
+    { name: '김철수', phone: '010-2222-3334' }, // 1자리 차이
+    { name: '이영희', phone: '010-9999-0000' }
+  ]
+  const m = lp.markDuplicates(rows, [{ name: '이영희님', phone: '+82 10-9999-0000' }])
+  assert.deepEqual(m.map((x) => x.dup), [false, true, false, true, true])
+  assert.match(m[1].reason, /같은 번호/)
+  assert.match(m[3].reason, /이름 같고 번호 거의 같음/)
+  assert.match(m[4].reason, /이미 등록/)
+})
+test('동일인 아님: 이름 같아도 번호가 다르면 다른 사람', () => {
+  const m = lp.markDuplicates([{ name: '김민수', phone: '010-1111-2222' }, { name: '김민수', phone: '010-5555-6666' }], [])
+  assert.deepEqual(m.map((x) => x.dup), [false, false])
+})
+test('지역 머리글이 앞에 안 와도 인식 (희망지역·고객주소)', () => {
+  assert.equal(lp.regionOfLead({ name: 'a', memo: '희망지역: 전라남도 화순군' }, 'sigungu'), '전남 화순군')
+  assert.equal(lp.regionOfLead({ name: 'a', memo: '고객주소: 광주 광산구 수완동' }, 'sido'), '광주')
+})
+test('지역 머리글이 없어도 시·도로 시작하는 값에서 지역을 찾는다', () => {
+  assert.equal(lp.regionOfLead({ name: 'a', memo: '전남 순천시 조례동' }, 'sigungu'), '전남 순천시')
+  assert.equal(lp.regionOfLead({ name: 'a', source: '경기 수원시' }, 'sido'), '경기')
+  assert.equal(lp.regionOfLead({ name: 'a', memo: '상담요청: 암보험' }, 'sido'), '')
+})

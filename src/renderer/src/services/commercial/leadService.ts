@@ -371,6 +371,21 @@ export async function findExistingPhones(phones: string[]): Promise<Set<string>>
   return found
 }
 
+/** 이미 등록된 리드의 이름·번호 전체 — 동일인 추정(이름·번호 비슷) 비교용. 실패하면 빈 배열. */
+export async function listExistingLeadContacts(): Promise<{ name: string; phone: string }[]> {
+  const client = await getClient()
+  if (!client) return []
+  try {
+    const { rows } = await fetchAllPages<{ name: string | null; phone: string | null }>(async (from, to) => {
+      const res = await client.from('leads').select('name, phone').order('id', { ascending: true }).range(from, to)
+      return { rows: (res.data ?? []) as { name: string | null; phone: string | null }[], error: res.error }
+    })
+    return rows.map((r) => ({ name: String(r.name ?? ''), phone: String(r.phone ?? '') }))
+  } catch {
+    return []
+  }
+}
+
 /**
  * 개수 지정 배정: 직원별 묶음은 그 직원에게, 남는 행은 미배정으로 한꺼번에 저장한다.
  * (콜 24시간 시계는 배정된 행에만 시작된다.)
