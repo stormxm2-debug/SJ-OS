@@ -171,6 +171,19 @@ export default function NotificationCenter(): JSX.Element | null {
             target: 'leads'
           })
       })
+      // 다른 FC가 DB를 넘겨줌 → 받은 FC 본인에게
+      channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'lead_transfers' }, (payload: any) => {
+        const row = payload?.new ?? {}
+        if (String(row.to_fc_id ?? '') !== meRef.current) return
+        const from = row.from_fc_name ? String(row.from_fc_name) : '동료 FC'
+        const n = Number(row.lead_count ?? 0)
+        if (active)
+          push({
+            title: `DB ${n}건 넘겨받음 📥`,
+            body: `${from}님이 넘겼습니다${row.note ? ` · ${String(row.note)}` : ''} — 24시간 내 콜`,
+            target: 'leads'
+          })
+      })
       // 면책 종료 임박/도래 → 담당 FC 본인에게만 (cron 이 exemption_alerts 생성).
       channel.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'exemption_alerts' }, (payload: any) => {
         const row = payload?.new ?? {}

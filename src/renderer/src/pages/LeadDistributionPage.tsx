@@ -40,6 +40,9 @@ import {
   listMyLeads,
   listSalesStaff,
   unassignLeads,
+  transferLeads,
+  listLeadTransfers,
+  type LeadTransfer,
   markCalled,
   reassignLead,
   updateLeadStatus,
@@ -67,7 +70,7 @@ import { copySummaryPng, downloadSummaryPng } from '@renderer/services/commercia
 import { affinityTop, analyzeLeads, customerAffinity, equalCounts, markDuplicates, planByCounts, planByRegion, toCount, type RegionLevel } from '@renderer/services/commercial/leadPlan'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 
-const RT_TABLES = ['leads', 'lead_db_types', 'lead_vendors']
+const RT_TABLES = ['leads', 'lead_db_types', 'lead_vendors', 'lead_transfers']
 
 const STATUS_CHIP: Record<LeadStatus, string> = {
   new: 'bg-slate-800 text-slate-300',
@@ -182,7 +185,22 @@ export default function LeadDistributionPage(): JSX.Element {
     setError(res.ok ? '' : res.error ?? '리드를 불러오지 못했습니다.')
     setLoading(false)
     if (admin) void listAllLeadsFull().then((r) => setAllLeads(r.leads))
+    void listLeadTransfers().then(setTransfers)
   }
+
+  // ── DB 넘기기 (FC → FC) ──
+  const [transfers, setTransfers] = useState<LeadTransfer[]>([])
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  const [transferTo, setTransferTo] = useState('')
+  const [transferNote, setTransferNote] = useState('')
+  const [transferBusy, setTransferBusy] = useState(false)
+  const togglePick = (id: string): void =>
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   const loadTypes = async (): Promise<void> => setDbTypes(await listDbTypes())
   const loadVendors = async (): Promise<void> => setVendors(await listVendors())
   const fcCounts = useMemo(() => {
@@ -218,10 +236,9 @@ export default function LeadDistributionPage(): JSX.Element {
     void load()
     void loadTypes()
     void loadVendors()
-    if (admin) {
-      void listSalesStaff().then(setStaff)
-      void listRegionMapping().then(setSavedMap)
-    }
+    // FC도 'DB 넘기기'에서 받을 FC를 골라야 하므로 영업 직원 목록은 모두 불러온다.
+    void listSalesStaff().then(setStaff)
+    if (admin) void listRegionMapping().then(setSavedMap)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   useRealtimeSync(RT_TABLES, () => {
@@ -525,6 +542,25 @@ export default function LeadDistributionPage(): JSX.Element {
     await load()
     if (!res.ok) setError(res.error ?? '배정 취소에 실패했습니다. 다시 시도해 주세요.')
     else setDistMsg(`배정 취소 ${res.count}건 — 미배정으로 돌아갔습니다. 위에서 다시 배정하거나 목록의 '재배정'으로 담당자를 고르세요.`)
+  }
+
+  /** 고른 DB를 다른 FC에게 넘긴다 — 넘긴 건수는 기록(넘긴·받은 기록)에 남는다. */
+  const doTransfer = async (): Promise<void> => {
+    const to = staff.find((x) => x.id === transferTo)
+    const ids = [...picked]
+    if (!to || ids.length === 0) return
+    if (typeof window !== 'undefined' && !window.confirm(`선택한 DB ${ids.length}건을 ${to.name}님에게 넘길까요?\n\n넘긴 DB는 ${to.name}님 담당이 되고, 넘긴 건수가 기록됩니다.`)) return
+    setTransferBusy(true)
+    const res = await transferLeads(ids, to.id, transferNote)
+    setTransferBusy(false)
+    if (!res.ok) {
+      setError(res.error ?? 'DB 넘기기에 실패했습니다.')
+      return
+    }
+    setPicked(new Set())
+    setTransferNote('')
+    setDistMsg(`✅ ${to.name}님에게 DB ${res.count}건을 넘겼습니다.${res.count < ids.length ? ` (${ids.length - res.count}건은 내 DB가 아니거나 이미 ${to.name}님 담당이라 제외)` : ''}`)
+    await load()
   }
 
   const doReassign = async (lead: Lead, fcId: string): Promise<void> => {
@@ -1264,6 +1300,56 @@ export default function LeadDistributionPage(): JSX.Element {
             })}
           </div>
         ) : null}
+        {/* DB 넘기기 — 체크한 DB를 다른 FC에게 (일정 때문에 소화 못 할 때) */}
+        {filteredLeads.some((l) => admin || l.assignedFcId === session.id) ? (
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#c6982f]/40 bg-[#fdf7ea] px-3 py-2">
+            <ArrowRightLeft className="h-4 w-4 text-[#b0821f]" />
+            <span className="text-[12px] font-bold text-[#6b5216]">DB 넘기기</span>
+            <button
+              type="button"
+              onClick={() =>
+                setPicked(new Set(filteredLeads.filter((l) => l.status === 'new' && (admin || l.assignedFcId === session.id)).map((l) => l.id)))
+              }
+              className="rounded-lg border border-[#c6982f]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]"
+            >
+              미콜 전체 선택
+            </button>
+            {picked.size > 0 ? (
+              <button type="button" onClick={() => setPicked(new Set())} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]">
+                선택 해제
+              </button>
+            ) : null}
+            <span className="text-[12px] font-bold text-[#6b5216]">{picked.size}건 선택</span>
+            <select
+              value={transferTo}
+              onChange={(e) => setTransferTo(e.target.value)}
+              className="rounded-lg border border-[#cbd5e1] bg-white px-2 py-1 text-[12px] text-[#0e1e3a] outline-none"
+            >
+              <option value="">받을 FC 선택…</option>
+              {staff
+                .filter((st) => st.id !== session.id)
+                .map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name}
+                  </option>
+                ))}
+            </select>
+            <input
+              value={transferNote}
+              onChange={(e) => setTransferNote(e.target.value)}
+              placeholder="사유 (선택) 예: 이번 주 일정 많음"
+              className="min-w-[160px] flex-1 rounded-lg border border-[#cbd5e1] bg-white px-2 py-1 text-[12px] text-[#0e1e3a] outline-none"
+            />
+            <button
+              type="button"
+              disabled={transferBusy || picked.size === 0 || !transferTo}
+              onClick={() => void doTransfer()}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-bold text-white hover:brightness-125 disabled:opacity-50"
+            >
+              {transferBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRightLeft className="h-3.5 w-3.5" />} 넘기기
+            </button>
+          </div>
+        ) : null}
         {loading ? (
           <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
@@ -1283,6 +1369,15 @@ export default function LeadDistributionPage(): JSX.Element {
               return (
                 <div key={l.id} className={['rounded-xl border p-3', isOverdue(l) ? 'border-rose-300 bg-rose-50/40' : 'border-slate-800 bg-slate-950'].join(' ')}>
                   <div className="flex flex-wrap items-center gap-2">
+                    {admin || l.assignedFcId === session.id ? (
+                      <input
+                        type="checkbox"
+                        aria-label={`${l.name} 넘기기 선택`}
+                        className="h-4 w-4 cursor-pointer accent-[#0e1e3a]"
+                        checked={picked.has(l.id)}
+                        onChange={() => togglePick(l.id)}
+                      />
+                    ) : null}
                     <span className="text-[13px] font-bold text-slate-100">{l.name}</span>
                     {l.phone ? <span className="text-[12px] text-slate-400">{l.phone}</span> : null}
                     {l.dbType ? (
@@ -1394,6 +1489,46 @@ export default function LeadDistributionPage(): JSX.Element {
           </div>
         )}
       </div>
+
+      {/* 넘긴·받은 기록 — 몇 건을 누구에게 넘겼는지 */}
+      {transfers.length > 0 ? (
+        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
+          <h3 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
+            <ArrowRightLeft className="h-4 w-4 text-[#b0821f]" /> DB 넘긴·받은 기록
+            <span className="text-[12px] font-medium text-slate-500">
+              {admin
+                ? `최근 ${transfers.length}회 · 총 ${transfers.reduce((a, t) => a + t.count, 0)}건`
+                : `넘긴 ${transfers.filter((t) => t.fromFcId === session.id).reduce((a, t) => a + t.count, 0)}건 · 받은 ${transfers.filter((t) => t.toFcId === session.id).reduce((a, t) => a + t.count, 0)}건`}
+            </span>
+          </h3>
+          <ul className="space-y-1.5">
+            {transfers.map((t) => {
+              const sent = t.fromFcId === session.id
+              const got = t.toFcId === session.id
+              return (
+                <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[12px]">
+                  <span
+                    className={[
+                      'rounded-full px-2 py-0.5 text-[10px] font-bold',
+                      sent ? 'bg-amber-50 text-amber-700' : got ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700'
+                    ].join(' ')}
+                  >
+                    {sent ? '넘김' : got ? '받음' : '이동'}
+                  </span>
+                  <span className="font-semibold text-slate-100">
+                    {t.fromFcName} → {t.toFcName}
+                  </span>
+                  <span className="font-bold text-[#b0821f]">{t.count}건</span>
+                  {t.note ? <span className="text-slate-500">· {t.note}</span> : null}
+                  <span className="ml-auto text-[11px] text-slate-500">
+                    {new Date(t.createdAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      ) : null}
     </div>
   )
 }
