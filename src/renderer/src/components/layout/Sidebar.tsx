@@ -1,5 +1,6 @@
 import {
   Bell,
+  FileHeart,
   BookOpen,
   Sparkles,
   LayoutDashboard,
@@ -149,7 +150,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: '고객 · 상담',
     items: [
       { key: 'birthdays', label: '생일 챙기기', icon: Cake, view: { name: 'birthdays' }, match: ['birthdays'] },
-      { key: 'referrals', label: '소개 영업', icon: UserPlus, view: { name: 'referrals' }, match: ['referrals'] },
+      { key: 'referrals', label: '소개 영업', icon: UserPlus, view: { name: 'referrals' }, match: ['referrals'] }, { key: 'policy-cover', label: '증권 표지 만들기', icon: FileHeart, view: { name: 'policy-cover' }, match: ['policy-cover'] },
       { key: 'today-contacts', label: '오늘의 접촉', icon: PhoneCall, view: { name: 'today-contacts' }, match: ['today-contacts'] },
       { key: 'plan-request', label: '설계 요청서', icon: FileSignature, view: { name: 'plan-request' }, match: ['plan-request'] },
       { key: 'consultation', label: '상담 관리', icon: ClipboardListIcon, view: { name: 'consultation' }, match: ['consultation'] },
@@ -262,7 +263,7 @@ const STAFF_NAV: NavItem[] = [
   { key: 'sales-recruiting', label: '영업·리쿠르팅 리스트', icon: ListChecks, view: { name: 'sales-recruiting' }, match: ['sales-recruiting'] },
   // 이하 베타(renderItem에서 BETA 뱃지).
   { key: 'birthdays', label: '생일 챙기기', icon: Cake, view: { name: 'birthdays' }, match: ['birthdays'] },
-  { key: 'referrals', label: '소개 영업', icon: UserPlus, view: { name: 'referrals' }, match: ['referrals'] },
+  { key: 'referrals', label: '소개 영업', icon: UserPlus, view: { name: 'referrals' }, match: ['referrals'] }, { key: 'policy-cover', label: '증권 표지 만들기', icon: FileHeart, view: { name: 'policy-cover' }, match: ['policy-cover'] },
   { key: 'today-contacts', label: '오늘의 접촉', icon: PhoneCall, view: { name: 'today-contacts' }, match: ['today-contacts'] },
   { key: 'plan-request', label: '설계 요청서', icon: FileSignature, view: { name: 'plan-request' }, match: ['plan-request'] },
   { key: 'sales-activity', label: '영업활동', icon: ActivityIcon, view: { name: 'sales-activity' }, match: ['sales-activity'] },
@@ -314,7 +315,7 @@ const STAFF_NAV_MVP: NavItem[] = [
   { key: 'sales-recruiting', label: '영업·리쿠르팅 리스트', icon: ListChecks, view: { name: 'sales-recruiting' }, match: ['sales-recruiting'] },
   // 이하 베타(renderItem에서 BETA 뱃지).
   { key: 'birthdays', label: '생일 챙기기', icon: Cake, view: { name: 'birthdays' }, match: ['birthdays'] },
-  { key: 'referrals', label: '소개 영업', icon: UserPlus, view: { name: 'referrals' }, match: ['referrals'] },
+  { key: 'referrals', label: '소개 영업', icon: UserPlus, view: { name: 'referrals' }, match: ['referrals'] }, { key: 'policy-cover', label: '증권 표지 만들기', icon: FileHeart, view: { name: 'policy-cover' }, match: ['policy-cover'] },
   { key: 'today-contacts', label: '오늘의 접촉', icon: PhoneCall, view: { name: 'today-contacts' }, match: ['today-contacts'] },
   { key: 'plan-request', label: '설계 요청서', icon: FileSignature, view: { name: 'plan-request' }, match: ['plan-request'] },
   { key: 'consultation', label: '상담기록', icon: ClipboardListIcon, view: { name: 'consultation' }, match: ['consultation'] },

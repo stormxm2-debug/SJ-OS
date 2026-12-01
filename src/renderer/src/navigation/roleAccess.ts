@@ -25,6 +25,7 @@ export const STAFF_ROUTES: ViewName[] = [
   'staff-home',
   'quick-actions',
   'notification-settings',
+  'policy-cover',
   'attendance',
   'fcos',
   'customer',

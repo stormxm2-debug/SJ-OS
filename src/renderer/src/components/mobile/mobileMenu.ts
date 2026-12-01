@@ -3,6 +3,7 @@ import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import { pickHiddenMenuItems, pickVisibleMenuItems } from '@renderer/navigation/menuVisibility'
 import {
   Bell,
+  FileHeart,
   Clock,
   CalendarDays,
   UserRound,
@@ -110,6 +111,7 @@ export const MOBILE_MENU: MobileMenuCategory[] = [
     title: '영업 도구',
     items: [
       { key: 'referrals', label: '소개 영업', icon: UserPlus, view: { name: 'referrals' } },
+      { key: 'policy-cover', label: '증권 표지 만들기', icon: FileHeart, view: { name: 'policy-cover' } },
       { key: 'content-studio', label: 'AI 콘텐츠 스튜디오', icon: Clapperboard, view: { name: 'content-studio' } },
       { key: 'knowledge', label: '자료 브리핑', icon: BookMarked, view: { name: 'knowledge' } },
       { key: 'plan-request', label: '설계 요청서', icon: FileSignature, view: { name: 'plan-request' } },

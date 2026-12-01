@@ -13,6 +13,7 @@ import DevRequestsPage from '@renderer/pages/DevRequestsPage'
 import StaffHomePage from '@renderer/pages/StaffHomePage'
 import QuickActionsPage from '@renderer/pages/QuickActionsPage'
 import NotificationSettingsPage from '@renderer/pages/NotificationSettingsPage'
+import PolicyCoverPage from '@renderer/pages/PolicyCoverPage'
 import NoticePage from '@renderer/pages/NoticePage'
 import Dashboard from './dashboard/Dashboard'
 import WorkersPage from '@renderer/pages/WorkersPage'
@@ -236,6 +237,8 @@ export default function Router(): JSX.Element {
       return <QuickActionsPage />
     case 'notification-settings':
       return <NotificationSettingsPage />
+    case 'policy-cover':
+      return <PolicyCoverPage />
     case 'staff-overview':
       return <StaffOverviewPage />
     case 'staff-table':
