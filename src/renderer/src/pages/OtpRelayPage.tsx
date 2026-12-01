@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { KeyRound, Smartphone, Copy, Check, RefreshCw, Loader2, ShieldCheck, Inbox } from 'lucide-react'
+import { KeyRound, Smartphone, Copy, Check, RefreshCw, Loader2, ShieldCheck, Inbox, Send } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { copyText } from '@renderer/services/share/clipboard'
 import {
@@ -7,6 +7,7 @@ import {
   regenerateMyDevice,
   listRecentCodes,
   subscribeCodes,
+  submitManualCode,
   ingestUrl,
   type OtpDevice,
   type OtpCode
@@ -42,7 +43,67 @@ export default function OtpRelayPage(): JSX.Element {
       </div>
 
       {isBoard ? <Board /> : null}
+      <ManualEntry />
       <DeviceConnect />
+    </div>
+  )
+}
+
+/** 직접 입력 — 아이폰(카톡)·수동용. 번호를 쳐서 바로 총무 보드에 올린다. */
+function ManualEntry(): JSX.Element {
+  const [code, setCode] = useState('')
+  const [insurer, setInsurer] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+
+  const send = async (): Promise<void> => {
+    const clean = code.replace(/\D/g, '')
+    if (clean.length < 4) return
+    setBusy(true)
+    const ok = await submitManualCode(clean, insurer)
+    setBusy(false)
+    if (ok) {
+      setDone(true)
+      setCode('')
+      window.setTimeout(() => setDone(false), 2000)
+    }
+  }
+
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+      <div className="mb-1 flex items-center gap-1.5 text-sm font-bold text-slate-100">
+        <Send className="h-4 w-4 text-[#c6982f]" /> 직접 입력
+      </div>
+      <p className="mb-3 text-[12px] leading-5 text-slate-500">
+        아이폰이거나 카톡 인증번호를 손으로 올릴 때 사용하세요. 번호를 입력하면 <b className="text-slate-300">바로 총무 화면</b>에 뜹니다.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          inputMode="numeric"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void send()
+          }}
+          placeholder="인증번호"
+          className="h-11 w-32 flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 font-mono text-lg tracking-widest text-slate-100 placeholder:text-slate-600 focus:border-[#c6982f] focus:outline-none"
+        />
+        <input
+          value={insurer}
+          onChange={(e) => setInsurer(e.target.value)}
+          placeholder="보험사(선택)"
+          className="h-11 w-28 rounded-xl border border-slate-800 bg-slate-950 px-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-[#c6982f] focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick={() => void send()}
+          disabled={busy || code.replace(/\D/g, '').length < 4}
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-4 text-sm font-bold text-[#e6c877] hover:brightness-125 disabled:opacity-50"
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : done ? <Check className="h-4 w-4 text-emerald-400" /> : <Send className="h-4 w-4" />}
+          {done ? '전송됨' : '전송'}
+        </button>
+      </div>
     </div>
   )
 }
