@@ -40,6 +40,7 @@ import TodayContactsPage from '@renderer/pages/TodayContactsPage'
 import PlanRequestPage from '@renderer/pages/PlanRequestPage'
 import SalesRecruitingListPage from '@renderer/pages/SalesRecruitingListPage'
 import SharedFilesPage from '@renderer/pages/SharedFilesPage'
+import A4PrintPage from '@renderer/pages/A4PrintPage'
 import MemoPage from '@renderer/pages/MemoPage'
 import ContentBoardPage from '@renderer/pages/ContentBoardPage'
 import AiTeamGuidePage from '@renderer/pages/AiTeamGuidePage'
@@ -178,6 +179,8 @@ export default function Router(): JSX.Element {
       return <ManagerContactsPage />
     case 'files':
       return <SharedFilesPage />
+    case 'a4-print':
+      return <A4PrintPage />
     case 'memo':
       return <MemoPage />
     case 'content-board':
