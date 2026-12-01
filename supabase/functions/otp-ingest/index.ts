@@ -73,15 +73,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const rawText = body.raw != null ? String(body.raw) : body.text != null ? String(body.text) : ''
 
-  // code 가 오면 그대로, 없으면 원문에서 서버가 추출
+  // code 가 오면 그대로, 없으면 원문에서 서버가 추출(아이폰 단축어용)
   let code = String(body.code ?? '').replace(/\s+/g, '').trim()
   if (!code && rawText) code = extractCode(rawText) ?? ''
-
-  // [진단] 단축어가 실제로 보낸 내용 확인용 (문제 해결 후 제거 예정)
-  console.log(`otp-ingest keys=${Object.keys(body).join(',')} textLen=${rawText.length} text="${rawText.slice(0, 120)}" code="${code}"`)
-
   if (!code || code.length < 4 || code.length > 8 || !/^\d+$/.test(code)) {
-    return json({ ok: false, error: 'no code', textLen: rawText.length }, 200)
+    return json({ ok: false, error: 'no code' }, 200)
   }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } })
