@@ -149,6 +149,28 @@ function addDays(iso: string, days: number): string {
   d.setDate(d.getDate() + days)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+/** 일수를 '년/개월/일'로 읽기 좋게. */
+function waitLabel(days: number): string {
+  if (days >= 365 && days % 365 === 0) return `${days / 365}년`
+  if (days >= 30 && days % 30 === 0) return `${days / 30}개월`
+  return `${days}일`
+}
+
+/** 알릴의무 요약(exemption_summary) + 고객명 → 고객에게 보낼 안내문(복붙). */
+export function noticeMessageFor(p: PolicyDoc): string {
+  const n = p.customerName || '고객'
+  const s = p.exemptionSummary || ''
+  const lines: string[] = [`${n} 고객님, 가입하신 보험 중요 안내드려요 😊`]
+  const seg = s.split('|').map((x) => x.trim())
+  const start = seg.find((x) => x.startsWith('보장개시일'))
+  const my = seg.find((x) => x.startsWith('면책'))
+  const re = seg.find((x) => x.startsWith('감액'))
+  if (start) lines.push(`• ${start}부터 보장이 시작돼요.`)
+  if (my) lines.push(`• ${my} — 이 기간에는 해당 담보 보장이 안 되니 참고해 주세요.`)
+  if (re) lines.push(`• ${re} — 초기에는 일부만 지급되는 담보가 있어요.`)
+  lines.push('이 기간이 지나면 정상 보장됩니다. 궁금한 점 있으면 편하게 연락 주세요! 🙏')
+  return lines.join('\n')
+}
 
 /**
  * [면책 분석] — 증권 PDF를 AI(claim-expert)로 판독해, 그 고객의 '담당 FC' 앞으로
@@ -204,7 +226,13 @@ export async function analyzePolicyExemptions(
   // 4) 보관함 카드 표시용 요약 저장.
   const ends = ex.extraction.items.map((it) => addDays(startDate, it.waitingDays))
   const exemptionEnd = ends.sort().slice(-1)[0] ?? null
-  const summary = `담보 ${ex.extraction.items.length}개 · 보장개시 ${startDate}${exemptionEnd ? ` · 면책 종료 ~${exemptionEnd}` : ''}`
+  // 알릴의무 요약: 보장개시일 + 면책(담보별) + 감액·참고(notes).
+  const myeonchaek = ex.extraction.items.map((it) => `${it.coverage} ${waitLabel(it.waitingDays)}`).join(', ')
+  const notes = (ex.extraction.notes || '').trim()
+  const parts = [`보장개시일 ${startDate}`]
+  if (myeonchaek) parts.push(`면책: ${myeonchaek}`)
+  if (notes) parts.push(`감액·참고: ${notes}`)
+  const summary = parts.join(' | ')
   try {
     await c.from('customer_policies').update({ exemption_summary: summary, exemption_end: exemptionEnd, updated_at: new Date().toISOString() }).eq('id', p.id)
   } catch {
