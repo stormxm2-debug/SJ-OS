@@ -32,6 +32,7 @@ import { deriveEntryPhase, type EntryPhase } from '@renderer/services/health-rec
 import { classifyHealthError, createForegroundGuard, createHistoryRefresher, healthUiError, historyRowAction, initialHistoryLoad, PREV_REQUEST_NOTE, runForeground, type ForegroundGuard, type ForegroundTask, type HealthUiError, type HistoryLoadState, type HistoryRefresher } from '@renderer/services/health-record/healthStatusView'
 import { askHealthRecordAi } from '@renderer/services/health-record/healthRecordAiService'
 import HealthRecordWorkspace from '@renderer/components/health-record/HealthRecordWorkspace'
+import HealthUploadPanel from '@renderer/components/health-record/HealthUploadPanel'
 import SonsonEstimator from '@renderer/components/health-record/SonsonEstimator'
 import RecentCareTable from '@renderer/components/health-record/RecentCareTable'
 import { admissionSummary, buildCareRecords, CARE_PERIODS, careListSummary, calendarMonthsAgo, filterCareResult, localYmd, periodStart, validCareDate, type CarePeriod, type CareRecord, type HrUnderwritingContext, type SummaryKindFilter } from '@renderer/services/health-record/careWorkspace'
@@ -740,6 +741,9 @@ export default function HealthRecordPage(): JSX.Element {
         </p>
         <StepGuide current={currentStep} />
       </div>
+
+      {/* API 조회가 안 될 때 — 고객이 받은 PDF·캡처를 직접 올려 확인 */}
+      <HealthUploadPanel customers={customers} />
 
       {configNote ? (
         <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">

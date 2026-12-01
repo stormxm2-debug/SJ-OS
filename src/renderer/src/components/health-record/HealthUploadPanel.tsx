@@ -1,0 +1,199 @@
+import { useEffect, useMemo, useState } from 'react'
+import { FileUp, Loader2, Trash2, ChevronDown, ChevronRight, FileText } from 'lucide-react'
+import type { CustomerRecord } from '@shared/commercial/models'
+import { useSession } from '@renderer/navigation/SessionContext'
+import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
+import {
+  UPLOAD_KINDS,
+  deleteHealthUpload,
+  listHealthUploads,
+  saveHealthUpload,
+  type HealthUpload,
+  type UploadKind
+} from '@renderer/services/health-record/healthUploadService'
+
+/**
+ * 건강기록 '자료 직접 올리기' — API 조회가 안 될 때, 고객이 건강보험·심평원 앱에서 받은
+ * PDF·캡처를 올려 바로 열어 본다. 고객별로 목록에 남고 30일 만료 정책을 따른다.
+ */
+
+const inputCls = 'w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2e4a74]'
+
+export default function HealthUploadPanel({ customers }: { customers: CustomerRecord[] }): JSX.Element {
+  const { session } = useSession()
+  const [open, setOpen] = useState(false)
+  const [customerId, setCustomerId] = useState('')
+  const [customerName, setCustomerName] = useState('')
+  const [kind, setKind] = useState<UploadKind>('medical-history')
+  const [memo, setMemo] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [items, setItems] = useState<HealthUpload[]>([])
+  const [urls, setUrls] = useState<Map<string, string>>(new Map())
+  const [viewId, setViewId] = useState<string | null>(null)
+
+  const reload = async (): Promise<void> => setItems(await listHealthUploads())
+  useEffect(() => {
+    if (open) void reload()
+  }, [open])
+
+  const viewing = items.find((i) => i.id === viewId)
+  useEffect(() => {
+    if (!viewing || viewing.files.length === 0) return
+    let active = true
+    void signedUrlsFor(viewing.files).then((m) => active && setUrls(m))
+    return () => {
+      active = false
+    }
+  }, [viewing])
+
+  const sorted = useMemo(() => [...customers].sort((a, b) => a.name.localeCompare(b.name, 'ko')), [customers])
+
+  const save = async (): Promise<void> => {
+    if (!customerName.trim()) return setMsg({ ok: false, text: '고객을 고르거나 이름을 입력해 주세요.' })
+    if (files.length === 0) return setMsg({ ok: false, text: '올릴 파일(PDF·사진)을 골라 주세요.' })
+    setBusy(true)
+    setMsg(null)
+    const res = await saveHealthUpload({ customerId: customerId || undefined, customerName, kind, memo, files })
+    setBusy(false)
+    if (!res.ok) return setMsg({ ok: false, text: res.error ?? '저장에 실패했습니다.' })
+    setMsg({ ok: true, text: `저장했습니다.${res.failed.length ? ` (실패: ${res.failed.join(', ')})` : ''}` })
+    setFiles([])
+    setMemo('')
+    await reload()
+  }
+
+  const remove = async (u: HealthUpload): Promise<void> => {
+    if (!window.confirm(`${u.customerName}님 자료(${u.files.length}개)를 삭제할까요?`)) return
+    const res = await deleteHealthUpload(u)
+    if (!res.ok) setMsg({ ok: false, text: res.error ?? '삭제 실패' })
+    if (viewId === u.id) setViewId(null)
+    await reload()
+  }
+
+  const kindLabel = (k: UploadKind): string => UPLOAD_KINDS.find((x) => x.v === k)?.label ?? '기타'
+
+  return (
+    <div className="rounded-2xl border border-[#c6982f]/40 bg-[#fdf7ea] p-4">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 text-left">
+        <FileUp className="h-4 w-4 text-[#b0821f]" />
+        <span className="text-[14px] font-bold text-[#6b5216]">자료 직접 올리기</span>
+        <span className="text-[11px] text-[#8a6a1e]">조회가 안 될 때 — 고객이 받은 PDF·캡처를 올려 확인</span>
+        <span className="ml-auto text-[#8a6a1e]">{open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</span>
+      </button>
+
+      {open ? (
+        <div className="mt-3 space-y-3">
+          <p className="text-[11px] leading-5 text-[#8a6a1e]">
+            고객 휴대폰의 <b>The건강보험 앱 → 진료받은 내용</b> 또는 <b>건강e음/심평원 → 내가 먹는 약</b> 화면을 PDF·캡처로 받아 올리세요.
+            파일은 보안 저장소에 보관되고, 올린 본인과 관리자만 열 수 있으며 30일 뒤 목록에서 만료됩니다.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <select
+              value={customerId}
+              onChange={(e) => {
+                setCustomerId(e.target.value)
+                const c = customers.find((x) => x.id === e.target.value)
+                if (c) setCustomerName(c.name)
+              }}
+              className={inputCls}
+            >
+              <option value="">— 고객 선택 (내 고객) —</option>
+              {sorted.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                  {c.phone ? ` · ${c.phone}` : ''}
+                </option>
+              ))}
+            </select>
+            <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="고객 이름" className={inputCls} />
+            <select value={kind} onChange={(e) => setKind(e.target.value as UploadKind)} className={inputCls}>
+              {UPLOAD_KINDS.map((k) => (
+                <option key={k.v} value={k.v}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+            <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="메모 (선택) 예: 최근 1년 진료" className={inputCls} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#c6982f]/50 bg-white px-3 py-2 text-[12px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]">
+              <FileUp className="h-4 w-4" /> 파일 고르기 (PDF·사진, 여러 개)
+              <input
+                type="file"
+                multiple
+                accept="application/pdf,image/*"
+                className="hidden"
+                onChange={(e) => {
+                  setFiles(Array.from(e.target.files ?? []))
+                  e.target.value = ''
+                }}
+              />
+            </label>
+            <span className="text-[12px] text-[#6b5216]">{files.length ? files.map((f) => f.name).join(', ') : '선택된 파일 없음'}</span>
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={busy}
+              className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-4 py-2 text-[12px] font-bold text-white hover:brightness-125 disabled:opacity-50"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 올리기
+            </button>
+          </div>
+          {msg ? <p className={['text-[12px] font-medium', msg.ok ? 'text-emerald-700' : 'text-rose-600'].join(' ')}>{msg.text}</p> : null}
+
+          <div className="rounded-xl border border-[#e6c877] bg-white">
+            <div className="border-b border-[#f4ecd6] px-3 py-2 text-[12px] font-bold text-[#6b5216]">올린 자료 {items.length}건</div>
+            {items.length === 0 ? (
+              <p className="px-3 py-4 text-center text-[12px] text-slate-500">아직 올린 자료가 없습니다.</p>
+            ) : (
+              <ul className="divide-y divide-[#f4ecd6]">
+                {items.map((u) => (
+                  <li key={u.id} className="px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                      <button type="button" onClick={() => setViewId(viewId === u.id ? null : u.id)} className="inline-flex items-center gap-1 font-bold text-[#0e1e3a] hover:underline">
+                        <FileText className="h-3.5 w-3.5 text-[#b0821f]" /> {u.customerName}
+                      </button>
+                      <span className="rounded-full bg-[#f4ecd6] px-2 py-0.5 text-[10px] font-bold text-[#8a6a1e]">{kindLabel(u.kind)}</span>
+                      <span className="text-slate-500">파일 {u.files.length}개</span>
+                      {u.memo ? <span className="text-slate-500">· {u.memo}</span> : null}
+                      <span className="ml-auto text-[11px] text-slate-500">
+                        {new Date(u.createdAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                      {u.staffId === session.id ? (
+                        <button type="button" onClick={() => void remove(u)} aria-label="삭제" className="rounded p-1 text-slate-400 hover:text-rose-600">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                    {viewId === u.id ? (
+                      <div className="mt-2 space-y-2">
+                        {u.files.map((f) => {
+                          const url = urls.get(f.path)
+                          if (!url) return <div key={f.path} className="text-[12px] text-slate-500">{f.name} 불러오는 중…</div>
+                          return f.kind === 'pdf' ? (
+                            <div key={f.path}>
+                              <a href={url} target="_blank" rel="noopener noreferrer" className="text-[12px] font-semibold text-indigo-600 hover:underline">
+                                📄 {f.name} (새 창에서 열기)
+                              </a>
+                              <iframe title={f.name} src={url} className="mt-1 h-[600px] w-full rounded-lg border border-[#cbd5e1]" />
+                            </div>
+                          ) : (
+                            <a key={f.path} href={url} target="_blank" rel="noopener noreferrer" title={f.name}>
+                              <img src={url} alt={f.name} className="max-h-[700px] w-full rounded-lg border border-[#cbd5e1] object-contain" />
+                            </a>
+                          )
+                        })}
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}

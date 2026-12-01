@@ -273,8 +273,9 @@ export async function listHealthRecords(customerId?: string, nameQuery?: string)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const uid = (await (getSupabaseClient() as any)?.auth?.getUser?.())?.data?.user?.id as string | undefined
     const cols = 'id, customer_id, customer_name, product, status, created_at, staff_id, result, error'
+    // '자료 직접 올리기'(provider=upload) 건은 별도 목록에서 보여준다 — 조회 이력에서는 제외
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let q: any = db.from('health_record_requests').select(cols)
+    let q: any = (db.from('health_record_requests').select(cols) as any).or('provider.is.null,provider.neq.upload')
     if (uid) q = q.eq('staff_id', uid)
     if (customerId) q = q.eq('customer_id', customerId)
     const nq = (nameQuery ?? '').replace(/[%_]/g, ' ').trim()

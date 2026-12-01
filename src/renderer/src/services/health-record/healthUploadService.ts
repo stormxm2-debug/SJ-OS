@@ -1,0 +1,112 @@
+import { getSupabaseClient, initSupabaseClient } from '@renderer/services/commercial/supabaseClient'
+import { uploadCustomerFile, deleteCustomerFile } from '@renderer/services/commercial/customerFilesStorage'
+import type { CustomerAttachment } from '@shared/commercial/models'
+
+/**
+ * 건강기록 자료 직접 올리기 — CODEF 정식 연동 전/조회가 안 될 때, 고객이 건강보험 앱(The건강보험)·
+ * 심평원 앱에서 받은 '진료받은 내용'·'내가 먹는 약'·건강검진 결과(PDF·캡처)를 FC가 올려 확인한다.
+ *
+ * 저장: 파일은 비공개 버킷 customer-files(<FC uid>/…), 목록은 health_record_requests 에
+ * provider='upload' 로 한 줄 (RLS: 올린 FC·대표/관리자). 30일 만료 정책은 조회 결과와 동일하게 적용.
+ */
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export const UPLOAD_KINDS = [
+  { v: 'medical-history', label: '진료받은 내용 (건강보험공단)' },
+  { v: 'medicine', label: '내가 먹는 약 (심평원)' },
+  { v: 'checkup', label: '건강검진 결과' },
+  { v: 'hospital', label: '병원 서류 (진단서·소견서·영수증 등)' },
+  { v: 'etc', label: '기타' }
+] as const
+export type UploadKind = (typeof UPLOAD_KINDS)[number]['v']
+
+export interface HealthUpload {
+  id: string
+  customerId?: string
+  customerName: string
+  kind: UploadKind
+  memo?: string
+  files: CustomerAttachment[]
+  createdAt: string
+  staffId: string
+}
+
+async function client(): Promise<any | null> {
+  await initSupabaseClient()
+  return (getSupabaseClient() as any) ?? null
+}
+
+export async function listHealthUploads(): Promise<HealthUpload[]> {
+  const c = await client()
+  if (!c) return []
+  try {
+    const { data } = await c
+      .from('health_record_requests')
+      .select('id, staff_id, customer_id, customer_name, request_meta, created_at, status')
+      .eq('provider', 'upload')
+      .neq('status', 'expired')
+      .order('created_at', { ascending: false })
+      .limit(100)
+    return ((data as any[]) ?? []).map((r) => ({
+      id: String(r.id),
+      staffId: String(r.staff_id ?? ''),
+      customerId: r.customer_id ?? undefined,
+      customerName: String(r.customer_name ?? ''),
+      kind: (r.request_meta?.kind ?? 'etc') as UploadKind,
+      memo: r.request_meta?.memo ?? undefined,
+      files: Array.isArray(r.request_meta?.files) ? (r.request_meta.files as CustomerAttachment[]) : [],
+      createdAt: String(r.created_at ?? '')
+    }))
+  } catch {
+    return []
+  }
+}
+
+/** 파일들을 올리고 목록 한 줄을 만든다. 일부 파일이 실패하면 성공한 것만 저장하고 실패 사유를 돌려준다. */
+export async function saveHealthUpload(input: {
+  customerId?: string
+  customerName: string
+  kind: UploadKind
+  memo?: string
+  files: File[]
+}): Promise<{ ok: boolean; error?: string; failed: string[] }> {
+  const c = await client()
+  if (!c) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.', failed: [] }
+  const { data: sess } = await c.auth.getSession()
+  const uid: string | undefined = sess?.session?.user?.id
+  if (!uid) return { ok: false, error: '로그인 후 사용할 수 있습니다.', failed: [] }
+  const okFiles: CustomerAttachment[] = []
+  const failed: string[] = []
+  for (const f of input.files) {
+    const res = await uploadCustomerFile(f)
+    if (res.ok) okFiles.push(res.attachment)
+    else failed.push(`${f.name}: ${res.error}`)
+  }
+  if (okFiles.length === 0) return { ok: false, error: failed[0] ?? '업로드할 파일이 없습니다.', failed }
+  const { error } = await c.from('health_record_requests').insert({
+    staff_id: uid,
+    customer_id: input.customerId ?? null,
+    customer_name: input.customerName.trim(),
+    provider: 'upload',
+    product: `upload:${input.kind}`,
+    status: 'completed',
+    consent_at: new Date().toISOString(),
+    request_meta: { kind: input.kind, memo: input.memo?.trim() || null, files: okFiles }
+  })
+  if (error) {
+    // 목록 저장 실패 시 방금 올린 파일은 정리한다
+    for (const a of okFiles) void deleteCustomerFile(a.path)
+    return { ok: false, error: '저장에 실패했습니다. 다시 시도해 주세요.', failed }
+  }
+  return { ok: true, failed }
+}
+
+export async function deleteHealthUpload(u: HealthUpload): Promise<{ ok: boolean; error?: string }> {
+  const c = await client()
+  if (!c) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  const { error } = await c.from('health_record_requests').delete().eq('id', u.id)
+  if (error) return { ok: false, error: '삭제에 실패했습니다.' }
+  for (const a of u.files) void deleteCustomerFile(a.path)
+  return { ok: true }
+}
