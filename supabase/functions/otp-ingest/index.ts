@@ -30,15 +30,26 @@ const INSURERS = [
 ]
 
 function extractCode(body: string): string | null {
+  // 1) 엄격: '인증번호/인증코드/OTP' 인접 숫자 (화면 전체 오탐 방지용)
   const cands: string[] = []
   const after = /(?:인증\s*번호|인증\s*코드|인증\s*확인\s*번호|OTP|verification(?:\s*code)?)\D{0,8}(\d{4,8})/gi
   const before = /(\d{4,8})[^0-9\n]{0,16}?인증\s*(?:번호|코드)/gi
   let m: RegExpExecArray | null
   while ((m = after.exec(body)) !== null) cands.push(m[1])
   while ((m = before.exec(body)) !== null) cands.push(m[1])
-  if (cands.length === 0) return null
-  const six = cands.filter((x) => x.length === 6)
-  return six.length ? six[six.length - 1] : cands[cands.length - 1]
+  if (cands.length > 0) {
+    const six = cands.filter((x) => x.length === 6)
+    return six.length ? six[six.length - 1] : cands[cands.length - 1]
+  }
+  // 2) 관대(단일 문자 전용): 인증류 단어가 있으면 6자리 우선, 없으면 숫자 중 택1.
+  //    아이폰 단축어는 문자 1건만 보내므로 안전. (화면 전체 스캔이 아님)
+  if (/인증|otp|코드|보안|승인|본인확인|verification/i.test(body)) {
+    const all = body.match(/\d{4,8}/g) ?? []
+    const six = all.filter((x) => x.length === 6)
+    if (six.length) return six[six.length - 1]
+    if (all.length) return all[all.length - 1]
+  }
+  return null
 }
 
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -65,8 +76,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // code 가 오면 그대로, 없으면 원문에서 서버가 추출
   let code = String(body.code ?? '').replace(/\s+/g, '').trim()
   if (!code && rawText) code = extractCode(rawText) ?? ''
+
+  // [진단] 단축어가 실제로 보낸 내용 확인용 (문제 해결 후 제거 예정)
+  console.log(`otp-ingest keys=${Object.keys(body).join(',')} textLen=${rawText.length} text="${rawText.slice(0, 120)}" code="${code}"`)
+
   if (!code || code.length < 4 || code.length > 8 || !/^\d+$/.test(code)) {
-    return json({ ok: false, error: 'no code' }, 200)
+    return json({ ok: false, error: 'no code', textLen: rawText.length }, 200)
   }
 
   const admin = createClient(url, serviceKey, { auth: { persistSession: false } })
