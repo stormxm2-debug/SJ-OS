@@ -7,7 +7,7 @@
  */
 import { initSupabaseClient, getSupabaseClient } from './supabaseClient'
 import { getBackendConfig } from './backendConfig'
-import { extractExemptionsFromPolicy } from './exemptionExtractService'
+import { prepareFiles, fileSizeIssue } from '@renderer/services/insurance-claim/claimExpertService'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -149,6 +149,10 @@ function addDays(iso: string, days: number): string {
   d.setDate(d.getDate() + days)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
+function normalizeDate(v: unknown): string | null {
+  const s = String(v ?? '').trim()
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null
+}
 /** 일수를 '년/개월/일'로 읽기 좋게. */
 function waitLabel(days: number): string {
   if (days >= 365 && days % 365 === 0) return `${days / 365}년`
@@ -195,50 +199,79 @@ export async function analyzePolicyExemptions(
   } catch {
     return { ok: false, error: '증권 파일을 불러오지 못했습니다.' }
   }
-  // 2) AI 판독(기존 서비스 재사용).
-  const ex = await extractExemptionsFromPolicy([file], onProgress)
-  if (!ex.ok || !ex.extraction) return { ok: false, error: ex.error ?? '증권 판독에 실패했습니다.' }
-  const startDate = ex.extraction.startDate || p.policyDate || ''
+  // 2) AI 통합 판독 (보장개시일·면책·감액·갱신/완납/만기일)
+  const issue = fileSizeIssue(file)
+  if (issue) return { ok: false, error: issue }
+  onProgress?.('증권 압축·준비 중…')
+  const prepared = await prepareFiles([file])
+  if (!prepared.ok) return { ok: false, error: prepared.error ?? '파일 준비 중 오류가 발생했습니다.' }
+  onProgress?.('AI가 증권을 읽는 중… (30초~1분)')
+  let ex: any = null
+  try {
+    const res = await c.functions.invoke('policy-extract-plus', { body: { files: prepared.docs } })
+    if (res.error) return { ok: false, error: '증권 판독에 실패했습니다.' }
+    ex = (res.data as any)?.extraction ?? null
+  } catch {
+    return { ok: false, error: '증권 판독에 실패했습니다.' }
+  }
+  if (!ex || !Array.isArray(ex.items)) return { ok: false, error: '증권 판독 결과가 비어 있습니다.' }
+
+  const items = (ex.items as any[])
+    .map((it) => ({
+      coverage: String(it.coverage ?? '').trim(),
+      waitingDays: Math.max(0, Math.min(3650, Math.round(Number(it.waitingDays) || 0))),
+      waitingRule: String(it.waitingRule ?? ''),
+      basis: it.basis === 'policy' ? 'policy' : 'standard'
+    }))
+    .filter((it) => it.coverage && it.waitingDays > 0)
+  const reductions = (Array.isArray(ex.reductions) ? (ex.reductions as any[]) : [])
+    .map((it) => ({
+      coverage: String(it.coverage ?? '').trim(),
+      reductionDays: Math.max(0, Math.min(3650, Math.round(Number(it.reductionDays) || 0))),
+      reductionPercent: Math.max(0, Math.min(100, Math.round(Number(it.reductionPercent) || 0)))
+    }))
+    .filter((it) => it.coverage && it.reductionDays > 0)
+  const startDate = normalizeDate(ex.startDate) || p.policyDate || ''
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
     return { ok: false, error: '보장개시일(가입일)을 못 읽었습니다. 보관함에서 가입일을 입력하고 다시 시도해 주세요.' }
   }
-  const insurer = ex.extraction.insurer || p.insurer || null
-  // 3) 담당 FC 앞으로 등록(엣지함수).
-  onProgress?.('담당 FC 앞으로 면책 등록 중…')
-  let data: any = null
-  try {
-    const res = await c.functions.invoke('policy-exemption-register', {
-      body: {
-        customerId: p.customerId,
-        startDate,
-        insurer,
-        productName: ex.extraction.productName,
-        items: ex.extraction.items
-      }
-    })
-    data = res.data
-    if (res.error) return { ok: false, error: '면책 등록 중 오류가 발생했습니다.' }
-  } catch {
-    return { ok: false, error: '면책 등록 중 오류가 발생했습니다.' }
-  }
-  if (!data?.ok) return { ok: false, error: data?.error ?? '면책 등록에 실패했습니다.' }
+  const insurer = (typeof ex.insurer === 'string' && ex.insurer.trim()) || p.insurer || null
 
-  // 4) 보관함 카드 표시용 요약 저장.
-  const ends = ex.extraction.items.map((it) => addDays(startDate, it.waitingDays))
-  const exemptionEnd = ends.sort().slice(-1)[0] ?? null
-  // 알릴의무 요약: 보장개시일 + 면책(담보별) + 감액·참고(notes).
-  const myeonchaek = ex.extraction.items.map((it) => `${it.coverage} ${waitLabel(it.waitingDays)}`).join(', ')
-  const notes = (ex.extraction.notes || '').trim()
+  // 3) 담당 FC 앞으로 면책 등록 (있을 때)
+  if (items.length > 0) {
+    onProgress?.('담당 FC 앞으로 면책 등록 중…')
+    try {
+      const res = await c.functions.invoke('policy-exemption-register', {
+        body: { customerId: p.customerId, startDate, insurer, productName: ex.productName ?? null, items }
+      })
+      if (res.error || !(res.data as any)?.ok) return { ok: false, error: (res.data as any)?.error ?? '면책 등록에 실패했습니다.' }
+    } catch {
+      return { ok: false, error: '면책 등록 중 오류가 발생했습니다.' }
+    }
+  }
+
+  // 4) 생애주기 날짜 저장(소개 보드 자동 반영) + 알릴의무 요약(보장개시일·면책·감액)
+  const myeonchaek = items.map((it) => `${it.coverage} ${waitLabel(it.waitingDays)}`).join(', ')
+  const gamaek = reductions.map((it) => `${it.coverage} ${waitLabel(it.reductionDays)}${it.reductionPercent ? ` ${it.reductionPercent}%` : ''}`).join(', ')
   const parts = [`보장개시일 ${startDate}`]
   if (myeonchaek) parts.push(`면책: ${myeonchaek}`)
-  if (notes) parts.push(`감액·참고: ${notes}`)
+  if (gamaek) parts.push(`감액: ${gamaek}`)
   const summary = parts.join(' | ')
+  const ends = items.map((it) => addDays(startDate, it.waitingDays))
+  const exemptionEnd = ends.sort().slice(-1)[0] ?? null
+  const patch: Record<string, unknown> = { exemption_summary: summary, exemption_end: exemptionEnd, updated_at: new Date().toISOString() }
+  const rd = normalizeDate(ex.renewalDate)
+  if (rd && !p.renewalDate) patch.renewal_date = rd
+  const pd = normalizeDate(ex.paidupDate)
+  if (pd && !p.paidupDate) patch.paidup_date = pd
+  const md = normalizeDate(ex.maturityDate)
+  if (md && !p.maturityDate) patch.maturity_date = md
   try {
-    await c.from('customer_policies').update({ exemption_summary: summary, exemption_end: exemptionEnd, updated_at: new Date().toISOString() }).eq('id', p.id)
+    await c.from('customer_policies').update(patch).eq('id', p.id)
   } catch {
     /* 표시용 — 실패해도 면책 등록은 이미 됨 */
   }
-  return { ok: true, count: Number(data.count) || ex.extraction.items.length, summary }
+  return { ok: true, count: items.length, summary }
 }
 
 /** 증권 삭제(총무·관리자). 파일 + 행. */
