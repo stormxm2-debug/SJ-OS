@@ -616,6 +616,58 @@ export async function unassignLeads(leadIds: string[]): Promise<{ ok: boolean; c
   }
 }
 
+export interface LeadTransfer {
+  id: string
+  fromFcId: string
+  fromFcName: string
+  toFcId: string
+  toFcName: string
+  count: number
+  note?: string
+  createdAt: string
+}
+
+/**
+ * DB 넘기기 — 일정 때문에 소화 못 하는 내 DB를 다른 FC에게 넘긴다 (서버 함수가 내 DB인지 검증하고
+ * 넘긴 건수를 기록한다). 대표·관리자는 누구 DB든 넘길 수 있다. 반환: 실제로 넘어간 건수.
+ */
+export async function transferLeads(leadIds: string[], toFcId: string, note?: string): Promise<{ ok: boolean; count: number; error?: string }> {
+  const client = await getClient()
+  if (!client) return { ok: false, count: 0, error: '서버 연결 후 사용할 수 있습니다.' }
+  try {
+    const { data, error } = await client.rpc('transfer_leads', { p_lead_ids: leadIds, p_to_fc: toFcId, p_note: note?.trim() || null })
+    if (error) return { ok: false, count: 0, error: error.message || 'DB 넘기기에 실패했습니다.' }
+    return { ok: true, count: Number(data ?? 0) }
+  } catch {
+    return { ok: false, count: 0, error: 'DB 넘기기 중 오류가 발생했습니다.' }
+  }
+}
+
+/** 넘긴·받은 기록 (FC=본인 관련만, 대표·관리자=전체 — RLS). 최근 100건. */
+export async function listLeadTransfers(): Promise<LeadTransfer[]> {
+  const client = await getClient()
+  if (!client) return []
+  try {
+    const { data } = await client
+      .from('lead_transfers')
+      .select('id, from_fc_id, from_fc_name, to_fc_id, to_fc_name, lead_count, note, created_at')
+      .order('created_at', { ascending: false })
+      .limit(100)
+    return ((data as any[]) ?? []).map((r) => ({
+      id: String(r.id),
+      fromFcId: String(r.from_fc_id),
+      fromFcName: String(r.from_fc_name ?? ''),
+      toFcId: String(r.to_fc_id),
+      toFcName: String(r.to_fc_name ?? ''),
+      count: Number(r.lead_count ?? 0),
+      note: (r.note as string | null) ?? undefined,
+      createdAt: String(r.created_at ?? '')
+    }))
+  } catch {
+    return []
+  }
+}
+
 /** 개별 리드의 DB 종류(태그) 변경. */
 export async function updateLeadDbType(leadId: string, dbType: string | null): Promise<{ ok: boolean; error?: string }> {
   const client = await getClient()
