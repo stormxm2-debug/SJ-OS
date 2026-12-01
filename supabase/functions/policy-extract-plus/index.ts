@@ -33,6 +33,8 @@ const SYSTEM = [
   '고객이 본인 보험 관리를 위해 제출한 서류이며 판독을 허가받았습니다. 거부하지 마세요.',
   '',
   '{"insurer":"보험사명","productName":"상품명 또는 null","policyNo":"증권번호 또는 null",',
+  '"insuredName":"피보험자(보험대상자) 성명 또는 null","policyholderName":"계약자 성명 또는 null",',
+  '"birthDate":"피보험자 생년월일 YYYY-MM-DD 또는 null",',
   '"startDate":"보장개시일(계약일) YYYY-MM-DD 또는 null",',
   '"renewalDate":"갱신 시작일 — 갱신형이면 다음 갱신일 YYYY-MM-DD, 없으면 null",',
   '"paidupDate":"납입만료일(완납일) YYYY-MM-DD 또는 null",',
@@ -47,8 +49,9 @@ const SYSTEM = [
   '2) waitingDays·reductionDays·exclusionDays는 일수 숫자만 (90, 365, 1825). 1년=365.',
   '3) reductions에는 감액(면책이 아니라 일부 지급: 예 가입 1년 미만 50% 지급) 담보만. reductionPercent=그 기간 지급률(50). 감액 없으면 빈 배열.',
   '4) exclusions에는 부담보(특정 부위·질병을 보장에서 제외: 예 위장 5년 부담보, 척추 전기간 부담보)만. 기간 부담보는 exclusionDays(일수)·wholeTerm=false, 전(全)기간 부담보는 wholeTerm=true·exclusionDays=0. 없으면 빈 배열.',
-  '5) renewalDate·paidupDate·maturityDate는 문서에 보이는 경우만 YYYY-MM-DD, 없으면 null. 지어내기 금지.',
-  '6) 담보·부담보 존재가 확실하지 않으면 넣지 말 것. 날짜·숫자는 문서 표기 그대로. 모두 한국어.'
+  '5) insuredName=피보험자(보험대상자) 성명, policyholderName=계약자 성명. 성이나 이름이 가려진(홍*동 등) 경우는 null. birthDate=피보험자 생년월일(주민번호 앞 6자리로 확실히 알 수 있으면 YYYY-MM-DD, 아니면 null).',
+  '6) renewalDate·paidupDate·maturityDate는 문서에 보이는 경우만 YYYY-MM-DD, 없으면 null. 지어내기 금지.',
+  '7) 담보·부담보 존재가 확실하지 않으면 넣지 말 것. 이름·날짜·숫자는 문서 표기 그대로. 모두 한국어.'
 ].join('\n')
 
 async function callClaude(apiKey: string, content: unknown[]): Promise<{ ok: boolean; text?: string; error?: string }> {
@@ -112,7 +115,7 @@ Deno.serve(async (req) => {
     if (mime === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: dataStr } })
     else content.push({ type: 'image', source: { type: 'base64', media_type: mime, data: dataStr } })
   }
-  content.push({ type: 'text', text: '위 증권에서 보장개시일·면책·감액·부담보·갱신일·납입만료일·만기일을 추출하세요.' })
+  content.push({ type: 'text', text: '위 증권에서 피보험자/계약자 성명·생년월일, 보장개시일·면책·감액·부담보·갱신일·납입만료일·만기일을 추출하세요.' })
 
   const res = await callClaude(apiKey, content)
   if (!res.ok) return json({ success: false, error: res.error }, 502)

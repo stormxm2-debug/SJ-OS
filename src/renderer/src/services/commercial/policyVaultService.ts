@@ -178,8 +178,226 @@ export function noticeMessageFor(p: PolicyDoc): string {
   return lines.join('\n')
 }
 
+/** AI 판독 결과(검증·정규화 완료). 자동 업로드·면책 분석 공통. */
+export interface PolicyExtraction {
+  insurer: string | null
+  productName: string | null
+  startDate: string | null
+  renewalDate: string | null
+  paidupDate: string | null
+  maturityDate: string | null
+  insuredName: string | null
+  policyholderName: string | null
+  birthDate: string | null
+  items: { coverage: string; waitingDays: number; waitingRule: string; basis: 'policy' | 'standard' }[]
+  reductions: { coverage: string; reductionDays: number; reductionPercent: number }[]
+  exclusions: { target: string; exclusionDays: number; wholeTerm: boolean }[]
+}
+
+function cleanName(v: unknown): string | null {
+  const s = String(v ?? '').trim()
+  return s && s.length <= 40 && !s.includes('*') ? s : null
+}
+
+function parseExtraction(ex: any): PolicyExtraction {
+  const items = (Array.isArray(ex?.items) ? (ex.items as any[]) : [])
+    .map((it) => ({
+      coverage: String(it.coverage ?? '').trim(),
+      waitingDays: Math.max(0, Math.min(3650, Math.round(Number(it.waitingDays) || 0))),
+      waitingRule: String(it.waitingRule ?? ''),
+      basis: (it.basis === 'policy' ? 'policy' : 'standard') as 'policy' | 'standard'
+    }))
+    .filter((it) => it.coverage && it.waitingDays > 0)
+  const reductions = (Array.isArray(ex?.reductions) ? (ex.reductions as any[]) : [])
+    .map((it) => ({
+      coverage: String(it.coverage ?? '').trim(),
+      reductionDays: Math.max(0, Math.min(3650, Math.round(Number(it.reductionDays) || 0))),
+      reductionPercent: Math.max(0, Math.min(100, Math.round(Number(it.reductionPercent) || 0)))
+    }))
+    .filter((it) => it.coverage && it.reductionDays > 0)
+  const exclusions = (Array.isArray(ex?.exclusions) ? (ex.exclusions as any[]) : [])
+    .map((it) => ({
+      target: String(it.target ?? '').trim(),
+      exclusionDays: Math.max(0, Math.min(36500, Math.round(Number(it.exclusionDays) || 0))),
+      wholeTerm: it.wholeTerm === true
+    }))
+    .filter((it) => it.target && (it.wholeTerm || it.exclusionDays > 0))
+  return {
+    insurer: (typeof ex?.insurer === 'string' && ex.insurer.trim()) || null,
+    productName: (typeof ex?.productName === 'string' && ex.productName.trim()) || null,
+    startDate: normalizeDate(ex?.startDate),
+    renewalDate: normalizeDate(ex?.renewalDate),
+    paidupDate: normalizeDate(ex?.paidupDate),
+    maturityDate: normalizeDate(ex?.maturityDate),
+    insuredName: cleanName(ex?.insuredName),
+    policyholderName: cleanName(ex?.policyholderName),
+    birthDate: normalizeDate(ex?.birthDate),
+    items,
+    reductions,
+    exclusions
+  }
+}
+
+/** 알릴의무 요약(보장개시일·면책·감액·부담보) + 면책 종료일(가장 늦은 면책). */
+function buildSummary(ex: PolicyExtraction, startDate: string): { summary: string; exemptionEnd: string | null } {
+  const myeonchaek = ex.items.map((it) => `${it.coverage} ${waitLabel(it.waitingDays)}`).join(', ')
+  const gamaek = ex.reductions.map((it) => `${it.coverage} ${waitLabel(it.reductionDays)}${it.reductionPercent ? ` ${it.reductionPercent}%` : ''}`).join(', ')
+  const budambo = ex.exclusions
+    .map((it) => (it.wholeTerm ? `${it.target} 전(全)기간` : `${it.target} ${waitLabel(it.exclusionDays)}(~${addDays(startDate, it.exclusionDays)})`))
+    .join(', ')
+  const parts = [`보장개시일 ${startDate}`]
+  if (myeonchaek) parts.push(`면책: ${myeonchaek}`)
+  if (gamaek) parts.push(`감액: ${gamaek}`)
+  if (budambo) parts.push(`부담보: ${budambo}`)
+  const ends = ex.items.map((it) => addDays(startDate, it.waitingDays))
+  return { summary: parts.join(' | '), exemptionEnd: ends.sort().slice(-1)[0] ?? null }
+}
+
+/** 담당 FC 앞으로 면책(policy_exemptions) 등록 — 면책 담보가 있을 때만(엣지함수, service_role). */
+async function registerExemptions(
+  c: any,
+  customerId: string,
+  startDate: string,
+  insurer: string | null,
+  productName: string | null,
+  items: PolicyExtraction['items']
+): Promise<{ ok: boolean; error?: string }> {
+  if (items.length === 0) return { ok: true }
+  try {
+    const res = await c.functions.invoke('policy-exemption-register', {
+      body: { customerId, startDate, insurer, productName, items }
+    })
+    if (res.error || !(res.data as any)?.ok) return { ok: false, error: (res.data as any)?.error ?? '면책 등록에 실패했습니다.' }
+    return { ok: true }
+  } catch {
+    return { ok: false, error: '면책 등록 중 오류가 발생했습니다.' }
+  }
+}
+
+/** customer_policies 행에 요약·면책종료일·생애주기 날짜 반영(표시용, 실패해도 치명적 아님). */
+async function saveSummaryToRow(
+  c: any,
+  policyId: string,
+  summary: string,
+  exemptionEnd: string | null,
+  ex: PolicyExtraction,
+  existing: { renewalDate?: string | null; paidupDate?: string | null; maturityDate?: string | null }
+): Promise<void> {
+  const patch: Record<string, unknown> = { exemption_summary: summary, exemption_end: exemptionEnd, updated_at: new Date().toISOString() }
+  if (ex.renewalDate && !existing.renewalDate) patch.renewal_date = ex.renewalDate
+  if (ex.paidupDate && !existing.paidupDate) patch.paidup_date = ex.paidupDate
+  if (ex.maturityDate && !existing.maturityDate) patch.maturity_date = ex.maturityDate
+  try {
+    await c.from('customer_policies').update(patch).eq('id', policyId)
+  } catch {
+    /* 표시용 — 실패해도 면책 등록은 이미 됨 */
+  }
+}
+
 /**
- * [면책 분석] — 증권 PDF를 AI(claim-expert)로 판독해, 그 고객의 '담당 FC' 앞으로
+ * 증권 PDF를 AI로 판독만(DB 변경 없음). 자동 업로드(누구 증권인지 파악)·면책 분석의 공통 입구.
+ * 보험사·상품·날짜·피보험자/계약자명·생년월일·면책·감액·부담보를 한 번에 읽는다.
+ */
+export async function extractPolicy(
+  file: File,
+  onProgress?: (msg: string) => void
+): Promise<{ ok: true; extraction: PolicyExtraction } | { ok: false; error: string }> {
+  const c = await sb()
+  if (!c) return { ok: false, error: '서버 연동이 필요합니다.' }
+  const issue = fileSizeIssue(file)
+  if (issue) return { ok: false, error: issue }
+  onProgress?.('증권 압축·준비 중…')
+  const prepared = await prepareFiles([file])
+  if (!prepared.ok) return { ok: false, error: prepared.error ?? '파일 준비 중 오류가 발생했습니다.' }
+  onProgress?.('AI가 증권을 읽는 중… (30초~1분)')
+  let ex: any = null
+  try {
+    const res = await c.functions.invoke('policy-extract-plus', { body: { files: prepared.docs } })
+    if (res.error) return { ok: false, error: '증권 판독에 실패했습니다.' }
+    ex = (res.data as any)?.extraction ?? null
+  } catch {
+    return { ok: false, error: '증권 판독에 실패했습니다.' }
+  }
+  if (!ex || !Array.isArray(ex.items)) return { ok: false, error: '증권 판독 결과가 비어 있습니다.' }
+  return { ok: true, extraction: parseExtraction(ex) }
+}
+
+/**
+ * 자동 업로드 — 이미 판독한 extraction으로 '고객에게' 증권을 저장하고
+ * 면책 등록·알릴의무 요약까지 완성한다(총무가 FC만 고르고 PDF만 올리면 끝).
+ */
+export async function commitExtractedPolicy(
+  args: { file: File; customerId: string; extraction: PolicyExtraction; kind: 'ours' | 'existing' },
+  onProgress?: (msg: string) => void
+): Promise<{ ok: boolean; count?: number; summary?: string; error?: string }> {
+  const { file, customerId, extraction: ex, kind } = args
+  const c = await sb()
+  if (!c) return { ok: false, error: '서버 연동이 필요합니다.' }
+  const me = await uid(c)
+  if (!me) return { ok: false, error: '로그인 후 사용할 수 있습니다.' }
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    return { ok: false, error: '증권은 PDF 파일만 업로드할 수 있습니다.' }
+  }
+  if (file.size > MAX_MB * 1024 * 1024) return { ok: false, error: `파일은 ${MAX_MB}MB 이하여야 합니다.` }
+
+  // 담당 FC(fc_id) — 편의 필터용.
+  let fcId: string | null = null
+  try {
+    const { data: cust } = await c.from('customers').select('owner_staff_id').eq('id', customerId).maybeSingle()
+    fcId = (cust?.owner_staff_id as string | null) ?? null
+  } catch {
+    fcId = null
+  }
+
+  const rand = (crypto as { randomUUID?: () => string }).randomUUID?.() ?? String(Date.now())
+  const path = `${customerId}/${rand}.pdf`
+  onProgress?.('증권 저장 중…')
+  try {
+    const up = await c.storage.from(BUCKET).upload(path, file, { contentType: 'application/pdf', upsert: false })
+    if (up.error) return { ok: false, error: '업로드에 실패했습니다.' }
+  } catch {
+    return { ok: false, error: '업로드 중 오류가 발생했습니다.' }
+  }
+  const { data: inserted, error } = await c
+    .from('customer_policies')
+    .insert({
+      customer_id: customerId,
+      fc_id: fcId,
+      insurer: ex.insurer,
+      product: ex.productName,
+      file_path: path,
+      file_name: file.name.slice(0, 120),
+      policy_date: ex.startDate,
+      policy_kind: kind === 'existing' ? 'existing' : 'ours',
+      renewal_date: ex.renewalDate,
+      paidup_date: ex.paidupDate,
+      maturity_date: ex.maturityDate
+    })
+    .select('id')
+    .single()
+  if (error || !inserted) {
+    try {
+      await c.storage.from(BUCKET).remove([path])
+    } catch {
+      /* ignore */
+    }
+    return { ok: false, error: '증권 정보 저장에 실패했습니다.' }
+  }
+  const policyId = (inserted as any).id as string
+
+  // 보장개시일이 있을 때만 면책 등록 + 요약(없으면 파일만 보관).
+  if (ex.startDate && /^\d{4}-\d{2}-\d{2}$/.test(ex.startDate)) {
+    onProgress?.('담당 FC 앞으로 면책 등록 중…')
+    const reg = await registerExemptions(c, customerId, ex.startDate, ex.insurer, ex.productName, ex.items)
+    const { summary, exemptionEnd } = buildSummary(ex, ex.startDate)
+    await saveSummaryToRow(c, policyId, summary, exemptionEnd, ex, {})
+    return { ok: true, count: reg.ok ? ex.items.length : 0, summary }
+  }
+  return { ok: true, count: 0 }
+}
+
+/**
+ * [면책 분석] — 이미 보관된 증권 행(p)을 AI로 판독해, 그 고객의 '담당 FC' 앞으로
  * 면책(policy_exemptions)을 등록한다(엣지함수 policy-exemption-register, service_role).
  * 등록되면 기존 cron이 D-7/도래 알림을 FC·고객에게 자동 발송한다.
  * 보관함 카드 표시용으로 customer_policies에도 요약·면책종료일을 저장한다.
@@ -201,90 +419,25 @@ export async function analyzePolicyExemptions(
   } catch {
     return { ok: false, error: '증권 파일을 불러오지 못했습니다.' }
   }
-  // 2) AI 통합 판독 (보장개시일·면책·감액·갱신/완납/만기일)
-  const issue = fileSizeIssue(file)
-  if (issue) return { ok: false, error: issue }
-  onProgress?.('증권 압축·준비 중…')
-  const prepared = await prepareFiles([file])
-  if (!prepared.ok) return { ok: false, error: prepared.error ?? '파일 준비 중 오류가 발생했습니다.' }
-  onProgress?.('AI가 증권을 읽는 중… (30초~1분)')
-  let ex: any = null
-  try {
-    const res = await c.functions.invoke('policy-extract-plus', { body: { files: prepared.docs } })
-    if (res.error) return { ok: false, error: '증권 판독에 실패했습니다.' }
-    ex = (res.data as any)?.extraction ?? null
-  } catch {
-    return { ok: false, error: '증권 판독에 실패했습니다.' }
-  }
-  if (!ex || !Array.isArray(ex.items)) return { ok: false, error: '증권 판독 결과가 비어 있습니다.' }
-
-  const items = (ex.items as any[])
-    .map((it) => ({
-      coverage: String(it.coverage ?? '').trim(),
-      waitingDays: Math.max(0, Math.min(3650, Math.round(Number(it.waitingDays) || 0))),
-      waitingRule: String(it.waitingRule ?? ''),
-      basis: it.basis === 'policy' ? 'policy' : 'standard'
-    }))
-    .filter((it) => it.coverage && it.waitingDays > 0)
-  const reductions = (Array.isArray(ex.reductions) ? (ex.reductions as any[]) : [])
-    .map((it) => ({
-      coverage: String(it.coverage ?? '').trim(),
-      reductionDays: Math.max(0, Math.min(3650, Math.round(Number(it.reductionDays) || 0))),
-      reductionPercent: Math.max(0, Math.min(100, Math.round(Number(it.reductionPercent) || 0)))
-    }))
-    .filter((it) => it.coverage && it.reductionDays > 0)
-  const exclusions = (Array.isArray(ex.exclusions) ? (ex.exclusions as any[]) : [])
-    .map((it) => ({
-      target: String(it.target ?? '').trim(),
-      exclusionDays: Math.max(0, Math.min(36500, Math.round(Number(it.exclusionDays) || 0))),
-      wholeTerm: it.wholeTerm === true
-    }))
-    .filter((it) => it.target && (it.wholeTerm || it.exclusionDays > 0))
-  const startDate = normalizeDate(ex.startDate) || p.policyDate || ''
+  // 2) AI 통합 판독.
+  const r = await extractPolicy(file, onProgress)
+  if (!r.ok) return r
+  const ex = r.extraction
+  const startDate = ex.startDate || normalizeDate(p.policyDate) || ''
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
     return { ok: false, error: '보장개시일(가입일)을 못 읽었습니다. 보관함에서 가입일을 입력하고 다시 시도해 주세요.' }
   }
-  const insurer = (typeof ex.insurer === 'string' && ex.insurer.trim()) || p.insurer || null
-
-  // 3) 담당 FC 앞으로 면책 등록 (있을 때)
-  if (items.length > 0) {
-    onProgress?.('담당 FC 앞으로 면책 등록 중…')
-    try {
-      const res = await c.functions.invoke('policy-exemption-register', {
-        body: { customerId: p.customerId, startDate, insurer, productName: ex.productName ?? null, items }
-      })
-      if (res.error || !(res.data as any)?.ok) return { ok: false, error: (res.data as any)?.error ?? '면책 등록에 실패했습니다.' }
-    } catch {
-      return { ok: false, error: '면책 등록 중 오류가 발생했습니다.' }
-    }
-  }
-
-  // 4) 생애주기 날짜 저장(소개 보드 자동 반영) + 알릴의무 요약(보장개시일·면책·감액)
-  const myeonchaek = items.map((it) => `${it.coverage} ${waitLabel(it.waitingDays)}`).join(', ')
-  const gamaek = reductions.map((it) => `${it.coverage} ${waitLabel(it.reductionDays)}${it.reductionPercent ? ` ${it.reductionPercent}%` : ''}`).join(', ')
-  const budambo = exclusions
-    .map((it) => (it.wholeTerm ? `${it.target} 전(全)기간` : `${it.target} ${waitLabel(it.exclusionDays)}(~${addDays(startDate, it.exclusionDays)})`))
-    .join(', ')
-  const parts = [`보장개시일 ${startDate}`]
-  if (myeonchaek) parts.push(`면책: ${myeonchaek}`)
-  if (gamaek) parts.push(`감액: ${gamaek}`)
-  if (budambo) parts.push(`부담보: ${budambo}`)
-  const summary = parts.join(' | ')
-  const ends = items.map((it) => addDays(startDate, it.waitingDays))
-  const exemptionEnd = ends.sort().slice(-1)[0] ?? null
-  const patch: Record<string, unknown> = { exemption_summary: summary, exemption_end: exemptionEnd, updated_at: new Date().toISOString() }
-  const rd = normalizeDate(ex.renewalDate)
-  if (rd && !p.renewalDate) patch.renewal_date = rd
-  const pd = normalizeDate(ex.paidupDate)
-  if (pd && !p.paidupDate) patch.paidup_date = pd
-  const md = normalizeDate(ex.maturityDate)
-  if (md && !p.maturityDate) patch.maturity_date = md
-  try {
-    await c.from('customer_policies').update(patch).eq('id', p.id)
-  } catch {
-    /* 표시용 — 실패해도 면책 등록은 이미 됨 */
-  }
-  return { ok: true, count: items.length, summary }
+  // 3) 면책 등록(있을 때) + 요약 저장.
+  onProgress?.('담당 FC 앞으로 면책 등록 중…')
+  const reg = await registerExemptions(c, p.customerId, startDate, ex.insurer || p.insurer, ex.productName, ex.items)
+  if (!reg.ok) return { ok: false, error: reg.error }
+  const { summary, exemptionEnd } = buildSummary(ex, startDate)
+  await saveSummaryToRow(c, p.id, summary, exemptionEnd, ex, {
+    renewalDate: p.renewalDate,
+    paidupDate: p.paidupDate,
+    maturityDate: p.maturityDate
+  })
+  return { ok: true, count: ex.items.length, summary }
 }
 
 /** 증권 삭제(총무·관리자). 파일 + 행. */
