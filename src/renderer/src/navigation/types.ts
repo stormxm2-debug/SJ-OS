@@ -46,6 +46,7 @@ export type View =
   | { name: 'files' }
   | { name: 'a4-print' }
   | { name: 'policy-vault' }
+  | { name: 'referral-board' }
   | { name: 'memo' }
   | { name: 'content-board' }
   | { name: 'ai-team-guide' }

@@ -43,6 +43,7 @@ import SalesRecruitingListPage from '@renderer/pages/SalesRecruitingListPage'
 import SharedFilesPage from '@renderer/pages/SharedFilesPage'
 import A4PrintPage from '@renderer/pages/A4PrintPage'
 import PolicyVaultPage from '@renderer/pages/PolicyVaultPage'
+import ReferralBoardPage from '@renderer/pages/ReferralBoardPage'
 import MemoPage from '@renderer/pages/MemoPage'
 import ContentBoardPage from '@renderer/pages/ContentBoardPage'
 import AiTeamGuidePage from '@renderer/pages/AiTeamGuidePage'
@@ -185,6 +186,8 @@ export default function Router(): JSX.Element {
       return <A4PrintPage />
     case 'policy-vault':
       return <PolicyVaultPage />
+    case 'referral-board':
+      return <ReferralBoardPage />
     case 'memo':
       return <MemoPage />
     case 'content-board':

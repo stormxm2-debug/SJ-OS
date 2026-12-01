@@ -102,6 +102,7 @@ export const MOBILE_MENU: MobileMenuCategory[] = [
       { key: 'files', label: '자료실', icon: FolderOpen, view: { name: 'files' } },
       { key: 'a4-print', label: '서류 A4 인쇄', icon: Printer, view: { name: 'a4-print' } },
       { key: 'policy-vault', label: '증권 보관함', icon: ShieldCheck, view: { name: 'policy-vault' } },
+      { key: 'referral-board', label: '소개 보드', icon: HeartHandshake, view: { name: 'referral-board' } },
       { key: 'memo', label: '메모장', icon: StickyNote, view: { name: 'memo' } },
       { key: 'content-board', label: '콘텐츠 보드', icon: Clapperboard, view: { name: 'content-board' } },
       { key: 'ai-team-guide', label: 'AI 드림팀 가이드', icon: Bot, view: { name: 'ai-team-guide' } },

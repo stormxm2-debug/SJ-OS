@@ -25,6 +25,10 @@ export interface PolicyDoc {
   policyDate: string | null
   exemptionSummary: string | null
   exemptionEnd: string | null
+  policyKind: 'ours' | 'existing'
+  renewalDate: string | null
+  paidupDate: string | null
+  maturityDate: string | null
   createdAt: string
 }
 
@@ -39,7 +43,7 @@ async function uid(c: any): Promise<string | null> {
 }
 
 const COLS =
-  'id, customer_id, insurer, product, file_path, file_name, policy_date, exemption_summary, exemption_end, created_at, customer:customers(name, owner_staff_id)'
+  'id, customer_id, insurer, product, file_path, file_name, policy_date, exemption_summary, exemption_end, policy_kind, renewal_date, paidup_date, maturity_date, created_at, customer:customers(name, owner_staff_id)'
 
 function map(r: any): PolicyDoc {
   return {
@@ -53,6 +57,10 @@ function map(r: any): PolicyDoc {
     policyDate: r.policy_date ?? null,
     exemptionSummary: r.exemption_summary ?? null,
     exemptionEnd: r.exemption_end ?? null,
+    policyKind: r.policy_kind === 'existing' ? 'existing' : 'ours',
+    renewalDate: r.renewal_date ?? null,
+    paidupDate: r.paidup_date ?? null,
+    maturityDate: r.maturity_date ?? null,
     createdAt: r.created_at
   }
 }
@@ -72,7 +80,7 @@ export async function listPolicies(opts?: { customerId?: string }): Promise<Poli
 export async function uploadPolicy(
   customerId: string,
   file: File,
-  meta: { insurer?: string; product?: string; policyDate?: string }
+  meta: { insurer?: string; product?: string; policyDate?: string; kind?: 'ours' | 'existing'; renewalDate?: string; paidupDate?: string }
 ): Promise<{ ok: boolean; error?: string }> {
   const c = await sb()
   if (!c) return { ok: false, error: '서버 연동이 필요합니다.' }
@@ -107,7 +115,10 @@ export async function uploadPolicy(
     product: meta.product?.trim() || null,
     file_path: path,
     file_name: file.name.slice(0, 120),
-    policy_date: meta.policyDate || null
+    policy_date: meta.policyDate || null,
+    policy_kind: meta.kind === 'existing' ? 'existing' : 'ours',
+    renewal_date: meta.renewalDate || null,
+    paidup_date: meta.paidupDate || null
   })
   if (error) {
     // 행 생성 실패 시 올린 파일 정리.

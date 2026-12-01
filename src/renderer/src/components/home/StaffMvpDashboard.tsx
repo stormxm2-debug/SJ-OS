@@ -6,6 +6,7 @@ import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { ROLE_LABEL, isAdminRole } from '@renderer/navigation/roleAccess'
 import RecentAnnouncementsWidget from '@renderer/components/home/RecentAnnouncementsWidget'
 import MyTargetStatusCard from '@renderer/components/home/MyTargetStatusCard'
+import ReferralHomeCard from '@renderer/components/home/ReferralHomeCard'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import { listMyTodayAttendance, listAttendanceRecords } from '@renderer/services/commercial/attendanceService'
 import { listScheduleEvents, filterToday } from '@renderer/services/commercial/scheduleService'
@@ -104,6 +105,8 @@ export default function StaffMvpDashboard(): JSX.Element {
     <div className="space-y-4">
       {/* FC 본인 '이번달 내 실적' (목표 설정 + FC 본인일 때만 표시) */}
       <MyTargetStatusCard />
+      {/* 오늘 소개 받을 타이밍 (임박 기회 있을 때만) */}
+      <ReferralHomeCard />
       {/* Greeting banner — deep navy + gold hairline */}
       <div
         className="relative overflow-hidden rounded-2xl p-5 text-white shadow-lg ring-1 ring-black/5"
