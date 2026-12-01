@@ -169,9 +169,11 @@ export function noticeMessageFor(p: PolicyDoc): string {
   const start = seg.find((x) => x.startsWith('보장개시일'))
   const my = seg.find((x) => x.startsWith('면책'))
   const re = seg.find((x) => x.startsWith('감액'))
+  const ex = seg.find((x) => x.startsWith('부담보'))
   if (start) lines.push(`• ${start}부터 보장이 시작돼요.`)
   if (my) lines.push(`• ${my} — 이 기간에는 해당 담보 보장이 안 되니 참고해 주세요.`)
   if (re) lines.push(`• ${re} — 초기에는 일부만 지급되는 담보가 있어요.`)
+  if (ex) lines.push(`• ${ex} — 이 부위·질병은 해당 기간 동안 보장에서 제외돼요.`)
   lines.push('이 기간이 지나면 정상 보장됩니다. 궁금한 점 있으면 편하게 연락 주세요! 🙏')
   return lines.join('\n')
 }
@@ -231,6 +233,13 @@ export async function analyzePolicyExemptions(
       reductionPercent: Math.max(0, Math.min(100, Math.round(Number(it.reductionPercent) || 0)))
     }))
     .filter((it) => it.coverage && it.reductionDays > 0)
+  const exclusions = (Array.isArray(ex.exclusions) ? (ex.exclusions as any[]) : [])
+    .map((it) => ({
+      target: String(it.target ?? '').trim(),
+      exclusionDays: Math.max(0, Math.min(36500, Math.round(Number(it.exclusionDays) || 0))),
+      wholeTerm: it.wholeTerm === true
+    }))
+    .filter((it) => it.target && (it.wholeTerm || it.exclusionDays > 0))
   const startDate = normalizeDate(ex.startDate) || p.policyDate || ''
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
     return { ok: false, error: '보장개시일(가입일)을 못 읽었습니다. 보관함에서 가입일을 입력하고 다시 시도해 주세요.' }
@@ -253,9 +262,13 @@ export async function analyzePolicyExemptions(
   // 4) 생애주기 날짜 저장(소개 보드 자동 반영) + 알릴의무 요약(보장개시일·면책·감액)
   const myeonchaek = items.map((it) => `${it.coverage} ${waitLabel(it.waitingDays)}`).join(', ')
   const gamaek = reductions.map((it) => `${it.coverage} ${waitLabel(it.reductionDays)}${it.reductionPercent ? ` ${it.reductionPercent}%` : ''}`).join(', ')
+  const budambo = exclusions
+    .map((it) => (it.wholeTerm ? `${it.target} 전(全)기간` : `${it.target} ${waitLabel(it.exclusionDays)}(~${addDays(startDate, it.exclusionDays)})`))
+    .join(', ')
   const parts = [`보장개시일 ${startDate}`]
   if (myeonchaek) parts.push(`면책: ${myeonchaek}`)
   if (gamaek) parts.push(`감액: ${gamaek}`)
+  if (budambo) parts.push(`부담보: ${budambo}`)
   const summary = parts.join(' | ')
   const ends = items.map((it) => addDays(startDate, it.waitingDays))
   const exemptionEnd = ends.sort().slice(-1)[0] ?? null

@@ -39,14 +39,16 @@ const SYSTEM = [
   '"maturityDate":"만기일 YYYY-MM-DD 또는 null",',
   '"items":[{"coverage":"담보명","waitingDays":90,"waitingRule":"근거 원문 또는 표준기준(80자 이내)","basis":"policy|standard"}],',
   '"reductions":[{"coverage":"담보명","reductionDays":365,"reductionPercent":50,"rule":"근거 문구 원문(80자 이내)"}],',
+  '"exclusions":[{"target":"부담보 부위/질병명","exclusionDays":1825,"wholeTerm":false,"rule":"근거 문구 원문(80자 이내)"}],',
   '"notes":"기타 참고(200자 이내, 없으면 빈 문자열)"}',
   '',
   '규칙:',
   '1) items에는 면책(대기)기간이 있는 담보만: 문서에 명시되면 그 일수(basis=policy), 명시 없어도 관례상 확실하면(암 진단 90일 등 basis=standard). 면책 없는 담보(상해·일반 입원/수술)는 제외.',
-  '2) waitingDays·reductionDays는 일수 숫자만 (90, 365). 1년=365.',
+  '2) waitingDays·reductionDays·exclusionDays는 일수 숫자만 (90, 365, 1825). 1년=365.',
   '3) reductions에는 감액(면책이 아니라 일부 지급: 예 가입 1년 미만 50% 지급) 담보만. reductionPercent=그 기간 지급률(50). 감액 없으면 빈 배열.',
-  '4) renewalDate·paidupDate·maturityDate는 문서에 보이는 경우만 YYYY-MM-DD, 없으면 null. 지어내기 금지.',
-  '5) 담보 존재가 확실하지 않으면 넣지 말 것. 날짜·숫자는 문서 표기 그대로. 모두 한국어.'
+  '4) exclusions에는 부담보(특정 부위·질병을 보장에서 제외: 예 위장 5년 부담보, 척추 전기간 부담보)만. 기간 부담보는 exclusionDays(일수)·wholeTerm=false, 전(全)기간 부담보는 wholeTerm=true·exclusionDays=0. 없으면 빈 배열.',
+  '5) renewalDate·paidupDate·maturityDate는 문서에 보이는 경우만 YYYY-MM-DD, 없으면 null. 지어내기 금지.',
+  '6) 담보·부담보 존재가 확실하지 않으면 넣지 말 것. 날짜·숫자는 문서 표기 그대로. 모두 한국어.'
 ].join('\n')
 
 async function callClaude(apiKey: string, content: unknown[]): Promise<{ ok: boolean; text?: string; error?: string }> {
@@ -110,7 +112,7 @@ Deno.serve(async (req) => {
     if (mime === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: dataStr } })
     else content.push({ type: 'image', source: { type: 'base64', media_type: mime, data: dataStr } })
   }
-  content.push({ type: 'text', text: '위 증권에서 보장개시일·면책·감액·갱신일·납입만료일·만기일을 추출하세요.' })
+  content.push({ type: 'text', text: '위 증권에서 보장개시일·면책·감액·부담보·갱신일·납입만료일·만기일을 추출하세요.' })
 
   const res = await callClaude(apiKey, content)
   if (!res.ok) return json({ success: false, error: res.error }, 502)
