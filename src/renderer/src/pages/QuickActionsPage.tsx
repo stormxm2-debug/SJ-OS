@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CalendarDays, ClipboardList, BarChart3, UserRound, FileSearch, UserPlus, Sparkles } from 'lucide-react'
+import { FileHeart, CalendarDays, ClipboardList, BarChart3, UserRound, FileSearch, UserPlus, Sparkles } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -61,7 +61,8 @@ const QUICK_ACTIONS: QuickAction[] = [
     icon: <FileSearch className="h-5 w-5" />,
     tone: 'from-amber-500 to-orange-600',
     view: { name: 'insurance-analysis' }
-  }
+  },
+  { key: 'policy-cover', label: '증권 표지 만들기', icon: <FileHeart className="h-5 w-5" />, tone: 'from-amber-400 to-yellow-600', view: { name: 'policy-cover' } }
 ]
 
 export default function QuickActionsPage(): JSX.Element {

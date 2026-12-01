@@ -70,6 +70,7 @@ export type View =
   | { name: 'backoffice-desk' }
   | { name: 'quick-actions' }
   | { name: 'notification-settings' }
+  | { name: 'policy-cover' }
   | { name: 'staff-overview' }
   | { name: 'staff-table' }
   | { name: 'family-birthdays' }

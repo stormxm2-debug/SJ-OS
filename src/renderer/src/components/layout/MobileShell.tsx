@@ -66,6 +66,7 @@ import MorningBriefing from '@renderer/components/notifications/MorningBriefing'
 import ResolutionLockGate from '@renderer/components/attendance/ResolutionLockGate'
 import NoticePage from '@renderer/pages/NoticePage'
 import NotificationSettingsPage from '@renderer/pages/NotificationSettingsPage'
+import PolicyCoverPage from '@renderer/pages/PolicyCoverPage'
 import BirthdayPage from '@renderer/pages/BirthdayPage'
 import StatsReportPage from '@renderer/pages/StatsReportPage'
 import ContentStudioPage from '@renderer/pages/ContentStudioPage'
@@ -339,6 +340,8 @@ function MobileContent({ routeName, role }: { routeName: ViewName; role: UserRol
       return <NoticePage />
     case 'notification-settings':
       return <NotificationSettingsPage />
+    case 'policy-cover':
+      return <PolicyCoverPage />
     case 'staff-overview':
       return <StaffOverviewPage />
     case 'family-birthdays':
