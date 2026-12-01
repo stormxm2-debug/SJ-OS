@@ -151,7 +151,7 @@ function mapLead(r: Record<string, any>): Lead {
   }
 }
 
-/** 분배 대상 = 활성 영업직원(관리자/대표 제외). */
+/** 분배 대상 = 활성 영업직원 + 대표(대표 지시: 자동 배정에도 포함). 관리자·총무 제외. */
 export async function listSalesStaff(): Promise<SalesStaff[]> {
   const client = await getClient()
   if (!client) return []
@@ -163,8 +163,9 @@ export async function listSalesStaff(): Promise<SalesStaff[]> {
       .order('name')
     if (error) return []
     return ((data as any[]) ?? [])
-      // 배정 대상은 영업 라인(FC·팀장)만 — 대표·관리자·총무비서는 뺀다 (대표 지시: 총무 라인은 안 뜨게)
-      .filter((p) => p.role !== 'owner' && p.role !== 'admin' && p.role !== 'back-office')
+      // 배정 대상은 영업 라인(FC·팀장) + 대표(대표 지시: 김세종도 DB를 받을 수 있게).
+      // 관리자·총무비서는 뺀다 (대표 지시: 총무 라인은 안 뜨게)
+      .filter((p) => p.role !== 'admin' && p.role !== 'back-office')
       .map((p) => ({ id: String(p.id), name: p.name ?? '이름없음', role: p.role ?? 'fc', teamId: p.team_id }))
   } catch {
     return []

@@ -1086,7 +1086,7 @@ export default function LeadDistributionPage(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => {
-                    const eq = equalCounts(pendingRows.length, staff.map((st) => st.id))
+                    const eq = equalCounts(pendingRows.length, staffIds)
                     setCounts(Object.fromEntries(Object.entries(eq).map(([k, v]) => [k, String(v)])))
                   }}
                   className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"

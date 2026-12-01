@@ -37,7 +37,7 @@ declare
 begin
   if v_me is null then raise exception 'not authenticated'; end if;
   if p_to_fc is null or p_to_fc = v_me then raise exception '받을 FC를 골라 주세요'; end if;
-  select name into v_to_name from profiles where id = p_to_fc and status = 'active' and role in ('fc', 'team-leader');
+  select name into v_to_name from profiles where id = p_to_fc and status = 'active' and role in ('fc', 'team-leader', 'owner');
   if v_to_name is null then raise exception '받을 FC가 영업 직원이 아닙니다'; end if;
   select coalesce(name, '') into v_from_name from profiles where id = v_me;
 
