@@ -271,7 +271,8 @@ export default function LeadDistributionPage(): JSX.Element {
     void listCustomerAddresses().then(setCustAddr)
   }, [admin, custLoaded, assignMode])
   const affinity = useMemo(() => customerAffinity(custAddr, regionLevel), [custAddr, regionLevel])
-  const staffIds = useMemo(() => staff.map((st) => st.id), [staff])
+  // 지역 담당 자동 추천·균등 나누기는 영업 직원끼리만 (대표는 직접 고를 때만)
+  const staffIds = useMemo(() => staff.filter((st) => st.role !== 'owner').map((st) => st.id), [staff])
   useEffect(() => {
     if (assignMode !== 'region') return
     setRegionMap((prev) => {
@@ -1086,7 +1087,7 @@ export default function LeadDistributionPage(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => {
-                    const eq = equalCounts(pendingRows.length, staff.map((st) => st.id))
+                    const eq = equalCounts(pendingRows.length, staffIds)
                     setCounts(Object.fromEntries(Object.entries(eq).map(([k, v]) => [k, String(v)])))
                   }}
                   className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"

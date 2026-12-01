@@ -151,7 +151,7 @@ function mapLead(r: Record<string, any>): Lead {
   }
 }
 
-/** 분배 대상 = 활성 영업직원(관리자/대표 제외). */
+/** 분배 대상 = 활성 영업직원 + 대표(직접 골라 배정할 때만 — 자동 균등 배정에서는 제외). 관리자·총무 제외. */
 export async function listSalesStaff(): Promise<SalesStaff[]> {
   const client = await getClient()
   if (!client) return []
@@ -163,8 +163,9 @@ export async function listSalesStaff(): Promise<SalesStaff[]> {
       .order('name')
     if (error) return []
     return ((data as any[]) ?? [])
-      // 배정 대상은 영업 라인(FC·팀장)만 — 대표·관리자·총무비서는 뺀다 (대표 지시: 총무 라인은 안 뜨게)
-      .filter((p) => p.role !== 'owner' && p.role !== 'admin' && p.role !== 'back-office')
+      // 배정 대상은 영업 라인(FC·팀장) + 대표(대표 지시: 김세종도 DB를 받을 수 있게).
+      // 관리자·총무비서는 뺀다 (대표 지시: 총무 라인은 안 뜨게)
+      .filter((p) => p.role !== 'admin' && p.role !== 'back-office')
       .map((p) => ({ id: String(p.id), name: p.name ?? '이름없음', role: p.role ?? 'fc', teamId: p.team_id }))
   } catch {
     return []
@@ -183,7 +184,8 @@ export async function distributeLeads(inputs: LeadInput[], dbType?: string, vend
   const me = await uid(client)
   if (!me) return { ok: false, assigned: 0, perStaff: {}, error: '로그인 후 사용할 수 있습니다.' }
 
-  const staff = await listSalesStaff()
+  // 자동 균등 배정은 영업 직원끼리만 — 대표는 직접 골라 배정할 때만 받는다.
+  const staff = (await listSalesStaff()).filter((s) => s.role !== 'owner')
   if (staff.length === 0) return { ok: false, assigned: 0, perStaff: {}, error: '분배할 활성 직원이 없습니다. 직원을 먼저 등록·활성화해 주세요.' }
 
   // 현재 미콜(new) 부하 집계.
