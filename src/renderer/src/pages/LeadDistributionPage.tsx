@@ -9,6 +9,7 @@ import {
   Clock,
   CheckCircle2,
   ArrowRightLeft,
+  Trash2,
   ListChecks,
   Flame,
   UserRound,
@@ -41,6 +42,7 @@ import {
   listSalesStaff,
   unassignLeads,
   transferLeads,
+  deleteLeads,
   listLeadTransfers,
   type LeadTransfer,
   markCalled,
@@ -561,6 +563,17 @@ export default function LeadDistributionPage(): JSX.Element {
     setTransferNote('')
     setDistMsg(`✅ ${to.name}님에게 DB ${res.count}건을 넘겼습니다.${res.count < ids.length ? ` (${ids.length - res.count}건은 내 DB가 아니거나 이미 ${to.name}님 담당이라 제외)` : ''}`)
     await load()
+  }
+
+  /** DB 삭제 (대표·관리자) — 되돌릴 수 없으므로 확인창을 띄운다. */
+  const doDelete = async (ids: string[], label: string): Promise<void> => {
+    if (ids.length === 0) return
+    if (typeof window !== 'undefined' && !window.confirm(`${label}을(를) 삭제할까요?\n\n⚠️ 삭제한 DB는 되돌릴 수 없습니다.`)) return
+    const res = await deleteLeads(ids)
+    setPicked(new Set())
+    await load()
+    if (!res.ok) setError(res.error ?? 'DB 삭제에 실패했습니다.')
+    else setDistMsg(`🗑 DB ${res.deleted}건을 삭제했습니다.`)
   }
 
   const doReassign = async (lead: Lead, fcId: string): Promise<void> => {
@@ -1314,6 +1327,15 @@ export default function LeadDistributionPage(): JSX.Element {
             >
               미콜 전체 선택
             </button>
+            {admin ? (
+              <button
+                type="button"
+                onClick={() => setPicked(new Set(filteredLeads.map((l) => l.id)))}
+                className="rounded-lg border border-[#c6982f]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]"
+              >
+                전체 선택 ({filteredLeads.length})
+              </button>
+            ) : null}
             {picked.size > 0 ? (
               <button type="button" onClick={() => setPicked(new Set())} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]">
                 선택 해제
@@ -1348,6 +1370,16 @@ export default function LeadDistributionPage(): JSX.Element {
             >
               {transferBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRightLeft className="h-3.5 w-3.5" />} 넘기기
             </button>
+            {admin ? (
+              <button
+                type="button"
+                disabled={picked.size === 0}
+                onClick={() => void doDelete([...picked], `선택한 DB ${picked.size}건`)}
+                className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-[12px] font-bold text-white hover:bg-rose-700 disabled:opacity-40"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> 선택 삭제
+              </button>
+            ) : null}
           </div>
         ) : null}
         {loading ? (
@@ -1458,6 +1490,16 @@ export default function LeadDistributionPage(): JSX.Element {
                           {convertBusyId === l.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserPlus className="h-3 w-3" />} 고객 전환
                         </button>
                       )
+                    ) : null}
+                    {admin ? (
+                      <button
+                        type="button"
+                        onClick={() => void doDelete([l.id], `${l.name}님 DB`)}
+                        aria-label={`${l.name} DB 삭제`}
+                        className="inline-flex items-center rounded-lg border border-slate-800 bg-white p-1 text-slate-400 hover:border-rose-300 hover:text-rose-600"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
                     ) : null}
                     {admin && l.assignedFcId ? (
                       <button
