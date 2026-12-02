@@ -1,10 +1,36 @@
 import { useEffect, useRef, useState } from 'react'
-import { UserRound, X, Phone, Pencil, Paperclip, FileText, Image as ImageIcon, ExternalLink, Mic, MessageSquare, Send, Loader2, ImagePlus, Copy, Check } from 'lucide-react'
+import {
+  UserRound,
+  X,
+  Phone,
+  Pencil,
+  Paperclip,
+  FileText,
+  Image as ImageIcon,
+  ExternalLink,
+  Mic,
+  MessageSquare,
+  Send,
+  Loader2,
+  ImagePlus,
+  Copy,
+  Check
+} from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
 import { parseRrn, bmiOf } from '@renderer/services/commercial/customerValidation'
 import { sendCustomerMms } from '@renderer/services/commercial/mmsService'
 import CustomerPolicies from './CustomerPolicies'
+import { useNavigation } from '@renderer/navigation/NavigationContext'
+import { useSession } from '@renderer/navigation/SessionContext'
+import { canAccessRoute } from '@renderer/navigation/roleAccess'
+import type { View } from '@renderer/navigation/types'
+import { listPolicies, type PolicyDoc } from '@renderer/services/commercial/policyVaultService'
+import { loadCustomerConsultations, loadCustomerHealth, type CustomerHealthItem } from '@renderer/services/commercial/customerTimelineService'
+import type { ConsultationWithCustomer } from '@renderer/services/commercial/supabaseConsultationAdapter'
+import { ConsultationPanel, HealthPanel } from './CustomerRecordPanels'
+
+type DetailTab = 'info' | 'consult' | 'policy' | 'health'
 
 /**
  * 고객 상세 보기 모달 — 고객명을 누르면 뜬다(읽기 전용, 깔끔 정리).
@@ -23,6 +49,37 @@ export default function CustomerDetailModal({
   const [urls, setUrls] = useState<Map<string, string>>(new Map())
   const [mmsOpen, setMmsOpen] = useState(false)
   const [copied, setCopied] = useState(false)
+  const { navigate } = useNavigation()
+  const { session } = useSession()
+  const showHealth = canAccessRoute(session.role, 'health-record')
+
+  // 상담·증권·건강기록 탭 — 창을 열 때 한 번에 불러 개수를 탭에 표시한다
+  const [tab, setTab] = useState<DetailTab>('info')
+  const [consults, setConsults] = useState<ConsultationWithCustomer[] | null>(null)
+  const [policies, setPolicies] = useState<PolicyDoc[] | null>(null)
+  const [health, setHealth] = useState<CustomerHealthItem[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    void loadCustomerConsultations(customer.id).then((r) => alive && setConsults(r))
+    void listPolicies({ customerId: customer.id })
+      .then((r) => alive && setPolicies(r))
+      .catch(() => alive && setPolicies([]))
+    if (showHealth) void loadCustomerHealth(customer.id).then((r) => alive && setHealth(r))
+    return () => {
+      alive = false
+    }
+  }, [customer.id, showHealth])
+
+  const go = (view: View): void => {
+    onClose()
+    navigate(view)
+  }
+  const tabs: { key: DetailTab; label: string; count?: number | null }[] = [
+    { key: 'info', label: '기본정보' },
+    { key: 'consult', label: '상담', count: consults ? consults.length : null },
+    { key: 'policy', label: '증권', count: policies ? policies.length : null },
+    ...(showHealth ? [{ key: 'health' as const, label: '건강기록', count: health ? health.length : null }] : [])
+  ]
 
   useEffect(() => {
     let alive = true
@@ -39,9 +96,7 @@ export default function CustomerDetailModal({
   const rrn = parseRrn(customer.rrn)
   const bmi = bmiOf(customer.heightCm, customer.weightKg)
   const heightWeight =
-    customer.heightCm || customer.weightKg
-      ? `${customer.heightCm ?? '-'}cm / ${customer.weightKg ?? '-'}kg${bmi ? ` (BMI ${bmi})` : ''}`
-      : undefined
+    customer.heightCm || customer.weightKg ? `${customer.heightCm ?? '-'}cm / ${customer.weightKg ?? '-'}kg${bmi ? ` (BMI ${bmi})` : ''}` : undefined
 
   const copyAll = async (): Promise<void> => {
     const text = buildCustomerText(customer, rrn, heightWeight)
@@ -92,7 +147,11 @@ export default function CustomerDetailModal({
             <div className="truncate text-base font-extrabold text-white">{customer.name}</div>
             <div className="mt-0.5 text-[12px] font-medium text-white/85">
               {customer.phone || '전화 없음'}
-              {rrn ? <span className="ml-2">· 만 {rrn.age}세 · {rrn.gender}</span> : null}
+              {rrn ? (
+                <span className="ml-2">
+                  · 만 {rrn.age}세 · {rrn.gender}
+                </span>
+              ) : null}
             </div>
           </div>
           {customer.phone ? (
@@ -117,101 +176,150 @@ export default function CustomerDetailModal({
         {/* 사진 문자(MMS) 작성 — 고객에게 텍스트+사진 발송 */}
         {mmsOpen && customer.phone ? <MmsCompose customer={customer} onClose={() => setMmsOpen(false)} /> : null}
 
-        {/* 정보 그리드 */}
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <Field label="주민번호" value={customer.rrn} />
-          <Field label="생년월일" value={rrn?.birthDate ?? customer.birthDate} />
-          <Field label="유입경로" value={customer.source} />
-          <Field label="관계" value={customer.relation} />
-          <Field label="직업" value={customer.job} />
-          <Field label="키/몸무게" value={heightWeight} />
-          <Field label="등록일" value={new Date(customer.createdAt).toLocaleDateString('ko-KR')} />
+        {/* 탭: 기본정보 · 상담 · 증권 · 건강기록 */}
+        <div className="mt-3 flex gap-1 rounded-xl border border-slate-800 bg-slate-950 p-1">
+          {tabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setTab(t.key)}
+              className={[
+                'flex-1 rounded-lg px-2 py-1.5 text-[12px] font-bold transition',
+                tab === t.key ? 'bg-[#0e1e3a] text-white shadow-sm' : 'text-slate-400 hover:text-slate-100'
+              ].join(' ')}
+            >
+              {t.label}
+              {t.count ? <span className={tab === t.key ? 'ml-1 text-[#e6c877]' : 'ml-1 text-[#b0821f]'}>{t.count}</span> : null}
+            </button>
+          ))}
         </div>
-        <Field label="주소" value={customer.address} wide />
-        <Field label="병력" value={customer.medicalHistory} wide />
-        <Field label="메모" value={customer.memo} wide />
 
-        {customer.registeredInsurers.length > 0 ? (
-          <div className="mt-2">
-            <div className="mb-1 text-[11px] font-semibold text-slate-500">등록 보험사</div>
-            <div className="flex flex-wrap gap-1.5">
-              {customer.registeredInsurers.map((n) => (
-                <span key={n} className="rounded-full border border-slate-800 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-300">
-                  {n}
-                </span>
-              ))}
-            </div>
+        {tab === 'consult' ? (
+          <div className="mt-3">{consults ? <ConsultationPanel items={consults} onGo={() => go({ name: 'consultation' })} /> : <TabLoading />}</div>
+        ) : null}
+        {tab === 'policy' ? (
+          <div className="mt-1">
+            {/* 증권·알릴의무 상세 (보험사·날짜·면책/감액/부담보) */}
+            <CustomerPolicies customerId={customer.id} />
+            <button
+              type="button"
+              onClick={() => go({ name: 'policy-vault' })}
+              className="mt-2 w-full rounded-xl border border-slate-800 px-3 py-2 text-[12px] font-bold text-[#b0821f] hover:bg-slate-950"
+            >
+              증권 보관함으로 →
+            </button>
           </div>
         ) : null}
+        {tab === 'health' ? (
+          <div className="mt-3">{health ? <HealthPanel items={health} onGo={() => go({ name: 'health-record' })} /> : <TabLoading />}</div>
+        ) : null}
 
-        {/* 첨부 서류 · 음성 */}
-        <div className="mt-3">
-          <div className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
-            <Paperclip className="h-3 w-3" /> 첨부 {customer.attachments.length}건
-          </div>
-          {customer.attachments.length === 0 ? (
-            <p className="text-[12px] text-slate-500">첨부된 서류가 없습니다.</p>
-          ) : (
-            <div className="grid grid-cols-3 gap-2">
-              {customer.attachments.filter((a) => a.kind !== 'audio').map((a) => {
-                const url = urls.get(a.path)
-                return (
-                  <a
-                    key={a.path}
-                    href={url ?? undefined}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={[
-                      'group relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950 text-center',
-                      url ? 'cursor-pointer hover:border-[#c6982f]' : 'cursor-not-allowed opacity-60'
-                    ].join(' ')}
-                  >
-                    {a.kind === 'image' && url ? (
-                      <img src={url} alt={a.name} className="h-full w-full object-cover" />
-                    ) : a.kind === 'image' ? (
-                      <ImageIcon className="h-6 w-6 text-slate-400" />
-                    ) : (
-                      <FileText className="h-6 w-6 text-slate-400" />
-                    )}
-                    <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 truncate bg-black/60 px-1 py-0.5 text-[9px] text-white">
-                      {url ? <ExternalLink className="h-2.5 w-2.5" /> : null}
-                      {a.kind === 'pdf' ? 'PDF' : truncate(a.name, 8)}
+        {tab === 'info' ? (
+          <>
+            {/* 정보 그리드 */}
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Field label="주민번호" value={customer.rrn} />
+              <Field label="생년월일" value={rrn?.birthDate ?? customer.birthDate} />
+              <Field label="유입경로" value={customer.source} />
+              <Field label="관계" value={customer.relation} />
+              <Field label="직업" value={customer.job} />
+              <Field label="키/몸무게" value={heightWeight} />
+              <Field label="등록일" value={new Date(customer.createdAt).toLocaleDateString('ko-KR')} />
+            </div>
+            <Field label="주소" value={customer.address} wide />
+            <Field label="병력" value={customer.medicalHistory} wide />
+            <Field label="메모" value={customer.memo} wide />
+
+            {customer.registeredInsurers.length > 0 ? (
+              <div className="mt-2">
+                <div className="mb-1 text-[11px] font-semibold text-slate-500">등록 보험사</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {customer.registeredInsurers.map((n) => (
+                    <span key={n} className="rounded-full border border-slate-800 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-300">
+                      {n}
                     </span>
-                  </a>
-                )
-              })}
-            </div>
-          )}
-          {/* 음성 녹취 — 인라인 재생 (민원 대응 시 바로 확인) */}
-          {customer.attachments.some((a) => a.kind === 'audio') ? (
-            <div className="mt-2 space-y-1.5">
-              {customer.attachments.filter((a) => a.kind === 'audio').map((a) => {
-                const url = urls.get(a.path)
-                return (
-                  <div key={a.path} className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-                    <div className="flex flex-wrap items-baseline gap-x-2">
-                      <span className="inline-flex items-center gap-1 truncate text-[11px] font-semibold text-slate-100">
-                        <Mic className="h-3 w-3 shrink-0 text-[#b0821f]" /> {a.name}
-                      </span>
-                      {a.uploadedAt ? (
-                        <span className="text-[10px] text-slate-500">{new Date(a.uploadedAt).toLocaleString('ko-KR')} 업로드</span>
-                      ) : null}
-                    </div>
-                    {url ? (
-                      <audio controls preload="none" src={url} className="mt-1.5 h-8 w-full" />
-                    ) : (
-                      <p className="mt-1 text-[11px] text-slate-500">재생 URL을 불러오는 중…</p>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          ) : null}
-        </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
 
-        {/* 증권·알릴의무 — 고객정보에서 바로 상세 확인 */}
-        <CustomerPolicies customerId={customer.id} />
+            {/* 첨부 서류 · 음성 */}
+            <div className="mt-3">
+              <div className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
+                <Paperclip className="h-3 w-3" /> 첨부 {customer.attachments.length}건
+              </div>
+              {customer.attachments.length === 0 ? (
+                <p className="text-[12px] text-slate-500">첨부된 서류가 없습니다.</p>
+              ) : (
+                <div className="grid grid-cols-3 gap-2">
+                  {customer.attachments
+                    .filter((a) => a.kind !== 'audio')
+                    .map((a) => {
+                      const url = urls.get(a.path)
+                      return (
+                        <a
+                          key={a.path}
+                          href={url ?? undefined}
+                          target="_blank"
+                          rel="noreferrer"
+                          className={[
+                            'group relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950 text-center',
+                            url ? 'cursor-pointer hover:border-[#c6982f]' : 'cursor-not-allowed opacity-60'
+                          ].join(' ')}
+                        >
+                          {a.kind === 'image' && url ? (
+                            <img src={url} alt={a.name} className="h-full w-full object-cover" />
+                          ) : a.kind === 'image' ? (
+                            <ImageIcon className="h-6 w-6 text-slate-400" />
+                          ) : (
+                            <FileText className="h-6 w-6 text-slate-400" />
+                          )}
+                          <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 truncate bg-black/60 px-1 py-0.5 text-[9px] text-white">
+                            {url ? <ExternalLink className="h-2.5 w-2.5" /> : null}
+                            {a.kind === 'pdf' ? 'PDF' : truncate(a.name, 8)}
+                          </span>
+                        </a>
+                      )
+                    })}
+                </div>
+              )}
+              {/* 음성 녹취 — 인라인 재생 (민원 대응 시 바로 확인) */}
+              {customer.attachments.some((a) => a.kind === 'audio') ? (
+                <div className="mt-2 space-y-1.5">
+                  {customer.attachments
+                    .filter((a) => a.kind === 'audio')
+                    .map((a) => {
+                      const url = urls.get(a.path)
+                      return (
+                        <div key={a.path} className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+                          <div className="flex flex-wrap items-baseline gap-x-2">
+                            <span className="inline-flex items-center gap-1 truncate text-[11px] font-semibold text-slate-100">
+                              <Mic className="h-3 w-3 shrink-0 text-[#b0821f]" /> {a.name}
+                            </span>
+                            {a.uploadedAt ? <span className="text-[10px] text-slate-500">{new Date(a.uploadedAt).toLocaleString('ko-KR')} 업로드</span> : null}
+                          </div>
+                          {url ? (
+                            <audio controls preload="none" src={url} className="mt-1.5 h-8 w-full" />
+                          ) : (
+                            <p className="mt-1 text-[11px] text-slate-500">재생 URL을 불러오는 중…</p>
+                          )}
+                        </div>
+                      )
+                    })}
+                </div>
+              ) : null}
+            </div>
+          </>
+        ) : null}
       </div>
+    </div>
+  )
+}
+
+function TabLoading(): JSX.Element {
+  return (
+    <div className="flex items-center justify-center gap-1.5 py-6 text-[12px] text-slate-500">
+      <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
     </div>
   )
 }
@@ -230,11 +338,7 @@ function truncate(s: string, n: number): string {
 }
 
 /** 고객 정보 전체를 복사용 평문 텍스트로 구성 (값이 있는 항목만). */
-function buildCustomerText(
-  c: CustomerRecord,
-  rrn: ReturnType<typeof parseRrn>,
-  heightWeight?: string
-): string {
+function buildCustomerText(c: CustomerRecord, rrn: ReturnType<typeof parseRrn>, heightWeight?: string): string {
   const lines: string[] = []
   const add = (label: string, value?: string | null): void => {
     const v = value?.toString().trim()
@@ -338,7 +442,12 @@ function MmsCompose({ customer, onClose }: { customer: CustomerRecord; onClose: 
       {preview ? (
         <div className="relative mb-2 overflow-hidden rounded-lg border border-slate-800">
           <img src={preview} alt="첨부" className="max-h-48 w-full object-contain bg-slate-950" />
-          <button type="button" onClick={() => setFile(null)} aria-label="사진 제거" className="absolute right-1.5 top-1.5 rounded-full bg-black/60 p-1 text-white">
+          <button
+            type="button"
+            onClick={() => setFile(null)}
+            aria-label="사진 제거"
+            className="absolute right-1.5 top-1.5 rounded-full bg-black/60 p-1 text-white"
+          >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -375,7 +484,12 @@ function MmsCompose({ customer, onClose }: { customer: CustomerRecord; onClose: 
           type="button"
           onClick={() => void send()}
           disabled={sending || !file || !text.trim() || !consent}
-          className={['inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12px] font-extrabold', sending || !file || !text.trim() || !consent ? 'cursor-not-allowed bg-slate-200 text-slate-400' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877]'].join(' ')}
+          className={[
+            'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12px] font-extrabold',
+            sending || !file || !text.trim() || !consent
+              ? 'cursor-not-allowed bg-slate-200 text-slate-400'
+              : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877]'
+          ].join(' ')}
         >
           {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} 사진 문자 보내기
         </button>
