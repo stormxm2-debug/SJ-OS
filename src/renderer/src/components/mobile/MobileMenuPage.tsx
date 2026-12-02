@@ -152,6 +152,9 @@ export default function MobileMenuPage({
           if (pinnedItems.length === 0) return null
           return (
             <section className="rounded-2xl border border-[#c6982f]/40 bg-white p-2 shadow-sm">
+              <div className="flex items-center gap-1.5 px-2 pb-1 pt-1 text-[11px] font-bold text-[#8a6a1e]">
+                <Star className="h-3 w-3 fill-[#c6982f] text-[#c6982f]" /> 자주 쓰는 메뉴
+              </div>
               {pinnedItems.map((item, i) => {
                 const Icon = item.icon
                 return (
