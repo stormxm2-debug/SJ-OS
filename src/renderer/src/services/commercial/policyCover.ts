@@ -164,30 +164,31 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     <div class="pc">
       <div class="lead-num">두 번째 이야기</div>
       <h2>진짜 무서운 건,<br/>치료비 '그 다음'입니다</h2>
-      <p class="lead">큰 병은 병원비 영수증으로 끝나지 않습니다. 일을 쉬는 동안 <b>월급은 멈추지만</b>, 대출·월세·교육비·생활비는 <b>단 한 달도 쉬지 않습니다.</b> 그리고 더 무서운 건 — 돈이 없으면 <b>'더 좋은 치료'를 스스로 포기하게 된다</b>는 사실입니다.</p>
-      <h3 class="mini">한 달 한 달, 통장은 이렇게 흘러갑니다 (예시)</h3>
-      <div class="tl">
-        <div class="tl-row"><div class="tl-when">1개월차</div><div class="tl-what">입원·수술 — 목돈 <b>약 1,500만원</b>이 한 번에 빠져나갑니다.</div></div>
-        <div class="tl-row"><div class="tl-when">2~3개월차</div><div class="tl-what">회복·휴직으로 <b>수입은 0원</b>, 생활비는 매달 <b>약 300만원</b>씩 마이너스.</div></div>
-        <div class="tl-row"><div class="tl-when">4개월차~</div><div class="tl-what">복귀해도 체력·실적이 돌아오기까지 또 시간 — 이때 <b>저축이 가장 빨리 소진</b>됩니다.</div></div>
+      <p class="lead">큰 병은 '수술 한 번'으로 끝나지 않습니다. 실제 수술·진료비도 만만치 않지만, <b>건강보험이 안 되는 '그 옆의 비용'</b>이 가정을 더 흔듭니다.</p>
+      <h3 class="mini">실제 수술·진료비는 이 정도입니다</h3>
+      <table class="surg">
+        <thead><tr><th>수술 (예시)</th><th style="text-align:right">진료비</th><th style="text-align:right">평균 입원</th></tr></thead>
+        <tbody>
+          <tr><td class="nm">위암 · 위 절제술</td><td class="amt">470~996만원</td><td class="stay">병원별 2배 차</td></tr>
+          <tr><td class="nm">췌장암 수술</td><td class="amt">약 1,150만원</td><td class="stay">약 31일</td></tr>
+          <tr><td class="nm">무릎 인공관절(양측)</td><td class="amt">약 1,088만원</td><td class="stay">약 18일</td></tr>
+        </tbody>
+      </table>
+      <span class="foot-note">※ 건강보험심사평가원 병원별 진료비 공개(총진료비). 산정특례·비급여에 따라 본인부담은 달라집니다.</span>
+      <h3 class="mini">게다가 입원 '하루'에, 이만큼 더 나갑니다</h3>
+      <div class="bars">
+        <div class="bar"><span class="bl">개인 간병비</span><div class="btrack"><div class="bfill" style="width:65%"></div></div><span class="bv">약 13만원</span></div>
+        <div class="bar"><span class="bl">1인실 상급병실료</span><div class="btrack"><div class="bfill" style="width:100%"></div></div><span class="bv">약 20만원</span></div>
+        <div class="bar"><span class="bl">비급여 치료·식대 등</span><div class="btrack"><div class="bfill" style="width:25%"></div></div><span class="bv">약 5만원</span></div>
+        <div class="bar total"><span class="bl">하루 합계</span><div class="btrack"></div><span class="bv">약 38만원</span></div>
       </div>
-      <div class="scenario" style="margin-top:4mm">
-        <div class="sc-title">가정에 실제로 오는 충격</div>
-        <div class="sc-rows">
-          <div class="sc-row"><span>수술·입원 치료비</span><b>약 1,500만원</b></div>
-          <div class="sc-row minus"><span>소득이 끊긴 3개월의 생활비 공백</span><b>약 900만원</b></div>
-          <div class="sc-sum"><span>치료비보다 무서운 '공백'까지</span><b>2,400만원 +</b></div>
-        </div>
-        <div class="sc-note">예시 금액 — 핵심은 '치료비'가 아니라 '소득이 끊긴 공백'입니다.</div>
-      </div>
-      <h3 class="mini">보험이 있으면, 이렇게 달라집니다</h3>
+      <p class="costline">2주만 입원해도 <b>약 530만원</b> — 치료비와는 <b>별도로</b> 빠져나갑니다. 여기에 일을 못 쉬는 <b>'소득 공백'</b>까지 더해집니다.</p>
+      <span class="foot-note">※ 간병비 10~17만원(건강보험공단 2023), 1인실 상급병실료 전국 평균 약 23만원·전액 비급여(병원별 편차 큼). 예시 금액입니다.</span>
+      <h3 class="mini">보험이 있으면, 이 빈칸을 메웁니다</h3>
       <ul class="cope">
-        <li><b>진단비가 목돈으로 한 번에</b> 나와, 치료비는 물론 생활비 공백까지 메워 줍니다.</li>
-        <li><b>수술비·입원일당</b>이 쉬는 동안 매일의 빈틈을 채워, 저축을 깨지 않아도 됩니다.</li>
-        <li>'얼마가 들까' 걱정 대신 <b>치료에만 집중</b>할 수 있습니다.</li>
-        <li>가족에게 '미안한 환자'가 아니라, <b>끝까지 든든한 사람</b>으로 남습니다.</li>
+        <li><b>수술비·진단비</b>는 목돈으로, <b>입원일당·간병비 특약</b>은 비급여 하루하루를 채워 줍니다.</li>
+        <li>저축을 깨지 않고 <b>치료에만 집중</b> — '어떻게 버티지'가 '이미 준비됐다'로 바뀝니다.</li>
       </ul>
-      ${weave(`가장 보여주고 싶은 사람일수록, 이 '그 다음'을 먼저 챙겨 주고 싶지 않으신가요?`)}
     </div>
     ${pageFoot(4)}
   </div>`
@@ -401,6 +402,30 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .tl-when { font-family: var(--sans); font-size: 9pt; font-weight: 800; color: var(--green); width: 24mm; flex-shrink: 0; }
   .tl-what { font-size: 10pt; line-height: 1.55; color: #4a3f36; }
   .tl-what b { color: var(--brick); font-weight: 700; }
+
+  /* 실제 수술비 테이블 */
+  .surg { width: 100%; border-collapse: separate; border-spacing: 0; border: 0.3mm solid var(--line); border-radius: 2mm; overflow: hidden; margin-top: 1mm; }
+  .surg th, .surg td { padding: 2.7mm 4mm; text-align: left; font-size: 10pt; border-bottom: 0.25mm solid var(--line); vertical-align: baseline; }
+  .surg thead th { background: var(--green); color: #f4ead3; font-family: var(--sans); font-weight: 700; font-size: 8.8pt; }
+  .surg tbody tr:nth-child(even) td { background: rgba(41,75,63,0.035); }
+  .surg tbody tr:last-child td { border-bottom: none; }
+  .surg .nm { font-weight: 700; color: var(--ink2); }
+  .surg .amt { color: var(--brick); font-weight: 700; font-family: var(--sans); font-size: 9.8pt; white-space: nowrap; text-align: right; }
+  .surg .stay { color: var(--muted); font-family: var(--sans); font-size: 9pt; white-space: nowrap; text-align: right; }
+
+  /* 입원 하루 비용 — 막대 시각화 */
+  .bars { display: grid; gap: 2.8mm; margin: 1mm 0 3mm; }
+  .bar { display: grid; grid-template-columns: 33mm 1fr 17mm; align-items: center; gap: 3mm; }
+  .bar .bl { font-family: var(--sans); font-size: 9pt; color: #4a3f36; }
+  .bar .btrack { background: #ece3d2; border-radius: 1mm; height: 6.5mm; overflow: hidden; }
+  .bar .bfill { height: 100%; background: linear-gradient(90deg, #a53f2c, #c8724f); border-radius: 1mm; }
+  .bar .bv { font-family: var(--sans); font-weight: 800; color: var(--brick); font-size: 10pt; text-align: right; white-space: nowrap; }
+  .bar.total { border-top: 0.3mm solid var(--line); padding-top: 2.5mm; margin-top: 0.5mm; }
+  .bar.total .bl { font-weight: 800; color: var(--ink2); font-size: 10pt; }
+  .bar.total .btrack { background: transparent; }
+  .bar.total .bv { font-size: 14pt; }
+  .costline { margin: 0 0 1mm; font-size: 11pt; line-height: 1.75; color: #4a3f36; }
+  .costline b { color: var(--brick); font-weight: 700; }
 
   /* 경각심 — 충격 통계 스트립 */
   .alarm { font-size: 12.5pt; line-height: 1.95; color: var(--ink2); margin: 4mm 0 5mm; }
