@@ -18,8 +18,24 @@ import {
   X,
   UserPlus,
   ShieldQuestion,
-  FileSearch
+  FileSearch,
+  MapPin
 } from 'lucide-react'
+
+/** DB 메모(주소·지역 열)에서 길찾기용 주소를 뽑는다. */
+function addressForNav(memo: string): string {
+  const parts = memo
+    .split(/[/|·]/)
+    .map((s) => s.trim().replace(/^[^:：]{1,12}[:：]\s*/, '').trim())
+    .filter(Boolean)
+  const addrRe = /(특별시|광역시|[가-힣]+도|시|군|구|읍|면|동|로|길|리|번지|\d)/
+  const addrLike = parts.filter((p) => addrRe.test(p)).sort((a, b) => b.length - a.length)
+  return (addrLike[0] ?? parts[0] ?? memo).trim()
+}
+/** 카카오맵 검색(모바일은 카카오맵 앱으로 열려 길찾기 바로 가능). */
+function kakaoNavUrl(address: string): string {
+  return `https://map.kakao.com/link/search/${encodeURIComponent(address)}`
+}
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import type { View } from '@renderer/navigation/types'
@@ -1524,7 +1540,19 @@ export default function LeadDistributionPage(): JSX.Element {
                       </select>
                     ) : null}
                   </div>
-                  {l.memo ? <div className="mt-1.5 text-[11px] text-slate-500">{l.memo}</div> : null}
+                  {l.memo ? (
+                    <a
+                      href={kakaoNavUrl(addressForNav(l.memo))}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-1.5 inline-flex items-start gap-1 text-[11px] text-indigo-600 hover:underline"
+                      title="카카오맵에서 열기 · 길찾기"
+                    >
+                      <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
+                      <span className="break-words">{l.memo}</span>
+                    </a>
+                  ) : null}
                 </div>
               )
             })}
