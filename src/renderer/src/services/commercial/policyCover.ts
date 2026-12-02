@@ -92,7 +92,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   const seal = `<span class="seal" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="0.8"/><text x="50" y="44" text-anchor="middle" class="seal-sj">SJ</text><text x="50" y="62" text-anchor="middle" class="seal-sub">INVEST</text></svg></span>`
 
   const pageFoot = (n: number): string =>
-    `<footer class="pf"><span>SJ INVEST · ${who}님께 드리는 편지</span><span>${n} <i>/</i> 7</span></footer>`
+    `<footer class="pf"><span>SJ INVEST · ${who}님께 드리는 편지</span><span>${n} <i>/</i> 8</span></footer>`
   const pageHead = `<header class="ph"><span class="brand2">SJ INVEST</span><span class="phr">든든한 내일을 위한 약속</span></header>`
   const weave = (t: string): string => `<div class="weave">✎ ${t}</div>`
 
@@ -140,42 +140,67 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <div class="stat"><b>3명 중 1명</b><span>평생 한 번은 암 경험<br/>(기대수명 기준)</span><small>보건복지부 · 국가암등록통계</small></div>
         <div class="stat"><b>하루 234명</b><span>암으로 세상을 떠납니다<br/>(연 85,271명)</span><small>통계청 · 2023 사망원인통계</small></div>
       </div>
-      <table class="ages">
-        <thead><tr><th>나이대</th><th>자주 생기는 일</th><th>많이 하는 수술·치료</th><th>치료비(예시)</th></tr></thead>
-        <tbody>
-          <tr><td class="age">30대</td><td>사고·골절, 갑상선 결절, (여성)유방·자궁 질환</td><td>맹장·담낭·갑상선 절제</td><td class="cost">300~800만원</td></tr>
-          <tr><td class="age">40대</td><td>허리디스크·관절, 위·대장 용종, 조기 위암·대장암</td><td>내시경 절제·디스크 수술</td><td class="cost">500~1,500만원</td></tr>
-          <tr><td class="age">50대</td><td>암(위·대장·폐·유방), 협심증·뇌경색</td><td>암 수술·스텐트 시술·백내장</td><td class="cost">1,000~3,000만원</td></tr>
-          <tr><td class="age">60대+</td><td>뇌졸중, 무릎·고관절 퇴행, 암 재발</td><td>인공관절 수술·장기 치료·간병</td><td class="cost">3,000만원~ (간병 별도)</td></tr>
-        </tbody>
-      </table>
-      <span class="foot-note">※ 금액은 상황·본인부담·병원에 따라 크게 달라지는 예시입니다. 실제 보장은 가입하신 증권 기준입니다.</span>
       <div class="pullbox warn">
         <b>그리고, 가장 잔인한 사실</b>
         <p>보험은 <b>건강할 때만</b> 가입할 수 있습니다. 진단을 받은 뒤엔 아무리 돈이 많아도 들 수 없습니다. 준비할 수 있는 시간은 오직 <b>&lsquo;지금, 아프기 전&rsquo;</b>뿐입니다 — ${who}님은 그 시간을 놓치지 않으셨습니다.</p>
       </div>
+      <p class="lead" style="margin:6mm 0 0">그렇다면 — 내 또래는 지금 어떤 수술을, <b>얼마에</b> 받고 있을까요? 바로 다음 장에서 숫자로 확인해 보세요.</p>
       ${weave(`이 글을 읽으며 떠오른 그 사람 — '아직 준비 안 됐을' 그분이, 바로 소개해 주셔야 할 분입니다.`)}
     </div>
     ${pageFoot(3)}
   </div>`
 
-  // ── 4. 치료비 '그 다음' (공백/생활비) ──
+  // ── 4. 나이대별 많이 받는 수술 TOP3 + 비용 ──
+  const pageAges = `<div class="page">${pageHead}
+    <div class="pc">
+      <div class="lead-num">나이대별로 보면</div>
+      <h2>내 나이대엔, 어떤 수술을<br/>얼마에 받고 있을까요?</h2>
+      <p class="lead">나이가 들수록 수술은 '남의 일'이 아니라 '순서'입니다. 연령대별로 많이 받는 수술 세 가지와 들어가는 돈을 정리했습니다. <b>★</b>는 그 나이대에서 <b>가장 많이 받는 수술</b>입니다.</p>
+      <div class="agegrid">
+        <div class="agecard"><div class="ah">20대</div><ul>
+          <li><span class="sn top">★ 제왕절개(출산)</span><span class="sc">약 200~300만원</span></li>
+          <li><span class="sn">충수절제(맹장)</span><span class="sc">약 250~400만원</span></li>
+          <li><span class="sn">치핵(치질)</span><span class="sc">약 120만원</span></li>
+        </ul></div>
+        <div class="agecard"><div class="ah">30대</div><ul>
+          <li><span class="sn top">★ 제왕절개(출산)</span><span class="sc">약 200~300만원</span></li>
+          <li><span class="sn">담낭 절제(담석)</span><span class="sc">약 300~500만원</span></li>
+          <li><span class="sn">갑상선 절제</span><span class="sc">약 300만원</span></li>
+        </ul></div>
+        <div class="agecard"><div class="ah">40대</div><ul>
+          <li><span class="sn top">★ 치핵(치질)</span><span class="sc">약 120만원</span></li>
+          <li><span class="sn">담낭 절제(담석)</span><span class="sc">약 300~500만원</span></li>
+          <li><span class="sn">디스크(추간판)</span><span class="sc">약 400~1,000만원</span></li>
+        </ul></div>
+        <div class="agecard"><div class="ah">50대</div><ul>
+          <li><span class="sn top">★ 백내장</span><span class="sc">약 130~800만원</span></li>
+          <li><span class="sn">척추(협착·디스크)</span><span class="sc">약 500~1,500만원</span></li>
+          <li><span class="sn">위·대장암 수술</span><span class="sc">약 500~1,500만원</span></li>
+        </ul></div>
+        <div class="agecard"><div class="ah">60대</div><ul>
+          <li><span class="sn top">★ 백내장</span><span class="sc">약 130~800만원</span></li>
+          <li><span class="sn">무릎 인공관절</span><span class="sc">약 500~700만원</span></li>
+          <li><span class="sn">심장 스텐트</span><span class="sc">약 700~1,200만원</span></li>
+        </ul></div>
+        <div class="agecard"><div class="ah">70대</div><ul>
+          <li><span class="sn top">★ 백내장</span><span class="sc">약 130~800만원</span></li>
+          <li><span class="sn">인공관절(무릎·고관절)</span><span class="sc">약 700~1,100만원</span></li>
+          <li><span class="sn">고관절 골절 수술</span><span class="sc">약 700~1,000만원</span></li>
+        </ul></div>
+      </div>
+      <span class="foot-note">※ 연령대별 가장 많은 수술(★)은 국민건강보험공단 '주요수술 통계연보' 기준(20·30대 제왕절개, 40대 치핵, 50대↑ 백내장). 금액은 건강보험심사평가원 등 공개자료 기반 예시(총진료비)이며, 백내장은 급여 단초점 약 130만·다초점렌즈 비급여 400~800만원. 산정특례·병원에 따라 달라집니다.</span>
+      ${weave(`아끼는 그분은 지금 몇 살인가요? 그 나이의 '순서'가, 소개를 미루면 안 되는 이유입니다.`)}
+    </div>
+    ${pageFoot(4)}
+  </div>`
+
+  // ── 5. 치료비 '그 다음' (입원 비용) ──
   const page3 = `<div class="page">${pageHead}
     <div class="pc">
       <div class="lead-num">두 번째 이야기</div>
       <h2>진짜 무서운 건,<br/>치료비 '그 다음'입니다</h2>
-      <p class="lead">큰 병은 '수술 한 번'으로 끝나지 않습니다. 실제 수술·진료비도 만만치 않지만, <b>건강보험이 안 되는 '그 옆의 비용'</b>이 가정을 더 흔듭니다.</p>
-      <h3 class="mini">실제 수술·진료비는 이 정도입니다</h3>
-      <table class="surg">
-        <thead><tr><th>수술 (예시)</th><th style="text-align:right">진료비</th><th style="text-align:right">평균 입원</th></tr></thead>
-        <tbody>
-          <tr><td class="nm">위암 · 위 절제술</td><td class="amt">470~996만원</td><td class="stay">병원별 2배 차</td></tr>
-          <tr><td class="nm">췌장암 수술</td><td class="amt">약 1,150만원</td><td class="stay">약 31일</td></tr>
-          <tr><td class="nm">무릎 인공관절(양측)</td><td class="amt">약 1,088만원</td><td class="stay">약 18일</td></tr>
-        </tbody>
-      </table>
-      <span class="foot-note">※ 건강보험심사평가원 병원별 진료비 공개(총진료비). 산정특례·비급여에 따라 본인부담은 달라집니다.</span>
-      <h3 class="mini">게다가 입원 '하루'에, 이만큼 더 나갑니다</h3>
+      <p class="lead">앞 장에서 본 수술비도 만만치 않습니다. 그런데 큰 병은 '수술 한 번'으로 끝나지 않습니다. <b>건강보험이 안 되는 '그 옆의 비용'</b>이 입원 기간 내내, 가정을 더 흔듭니다.</p>
+      <h3 class="mini">입원 '하루'에, 이만큼이 더 나갑니다</h3>
       <div class="bars">
         <div class="bar"><span class="bl">개인 간병비</span><div class="btrack"><div class="bfill" style="width:65%"></div></div><span class="bv">약 13만원</span></div>
         <div class="bar"><span class="bl">1인실 상급병실료</span><div class="btrack"><div class="bfill" style="width:100%"></div></div><span class="bv">약 20만원</span></div>
@@ -184,13 +209,19 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
       </div>
       <p class="costline">2주만 입원해도 <b>약 530만원</b> — 치료비와는 <b>별도로</b> 빠져나갑니다. 여기에 일을 못 쉬는 <b>'소득 공백'</b>까지 더해집니다.</p>
       <span class="foot-note">※ 간병비 10~17만원(건강보험공단 2023), 1인실 상급병실료 전국 평균 약 23만원·전액 비급여(병원별 편차 큼). 예시 금액입니다.</span>
+      <h3 class="mini">게다가, 일하는 동안 '수입'은 멈춥니다</h3>
+      <div class="tl">
+        <div class="tl-row"><div class="tl-when">입원·수술</div><div class="tl-what">목돈 수백~수천만원이 <b>한 번에</b> 빠져나갑니다.</div></div>
+        <div class="tl-row"><div class="tl-when">회복 2~3개월</div><div class="tl-what">일을 쉬는 동안 <b>수입은 0원</b>, 생활비는 매달 그대로.</div></div>
+        <div class="tl-row"><div class="tl-when">복귀 후</div><div class="tl-what">체력·실적이 돌아오기까지 또 시간 — <b>저축이 가장 빨리 소진</b>됩니다.</div></div>
+      </div>
       <h3 class="mini">보험이 있으면, 이 빈칸을 메웁니다</h3>
       <ul class="cope">
         <li><b>수술비·진단비</b>는 목돈으로, <b>입원일당·간병비 특약</b>은 비급여 하루하루를 채워 줍니다.</li>
         <li>저축을 깨지 않고 <b>치료에만 집중</b> — '어떻게 버티지'가 '이미 준비됐다'로 바뀝니다.</li>
       </ul>
     </div>
-    ${pageFoot(4)}
+    ${pageFoot(5)}
   </div>`
 
   // ── 5. 보험료 리프레임 + 내 보장 요약 ──
@@ -220,7 +251,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
       <div class="policy">${infoHtml}${coverageHtml}${!infoHtml && !coverageHtml ? '<div class="empty">상세 보장은 동봉된 증권을 확인해 주세요.</div>' : ''}</div>
       <p class="closing">${who}님은 이 큰돈을 차 한 대가 아니라 <b>'내일의 나와 가족'</b>을 지키는 데 쓰기로 결정하셨습니다. 차는 또 사면 되지만, 건강과 가정은 두 번 살 수 없습니다. 그래서 더 소중한 선택입니다.</p>
     </div>
-    ${pageFoot(5)}
+    ${pageFoot(6)}
   </div>`
 
   // ── 6. 보험 감정 → 점검 ──
@@ -254,7 +285,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <p>'아깝던 보험'이 '왜 꼭 필요한지 아는 보험'으로 바뀝니다. 무슨 일이 생기면, 가장 먼저 저를 찾아 주세요.</p>
       </div>
     </div>
-    ${pageFoot(6)}
+    ${pageFoot(7)}
   </div>`
 
   // ── 7. 소개 — 왜 소개 + 소개란 + 서명 ──
@@ -290,7 +321,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <div class="sign"><span>${issued}</span><b class="hand">${fcName} 드림</b></div>
       </div>
     </div>
-    ${pageFoot(7)}
+    ${pageFoot(8)}
   </div>`
 
   return `<!doctype html>
@@ -427,6 +458,16 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .costline { margin: 0 0 1mm; font-size: 11pt; line-height: 1.75; color: #4a3f36; }
   .costline b { color: var(--brick); font-weight: 700; }
 
+  /* 나이대별 수술 TOP3 카드 그리드 */
+  .agegrid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin: 1mm 0 2mm; }
+  .agecard { border: 0.3mm solid var(--line); border-radius: 2.5mm; background: var(--card); overflow: hidden; }
+  .agecard .ah { background: var(--green); color: #f4ead3; font-family: var(--sans); font-weight: 800; font-size: 11pt; padding: 2.2mm 4mm; letter-spacing: 0.02em; }
+  .agecard ul { margin: 0; padding: 2.6mm 4mm 3mm; list-style: none; display: grid; gap: 2mm; }
+  .agecard li { display: flex; justify-content: space-between; align-items: baseline; gap: 2.5mm; }
+  .agecard .sn { font-size: 9.3pt; color: var(--ink2); line-height: 1.25; }
+  .agecard .sn.top { font-weight: 700; color: var(--green); }
+  .agecard .sc { font-family: var(--sans); font-weight: 700; color: var(--brick); font-size: 8.8pt; white-space: nowrap; text-align: right; flex-shrink: 0; }
+
   /* 경각심 — 충격 통계 스트립 */
   .alarm { font-size: 12.5pt; line-height: 1.95; color: var(--ink2); margin: 4mm 0 5mm; }
   .alarm b { color: var(--brick); font-weight: 700; }
@@ -530,5 +571,5 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   @media screen { body { padding: 6mm 0; } .page { box-shadow: 0 2mm 9mm rgba(41,47,40,0.22); margin-bottom: 6mm; } }
   @media print { html, body { background: #fff; } body { padding: 0; } .page { box-shadow: none; margin: 0; } }
 </style></head>
-<body>${page1}${pageCeo}${page2}${page3}${page4}${page5}${page6}</body></html>`
+<body>${page1}${pageCeo}${page2}${pageAges}${page3}${page4}${page5}${page6}</body></html>`
 }
