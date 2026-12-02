@@ -1,4 +1,5 @@
-import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
+import { getSupabaseClient, initSupabaseClient, isDemoMode } from './supabaseClient'
+import { demoLeads } from './demoData'
 import { regionOfLead } from './leadPlan'
 import { fetchAllPages } from './pagedFetch'
 
@@ -237,7 +238,7 @@ export async function distributeLeads(inputs: LeadInput[], dbType?: string, vend
 /** 관리자: 전체 리드 (최신 배정순, 최대 500). RLS가 실제 경계. */
 export async function listAllLeads(): Promise<{ ok: boolean; leads: Lead[]; error?: string }> {
   const client = await getClient()
-  if (!client) return { ok: true, leads: [] } // 백엔드 미연결(데모/오프라인) → 빈 상태로 (에러 배너 대신)
+  if (!client) return { ok: true, leads: isDemoMode() ? demoLeads : [] } // 백엔드 미연결(데모/오프라인)
   try {
     const { data, error } = await client
       .from('leads')
@@ -254,7 +255,7 @@ export async function listAllLeads(): Promise<{ ok: boolean; leads: Lead[]; erro
 /** 직원: 본인에게 배정된 리드 (RLS로 본인 것만 반환). */
 export async function listMyLeads(): Promise<{ ok: boolean; leads: Lead[]; error?: string }> {
   const client = await getClient()
-  if (!client) return { ok: true, leads: [] } // 백엔드 미연결(데모/오프라인) → 빈 상태로
+  if (!client) return { ok: true, leads: isDemoMode() ? demoLeads : [] } // 백엔드 미연결(데모/오프라인)
   const me = await uid(client)
   if (!me) return { ok: true, leads: [] }
   try {

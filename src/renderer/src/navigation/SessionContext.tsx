@@ -71,6 +71,16 @@ function loggedOutSession(): UserSession {
 
 function load(): UserSession {
   if (typeof localStorage === 'undefined') return defaultSession()
+  // 데모(테스트) 모드: 로그인 버튼이 지정한 역할로 바로 로그인.
+  try {
+    const pending = localStorage.getItem('sj_demo_login')
+    if (pending) {
+      const u = DEMO_USERS.find((d) => d.role === pending)
+      if (u) return { ...u, isLoggedIn: true, lastLoginAt: nowIso() }
+    }
+  } catch {
+    /* ignore */
+  }
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return defaultSession()
@@ -109,6 +119,20 @@ export function SessionProvider({ children }: { children: ReactNode }): JSX.Elem
     supabaseConfigured ? 'loading' : load().isLoggedIn ? 'logged-in' : 'logged-out'
   )
   const [authError, setAuthError] = useState<string | undefined>()
+
+  // 데모 모드: 대기 중인 역할을 소비(한 번 사용) 후 현재 세션을 저장해, 이후엔
+  // 사이드바 '대표/직원 모드' 전환이 유지되도록 한다.
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('sj_demo_login')) {
+        localStorage.removeItem('sj_demo_login')
+        save(session)
+      }
+    } catch {
+      /* ignore */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Supabase auth lifecycle (only when configured).
   useEffect(() => {

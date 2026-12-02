@@ -101,20 +101,6 @@ export default function LoginScreen(): JSX.Element {
     }
   }, [])
 
-  // 데모 모드로 전환된 뒤(새로고침) 대기 중인 역할이 있으면 자동 로그인(원탭). 목 데이터라 안전.
-  useEffect(() => {
-    if (supabaseConfigured) return
-    let pending: string | null = null
-    try {
-      pending = localStorage.getItem('sj_demo_login')
-      if (pending) localStorage.removeItem('sj_demo_login')
-    } catch {
-      pending = null
-    }
-    if (!pending) return
-    const u = DEMO_USERS.find((x) => x.role === pending)
-    if (u) login(u)
-  }, [supabaseConfigured, login])
 
   return (
     <div className="flex min-h-screen w-screen items-center justify-center overflow-y-auto bg-gradient-to-br from-[#eef3fb] via-[#f5f8fd] to-[#e9eff9] p-6">
