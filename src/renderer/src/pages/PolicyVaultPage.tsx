@@ -8,6 +8,21 @@ import type { CustomerRecord } from '@shared/commercial/models'
 import { Sparkles } from 'lucide-react'
 import { listPolicies, policyUrl, deletePolicy, analyzePolicyExemptions, noticeMessageFor, extractPolicy, commitExtractedPolicy, reregisterAllAlerts, type PolicyDoc, type PolicyExtraction } from '@renderer/services/commercial/policyVaultService'
 import { BellRing } from 'lucide-react'
+import { pushLocalNotification } from '@renderer/services/notifications/localNotify'
+
+/** 지금 이 기기에서 알림이 어떻게 뜨는지 즉시 확인(토스트 + OS 알림). */
+function sendTestAlert(): void {
+  try {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') void Notification.requestPermission()
+  } catch {
+    /* 권한 요청 실패해도 토스트는 뜬다 */
+  }
+  pushLocalNotification({
+    title: '🔔 테스트 알림 — 면책 종료 · 보장 시작',
+    body: '알림이 이렇게 떠요. 실제로는 면책·감액(100%) 종료일에 담당 FC에게 자동으로 뜹니다.',
+    target: 'exemptions'
+  })
+}
 
 /**
  * 고객 증권 보관함.
@@ -109,18 +124,36 @@ export default function PolicyVaultPage(): JSX.Element {
         icon={<FolderOpen className="h-4 w-4 text-indigo-600" />}
       >
         {!canManage ? (
-          <p className="mb-2 text-[12px] text-slate-500">총무가 올린 내 고객의 증권입니다. 눌러서 열람·다운로드하세요.</p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[12px] text-slate-500">총무가 올린 내 고객의 증권입니다. 눌러서 열람·다운로드하세요.</p>
+            <button
+              type="button"
+              onClick={sendTestAlert}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12px] font-bold text-[#b0821f] hover:bg-amber-100"
+            >
+              <BellRing className="h-3.5 w-3.5" /> 테스트 알림
+            </button>
+          </div>
         ) : (
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-slate-500">이미 올린 증권의 면책·감액(100%) 알림을 담당 FC 앞으로 한 번에 다시 등록합니다.</p>
-            <button
-              type="button"
-              onClick={() => void reregisterAll()}
-              disabled={reRunning}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-[12px] font-bold text-indigo-600 hover:bg-indigo-50 disabled:opacity-50"
-            >
-              {reRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BellRing className="h-3.5 w-3.5" />} 기존 증권 알림 재등록
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={sendTestAlert}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[12px] font-bold text-[#b0821f] hover:bg-amber-100"
+              >
+                <BellRing className="h-3.5 w-3.5" /> 테스트 알림
+              </button>
+              <button
+                type="button"
+                onClick={() => void reregisterAll()}
+                disabled={reRunning}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-[12px] font-bold text-indigo-600 hover:bg-indigo-50 disabled:opacity-50"
+              >
+                {reRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BellRing className="h-3.5 w-3.5" />} 기존 증권 알림 재등록
+              </button>
+            </div>
           </div>
         )}
         {error ? (
