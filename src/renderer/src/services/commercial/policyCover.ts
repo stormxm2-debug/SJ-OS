@@ -136,9 +136,9 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
       <h2>오늘 건강한 것이,<br/>내일을 보장하진 않습니다</h2>
       <p class="alarm">평범한 어느 날입니다. 출근 준비를 하다 받은 전화 한 통, 혹은 건강검진 결과지의 한 줄 — <b>&ldquo;재검이 필요합니다.&rdquo;</b> 그 순간 가장 먼저 떠오르는 건 병이 아니라 <b>사람</b>입니다. <b>&lsquo;우리 애들은?&rsquo;, &lsquo;대출은?&rsquo;, &lsquo;내가 일을 못 하면?&rsquo;</b></p>
       <div class="stats">
-        <div class="stat"><b>1위</b><span>우리나라 사망원인</span><small>암 · 통계청</small></div>
-        <div class="stat"><b>3명 중 1명</b><span>평생 한 번은 암 경험</span><small>기대수명 기준</small></div>
-        <div class="stat"><b>하루 230명+</b><span>암으로 세상을 떠납니다</span><small>연 약 8만 명</small></div>
+        <div class="stat"><b>1위</b><span>우리나라 사망원인</span><small>통계청 · 2023 사망원인통계</small></div>
+        <div class="stat"><b>3명 중 1명</b><span>평생 한 번은 암 경험<br/>(기대수명 기준)</span><small>보건복지부 · 국가암등록통계</small></div>
+        <div class="stat"><b>하루 234명</b><span>암으로 세상을 떠납니다<br/>(연 85,271명)</span><small>통계청 · 2023 사망원인통계</small></div>
       </div>
       <table class="ages">
         <thead><tr><th>나이대</th><th>자주 생기는 일</th><th>많이 하는 수술·치료</th><th>치료비(예시)</th></tr></thead>
@@ -222,12 +222,46 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     ${pageFoot(5)}
   </div>`
 
-  // ── 6. 소개 ① — 왜 소개해야 하는가 ──
+  // ── 6. 보험 감정 → 점검 ──
   const page5 = `<div class="page tint">${pageHead}
     <div class="pc">
-      <div class="lead-num gold">마지막, 그리고 가장 하고 싶은 이야기</div>
+      <div class="lead-num gold">네 번째 이야기</div>
+      <h2>혹시, 이런 마음<br/>드신 적 없으세요?</h2>
+      <div class="feelings">
+        <div class="feel">&ldquo;매달 나가는 보험료, 솔직히 좀 아까울 때가 있어…&rdquo;</div>
+        <div class="feel">&ldquo;가입은 했는데, 내가 뭘 든 건지 잘 모르겠어.&rdquo;</div>
+        <div class="feel">&ldquo;막상 아프면, 이게 진짜 보장이 되긴 할까?&rdquo;</div>
+        <div class="feel">&ldquo;청구는 복잡하고 번거로울 것 같아.&rdquo;</div>
+      </div>
+      <p class="lead">누구나 한 번쯤 드는 아주 자연스러운 마음입니다. 그런데 이 마음을 <b>'그냥 두면'</b> 진짜 손해로 이어집니다.</p>
+      <div class="statwide">
+        <b>11조 2,000억 원</b>
+        <div class="sw-t">
+          <span>받을 수 있는데 주인을 못 찾은 <b>'숨은 보험금'</b> 규모입니다. 몰라서 못 받는 돈 — ${who}님 몫이 있을 수도 있습니다.</span>
+          <small>금융감독원 '내보험찾아줌' · 2025.6</small>
+        </div>
+      </div>
+      <h3 class="mini">그래서, 1년에 한 번 '점검'이 필요합니다</h3>
+      <div class="steps">
+        <div class="step"><em>1</em><p><b>무료 보장 점검</b> — 지금 든 보험에서 중복·누락·새는 보험료를 찾아냅니다.</p></div>
+        <div class="step"><em>2</em><p><b>필요한 것만 비교</b> — 회사·상품 가리지 않고 가장 유리한 쪽으로 정리합니다.</p></div>
+        <div class="step"><em>3</em><p><b>쉽게 설명</b> — 어려운 약관을 '우리 집 상황'에 맞춰 풀어 드립니다.</p></div>
+        <div class="step"><em>4</em><p><b>평생 사후관리</b> — 청구·변경·숨은 보험금까지 끝까지 챙깁니다.</p></div>
+      </div>
+      <div class="pullbox soft center">
+        <b>점검은 공짜, 손해 볼 게 없습니다.</b>
+        <p>'아깝던 보험'이 '왜 꼭 필요한지 아는 보험'으로 바뀝니다. 무슨 일이 생기면, 가장 먼저 저를 찾아 주세요.</p>
+      </div>
+    </div>
+    ${pageFoot(6)}
+  </div>`
+
+  // ── 7. 소개 — 왜 소개 + 소개란 + 서명 ──
+  const page6 = `<div class="page">${pageHead}
+    <div class="pc">
+      <div class="lead-num gold">마지막, 가장 하고 싶은 이야기</div>
       <h2>아끼는 분일수록,<br/>꼭 소개해 주세요</h2>
-      <p class="story">친한 분이 어느 날 <b>“500만원만 빌려줄 수 있어?”</b>라고 하면, 드릴 수는 있어도 마음 한편이 불편합니다. <i>'언제 돌려받지…', '혹시 사이가 틀어지면 어쩌지…'</i> 걱정이 먼저 앞서니까요.</p>
+      <p class="story">친한 분이 <b>“500만원만 빌려줄 수 있어?”</b> 하면, 드릴 수는 있어도 마음이 불편합니다. 하지만 <b>소개는 다릅니다.</b> 내 돈 한 푼 들이지 않고, 그분이 ${who}님처럼 <b>제대로 점검받을 기회</b>를 선물하는 것이니까요.</p>
       <div class="vs">
         <div class="vs-card bad">
           <div class="vs-h">돈을 빌려주면</div>
@@ -239,41 +273,16 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
           <ul><li>내 돈은 그대로</li><li>관계는 더 깊어지고</li><li>만약의 순간 평생 든든</li></ul>
         </div>
       </div>
-      <p class="story">연락처 하나만 주시면 됩니다. 소개는 '가입시키는 것'이 아니라, 그분이 <b>제대로 점검받을 기회</b>를 선물하는 것입니다. 가입은 강요하지 않습니다 — 점검만 받아도 그분은 이득입니다.</p>
-      <h3 class="mini">소개해 주시면, 제가 이렇게 해 드립니다</h3>
-      <div class="steps">
-        <div class="step"><em>1</em><p><b>무료 보장 점검</b> — 지금 든 보험에서 중복·누락·새는 보험료를 먼저 찾아냅니다.</p></div>
-        <div class="step"><em>2</em><p><b>꼭 필요한 것만 비교</b> — 회사·상품 가리지 않고, 그분께 가장 유리한 쪽으로 정리합니다.</p></div>
-        <div class="step"><em>3</em><p><b>쉽게 설명</b> — 어려운 약관을 '그 집 상황'에 맞춰 알기 쉽게 풀어 드립니다.</p></div>
-        <div class="step"><em>4</em><p><b>평생 사후관리</b> — 가입 여부와 상관없이, 청구·변경까지 끝까지 챙깁니다.</p></div>
-      </div>
-      <div class="pullbox soft center">
-        <b>그래서 저는 믿습니다.</b>
-        <p>정말 아끼는 사람일수록, 돈을 빌려주기보다 <b>'제대로 된 점검'을 선물</b>해야 한다고요.<br/>${who}님께서 떠올리신 그 한 분이, 다음엔 저에게 가장 고마워할 분입니다.</p>
-      </div>
-    </div>
-    ${pageFoot(6)}
-  </div>`
-
-  // ── 7. 소개 ② — 소개란 + 서명 ──
-  const page6 = `<div class="page">${pageHead}
-    <div class="pc">
-      <div class="lead-num gold">소개해 주실 분</div>
-      <h2>${who}님이 아끼는<br/>그 한 분을 적어 주세요</h2>
-      <p class="refer-p">가족·친구·동료 중 보험이 걱정되는 분을 떠올려 적어 주세요. ${who}님께 드린 것과 <b>똑같은 정성</b>으로, 부담 없이 꼼꼼하게 점검해 드리겠습니다. 소개만으로 끝이고, 결정은 언제나 그분의 몫입니다.</p>
+      <p class="story">가입은 강요하지 않습니다 — 점검만 받아도 그분은 이득입니다. 정말 아끼는 분일수록, 돈보다 <b>'제대로 된 점검'</b>을 선물해 주세요.</p>
+      <h3 class="mini">${who}님이 아끼는 그 한 분을 적어 주세요</h3>
       <div class="refer">
         <div class="lines">
           <div class="line"><em>1</em>성함<span></span>연락처<span></span></div>
           <div class="line"><em>2</em>성함<span></span>연락처<span></span></div>
           <div class="line"><em>3</em>성함<span></span>연락처<span></span></div>
           <div class="line"><em>4</em>성함<span></span>연락처<span></span></div>
-          <div class="line"><em>5</em>성함<span></span>연락처<span></span></div>
         </div>
         ${input.referralQr ? `<div class="qr"><img src="${input.referralQr}" alt="소개 신청 QR"/><small>휴대폰 카메라로 찍으면<br/>바로 소개 신청</small></div>` : ''}
-      </div>
-      <div class="promise">
-        <div class="pr-h">${who}님께 드리는 약속</div>
-        <p>무슨 일이 생기면 <b>가장 먼저 저를 찾아 주세요.</b> 병원·입원·수술, 보험금 청구, 연락처·계좌 변경, 가족 보장 점검 — 끝까지 ${who}님 곁에서 챙기겠습니다. 증권은 가족이 아는 곳에 꼭 보관해 주세요.</p>
       </div>
       <div class="fc">
         <div class="who">${seal}<div class="who-t"><b>${fcName}</b><span>${fcTitle} · SJ INVEST</span>${fcPhone ? `<div class="tel">☎ ${fcPhone}</div>` : ''}</div></div>
@@ -403,6 +412,17 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .stat small { display: block; font-family: var(--sans); font-size: 6.8pt; color: var(--muted); margin-top: 1.5mm; }
   .pullbox.warn { background: #faece6; border: 0.3mm solid #eccabf; border-left: 1.2mm solid var(--brick); }
   .pullbox.warn > b { color: var(--brick); }
+
+  /* 보험 감정 (흔한 속마음 인용) */
+  .feelings { display: grid; gap: 2.6mm; margin: 4mm 0 5mm; }
+  .feel { background: var(--card); border: 0.3mm solid var(--line); border-left: 1mm solid var(--gold2); border-radius: 0 2mm 2mm 0; padding: 3mm 4.5mm; font-size: 11pt; color: var(--ink2); }
+  /* 숨은 보험금 와이드 스탯 */
+  .statwide { background: radial-gradient(120% 120% at 12% 0, #356253, #294b3f); color: #f4ead3; border-radius: 3mm; padding: 5mm 6mm; margin-bottom: 1mm; display: flex; align-items: baseline; gap: 5mm; flex-wrap: wrap; }
+  .statwide b { font-family: var(--sans); font-size: 25pt; font-weight: 800; color: #fbf4e6; line-height: 1; flex-shrink: 0; }
+  .statwide .sw-t { flex: 1; min-width: 70mm; }
+  .statwide .sw-t span { display: block; font-size: 10.5pt; line-height: 1.6; color: rgba(244,234,211,0.92); }
+  .statwide .sw-t span b { font-size: 10.5pt; color: #fbf4e6; }
+  .statwide .sw-t small { display: block; font-family: var(--sans); font-size: 7.5pt; color: var(--gold2); margin-top: 1.5mm; letter-spacing: 0.02em; }
 
   /* 시나리오 */
   .scenario { border: 0.3mm solid var(--line); border-radius: 3mm; overflow: hidden; background: var(--card); }
