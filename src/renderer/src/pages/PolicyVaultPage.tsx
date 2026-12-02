@@ -122,7 +122,7 @@ export default function PolicyVaultPage(): JSX.Element {
                   <span className="text-[13px] font-bold text-slate-100">{g.name}</span>
                   <span className="text-[11px] text-slate-500">· {g.items.length}건</span>
                 </div>
-                <div className="space-y-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {g.items.map((p) => (
                     <PolicyCard
                       key={p.id}
@@ -607,7 +607,7 @@ function PolicyCard({
   const notice = p.exemptionSummary ? parseNotice(p.exemptionSummary) : null
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
+    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
       {/* 헤더 */}
       <div className="flex items-start gap-2 px-3 pt-2.5">
         <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600">

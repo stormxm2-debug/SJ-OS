@@ -253,7 +253,25 @@ function buildSummary(ex: PolicyExtraction, startDate: string): { summary: strin
   return { summary: parts.join(' | '), exemptionEnd: ends.sort().slice(-1)[0] ?? null }
 }
 
-/** 담당 FC 앞으로 면책(policy_exemptions) 등록 — 면책 담보가 있을 때만(엣지함수, service_role). */
+/**
+ * 감액(가입 N년 미만 일부 지급) 종료 = '100% 지급 시작' 시점을 면책 알람으로 함께 등록한다.
+ * 기존 면책 cron/알림센터/고객 알림톡이 그대로 D-7·당일 알림을 보내준다(백엔드 변경 불필요).
+ */
+function reductionAlertItems(ex: PolicyExtraction): PolicyExtraction['items'] {
+  return ex.reductions.map((r) => ({
+    coverage: `${r.coverage} 감액종료(100% 지급)`,
+    waitingDays: r.reductionDays,
+    waitingRule: `가입 후 ${waitLabel(r.reductionDays)} 미만 ${r.reductionPercent || 50}% 지급 → 이후 100% 보장`,
+    basis: 'policy' as const
+  }))
+}
+
+/** 면책+감액종료 알람 항목을 합친다(둘 다 같은 cron/알림센터로 나간다). */
+function alertItemsFor(ex: PolicyExtraction): PolicyExtraction['items'] {
+  return [...ex.items, ...reductionAlertItems(ex)]
+}
+
+/** 담당 FC 앞으로 면책(policy_exemptions) 등록 — 항목이 있을 때만(엣지함수, service_role). */
 async function registerExemptions(
   c: any,
   customerId: string,
@@ -388,7 +406,7 @@ export async function commitExtractedPolicy(
   // 보장개시일이 있을 때만 면책 등록 + 요약(없으면 파일만 보관).
   if (ex.startDate && /^\d{4}-\d{2}-\d{2}$/.test(ex.startDate)) {
     onProgress?.('담당 FC 앞으로 면책 등록 중…')
-    const reg = await registerExemptions(c, customerId, ex.startDate, ex.insurer, ex.productName, ex.items)
+    const reg = await registerExemptions(c, customerId, ex.startDate, ex.insurer, ex.productName, alertItemsFor(ex))
     const { summary, exemptionEnd } = buildSummary(ex, ex.startDate)
     await saveSummaryToRow(c, policyId, summary, exemptionEnd, ex, {})
     return { ok: true, count: reg.ok ? ex.items.length : 0, summary }
@@ -429,7 +447,7 @@ export async function analyzePolicyExemptions(
   }
   // 3) 면책 등록(있을 때) + 요약 저장.
   onProgress?.('담당 FC 앞으로 면책 등록 중…')
-  const reg = await registerExemptions(c, p.customerId, startDate, ex.insurer || p.insurer, ex.productName, ex.items)
+  const reg = await registerExemptions(c, p.customerId, startDate, ex.insurer || p.insurer, ex.productName, alertItemsFor(ex))
   if (!reg.ok) return { ok: false, error: reg.error }
   const { summary, exemptionEnd } = buildSummary(ex, startDate)
   await saveSummaryToRow(c, p.id, summary, exemptionEnd, ex, {
