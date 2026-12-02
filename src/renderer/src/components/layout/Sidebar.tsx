@@ -521,6 +521,7 @@ export default function Sidebar(): JSX.Element {
       'flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-950 text-slate-500 transition hover:text-slate-200 disabled:opacity-30'
     return (
       <div className="mb-2 space-y-1 border-b border-slate-800 pb-2">
+        <div className="px-3 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#c6982f]">자주 쓰는 메뉴</div>
         {items.map((item, i) =>
           !editNav ? (
             renderItem(item)
