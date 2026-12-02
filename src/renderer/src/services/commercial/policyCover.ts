@@ -133,8 +133,13 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   const page2 = `<div class="page">${pageHead}
     <div class="pc">
       <div class="lead-num">첫 번째 이야기</div>
-      <h2>요즘, 내 또래에게<br/>실제로 일어나는 일들</h2>
-      <p class="lead">흔히 '한국인 2명 중 1명은 평생 한 번은 암을 겪는다'고 합니다. 그리고 암·심장·뇌혈관 같은 큰 병은 <b>40대부터 눈에 띄게</b> 늘어납니다. 아래는 나이대별로 병원에서 가장 자주 만나는 일들입니다. ${who}님과, ${who}님이 아끼는 분들을 한 분씩 떠올리며 읽어 주세요.</p>
+      <h2>오늘 건강한 것이,<br/>내일을 보장하진 않습니다</h2>
+      <p class="alarm">평범한 어느 날입니다. 출근 준비를 하다 받은 전화 한 통, 혹은 건강검진 결과지의 한 줄 — <b>&ldquo;재검이 필요합니다.&rdquo;</b> 그 순간 가장 먼저 떠오르는 건 병이 아니라 <b>사람</b>입니다. <b>&lsquo;우리 애들은?&rsquo;, &lsquo;대출은?&rsquo;, &lsquo;내가 일을 못 하면?&rsquo;</b></p>
+      <div class="stats">
+        <div class="stat"><b>1위</b><span>우리나라 사망원인</span><small>암 · 통계청</small></div>
+        <div class="stat"><b>3명 중 1명</b><span>평생 한 번은 암 경험</span><small>기대수명 기준</small></div>
+        <div class="stat"><b>하루 230명+</b><span>암으로 세상을 떠납니다</span><small>연 약 8만 명</small></div>
+      </div>
       <table class="ages">
         <thead><tr><th>나이대</th><th>자주 생기는 일</th><th>많이 하는 수술·치료</th><th>치료비(예시)</th></tr></thead>
         <tbody>
@@ -145,15 +150,11 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         </tbody>
       </table>
       <span class="foot-note">※ 금액은 상황·본인부담·병원에 따라 크게 달라지는 예시입니다. 실제 보장은 가입하신 증권 기준입니다.</span>
-      <div class="case">
-        <div class="case-h">예시 사례 · 48세 직장인 A씨</div>
-        <p class="case-b">회사 건강검진에서 <b>위암 1기</b>가 발견됐습니다. 다행히 조기라 수술은 잘 끝났지만, 수술·입원·검사에 약 <b>1,700만원</b>, 회복하며 쉰 3개월간 급여 공백이 약 <b>900만원</b>. A씨는 이렇게 말했습니다. &ldquo;치료보다, 그 다음이 더 힘들었어요.&rdquo;</p>
+      <div class="pullbox warn">
+        <b>그리고, 가장 잔인한 사실</b>
+        <p>보험은 <b>건강할 때만</b> 가입할 수 있습니다. 진단을 받은 뒤엔 아무리 돈이 많아도 들 수 없습니다. 준비할 수 있는 시간은 오직 <b>&lsquo;지금, 아프기 전&rsquo;</b>뿐입니다 — ${who}님은 그 시간을 놓치지 않으셨습니다.</p>
       </div>
-      <div class="pullbox">
-        <b>“나는 아직 괜찮다”</b>
-        <p>가장 위험한 생각입니다. 사고와 질병은 예고 없이 오고, 준비는 <b>건강할 때만</b> 할 수 있습니다. ${who}님은 이미 그 준비를 마치셨습니다.</p>
-      </div>
-      ${weave(`이 표를 보며 '우리 ○○도 괜찮을까?' 싶은 분이 있다면, 그분이 바로 소개해 주셔야 할 분입니다.`)}
+      ${weave(`이 글을 읽으며 떠오른 그 사람 — '아직 준비 안 됐을' 그분이, 바로 소개해 주셔야 할 분입니다.`)}
     </div>
     ${pageFoot(3)}
   </div>`
@@ -163,7 +164,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     <div class="pc">
       <div class="lead-num">두 번째 이야기</div>
       <h2>진짜 무서운 건,<br/>치료비 '그 다음'입니다</h2>
-      <p class="lead">큰 병은 병원비 영수증으로 끝나지 않습니다. 일을 쉬는 동안 <b>월급은 멈추지만</b>, 대출·월세·교육비·생활비는 <b>단 한 달도 쉬지 않습니다.</b> 통장이 녹는 건 바로 이 '그 다음' 구간입니다.</p>
+      <p class="lead">큰 병은 병원비 영수증으로 끝나지 않습니다. 일을 쉬는 동안 <b>월급은 멈추지만</b>, 대출·월세·교육비·생활비는 <b>단 한 달도 쉬지 않습니다.</b> 그리고 더 무서운 건 — 돈이 없으면 <b>'더 좋은 치료'를 스스로 포기하게 된다</b>는 사실입니다.</p>
       <h3 class="mini">한 달 한 달, 통장은 이렇게 흘러갑니다 (예시)</h3>
       <div class="tl">
         <div class="tl-row"><div class="tl-when">1개월차</div><div class="tl-what">입원·수술 — 목돈 <b>약 1,500만원</b>이 한 번에 빠져나갑니다.</div></div>
@@ -391,6 +392,17 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .tl-when { font-family: var(--sans); font-size: 9pt; font-weight: 800; color: var(--green); width: 24mm; flex-shrink: 0; }
   .tl-what { font-size: 10pt; line-height: 1.55; color: #4a3f36; }
   .tl-what b { color: var(--brick); font-weight: 700; }
+
+  /* 경각심 — 충격 통계 스트립 */
+  .alarm { font-size: 12.5pt; line-height: 1.95; color: var(--ink2); margin: 4mm 0 5mm; }
+  .alarm b { color: var(--brick); font-weight: 700; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin: 0 0 5mm; }
+  .stat { background: var(--card); border: 0.3mm solid var(--line); border-top: 1mm solid var(--brick); border-radius: 0 0 2mm 2mm; padding: 4mm 3mm 3.5mm; text-align: center; }
+  .stat b { display: block; font-family: var(--sans); font-size: 20pt; font-weight: 800; color: var(--brick); line-height: 1.05; }
+  .stat span { display: block; font-size: 9pt; color: #4a3f36; margin-top: 2mm; line-height: 1.45; }
+  .stat small { display: block; font-family: var(--sans); font-size: 6.8pt; color: var(--muted); margin-top: 1.5mm; }
+  .pullbox.warn { background: #faece6; border: 0.3mm solid #eccabf; border-left: 1.2mm solid var(--brick); }
+  .pullbox.warn > b { color: var(--brick); }
 
   /* 시나리오 */
   .scenario { border: 0.3mm solid var(--line); border-radius: 3mm; overflow: hidden; background: var(--card); }
