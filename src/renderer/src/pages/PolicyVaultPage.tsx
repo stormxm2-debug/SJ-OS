@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Upload, Search, Loader2, AlertTriangle, Trash2, ExternalLink, ShieldCheck, FolderOpen, Copy, Check, Users, X, UserCheck } from 'lucide-react'
+import { FileText, Upload, Search, Loader2, AlertTriangle, Trash2, ExternalLink, ShieldCheck, FolderOpen, Copy, Check, Users, X, UserCheck, Printer } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
@@ -200,23 +200,59 @@ export default function PolicyVaultPage(): JSX.Element {
 
 type UploadResult = { key: string; file: string; name?: string; insurer?: string | null; count?: number; ok: boolean; error?: string }
 type Pending = { key: string; file: File; ex: PolicyExtraction; fcId: string; fcName: string }
+type Task = { key: string; fileName: string; stage: string }
 
 const rid = (): string => (crypto as { randomUUID?: () => string }).randomUUID?.() ?? `${Date.now()}-${Math.random()}`
 const normName = (s?: string | null): string => (s || '').replace(/\s/g, '')
+const isPdf = (f: File): boolean => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+
+/** PDF를 숨은 iframe으로 열어 인쇄 대화상자를 띄운다(브라우저는 완전 무인 인쇄 불가). */
+function printPdf(file: File): void {
+  try {
+    const url = URL.createObjectURL(file)
+    const frame = document.createElement('iframe')
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;'
+    frame.src = url
+    frame.onload = (): void => {
+      try {
+        frame.contentWindow?.focus()
+        frame.contentWindow?.print()
+      } catch {
+        /* 인쇄 차단 시 무시 */
+      }
+      window.setTimeout(() => {
+        try {
+          URL.revokeObjectURL(url)
+          frame.remove()
+        } catch {
+          /* ignore */
+        }
+      }, 60000)
+    }
+    document.body.appendChild(frame)
+  } catch {
+    /* 인쇄 실패해도 업로드는 진행 */
+  }
+}
 
 /**
  * 총무·관리자용 자동 업로드 패널.
- * 담당 FC만 고르고 증권 PDF를 올리면, AI가 피보험자/계약자명으로 '누구 고객인지' 찾아
- * 보험사·날짜·면책·부담보까지 자동 정리한다. 못 찾거나 동명이인이면 그 건만 골라준다.
+ * 담당 FC만 고르고 증권 PDF를 끌어다 놓거나 선택하면, AI가 피보험자/계약자명으로
+ * '누구 고객인지' 찾아 보험사·날짜·면책·부담보까지 자동 정리한다(못 찾으면 그 건만 수동 선택).
+ * 올리는 즉시 다음 증권을 바로 올릴 수 있고(뒤에서 병렬 처리), 업로드 시 자동 인쇄를 켤 수 있다.
  */
+const MAX_CONCURRENT = 3
+
 function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError: (e?: string) => void }): JSX.Element {
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
   const [fcId, setFcId] = useState('')
   const [kind, setKind] = useState<'ours' | 'existing'>('ours')
-  const [running, setRunning] = useState(false)
-  const [stage, setStage] = useState<string | undefined>()
+  const [autoPrint, setAutoPrint] = useState(false)
+  const [dragOver, setDragOver] = useState(false)
+  const [tasks, setTasks] = useState<Task[]>([])
   const [results, setResults] = useState<UploadResult[]>([])
   const [pending, setPending] = useState<Pending[]>([])
+  const [resolvingKey, setResolvingKey] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -235,9 +271,21 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
 
   const fcName = useMemo(() => fcs.find((f) => f.id === fcId)?.name ?? '', [fcs, fcId])
 
+  // 비동기 작업이 읽는 최신 값(연속 업로드 중 상태가 바뀌어도 안전).
+  const stateRef = useRef({ autoPrint, kind, fcId, fcName, customers })
+  stateRef.current = { autoPrint, kind, fcId, fcName, customers }
+
+  // 동시 처리 제어(대기줄 + 실행 슬롯).
+  const queueRef = useRef<File[]>([])
+  const activeRef = useRef(0)
+
+  const pushResult = (r: UploadResult): void => setResults((prev) => [r, ...prev].slice(0, 12))
+  const setTaskStage = (key: string, stage: string): void => setTasks((prev) => prev.map((t) => (t.key === key ? { ...t, stage } : t)))
+
   // extraction → 이 FC 고객 중 이름(+생년월일) 일치 후보.
   const matchFor = (ex: PolicyExtraction): CustomerRecord[] => {
-    const mine = customers.filter((c) => c.ownerStaffId === fcId)
+    const st = stateRef.current
+    const mine = st.customers.filter((c) => c.ownerStaffId === st.fcId)
     const names = [ex.insuredName, ex.policyholderName].filter(Boolean).map((n) => normName(n))
     if (names.length === 0) return []
     let m = mine.filter((c) => names.includes(normName(c.name)))
@@ -248,43 +296,73 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
     return m
   }
 
-  const pushResult = (r: UploadResult): void => setResults((prev) => [r, ...prev].slice(0, 12))
-
-  const commitFor = async (file: File, cust: CustomerRecord, ex: PolicyExtraction): Promise<boolean> => {
-    const cm = await commitExtractedPolicy({ file, customerId: cust.id, extraction: ex, kind }, setStage)
-    pushResult({ key: rid(), file: file.name, name: cust.name, insurer: ex.insurer, count: cm.count, ok: cm.ok, error: cm.error })
-    if (cm.ok) onUploaded()
-    return cm.ok
+  const runOne = async (file: File): Promise<void> => {
+    const key = rid()
+    setTasks((prev) => [...prev, { key, fileName: file.name, stage: '판독 준비 중…' }])
+    try {
+      if (stateRef.current.autoPrint) printPdf(file)
+      const r = await extractPolicy(file, (s) => setTaskStage(key, s))
+      if (!r.ok) {
+        pushResult({ key: rid(), file: file.name, ok: false, error: r.error })
+        return
+      }
+      const matches = matchFor(r.extraction)
+      if (matches.length === 1) {
+        setTaskStage(key, '저장 중…')
+        const cm = await commitExtractedPolicy({ file, customerId: matches[0].id, extraction: r.extraction, kind: stateRef.current.kind }, (s) => setTaskStage(key, s))
+        pushResult({ key: rid(), file: file.name, name: matches[0].name, insurer: r.extraction.insurer, count: cm.count, ok: cm.ok, error: cm.error })
+        if (cm.ok) onUploaded()
+      } else {
+        const st = stateRef.current
+        setPending((prev) => [...prev, { key: rid(), file, ex: r.extraction, fcId: st.fcId, fcName: st.fcName }])
+      }
+    } finally {
+      setTasks((prev) => prev.filter((t) => t.key !== key))
+    }
   }
 
-  const handleFiles = async (files: File[]): Promise<void> => {
+  const pump = (): void => {
+    while (activeRef.current < MAX_CONCURRENT && queueRef.current.length > 0) {
+      const f = queueRef.current.shift() as File
+      activeRef.current += 1
+      void runOne(f).finally(() => {
+        activeRef.current -= 1
+        pump()
+      })
+    }
+  }
+
+  // 파일을 대기줄에 넣고 즉시 처리 시작(기다리지 않고 바로 다음 파일 추가 가능).
+  const enqueue = (files: File[]): void => {
     if (!fcId) {
       onError('먼저 담당 FC를 선택하세요.')
       return
     }
-    onError(undefined)
-    setRunning(true)
-    for (const f of files) {
-      setStage(`${f.name} 판독 중…`)
-      const r = await extractPolicy(f, setStage)
-      if (!r.ok) {
-        pushResult({ key: rid(), file: f.name, ok: false, error: r.error })
-        continue
-      }
-      const matches = matchFor(r.extraction)
-      if (matches.length === 1) await commitFor(f, matches[0], r.extraction)
-      else setPending((prev) => [...prev, { key: rid(), file: f, ex: r.extraction, fcId, fcName }])
-    }
-    setRunning(false)
-    setStage(undefined)
+    const pdfs = files.filter(isPdf)
+    const skipped = files.length - pdfs.length
+    onError(skipped > 0 ? `PDF가 아닌 파일 ${skipped}개는 제외했습니다.` : undefined)
+    if (pdfs.length === 0) return
+    queueRef.current.push(...pdfs)
+    pump()
   }
 
   const resolvePending = async (item: Pending, cust: CustomerRecord): Promise<void> => {
-    setRunning(true)
-    const ok = await commitFor(item.file, cust, item.ex)
-    setRunning(false)
-    setStage(undefined)
-    if (ok) setPending((prev) => prev.filter((p) => p.key !== item.key))
+    setResolvingKey(item.key)
+    const cm = await commitExtractedPolicy({ file: item.file, customerId: cust.id, extraction: item.ex, kind: stateRef.current.kind })
+    pushResult({ key: rid(), file: item.file.name, name: cust.name, insurer: item.ex.insurer, count: cm.count, ok: cm.ok, error: cm.error })
+    setResolvingKey(null)
+    if (cm.ok) {
+      onUploaded()
+      setPending((prev) => prev.filter((p) => p.key !== item.key))
+    }
+  }
+
+  const openPicker = (): void => {
+    if (!fcId) {
+      onError('먼저 담당 FC를 선택하세요.')
+      return
+    }
+    inputRef.current?.click()
   }
 
   return (
@@ -293,50 +371,80 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
         담당 FC만 고르고 증권 PDF를 올리면, <b className="text-slate-300">AI가 누구 고객인지 찾아</b> 보험사·가입일·면책·부담보까지 자동 정리합니다. 날짜 입력이 필요 없어요.
       </p>
 
-      {/* 담당 FC 선택 */}
-      <div className="mt-2 flex items-center gap-2 rounded-xl border border-slate-800 bg-white px-3">
-        <Users className="h-4 w-4 shrink-0 text-slate-500" />
-        <select
-          value={fcId}
-          onChange={(e) => setFcId(e.target.value)}
-          className="w-full bg-transparent py-2.5 text-sm text-slate-100 focus:outline-none"
-        >
-          <option value="">담당 FC 선택…</option>
-          {fcs.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.name}
-            </option>
-          ))}
-        </select>
+      {/* 1) 담당 FC 선택 */}
+      <div className="mt-3 rounded-xl border border-slate-800 bg-white p-3">
+        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
+          <Users className="h-3.5 w-3.5" /> 담당 FC
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-3">
+          <select value={fcId} onChange={(e) => setFcId(e.target.value)} className="w-full bg-transparent py-2.5 text-sm text-slate-100 focus:outline-none">
+            <option value="">담당 FC 선택…</option>
+            {fcs.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* 2) 증권 구분 + 자동 인쇄 */}
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-slate-500">증권 구분</span>
+            <button
+              type="button"
+              onClick={() => setKind('ours')}
+              className={['rounded-full px-3 py-1.5 text-[12px] font-semibold transition', kind === 'ours' ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400' : 'border border-slate-800 bg-white text-slate-400'].join(' ')}
+            >
+              자사 (우리가 체결)
+            </button>
+            <button
+              type="button"
+              onClick={() => setKind('existing')}
+              className={['rounded-full px-3 py-1.5 text-[12px] font-semibold transition', kind === 'existing' ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400' : 'border border-slate-800 bg-white text-slate-400'].join(' ')}
+            >
+              기존 (타사)
+            </button>
+          </div>
+          <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-slate-300">
+            <input type="checkbox" checked={autoPrint} onChange={(e) => setAutoPrint(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
+            <Printer className="h-3.5 w-3.5 text-slate-500" /> 업로드 시 자동 인쇄
+          </label>
+        </div>
       </div>
 
-      {/* 자사/기존 구분 — 소개 엔진은 '자사'만 대상 */}
-      <div className="mt-2 flex items-center gap-1.5">
-        <span className="text-[11px] font-semibold text-slate-500">증권 구분</span>
-        <button
-          type="button"
-          onClick={() => setKind('ours')}
-          className={['rounded-full px-3 py-1.5 text-[12px] font-semibold transition', kind === 'ours' ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400' : 'border border-slate-800 bg-white text-slate-400'].join(' ')}
-        >
-          자사 (우리가 체결)
-        </button>
-        <button
-          type="button"
-          onClick={() => setKind('existing')}
-          className={['rounded-full px-3 py-1.5 text-[12px] font-semibold transition', kind === 'existing' ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400' : 'border border-slate-800 bg-white text-slate-400'].join(' ')}
-        >
-          기존 (타사)
-        </button>
-      </div>
-
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        disabled={running || !fcId}
-        className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-4 py-2.5 text-[13px] font-bold text-white hover:opacity-90 disabled:opacity-60"
+      {/* 3) 드래그 앤 드롭 네모 칸 */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={openPicker}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            openPicker()
+          }
+        }}
+        onDragOver={(e) => {
+          e.preventDefault()
+          if (fcId) setDragOver(true)
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragOver(false)
+          enqueue(Array.from(e.dataTransfer.files ?? []))
+        }}
+        className={[
+          'mt-2 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-7 text-center transition',
+          !fcId ? 'border-slate-700 opacity-60' : dragOver ? 'border-indigo-400 bg-indigo-50' : 'border-slate-700 bg-slate-950 hover:border-indigo-300 hover:bg-slate-950'
+        ].join(' ')}
       >
-        {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} 증권 PDF 올리기 (여러 장 가능)
-      </button>
+        <span className="mb-1.5 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+          <Upload className="h-5 w-5" />
+        </span>
+        <div className="text-[13px] font-bold text-slate-100">증권 PDF를 여기로 끌어다 놓거나 눌러서 선택</div>
+        <div className="mt-0.5 text-[11px] text-slate-500">여러 장 한 번에 OK · 올리는 즉시 다음 증권을 바로 올릴 수 있어요 (기다림 없음)</div>
+      </div>
       <input
         ref={inputRef}
         type="file"
@@ -344,14 +452,23 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
         multiple
         className="hidden"
         onChange={(e) => {
-          void handleFiles(Array.from(e.target.files ?? []))
+          enqueue(Array.from(e.target.files ?? []))
           e.target.value = ''
         }}
       />
       {!fcId ? <p className="mt-1 text-[11px] text-slate-500">먼저 담당 FC를 선택하세요.</p> : null}
-      {running && stage ? (
-        <div className="mt-2 flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-[12px] text-indigo-700">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> {stage}
+
+      {/* 진행 중(판독·저장) — 여러 건 동시 */}
+      {tasks.length > 0 ? (
+        <div className="mt-2 space-y-1">
+          {tasks.map((t) => (
+            <div key={t.key} className="flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[12px] text-indigo-700">
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+              <span className="min-w-0 flex-1 truncate">
+                <b>{t.fileName}</b> — {t.stage}
+              </span>
+            </div>
+          ))}
         </div>
       ) : null}
 
@@ -361,7 +478,7 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
           key={item.key}
           item={item}
           customers={customers}
-          busy={running}
+          busy={resolvingKey === item.key}
           onPick={(c) => void resolvePending(item, c)}
           onDismiss={() => setPending((prev) => prev.filter((p) => p.key !== item.key))}
         />
