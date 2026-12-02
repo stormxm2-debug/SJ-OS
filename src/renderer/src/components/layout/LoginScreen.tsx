@@ -5,6 +5,7 @@ import { useSession } from '@renderer/navigation/SessionContext'
 import { DEMO_USERS, ROLE_LABEL } from '@renderer/navigation/roleAccess'
 import { validatePassword } from '@renderer/services/commercial/phoneAuthService'
 import { getAutoLogin, setAutoLogin, clearAutoLogin } from '@renderer/services/commercial/autoLoginStore'
+import { isDemoMode } from '@renderer/services/commercial/supabaseClient'
 
 /**
  * SJ OS login — simple, admin-managed phone + password.
@@ -91,8 +92,7 @@ export default function LoginScreen(): JSX.Element {
     setForgotMsg(res.message)
   }
 
-  // 테스트 빠른 로그인은 '숨긴 주소'(?qa=TOKEN)일 때만 노출. 자격증명은 이 기기(localStorage)에만
-  // 저장하고 앱 코드에는 넣지 않는다 → 공개 소스로는 아무도 못 들어온다.
+  // 테스트 빠른 로그인은 '숨긴 주소'(?qa=TOKEN)일 때만 노출.
   const qaEnabled = useMemo(() => {
     try {
       return new URLSearchParams(window.location.search).get('qa') === QA_TOKEN
@@ -100,21 +100,21 @@ export default function LoginScreen(): JSX.Element {
       return false
     }
   }, [])
-  const qaLogin = async (phoneV: string, passwordV: string): Promise<void> => {
-    setError(undefined)
-    setSetupPhone(null)
-    setBusy(true)
-    const r = await phoneSignIn(phoneV, passwordV)
-    setBusy(false)
-    if (r.kind === 'needs-setup') {
-      setSetupPhone(r.normalizedPhone)
-      return
+
+  // 데모 모드로 전환된 뒤(새로고침) 대기 중인 역할이 있으면 자동 로그인(원탭). 목 데이터라 안전.
+  useEffect(() => {
+    if (supabaseConfigured) return
+    let pending: string | null = null
+    try {
+      pending = localStorage.getItem('sj_demo_login')
+      if (pending) localStorage.removeItem('sj_demo_login')
+    } catch {
+      pending = null
     }
-    if (r.kind === 'error') {
-      setError(r.message)
-    }
-    // 'ok' → AppGate가 앱으로 전환
-  }
+    if (!pending) return
+    const u = DEMO_USERS.find((x) => x.role === pending)
+    if (u) login(u)
+  }, [supabaseConfigured, login])
 
   return (
     <div className="flex min-h-screen w-screen items-center justify-center overflow-y-auto bg-gradient-to-br from-[#eef3fb] via-[#f5f8fd] to-[#e9eff9] p-6">
@@ -187,8 +187,9 @@ export default function LoginScreen(): JSX.Element {
 
         <p className="mt-4 text-center text-[11px] text-slate-400">등록된 직원만 이용할 수 있습니다.</p>
 
-        {/* 테스트 빠른 로그인 — 숨긴 주소(?qa=…)에서만. 자격증명은 이 기기에만 저장. */}
-        {qaEnabled ? <QaQuickLogin signIn={qaLogin} busy={busy} /> : null}
+        {/* 테스트 빠른 로그인 — 숨긴 주소(?qa=…)에서만. 데모(목 데이터) 모드라 개인정보 노출 0. */}
+        {qaEnabled && !isDemoMode() ? <QaDemoLogin /> : null}
+        {isDemoMode() ? <DemoModeBar /> : null}
 
         {/* Local dev ONLY (Supabase not configured): demo-user picker. Production has no email login. */}
         {!supabaseConfigured ? (
@@ -210,144 +211,69 @@ export default function LoginScreen(): JSX.Element {
   )
 }
 
-/** 숨긴 주소(?qa=…)에서만 보이는 '역할별 테스트 빠른 로그인'. */
+/** 숨긴 주소(?qa=…)에서만 보이는 '역할별 테스트 빠른 로그인' — 데모(목 데이터) 모드. */
 const QA_TOKEN = 'sjtest'
-type QaCred = { phone: string; password: string }
-const QA_ROLES: { key: string; label: string }[] = [
-  { key: 'owner', label: '대표' },
-  { key: 'backoffice', label: '총무' },
-  { key: 'fc', label: '직원' }
+const QA_ROLES: { role: string; label: string }[] = [
+  { role: 'owner', label: '대표' },
+  { role: 'back-office', label: '총무' },
+  { role: 'fc', label: '직원' }
 ]
-function qaKey(role: string): string {
-  return `sj_qa_login_${role}`
-}
-function getQaCred(role: string): QaCred | null {
+
+/** 데모 모드로 전환 후 새로고침 → 자동 로그인(원탭). 실제 고객 데이터는 접근하지 않는다. */
+function startDemo(role: string): void {
   try {
-    const s = localStorage.getItem(qaKey(role))
-    if (!s) return null
-    const v = JSON.parse(s) as QaCred
-    return v.phone && v.password ? v : null
-  } catch {
-    return null
-  }
-}
-function setQaCred(role: string, v: QaCred): void {
-  try {
-    localStorage.setItem(qaKey(role), JSON.stringify(v))
+    localStorage.setItem('sj_demo_mode', '1')
+    localStorage.setItem('sj_demo_login', role)
   } catch {
     /* 저장 차단 시 무시 */
   }
+  window.location.reload()
 }
-function clearQaCred(role: string): void {
+function exitDemo(): void {
   try {
-    localStorage.removeItem(qaKey(role))
+    localStorage.removeItem('sj_demo_mode')
+    localStorage.removeItem('sj_demo_login')
   } catch {
     /* ignore */
   }
+  window.location.reload()
 }
 
-function QaQuickLogin({ signIn, busy }: { signIn: (phone: string, password: string) => Promise<void>; busy: boolean }): JSX.Element {
-  const [, bump] = useState(0)
-  const refresh = (): void => bump((n) => n + 1)
-
+function QaDemoLogin(): JSX.Element {
   return (
     <div className="mt-4 border-t border-dashed border-amber-300 pt-3">
       <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-2.5">
         <div className="mb-1.5 flex items-center gap-1 text-[10px] font-bold text-[#b0821f]">
-          <FlaskConical className="h-3 w-3" /> 테스트 빠른 로그인 · 이 기기에만 저장 (공용 PC 금지)
+          <FlaskConical className="h-3 w-3" /> 테스트 로그인 (데모 · 샘플 데이터) — 버튼 한 번
         </div>
-        <div className="space-y-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           {QA_ROLES.map((r) => (
-            <QaSlot key={r.key} role={r.key} label={r.label} busy={busy} signIn={signIn} onChange={refresh} />
+            <button
+              key={r.role}
+              type="button"
+              onClick={() => startDemo(r.role)}
+              className="flex items-center justify-center gap-1 rounded-lg bg-[#0e1e3a] py-2 text-[12px] font-bold text-white hover:opacity-90"
+            >
+              <LogIn className="h-3.5 w-3.5" /> {r.label}
+            </button>
           ))}
         </div>
-        <p className="mt-1.5 text-[10px] text-slate-500">처음 한 번만 번호·비번을 저장하면, 이후엔 버튼 한 번으로 로그인됩니다.</p>
+        <p className="mt-1.5 text-[10px] text-slate-500">실제 고객 개인정보는 보이지 않는 안전한 테스트 모드입니다.</p>
       </div>
     </div>
   )
 }
 
-function QaSlot({
-  role,
-  label,
-  busy,
-  signIn,
-  onChange
-}: {
-  role: string
-  label: string
-  busy: boolean
-  signIn: (phone: string, password: string) => Promise<void>
-  onChange: () => void
-}): JSX.Element {
-  const saved = getQaCred(role)
-  const [editing, setEditing] = useState(!saved)
-  const [phone, setPhone] = useState(saved?.phone ?? '')
-  const [password, setPassword] = useState(saved?.password ?? '')
-
-  if (!editing && saved) {
-    return (
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void signIn(saved.phone, saved.password)}
-          className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0e1e3a] py-2 text-[12px] font-bold text-white hover:opacity-90 disabled:opacity-60"
-        >
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LogIn className="h-3.5 w-3.5" />} {label}로 로그인
-        </button>
-        <button type="button" onClick={() => setEditing(true)} className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-[11px] font-semibold text-slate-500 hover:bg-slate-950">
-          수정
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            clearQaCred(role)
-            setPhone('')
-            setPassword('')
-            setEditing(true)
-            onChange()
-          }}
-          className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-slate-400 hover:text-rose-600"
-          aria-label="삭제"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    )
-  }
-
+/** 데모 모드일 때 상단에 표시 — 실서버 로그인으로 돌아가는 버튼. */
+function DemoModeBar(): JSX.Element {
   return (
-    <div className="rounded-lg border border-amber-200 bg-white p-2">
-      <div className="mb-1 text-[11px] font-bold text-slate-500">{label} 계정 저장</div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <input
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          inputMode="tel"
-          placeholder="휴대폰 번호"
-          className="min-w-[120px] flex-1 rounded-md border border-slate-800 px-2 py-1.5 text-[12px] focus:outline-none"
-        />
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="비밀번호"
-          className="min-w-[120px] flex-1 rounded-md border border-slate-800 px-2 py-1.5 text-[12px] focus:outline-none"
-        />
-        <button
-          type="button"
-          disabled={!phone.trim() || !password}
-          onClick={() => {
-            setQaCred(role, { phone: phone.trim(), password })
-            setEditing(false)
-            onChange()
-          }}
-          className="rounded-md bg-emerald-600 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50"
-        >
-          저장
-        </button>
-      </div>
+    <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2">
+      <span className="flex items-center gap-1 text-[11px] font-bold text-[#b0821f]">
+        <FlaskConical className="h-3.5 w-3.5" /> 데모(테스트) 모드
+      </span>
+      <button type="button" onClick={exitDemo} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-950">
+        <Trash2 className="h-3 w-3" /> 실서버 로그인으로
+      </button>
     </div>
   )
 }

@@ -61,8 +61,21 @@ export interface SupabaseConfigStatus {
   isConfigured: boolean
 }
 
+/**
+ * 테스트용 데모 모드 — 이 기기에서만. 켜면 Supabase '미설정'으로 간주해 앱이 로컬 목(mock)
+ * 데이터로 동작한다(실제 고객 개인정보 접근 0). 로그인 화면의 '테스트 빠른 로그인'이 켠다.
+ */
+export function isDemoMode(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem('sj_demo_mode') === '1'
+  } catch {
+    return false
+  }
+}
+
 /** Read the public Supabase config (no secrets returned). Web build uses built-in defaults. */
 export function getSupabaseConfigStatus(): SupabaseConfigStatus {
+  if (isDemoMode()) return { url: undefined, urlConfigured: false, anonKeyConfigured: false, isConfigured: false }
   const url = resolvedSupabaseUrl()
   const anonKey = resolvedSupabaseAnonKey()
   return {
