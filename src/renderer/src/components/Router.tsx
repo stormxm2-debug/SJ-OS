@@ -79,6 +79,7 @@ import HealthRecordPage from '@renderer/pages/HealthRecordPage'
 import RemoteRunnerSettingsPage from '@renderer/pages/RemoteRunnerSettingsPage'
 import ClaimFinderPage from '@renderer/pages/ClaimFinderPage'
 import SecurityCenterPage from '@renderer/pages/SecurityCenterPage'
+import SjMarketingPage from '@renderer/pages/SjMarketingPage'
 
 /** Renders the active view chosen by the navigation state. */
 export default function Router(): JSX.Element {
@@ -223,6 +224,8 @@ export default function Router(): JSX.Element {
       return <ProjectManagerPage />
     case 'approvals':
       return <ApprovalCenterPage />
+    case 'sj-marketing':
+      return <SjMarketingPage />
     case 'staff-login':
     case 'staff-manage':
     case 'staff-team':

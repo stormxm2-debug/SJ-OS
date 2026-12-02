@@ -86,6 +86,8 @@ export const TEAM_ROUTES: ViewName[] = []
  * 관리자 전용으로 막혀 있어, staff-login 을 열어줘도 승격은 불가능하다.
  */
 export const BACKOFFICE_DENY_ROUTES: ViewName[] = [
+  // SJ마케팅(가상 회사 만들기): 대표·관리자 전용 (RLS도 owner/admin만).
+  'sj-marketing',
   // 실적 미달자 관리(코칭): 대표·관리자 전용.
   'perf-coaching',
   // DB 업체별 시트: 전체 DB는 대표·관리자만 조회된다(RLS).

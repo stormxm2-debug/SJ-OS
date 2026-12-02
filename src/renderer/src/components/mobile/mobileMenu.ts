@@ -3,6 +3,7 @@ import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import { pickHiddenMenuItems, pickVisibleMenuItems } from '@renderer/navigation/menuVisibility'
 import { HUB_MENU_ITEMS } from '@renderer/navigation/menuHubs'
 import {
+  Building2,
   Bell,
   FileHeart,
   Clock,
@@ -159,7 +160,8 @@ export const MOBILE_MENU: MobileMenuCategory[] = [
       { key: 'board-meeting', label: '경영 회의실', icon: UsersRound, view: { name: 'board-meeting' }, adminOnly: true },
       { key: 'dev-requests', label: '개발 요청함', icon: Wrench, view: { name: 'dev-requests' }, adminOnly: true },
       { key: 'announcements', label: '공지사항 관리', icon: Megaphone, view: { name: 'announcements' }, adminOnly: true },
-      { key: 'approvals', label: '승인 센터', icon: ShieldCheck, view: { name: 'approvals' }, adminOnly: true }
+      { key: 'approvals', label: '승인 센터', icon: ShieldCheck, view: { name: 'approvals' }, adminOnly: true },
+      { key: 'sj-marketing', label: 'SJ마케팅', icon: Building2, view: { name: 'sj-marketing' }, adminOnly: true }
     ]
   }
 ]

@@ -64,6 +64,7 @@ import Dashboard from '@renderer/components/dashboard/Dashboard'
 import CommandCenterPage from '@renderer/pages/CommandCenterPage'
 import AnnouncementAdminPage from '@renderer/pages/AnnouncementAdminPage'
 import ApprovalCenterPage from '@renderer/pages/ApprovalCenterPage'
+import SjMarketingPage from '@renderer/pages/SjMarketingPage'
 import NotificationCenter from '@renderer/components/notifications/NotificationCenter'
 import MorningBriefing from '@renderer/components/notifications/MorningBriefing'
 import ResolutionLockGate from '@renderer/components/attendance/ResolutionLockGate'
@@ -258,7 +259,8 @@ const MOBILE_ADMIN_ROUTES: ViewName[] = [
   'dashboard',
   'assistant',
   'announcements',
-  'approvals'
+  'approvals',
+  'sj-marketing'
 ]
 
 /** 폰에서 열 수 있는 화면인지 (관리자 화면은 MOBILE_ADMIN_ROUTES 만) — 묶음 탭 줄 필터. */
@@ -378,6 +380,8 @@ function MobileContent({ routeName, role }: { routeName: ViewName; role: UserRol
       return <AnnouncementAdminPage />
     case 'approvals':
       return <ApprovalCenterPage />
+    case 'sj-marketing':
+      return <SjMarketingPage />
     case 'staff-manage':
     case 'staff-login':
       return <StaffManagePage />
