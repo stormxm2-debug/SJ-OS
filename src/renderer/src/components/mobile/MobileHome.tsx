@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Star } from 'lucide-react'
+import { menuItemAllowed, menuItemView } from '@renderer/navigation/menuHubs'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { canAccessRoute } from '@renderer/navigation/roleAccess'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -31,7 +32,7 @@ export default function MobileHome(): JSX.Element {
   const favItems = favKeys
     .filter((k) => !REMOVED_MENU_KEYS.includes(k))
     .map((k) => findMenuItem(k))
-    .filter((i): i is NonNullable<typeof i> => Boolean(i && (!i.view || canAccessRoute(session.role, i.view.name))))
+    .filter((i): i is NonNullable<typeof i> => Boolean(i && menuItemAllowed(session.role, i)))
 
   return (
     <div className="space-y-3">
@@ -59,7 +60,10 @@ export default function MobileHome(): JSX.Element {
                     else if (item.action === 'birthday-gate') openFamilyBirthdayGate()
                     else if (item.action === 'password-gate') openPasswordGate()
                     else if (item.href) window.open(item.href, '_blank', 'noopener')
-                    else if (item.view) navigate(item.view)
+                    else {
+                      const target = menuItemView(session.role, item)
+                      if (target) navigate(target)
+                    }
                   }}
                   className="flex flex-col items-center gap-1 rounded-2xl border border-slate-800 bg-slate-950 py-3 text-slate-300 transition active:bg-white"
                 >

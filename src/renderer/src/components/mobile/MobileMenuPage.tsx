@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { X, Star, LogOut, Pencil, Check, ArrowUp, ArrowDown, ArrowUpToLine, PinOff, Eye, EyeOff, RotateCcw, ChevronDown, ChevronRight } from 'lucide-react'
+import { menuItemAllowed, menuItemView } from '@renderer/navigation/menuHubs'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { canAccessRoute } from '@renderer/navigation/roleAccess'
 import type { View } from '@renderer/navigation/types'
@@ -144,8 +145,9 @@ export default function MobileMenuPage({
         {/* [맨 위로] 고정 메뉴 — 어느 칸에 있던 항목이든 맨 위에 */}
         {(() => {
           const pool = new Map<string, MobileMenuItem>()
-          for (const cat of VISIBLE_MOBILE_MENU)
-            for (const it of cat.items) if (!pool.has(it.key) && (!it.view || canAccessRoute(session.role, it.view.name))) pool.set(it.key, it)
+          // 예전에 고정해 둔 개별 메뉴(고객·일정 등)도 계속 맨 위에 보이도록 전체 정의도 후보에 넣는다.
+          for (const cat of [...VISIBLE_MOBILE_MENU, ...MOBILE_MENU])
+            for (const it of cat.items) if (!pool.has(it.key) && menuItemAllowed(session.role, it)) pool.set(it.key, it)
           const pinnedItems = prefs.pinned.map((k) => pool.get(k)).filter((it): it is MobileMenuItem => Boolean(it))
           if (pinnedItems.length === 0) return null
           return (
@@ -166,7 +168,10 @@ export default function MobileMenuPage({
                           openPasswordGate()
                           onClose()
                         } else if (item.href) window.open(item.href, '_blank', 'noopener')
-                        else if (item.view) onNavigate(item.view)
+                        else {
+                          const target = menuItemView(session.role, item)
+                          if (target) onNavigate(target)
+                        }
                       }}
                       className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-300 transition active:bg-slate-950"
                     >
@@ -197,7 +202,7 @@ export default function MobileMenuPage({
           // 라우트 항목은 역할별 접근권한으로 필터(총무비서는 막힌 화면만 숨김).
           // 화면 이동이 아닌 동작(자비스·인사정보·비밀번호)은 항상 노출.
           const accessible = orderedItems(cat, prefs).filter(
-            (i) => (i.view ? canAccessRoute(session.role, i.view.name) : true) && !prefs.pinned.includes(i.key)
+            (i) => menuItemAllowed(session.role, i) && !prefs.pinned.includes(i.key)
           )
           const items = edit ? accessible : accessible.filter((i) => !prefs.hidden.includes(i.key))
           if (items.length === 0) return null
@@ -235,7 +240,10 @@ export default function MobileMenuPage({
                           openPasswordGate()
                           onClose()
                         } else if (item.href) window.open(item.href, '_blank', 'noopener')
-                        else if (item.view) onNavigate(item.view)
+                        else {
+                          const target = menuItemView(session.role, item)
+                          if (target) onNavigate(target)
+                        }
                       }}
                       className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-300 transition active:bg-slate-950"
                     >

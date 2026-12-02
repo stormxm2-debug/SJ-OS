@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import { pickHiddenMenuItems, pickVisibleMenuItems } from '@renderer/navigation/menuVisibility'
+import { HUB_MENU_ITEMS } from '@renderer/navigation/menuHubs'
 import {
   Bell,
   FileHeart,
@@ -164,6 +165,8 @@ export const MOBILE_MENU: MobileMenuCategory[] = [
 ]
 
 export function findMenuItem(key: string): MobileMenuItem | undefined {
+  const hub = HUB_MENU_ITEMS.find((h) => h.key === key)
+  if (hub) return hub
   for (const cat of MOBILE_MENU) {
     const hit = cat.items.find((i) => i.key === key)
     if (hit) return hit
@@ -358,6 +361,7 @@ export function resetMenuPrefs(): void {
 export const VISIBLE_MOBILE_MENU: MobileMenuCategory[] = [
   // 고객등록 칸: 총무·대표·관리자는 상황판(처리), FC는 본인 등록 현황(읽기 전용).
   { title: '고객등록', items: [{ key: 'backoffice-desk', label: '고객등록 현황', icon: ClipboardCheck, view: { name: 'backoffice-desk' } }] },
-  { title: '메뉴', items: pickVisibleMenuItems(MOBILE_MENU.flatMap((c) => c.items)) },
+  // 메뉴 = 묶음(허브). 묶음 안 화면은 화면 위 탭 줄로 오간다. 자비스는 켜져 있을 때만.
+  { title: '메뉴', items: [...HUB_MENU_ITEMS, ...pickVisibleMenuItems(MOBILE_MENU.flatMap((c) => c.items).filter((i) => i.key === 'jarvis'))] },
   { title: '전체 메뉴', collapsible: true, items: pickHiddenMenuItems(MOBILE_MENU.flatMap((c) => c.items)) }
 ]
