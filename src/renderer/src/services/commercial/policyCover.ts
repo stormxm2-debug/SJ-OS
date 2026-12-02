@@ -89,7 +89,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     : '매일 조금씩이라 작아 보여도'
 
   const pageFoot = (n: number): string =>
-    `<footer class="pf"><span>SJ INVEST · ${who}님 보장 안내서</span><span>${n} / 6</span></footer>`
+    `<footer class="pf"><span>SJ INVEST · ${who}님 보장 안내서</span><span>${n} / 7</span></footer>`
   const pageHead = `<header class="ph"><span class="brand2">SJ INVEST</span><span class="phr">WEALTH · INSURANCE · FUTURE</span></header>`
 
   // ── 1. 표지 ──
@@ -106,7 +106,24 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     </div>
   </div>`
 
-  // ── 2. 경각심(나이대별) ──
+  // ── 2. 대표 인사말 ──
+  const pageCeo = `<div class="page">${pageHead}
+    <div class="pc ceo">
+      <div class="eyebrow2">대표 인사말 · CEO'S MESSAGE</div>
+      <div class="ceo-quote">&ldquo;</div>
+      <div class="ceo-body">
+        <p>${who}님, 보험을 가입하셨다는 것은 앞으로 발생할 수 있는 경제적인 위험에 대비하기 위해 소중한 자산을 투자하셨다는 의미입니다.</p>
+        <p>저는 ${who}님께서 매달 납입하시는 보험료를 결코 작은 돈이라고 생각하지 않습니다. 그 돈은 ${who}님께서 가족을 위해, 미래를 위해, 매일 열심히 일해서 만들어낸 소중한 돈입니다.</p>
+        <p>그렇기 때문에 보험은 단순히 가입하는 것으로 끝나서는 안 됩니다. 왜 가지고 있는지, 언제 사용할 수 있는지, 실제로 문제가 발생했을 때 얼마나 도움을 받을 수 있는지 정확히 알고 계셔야 합니다.</p>
+        <p>${who}님께서 보험을 사용해야 하는 순간, 제대로 활용하실 수 있도록 끝까지 함께하겠습니다.</p>
+        <p class="ceo-highlight">보험의 시작은 가입이지만,<br/>보험의 가치는 필요한 순간에 증명됩니다.</p>
+      </div>
+      <div class="ceo-sign"><span>SJ INVEST</span><b>총괄대표 김세종</b></div>
+    </div>
+    ${pageFoot(2)}
+  </div>`
+
+  // ── 3. 경각심(나이대별) ──
   const page2 = `<div class="page">${pageHead}
     <div class="pc">
       <div class="lead-num">01</div>
@@ -127,7 +144,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <p>가장 위험한 생각입니다. 사고와 질병은 예고 없이 오고, 준비는 <b>건강할 때만</b> 할 수 있습니다. ${who}님은 이미 그 준비를 마치셨습니다.</p>
       </div>
     </div>
-    ${pageFoot(2)}
+    ${pageFoot(3)}
   </div>`
 
   // ── 3. 치료비 '그 다음' (공백/생활비) ──
@@ -154,7 +171,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <li>'어떻게 버틸까'가 아니라 <b>'이미 준비돼 있다'</b>가 됩니다.</li>
       </ul>
     </div>
-    ${pageFoot(3)}
+    ${pageFoot(4)}
   </div>`
 
   // ── 4. 보험료 리프레임 ──
@@ -181,7 +198,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
       </div>
       <p class="closing">${who}님은 이 큰돈을, 차 한 대가 아니라 <b>'내일의 나와 가족'</b>을 지키는 데 쓰기로 결정하셨습니다. 그래서 더 소중한 선택입니다.</p>
     </div>
-    ${pageFoot(4)}
+    ${pageFoot(5)}
   </div>`
 
   // ── 5. 내 보장 요약 + 청구 안내 ──
@@ -203,7 +220,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <p>가족이 아는 곳에 꼭 보관해 주세요. 무슨 일이 생겼을 때, 가장 먼저 찾게 되는 서류입니다.</p>
       </div>
     </div>
-    ${pageFoot(5)}
+    ${pageFoot(6)}
   </div>`
 
   // ── 6. 소개 + 서명 ──
@@ -231,7 +248,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <div class="sign">${issued}<b>담당 설계사 ${fcName} 드림</b></div>
       </div>
     </div>
-    ${pageFoot(6)}
+    ${pageFoot(7)}
   </div>`
 
   return `<!doctype html>
@@ -271,6 +288,16 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .cover-bot { display: flex; gap: 14mm; padding-top: 7mm; border-top: 0.4mm solid rgba(230,200,119,0.4); }
   .cover-bot small { display: block; font-size: 8.5pt; color: rgba(255,255,255,0.55); margin-bottom: 1.5mm; letter-spacing: 0.05em; }
   .cover-bot b { font-size: 11.5pt; color: #fff; font-weight: 700; }
+
+  /* 대표 인사말 */
+  .pc.ceo { justify-content: center; padding-top: 0; }
+  .eyebrow2 { font-size: 10pt; letter-spacing: 0.26em; color: #c6982f; font-weight: 700; margin-bottom: 2mm; }
+  .ceo-quote { font-family: Georgia, 'Times New Roman', serif; font-size: 44pt; line-height: 0.5; color: #e6c877; margin-bottom: 3mm; }
+  .ceo-body p { margin: 0 0 5mm; font-size: 12pt; line-height: 1.95; color: #334155; letter-spacing: -0.01em; }
+  .ceo-highlight { font-size: 14pt; font-weight: 800; color: #0e1e3a; line-height: 1.6; border-left: 1.4mm solid #c6982f; padding-left: 5mm; margin-top: 7mm; }
+  .ceo-sign { margin-top: 9mm; text-align: right; }
+  .ceo-sign span { display: block; font-size: 9pt; letter-spacing: 0.2em; color: #94a3b8; font-weight: 700; margin-bottom: 1mm; }
+  .ceo-sign b { font-size: 14pt; color: #0e1e3a; font-weight: 800; }
 
   /* 나이대 표 */
   .ages { width: 100%; border-collapse: collapse; }
@@ -348,5 +375,5 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   @media screen { body { padding: 6mm 0; } .page { box-shadow: 0 2mm 8mm rgba(14,30,58,0.18); margin-bottom: 6mm; } }
   @media print { html, body { background: #fff; } body { padding: 0; } .page { box-shadow: none; margin: 0; } }
 </style></head>
-<body>${page1}${page2}${page3}${page4}${page5}${page6}</body></html>`
+<body>${page1}${pageCeo}${page2}${page3}${page4}${page5}${page6}</body></html>`
 }
