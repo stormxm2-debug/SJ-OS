@@ -54,6 +54,7 @@ import { getHubCustomer, setHubCustomer, subscribeHubCustomer } from '@renderer/
 import InsuranceHubBar from '@renderer/components/insurance-hub/InsuranceHubBar'
 import type { CustomerRecord } from '@shared/commercial/models'
 import ClaimFaxPanel from '@renderer/components/insurance-claim/ClaimFaxPanel'
+import FaxUsageCard from '@renderer/components/insurance-claim/FaxUsageCard'
 import { copyText } from '@renderer/services/share/clipboard'
 
 /**
@@ -1224,6 +1225,8 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           </p>
         </>
       ) : null}
+
+      <FaxUsageCard />
     </div>
   )
 }

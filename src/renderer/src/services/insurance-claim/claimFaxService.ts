@@ -440,3 +440,29 @@ export async function getFaxTargets(submissionId: string): Promise<FaxTargetStat
     sentAt: (r.sent_at as string | null) ?? undefined
   }))
 }
+
+// ── FC별 팩스 사용료(정산) ─────────────────────────────────────────────────────
+
+export interface FaxUsageRow {
+  staffId: string
+  staffName: string
+  sends: number
+  pages: number
+}
+
+/** 월별 FC 팩스 사용량. month = 'YYYY-MM'. 대표·관리자·총무는 전 직원, 그 외는 본인 것만 받는다. */
+export async function listFaxUsage(month: string): Promise<{ rows: FaxUsageRow[]; configured: boolean }> {
+  const client = await getClient()
+  if (!client) return { rows: [], configured: false }
+  const { data, error } = await (client as any).rpc('claim_fax_usage', { p_month: `${month}-01` })
+  if (error) return { rows: [], configured: !(isMissingSetup(error) || String(error.code ?? '') === 'PGRST202') }
+  return {
+    configured: true,
+    rows: ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+      staffId: String(r.staff_id ?? ''),
+      staffName: String(r.staff_name ?? ''),
+      sends: Number(r.sends ?? 0),
+      pages: Number(r.pages ?? 0)
+    }))
+  }
+}
