@@ -190,7 +190,10 @@ test('스테일 저장 폐기: A 저장 대기 중 B 분석 → A 저장 완료�
   const disabledB = await page.getAttribute('[data-testid=save]', 'disabled')
   assert.equal(disabledB, null, 'B 저장 버튼이 (스테일 A 저장 때문에) 비활성화되면 안 됨')
   await page.click('[data-testid=save]')
-  await page.waitForTimeout(700) // B 저장(saveDelay 500ms) 완료
+  // B 저장(saveDelay 500ms) 완료 — 고정 대기 대신 실제 완료를 기다린다(부하 시 플래키 방지)
+  await page
+    .waitForFunction(() => document.querySelector('[data-testid=save]')?.textContent?.includes('저장됨'), null, { timeout: 5000 })
+    .catch(() => {})
   const saveTextB = await page.textContent('[data-testid=save]')
   assert.ok(saveTextB.includes('저장됨'), 'B 저장이 실제로 완료돼 savedRunId 가 설정돼야 함')
   const calls2 = await page.evaluate(() => globalThis.__CALLS)
