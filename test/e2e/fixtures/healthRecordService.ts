@@ -9,3 +9,11 @@ export async function listHealthRecords(customerId?: string) {
   const items = (g.__FIX?.records ?? []).filter((r) => !customerId || r.customerId === customerId)
   return { ok: true, items: items as never }
 }
+
+export async function listCustomerHealthResults(customer: { id: string; name: string }) {
+  return listHealthRecords(customer.id)
+}
+
+export function healthProductLabel(product: string): string {
+  return product
+}
