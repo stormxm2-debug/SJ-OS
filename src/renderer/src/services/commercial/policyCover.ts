@@ -207,7 +207,8 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <div class="bar"><span class="bl">비급여 치료·식대 등</span><div class="btrack"><div class="bfill" style="width:25%"></div></div><span class="bv">약 5만원</span></div>
         <div class="bar total"><span class="bl">하루 합계</span><div class="btrack"></div><span class="bv">약 38만원</span></div>
       </div>
-      <p class="costline">2주만 입원해도 <b>약 530만원</b> — 치료비와는 <b>별도로</b> 빠져나갑니다. 여기에 일을 못 쉬는 <b>'소득 공백'</b>까지 더해집니다.</p>
+      <div class="staystrip">그런데 입원은 생각보다 깁니다 — 실제 평균 입원일: <b>위암 수술 약 18일</b> · <b>무릎 인공관절 약 18일</b> · <b>췌장암 수술 약 31일</b> <small>(건강보험심사평가원)</small></div>
+      <p class="costline">그러니 <b>3주(21일)</b>만 입원해도 하루 38만원 × 21일 = <b>약 800만원</b>, 한 달을 넘기면 <b>1,100만원</b>이 넘습니다 — 모두 치료비와는 <b>별도</b>입니다. 여기에 일을 못 쉬는 <b>'소득 공백'</b>까지 더해집니다.</p>
       <span class="foot-note">※ 간병비 10~17만원(건강보험공단 2023), 1인실 상급병실료 전국 평균 약 23만원·전액 비급여(병원별 편차 큼). 예시 금액입니다.</span>
       <h3 class="mini">게다가, 일하는 동안 '수입'은 멈춥니다</h3>
       <div class="tl">
@@ -457,6 +458,9 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .bar.total .bv { font-size: 14pt; }
   .costline { margin: 0 0 1mm; font-size: 11pt; line-height: 1.75; color: #4a3f36; }
   .costline b { color: var(--brick); font-weight: 700; }
+  .staystrip { font-family: var(--sans); font-size: 9.3pt; line-height: 1.5; color: #4a3f36; background: var(--green-soft); border: 0.3mm solid var(--green-line); border-radius: 2mm; padding: 2.8mm 4mm; margin: 0 0 3mm; }
+  .staystrip b { color: var(--green); font-weight: 700; }
+  .staystrip small { color: var(--muted); font-family: var(--sans); font-size: 7.8pt; }
 
   /* 나이대별 수술 TOP3 카드 그리드 */
   .agegrid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin: 1mm 0 2mm; }
