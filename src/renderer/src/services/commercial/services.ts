@@ -11,6 +11,7 @@ import { DEMO_USERS } from '@renderer/navigation/roleAccess'
 import { backendConfig } from './backendConfig'
 import { isDemoMode } from './supabaseClient'
 import { demoCustomers } from '@renderer/services/customer/demoSeed'
+import { demoSchedule } from './demoData'
 
 /**
  * Backend-ready commercial services using a repository/adapter pattern.
@@ -81,7 +82,7 @@ const staffSeed: StaffUser[] = DEMO_USERS.map((u) => ({
 
 const customerSeed: CustomerRecord[] = isDemoMode() ? demoCustomers : []
 const consultationSeed: ConsultationRecord[] = []
-const scheduleSeed: ScheduleEvent[] = []
+const scheduleSeed: ScheduleEvent[] = isDemoMode() ? demoSchedule : []
 const attendanceSeed: AttendanceRecord[] = []
 const performanceSeed: PerformanceRecord[] = []
 const noticeSeed: NoticeRecord[] = []

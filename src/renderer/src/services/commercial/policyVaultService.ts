@@ -5,7 +5,8 @@
  * - 면책(exemption_*) 필드는 2단계(AI 추출)에서 채운다.
  * supabase 모드에서만 동작. 파일 내용은 로깅하지 않는다.
  */
-import { initSupabaseClient, getSupabaseClient } from './supabaseClient'
+import { initSupabaseClient, getSupabaseClient, isDemoMode } from './supabaseClient'
+import { demoPolicies } from './demoData'
 import { getBackendConfig } from './backendConfig'
 import { prepareFiles, fileSizeIssue } from '@renderer/services/insurance-claim/claimExpertService'
 
@@ -68,7 +69,10 @@ function map(r: any): PolicyDoc {
 /** 내가 볼 수 있는 증권 전체(최신순). FC=자기 고객만 / 총무·관리자=전체 (RLS). */
 export async function listPolicies(opts?: { customerId?: string }): Promise<PolicyDoc[]> {
   const c = await sb()
-  if (!c) return []
+  if (!c) {
+    if (!isDemoMode()) return []
+    return opts?.customerId ? demoPolicies.filter((p) => p.customerId === opts.customerId) : demoPolicies
+  }
   let q = c.from('customer_policies').select(COLS).order('created_at', { ascending: false }).limit(500)
   if (opts?.customerId) q = q.eq('customer_id', opts.customerId)
   const { data, error } = await q
