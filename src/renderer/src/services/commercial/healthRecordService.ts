@@ -290,3 +290,40 @@ export async function listHealthRecords(customerId?: string, nameQuery?: string)
     return { ok: false, items: [] }
   }
 }
+
+/** 건강기록 조회 종류를 사람이 읽는 이름으로. */
+export function healthProductLabel(product: string): string {
+  if (product.includes('my-medicine')) return '먹는 약 (심평원)'
+  if (product.includes('hira')) return '진료기록 (심평원)'
+  if (product.includes('nhis')) return '진료이력 (건강보험공단)'
+  return '건강기록'
+}
+
+/**
+ * 보험금 발굴용 — 이 고객의 '완료된' 조회 결과.
+ * 고객에 연결된 것 + (예전에 이름만 쳐서 조회해) 연결이 안 된 같은 이름의 것까지 찾는다.
+ * 볼 수 있는 범위는 RLS 그대로(조회한 FC·대표/관리자). 이름으로 찾은 건은 byName 표시.
+ */
+export async function listCustomerHealthResults(customer: { id: string; name: string }): Promise<{ ok: boolean; items: (HealthRecordRequest & { byName?: boolean })[] }> {
+  try {
+    await initSupabaseClient()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const db = getSupabaseClient() as any
+    if (!db) return { ok: false, items: [] }
+    const cols = 'id, customer_id, customer_name, product, status, created_at, staff_id, result, error'
+    const name = customer.name.replace(/[",()]/g, ' ').trim()
+    const { data, error } = await db
+      .from('health_record_requests')
+      .select(cols)
+      .eq('status', 'completed')
+      .not('result', 'is', null)
+      .or(`customer_id.eq.${customer.id},and(customer_id.is.null,customer_name.eq."${name}")`)
+      .order('created_at', { ascending: false })
+      .limit(30)
+    if (error) return { ok: false, items: [] }
+    const items = ((data as Row[]) ?? []).map((r) => ({ ...mapRow(r), byName: !r.customer_id }))
+    return { ok: true, items }
+  } catch {
+    return { ok: false, items: [] }
+  }
+}

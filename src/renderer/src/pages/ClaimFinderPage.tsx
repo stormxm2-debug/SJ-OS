@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Compass, AlertTriangle, Loader2, FileSearch, UploadCloud, Save } from 'lucide-react'
-import { listHealthRecords, type HealthRecordRequest } from '@renderer/services/commercial/healthRecordService'
+import { listCustomerHealthResults, healthProductLabel, type HealthRecordRequest } from '@renderer/services/commercial/healthRecordService'
 import { listAnalyses, type CoverageAnalysis } from '@renderer/services/commercial/coverageAnalysis'
 import { listPolicyTerms, type PolicyTerm } from '@renderer/services/insurance-claim/policyTermsService'
 import { listCustomers } from '@renderer/services/commercial/customerService'
@@ -225,9 +225,15 @@ export default function ClaimFinderPage(): JSX.Element {
     const gen = recordsGuard.current.next()
     if (!customer) return
     void (async () => {
-      const r = await listHealthRecords(customer.id)
+      // 고객에 연결된 조회 결과 + 예전에 이름만으로 조회한 같은 이름의 결과까지
+      const r = await listCustomerHealthResults(customer)
       if (!recordsGuard.current.isCurrent(gen)) return // 그 사이 고객이 또 바뀜 → 폐기
-      if (r.ok) setRecords(r.items.filter((x) => x.status === 'completed' && x.result))
+      if (r.ok) {
+        const items = r.items.filter((x) => x.status === 'completed' && x.result)
+        setRecords(items)
+        // 하나뿐이면 바로 골라 둔다 (FC가 드롭다운을 찾지 않아도 되게)
+        if (items.length === 1) setRecordId(items[0].id)
+      }
     })()
     refreshSavedRuns() // 저장 이력도 현재 고객 기준으로 갱신
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -449,7 +455,10 @@ export default function ClaimFinderPage(): JSX.Element {
                 className="mt-1 w-full rounded-lg border border-slate-700 bg-white px-2 py-2 text-[13px] text-slate-100 outline-none focus:border-[#c6982f] disabled:opacity-50">
                 <option value="">{customer ? (records.length ? '— 진료기록 선택 —' : '완료된 진료기록 없음(건강기록 조회에서 먼저 조회)') : '먼저 고객 선택'}</option>
                 {records.map((r) => (
-                  <option key={r.id} value={r.id}>{r.product} · {new Date(r.createdAt).toLocaleDateString('ko-KR')}</option>
+                  <option key={r.id} value={r.id}>
+                    {healthProductLabel(r.product)} · {new Date(r.createdAt).toLocaleDateString('ko-KR')}
+                    {(r as { byName?: boolean }).byName ? ' (이름으로 찾음)' : ''}
+                  </option>
                 ))}
               </select>
             </>
