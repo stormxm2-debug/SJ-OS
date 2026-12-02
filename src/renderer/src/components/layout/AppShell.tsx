@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
+import HubTabs from './HubTabs'
 import Sidebar from './Sidebar'
 import Topbar from './Topbar'
 import Router from '../Router'
@@ -47,6 +48,8 @@ export default function AppShell(): JSX.Element {
         <main key={wakeKey} className="flex-1 overflow-y-auto p-6">
           {/* 알림 꺼진 기기에 '알림 켜기' 안내 (각자 한 번만 허용하면 됨) */}
           <NotificationPromptBanner />
+          {/* 메뉴 묶음 탭 — 같은 묶음의 다른 화면으로 바로 이동 */}
+          <HubTabs />
           {/* 한 화면이 렌더 중 죽어도 앱 전체가 백화면이 되지 않게 막는다.
               route 이름을 key로 줘서 다른 화면으로 이동하면 자동 복구된다. */}
           <ErrorBoundary key={route.name} onGoHome={() => navigate({ name: 'staff-home' })}>

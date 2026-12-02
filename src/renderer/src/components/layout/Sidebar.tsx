@@ -79,6 +79,7 @@ import { useAppMode, type AppMode } from '@renderer/navigation/AppModeContext'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { DEMO_USERS, ROLE_LABEL, isAdminRole, canAccessRoute, canSeeAdminMenu } from '@renderer/navigation/roleAccess'
 import { pickHiddenMenuItems, pickVisibleMenuItems } from '@renderer/navigation/menuVisibility'
+import { HUB_MENU_ITEMS, menuItemAllowed, menuItemView } from '@renderer/navigation/menuHubs'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import { openFamilyBirthdayGate } from '@renderer/services/commercial/familyBirthdayService'
 import { openPasswordGate } from '@renderer/services/commercial/passwordService'
@@ -353,11 +354,13 @@ const STAFF_NAV_MVP: NavItem[] = [
 // 메뉴 표시 목록: 요청한 항목만 한 묶음('메뉴')에 넣는다. 나머지는 숨김(화면 자체는 유지).
 const JARVIS_NAV_LIST: NavItem[] = JARVIS_UI_VISIBLE ? [{ key: 'jarvis', label: '자비스', icon: Bot, action: 'jarvis' }] : []
 const ALL_NAV_ITEMS: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), ...JARVIS_NAV_LIST]
+/** 메뉴 묶음 + (켜져 있으면) 자비스. 모든 사이드바 변형이 같은 묶음을 쓴다. */
+const HUB_NAV: NavItem[] = [...HUB_MENU_ITEMS, ...pickVisibleMenuItems(JARVIS_NAV_LIST)]
 const VISIBLE_NAV_GROUPS: NavGroup[] = [
   // 고객등록 칸: 총무·대표·관리자는 상황판(처리), FC·팀장은 본인 등록 현황(읽기 전용).
   { label: '고객등록', items: [{ key: 'backoffice-desk', label: '고객등록 현황', icon: ClipboardCheck, view: { name: 'backoffice-desk' }, match: ['backoffice-desk'] }] },
-  { label: '빠른 실행', items: [{ key: 'quick-actions', label: '빠른 실행', icon: Sparkles, view: { name: 'quick-actions' }, match: ['quick-actions'] }] },
-  { label: '메뉴', items: pickVisibleMenuItems(ALL_NAV_ITEMS) },
+  // 메뉴 = 묶음(허브) 9~11개. 묶음 안 화면은 화면 위 탭 줄로 오간다 (빠른 실행은 '홈' 묶음 안).
+  { label: '메뉴', items: HUB_NAV },
   // 나머지 메뉴는 접힌 '전체 메뉴' 칸 안에 (누르면 펼쳐진다)
   { label: '전체 메뉴', collapsible: true, items: pickHiddenMenuItems(ALL_NAV_ITEMS) }
 ]
@@ -412,7 +415,9 @@ export default function Sidebar(): JSX.Element {
 
   // Menu for a non-admin role (FC / 팀장) — 팀 현황 라우트 제거로 역할별 차이 없음.
   // 직원 모드 메뉴도 같은 표시 목록(자비스 포함)을 쓴다.
-  const staffNav: NavItem[] = pickVisibleMenuItems([...STAFF_NAV_MVP, ...JARVIS_NAV_LIST])
+  const staffNav: NavItem[] = HUB_NAV
+  // 예전에 [맨 위로] 고정해 둔 개별 메뉴(고객·일정 등)도 계속 맨 위에 보이도록 고정 후보에 넣는다.
+  const legacyPinPool: NavItem[] = pickVisibleMenuItems([...STAFF_NAV_MVP, ...STAFF_NAV, ...ALL_NAV_ITEMS])
 
   // NEW 뱃지: 2번째 방문 직후 리렌더 없이도 뱃지가 바로 사라지도록 구독한다.
   const [, bumpNewFeatures] = useState(0)
@@ -435,7 +440,10 @@ export default function Sidebar(): JSX.Element {
           else if (action === 'password-gate') openPasswordGate()
           else if (action === 'jarvis') jarvisService.open()
           else if (href) window.open(href, '_blank', 'noopener')
-          else if (view) navigate(view)
+          else {
+            const target = menuItemView(session.role, { key, view })
+            if (target) navigate(target)
+          }
         }}
         className={[
           'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition',
@@ -462,7 +470,7 @@ export default function Sidebar(): JSX.Element {
   const renderList = (section: string, items: NavItem[]): JSX.Element[] => {
     const ordered = orderSidebarItems(
       section,
-      items.filter((it) => !navPrefs.pinned.includes(it.key)),
+      items.filter((it) => !navPrefs.pinned.includes(it.key) && menuItemAllowed(session.role, it)),
       navPrefs
     )
     const visible = editNav ? ordered : ordered.filter((it) => !isSidebarItemHidden(section, it.key, navPrefs))
@@ -506,7 +514,7 @@ export default function Sidebar(): JSX.Element {
   }
   /** [맨 위로]로 고정한 항목 — 메뉴 맨 위에 순서대로 (전체 메뉴에 있던 것도 끌어올린다). */
   const renderPinned = (pool: NavItem[]): JSX.Element | null => {
-    const byKey = new Map(pool.map((it) => [it.key, it]))
+    const byKey = new Map(pool.filter((it) => menuItemAllowed(session.role, it)).map((it) => [it.key, it]))
     const items = navPrefs.pinned.map((k) => byKey.get(k)).filter((it): it is NavItem => Boolean(it))
     if (items.length === 0) return null
     const ctrl =
@@ -596,26 +604,24 @@ export default function Sidebar(): JSX.Element {
         {!showAdminMenu ? (
           // FC / 팀장: staff-only company menu (no developer/release/admin tools).
           <div className="space-y-1">
-            {renderPinned([...staffNav, ...pickHiddenMenuItems(STAFF_NAV_MVP)])}
+            {renderPinned([...staffNav, ...legacyPinPool, ...pickHiddenMenuItems(STAFF_NAV_MVP)])}
             {renderList('mvp', staffNav)}
             <MoreMenuToggle open={staffMoreOpen} onToggle={() => setStaffMoreOpen((v) => !v)} />
             {staffMoreOpen ? renderList('mvp-more', pickHiddenMenuItems(STAFF_NAV_MVP)) : null}
           </div>
         ) : admin && mode === 'staff' ? (
           <div className="space-y-1">
-            {renderPinned([...pickVisibleMenuItems([...STAFF_NAV, ...JARVIS_NAV_LIST]), ...pickHiddenMenuItems(STAFF_NAV)])}
-            {renderList('staff', pickVisibleMenuItems([...STAFF_NAV, ...JARVIS_NAV_LIST]))}
+            {renderPinned([...HUB_NAV, ...legacyPinPool, ...pickHiddenMenuItems(STAFF_NAV)])}
+            {renderList('staff', HUB_NAV)}
             <MoreMenuToggle open={staffMoreOpen} onToggle={() => setStaffMoreOpen((v) => !v)} />
             {staffMoreOpen ? renderList('staff-more', pickHiddenMenuItems(STAFF_NAV)) : null}
           </div>
         ) : (
           <div className="space-y-4">
-            {renderPinned(
-              VISIBLE_NAV_GROUPS.flatMap((g) => g.items).filter((it) => !it.view || canAccessRoute(session.role, it.view.name))
-            )}
+            {renderPinned([...VISIBLE_NAV_GROUPS.flatMap((g) => g.items), ...legacyPinPool])}
             {VISIBLE_NAV_GROUPS.map((group) => {
               // 총무비서 등 역할별로 막힌 항목은 제거하고, 남는 항목이 없으면 그룹째 숨긴다.
-              const items = group.items.filter((it) => !it.view || canAccessRoute(session.role, it.view.name))
+              const items = group.items.filter((it) => menuItemAllowed(session.role, it))
               if (items.length === 0) return null
               const hasActive = items.some((it) => it.match?.includes(route.name))
               // 편집 모드에서는 접힌 그룹도 펼쳐 숨김/순서를 손볼 수 있게 한다.

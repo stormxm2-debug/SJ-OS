@@ -1,0 +1,202 @@
+import type { LucideIcon } from 'lucide-react'
+import {
+  Home,
+  Clock,
+  CalendarDays,
+  UserRound,
+  TrendingUp,
+  ShieldQuestion,
+  ReceiptText,
+  BookOpen,
+  Settings,
+  UsersRound,
+  LayoutDashboard
+} from 'lucide-react'
+import type { View, ViewName } from './types'
+import { canAccessRoute, type UserRole } from './roleAccess'
+import { REMOVED_MENU_KEYS } from './menuVisibility'
+
+/**
+ * 메뉴 묶음(허브) — 45개 넘던 메뉴를 9~11개 묶음으로 정리 (2026-12 대표 승인, 1단계).
+ *
+ * - 기능(화면·라우트)은 하나도 지우지 않는다. 메뉴에는 묶음만 보이고,
+ *   묶음 안의 화면들은 화면 위쪽 탭 줄(HubTabs)로 오간다.
+ * - 묶음을 누르면 그 역할이 열 수 있는 첫 화면으로 간다.
+ * - 역할별로 열 수 없는 화면은 탭에서 빠지고, 열 수 있는 화면이 하나도 없는 묶음은 메뉴에서 숨는다.
+ */
+
+export interface HubMember {
+  key: string
+  label: string
+  view?: View
+  /** 외부 사이트 — 새 탭으로 연다. */
+  href?: string
+  /** 화면 이동 대신 여는 창 (인사 정보·비밀번호). */
+  action?: 'birthday-gate' | 'password-gate'
+}
+
+export interface MenuHub {
+  key: string
+  label: string
+  icon: LucideIcon
+  members: HubMember[]
+}
+
+const v = (key: ViewName, label: string): HubMember => ({ key, label, view: { name: key } as View })
+
+export const MENU_HUBS: MenuHub[] = [
+  { key: 'hub-home', label: '홈', icon: Home, members: [v('staff-home', '홈'), v('quick-actions', '빠른 실행'), v('notice', '공지사항')] },
+  { key: 'hub-attendance', label: '출퇴근', icon: Clock, members: [v('attendance', '출퇴근')] },
+  { key: 'hub-schedule', label: '일정', icon: CalendarDays, members: [v('schedule', '내 일정'), v('shared-schedule', '전 직원 일정')] },
+  {
+    key: 'hub-customer',
+    label: '고객',
+    icon: UserRound,
+    members: [
+      v('customer', '고객관리'),
+      v('today-contacts', '오늘의 접촉'),
+      v('birthdays', '생일 챙기기'),
+      v('consultation', '상담기록'),
+      v('policy-vault', '증권 보관함'),
+      v('health-record', '건강기록 조회')
+    ]
+  },
+  {
+    key: 'hub-sales',
+    label: '영업',
+    icon: TrendingUp,
+    members: [
+      v('performance', '매출현황'),
+      v('leads', 'DB 배정'),
+      v('lead-sheets', 'DB 업체별 시트'),
+      v('referrals', '소개 영업'),
+      v('referral-board', '소개 보드'),
+      v('policy-cover', '증권 표지'),
+      v('plan-request', '설계 요청서'),
+      v('sales-recruiting', '영업·리쿠르팅 리스트')
+    ]
+  },
+  {
+    key: 'hub-coverage',
+    label: '보장·심사',
+    icon: ShieldQuestion,
+    members: [
+      v('insurance-analysis', 'AI 보험분석'),
+      v('coverage-analysis', '보장분석 정리'),
+      v('hospital-coverage', '가입제안서 담보'),
+      { key: 'bojang114', label: '한장보험료 비교 ↗', href: 'https://samsung.bojang114.com/index.html' },
+      v('underwriting', '인수 가이드'),
+      v('disease-exceptions', '유병자 예외질환'),
+      v('pre-underwriting', 'AI 사전심사')
+    ]
+  },
+  {
+    key: 'hub-claim',
+    label: '보험금',
+    icon: ReceiptText,
+    members: [v('claim-assistant', '청구비서'), v('claim-finder', '보험금 발굴'), v('exemptions', '면책기간 알람'), v('family-caregiver', '가족 간병인')]
+  },
+  {
+    key: 'hub-library',
+    label: '자료·학습',
+    icon: BookOpen,
+    members: [
+      v('files', '자료실'),
+      v('knowledge', '자료 브리핑'),
+      v('wiki', '보험 백과사전'),
+      v('contacts', '매니저 연락처'),
+      v('manager-contacts', '연락처 엑셀 등록'),
+      v('a4-print', '서류 A4 인쇄'),
+      v('content-studio', 'AI 콘텐츠'),
+      v('otp-relay', '인증번호 전달함')
+    ]
+  },
+  {
+    key: 'hub-settings',
+    label: '내 설정',
+    icon: Settings,
+    members: [
+      v('notification-settings', '알림 설정'),
+      v('memo', '메모장'),
+      v('app-install', '앱 설치'),
+      { key: 'my-birthday', label: '내 인사 정보', action: 'birthday-gate' },
+      { key: 'my-password', label: '비밀번호 변경', action: 'password-gate' }
+    ]
+  },
+  {
+    key: 'hub-admin',
+    label: '관리',
+    icon: UsersRound,
+    members: [
+      v('staff-table', '전 직원 정리표'),
+      v('staff-overview', '직원 현황'),
+      v('staff-manage', '직원관리(간편)'),
+      v('staff-team', '직원/팀 관리'),
+      v('registration-admin', '고객등록 관리'),
+      v('announcements', '공지 관리'),
+      v('perf-coaching', '실적 미달'),
+      v('approvals', '승인 센터'),
+      v('family-birthdays', '직원 생일 복지'),
+      v('config-status', '서버 설정 상태')
+    ]
+  },
+  {
+    key: 'hub-ceo',
+    label: '경영',
+    icon: LayoutDashboard,
+    members: [v('dashboard', 'CEO 대시보드'), v('assistant', '경영 비서'), v('board-meeting', '경영 회의실'), v('content-board', '콘텐츠 보드'), v('dev-requests', '개발 요청함')]
+  }
+]
+
+/** 관리·경영 묶음에만 있는 화면은 FC 메뉴에 쓰지 않는다 — 직원 공용 화면이 하나라도 있어야 일반 묶음. */
+const ADMIN_HUBS = new Set(['hub-admin', 'hub-ceo'])
+
+export const isHubKey = (key: string): boolean => key.startsWith('hub-')
+
+export function findHub(key: string): MenuHub | undefined {
+  return MENU_HUBS.find((h) => h.key === key)
+}
+
+/** 이 역할이 쓸 수 있는 묶음 안 항목 (막힌 화면·메뉴에서 뺀 화면 제외). */
+export function hubMembersFor(hub: MenuHub, role: UserRole): HubMember[] {
+  return hub.members.filter((m) => !REMOVED_MENU_KEYS.includes(m.key) && (!m.view || canAccessRoute(role, m.view.name)))
+}
+
+/** 이 화면이 속한 묶음 (첫 번째). */
+export function hubOfView(name: ViewName): MenuHub | undefined {
+  return MENU_HUBS.find((h) => h.members.some((m) => m.view?.name === name))
+}
+
+/** 묶음을 눌렀을 때 갈 화면 — 이 역할이 열 수 있는 첫 화면. */
+export function hubEntryView(hub: MenuHub, role: UserRole): View | undefined {
+  return hubMembersFor(hub, role).find((m) => m.view)?.view
+}
+
+/** 메뉴 항목 하나를 이 역할에게 보여 줄지 (묶음이면 열 수 있는 화면이 있어야). */
+export function menuItemAllowed(role: UserRole, item: { key: string; view?: View }): boolean {
+  if (isHubKey(item.key)) {
+    const hub = findHub(item.key)
+    if (!hub) return false
+    if (ADMIN_HUBS.has(hub.key) && role !== 'owner' && role !== 'admin' && role !== 'back-office') return false
+    return Boolean(hubEntryView(hub, role))
+  }
+  return item.view ? canAccessRoute(role, item.view.name) : true
+}
+
+/** 메뉴 항목을 눌렀을 때 갈 화면 (묶음이면 역할별 첫 화면). */
+export function menuItemView(role: UserRole, item: { key: string; view?: View }): View | undefined {
+  if (isHubKey(item.key)) {
+    const hub = findHub(item.key)
+    return hub ? hubEntryView(hub, role) : undefined
+  }
+  return item.view
+}
+
+/** 사이드바·모바일 메뉴에 넣을 묶음 항목 (공통 모양). view = 기본 첫 화면, match = 묶음 안 모든 화면. */
+export const HUB_MENU_ITEMS: { key: string; label: string; icon: LucideIcon; view: View; match: ViewName[] }[] = MENU_HUBS.map((h) => ({
+  key: h.key,
+  label: h.label,
+  icon: h.icon,
+  view: (h.members.find((m) => m.view)?.view ?? { name: 'staff-home' }) as View,
+  match: h.members.flatMap((m) => (m.view ? [m.view.name] : []))
+}))

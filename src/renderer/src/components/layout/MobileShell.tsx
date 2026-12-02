@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
-import { Home, Clock, UserRound, CalendarDays, ListChecks, Menu, ShieldAlert, RefreshCw, Camera, Loader2 } from 'lucide-react'
+import { HUB_MENU_ITEMS, hubOfView } from '@renderer/navigation/menuHubs'
+import Router from '@renderer/components/Router'
+import HubTabs from './HubTabs'
+import { Home, Clock, UserRound, CalendarDays, TrendingUp, Menu, ShieldAlert, RefreshCw, Camera, Loader2 } from 'lucide-react'
 import { captureAndShareElement } from '@renderer/services/share/screenCapture'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import type { View, ViewName } from '@renderer/navigation/types'
@@ -80,12 +83,15 @@ import { useWakeKey } from '@renderer/services/commercial/wakeResync'
  * and desktop share the same data path.
  */
 
+const hubMatch = (key: string, fallback: ViewName[]): ViewName[] => HUB_MENU_ITEMS.find((h) => h.key === key)?.match ?? fallback
+
+// 하단 탭 = 자주 쓰는 묶음. 묶음 안 어느 화면에 있어도 그 탭이 켜진다 (2026-12 메뉴 정리 1단계).
 const TABS: { key: string; label: string; icon: typeof Home; view: View; match: ViewName[] }[] = [
-  { key: 'home', label: '홈', icon: Home, view: { name: 'staff-home' }, match: ['staff-home'] },
+  { key: 'home', label: '홈', icon: Home, view: { name: 'staff-home' }, match: hubMatch('hub-home', ['staff-home']) },
   { key: 'attendance', label: '출퇴근', icon: Clock, view: { name: 'attendance' }, match: ['attendance'] },
-  { key: 'customer', label: '고객', icon: UserRound, view: { name: 'customer' }, match: ['customer'] },
-  { key: 'schedule', label: '일정', icon: CalendarDays, view: { name: 'schedule' }, match: ['schedule'] },
-  { key: 'sales-recruiting', label: '영업리스트', icon: ListChecks, view: { name: 'sales-recruiting' }, match: ['sales-recruiting'] }
+  { key: 'customer', label: '고객', icon: UserRound, view: { name: 'customer' }, match: hubMatch('hub-customer', ['customer']) },
+  { key: 'schedule', label: '일정', icon: CalendarDays, view: { name: 'schedule' }, match: hubMatch('hub-schedule', ['schedule']) },
+  { key: 'sales', label: '영업', icon: TrendingUp, view: { name: 'performance' }, match: hubMatch('hub-sales', ['performance']) }
 ]
 
 export default function MobileShell(): JSX.Element {
@@ -181,6 +187,8 @@ export default function MobileShell(): JSX.Element {
       {/* Content — wakeKey 리마운트로 복귀 시 모든 화면 재조회 */}
       <main ref={mainRef} key={wakeKey} className="flex-1 overflow-y-auto overflow-x-hidden p-3 pb-24">
         <NotificationPromptBanner />
+        {/* 메뉴 묶음 탭 — 같은 묶음의 다른 화면으로 바로 이동 */}
+        <HubTabs compact canOpen={mobileCanOpen} />
         {/* 한 화면이 렌더 중 죽어도 앱 전체가 백화면이 되지 않게 막는다 */}
         <ErrorBoundary key={route.name} onGoHome={() => navigate({ name: 'staff-home' })}>
           <MobileContent routeName={route.name} role={session.role} />
@@ -252,6 +260,11 @@ const MOBILE_ADMIN_ROUTES: ViewName[] = [
   'announcements',
   'approvals'
 ]
+
+/** 폰에서 열 수 있는 화면인지 (관리자 화면은 MOBILE_ADMIN_ROUTES 만) — 묶음 탭 줄 필터. */
+function mobileCanOpen(name: ViewName): boolean {
+  return routeCategory(name) !== 'admin' || MOBILE_ADMIN_ROUTES.includes(name)
+}
 
 /** Mobile router: staff routes only; admin/dev routes → mobile access-denied card. */
 function MobileContent({ routeName, role }: { routeName: ViewName; role: UserRole }): JSX.Element {
@@ -369,6 +382,8 @@ function MobileContent({ routeName, role }: { routeName: ViewName; role: UserRol
     case 'staff-login':
       return <StaffManagePage />
     default:
+      // 모바일 전용 화면이 없는 메뉴 묶음 화면(빠른 실행·증권 보관함·영업 리스트 등)은 PC 화면을 그대로 띄운다.
+      if (hubOfView(routeName)) return <Router />
       return <MobileHome />
   }
 }
