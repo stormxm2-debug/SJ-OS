@@ -27,6 +27,10 @@ export interface SjStatus {
   heartbeat: string | null
   info: {
     loggedIn?: boolean
+    /** 로그인 필요 이유 (예: "로그인 만료 (2026-12-31)") */
+    authWhy?: string | null
+    /** 대표 PC의 Claude Code 로그인 만료 시각 (ISO) */
+    loginExpiresAt?: string | null
     current?: { title: string; state: string; started?: string } | null
     queue?: string[]
     teams?: SjCatalogTeam[]

@@ -26,6 +26,14 @@ const TASK_LABEL: Record<string, string> = { todo: '할 일', doing: '하는 중
 const card = 'rounded-2xl border border-slate-800 bg-white p-4 shadow-sm'
 const input = 'w-full rounded-lg border border-slate-800 px-3 py-2 text-sm text-slate-200 focus:outline-none'
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold disabled:opacity-60'
+/** 대표 PC의 Claude Code 로그인 만료일 (PC가 sj_marketing_status.info.loginExpiresAt 로 올림) */
+function loginInfo(s: SjStatus | null): { date: string; days: number } | null {
+  const at = s?.info.loginExpiresAt
+  if (!at) return null
+  const t = new Date(at).getTime()
+  if (!Number.isFinite(t)) return null
+  return { date: new Date(t).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' }), days: Math.ceil((t - Date.now()) / 86_400_000) }
+}
 const fmt = (s?: string | null): string => (s ? new Date(s).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-')
 
 export default function SjMarketingPage(): JSX.Element {
@@ -62,6 +70,7 @@ export default function SjMarketingPage(): JSX.Element {
   }
 
   const open = companies.find((c) => c.id === openId) ?? null
+  const login = loginInfo(status)
 
   return (
     <div className="mx-auto max-w-5xl space-y-4">
@@ -72,9 +81,23 @@ export default function SjMarketingPage(): JSX.Element {
         <span className={['rounded-full border px-2 py-0.5 text-[10px] font-bold', online ? 'border-emerald-200 bg-emerald-50 text-emerald-600' : 'border-rose-200 bg-rose-50 text-rose-600'].join(' ')}>
           {online ? `대표 PC 연결됨${status?.info.loggedIn === false ? ' · Claude 로그인 필요' : ''}` : `대표 PC 꺼짐 (마지막 신호 ${fmt(status?.heartbeat)})`}
         </span>
+        {login && status?.info.loggedIn !== false ? (
+          <span title={`대표 PC의 Claude Code 로그인 만료: ${login.date}`} className={['rounded-full border px-2 py-0.5 text-[10px] font-bold', login.days <= 3 ? 'border-amber-200 bg-amber-50 text-amber-600' : 'border-slate-700 bg-slate-900 text-slate-500'].join(' ')}>
+            Claude 로그인 {login.date}까지 ({login.days <= 0 ? '오늘 만료' : `${login.days}일 남음`})
+          </span>
+        ) : null}
         <button type="button" onClick={() => void load()} className="ml-auto inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-950"><RefreshCw className="h-3 w-3" /> 새로고침</button>
       </div>
       {status?.info.current ? <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-[12px] text-indigo-700">지금 실행 중: {status.info.current.title} (시작 {fmt(status.info.current.started)}){status.info.queue?.length ? ` · 대기 ${status.info.queue.length}건` : ''}</div> : null}
+      {online && status?.info.loggedIn === false ? (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-600">
+          대표 PC의 Claude Code 로그인이 필요합니다{status.info.authWhy ? ` (${status.info.authWhy})` : ''}. 보낸 명령은 실행되지 않으니, 대표 PC에서 다시 로그인한 뒤 보내 주세요.
+        </div>
+      ) : login && login.days <= 3 ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-700">
+          대표 PC의 Claude Code 로그인이 {login.date}에 만료됩니다{login.days <= 0 ? '' : ` (${login.days}일 남음)`}. 만료되면 명령이 실행되지 않으니 미리 대표 PC에서 다시 로그인해 주세요.
+        </div>
+      ) : null}
       {error ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-600">{error}</div> : null}
       {notice ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] text-emerald-700">{notice}</div> : null}
 
