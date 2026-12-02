@@ -29,3 +29,30 @@ test('AI 판독 결과를 보험금 발굴이 조회 결과처럼 진료 이벤�
   assert.equal(events[1].admissionDays, 5)
   assert.equal(events[1].inpatientVerified, false, '입원은 AI 판독만으로 확정하지 않는다')
 })
+
+test('증권 보관함 판독 담보 → 계약 (개시일 YYYYMMDD, 일당은 가입금액으로 쓰지 않음)', () => {
+  const { contracts, warnings } = m.contractsFromVaultPolicies([
+    {
+      id: 'p1',
+      insurer: '삼성화재',
+      product: '건강보험',
+      policyDate: '2024-03-15',
+      extracted: { coverages: [{ name: '골절진단비', amount: 300000 }, { name: '질병입원일당', amount: 30000, perDay: true }, { name: '' }] }
+    },
+    { id: 'p2', insurer: 'DB손보', extracted: null }
+  ])
+  assert.equal(contracts.length, 1)
+  assert.equal(warnings.length, 0)
+  const c = contracts[0]
+  assert.equal(c.contractDate, '20240315')
+  assert.equal(c.coverages.length, 2)
+  assert.equal(c.coverages[0].startDate, '20240315')
+  assert.equal(c.coverages[0].subscribedAmount, 300000)
+  assert.equal(c.coverages[1].subscribedAmount, null)
+  assert.equal(c.coverages[0].waitingDays, null, '면책기간은 추정하지 않는다')
+})
+
+test('계약일 없는 증권은 경고를 남긴다', () => {
+  const { warnings } = m.contractsFromVaultPolicies([{ id: 'p3', insurer: 'KB', extracted: { coverages: [{ name: '암진단비', amount: 30000000 }] } }])
+  assert.equal(warnings.length, 1)
+})

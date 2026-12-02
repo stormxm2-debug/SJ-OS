@@ -216,6 +216,71 @@ export function contractsFromCoverageAnalysis(
   return { contracts, warnings }
 }
 
+/** 증권 보관함(AI 담보 판독 저장분) → 계약. 증권 1건 = 계약 1건. */
+export interface VaultPolicyLike {
+  id: string
+  insurer?: string | null
+  product?: string | null
+  policyDate?: string | null
+  extracted?: {
+    insurer?: string | null
+    productName?: string | null
+    contractDate?: string | null
+    coverages?: { name?: string | null; amount?: number | null; endDate?: string | null; renewal?: boolean; perDay?: boolean }[]
+  } | null
+}
+
+export function contractsFromVaultPolicies(policies: VaultPolicyLike[]): { contracts: Contract[]; warnings: string[] } {
+  const warnings: string[] = []
+  const contracts: Contract[] = []
+  for (const p of policies) {
+    const ex = p.extracted
+    if (!ex || !Array.isArray(ex.coverages) || ex.coverages.length === 0) continue
+    const contractId = `contract-vault-${p.id}`
+    const source: SourceRef = { kind: 'coverage_pdf', note: `policy-vault:${p.id}` }
+    // 보장개시일: 보관함에 저장된 계약일 우선, 없으면 판독된 계약일. 형식은 규칙 엔진의 YYYYMMDD.
+    const start = toYmd(p.policyDate) ?? toYmd(ex.contractDate) ?? null
+    const coverages: Coverage[] = []
+    let i = 0
+    for (const c of ex.coverages) {
+      const name = str(c?.name)
+      if (!name) continue
+      i += 1
+      const amount = toNum(c?.amount)
+      coverages.push({
+        id: `cov-vault-${p.id}-${i}`,
+        contractId,
+        name,
+        category: coverageCategoryOf(name),
+        subscribedAmount: c?.perDay ? null : (amount ?? null), // ※ 가입금액(지급액 아님)
+        clauseId: null, // 약관 연결 전 → attachPolicyTerms 에서 매칭
+        clauseVersion: null,
+        startDate: start,
+        endDate: toYmd(c?.endDate) ?? null,
+        waitingDays: null, // 면책기간은 약관/증권 확인 필요(추정하지 않음)
+        limitAmount: null,
+        limitDays: null,
+        perDayAmount: null, // 일당은 약관 검증값만 — 판독 금액은 참고로 이름에만 남는다
+        verifiedPayoutAmount: null,
+        renewalType: c?.renewal ? '갱신형' : null,
+        dedupeGroup: null,
+        source
+      })
+    }
+    if (coverages.length === 0) continue
+    if (!start) warnings.push(`증권(${str(p.insurer) ?? str(ex.insurer) ?? p.id}) 계약일 미확인 — 보장개시 확인 필요.`)
+    contracts.push({
+      id: contractId,
+      insurer: str(p.insurer) ?? str(ex.insurer) ?? '보험사 미지정',
+      productName: str(p.product) ?? str(ex.productName),
+      contractDate: start,
+      coverages,
+      source
+    })
+  }
+  return { contracts, warnings }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 4) 약관(PolicyTerm) 연결 — 보험사+담보명 매칭 시 clauseId 부여.
 //    payRule 은 자유 텍스트라 "지급액 숫자"로 신뢰 파싱하지 않는다(verifiedPayoutAmount=null 유지).

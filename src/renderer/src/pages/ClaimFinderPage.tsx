@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Compass, AlertTriangle, Loader2, FileSearch, UploadCloud, Save } from 'lucide-react'
+import { listVaultPolicies, extractVaultPolicy, type VaultPolicy } from '@renderer/services/claim-finder/policyCoverageService'
+import { getSupabaseClient } from '@renderer/services/commercial/supabaseClient'
 import { listPendingUploads, extractUpload, type PendingUpload } from '@renderer/services/health-record/healthUploadAiService'
 import { listCustomerHealthResults, healthProductLabel, type HealthRecordRequest } from '@renderer/services/commercial/healthRecordService'
 import { listAnalyses, type CoverageAnalysis } from '@renderer/services/commercial/coverageAnalysis'
@@ -19,6 +21,7 @@ import {
 import {
   treatmentsFromHealthRecordResult,
   contractsFromCoverageAnalysis,
+  contractsFromVaultPolicies,
   attachPolicyTerms
 } from '@renderer/services/claim-finder/adapters'
 import { claimUiReducer, INITIAL_UI_STATE } from '@renderer/services/claim-finder/uiState'
@@ -73,6 +76,13 @@ export default function ClaimFinderPage(): JSX.Element {
   const [pending, setPending] = useState<PendingUpload[]>([])
   const [extracting, setExtracting] = useState<string | null>(null)
   const [extractMsg, setExtractMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  // 이름으로 찾은(고객 미연결) 진료기록 — 이 고객 것임을 확인하면 분석 때 고객에 연결한다
+  const [nameRecordConfirmed, setNameRecordConfirmed] = useState(false)
+  // 증권 보관함 → 가입 담보 출처
+  const [vault, setVault] = useState<VaultPolicy[]>([])
+  const [useVault, setUseVault] = useState(true)
+  const [vaultBusy, setVaultBusy] = useState<string | null>(null)
+  const [vaultMsg, setVaultMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [analyses, setAnalyses] = useState<CoverageAnalysis[]>([])
   const [analysisId, setAnalysisId] = useState<string>('')
   const [analysisConfirmed, setAnalysisConfirmed] = useState(false) // 보장분석은 안정 고객ID 없음 → 수동 확인
@@ -220,6 +230,9 @@ export default function ClaimFinderPage(): JSX.Element {
     setRecordId('')
     setPending([])
     setExtractMsg(null)
+    setNameRecordConfirmed(false)
+    setVault([])
+    setVaultMsg(null)
     setAnalysisId('')
     setAnalysisConfirmed(false)
     setIngestResult(null)
@@ -243,6 +256,8 @@ export default function ClaimFinderPage(): JSX.Element {
       }
       const pend = await listPendingUploads(customer)
       if (recordsGuard.current.isCurrent(gen)) setPending(pend)
+      const pol = await listVaultPolicies(customer.id)
+      if (recordsGuard.current.isCurrent(gen)) setVault(pol)
     })()
     refreshSavedRuns() // 저장 이력도 현재 고객 기준으로 갱신
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -266,6 +281,23 @@ export default function ClaimFinderPage(): JSX.Element {
     if (list.ok) setRecords(list.items.filter((x) => x.status === 'completed' && x.result))
     setPending((p) => p.filter((x) => x.id !== u.id))
     setRecordId(u.id)
+    invalidateResult()
+  }
+
+  const readVaultPolicy = async (p: VaultPolicy): Promise<void> => {
+    if (!customer || vaultBusy) return
+    const gen = recordsGuard.current.current()
+    setVaultBusy(p.id)
+    setVaultMsg(null)
+    const r = await extractVaultPolicy(p)
+    setVaultBusy(null)
+    if (!recordsGuard.current.isCurrent(gen)) return
+    if (!r.ok || !r.extracted) {
+      setVaultMsg({ ok: false, text: r.error ?? '담보 판독에 실패했습니다.' })
+      return
+    }
+    setVault((list) => list.map((x) => (x.id === p.id ? { ...x, extracted: r.extracted ?? null } : x)))
+    setVaultMsg({ ok: true, text: `담보 ${r.extracted.coverages.length}개를 읽어 저장했습니다.` })
     invalidateResult()
   }
 
@@ -309,7 +341,7 @@ export default function ClaimFinderPage(): JSX.Element {
     }
   }
 
-  const onAnalyze = (): void => {
+  const onAnalyze = async (): Promise<void> => {
     if (!customer) return dispatch({ type: 'SET_ERROR', error: '먼저 고객을 선택하세요.' })
     if (!consent) return dispatch({ type: 'SET_ERROR', error: '고객 동의 확인이 필요합니다(동의 없이는 분석할 수 없습니다).' })
 
@@ -322,6 +354,19 @@ export default function ClaimFinderPage(): JSX.Element {
       const rec = records.find((r) => r.id === recordId)
       if (!rec?.result) return dispatch({ type: 'SET_ERROR', error: '연결할 진료기록(완료된 건강기록 조회)을 선택하세요.' })
       // ★ 경쟁 상태 방어: 레코드 고객이 현재 고객과 **정확히 일치**해야 함(값 없음도 차단 — fail-closed).
+      const byName = (rec as { byName?: boolean }).byName === true && !rec.customerId
+      if (byName) {
+        if (!nameRecordConfirmed) {
+          return dispatch({ type: 'SET_ERROR', error: '이름으로 찾은 진료기록입니다 — 현재 고객의 것임을 확인(체크)해야 분석할 수 있습니다.' })
+        }
+        // 확인했으면 이 기록을 고객에 연결(다음부터는 확인 없이 바로 사용)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const db = getSupabaseClient() as any
+        const { error: linkErr } = (await db?.from('health_record_requests').update({ customer_id: customer.id }).eq('id', rec.id)) ?? { error: true }
+        if (linkErr) return dispatch({ type: 'SET_ERROR', error: '진료기록을 고객에 연결하지 못했습니다(권한 확인).' })
+        rec.customerId = customer.id
+        ;(rec as { byName?: boolean }).byName = false
+      }
       if (rec.customerId !== customer.id) {
         return dispatch({ type: 'SET_ERROR', error: '선택한 진료기록이 현재 고객과 정확히 일치하지 않습니다(고객 식별자 누락/불일치 — 고객을 다시 확인하세요).' })
       }
@@ -348,9 +393,13 @@ export default function ClaimFinderPage(): JSX.Element {
 
     setBusy('대조·분석 중…')
     try {
-      const base = contractsFromCoverageAnalysis(ca)
+      // 가입 담보 = 증권 보관함(판독 저장분) + 선택한 보장분석
+      const fromVault = useVault ? contractsFromVaultPolicies(vault) : { contracts: [], warnings: [] }
+      warnings.push(...fromVault.warnings)
+      const base = ca ? contractsFromCoverageAnalysis(ca) : { contracts: [], warnings: [] as string[] }
       warnings.push(...base.warnings)
-      const withTerms = attachPolicyTerms(base.contracts, terms)
+      const allContracts = [...fromVault.contracts, ...base.contracts]
+      const withTerms = attachPolicyTerms(allContracts, terms)
       warnings.push(...withTerms.warnings)
 
       const res = analyzeClaims({ treatments: events, contracts: withTerms.contracts, claimHistory: [], demo: false })
@@ -362,7 +411,7 @@ export default function ClaimFinderPage(): JSX.Element {
         result: res,
         notice: `분석 완료 — 후보 ${res.candidates.length}건 (규칙 ${res.rulesVersion}). ${
           analyzedLink.kind === 'upload' ? '※ 업로드 원본은 서버 동의 앵커가 없어 저장 불가(검토용). ' : ''
-        }${ca ? '' : '※ 보장분석 미연결 → 대부분 「서류/약관 필요」로 표시됩니다.'}`
+        }${allContracts.length ? '' : '※ 가입 담보(증권 보관함·보장분석) 미연결 → 대부분 「서류/약관 필요」로 표시됩니다.'}`
       })
     } catch {
       dispatch({ type: 'SET_ERROR', error: '분석 중 오류가 발생했습니다.' })
@@ -481,7 +530,7 @@ export default function ClaimFinderPage(): JSX.Element {
           {source === 'record' ? (
             <>
               <label className="mt-2 block text-[11px] font-semibold text-slate-400">진료기록(건강기록 조회 결과)</label>
-              <select value={recordId} onChange={(e) => { setRecordId(e.target.value); invalidateResult() }} disabled={!customer} data-testid="record-select"
+              <select value={recordId} onChange={(e) => { setRecordId(e.target.value); setNameRecordConfirmed(false); invalidateResult() }} disabled={!customer} data-testid="record-select"
                 className="mt-1 w-full rounded-lg border border-slate-700 bg-white px-2 py-2 text-[13px] text-slate-100 outline-none focus:border-[#c6982f] disabled:opacity-50">
                 <option value="">{customer ? (records.length ? '— 진료기록 선택 —' : '완료된 진료기록 없음(건강기록 조회에서 먼저 조회)') : '먼저 고객 선택'}</option>
                 {records.map((r) => (
@@ -491,6 +540,14 @@ export default function ClaimFinderPage(): JSX.Element {
                   </option>
                 ))}
               </select>
+              {(records.find((r) => r.id === recordId) as { byName?: boolean } | undefined)?.byName ? (
+                <label className="mt-1.5 flex items-start gap-2 text-[11px] text-slate-200">
+                  <input type="checkbox" checked={nameRecordConfirmed} onChange={(e) => setNameRecordConfirmed(e.target.checked)} className="mt-0.5" data-testid="name-record-confirm" />
+                  <span>
+                    이름으로 찾은 기록입니다 — <b>현재 고객</b>의 것임을 확인했습니다. <span className="text-slate-500">(분석할 때 이 고객에 연결됩니다)</span>
+                  </span>
+                </label>
+              ) : null}
               {pending.length > 0 ? (
                 <div className="mt-2 rounded-lg border border-[#e8dcc0] bg-[#fdf9f0] p-2" data-testid="pending-uploads">
                   <div className="text-[11px] font-bold text-[#8a6a1e]">올린 자료 {pending.length}건 — AI로 읽으면 위 목록에 추가됩니다</div>
@@ -525,6 +582,42 @@ export default function ClaimFinderPage(): JSX.Element {
               onConfirm={setIngestConfirmed}
             />
           )}
+          {/* 증권 보관함 — 고객 증권의 담보(AI 판독 저장분)를 가입 담보로 사용 */}
+          <div className="mt-2 rounded-lg border border-slate-800 bg-slate-950 p-2" data-testid="vault-policies">
+            <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-300">
+              <input type="checkbox" checked={useVault} onChange={(e) => { setUseVault(e.target.checked); invalidateResult() }} />
+              증권 보관함 담보 사용 <span className="text-slate-500">({vault.length}건)</span>
+            </label>
+            {vault.length === 0 ? (
+              <p className="mt-1 text-[11px] text-slate-500">{customer ? '이 고객의 보관 증권이 없습니다 (총무가 증권 보관함에 올리면 여기에 나옵니다).' : '먼저 고객 선택'}</p>
+            ) : (
+              vault.map((p) => (
+                <div key={p.id} className="mt-1 flex items-center gap-2 text-[12px]">
+                  <span className="min-w-0 flex-1 truncate text-slate-300">
+                    {[p.insurer, p.product].filter(Boolean).join(' · ') || p.fileName || '증권'}
+                    {p.policyDate ? <span className="text-slate-500"> · {p.policyDate}</span> : null}
+                  </span>
+                  {p.extracted ? (
+                    <span className="shrink-0 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">담보 {p.extracted.coverages.length}개</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void readVaultPolicy(p)}
+                      disabled={!!vaultBusy}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#0e1e3a] px-2 py-1 text-[11px] font-bold text-white disabled:opacity-50"
+                    >
+                      {vaultBusy === p.id ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                      {vaultBusy === p.id ? '읽는 중…' : 'AI로 담보 읽기'}
+                    </button>
+                  )}
+                </div>
+              ))
+            )}
+            {vaultMsg ? (
+              <p className={['mt-1 text-[11px] font-semibold', vaultMsg.ok ? 'text-emerald-600' : 'text-rose-600'].join(' ')}>{vaultMsg.text}</p>
+            ) : null}
+            <p className="mt-1 text-[10px] text-slate-500">※ 판독한 가입금액은 참고값입니다. 면책기간·지급액은 약관 확인 전까지 「확인 필요」로 표시됩니다.</p>
+          </div>
           <label className="mt-2 block text-[11px] font-semibold text-slate-400">보장분석(KB 등 보유 담보) <span className="text-slate-500">· 선택</span></label>
           <select value={analysisId} onChange={(e) => { setAnalysisId(e.target.value); setAnalysisConfirmed(false); invalidateResult() }} data-testid="analysis-select"
             className="mt-1 w-full rounded-lg border border-slate-700 bg-white px-2 py-2 text-[13px] text-slate-100 outline-none focus:border-[#c6982f]">
@@ -545,7 +638,7 @@ export default function ClaimFinderPage(): JSX.Element {
 
       {/* ③ 실행 */}
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={onAnalyze} disabled={Boolean(busy)} data-testid="analyze"
+        <button type="button" onClick={() => void onAnalyze()} disabled={Boolean(busy)} data-testid="analyze"
           className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0e1e3a] px-4 py-2.5 text-[13px] font-bold text-white transition hover:opacity-90 disabled:opacity-50">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSearch className="h-4 w-4" />} 대조·분석 실행
         </button>
