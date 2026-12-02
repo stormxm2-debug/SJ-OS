@@ -1,13 +1,14 @@
 /**
- * 증권 안내서(보장 제안서) — 증권 전달 때 고객에게 함께 드리는 A4 6페이지 책자.
+ * 증권 안내서(보장 제안서) — 증권 전달 때 고객에게 함께 드리는 A4 7페이지 책자.
  *
- * 목적(대표 지시): 고객이 읽고 ① 보험의 필요성·경각심을 느끼고 ② 담당 설계사를 믿고
- * ③ 아끼는 사람을 소개하고 싶어지게. 순수 함수로 HTML 문자열을 만든다 — 화면 미리보기
- * (iframe srcDoc)와 인쇄/PDF 저장이 같은 결과물을 쓰도록.
+ * 컨셉(대표 지시, 재설계): '따뜻한 손편지' 톤. 크림색 종이 · 딥그린+골드 · 명조/손글씨체로
+ * 설계사가 고객에게 직접 쓴 편지처럼 읽히게. 고객이 읽고 ① 보험의 필요성·경각심을 느끼고
+ * ② 담당 설계사를 사람으로서 믿고 ③ 아끼는 사람을 '꼭' 소개하고 싶어지게 한다.
  *
- * 화법 컨셉: 나이대별 실제 사례 → 치료비 '그 다음'의 생활비 공백 → 보험료는 매일
- * 작아 보여도 20년이면 큰 결정 → 소중한 사람일수록 소개(돈 빌려주기보다 확실한 도움).
+ * 소개(referral) 비중을 크게: 전용 2페이지(왜 소개해야 하는가 / 소개란·약속)로 구성하고,
+ * 중간 페이지 곳곳에도 '아끼는 분이 떠오른다면' 멘트를 자연스럽게 녹인다.
  *
+ * 순수 함수로 HTML 문자열을 만든다 — 화면 미리보기(iframe srcDoc)와 인쇄/PDF가 동일 결과물.
  * 통계·금액은 '예시'로 표기한다(과장 광고 방지). 사은품·수익 보장 표현은 넣지 않는다.
  */
 
@@ -36,7 +37,7 @@ function esc(s: string): string {
 
 export function defaultCoverMessage(customerName: string): string {
   const who = customerName.trim() || '고객'
-  return `${who}님, 오늘의 결정은 '지금'이 아니라 '언젠가의 나와 가족'을 위한 것입니다.\n건강할 때만 준비할 수 있고, 아플 때 가장 큰 힘이 됩니다.\n무슨 일이 생기면 가장 먼저 저를 찾아 주세요. 끝까지 함께하겠습니다.`
+  return `${who}님, 이 작은 책자는 보험 설명서가 아니라\n제가 ${who}님께 드리는 한 통의 편지입니다.\n오늘의 결정이 왜 소중한지, 그리고 아끼는 분들을 위해\n무엇을 함께 할 수 있는지 천천히 읽어 주셨으면 합니다.`
 }
 
 function fmtDate(iso: string): string {
@@ -83,33 +84,38 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   const prem = parseWon(input.monthlyPremium)
   const total20Man = prem ? Math.round((prem * 12 * 20) / 10000) : null
   const dailyWon = prem ? Math.round((prem * 12) / 365) : null
-  const reframeBig = total20Man ? `${won(total20Man)}만원` : '중형차 한 대'
+  const reframeBig = total20Man ? `${won(total20Man)}만원` : '중형차 한 대 값'
   const reframeSub = prem
     ? `하루 약 ${won(dailyWon as number)}원 · 20년이면 약 ${won(total20Man as number)}만원`
-    : '매일 조금씩이라 작아 보여도'
+    : '매일 조금씩이라 작아 보여도, 20년을 모으면'
+
+  const seal = `<span class="seal" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="0.8"/><text x="50" y="44" text-anchor="middle" class="seal-sj">SJ</text><text x="50" y="62" text-anchor="middle" class="seal-sub">INVEST</text></svg></span>`
 
   const pageFoot = (n: number): string =>
-    `<footer class="pf"><span>SJ INVEST · ${who}님 보장 안내서</span><span>${n} / 7</span></footer>`
-  const pageHead = `<header class="ph"><span class="brand2">SJ INVEST</span><span class="phr">WEALTH · INSURANCE · FUTURE</span></header>`
+    `<footer class="pf"><span>SJ INVEST · ${who}님께 드리는 편지</span><span>${n} <i>/</i> 8</span></footer>`
+  const pageHead = `<header class="ph"><span class="brand2">SJ INVEST</span><span class="phr">든든한 내일을 위한 약속</span></header>`
+  const weave = (t: string): string => `<div class="weave">✎ ${t}</div>`
 
   // ── 1. 표지 ──
   const page1 = `<div class="page cover">
+    <div class="cover-grain"></div>
     <div class="cover-top"><span class="brand2">SJ INVEST</span><span class="phr">WEALTH · INSURANCE · FUTURE</span></div>
     <div class="cover-mid">
-      <div class="eyebrow">보장 안내서 · POLICY GUIDE</div>
-      <h1><em>${who}</em>님의<br/>든든한 내일을 위한 약속</h1>
+      <div class="eyebrow">보장 안내서 · 그리고 한 통의 편지</div>
+      <h1><em>${who}</em>님께<br/>드리는 약속</h1>
+      <div class="cover-rule"><span></span>${seal}<span></span></div>
       <p class="cover-msg">${msg}</p>
     </div>
     <div class="cover-bot">
-      <div><small>발행일</small><b>${issued}</b></div>
-      <div><small>담당 설계사</small><b>${fcName} · ${fcTitle}</b></div>
+      <div><small>드린 날</small><b>${issued}</b></div>
+      <div><small>드리는 사람</small><b>${fcName} · ${fcTitle}</b></div>
     </div>
   </div>`
 
   // ── 2. 대표 인사말 ──
   const pageCeo = `<div class="page">${pageHead}
     <div class="pc ceo">
-      <div class="eyebrow2">대표 인사말 · CEO'S MESSAGE</div>
+      <div class="eyebrow2">대표 인사말 · A LETTER FROM CEO</div>
       <div class="ceo-quote">&ldquo;</div>
       <div class="ceo-body">
         <p>${who}님, 보험을 가입하셨다는 것은 앞으로 발생할 수 있는 경제적인 위험에 대비하기 위해 소중한 자산을 투자하셨다는 의미입니다.</p>
@@ -118,7 +124,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <p>${who}님께서 보험을 사용해야 하는 순간, 제대로 활용하실 수 있도록 끝까지 함께하겠습니다.</p>
         <p class="ceo-highlight">보험의 시작은 가입이지만,<br/>보험의 가치는 필요한 순간에 증명됩니다.</p>
       </div>
-      <div class="ceo-sign"><span>SJ INVEST</span><b>총괄대표 김세종</b></div>
+      <div class="ceo-sign"><span>SJ INVEST 총괄대표</span><b class="hand">김세종</b></div>
     </div>
     ${pageFoot(2)}
   </div>`
@@ -126,254 +132,448 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   // ── 3. 경각심(나이대별) ──
   const page2 = `<div class="page">${pageHead}
     <div class="pc">
-      <div class="lead-num">01</div>
-      <h2>요즘, 내 또래에게<br/>실제로 일어나는 일</h2>
-      <p class="lead">건강은 멀리 있는 남의 이야기 같지만, 실제로는 <b>누구에게나 순서대로</b> 찾아옵니다. 나이대별로 많이 겪는 일을 정리했습니다.</p>
-      <table class="ages">
-        <thead><tr><th>나이대</th><th>자주 생기는 일</th><th>많이 하는 수술·치료</th><th>치료비(예시)</th></tr></thead>
-        <tbody>
-          <tr><td class="age">30대</td><td>사고·골절, 갑상선 결절, (여성)유방·자궁 질환</td><td>맹장·담낭·갑상선 수술</td><td class="cost">수백만원</td></tr>
-          <tr><td class="age">40대</td><td>디스크·관절, 위·대장 용종, 조기암 발견</td><td>내시경 절제·디스크 수술</td><td class="cost">수백~천만원</td></tr>
-          <tr><td class="age">50대</td><td>암(위·대장·폐·유방), 심장·뇌혈관 질환</td><td>암 수술·스텐트 시술·백내장</td><td class="cost">수천만원대도</td></tr>
-          <tr><td class="age">60대+</td><td>뇌졸중, 무릎·고관절 퇴행, 암 재발</td><td>인공관절 수술·장기 치료·간병</td><td class="cost">치료+간병 장기화</td></tr>
-        </tbody>
-      </table>
-      <span class="foot-note">※ 금액은 상황·본인부담·병원에 따라 달라지는 예시입니다. 실제 보장은 가입하신 증권 기준입니다.</span>
-      <div class="pullbox">
-        <b>“나는 아직 괜찮다”</b>
-        <p>가장 위험한 생각입니다. 사고와 질병은 예고 없이 오고, 준비는 <b>건강할 때만</b> 할 수 있습니다. ${who}님은 이미 그 준비를 마치셨습니다.</p>
+      <div class="lead-num">첫 번째 이야기</div>
+      <h2>오늘 건강한 것이,<br/>내일을 보장하진 않습니다</h2>
+      <p class="alarm">평범한 어느 날입니다. 출근 준비를 하다 받은 전화 한 통, 혹은 건강검진 결과지의 한 줄 — <b>&ldquo;재검이 필요합니다.&rdquo;</b> 그 순간 가장 먼저 떠오르는 건 병이 아니라 <b>사람</b>입니다. <b>&lsquo;우리 애들은?&rsquo;, &lsquo;대출은?&rsquo;, &lsquo;내가 일을 못 하면?&rsquo;</b></p>
+      <div class="stats">
+        <div class="stat"><b>1위</b><span>우리나라 사망원인</span><small>통계청 · 2023 사망원인통계</small></div>
+        <div class="stat"><b>3명 중 1명</b><span>평생 한 번은 암 경험<br/>(기대수명 기준)</span><small>보건복지부 · 국가암등록통계</small></div>
+        <div class="stat"><b>하루 234명</b><span>암으로 세상을 떠납니다<br/>(연 85,271명)</span><small>통계청 · 2023 사망원인통계</small></div>
       </div>
+      <div class="pullbox warn">
+        <b>그리고, 가장 잔인한 사실</b>
+        <p>보험은 <b>건강할 때만</b> 가입할 수 있습니다. 진단을 받은 뒤엔 아무리 돈이 많아도 들 수 없습니다. 준비할 수 있는 시간은 오직 <b>&lsquo;지금, 아프기 전&rsquo;</b>뿐입니다 — ${who}님은 그 시간을 놓치지 않으셨습니다.</p>
+      </div>
+      <p class="lead" style="margin:6mm 0 0">그렇다면 — 내 또래는 지금 어떤 수술을, <b>얼마에</b> 받고 있을까요? 바로 다음 장에서 숫자로 확인해 보세요.</p>
+      ${weave(`이 글을 읽으며 떠오른 그 사람 — '아직 준비 안 됐을' 그분이, 바로 소개해 주셔야 할 분입니다.`)}
     </div>
     ${pageFoot(3)}
   </div>`
 
-  // ── 3. 치료비 '그 다음' (공백/생활비) ──
-  const page3 = `<div class="page">${pageHead}
+  // ── 4. 나이대별 많이 받는 수술 TOP3 + 비용 ──
+  const pageAges = `<div class="page">${pageHead}
     <div class="pc">
-      <div class="lead-num">02</div>
-      <h2>진짜 무서운 건,<br/>치료비 '그 다음'입니다</h2>
-      <p class="lead">큰 병은 병원비로 끝나지 않습니다. 일을 쉬는 동안 <b>월급은 멈추고 생활비는 그대로</b> — 통장은 '마이너스'가 됩니다.</p>
-      <div class="scenario">
-        <div class="sc-title">예를 들어, 큰 수술을 한 번 하면</div>
-        <div class="sc-rows">
-          <div class="sc-row"><span>수술·입원 치료비</span><b>약 1,500만원</b></div>
-          <div class="sc-row"><span>회복 2~3개월, 일을 쉬는 동안 생활비</span><b>약 600만원</b></div>
-          <div class="sc-row minus"><span>그 사이 모아둔 저축은</span><b>빠르게 소진</b></div>
-          <div class="sc-sum"><span>가정에 실제로 오는 충격</span><b>2,000만원 +</b></div>
-        </div>
-        <div class="sc-note">예시 금액 — 중요한 건 '치료비'보다 '소득이 끊긴 공백'입니다.</div>
+      <div class="lead-num">나이대별로 보면</div>
+      <h2>내 나이대엔, 어떤 수술을<br/>얼마에 받고 있을까요?</h2>
+      <p class="lead">나이가 들수록 수술은 '남의 일'이 아니라 '순서'입니다. 연령대별로 많이 받는 수술 세 가지와 들어가는 돈을 정리했습니다. <b>★</b>는 그 나이대에서 <b>가장 많이 받는 수술</b>입니다.</p>
+      <div class="agegrid">
+        <div class="agecard"><div class="ah">20대</div><ul>
+          <li><span class="sn top">★ 제왕절개(출산)</span><span class="sc">약 200~300만원</span></li>
+          <li><span class="sn">충수절제(맹장)</span><span class="sc">약 250~400만원</span></li>
+          <li><span class="sn">치핵(치질)</span><span class="sc">약 120만원</span></li>
+        </ul></div>
+        <div class="agecard"><div class="ah">30대</div><ul>
+          <li><span class="sn top">★ 제왕절개(출산)</span><span class="sc">약 200~300만원</span></li>
+          <li><span class="sn">담낭 절제(담석)</span><span class="sc">약 300~500만원</span></li>
+          <li><span class="sn">갑상선 절제</span><span class="sc">약 300만원</span></li>
+        </ul></div>
+        <div class="agecard"><div class="ah">40대</div><ul>
+          <li><span class="sn top">★ 치핵(치질)</span><span class="sc">약 120만원</span></li>
+          <li><span class="sn">담낭 절제(담석)</span><span class="sc">약 300~500만원</span></li>
+          <li><span class="sn">디스크(추간판)</span><span class="sc">약 400~1,000만원</span></li>
+        </ul></div>
+        <div class="agecard"><div class="ah">50대</div><ul>
+          <li><span class="sn top">★ 백내장</span><span class="sc">약 130~800만원</span></li>
+          <li><span class="sn">척추(협착·디스크)</span><span class="sc">약 500~1,500만원</span></li>
+          <li><span class="sn">위·대장암 수술</span><span class="sc">약 500~1,500만원</span></li>
+        </ul></div>
+        <div class="agecard"><div class="ah">60대</div><ul>
+          <li><span class="sn top">★ 백내장</span><span class="sc">약 130~800만원</span></li>
+          <li><span class="sn">무릎 인공관절</span><span class="sc">약 500~700만원</span></li>
+          <li><span class="sn">심장 스텐트</span><span class="sc">약 700~1,200만원</span></li>
+        </ul></div>
+        <div class="agecard"><div class="ah">70대</div><ul>
+          <li><span class="sn top">★ 백내장</span><span class="sc">약 130~800만원</span></li>
+          <li><span class="sn">인공관절(무릎·고관절)</span><span class="sc">약 700~1,100만원</span></li>
+          <li><span class="sn">고관절 골절 수술</span><span class="sc">약 700~1,000만원</span></li>
+        </ul></div>
       </div>
-      <h3 class="mini">보험이 있으면, 이렇게 달라집니다</h3>
-      <ul class="cope">
-        <li><b>진단비·수술비</b>가 목돈으로 나와 치료비 부담을 덜어 줍니다.</li>
-        <li><b>입원일당</b>이 쉬는 동안의 생활비 공백을 메워 줍니다.</li>
-        <li>저축을 깨지 않아도 되니, <b>회복 뒤의 삶</b>이 흔들리지 않습니다.</li>
-        <li>'어떻게 버틸까'가 아니라 <b>'이미 준비돼 있다'</b>가 됩니다.</li>
-      </ul>
+      <span class="foot-note">※ 연령대별 가장 많은 수술(★)은 국민건강보험공단 '주요수술 통계연보' 기준(20·30대 제왕절개, 40대 치핵, 50대↑ 백내장). 금액은 건강보험심사평가원 등 공개자료 기반 예시(총진료비)이며, 백내장은 급여 단초점 약 130만·다초점렌즈 비급여 400~800만원. 산정특례·병원에 따라 달라집니다.</span>
+      ${weave(`아끼는 그분은 지금 몇 살인가요? 그 나이의 '순서'가, 소개를 미루면 안 되는 이유입니다.`)}
     </div>
     ${pageFoot(4)}
   </div>`
 
-  // ── 4. 보험료 리프레임 ──
+  // ── 5. 치료비 '그 다음' (입원 비용) ──
+  const page3 = `<div class="page">${pageHead}
+    <div class="pc">
+      <div class="lead-num">두 번째 이야기</div>
+      <h2>진짜 무서운 건,<br/>치료비 '그 다음'입니다</h2>
+      <p class="lead">앞 장에서 본 수술비도 만만치 않습니다. 그런데 큰 병은 '수술 한 번'으로 끝나지 않습니다. <b>건강보험이 안 되는 '그 옆의 비용'</b>이 입원 기간 내내, 가정을 더 흔듭니다.</p>
+      <h3 class="mini">입원 '하루'에, 이만큼이 더 나갑니다</h3>
+      <div class="bars">
+        <div class="bar"><span class="bl">개인 간병비</span><div class="btrack"><div class="bfill" style="width:65%"></div></div><span class="bv">약 13만원</span></div>
+        <div class="bar"><span class="bl">1인실 상급병실료</span><div class="btrack"><div class="bfill" style="width:100%"></div></div><span class="bv">약 20만원</span></div>
+        <div class="bar"><span class="bl">비급여 치료·식대 등</span><div class="btrack"><div class="bfill" style="width:25%"></div></div><span class="bv">약 5만원</span></div>
+        <div class="bar total"><span class="bl">하루 합계</span><div class="btrack"></div><span class="bv">약 38만원</span></div>
+      </div>
+      <div class="staystrip">그런데 입원은 생각보다 깁니다 — 실제 평균 입원일: <b>위암 수술 약 18일</b> · <b>무릎 인공관절 약 18일</b> · <b>췌장암 수술 약 31일</b> <small>(건강보험심사평가원)</small></div>
+      <p class="costline">그러니 <b>3주(21일)</b>만 입원해도 하루 38만원 × 21일 = <b>약 800만원</b>, 한 달을 넘기면 <b>1,100만원</b>이 넘습니다 — 모두 치료비와는 <b>별도</b>입니다. 여기에 일을 못 쉬는 <b>'소득 공백'</b>까지 더해집니다.</p>
+      <span class="foot-note">※ 간병비 10~17만원(건강보험공단 2023), 1인실 상급병실료 전국 평균 약 23만원·전액 비급여(병원별 편차 큼). 예시 금액입니다.</span>
+      <h3 class="mini">게다가, 일하는 동안 '수입'은 멈춥니다</h3>
+      <div class="tl">
+        <div class="tl-row"><div class="tl-when">입원·수술</div><div class="tl-what">목돈 수백~수천만원이 <b>한 번에</b> 빠져나갑니다.</div></div>
+        <div class="tl-row"><div class="tl-when">회복 2~3개월</div><div class="tl-what">일을 쉬는 동안 <b>수입은 0원</b>, 생활비는 매달 그대로.</div></div>
+        <div class="tl-row"><div class="tl-when">복귀 후</div><div class="tl-what">체력·실적이 돌아오기까지 또 시간 — <b>저축이 가장 빨리 소진</b>됩니다.</div></div>
+      </div>
+      <h3 class="mini">보험이 있으면, 이 빈칸을 메웁니다</h3>
+      <ul class="cope">
+        <li><b>수술비·진단비</b>는 목돈으로, <b>입원일당·간병비 특약</b>은 비급여 하루하루를 채워 줍니다.</li>
+        <li>저축을 깨지 않고 <b>치료에만 집중</b> — '어떻게 버티지'가 '이미 준비됐다'로 바뀝니다.</li>
+      </ul>
+    </div>
+    ${pageFoot(5)}
+  </div>`
+
+  // ── 5. 보험료 리프레임 + 내 보장 요약 ──
   const page4 = `<div class="page">${pageHead}
     <div class="pc">
-      <div class="lead-num">03</div>
-      <h2>매일 조금씩,<br/>사실은 '큰 결정'입니다</h2>
-      <p class="lead">보험료는 날마다 나뉘어 나가서 작게 느껴집니다. 그런데 모으면 결코 작은 돈이 아닙니다.</p>
+      <div class="lead-num">세 번째 이야기</div>
+      <h2>매일 조금씩, 사실은<br/>'큰 결정'이었습니다</h2>
+      <p class="lead">보험료는 하루로 나누면 커피 한 잔 값도 안 돼 작게 느껴집니다. 그런데 그 작은 돈을 20년 모으면, 결코 작지 않은 큰돈이 됩니다.</p>
       <div class="bignum">
+        <div class="bn-cap">${who}님이 20년간 지켜 가는 약속</div>
         <div class="bn-main">${reframeBig}</div>
         <div class="bn-sub">${reframeSub}</div>
       </div>
       <div class="compare">
         <div class="cmp car">
-          <div class="cmp-h">이 돈으로 살 수 있는 것</div>
+          <div class="cmp-h">이 돈으로 '살 수 있는' 것</div>
           <b>신형 국산 중형차 한 대</b>
-          <p>타다가 시간이 지나면 값이 떨어지고, 언젠가 폐차됩니다.</p>
+          <p>타는 순간부터 값이 떨어지고, 10년 뒤엔 폐차됩니다. 남는 게 없습니다.</p>
         </div>
         <div class="cmp ins">
-          <div class="cmp-h">이 돈이 지키는 것</div>
+          <div class="cmp-h">이 돈이 '지켜 주는' 것</div>
           <b>나와 가족의 '일상'</b>
-          <p>아플 때 치료받을 자유, 쉬어도 무너지지 않는 생활 — 돈으로 바꿀 수 없는 것입니다.</p>
+          <p>아플 때 치료받을 자유, 쉬어도 무너지지 않는 생활. 돈으로 못 사는 것입니다.</p>
         </div>
       </div>
-      <p class="closing">${who}님은 이 큰돈을, 차 한 대가 아니라 <b>'내일의 나와 가족'</b>을 지키는 데 쓰기로 결정하셨습니다. 그래서 더 소중한 선택입니다.</p>
-    </div>
-    ${pageFoot(5)}
-  </div>`
-
-  // ── 5. 내 보장 요약 + 청구 안내 ──
-  const page5 = `<div class="page">${pageHead}
-    <div class="pc">
-      <div class="lead-num">04</div>
-      <h2>${who}님의 보장, 한눈에</h2>
-      <p class="lead">오늘 준비하신 보장입니다. 자세한 내용은 동봉된 증권을 함께 보관해 주세요.</p>
+      <h3 class="mini">${who}님의 보장, 한눈에</h3>
       <div class="policy">${infoHtml}${coverageHtml}${!infoHtml && !coverageHtml ? '<div class="empty">상세 보장은 동봉된 증권을 확인해 주세요.</div>' : ''}</div>
-      <h3 class="mini">이럴 땐 꼭 저에게 먼저 연락 주세요</h3>
-      <ul class="call">
-        <li><b>병원 진료·입원·수술</b>을 받으셨을 때 — 받을 수 있는 보험금을 빠짐없이 챙겨 드립니다.</li>
-        <li><b>보험금 청구</b>는 사고일로부터 <b>3년</b>이 지나면 받기 어렵습니다 — 영수증은 버리지 마세요.</li>
-        <li><b>주소·연락처·계좌</b>가 바뀌었을 때 — 중요한 안내를 놓치지 않도록.</li>
-        <li><b>가족 보장</b>이나 <b>다른 보험</b>이 궁금할 때 — 중복·빈틈을 무료로 점검해 드립니다.</li>
-      </ul>
-      <div class="pullbox soft">
-        <b>증권은 '약속서'입니다</b>
-        <p>가족이 아는 곳에 꼭 보관해 주세요. 무슨 일이 생겼을 때, 가장 먼저 찾게 되는 서류입니다.</p>
-      </div>
+      <p class="closing">${who}님은 이 큰돈을 차 한 대가 아니라 <b>'내일의 나와 가족'</b>을 지키는 데 쓰기로 결정하셨습니다. 차는 또 사면 되지만, 건강과 가정은 두 번 살 수 없습니다. 그래서 더 소중한 선택입니다.</p>
     </div>
     ${pageFoot(6)}
   </div>`
 
-  // ── 6. 소개 + 서명 ──
-  const page6 = `<div class="page">${pageHead}
+  // ── 6. 보험 감정 → 점검 ──
+  const page5 = `<div class="page tint">${pageHead}
     <div class="pc">
-      <div class="lead-num">05</div>
-      <h2>아끼는 분일수록,<br/>꼭 소개해 주세요</h2>
-      <p class="story">친한 분이 <b>500만원만 빌려달라</b>고 하면, 드릴 수는 있어도 '언제 받지…', '혹시 사이가 틀어지면…' 걱정이 앞섭니다. 하지만 <b>소개는 다릅니다.</b></p>
-      <p class="story">연락처만 주시면 제가 먼저 <b>보장을 점검해 새는 돈을 줄여 드리고</b>, 만약의 순간엔 <b>보험이 대신 도와</b>드립니다. 내 돈을 빌려주지 않고도, 소중한 분을 <b>가장 확실하게 지킬 수 있는 방법</b>입니다. 그래서 아끼는 분일수록 꼭 소개해 주셔야 합니다.</p>
-      <div class="refer">
-        <div class="txt">
-          <h3>소개해 주실 분</h3>
-          <p class="refer-p">가족·친구·동료 중 보험이 걱정되는 분을 적어 주세요. ${who}님께 드린 것과 똑같은 정성으로, 부담 없이 꼼꼼하게 점검해 드리겠습니다.</p>
-          <div class="lines">
-            <div class="line">성함<span></span>연락처<span></span></div>
-            <div class="line">성함<span></span>연락처<span></span></div>
-            <div class="line">성함<span></span>연락처<span></span></div>
-            <div class="line">성함<span></span>연락처<span></span></div>
-          </div>
-        </div>
-        ${input.referralQr ? `<div class="qr"><img src="${input.referralQr}" alt="소개 신청 QR"/><small>휴대폰 카메라로 찍으면<br/>바로 소개 신청</small></div>` : ''}
+      <div class="lead-num gold">네 번째 이야기</div>
+      <h2>혹시, 이런 마음<br/>드신 적 없으세요?</h2>
+      <div class="feelings">
+        <div class="feel">&ldquo;매달 나가는 보험료, 솔직히 좀 아까울 때가 있어…&rdquo;</div>
+        <div class="feel">&ldquo;가입은 했는데, 내가 뭘 든 건지 잘 모르겠어.&rdquo;</div>
+        <div class="feel">&ldquo;막상 아프면, 이게 진짜 보장이 되긴 할까?&rdquo;</div>
+        <div class="feel">&ldquo;청구는 복잡하고 번거로울 것 같아.&rdquo;</div>
       </div>
-      <div class="fc">
-        <div class="who"><b>${fcName}</b><span>${fcTitle} · SJ INVEST</span>${fcPhone ? `<div>☎ ${fcPhone}</div>` : ''}</div>
-        <div class="sign">${issued}<b>담당 설계사 ${fcName} 드림</b></div>
+      <p class="lead">누구나 한 번쯤 드는 아주 자연스러운 마음입니다. 그런데 이 마음을 <b>'그냥 두면'</b> 진짜 손해로 이어집니다.</p>
+      <div class="statwide">
+        <b>11조 2,000억 원</b>
+        <div class="sw-t">
+          <span>받을 수 있는데 주인을 못 찾은 <b>'숨은 보험금'</b> 규모입니다. 몰라서 못 받는 돈 — ${who}님 몫이 있을 수도 있습니다.</span>
+          <small>금융감독원 '내보험찾아줌' · 2025.6</small>
+        </div>
+      </div>
+      <h3 class="mini">그래서, 1년에 한 번 '점검'이 필요합니다</h3>
+      <div class="steps">
+        <div class="step"><em>1</em><p><b>무료 보장 점검</b> — 지금 든 보험에서 중복·누락·새는 보험료를 찾아냅니다.</p></div>
+        <div class="step"><em>2</em><p><b>필요한 것만 비교</b> — 회사·상품 가리지 않고 가장 유리한 쪽으로 정리합니다.</p></div>
+        <div class="step"><em>3</em><p><b>쉽게 설명</b> — 어려운 약관을 '우리 집 상황'에 맞춰 풀어 드립니다.</p></div>
+        <div class="step"><em>4</em><p><b>평생 사후관리</b> — 청구·변경·숨은 보험금까지 끝까지 챙깁니다.</p></div>
+      </div>
+      <div class="pullbox soft center">
+        <b>점검은 공짜, 손해 볼 게 없습니다.</b>
+        <p>'아깝던 보험'이 '왜 꼭 필요한지 아는 보험'으로 바뀝니다. 무슨 일이 생기면, 가장 먼저 저를 찾아 주세요.</p>
       </div>
     </div>
     ${pageFoot(7)}
   </div>`
 
+  // ── 7. 소개 — 왜 소개 + 소개란 + 서명 ──
+  const page6 = `<div class="page">${pageHead}
+    <div class="pc">
+      <div class="lead-num gold">마지막, 가장 하고 싶은 이야기</div>
+      <h2>아끼는 분일수록,<br/>꼭 소개해 주세요</h2>
+      <p class="story">친한 분이 <b>“500만원만 빌려줄 수 있어?”</b> 하면, 드릴 수는 있어도 마음이 불편합니다. 하지만 <b>소개는 다릅니다.</b> 내 돈 한 푼 들이지 않고, 그분이 ${who}님처럼 <b>제대로 점검받을 기회</b>를 선물하는 것이니까요.</p>
+      <div class="vs">
+        <div class="vs-card bad">
+          <div class="vs-h">돈을 빌려주면</div>
+          <ul><li>내 돈이 나가고</li><li>관계가 불편해지고</li><li>그마저도 임시방편</li></ul>
+        </div>
+        <div class="vs-mid">하지만<br/><b>소개는<br/>다릅니다</b></div>
+        <div class="vs-card good">
+          <div class="vs-h">소개를 하면</div>
+          <ul><li>내 돈은 그대로</li><li>관계는 더 깊어지고</li><li>만약의 순간 평생 든든</li></ul>
+        </div>
+      </div>
+      <p class="story">가입은 강요하지 않습니다 — 점검만 받아도 그분은 이득입니다. 정말 아끼는 분일수록, 돈보다 <b>'제대로 된 점검'</b>을 선물해 주세요.</p>
+      <h3 class="mini">${who}님이 아끼는 그 한 분을 적어 주세요</h3>
+      <div class="refer">
+        <div class="lines">
+          <div class="line"><em>1</em>성함<span></span>연락처<span></span></div>
+          <div class="line"><em>2</em>성함<span></span>연락처<span></span></div>
+          <div class="line"><em>3</em>성함<span></span>연락처<span></span></div>
+          <div class="line"><em>4</em>성함<span></span>연락처<span></span></div>
+        </div>
+        ${input.referralQr ? `<div class="qr"><img src="${input.referralQr}" alt="소개 신청 QR"/><small>휴대폰 카메라로 찍으면<br/>바로 소개 신청</small></div>` : ''}
+      </div>
+      <div class="fc">
+        <div class="who">${seal}<div class="who-t"><b>${fcName}</b><span>${fcTitle} · SJ INVEST</span>${fcPhone ? `<div class="tel">☎ ${fcPhone}</div>` : ''}</div></div>
+        <div class="sign"><span>${issued}</span><b class="hand">${fcName} 드림</b></div>
+      </div>
+    </div>
+    ${pageFoot(8)}
+  </div>`
+
   return `<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"/>
-<title>${who}님 보장 안내서</title>
+<title>${who}님께 드리는 편지 · 보장 안내서</title>
 <style>
+  @import url('https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Nanum+Pen+Script&display=swap');
+  :root{
+    --serif:'Gowun Batang','Nanum Myeongjo','Apple Myungjo','바탕',serif;
+    --hand:'Nanum Pen Script','Gowun Batang',cursive;
+    --sans:'Pretendard','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;
+    --paper:#f6efe1; --card:#fdfaf3; --ink:#3b312a; --ink2:#241c15;
+    --green:#294b3f; --green2:#356253; --green-soft:#eaf0ec; --green-line:#cdddd4;
+    --gold:#a9772e; --gold2:#caa35c; --gold-soft:#f5ecd8;
+    --brick:#9f3f2e; --muted:#8a7c6b; --line:#e5dac6;
+  }
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  html, body { margin: 0; padding: 0; background: #e9edf3; }
-  body { font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif; color: #0e1e3a; }
-  .page { width: 210mm; height: 297mm; margin: 0 auto; background: #fff; position: relative; overflow: hidden; display: flex; flex-direction: column; page-break-after: always; }
+  html, body { margin: 0; padding: 0; background: #ded4c2; }
+  body { font-family: var(--serif); color: var(--ink); line-height: 1.6; }
+  .page { width: 210mm; height: 297mm; margin: 0 auto; background: var(--paper); position: relative; overflow: hidden; display: flex; flex-direction: column; page-break-after: always; }
   .page:last-child { page-break-after: auto; }
+  .page.tint { background: linear-gradient(180deg, #f6efe1 0%, #eef1ea 100%); }
 
-  .ph { display: flex; justify-content: space-between; align-items: baseline; padding: 10mm 16mm 4mm; border-bottom: 0.3mm solid #e7ecf3; }
-  .brand2 { font-size: 11pt; letter-spacing: 0.22em; color: #0e1e3a; font-weight: 800; }
-  .phr { font-size: 7.5pt; letter-spacing: 0.18em; color: #94a3b8; font-weight: 600; }
-  .pf { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding: 4mm 16mm 10mm; font-size: 7.5pt; color: #94a3b8; border-top: 0.3mm solid #e7ecf3; }
-  .pc { padding: 9mm 16mm 0; flex: 1; display: flex; flex-direction: column; }
+  .ph { display: flex; justify-content: space-between; align-items: baseline; padding: 11mm 17mm 4mm; }
+  .brand2 { font-family: var(--sans); font-size: 10.5pt; letter-spacing: 0.24em; color: var(--green); font-weight: 800; }
+  .phr { font-size: 9.5pt; letter-spacing: 0.04em; color: var(--muted); }
+  .pf { margin-top: auto; display: flex; justify-content: space-between; align-items: center; padding: 4mm 17mm 11mm; font-size: 8pt; color: var(--muted); font-family: var(--sans); }
+  .pf i { color: var(--gold); font-style: normal; margin: 0 0.4mm; }
+  .pc { padding: 7mm 17mm 0; flex: 1; display: flex; flex-direction: column; }
 
-  .lead-num { font-size: 13pt; font-weight: 800; color: #c6982f; letter-spacing: 0.1em; margin-bottom: 1mm; }
-  h2 { margin: 0; font-size: 22pt; line-height: 1.26; font-weight: 800; letter-spacing: -0.02em; }
-  h3.mini { margin: 6mm 0 2.5mm; font-size: 12.5pt; font-weight: 800; display: flex; align-items: center; gap: 2mm; }
-  h3.mini:before { content: ''; width: 1.4mm; height: 4.4mm; background: #c6982f; border-radius: 1mm; }
-  .lead { margin: 3.5mm 0 5mm; font-size: 11pt; line-height: 1.7; color: #475569; }
-  .lead b, .story b, .closing b, .cope b, .call b, .sc-note b, .pullbox b { color: #0e1e3a; }
+  .lead-num { font-family: var(--hand); font-size: 20pt; color: var(--green2); line-height: 1; margin-bottom: 2mm; }
+  .lead-num.gold { color: var(--gold); }
+  h2 { margin: 0; font-size: 24pt; line-height: 1.34; font-weight: 700; color: var(--ink2); letter-spacing: -0.01em; }
+  h3.mini { margin: 7mm 0 3mm; font-size: 13pt; font-weight: 700; color: var(--green); display: flex; align-items: center; gap: 2.5mm; }
+  h3.mini:before { content: ''; width: 5mm; height: 0.6mm; background: var(--gold); }
+  .lead { margin: 4mm 0 5mm; font-size: 11.5pt; line-height: 1.85; color: #4a3f36; }
+  .lead b, .story b, .closing b, .cope b, .refer-p b, .promise b, .pullbox b, .sc-note b { color: var(--green); font-weight: 700; }
+  .weave { margin-top: auto; font-family: var(--hand); font-size: 15pt; color: var(--gold); line-height: 1.5; padding-top: 6mm; }
 
   /* 표지 */
-  .cover { background: radial-gradient(130% 90% at 100% 0, #1b3a6b 0%, #0e1e3a 60%); color: #fff; padding: 18mm 18mm 16mm; }
+  .cover { background: radial-gradient(120% 80% at 80% 10%, #356253 0%, #294b3f 45%, #1d3930 100%); color: #f4ead3; padding: 20mm 19mm 17mm; }
+  .cover-grain { position: absolute; inset: 0; background-image: radial-gradient(rgba(202,163,92,0.10) 0.4mm, transparent 0.4mm); background-size: 4mm 4mm; opacity: 0.5; pointer-events: none; }
+  .cover-top, .cover-mid, .cover-bot { position: relative; z-index: 1; }
   .cover-top { display: flex; justify-content: space-between; align-items: baseline; }
-  .cover .brand2 { color: #e6c877; }
-  .cover .phr { color: rgba(255,255,255,0.6); }
+  .cover .brand2 { color: var(--gold2); }
+  .cover .phr { color: rgba(244,234,211,0.7); font-family: var(--sans); font-size: 8pt; letter-spacing: 0.2em; }
   .cover-mid { margin-top: auto; margin-bottom: auto; }
-  .eyebrow { font-size: 10pt; letter-spacing: 0.3em; color: #e6c877; font-weight: 700; margin-bottom: 7mm; }
-  .cover h1 { margin: 0; font-size: 34pt; line-height: 1.3; font-weight: 800; letter-spacing: -0.02em; }
-  .cover h1 em { font-style: normal; color: #e6c877; }
-  .cover-msg { margin: 9mm 0 0; font-size: 11.5pt; line-height: 1.85; color: rgba(255,255,255,0.9); max-width: 150mm; }
-  .cover-bot { display: flex; gap: 14mm; padding-top: 7mm; border-top: 0.4mm solid rgba(230,200,119,0.4); }
-  .cover-bot small { display: block; font-size: 8.5pt; color: rgba(255,255,255,0.55); margin-bottom: 1.5mm; letter-spacing: 0.05em; }
-  .cover-bot b { font-size: 11.5pt; color: #fff; font-weight: 700; }
+  .eyebrow { font-size: 11pt; letter-spacing: 0.08em; color: var(--gold2); margin-bottom: 6mm; }
+  .cover h1 { margin: 0; font-size: 40pt; line-height: 1.32; font-weight: 700; letter-spacing: -0.01em; color: #fbf4e6; }
+  .cover h1 em { font-style: normal; color: var(--gold2); }
+  .cover-rule { display: flex; align-items: center; gap: 4mm; margin: 9mm 0; color: var(--gold2); }
+  .cover-rule span:not(.seal) { height: 0.3mm; background: rgba(202,163,92,0.5); flex: 1; }
+  .cover-msg { margin: 0; font-size: 12pt; line-height: 2.0; color: rgba(248,240,224,0.92); max-width: 155mm; }
+  .cover-bot { display: flex; gap: 16mm; padding-top: 6mm; border-top: 0.3mm solid rgba(202,163,92,0.4); }
+  .cover-bot small { display: block; font-family: var(--sans); font-size: 8pt; color: rgba(244,234,211,0.6); margin-bottom: 1.5mm; letter-spacing: 0.08em; }
+  .cover-bot b { font-size: 11.5pt; color: #fbf4e6; font-weight: 700; }
+
+  /* 인장 seal */
+  .seal { display: inline-block; width: 15mm; height: 15mm; color: var(--gold); flex-shrink: 0; }
+  .seal svg { width: 100%; height: 100%; }
+  .seal-sj { font-family: var(--sans); font-weight: 800; font-size: 26px; fill: currentColor; letter-spacing: 1px; }
+  .seal-sub { font-family: var(--sans); font-weight: 700; font-size: 11px; fill: currentColor; letter-spacing: 3px; }
+  .cover-rule .seal { width: 17mm; height: 17mm; }
 
   /* 대표 인사말 */
-  .pc.ceo { justify-content: center; padding-top: 0; }
-  .eyebrow2 { font-size: 10pt; letter-spacing: 0.26em; color: #c6982f; font-weight: 700; margin-bottom: 2mm; }
-  .ceo-quote { font-family: Georgia, 'Times New Roman', serif; font-size: 44pt; line-height: 0.5; color: #e6c877; margin-bottom: 3mm; }
-  .ceo-body p { margin: 0 0 5mm; font-size: 12pt; line-height: 1.95; color: #334155; letter-spacing: -0.01em; }
-  .ceo-highlight { font-size: 14pt; font-weight: 800; color: #0e1e3a; line-height: 1.6; border-left: 1.4mm solid #c6982f; padding-left: 5mm; margin-top: 7mm; }
-  .ceo-sign { margin-top: 9mm; text-align: right; }
-  .ceo-sign span { display: block; font-size: 9pt; letter-spacing: 0.2em; color: #94a3b8; font-weight: 700; margin-bottom: 1mm; }
-  .ceo-sign b { font-size: 14pt; color: #0e1e3a; font-weight: 800; }
+  .pc.ceo { justify-content: center; padding-top: 0; padding-bottom: 4mm; }
+  .eyebrow2 { font-family: var(--sans); font-size: 9.5pt; letter-spacing: 0.22em; color: var(--gold); font-weight: 700; margin-bottom: 1mm; }
+  .ceo-quote { font-family: Georgia, serif; font-size: 48pt; line-height: 0.4; color: var(--gold2); margin: 4mm 0 2mm; }
+  .ceo-body p { margin: 0 0 5mm; font-size: 12.5pt; line-height: 2.0; color: #4a3f36; }
+  .ceo-highlight { font-size: 15pt; font-weight: 700; color: var(--green); line-height: 1.7; border-left: 1.2mm solid var(--gold); padding-left: 5mm; margin-top: 7mm; }
+  .ceo-sign { margin-top: 8mm; text-align: right; }
+  .ceo-sign span { display: block; font-family: var(--sans); font-size: 9pt; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 0mm; }
+  .ceo-sign b.hand { font-family: var(--hand); font-size: 30pt; color: var(--ink2); font-weight: 400; }
 
   /* 나이대 표 */
-  .ages { width: 100%; border-collapse: collapse; }
-  .ages th, .ages td { border-bottom: 0.2mm solid #e7ecf3; padding: 3mm 2.5mm; text-align: left; vertical-align: top; font-size: 10pt; line-height: 1.45; }
-  .ages th { color: #64748b; font-weight: 700; font-size: 8.8pt; background: #f7f9fc; }
-  .ages .age { color: #b0821f; font-weight: 800; white-space: nowrap; }
-  .ages td.cost { color: #b4231f; font-weight: 700; white-space: nowrap; }
-  .foot-note { display: block; margin-top: 2.5mm; font-size: 8pt; color: #94a3b8; line-height: 1.5; }
+  .ages { width: 100%; border-collapse: separate; border-spacing: 0; border: 0.3mm solid var(--line); border-radius: 2mm; overflow: hidden; }
+  .ages th, .ages td { padding: 3mm 3mm; text-align: left; vertical-align: top; font-size: 10pt; line-height: 1.5; border-bottom: 0.25mm solid var(--line); }
+  .ages thead th { background: var(--green); color: #f4ead3; font-weight: 700; font-size: 9pt; font-family: var(--sans); }
+  .ages tbody tr:nth-child(even) td { background: rgba(41,75,63,0.035); }
+  .ages tbody tr:last-child td { border-bottom: none; }
+  .ages .age { color: var(--green); font-weight: 700; white-space: nowrap; }
+  .ages td.cost { color: var(--brick); font-weight: 700; white-space: nowrap; font-family: var(--sans); font-size: 9.5pt; }
+  .foot-note { display: block; margin-top: 2.5mm; font-size: 8pt; color: var(--muted); line-height: 1.5; font-family: var(--sans); }
 
-  .pullbox { margin-top: auto; background: #f7f9fc; border-left: 1.2mm solid #c6982f; border-radius: 0 3mm 3mm 0; padding: 5mm 6mm; }
-  .pullbox.soft { background: #fdf7ea; border-left-color: #e6c877; }
-  .pullbox > b { display: block; font-size: 13pt; font-weight: 800; margin-bottom: 2mm; }
-  .pullbox p { margin: 0; font-size: 10pt; line-height: 1.7; color: #475569; }
+  .pullbox { margin-top: 6mm; background: var(--card); border: 0.3mm solid var(--line); border-left: 1.2mm solid var(--gold); border-radius: 0 3mm 3mm 0; padding: 5mm 6mm; }
+  .pullbox.soft { background: var(--green-soft); border: 0.3mm solid var(--green-line); border-left: 1.2mm solid var(--green2); }
+  .pullbox.center { text-align: center; }
+  .pullbox > b { display: block; font-size: 13.5pt; font-weight: 700; color: var(--green); margin-bottom: 2.5mm; }
+  .pullbox p { margin: 0; font-size: 10.5pt; line-height: 1.8; color: #4a3f36; }
+
+  /* 예시 사례 카드 */
+  .case { margin-top: 5mm; background: var(--card); border: 0.3mm solid var(--line); border-left: 1.2mm solid var(--green2); border-radius: 0 3mm 3mm 0; padding: 4.5mm 5.5mm; }
+  .case-h { font-family: var(--sans); font-size: 9pt; font-weight: 800; color: var(--green); letter-spacing: 0.02em; margin-bottom: 2mm; }
+  .case-b { margin: 0; font-size: 10.5pt; line-height: 1.8; color: #4a3f36; }
+  .case-b b { color: var(--brick); font-weight: 700; }
+
+  /* 단계 (소개하면 이렇게 해드립니다) */
+  .steps { display: grid; gap: 3mm; margin: 1mm 0 0; }
+  .step { display: flex; gap: 3.5mm; align-items: flex-start; }
+  .step em { font-style: normal; flex-shrink: 0; width: 6.5mm; height: 6.5mm; border-radius: 50%; background: var(--green); color: #f4ead3; font-family: var(--sans); font-size: 9.5pt; font-weight: 800; display: flex; align-items: center; justify-content: center; margin-top: 0.3mm; }
+  .step p { margin: 0; font-size: 10.5pt; line-height: 1.65; color: #4a3f36; }
+  .step p b { color: var(--green); font-weight: 700; }
+
+  /* 타임라인 (한 달 한 달) */
+  .tl { display: grid; gap: 0; margin: 1mm 0 0; }
+  .tl-row { display: flex; gap: 4mm; align-items: baseline; padding: 2.6mm 0; border-bottom: 0.2mm dashed var(--line); }
+  .tl-row:last-child { border-bottom: none; }
+  .tl-when { font-family: var(--sans); font-size: 9pt; font-weight: 800; color: var(--green); width: 24mm; flex-shrink: 0; }
+  .tl-what { font-size: 10pt; line-height: 1.55; color: #4a3f36; }
+  .tl-what b { color: var(--brick); font-weight: 700; }
+
+  /* 실제 수술비 테이블 */
+  .surg { width: 100%; border-collapse: separate; border-spacing: 0; border: 0.3mm solid var(--line); border-radius: 2mm; overflow: hidden; margin-top: 1mm; }
+  .surg th, .surg td { padding: 2.7mm 4mm; text-align: left; font-size: 10pt; border-bottom: 0.25mm solid var(--line); vertical-align: baseline; }
+  .surg thead th { background: var(--green); color: #f4ead3; font-family: var(--sans); font-weight: 700; font-size: 8.8pt; }
+  .surg tbody tr:nth-child(even) td { background: rgba(41,75,63,0.035); }
+  .surg tbody tr:last-child td { border-bottom: none; }
+  .surg .nm { font-weight: 700; color: var(--ink2); }
+  .surg .amt { color: var(--brick); font-weight: 700; font-family: var(--sans); font-size: 9.8pt; white-space: nowrap; text-align: right; }
+  .surg .stay { color: var(--muted); font-family: var(--sans); font-size: 9pt; white-space: nowrap; text-align: right; }
+
+  /* 입원 하루 비용 — 막대 시각화 */
+  .bars { display: grid; gap: 2.8mm; margin: 1mm 0 3mm; }
+  .bar { display: grid; grid-template-columns: 33mm 1fr 17mm; align-items: center; gap: 3mm; }
+  .bar .bl { font-family: var(--sans); font-size: 9pt; color: #4a3f36; }
+  .bar .btrack { background: #ece3d2; border-radius: 1mm; height: 6.5mm; overflow: hidden; }
+  .bar .bfill { height: 100%; background: linear-gradient(90deg, #a53f2c, #c8724f); border-radius: 1mm; }
+  .bar .bv { font-family: var(--sans); font-weight: 800; color: var(--brick); font-size: 10pt; text-align: right; white-space: nowrap; }
+  .bar.total { border-top: 0.3mm solid var(--line); padding-top: 2.5mm; margin-top: 0.5mm; }
+  .bar.total .bl { font-weight: 800; color: var(--ink2); font-size: 10pt; }
+  .bar.total .btrack { background: transparent; }
+  .bar.total .bv { font-size: 14pt; }
+  .costline { margin: 0 0 1mm; font-size: 11pt; line-height: 1.75; color: #4a3f36; }
+  .costline b { color: var(--brick); font-weight: 700; }
+  .staystrip { font-family: var(--sans); font-size: 9.3pt; line-height: 1.5; color: #4a3f36; background: var(--green-soft); border: 0.3mm solid var(--green-line); border-radius: 2mm; padding: 2.8mm 4mm; margin: 0 0 3mm; }
+  .staystrip b { color: var(--green); font-weight: 700; }
+  .staystrip small { color: var(--muted); font-family: var(--sans); font-size: 7.8pt; }
+
+  /* 나이대별 수술 TOP3 카드 그리드 */
+  .agegrid { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; margin: 1mm 0 2mm; }
+  .agecard { border: 0.3mm solid var(--line); border-radius: 2.5mm; background: var(--card); overflow: hidden; }
+  .agecard .ah { background: var(--green); color: #f4ead3; font-family: var(--sans); font-weight: 800; font-size: 11pt; padding: 2.2mm 4mm; letter-spacing: 0.02em; }
+  .agecard ul { margin: 0; padding: 2.6mm 4mm 3mm; list-style: none; display: grid; gap: 2mm; }
+  .agecard li { display: flex; justify-content: space-between; align-items: baseline; gap: 2.5mm; }
+  .agecard .sn { font-size: 9.3pt; color: var(--ink2); line-height: 1.25; }
+  .agecard .sn.top { font-weight: 700; color: var(--green); }
+  .agecard .sc { font-family: var(--sans); font-weight: 700; color: var(--brick); font-size: 8.8pt; white-space: nowrap; text-align: right; flex-shrink: 0; }
+
+  /* 경각심 — 충격 통계 스트립 */
+  .alarm { font-size: 12.5pt; line-height: 1.95; color: var(--ink2); margin: 4mm 0 5mm; }
+  .alarm b { color: var(--brick); font-weight: 700; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin: 0 0 5mm; }
+  .stat { background: var(--card); border: 0.3mm solid var(--line); border-top: 1mm solid var(--brick); border-radius: 0 0 2mm 2mm; padding: 4mm 3mm 3.5mm; text-align: center; }
+  .stat b { display: block; font-family: var(--sans); font-size: 20pt; font-weight: 800; color: var(--brick); line-height: 1.05; }
+  .stat span { display: block; font-size: 9pt; color: #4a3f36; margin-top: 2mm; line-height: 1.45; }
+  .stat small { display: block; font-family: var(--sans); font-size: 6.8pt; color: var(--muted); margin-top: 1.5mm; }
+  .pullbox.warn { background: #faece6; border: 0.3mm solid #eccabf; border-left: 1.2mm solid var(--brick); }
+  .pullbox.warn > b { color: var(--brick); }
+
+  /* 보험 감정 (흔한 속마음 인용) */
+  .feelings { display: grid; gap: 2.6mm; margin: 4mm 0 5mm; }
+  .feel { background: var(--card); border: 0.3mm solid var(--line); border-left: 1mm solid var(--gold2); border-radius: 0 2mm 2mm 0; padding: 3mm 4.5mm; font-size: 11pt; color: var(--ink2); }
+  /* 숨은 보험금 와이드 스탯 */
+  .statwide { background: radial-gradient(120% 120% at 12% 0, #356253, #294b3f); color: #f4ead3; border-radius: 3mm; padding: 5mm 6mm; margin-bottom: 1mm; display: flex; align-items: baseline; gap: 5mm; flex-wrap: wrap; }
+  .statwide b { font-family: var(--sans); font-size: 25pt; font-weight: 800; color: #fbf4e6; line-height: 1; flex-shrink: 0; }
+  .statwide .sw-t { flex: 1; min-width: 70mm; }
+  .statwide .sw-t span { display: block; font-size: 10.5pt; line-height: 1.6; color: rgba(244,234,211,0.92); }
+  .statwide .sw-t span b { font-size: 10.5pt; color: #fbf4e6; }
+  .statwide .sw-t small { display: block; font-family: var(--sans); font-size: 7.5pt; color: var(--gold2); margin-top: 1.5mm; letter-spacing: 0.02em; }
 
   /* 시나리오 */
-  .scenario { border: 0.4mm solid #e7ecf3; border-radius: 4mm; overflow: hidden; }
-  .sc-title { background: #0e1e3a; color: #fff; padding: 3.5mm 5mm; font-size: 11pt; font-weight: 700; }
+  .scenario { border: 0.3mm solid var(--line); border-radius: 3mm; overflow: hidden; background: var(--card); }
+  .sc-title { background: var(--green); color: #f4ead3; padding: 3.5mm 5mm; font-size: 11.5pt; font-weight: 700; }
   .sc-rows { padding: 2mm 5mm; }
-  .sc-row { display: flex; justify-content: space-between; align-items: center; padding: 2.8mm 0; border-bottom: 0.2mm dashed #e7ecf3; font-size: 10.5pt; }
-  .sc-row span { color: #475569; }
-  .sc-row b { color: #0e1e3a; font-weight: 700; }
-  .sc-row.minus b { color: #b4231f; }
-  .sc-sum { display: flex; justify-content: space-between; align-items: center; padding: 3.5mm 5mm; margin: 1mm -5mm 0; background: #fff5f4; }
-  .sc-sum span { font-weight: 700; color: #0e1e3a; font-size: 10.5pt; }
-  .sc-sum b { font-size: 15pt; font-weight: 800; color: #b4231f; }
-  .sc-note { padding: 0 5mm 4mm; font-size: 8.5pt; color: #94a3b8; }
+  .sc-row { display: flex; justify-content: space-between; align-items: center; padding: 2.8mm 0; border-bottom: 0.2mm dashed var(--line); font-size: 10.5pt; }
+  .sc-row span { color: #4a3f36; }
+  .sc-row b { color: var(--ink2); font-weight: 700; font-family: var(--sans); font-size: 10pt; }
+  .sc-row.minus b { color: var(--brick); }
+  .sc-sum { display: flex; justify-content: space-between; align-items: center; padding: 3.5mm 5mm; margin: 1mm -5mm 0; background: #faece6; }
+  .sc-sum span { font-weight: 700; color: var(--ink2); font-size: 10.5pt; }
+  .sc-sum b { font-size: 15pt; font-weight: 700; color: var(--brick); font-family: var(--sans); }
+  .sc-note { padding: 0 5mm 4mm; font-size: 8.5pt; color: var(--muted); font-family: var(--sans); }
   .cope { margin: 0; padding: 0; list-style: none; display: grid; gap: 3mm; }
-  .cope li { font-size: 10.5pt; line-height: 1.55; padding-left: 6mm; position: relative; color: #334155; }
-  .cope li:before { content: '✓'; position: absolute; left: 0; color: #059669; font-weight: 800; }
+  .cope li { font-size: 10.5pt; line-height: 1.6; padding-left: 6mm; position: relative; color: #4a3f36; }
+  .cope li:before { content: '✓'; position: absolute; left: 0; color: var(--green2); font-weight: 800; }
 
   /* 리프레임 */
-  .bignum { background: linear-gradient(120deg, #0e1e3a, #1b3a6b); color: #fff; border-radius: 4mm; padding: 11mm 6mm; text-align: center; margin-bottom: 6mm; }
-  .bn-main { font-size: 40pt; font-weight: 800; color: #e6c877; line-height: 1.1; letter-spacing: -0.02em; }
-  .bn-sub { margin-top: 3mm; font-size: 11pt; color: rgba(255,255,255,0.82); }
+  .bignum { background: radial-gradient(120% 120% at 20% 0, #356253, #294b3f); color: #f4ead3; border-radius: 4mm; padding: 9mm 6mm; text-align: center; margin-bottom: 5mm; }
+  .bn-cap { font-size: 10pt; color: var(--gold2); margin-bottom: 2mm; }
+  .bn-main { font-family: var(--sans); font-size: 38pt; font-weight: 800; color: #fbf4e6; line-height: 1.05; letter-spacing: -0.02em; }
+  .bn-sub { margin-top: 2.5mm; font-size: 10.5pt; color: rgba(244,234,211,0.82); font-family: var(--sans); }
   .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
-  .cmp { border: 0.4mm solid #e7ecf3; border-radius: 4mm; padding: 5mm; }
-  .cmp.ins { border-color: #e6c877; background: #fdf7ea; }
-  .cmp-h { font-size: 9pt; color: #94a3b8; font-weight: 700; letter-spacing: 0.03em; margin-bottom: 2.5mm; }
-  .cmp.ins .cmp-h { color: #b0821f; }
-  .cmp b { font-size: 13.5pt; font-weight: 800; display: block; margin-bottom: 2.5mm; }
-  .cmp p { margin: 0; font-size: 9.5pt; line-height: 1.6; color: #475569; }
-  .closing { margin: 6mm 0 0; font-size: 11.5pt; line-height: 1.8; color: #334155; }
+  .cmp { border: 0.3mm solid var(--line); border-radius: 3mm; padding: 4.5mm 5mm; background: var(--card); }
+  .cmp.ins { border-color: var(--green-line); background: var(--green-soft); }
+  .cmp-h { font-family: var(--sans); font-size: 8.5pt; color: var(--muted); font-weight: 700; letter-spacing: 0.02em; margin-bottom: 2mm; }
+  .cmp.ins .cmp-h { color: var(--green2); }
+  .cmp b { font-size: 13pt; font-weight: 700; display: block; margin-bottom: 1.5mm; color: var(--ink2); }
+  .cmp.ins b { color: var(--green); }
+  .cmp p { margin: 0; font-size: 9.5pt; line-height: 1.6; color: #4a3f36; }
+  .closing { margin: 5mm 0 0; font-size: 11pt; line-height: 1.8; color: #4a3f36; }
 
-  /* 보장 */
-  .policy { border: 0.4mm solid #0e1e3a; border-radius: 3mm; padding: 5mm 5.5mm; display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm 7mm; }
-  .kv { display: flex; gap: 3mm; font-size: 11pt; border-bottom: 0.2mm dashed #dfe5ee; padding-bottom: 1.6mm; }
-  .kv span { color: #64748b; width: 20mm; flex-shrink: 0; }
-  .cov { grid-column: 1 / -1; margin: 1.5mm 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 7mm; }
-  .cov li { font-size: 10.5pt; padding-left: 5mm; position: relative; }
-  .cov li:before { content: '✓'; position: absolute; left: 0; color: #059669; font-weight: 800; }
-  .empty { grid-column: 1 / -1; font-size: 10pt; color: #94a3b8; }
-  .call { margin: 0; padding: 0; list-style: none; display: grid; gap: 3mm; }
-  .call li { font-size: 10.5pt; line-height: 1.55; padding-left: 6mm; position: relative; color: #334155; }
-  .call li:before { content: '☎'; position: absolute; left: 0; color: #c6982f; }
+  /* 보장 요약 */
+  .policy { border: 0.3mm solid var(--green-line); border-radius: 3mm; padding: 4.5mm 5.5mm; display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 7mm; background: var(--green-soft); }
+  .kv { display: flex; gap: 3mm; font-size: 10.5pt; border-bottom: 0.2mm dashed var(--green-line); padding-bottom: 1.6mm; }
+  .kv span { color: var(--muted); width: 18mm; flex-shrink: 0; font-family: var(--sans); font-size: 9.5pt; }
+  .kv b { color: var(--ink2); }
+  .cov { grid-column: 1 / -1; margin: 1.5mm 0 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 1.6mm 7mm; }
+  .cov li { font-size: 10pt; padding-left: 5mm; position: relative; color: var(--ink); }
+  .cov li:before { content: '✓'; position: absolute; left: 0; color: var(--green2); font-weight: 800; }
+  .empty { grid-column: 1 / -1; font-size: 10pt; color: var(--muted); }
 
-  /* 소개 */
-  .story { margin: 0 0 4mm; font-size: 12pt; line-height: 1.85; color: #334155; }
-  .refer { margin-top: 2mm; background: #fdf7ea; border: 0.4mm solid #e6c877; border-radius: 4mm; padding: 6mm; display: flex; gap: 6mm; align-items: stretch; }
-  .refer .txt { flex: 1; }
-  .refer h3 { margin: 0 0 2mm; font-size: 13pt; font-weight: 800; color: #6b5216; }
-  .refer-p { margin: 0 0 4mm; font-size: 9.8pt; line-height: 1.65; color: #4a3b12; }
-  .lines { display: grid; gap: 4mm; }
-  .line { display: flex; gap: 3mm; font-size: 9.5pt; color: #8a6a1e; align-items: flex-end; }
-  .line span { flex: 1; border-bottom: 0.25mm solid #c6982f; height: 5mm; }
-  .qr { width: 34mm; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  .qr img { width: 31mm; height: 31mm; border-radius: 2mm; background: #fff; padding: 1mm; border: 0.3mm solid #e6c877; }
-  .qr small { margin-top: 1.5mm; font-size: 7.8pt; color: #6b5216; line-height: 1.35; }
-  .fc { margin-top: 7mm; display: flex; align-items: center; justify-content: space-between; padding-top: 5mm; border-top: 0.3mm solid #dfe5ee; }
-  .fc .who b { font-size: 14pt; }
-  .fc .who span { font-size: 9.5pt; color: #64748b; margin-left: 2mm; }
-  .fc .who div { font-size: 11pt; margin-top: 1.5mm; font-weight: 700; color: #1b3a6b; }
-  .fc .sign { text-align: right; font-size: 9.5pt; color: #64748b; line-height: 1.7; }
-  .fc .sign b { display: block; font-size: 11.5pt; color: #0e1e3a; }
+  /* 소개 ① */
+  .story { margin: 0 0 4mm; font-size: 12pt; line-height: 1.95; color: #4a3f36; }
+  .story i { color: var(--brick); font-style: italic; }
+  .vs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 3mm; margin: 5mm 0; }
+  .vs-card { border-radius: 3mm; padding: 4.5mm 5mm; }
+  .vs-card.bad { background: #f3ece4; border: 0.3mm solid var(--line); }
+  .vs-card.good { background: var(--green-soft); border: 0.3mm solid var(--green-line); }
+  .vs-h { font-family: var(--sans); font-size: 9.5pt; font-weight: 800; margin-bottom: 2.5mm; }
+  .vs-card.bad .vs-h { color: var(--brick); }
+  .vs-card.good .vs-h { color: var(--green); }
+  .vs-card ul { margin: 0; padding-left: 4.5mm; }
+  .vs-card li { font-size: 10pt; line-height: 1.75; color: #4a3f36; }
+  .vs-mid { text-align: center; font-size: 10pt; color: var(--muted); line-height: 1.3; }
+  .vs-mid b { display: block; font-size: 14pt; color: var(--gold); font-weight: 700; margin-top: 1.5mm; }
 
-  @media screen { body { padding: 6mm 0; } .page { box-shadow: 0 2mm 8mm rgba(14,30,58,0.18); margin-bottom: 6mm; } }
+  /* 소개 ② */
+  .refer-p { margin: 4mm 0 5mm; font-size: 11pt; line-height: 1.85; color: #4a3f36; }
+  .refer { display: flex; gap: 6mm; align-items: stretch; }
+  .refer .lines { flex: 1; display: grid; gap: 5.5mm; align-content: start; padding: 2mm 0; }
+  .line { display: flex; gap: 3mm; font-size: 10pt; color: var(--muted); align-items: flex-end; font-family: var(--sans); }
+  .line em { font-style: normal; color: var(--gold); font-weight: 800; width: 5mm; }
+  .line span { flex: 1; border-bottom: 0.3mm solid var(--gold2); height: 6mm; }
+  .qr { width: 33mm; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .qr img { width: 30mm; height: 30mm; border-radius: 2mm; background: #fff; padding: 1mm; border: 0.3mm solid var(--gold2); }
+  .qr small { margin-top: 1.5mm; font-size: 7.8pt; color: var(--muted); line-height: 1.35; font-family: var(--sans); }
+  .promise { margin-top: 6mm; background: var(--green-soft); border: 0.3mm solid var(--green-line); border-radius: 3mm; padding: 5mm 6mm; }
+  .pr-h { font-size: 12pt; font-weight: 700; color: var(--green); margin-bottom: 2mm; }
+  .promise p { margin: 0; font-size: 10.5pt; line-height: 1.8; color: #4a3f36; }
+  .fc { margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding-top: 6mm; border-top: 0.3mm solid var(--line); }
+  .fc .who { display: flex; align-items: center; gap: 4mm; color: var(--gold); }
+  .fc .who-t b { font-size: 14pt; color: var(--ink2); }
+  .fc .who-t span { font-family: var(--sans); font-size: 9pt; color: var(--muted); margin-left: 2mm; }
+  .fc .who-t .tel { font-family: var(--sans); font-size: 10.5pt; margin-top: 1.5mm; margin-left: 0; font-weight: 700; color: var(--green); }
+  .fc .sign { text-align: right; }
+  .fc .sign span { display: block; font-family: var(--sans); font-size: 9pt; color: var(--muted); }
+  .fc .sign b.hand { font-family: var(--hand); font-size: 28pt; color: var(--ink2); font-weight: 400; }
+
+  @media screen { body { padding: 6mm 0; } .page { box-shadow: 0 2mm 9mm rgba(41,47,40,0.22); margin-bottom: 6mm; } }
   @media print { html, body { background: #fff; } body { padding: 0; } .page { box-shadow: none; margin: 0; } }
 </style></head>
-<body>${page1}${pageCeo}${page2}${page3}${page4}${page5}${page6}</body></html>`
+<body>${page1}${pageCeo}${page2}${pageAges}${page3}${page4}${page5}${page6}</body></html>`
 }
