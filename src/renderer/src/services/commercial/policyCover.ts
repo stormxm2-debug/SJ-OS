@@ -134,17 +134,21 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     <div class="pc">
       <div class="lead-num">첫 번째 이야기</div>
       <h2>요즘, 내 또래에게<br/>실제로 일어나는 일들</h2>
-      <p class="lead">건강은 늘 '남의 이야기' 같지만, 실제로는 <b>누구에게나 순서대로</b> 찾아옵니다. 나이대별로 많이 겪는 일을 정리해 보았습니다. ${who}님과 ${who}님이 아끼는 분들을 한 번 떠올리며 읽어 주세요.</p>
+      <p class="lead">흔히 '한국인 2명 중 1명은 평생 한 번은 암을 겪는다'고 합니다. 그리고 암·심장·뇌혈관 같은 큰 병은 <b>40대부터 눈에 띄게</b> 늘어납니다. 아래는 나이대별로 병원에서 가장 자주 만나는 일들입니다. ${who}님과, ${who}님이 아끼는 분들을 한 분씩 떠올리며 읽어 주세요.</p>
       <table class="ages">
         <thead><tr><th>나이대</th><th>자주 생기는 일</th><th>많이 하는 수술·치료</th><th>치료비(예시)</th></tr></thead>
         <tbody>
-          <tr><td class="age">30대</td><td>사고·골절, 갑상선 결절, (여성)유방·자궁 질환</td><td>맹장·담낭·갑상선 수술</td><td class="cost">수백만원</td></tr>
-          <tr><td class="age">40대</td><td>디스크·관절, 위·대장 용종, 조기암 발견</td><td>내시경 절제·디스크 수술</td><td class="cost">수백~천만원</td></tr>
-          <tr><td class="age">50대</td><td>암(위·대장·폐·유방), 심장·뇌혈관 질환</td><td>암 수술·스텐트 시술·백내장</td><td class="cost">수천만원대도</td></tr>
-          <tr><td class="age">60대+</td><td>뇌졸중, 무릎·고관절 퇴행, 암 재발</td><td>인공관절 수술·장기 치료·간병</td><td class="cost">치료+간병 장기화</td></tr>
+          <tr><td class="age">30대</td><td>사고·골절, 갑상선 결절, (여성)유방·자궁 질환</td><td>맹장·담낭·갑상선 절제</td><td class="cost">300~800만원</td></tr>
+          <tr><td class="age">40대</td><td>허리디스크·관절, 위·대장 용종, 조기 위암·대장암</td><td>내시경 절제·디스크 수술</td><td class="cost">500~1,500만원</td></tr>
+          <tr><td class="age">50대</td><td>암(위·대장·폐·유방), 협심증·뇌경색</td><td>암 수술·스텐트 시술·백내장</td><td class="cost">1,000~3,000만원</td></tr>
+          <tr><td class="age">60대+</td><td>뇌졸중, 무릎·고관절 퇴행, 암 재발</td><td>인공관절 수술·장기 치료·간병</td><td class="cost">3,000만원~ (간병 별도)</td></tr>
         </tbody>
       </table>
-      <span class="foot-note">※ 금액은 상황·본인부담·병원에 따라 달라지는 예시입니다. 실제 보장은 가입하신 증권 기준입니다.</span>
+      <span class="foot-note">※ 금액은 상황·본인부담·병원에 따라 크게 달라지는 예시입니다. 실제 보장은 가입하신 증권 기준입니다.</span>
+      <div class="case">
+        <div class="case-h">예시 사례 · 48세 직장인 A씨</div>
+        <p class="case-b">회사 건강검진에서 <b>위암 1기</b>가 발견됐습니다. 다행히 조기라 수술은 잘 끝났지만, 수술·입원·검사에 약 <b>1,700만원</b>, 회복하며 쉰 3개월간 급여 공백이 약 <b>900만원</b>. A씨는 이렇게 말했습니다. &ldquo;치료보다, 그 다음이 더 힘들었어요.&rdquo;</p>
+      </div>
       <div class="pullbox">
         <b>“나는 아직 괜찮다”</b>
         <p>가장 위험한 생각입니다. 사고와 질병은 예고 없이 오고, 준비는 <b>건강할 때만</b> 할 수 있습니다. ${who}님은 이미 그 준비를 마치셨습니다.</p>
@@ -159,25 +163,30 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     <div class="pc">
       <div class="lead-num">두 번째 이야기</div>
       <h2>진짜 무서운 건,<br/>치료비 '그 다음'입니다</h2>
-      <p class="lead">큰 병은 병원비로 끝나지 않습니다. 일을 쉬는 동안 <b>월급은 멈추고 생활비는 그대로</b> — 통장은 조용히 '마이너스'가 됩니다.</p>
-      <div class="scenario">
-        <div class="sc-title">예를 들어, 큰 수술을 한 번 하면</div>
+      <p class="lead">큰 병은 병원비 영수증으로 끝나지 않습니다. 일을 쉬는 동안 <b>월급은 멈추지만</b>, 대출·월세·교육비·생활비는 <b>단 한 달도 쉬지 않습니다.</b> 통장이 녹는 건 바로 이 '그 다음' 구간입니다.</p>
+      <h3 class="mini">한 달 한 달, 통장은 이렇게 흘러갑니다 (예시)</h3>
+      <div class="tl">
+        <div class="tl-row"><div class="tl-when">1개월차</div><div class="tl-what">입원·수술 — 목돈 <b>약 1,500만원</b>이 한 번에 빠져나갑니다.</div></div>
+        <div class="tl-row"><div class="tl-when">2~3개월차</div><div class="tl-what">회복·휴직으로 <b>수입은 0원</b>, 생활비는 매달 <b>약 300만원</b>씩 마이너스.</div></div>
+        <div class="tl-row"><div class="tl-when">4개월차~</div><div class="tl-what">복귀해도 체력·실적이 돌아오기까지 또 시간 — 이때 <b>저축이 가장 빨리 소진</b>됩니다.</div></div>
+      </div>
+      <div class="scenario" style="margin-top:4mm">
+        <div class="sc-title">가정에 실제로 오는 충격</div>
         <div class="sc-rows">
           <div class="sc-row"><span>수술·입원 치료비</span><b>약 1,500만원</b></div>
-          <div class="sc-row"><span>회복 2~3개월, 일을 쉬는 동안 생활비</span><b>약 600만원</b></div>
-          <div class="sc-row minus"><span>그 사이 모아둔 저축은</span><b>빠르게 소진</b></div>
-          <div class="sc-sum"><span>가정에 실제로 오는 충격</span><b>2,000만원 +</b></div>
+          <div class="sc-row minus"><span>소득이 끊긴 3개월의 생활비 공백</span><b>약 900만원</b></div>
+          <div class="sc-sum"><span>치료비보다 무서운 '공백'까지</span><b>2,400만원 +</b></div>
         </div>
-        <div class="sc-note">예시 금액 — 중요한 건 '치료비'보다 '소득이 끊긴 공백'입니다.</div>
+        <div class="sc-note">예시 금액 — 핵심은 '치료비'가 아니라 '소득이 끊긴 공백'입니다.</div>
       </div>
       <h3 class="mini">보험이 있으면, 이렇게 달라집니다</h3>
       <ul class="cope">
-        <li><b>진단비·수술비</b>가 목돈으로 나와 치료비 부담을 덜어 줍니다.</li>
-        <li><b>입원일당</b>이 쉬는 동안의 생활비 공백을 메워 줍니다.</li>
-        <li>저축을 깨지 않아도 되니, <b>회복 뒤의 삶</b>이 흔들리지 않습니다.</li>
-        <li>'어떻게 버틸까'가 아니라 <b>'이미 준비돼 있다'</b>가 됩니다.</li>
+        <li><b>진단비가 목돈으로 한 번에</b> 나와, 치료비는 물론 생활비 공백까지 메워 줍니다.</li>
+        <li><b>수술비·입원일당</b>이 쉬는 동안 매일의 빈틈을 채워, 저축을 깨지 않아도 됩니다.</li>
+        <li>'얼마가 들까' 걱정 대신 <b>치료에만 집중</b>할 수 있습니다.</li>
+        <li>가족에게 '미안한 환자'가 아니라, <b>끝까지 든든한 사람</b>으로 남습니다.</li>
       </ul>
-      ${weave(`가장 보여주고 싶은 사람에게일수록, 이 '그 다음'을 먼저 챙겨 주고 싶지 않으신가요?`)}
+      ${weave(`가장 보여주고 싶은 사람일수록, 이 '그 다음'을 먼저 챙겨 주고 싶지 않으신가요?`)}
     </div>
     ${pageFoot(4)}
   </div>`
@@ -187,6 +196,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     <div class="pc">
       <div class="lead-num">세 번째 이야기</div>
       <h2>매일 조금씩, 사실은<br/>'큰 결정'이었습니다</h2>
+      <p class="lead">보험료는 하루로 나누면 커피 한 잔 값도 안 돼 작게 느껴집니다. 그런데 그 작은 돈을 20년 모으면, 결코 작지 않은 큰돈이 됩니다.</p>
       <div class="bignum">
         <div class="bn-cap">${who}님이 20년간 지켜 가는 약속</div>
         <div class="bn-main">${reframeBig}</div>
@@ -194,19 +204,19 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
       </div>
       <div class="compare">
         <div class="cmp car">
-          <div class="cmp-h">이 돈으로 살 수 있는 것</div>
+          <div class="cmp-h">이 돈으로 '살 수 있는' 것</div>
           <b>신형 국산 중형차 한 대</b>
-          <p>타다 보면 값이 떨어지고, 언젠가 폐차됩니다.</p>
+          <p>타는 순간부터 값이 떨어지고, 10년 뒤엔 폐차됩니다. 남는 게 없습니다.</p>
         </div>
         <div class="cmp ins">
-          <div class="cmp-h">이 돈이 지켜 주는 것</div>
+          <div class="cmp-h">이 돈이 '지켜 주는' 것</div>
           <b>나와 가족의 '일상'</b>
-          <p>아플 때 치료받을 자유, 쉬어도 무너지지 않는 생활.</p>
+          <p>아플 때 치료받을 자유, 쉬어도 무너지지 않는 생활. 돈으로 못 사는 것입니다.</p>
         </div>
       </div>
       <h3 class="mini">${who}님의 보장, 한눈에</h3>
       <div class="policy">${infoHtml}${coverageHtml}${!infoHtml && !coverageHtml ? '<div class="empty">상세 보장은 동봉된 증권을 확인해 주세요.</div>' : ''}</div>
-      <p class="closing">${who}님은 이 큰돈을 차 한 대가 아니라 <b>'내일의 나와 가족'</b>을 지키는 데 쓰기로 결정하셨습니다. 그래서 더 소중한 선택입니다.</p>
+      <p class="closing">${who}님은 이 큰돈을 차 한 대가 아니라 <b>'내일의 나와 가족'</b>을 지키는 데 쓰기로 결정하셨습니다. 차는 또 사면 되지만, 건강과 가정은 두 번 살 수 없습니다. 그래서 더 소중한 선택입니다.</p>
     </div>
     ${pageFoot(5)}
   </div>`
@@ -228,7 +238,14 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
           <ul><li>내 돈은 그대로</li><li>관계는 더 깊어지고</li><li>만약의 순간 평생 든든</li></ul>
         </div>
       </div>
-      <p class="story">연락처 하나만 주시면, 제가 먼저 <b>보장을 꼼꼼히 점검해 새는 돈을 줄여 드리고</b>, 혹시 모를 순간엔 <b>보험이 대신 그분의 가정을 지켜</b>드립니다. 내 지갑을 열지 않고도, 소중한 사람을 <b>가장 확실하게 지킬 수 있는 방법</b>입니다.</p>
+      <p class="story">연락처 하나만 주시면 됩니다. 소개는 '가입시키는 것'이 아니라, 그분이 <b>제대로 점검받을 기회</b>를 선물하는 것입니다. 가입은 강요하지 않습니다 — 점검만 받아도 그분은 이득입니다.</p>
+      <h3 class="mini">소개해 주시면, 제가 이렇게 해 드립니다</h3>
+      <div class="steps">
+        <div class="step"><em>1</em><p><b>무료 보장 점검</b> — 지금 든 보험에서 중복·누락·새는 보험료를 먼저 찾아냅니다.</p></div>
+        <div class="step"><em>2</em><p><b>꼭 필요한 것만 비교</b> — 회사·상품 가리지 않고, 그분께 가장 유리한 쪽으로 정리합니다.</p></div>
+        <div class="step"><em>3</em><p><b>쉽게 설명</b> — 어려운 약관을 '그 집 상황'에 맞춰 알기 쉽게 풀어 드립니다.</p></div>
+        <div class="step"><em>4</em><p><b>평생 사후관리</b> — 가입 여부와 상관없이, 청구·변경까지 끝까지 챙깁니다.</p></div>
+      </div>
       <div class="pullbox soft center">
         <b>그래서 저는 믿습니다.</b>
         <p>정말 아끼는 사람일수록, 돈을 빌려주기보다 <b>'제대로 된 점검'을 선물</b>해야 한다고요.<br/>${who}님께서 떠올리신 그 한 분이, 다음엔 저에게 가장 고마워할 분입니다.</p>
@@ -353,6 +370,27 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .pullbox.center { text-align: center; }
   .pullbox > b { display: block; font-size: 13.5pt; font-weight: 700; color: var(--green); margin-bottom: 2.5mm; }
   .pullbox p { margin: 0; font-size: 10.5pt; line-height: 1.8; color: #4a3f36; }
+
+  /* 예시 사례 카드 */
+  .case { margin-top: 5mm; background: var(--card); border: 0.3mm solid var(--line); border-left: 1.2mm solid var(--green2); border-radius: 0 3mm 3mm 0; padding: 4.5mm 5.5mm; }
+  .case-h { font-family: var(--sans); font-size: 9pt; font-weight: 800; color: var(--green); letter-spacing: 0.02em; margin-bottom: 2mm; }
+  .case-b { margin: 0; font-size: 10.5pt; line-height: 1.8; color: #4a3f36; }
+  .case-b b { color: var(--brick); font-weight: 700; }
+
+  /* 단계 (소개하면 이렇게 해드립니다) */
+  .steps { display: grid; gap: 3mm; margin: 1mm 0 0; }
+  .step { display: flex; gap: 3.5mm; align-items: flex-start; }
+  .step em { font-style: normal; flex-shrink: 0; width: 6.5mm; height: 6.5mm; border-radius: 50%; background: var(--green); color: #f4ead3; font-family: var(--sans); font-size: 9.5pt; font-weight: 800; display: flex; align-items: center; justify-content: center; margin-top: 0.3mm; }
+  .step p { margin: 0; font-size: 10.5pt; line-height: 1.65; color: #4a3f36; }
+  .step p b { color: var(--green); font-weight: 700; }
+
+  /* 타임라인 (한 달 한 달) */
+  .tl { display: grid; gap: 0; margin: 1mm 0 0; }
+  .tl-row { display: flex; gap: 4mm; align-items: baseline; padding: 2.6mm 0; border-bottom: 0.2mm dashed var(--line); }
+  .tl-row:last-child { border-bottom: none; }
+  .tl-when { font-family: var(--sans); font-size: 9pt; font-weight: 800; color: var(--green); width: 24mm; flex-shrink: 0; }
+  .tl-what { font-size: 10pt; line-height: 1.55; color: #4a3f36; }
+  .tl-what b { color: var(--brick); font-weight: 700; }
 
   /* 시나리오 */
   .scenario { border: 0.3mm solid var(--line); border-radius: 3mm; overflow: hidden; background: var(--card); }
