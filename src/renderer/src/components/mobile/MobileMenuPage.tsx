@@ -142,64 +142,6 @@ export default function MobileMenuPage({
           </section>
         ) : null}
 
-        {/* [맨 위로] 고정 메뉴 — 어느 칸에 있던 항목이든 맨 위에 */}
-        {(() => {
-          const pool = new Map<string, MobileMenuItem>()
-          // 예전에 고정해 둔 개별 메뉴(고객·일정 등)도 계속 맨 위에 보이도록 전체 정의도 후보에 넣는다.
-          for (const cat of [...VISIBLE_MOBILE_MENU, ...MOBILE_MENU])
-            for (const it of cat.items) if (!pool.has(it.key) && menuItemAllowed(session.role, it)) pool.set(it.key, it)
-          const pinnedItems = prefs.pinned.map((k) => pool.get(k)).filter((it): it is MobileMenuItem => Boolean(it))
-          if (pinnedItems.length === 0) return null
-          return (
-            <section className="rounded-2xl border border-[#c6982f]/40 bg-white p-2 shadow-sm">
-              <div className="flex items-center gap-1.5 px-2 pb-1 pt-1 text-[11px] font-bold text-[#8a6a1e]">
-                <Star className="h-3 w-3 fill-[#c6982f] text-[#c6982f]" /> 자주 쓰는 메뉴
-              </div>
-              {pinnedItems.map((item, i) => {
-                const Icon = item.icon
-                return (
-                  <div key={item.key} className="flex items-center">
-                    <button
-                      type="button"
-                      disabled={edit}
-                      onClick={() => {
-                        if (item.action === 'jarvis') onJarvis()
-                        else if (item.action === 'birthday-gate') {
-                          openFamilyBirthdayGate()
-                          onClose()
-                        } else if (item.action === 'password-gate') {
-                          openPasswordGate()
-                          onClose()
-                        } else if (item.href) window.open(item.href, '_blank', 'noopener')
-                        else {
-                          const target = menuItemView(session.role, item)
-                          if (target) onNavigate(target)
-                        }
-                      }}
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-300 transition active:bg-slate-950"
-                    >
-                      <Icon className="h-4 w-4 shrink-0 text-[#c6982f]" />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                    {edit ? (
-                      <div className="flex shrink-0 items-center gap-1 pr-2">
-                        <button type="button" disabled={i === 0} onClick={() => movePinnedMenuItem(item.key, -1)} className={ctrlBtn} aria-label={`${item.label} 위로`}>
-                          <ArrowUp className="h-4 w-4" />
-                        </button>
-                        <button type="button" disabled={i === pinnedItems.length - 1} onClick={() => movePinnedMenuItem(item.key, 1)} className={ctrlBtn} aria-label={`${item.label} 아래로`}>
-                          <ArrowDown className="h-4 w-4" />
-                        </button>
-                        <button type="button" onClick={() => unpinMenuItem(item.key)} className={ctrlBtn} aria-label={`${item.label} 고정 해제`}>
-                          <PinOff className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                )
-              })}
-            </section>
-          )
-        })()}
 
         {VISIBLE_MOBILE_MENU.map((cat) => {
           // 라우트 항목은 역할별 접근권한으로 필터(총무비서는 막힌 화면만 숨김).
@@ -268,9 +210,6 @@ export default function MobileMenuPage({
                     </button>
                     {edit ? (
                       <div className="flex shrink-0 items-center gap-1 pr-2">
-                        <button type="button" onClick={() => pinMenuItemTop(item.key)} className={ctrlBtn} aria-label={`${item.label} 맨 위로`}>
-                          <ArrowUpToLine className="h-4 w-4" />
-                        </button>
                         <button type="button" disabled={i === 0} onClick={() => moveMenuItem(cat.title, orderedKeys, item.key, -1)} className={ctrlBtn} aria-label={`${item.label} 위로`}>
                           <ArrowUp className="h-4 w-4" />
                         </button>

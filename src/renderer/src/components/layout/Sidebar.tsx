@@ -64,8 +64,6 @@ import {
   Pencil,
   Check,
   ArrowUp,
-  ArrowUpToLine,
-  PinOff,
   ArrowDown,
   Eye,
   EyeOff,
@@ -93,9 +91,6 @@ import {
   moveSidebarItem,
   toggleSidebarItemHidden,
   resetSidebarPrefs,
-  pinSidebarItemTop,
-  movePinnedSidebarItem,
-  unpinSidebarItem
 } from './sidebarPrefs'
 
 type NavItem = {
@@ -418,8 +413,6 @@ export default function Sidebar(): JSX.Element {
   // Menu for a non-admin role (FC / 팀장) — 팀 현황 라우트 제거로 역할별 차이 없음.
   // 직원 모드 메뉴도 같은 표시 목록(자비스 포함)을 쓴다.
   const staffNav: NavItem[] = HUB_NAV
-  // 예전에 [맨 위로] 고정해 둔 개별 메뉴(고객·일정 등)도 계속 맨 위에 보이도록 고정 후보에 넣는다.
-  const legacyPinPool: NavItem[] = pickVisibleMenuItems([...STAFF_NAV_MVP, ...STAFF_NAV, ...ALL_NAV_ITEMS])
 
   // NEW 뱃지: 2번째 방문 직후 리렌더 없이도 뱃지가 바로 사라지도록 구독한다.
   const [, bumpNewFeatures] = useState(0)
@@ -487,9 +480,6 @@ export default function Sidebar(): JSX.Element {
       return (
         <div key={item.key} className={['flex items-center gap-0.5', hidden ? 'opacity-45' : ''].join(' ')}>
           <div className="min-w-0 flex-1">{renderItem(item)}</div>
-          <button type="button" onClick={() => pinSidebarItemTop(item.key)} className={ctrl} title="맨 위로" aria-label={`${item.label} 맨 위로`}>
-            <ArrowUpToLine className="h-3.5 w-3.5" />
-          </button>
           <button type="button" disabled={i === 0} onClick={() => moveSidebarItem(section, orderedKeys, item.key, -1)} className={ctrl} aria-label={`${item.label} 위로`}>
             <ArrowUp className="h-3.5 w-3.5" />
           </button>
@@ -513,37 +503,6 @@ export default function Sidebar(): JSX.Element {
         </div>
       )
     })
-  }
-  /** [맨 위로]로 고정한 항목 — 메뉴 맨 위에 순서대로 (전체 메뉴에 있던 것도 끌어올린다). */
-  const renderPinned = (pool: NavItem[]): JSX.Element | null => {
-    const byKey = new Map(pool.filter((it) => menuItemAllowed(session.role, it)).map((it) => [it.key, it]))
-    const items = navPrefs.pinned.map((k) => byKey.get(k)).filter((it): it is NavItem => Boolean(it))
-    if (items.length === 0) return null
-    const ctrl =
-      'flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-slate-700 bg-slate-950 text-slate-500 transition hover:text-slate-200 disabled:opacity-30'
-    return (
-      <div className="mb-2 space-y-1 border-b border-slate-800 pb-2">
-        <div className="px-3 pb-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#c6982f]">자주 쓰는 메뉴</div>
-        {items.map((item, i) =>
-          !editNav ? (
-            renderItem(item)
-          ) : (
-            <div key={item.key} className="flex items-center gap-1">
-              <div className="min-w-0 flex-1">{renderItem(item)}</div>
-              <button type="button" disabled={i === 0} onClick={() => movePinnedSidebarItem(item.key, -1)} className={ctrl} aria-label={`${item.label} 위로`}>
-                <ArrowUp className="h-3.5 w-3.5" />
-              </button>
-              <button type="button" disabled={i === items.length - 1} onClick={() => movePinnedSidebarItem(item.key, 1)} className={ctrl} aria-label={`${item.label} 아래로`}>
-                <ArrowDown className="h-3.5 w-3.5" />
-              </button>
-              <button type="button" onClick={() => unpinSidebarItem(item.key)} className={ctrl} title="고정 해제" aria-label={`${item.label} 고정 해제`}>
-                <PinOff className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          )
-        )}
-      </div>
-    )
   }
 
 
@@ -607,21 +566,18 @@ export default function Sidebar(): JSX.Element {
         {!showAdminMenu ? (
           // FC / 팀장: staff-only company menu (no developer/release/admin tools).
           <div className="space-y-1">
-            {renderPinned([...staffNav, ...legacyPinPool, ...pickHiddenMenuItems(STAFF_NAV_MVP)])}
             {renderList('mvp', staffNav)}
             <MoreMenuToggle open={staffMoreOpen} onToggle={() => setStaffMoreOpen((v) => !v)} />
             {staffMoreOpen ? renderList('mvp-more', pickHiddenMenuItems(STAFF_NAV_MVP)) : null}
           </div>
         ) : admin && mode === 'staff' ? (
           <div className="space-y-1">
-            {renderPinned([...HUB_NAV, ...legacyPinPool, ...pickHiddenMenuItems(STAFF_NAV)])}
             {renderList('staff', HUB_NAV)}
             <MoreMenuToggle open={staffMoreOpen} onToggle={() => setStaffMoreOpen((v) => !v)} />
             {staffMoreOpen ? renderList('staff-more', pickHiddenMenuItems(STAFF_NAV)) : null}
           </div>
         ) : (
           <div className="space-y-4">
-            {renderPinned([...VISIBLE_NAV_GROUPS.flatMap((g) => g.items), ...legacyPinPool])}
             {VISIBLE_NAV_GROUPS.map((group) => {
               // 총무비서 등 역할별로 막힌 항목은 제거하고, 남는 항목이 없으면 그룹째 숨긴다.
               const items = group.items.filter((it) => menuItemAllowed(session.role, it))
