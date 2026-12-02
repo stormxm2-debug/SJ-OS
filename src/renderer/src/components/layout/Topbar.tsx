@@ -22,6 +22,8 @@ function titleFor(route: View): { title: string; subtitle: string } {
       return { title: '프로젝트 매니저', subtitle: '프로젝트, 작업, 그리고 이를 만드는 팀.' }
     case 'approvals':
       return { title: '승인 센터', subtitle: 'CEO의 결정을 기다리는 항목.' }
+    case 'sj-marketing':
+      return { title: 'SJ마케팅', subtitle: '가상 회사를 만들고 팀 회의로 결과물을 만듭니다.' }
     default:
       return { title: 'SJ AI 컴퍼니', subtitle: '' }
   }
