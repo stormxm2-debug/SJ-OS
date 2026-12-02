@@ -293,6 +293,7 @@ export async function listHealthRecords(customerId?: string, nameQuery?: string)
 
 /** 건강기록 조회 종류를 사람이 읽는 이름으로. */
 export function healthProductLabel(product: string): string {
+  if (product.startsWith('upload')) return 'AI 판독 · 올린 자료'
   if (product.includes('my-medicine')) return '먹는 약 (심평원)'
   if (product.includes('hira')) return '진료기록 (심평원)'
   if (product.includes('nhis')) return '진료이력 (건강보험공단)'

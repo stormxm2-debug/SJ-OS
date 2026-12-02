@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Compass, AlertTriangle, Loader2, FileSearch, UploadCloud, Save } from 'lucide-react'
+import { listPendingUploads, extractUpload, type PendingUpload } from '@renderer/services/health-record/healthUploadAiService'
 import { listCustomerHealthResults, healthProductLabel, type HealthRecordRequest } from '@renderer/services/commercial/healthRecordService'
 import { listAnalyses, type CoverageAnalysis } from '@renderer/services/commercial/coverageAnalysis'
 import { listPolicyTerms, type PolicyTerm } from '@renderer/services/insurance-claim/policyTermsService'
@@ -68,6 +69,10 @@ export default function ClaimFinderPage(): JSX.Element {
 
   const [records, setRecords] = useState<HealthRecordRequest[]>([])
   const [recordId, setRecordId] = useState<string>('')
+  // FC가 올린 건강자료 중 아직 AI로 안 읽은 것 → [AI로 읽어 넣기]
+  const [pending, setPending] = useState<PendingUpload[]>([])
+  const [extracting, setExtracting] = useState<string | null>(null)
+  const [extractMsg, setExtractMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [analyses, setAnalyses] = useState<CoverageAnalysis[]>([])
   const [analysisId, setAnalysisId] = useState<string>('')
   const [analysisConfirmed, setAnalysisConfirmed] = useState(false) // 보장분석은 안정 고객ID 없음 → 수동 확인
@@ -213,6 +218,8 @@ export default function ClaimFinderPage(): JSX.Element {
     // 즉시 초기화(이전 고객 자료가 잠깐이라도 남지 않도록).
     setRecords([])
     setRecordId('')
+    setPending([])
+    setExtractMsg(null)
     setAnalysisId('')
     setAnalysisConfirmed(false)
     setIngestResult(null)
@@ -234,10 +241,33 @@ export default function ClaimFinderPage(): JSX.Element {
         // 하나뿐이면 바로 골라 둔다 (FC가 드롭다운을 찾지 않아도 되게)
         if (items.length === 1) setRecordId(items[0].id)
       }
+      const pend = await listPendingUploads(customer)
+      if (recordsGuard.current.isCurrent(gen)) setPending(pend)
     })()
     refreshSavedRuns() // 저장 이력도 현재 고객 기준으로 갱신
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customer])
+
+  const readUpload = async (u: PendingUpload): Promise<void> => {
+    if (!customer || extracting) return
+    const gen = recordsGuard.current.current()
+    setExtracting(u.id)
+    setExtractMsg(null)
+    const r = await extractUpload(u)
+    setExtracting(null)
+    if (!recordsGuard.current.isCurrent(gen)) return // 그 사이 고객이 바뀜
+    if (!r.ok) {
+      setExtractMsg({ ok: false, text: r.error ?? 'AI 판독에 실패했습니다.' })
+      return
+    }
+    setExtractMsg({ ok: true, text: `진료 ${r.rows}건을 읽었습니다. 아래 목록에서 선택돼 있어요 — 내용을 확인한 뒤 분석하세요.` })
+    const list = await listCustomerHealthResults(customer)
+    if (!recordsGuard.current.isCurrent(gen)) return
+    if (list.ok) setRecords(list.items.filter((x) => x.status === 'completed' && x.result))
+    setPending((p) => p.filter((x) => x.id !== u.id))
+    setRecordId(u.id)
+    invalidateResult()
+  }
 
   const selectCustomer = (id: string): void => {
     const c = customers.find((x) => x.id === id) ?? null
@@ -461,6 +491,30 @@ export default function ClaimFinderPage(): JSX.Element {
                   </option>
                 ))}
               </select>
+              {pending.length > 0 ? (
+                <div className="mt-2 rounded-lg border border-[#e8dcc0] bg-[#fdf9f0] p-2" data-testid="pending-uploads">
+                  <div className="text-[11px] font-bold text-[#8a6a1e]">올린 자료 {pending.length}건 — AI로 읽으면 위 목록에 추가됩니다</div>
+                  {pending.map((u) => (
+                    <div key={u.id} className="mt-1 flex items-center gap-2 text-[12px]">
+                      <span className="min-w-0 flex-1 truncate text-slate-300">
+                        {u.kindLabel} · {new Date(u.createdAt).toLocaleDateString('ko-KR')} · 파일 {u.files.length}개
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void readUpload(u)}
+                        disabled={!!extracting}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#0e1e3a] px-2 py-1 text-[11px] font-bold text-white disabled:opacity-50"
+                      >
+                        {extracting === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                        {extracting === u.id ? '읽는 중…' : 'AI로 읽어 넣기'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {extractMsg ? (
+                <p className={['mt-1.5 text-[11px] font-semibold', extractMsg.ok ? 'text-emerald-600' : 'text-rose-600'].join(' ')}>{extractMsg.text}</p>
+              ) : null}
             </>
           ) : (
             <IngestControls
