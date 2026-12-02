@@ -6,7 +6,8 @@ import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import { listCustomers, filterCustomers } from '@renderer/services/commercial/customerService'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { Sparkles } from 'lucide-react'
-import { listPolicies, policyUrl, deletePolicy, analyzePolicyExemptions, noticeMessageFor, extractPolicy, commitExtractedPolicy, type PolicyDoc, type PolicyExtraction } from '@renderer/services/commercial/policyVaultService'
+import { listPolicies, policyUrl, deletePolicy, analyzePolicyExemptions, noticeMessageFor, extractPolicy, commitExtractedPolicy, reregisterAllAlerts, type PolicyDoc, type PolicyExtraction } from '@renderer/services/commercial/policyVaultService'
+import { BellRing } from 'lucide-react'
 
 /**
  * 고객 증권 보관함.
@@ -24,6 +25,22 @@ export default function PolicyVaultPage(): JSX.Element {
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
   const [note, setNote] = useState<string | undefined>()
   const [noticeCopied, setNoticeCopied] = useState<string | null>(null)
+  const [reRunning, setReRunning] = useState(false)
+
+  const reregisterAll = async (): Promise<void> => {
+    if (reRunning) return
+    setError(undefined)
+    setReRunning(true)
+    setNote('기존 증권 알림을 다시 등록하는 중… (0건)')
+    const res = await reregisterAllAlerts((done, total) => setNote(`기존 증권 알림을 다시 등록하는 중… (${done}/${total}건)`))
+    setReRunning(false)
+    if (!res.ok) {
+      setNote(undefined)
+      setError(res.error ?? '재등록에 실패했습니다.')
+      return
+    }
+    setNote(`완료 — 기존 증권 ${res.registered}건의 면책·감액(100%) 알림을 담당 FC 앞으로 다시 등록했어요.`)
+  }
 
   const copyNotice = async (p: PolicyDoc): Promise<void> => {
     try {
@@ -93,7 +110,19 @@ export default function PolicyVaultPage(): JSX.Element {
       >
         {!canManage ? (
           <p className="mb-2 text-[12px] text-slate-500">총무가 올린 내 고객의 증권입니다. 눌러서 열람·다운로드하세요.</p>
-        ) : null}
+        ) : (
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] text-slate-500">이미 올린 증권의 면책·감액(100%) 알림을 담당 FC 앞으로 한 번에 다시 등록합니다.</p>
+            <button
+              type="button"
+              onClick={() => void reregisterAll()}
+              disabled={reRunning}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-[12px] font-bold text-indigo-600 hover:bg-indigo-50 disabled:opacity-50"
+            >
+              {reRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BellRing className="h-3.5 w-3.5" />} 기존 증권 알림 재등록
+            </button>
+          </div>
+        )}
         {error ? (
           <div className="mb-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {error}
@@ -101,7 +130,7 @@ export default function PolicyVaultPage(): JSX.Element {
         ) : null}
         {note ? (
           <div className="mb-2 flex items-start gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-[12px] text-indigo-700">
-            {analyzingId ? <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" /> : <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />} {note}
+            {analyzingId || reRunning ? <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" /> : <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />} {note}
           </div>
         ) : null}
 

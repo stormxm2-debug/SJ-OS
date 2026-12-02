@@ -312,6 +312,69 @@ async function saveSummaryToRow(
   }
 }
 
+/** 저장된 요약의 '90일/3개월/1년' 라벨을 일수로 되돌린다(buildSummary 역변환). */
+function labelToDays(s: string): number {
+  const t = s.trim()
+  let m: RegExpMatchArray | null
+  if ((m = t.match(/(\d+)\s*년/))) return Number(m[1]) * 365
+  if ((m = t.match(/(\d+)\s*개월/))) return Number(m[1]) * 30
+  if ((m = t.match(/(\d+)\s*일/))) return Number(m[1])
+  return 0
+}
+
+/** 저장된 알릴의무 요약(면책·감액)을 알람 항목으로 복원 — AI 재판독 없이 기존 증권 재등록용. */
+function itemsFromSummary(summary: string | null, fallbackDate: string | null): { startDate: string; items: PolicyExtraction['items'] } {
+  const startFromDate = normalizeDate(fallbackDate) ?? ''
+  if (!summary) return { startDate: startFromDate, items: [] }
+  const seg = summary.split('|').map((s) => s.trim()).filter(Boolean)
+  const startSeg = seg.find((s) => s.startsWith('보장개시일'))
+  const startDate = (startSeg ? normalizeDate(startSeg.replace('보장개시일', '').trim()) : null) || startFromDate
+  const pickChips = (prefix: string): string[] => {
+    const s = seg.find((x) => x.startsWith(prefix))
+    if (!s) return []
+    return s.slice(prefix.length).replace(/^[:：]\s*/, '').split(',').map((c) => c.trim()).filter(Boolean)
+  }
+  const items: PolicyExtraction['items'] = []
+  for (const chip of pickChips('면책')) {
+    const m = chip.match(/^(.*?)\s*(\d+\s*(?:년|개월|일))$/)
+    const coverage = (m ? m[1] : chip).trim()
+    const days = m ? labelToDays(m[2]) : 0
+    if (coverage && days > 0) items.push({ coverage, waitingDays: days, waitingRule: '증권 요약 복원', basis: 'policy' })
+  }
+  for (const chip of pickChips('감액')) {
+    const m = chip.match(/^(.*?)\s*(\d+\s*(?:년|개월|일))(?:\s*(\d+)%)?$/)
+    if (!m) continue
+    const coverage = m[1].trim()
+    const days = labelToDays(m[2])
+    const pct = m[3] ? Number(m[3]) : 50
+    if (coverage && days > 0) items.push({ coverage: `${coverage} 감액종료(100% 지급)`, waitingDays: days, waitingRule: `가입 후 ${waitLabel(days)} 미만 ${pct}% 지급 → 이후 100% 보장`, basis: 'policy' })
+  }
+  return { startDate, items }
+}
+
+/**
+ * 기존 보관 증권들의 알람을 다시 등록(면책 + 감액 100% 지급 시작).
+ * AI 재판독 없이 저장된 알릴의무 요약으로 복원하므로 빠르다(요약이 있는 증권만 대상).
+ */
+export async function reregisterAllAlerts(onProgress?: (done: number, total: number) => void): Promise<{ ok: boolean; total: number; registered: number; error?: string }> {
+  const c = await sb()
+  if (!c) return { ok: false, total: 0, registered: 0, error: '서버 연동이 필요합니다.' }
+  const all = await listPolicies()
+  const targets = all.filter((p) => p.exemptionSummary)
+  let done = 0
+  let registered = 0
+  for (const p of targets) {
+    const { startDate, items } = itemsFromSummary(p.exemptionSummary, p.policyDate)
+    if (startDate && items.length > 0) {
+      const reg = await registerExemptions(c, p.customerId, startDate, p.insurer, p.product, items)
+      if (reg.ok) registered += 1
+    }
+    done += 1
+    onProgress?.(done, targets.length)
+  }
+  return { ok: true, total: targets.length, registered }
+}
+
 /**
  * 증권 PDF를 AI로 판독만(DB 변경 없음). 자동 업로드(누구 증권인지 파악)·면책 분석의 공통 입구.
  * 보험사·상품·날짜·피보험자/계약자명·생년월일·면책·감액·부담보를 한 번에 읽는다.

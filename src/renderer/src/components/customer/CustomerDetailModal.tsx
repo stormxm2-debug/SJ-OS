@@ -4,6 +4,7 @@ import type { CustomerRecord } from '@shared/commercial/models'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
 import { parseRrn, bmiOf } from '@renderer/services/commercial/customerValidation'
 import { sendCustomerMms } from '@renderer/services/commercial/mmsService'
+import CustomerPolicies from './CustomerPolicies'
 
 /**
  * 고객 상세 보기 모달 — 고객명을 누르면 뜬다(읽기 전용, 깔끔 정리).
@@ -207,6 +208,9 @@ export default function CustomerDetailModal({
             </div>
           ) : null}
         </div>
+
+        {/* 증권·알릴의무 — 고객정보에서 바로 상세 확인 */}
+        <CustomerPolicies customerId={customer.id} />
       </div>
     </div>
   )
