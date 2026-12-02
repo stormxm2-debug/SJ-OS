@@ -1,7 +1,7 @@
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { useSession } from '@renderer/navigation/SessionContext'
 import type { ViewName } from '@renderer/navigation/types'
-import { hubMembersFor, hubOfView, type HubMember } from '@renderer/navigation/menuHubs'
+import { hubMembersFor, hubOfView, hubTabActive, type HubMember } from '@renderer/navigation/menuHubs'
 import { openFamilyBirthdayGate } from '@renderer/services/commercial/familyBirthdayService'
 import { openPasswordGate } from '@renderer/services/commercial/passwordService'
 
@@ -39,7 +39,7 @@ export default function HubTabs({
           <span className="shrink-0 px-2 text-[11px] font-extrabold text-[#8a6a1e]">{hub.label}</span>
         )}
         {members.map((m) => {
-          const active = m.view?.name === route.name
+          const active = hubTabActive(hub, m, route.name)
           return (
             <button
               key={m.key}

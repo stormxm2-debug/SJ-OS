@@ -33,6 +33,8 @@ export interface HubMember {
   href?: string
   /** 화면 이동 대신 여는 창 (인사 정보·비밀번호). */
   action?: 'birthday-gate' | 'password-gate'
+  /** 별도 탭 없이 다른 탭(이 key)에 딸린 하위 화면 — 그 화면에 있을 때 부모 탭이 켜진다. */
+  tabOf?: string
 }
 
 export interface MenuHub {
@@ -128,10 +130,11 @@ export const MENU_HUBS: MenuHub[] = [
     label: '관리',
     icon: UsersRound,
     members: [
-      v('staff-table', '전 직원 정리표'),
-      v('staff-overview', '직원 현황'),
-      v('staff-manage', '직원관리(간편)'),
-      v('staff-team', '직원/팀 관리'),
+      // 직원 화면 4개 → 탭 2개 (3단계): 현황(정리표 → 행 누르면 상세) / 계정·팀 관리(아이디·활동 + 팀·역할)
+      v('staff-table', '직원 현황'),
+      { ...v('staff-overview', '직원 상세'), tabOf: 'staff-table' },
+      v('staff-manage', '계정·팀 관리'),
+      { ...v('staff-team', '팀·역할'), tabOf: 'staff-manage' },
       v('registration-admin', '고객등록 관리'),
       v('announcements', '공지 관리'),
       v('perf-coaching', '실적 미달'),
@@ -159,7 +162,13 @@ export function findHub(key: string): MenuHub | undefined {
 
 /** 이 역할이 쓸 수 있는 묶음 안 항목 (막힌 화면·메뉴에서 뺀 화면 제외). */
 export function hubMembersFor(hub: MenuHub, role: UserRole): HubMember[] {
-  return hub.members.filter((m) => !REMOVED_MENU_KEYS.includes(m.key) && (!m.view || canAccessRoute(role, m.view.name)))
+  return hub.members.filter((m) => !m.tabOf && !REMOVED_MENU_KEYS.includes(m.key) && (!m.view || canAccessRoute(role, m.view.name)))
+}
+
+/** 탭이 지금 화면에서 켜져야 하는지 (자기 화면이거나, 딸린 하위 화면일 때). */
+export function hubTabActive(hub: MenuHub, tab: HubMember, routeName: ViewName): boolean {
+  if (tab.view?.name === routeName) return true
+  return hub.members.some((m) => m.tabOf === tab.key && m.view?.name === routeName)
 }
 
 /** 이 화면이 속한 묶음 (첫 번째). */
