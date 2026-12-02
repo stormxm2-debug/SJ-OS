@@ -77,6 +77,7 @@ export type View =
   | { name: 'staff-overview' }
   | { name: 'staff-table' }
   | { name: 'family-birthdays' }
+  | { name: 'sj-marketing' }
   | { name: 'remote-runner' }
   | { name: 'config-status' }
   | { name: 'otp-relay' }

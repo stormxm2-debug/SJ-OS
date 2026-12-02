@@ -147,7 +147,7 @@ export const MENU_HUBS: MenuHub[] = [
     key: 'hub-ceo',
     label: '경영',
     icon: LayoutDashboard,
-    members: [v('dashboard', 'CEO 대시보드'), v('assistant', '경영 비서'), v('board-meeting', '경영 회의실'), v('content-board', '콘텐츠 보드'), v('dev-requests', '개발 요청함')]
+    members: [v('dashboard', 'CEO 대시보드'), v('assistant', '경영 비서'), v('board-meeting', '경영 회의실'), v('content-board', '콘텐츠 보드'), v('dev-requests', '개발 요청함'), v('sj-marketing', 'SJ마케팅')]
   }
 ]
 
