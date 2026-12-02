@@ -18,8 +18,21 @@ import {
   X,
   UserPlus,
   ShieldQuestion,
-  FileSearch
+  FileSearch,
+  MapPin
 } from 'lucide-react'
+import MapNavButtons from '@renderer/components/ui/MapNavButtons'
+
+/** DB 메모(주소·지역 열)에서 길찾기용 주소를 뽑는다(가장 상세한 세그먼트). */
+function addressForNav(memo: string): string {
+  const parts = memo
+    .split(/[/|·]/)
+    .map((s) => s.trim().replace(/^[^:：]{1,12}[:：]\s*/, '').trim())
+    .filter(Boolean)
+  const addrRe = /(특별시|광역시|[가-힣]+도|시|군|구|읍|면|동|로|길|리|번지|\d)/
+  const addrLike = parts.filter((p) => addrRe.test(p)).sort((a, b) => b.length - a.length)
+  return (addrLike[0] ?? parts[0] ?? memo).trim()
+}
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import type { View } from '@renderer/navigation/types'
@@ -1524,7 +1537,17 @@ export default function LeadDistributionPage(): JSX.Element {
                       </select>
                     ) : null}
                   </div>
-                  {l.memo ? <div className="mt-1.5 text-[11px] text-slate-500">{l.memo}</div> : null}
+                  {l.memo ? (
+                    <div className="mt-1.5">
+                      <div className="flex items-start gap-1 text-[11px] text-slate-500">
+                        <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
+                        <span className="break-words">{l.memo}</span>
+                      </div>
+                      <div className="mt-1">
+                        <MapNavButtons location={addressForNav(l.memo)} />
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               )
             })}
