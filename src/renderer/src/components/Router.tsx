@@ -60,8 +60,7 @@ import PmPlannerPage from '@renderer/pages/PmPlannerPage'
 import ProductBacklogPage from '@renderer/pages/ProductBacklogPage'
 import ProjectManagerPage from '@renderer/pages/ProjectManagerPage'
 import ApprovalCenterPage from '@renderer/pages/ApprovalCenterPage'
-import StaffManagePage from '@renderer/pages/StaffManagePage'
-import StaffTeamManagementPage from '@renderer/pages/StaffTeamManagementPage'
+import StaffAdminPage from '@renderer/pages/StaffAdminPage'
 import AnnouncementAdminPage from '@renderer/pages/AnnouncementAdminPage'
 import RegistrationAdminPage from '@renderer/pages/RegistrationAdminPage'
 import ConfigStatusPage from '@renderer/pages/ConfigStatusPage'
@@ -226,9 +225,9 @@ export default function Router(): JSX.Element {
       return <ApprovalCenterPage />
     case 'staff-login':
     case 'staff-manage':
-      return <StaffManagePage />
     case 'staff-team':
-      return <StaffTeamManagementPage />
+      // 계정·팀 관리 (아이디·활동 / 팀·역할 전환) — 메뉴 정리 3단계
+      return <StaffAdminPage />
     case 'announcements':
       return <AnnouncementAdminPage />
     case 'registration-admin':

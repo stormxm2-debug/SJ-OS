@@ -44,3 +44,22 @@ test('모든 화면은 한 묶음에만 속한다 (탭 줄이 헷갈리지 않�
   }
   assert.equal(m.hubOfView('customer').key, 'hub-customer')
 })
+
+test('관리: 직원 화면 4개가 탭 2개로 (상세·팀역할은 부모 탭에 딸림)', () => {
+  const admin = m.findHub('hub-admin')
+  const tabs = m.hubMembersFor(admin, 'owner').map((x) => x.key)
+  assert.ok(tabs.includes('staff-table') && tabs.includes('staff-manage'))
+  assert.ok(!tabs.includes('staff-overview') && !tabs.includes('staff-team'))
+  const table = admin.members.find((x) => x.key === 'staff-table')
+  const manage = admin.members.find((x) => x.key === 'staff-manage')
+  assert.ok(m.hubTabActive(admin, table, 'staff-overview'))
+  assert.ok(m.hubTabActive(admin, manage, 'staff-team'))
+  assert.ok(!m.hubTabActive(admin, manage, 'staff-overview'))
+  assert.equal(m.hubOfView('staff-team').key, 'hub-admin')
+})
+
+test('총무: 계정·팀 관리 탭은 안 보이고 직원 현황은 보인다', () => {
+  const tabs = m.hubMembersFor(m.findHub('hub-admin'), 'back-office').map((x) => x.key)
+  assert.ok(tabs.includes('staff-table'))
+  assert.ok(!tabs.includes('staff-manage'))
+})
