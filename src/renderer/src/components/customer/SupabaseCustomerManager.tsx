@@ -31,6 +31,7 @@ import {
 } from '@renderer/services/commercial/customerService'
 import { deleteCustomerRecord, deleteCustomerRecords } from '@renderer/services/commercial/recordDeleteService'
 import CustomerDetailModal from '@renderer/components/customer/CustomerDetailModal'
+import CustomerTodayStrip from '@renderer/components/customer/CustomerTodayStrip'
 import {
   bmiOf,
   CUSTOMER_SOURCES,
@@ -596,6 +597,9 @@ export default function SupabaseCustomerManager(): JSX.Element {
           />
         </div>
       </div>
+
+      {/* 오늘 챙길 고객 — 7일 안 생일(내 고객) + 오늘 연락할 고객 바로가기 */}
+      {mineList.length > 0 ? <CustomerTodayStrip customers={mineList} onOpen={setDetail} /> : null}
 
       {/* 등록/수정 폼 */}
       {showForm ? (
