@@ -60,6 +60,30 @@ async function solapiUploadFax(auth: string, name: string, base64: string): Prom
   return { ok: true, fileId: data.fileId }
 }
 
+/** 팩스 장수 — PDF는 페이지 트리 /Count(없으면 /Type /Page 개수), 사진은 1장.
+ *  (앱 src/renderer/src/services/insurance-claim/faxPages.ts 와 같은 규칙) */
+function faxPagesOf(f: ReqFile | undefined): number {
+  if (!f || typeof f.data !== 'string') return 1
+  const isPdf = String(f.mediaType ?? '') === 'application/pdf' || /\.pdf$/i.test(String(f.name ?? ''))
+  if (!isPdf) return 1
+  try {
+    const text = atob(f.data)
+    let maxCount = 0
+    for (const m of text.matchAll(/\d+\s+\d+\s+obj\b([^]*?)\bendobj\b/g)) {
+      const body = m[1]
+      if (!/\/Type\s*\/Pages\b/.test(body)) continue
+      const c = body.match(/\/Count\s+(\d+)/)
+      const n = c ? Number(c[1]) : 0
+      if (Number.isFinite(n) && n > maxCount) maxCount = n
+    }
+    if (maxCount > 0) return maxCount
+    const pages = (text.match(/\/Type\s*\/Page(?![a-zA-Z])/g) ?? []).length
+    return pages > 0 ? pages : 1
+  } catch {
+    return 1
+  }
+}
+
 /** 솔라피 팩스 발송 (한 회사 = 한 건, 여러 fileId = 여러 장). */
 async function solapiSendFax(auth: string, from: string, to: string, fileIds: string[]): Promise<{ ok: boolean; providerId?: string; error?: string }> {
   const res = await fetch('https://api.solapi.com/messages/v4/send', {
@@ -207,7 +231,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const sent = await solapiSendFax(auth, faxFrom, to, ids)
     if (sent.ok) {
       results.push({ insurer, ok: true })
-      if (ex) await admin.from('claim_fax_targets').update({ status: 'sent', provider_group_id: sent.providerId ?? null, error: null, sent_at: new Date().toISOString() }).eq('id', ex.id)
+      // 장수 기록(FC별 팩스 사용료 정산용)
+      const pageCount = paths.reduce((n, p) => n + faxPagesOf(fileById.get(p)), 0)
+      if (ex) {
+        const done = { status: 'sent', provider_group_id: sent.providerId ?? null, error: null, sent_at: new Date().toISOString() }
+        const { error: upErr } = await admin.from('claim_fax_targets').update({ ...done, page_count: pageCount }).eq('id', ex.id)
+        if (upErr) await admin.from('claim_fax_targets').update(done).eq('id', ex.id) // page_count 컬럼 미적용 대비
+      }
     } else {
       results.push({ insurer, ok: false, error: sent.error })
       if (ex) await admin.from('claim_fax_targets').update({ status: 'failed', error: sent.error ?? '발송 실패' }).eq('id', ex.id)

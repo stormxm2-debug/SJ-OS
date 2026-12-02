@@ -12,6 +12,7 @@ import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
 import InsurerFaxManagerCard from '@renderer/components/insurance-claim/InsurerFaxManagerCard'
+import { countFilePages, faxCost, formatWon } from '@renderer/services/insurance-claim/faxPages'
 
 const MAX_TARGETS = 3
 
@@ -100,6 +101,17 @@ export default function ClaimFaxPanel({
   const targets = plan.perCompany
     .filter((c) => selected[c.insurer])
     .map((c) => ({ insurer: c.insurer, fileIndexes: [...(fileSel[c.insurer] ?? new Set())] }))
+  // 파일별 장수(PDF 페이지 수, 사진 1장) → 이번 발송 예상 장수·사용료(FC 부담)
+  const [filePages, setFilePages] = useState<number[]>([])
+  useEffect(() => {
+    let alive = true
+    void Promise.all(files.map((f) => countFilePages(f))).then((p) => alive && setFilePages(p))
+    return () => {
+      alive = false
+    }
+  }, [files])
+  const estPages = targets.reduce((n, t) => n + t.fileIndexes.reduce((m, i) => m + (filePages[i] ?? 1), 0), 0)
+
   const canSend = consent && targets.some((t) => t.fileIndexes.length > 0) && !sending
 
   const onSend = async (): Promise<void> => {
@@ -263,6 +275,11 @@ export default function ClaimFaxPanel({
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
             {sending ? '팩스 접수 중…' : `팩스 동시 접수 (${targets.filter((t) => t.fileIndexes.length > 0).length}개사)`}
           </button>
+          {estPages > 0 ? (
+            <p className="mt-1.5 text-center text-[11px] font-semibold text-slate-400">
+              이번 발송 약 {estPages}장 · {formatWon(faxCost(estPages))} (내 팩스 사용료로 정산)
+            </p>
+          ) : null}
           {sendMsg ? <div className="mt-2 text-[12px] font-medium text-rose-600">{sendMsg}</div> : null}
           {!configured ? (
             <p className="mt-2 text-[11px] text-amber-600">※ 자동청구 스키마가 아직 적용되지 않았습니다(설정 전). 접수는 설정 완료 후 실제 발송됩니다.</p>
