@@ -46,6 +46,7 @@ import {
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import {
   deletePolicyTerm,
+  restructurePolicyTerm,
   listPolicyTerms,
   registerPolicyTerm,
   type PolicyTerm
@@ -150,6 +151,22 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     setRegInsurer('')
     setRegProduct('')
     setRegMsg(`✓ 등록 완료 — 조항 ${res.term.summary.clauses.length}개 요약됨. 이제 이 상품 분석이 빨라집니다.`)
+  }
+
+  // 구조화 값이 없는 옛 등록분 → 원본으로 다시 읽어 면책·감액·지급비율 채우기
+  const [restructuring, setRestructuring] = useState<string | null>(null)
+  const restructure = async (t: PolicyTerm): Promise<void> => {
+    if (restructuring) return
+    setRestructuring(t.id)
+    setRegMsg('약관을 다시 정독하는 중… (1~2분)')
+    const res = await restructurePolicyTerm(t)
+    setRestructuring(null)
+    if (!res.ok || !res.term) {
+      setRegMsg(res.error ?? '다시 읽기 실패')
+      return
+    }
+    setTerms((prev) => prev.map((x) => (x.id === t.id ? (res.term as PolicyTerm) : x)))
+    setRegMsg(`✓ 다시 읽기 완료 — 조항 ${res.term.summary.clauses.length}개 (면책·감액·지급비율 포함).`)
   }
 
   const removeTerm = async (t: PolicyTerm): Promise<void> => {
@@ -673,6 +690,25 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                             >
                               {forced ? '✓ ' : ''}{t.insurer} · {t.productName}
                             </button>
+                            {t.summary.source === 'web' ? (
+                              <span title="웹에서 모은 요약 — 약관 원문이 아니어서 보험금 발굴 계산에는 쓰지 않습니다" className="px-1.5 py-1 text-[10px] font-bold text-amber-600">
+                                웹 참고
+                              </span>
+                            ) : t.summary.structured ? (
+                              <span title="면책·감액·지급비율까지 읽은 약관 — 보험금 발굴 계산에 사용" className="px-1.5 py-1 text-[10px] font-bold text-emerald-600">
+                                계산용
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                title="면책·감액·지급비율까지 다시 읽기 (보험금 발굴 계산용)"
+                                disabled={!!restructuring}
+                                onClick={() => void restructure(t)}
+                                className="px-1.5 py-1 text-[10px] font-bold text-[#b0821f] hover:underline disabled:opacity-50"
+                              >
+                                {restructuring === t.id ? '읽는 중…' : '다시 읽기'}
+                              </button>
+                            )}
                             <button type="button" aria-label="약관 삭제" onClick={() => void removeTerm(t)} className="px-1.5 py-1 text-slate-400 hover:text-rose-600">
                               <X className="h-3 w-3" />
                             </button>

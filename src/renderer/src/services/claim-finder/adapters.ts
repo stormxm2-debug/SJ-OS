@@ -253,6 +253,7 @@ export function contractsFromVaultPolicies(policies: VaultPolicyLike[]): { contr
         name,
         category: coverageCategoryOf(name),
         subscribedAmount: c?.perDay ? null : (amount ?? null), // ※ 가입금액(지급액 아님)
+        perDaySubscribedAmount: c?.perDay ? (amount ?? null) : null, // 일당 가입금액 — 약관이 일당 지급을 확인해야 사용
         clauseId: null, // 약관 연결 전 → attachPolicyTerms 에서 매칭
         clauseVersion: null,
         startDate: start,
@@ -291,49 +292,87 @@ interface TermsClauseLike {
   clause?: string
   payRule?: string
   exclusions?: string | null
+  // ── 구조화 값 (terms-structure 판독분, 없으면 null — 자유텍스트 payRule 은 숫자로 신뢰하지 않는다)
+  kind?: string | null // 진단|수술|입원일당|실손|기타
+  waitingDays?: number | null
+  reductionDays?: number | null
+  reductionPercent?: number | null // 감액 기간 지급률(50 = 50%)
+  payoutRatio?: number | null // 가입금액 대비 지급 비율(1 = 100%) — 정액 진단·수술
+  limitDays?: number | null // 일당 일수 한도
 }
 interface PolicyTermLike {
   id?: string
   insurer?: string
   productName?: string
   versionNote?: string
-  summary?: { clauses?: TermsClauseLike[] }
+  summary?: { clauses?: TermsClauseLike[]; source?: string }
 }
 
 const norm = (s: unknown): string => String(s ?? '').replace(/\s/g, '').toLowerCase()
+const insurerKey = (s: unknown): string => norm(s).replace(/(손해보험|화재해상|화재|해상|생명보험|생명|보험|주식회사|\(주\))/g, '')
+const finiteOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-/** 약관 목록으로 계약의 담보에 조항 참조를 연결(이름 포함 매칭). 반환: 변경된 복사본 + 매칭 수. */
+/**
+ * 약관 목록으로 계약의 담보에 조항 참조를 연결.
+ *  - 같은 보험사 약관만 (보험사 미지정 계약은 보험사 무관 매칭 — 기존 동작 유지)
+ *  - 웹 수집 요약(source=web)은 약관 원문이 아니므로 연결하지 않는다(참고용)
+ *  - 구조화 값이 있으면 면책기간·감액·일수한도를 담보에 넣고, 정액 지급비율 × 가입금액으로
+ *    지급액을 정한다. 자유텍스트 payRule 은 숫자로 쓰지 않는다.
+ */
 export function attachPolicyTerms(
   contracts: Contract[],
   terms: PolicyTermLike[] | null | undefined
 ): { contracts: Contract[]; matched: number; warnings: string[] } {
   const warnings: string[] = []
-  const list = Array.isArray(terms) ? terms : []
-  if (list.length === 0) return { contracts, matched: 0, warnings: ['연결할 약관이 없습니다(약관 미등록).'] }
+  const all = Array.isArray(terms) ? terms : []
+  const list = all.filter((t) => t?.summary?.source !== 'web')
+  if (all.length > list.length) warnings.push(`웹 수집 약관 요약 ${all.length - list.length}건은 원문이 아니어서 연결하지 않았습니다(참고용).`)
+  if (list.length === 0) return { contracts, matched: 0, warnings: [...warnings, '연결할 약관이 없습니다(약관 미등록).'] }
   let matched = 0
-  const out = contracts.map((c) => ({
-    ...c,
-    coverages: c.coverages.map((cov) => {
-      const covN = norm(cov.name)
-      for (const term of list) {
-        const clauses = Array.isArray(term?.summary?.clauses) ? (term!.summary!.clauses as TermsClauseLike[]) : []
-        const hit = clauses.find((cl) => {
-          const cn = norm(cl?.coverage)
-          return cn && (covN.includes(cn) || cn.includes(covN))
-        })
-        if (hit) {
+  const out = contracts.map((c) => {
+    const ck = insurerKey(c.insurer)
+    const unknownInsurer = !ck || /미지정/.test(c.insurer)
+    const sameInsurer = list.filter((t) => unknownInsurer || (insurerKey(t.insurer) && (insurerKey(t.insurer).includes(ck) || ck.includes(insurerKey(t.insurer)))))
+    return {
+      ...c,
+      coverages: c.coverages.map((cov) => {
+        const covN = norm(cov.name)
+        for (const term of sameInsurer) {
+          const clauses = Array.isArray(term?.summary?.clauses) ? (term!.summary!.clauses as TermsClauseLike[]) : []
+          const hit = clauses.find((cl) => {
+            const cn = norm(cl?.coverage)
+            return cn && (covN.includes(cn) || cn.includes(covN))
+          })
+          if (!hit) continue
           matched += 1
-          return {
+          const next: Coverage = {
             ...cov,
             clauseId: str(term.id) ?? 'term',
             clauseVersion: str(term.versionNote) ?? null,
             source: { ...cov.source, note: `${cov.source.note ?? ''} +terms:${str(term.id) ?? ''}` }
           }
+          const wait = finiteOrNull(hit.waitingDays)
+          if (wait != null && wait >= 0) next.waitingDays = wait
+          const rd = finiteOrNull(hit.reductionDays)
+          const rp = finiteOrNull(hit.reductionPercent)
+          if (rd != null && rd > 0 && rp != null && rp > 0 && rp < 100) next.reductionRules = [{ withinDays: rd, ratio: rp / 100, note: '약관 감액' }]
+          const ld = finiteOrNull(hit.limitDays)
+          if (ld != null && ld > 0) next.limitDays = ld
+          const ratio = finiteOrNull(hit.payoutRatio)
+          const amt = finiteOrNull(cov.subscribedAmount)
+          if (ratio != null && ratio > 0 && ratio <= 1 && amt != null && (cov.category === 'diagnosis' || cov.category === 'surgery')) {
+            next.verifiedPayoutAmount = Math.round(amt * ratio)
+          }
+          const perDay = finiteOrNull(cov.perDaySubscribedAmount)
+          if (cov.category === 'hospitalization_daily' && perDay != null && /일당/.test(String(hit.kind ?? '') + String(hit.payRule ?? ''))) {
+            next.perDayAmount = perDay
+          }
+          return next
         }
-      }
-      return cov
-    })
-  }))
-  if (matched === 0) warnings.push('담보명과 일치하는 약관 조항을 찾지 못했습니다.')
+        return cov
+      })
+    }
+  })
+  if (matched === 0) warnings.push('담보명과 일치하는 같은 보험사 약관 조항을 찾지 못했습니다.')
   return { contracts: out, matched, warnings }
 }

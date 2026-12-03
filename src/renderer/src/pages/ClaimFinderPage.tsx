@@ -632,7 +632,10 @@ export default function ClaimFinderPage(): JSX.Element {
               <span>이 보장분석이 <b>현재 고객</b>의 것임을 확인했습니다. <span className="text-slate-500">(보장분석에는 안정적 고객 ID가 없어 자동 연결하지 않습니다 — 동명이인·무명 자료 혼입 방지.)</span></span>
             </label>
           ) : null}
-          <p className="mt-1 text-[10px] text-slate-500">약관 보관함 {terms.length}건 연결 대기 — 담보명이 일치하면 조항·버전이 자동 연결됩니다.</p>
+          <p className="mt-1 text-[10px] text-slate-500">
+            약관 보관함: 계산용 {terms.filter((t) => t.summary?.structured).length}건 · 요약만 {terms.filter((t) => !t.summary?.structured && t.summary?.source !== 'web').length}건 · 웹 참고 {terms.filter((t) => t.summary?.source === 'web').length}건 —
+            같은 보험사·담보명이면 자동 연결(웹 참고는 제외). 보험금 청구비서 화면의 약관 보관함에서 약관 PDF를 등록하세요.
+          </p>
         </div>
       </div>
 
