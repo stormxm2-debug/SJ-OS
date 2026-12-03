@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
+import OtpLiveToast from '@renderer/components/notifications/OtpLiveToast'
 import { HUB_MENU_ITEMS, hubOfView } from '@renderer/navigation/menuHubs'
 import Router from '@renderer/components/Router'
 import HubTabs from './HubTabs'
@@ -235,6 +236,8 @@ export default function MobileShell(): JSX.Element {
       {false && <JarvisClapListener />}
       {/* wakeKey로 함께 리마운트 — 복귀 시 realtime 알림 구독을 새로 맺는다. */}
       <NotificationCenter key={`nc-${wakeKey}`} />
+      {/* 인증번호 도착 카드 — 대표·관리자·총무, 어느 화면에서든 */}
+      <OtpLiveToast />
       {/* 하루 첫 접속 시 "오늘 접촉할 고객 N명" 브리핑 (자체생산 루틴 시작점) */}
       <MorningBriefing />
       <ResolutionLockGate key={`rg-${wakeKey}`} />
