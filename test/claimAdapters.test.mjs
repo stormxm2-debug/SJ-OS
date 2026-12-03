@@ -122,3 +122,30 @@ test('약관 없음 → 매칭 0 + warning (원본 유지)', () => {
   assert.equal(matched, 0)
   assert.ok(warnings.length >= 1)
 })
+
+test('약관 구조화 값 → 면책·감액·지급액 반영, 다른 보험사·웹 요약은 연결 안 함', () => {
+  const base = contractsFromCoverageAnalysis({ id: 'ca-2', policies: [{ insurer: '삼성화재' }], coverages: [{ label: '암진단비', current: 30000000 }] }).contracts
+  const clause = { coverage: '암진단', payRule: '가입금액 지급', kind: '진단', waitingDays: 90, reductionDays: 365, reductionPercent: 50, payoutRatio: 1 }
+  // 다른 보험사 약관 → 연결 안 됨
+  const other = attachPolicyTerms(base, [{ id: 't-db', insurer: 'DB손해보험', summary: { clauses: [clause] } }])
+  assert.equal(other.matched, 0)
+  // 웹 요약 → 연결 안 됨 + 경고
+  const web = attachPolicyTerms(base, [{ id: 't-web', insurer: '삼성화재', summary: { source: 'web', clauses: [clause] } }])
+  assert.equal(web.matched, 0)
+  assert.ok(web.warnings.some((w) => w.includes('웹 수집')))
+  // 같은 보험사(표기 달라도 '삼성화재해상보험') → 구조화 값 반영
+  const ok = attachPolicyTerms(base, [{ id: 't-ss', insurer: '삼성화재해상보험', versionNote: '2024', summary: { clauses: [clause] } }])
+  assert.equal(ok.matched, 1)
+  const cov = ok.contracts[0].coverages[0]
+  assert.equal(cov.waitingDays, 90)
+  assert.deepEqual(cov.reductionRules, [{ withinDays: 365, ratio: 0.5, note: '약관 감액' }])
+  assert.equal(cov.verifiedPayoutAmount, 30000000)
+})
+
+test('비정상 구조화 값(지급비율>1, 감액 100%)은 무시', () => {
+  const base = contractsFromCoverageAnalysis({ policies: [{ insurer: 'KB' }], coverages: [{ label: '뇌출혈진단비', current: 10000000 }] }).contracts
+  const r = attachPolicyTerms(base, [{ id: 't', insurer: 'KB손해보험', summary: { clauses: [{ coverage: '뇌출혈', payoutRatio: 3, reductionDays: 365, reductionPercent: 100 }] } }])
+  const cov = r.contracts[0].coverages[0]
+  assert.equal(cov.verifiedPayoutAmount, null)
+  assert.equal(cov.reductionRules, undefined)
+})

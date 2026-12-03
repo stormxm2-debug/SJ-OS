@@ -78,6 +78,7 @@ export interface Coverage {
   limitCount?: number | null
   limitDays?: number | null
   perDayAmount?: number | null // 입원일당 일당 지급액(약관 검증값)
+  perDaySubscribedAmount?: number | null // 증권상 일당 가입금액(약관 확인 전엔 지급액으로 쓰지 않음)
   verifiedPayoutAmount?: number | null // 약관 검증 정액 지급액
   renewalType?: string | null
   dedupeGroup?: string | null

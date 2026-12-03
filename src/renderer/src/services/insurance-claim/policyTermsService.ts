@@ -1,4 +1,4 @@
-import { getSupabaseClient, initSupabaseClient } from '@renderer/services/commercial/supabaseClient'
+import { getFunctionsBaseUrl, getSupabaseAnonKey, getSupabaseClient, initSupabaseClient } from '@renderer/services/commercial/supabaseClient'
 import { postJson } from './claimExpertService'
 
 /**
@@ -17,6 +17,13 @@ export interface TermsClause {
   clause?: string
   payRule?: string
   exclusions?: string | null
+  // 구조화 값 (terms-structure 판독분 — 보험금 발굴이 면책·감액·지급액 계산에 사용)
+  kind?: string | null
+  waitingDays?: number | null
+  reductionDays?: number | null
+  reductionPercent?: number | null
+  payoutRatio?: number | null
+  limitDays?: number | null
 }
 
 export interface TermsSummary {
@@ -24,6 +31,10 @@ export interface TermsSummary {
   productName: string
   clauses: TermsClause[]
   notes?: string
+  /** terms-structure 로 구조화 판독됨 */
+  structured?: boolean
+  /** 'web' = 웹 수집 요약(원문 아님, 참고용) */
+  source?: string
 }
 
 export interface PolicyTerm {
@@ -87,6 +98,52 @@ function fileToBase64(blob: Blob): Promise<string> {
  * 약관 등록: 클로드 정독(digest) → PDF 원본 storage 업로드 → 요약과 함께 DB 저장.
  * 최초 1회 1~2분 — 이후 이 상품 분석은 영구히 빨라진다.
  */
+/** terms-structure 호출 — 성공 시 요약, 실패 시 null(호출자가 기존 digest 로 대체). */
+async function structureTerms(file: { name: string; mediaType: string; data: string }): Promise<TermsSummary | null> {
+  const base = getFunctionsBaseUrl()
+  const anon = getSupabaseAnonKey()
+  const client = await db()
+  if (!base || !anon || !client) return null
+  const { data: sess } = await client.auth.getSession()
+  const token = sess?.session?.access_token
+  if (!token) return null
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 170000)
+  try {
+    const res = await fetch(`${base}/terms-structure`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ files: [file] }),
+      signal: controller.signal
+    })
+    const out = (await res.json().catch(() => null)) as { success?: boolean; summary?: TermsSummary } | null
+    if (!res.ok || !out?.success || !Array.isArray(out.summary?.clauses) || out.summary!.clauses.length === 0) return null
+    return out.summary!
+  } catch {
+    return null
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+/** 이미 등록된 약관을 원본 PDF로 다시 구조화 판독 (구조화 값이 없는 옛 등록분용). */
+export async function restructurePolicyTerm(term: PolicyTerm): Promise<{ ok: boolean; term?: PolicyTerm; error?: string }> {
+  if (!term.filePath || /^https?:/i.test(term.filePath)) return { ok: false, error: '원본 파일이 없는 약관(웹 수집)입니다 — 약관 PDF를 새로 등록해 주세요.' }
+  const client = await db()
+  if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  const { data: signed } = await client.storage.from('policy-terms').createSignedUrl(term.filePath, 600)
+  if (!signed?.signedUrl) return { ok: false, error: '원본 파일을 열 수 없습니다.' }
+  const blob = await fetch(signed.signedUrl).then((r) => (r.ok ? r.blob() : null)).catch(() => null)
+  if (!blob) return { ok: false, error: '원본 파일을 내려받지 못했습니다.' }
+  const isPdf = /\.pdf$/i.test(term.filePath) || blob.type === 'application/pdf'
+  const summary = await structureTerms({ name: term.filePath.split('/').pop() ?? 'terms.pdf', mediaType: isPdf ? 'application/pdf' : blob.type || 'image/jpeg', data: await fileToBase64(blob) })
+  if (!summary) return { ok: false, error: '약관 구조화 판독에 실패했습니다. 잠시 후 다시 시도해 주세요.' }
+  const merged: TermsSummary = { insurer: term.insurer, productName: term.productName, clauses: summary.clauses, notes: summary.notes, structured: true }
+  const { error } = await client.from('policy_terms').update({ summary: merged }).eq('id', term.id)
+  if (error) return { ok: false, error: '저장 권한이 없거나 저장에 실패했습니다.' }
+  return { ok: true, term: { ...term, summary: merged } }
+}
+
 export async function registerPolicyTerm(args: {
   file: File
   insurer: string
@@ -103,12 +160,14 @@ export async function registerPolicyTerm(args: {
   try {
     args.onProgress?.('클로드가 약관을 정독하는 중… (최초 1회, 1~2분)')
     const data = await fileToBase64(file)
-    const digest = await postJson(
-      { mode: 'digest', file: { name: file.name, mediaType: isPdf ? 'application/pdf' : file.type, data } },
-      170000
-    )
-    if (!digest.ok) return { ok: false, error: digest.error }
-    const rawSummary = (digest.data?.summary ?? null) as TermsSummary | null
+    // 1순위: 구조화 판독(terms-structure) — 기존 요약 필드 + 면책·감액·지급비율. 실패 시 기존 요약(digest)으로.
+    const fileArg = { name: file.name, mediaType: isPdf ? 'application/pdf' : file.type, data }
+    let rawSummary = await structureTerms(fileArg)
+    if (!rawSummary) {
+      const digest = await postJson({ mode: 'digest', file: fileArg }, 170000)
+      if (!digest.ok) return { ok: false, error: digest.error }
+      rawSummary = (digest.data?.summary ?? null) as TermsSummary | null
+    }
     if (!rawSummary || !Array.isArray(rawSummary.clauses) || rawSummary.clauses.length === 0) {
       return { ok: false, error: '약관에서 조항을 읽지 못했습니다. 선명한 파일로 다시 시도해 주세요.' }
     }
@@ -116,7 +175,8 @@ export async function registerPolicyTerm(args: {
       insurer: args.insurer.trim(),
       productName: args.productName.trim(),
       clauses: rawSummary.clauses,
-      notes: rawSummary.notes
+      notes: rawSummary.notes,
+      structured: rawSummary.structured === true
     }
 
     args.onProgress?.('원본 PDF 보관 중…')
