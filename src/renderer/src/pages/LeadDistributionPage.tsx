@@ -18,6 +18,7 @@ import {
   ShieldQuestion,
   FileSearch,
   MapPin,
+  StickyNote,
   Phone,
   ChevronDown
 } from 'lucide-react'
@@ -58,6 +59,8 @@ import {
   listLeadTransfers,
   type LeadTransfer,
   markCalled,
+  saveLeadNote,
+  parseLeadMemo,
   reassignLead,
   updateLeadStatus,
   isOverdue,
@@ -148,6 +151,22 @@ export default function LeadDistributionPage(): JSX.Element {
   const admin = isAdminRole(session.role)
 
   const [leads, setLeads] = useState<Lead[]>([])
+  // FC 메모 편집 (카드별)
+  const [noteEditId, setNoteEditId] = useState<string | null>(null)
+  const [noteText, setNoteText] = useState('')
+  const [noteBusy, setNoteBusy] = useState(false)
+  const saveNote = async (l: Lead): Promise<void> => {
+    setNoteBusy(true)
+    const res = await saveLeadNote(l.id, noteText)
+    setNoteBusy(false)
+    if (!res.ok) {
+      window.alert(res.error ?? '메모 저장 실패')
+      return
+    }
+    const text = noteText.trim() || null
+    setLeads((prev) => prev.map((x) => (x.id === l.id ? { ...x, fcNote: text, fcNoteAt: text ? new Date().toISOString() : null } : x)))
+    setNoteEditId(null)
+  }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [staff, setStaff] = useState<SalesStaff[]>([])
@@ -1501,11 +1520,11 @@ export default function LeadDistributionPage(): JSX.Element {
                         onChange={() => togglePick(l.id)}
                       />
                     ) : null}
-                    <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold text-[#0e1e3a]">{l.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-[18px] font-extrabold text-[#0e1e3a]">{l.name}</span>
                     <span className={['shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold', STATUS_CHIP[l.status]].join(' ')}>{LEAD_STATUS_LABEL[l.status]}</span>
                   </div>
                   {/* 2줄: 종류·업체·담당·남은 시간 */}
-                  <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+                  <div className="mt-1 flex flex-wrap items-center gap-1 text-[12px]">
                     {l.dbType ? (
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-[#c6982f]/15 px-1.5 py-0.5 font-bold text-[#8a6a1e]">
                         <Tag className="h-2.5 w-2.5" /> {l.dbType}
@@ -1517,11 +1536,82 @@ export default function LeadDistributionPage(): JSX.Element {
                       <Clock className="h-3 w-3" /> {r.text}
                     </span>
                   </div>
+                  {/* 상세 정보 — 업체가 준 메모를 항목별로 크게 */}
                   {l.memo ? (
-                    <div className="mt-1.5 flex items-start gap-1 text-[11px] text-[#64748b]">
-                      <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-[#94a3b8]" />
-                      <span className="line-clamp-2 break-words">{l.memo}</span>
+                    <div className="mt-2 rounded-xl bg-[#f8fafc] px-3 py-2">
+                      {parseLeadMemo(l.memo).map((row, i) =>
+                        row.label ? (
+                          <div key={i} className="flex gap-2 py-0.5 text-[14px] leading-6">
+                            <span className="w-[86px] shrink-0 text-[13px] text-[#64748b]">{row.label}</span>
+                            <span className="min-w-0 flex-1 break-words font-semibold text-[#0e1e3a]">{row.value}</span>
+                          </div>
+                        ) : (
+                          <div key={i} className="flex items-start gap-1.5 py-0.5 text-[14px] leading-6 text-[#0e1e3a]">
+                            <MapPin className="mt-1 h-3.5 w-3.5 shrink-0 text-[#94a3b8]" />
+                            <span className="break-words">{row.value}</span>
+                          </div>
+                        )
+                      )}
                     </div>
+                  ) : null}
+
+                  {/* FC 메모 — 통화 내용·다음 약속 */}
+                  {noteEditId === l.id ? (
+                    <div className="mt-2 rounded-xl border border-[#c6982f]/50 bg-[#fdf7ea] p-2">
+                      <textarea
+                        value={noteText}
+                        onChange={(e) => setNoteText(e.target.value)}
+                        rows={3}
+                        autoFocus
+                        placeholder="예) 12/5 오후 3시 재통화 약속 · 실손만 있음 · 배우자 함께 상담 원함"
+                        className="w-full resize-y rounded-lg border border-[#e8dcc0] bg-white p-2 text-[14px] leading-6 text-[#0e1e3a] outline-none focus:border-[#c6982f]"
+                      />
+                      <div className="mt-1.5 flex justify-end gap-1.5">
+                        <button type="button" onClick={() => setNoteEditId(null)} className="rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-[12px] text-[#475569]">
+                          취소
+                        </button>
+                        <button
+                          type="button"
+                          disabled={noteBusy}
+                          onClick={() => void saveNote(l)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-bold text-[#e6c877] disabled:opacity-50"
+                        >
+                          {noteBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} 저장
+                        </button>
+                      </div>
+                    </div>
+                  ) : l.fcNote ? (
+                    <button
+                      type="button"
+                      disabled={!mine}
+                      onClick={() => {
+                        setNoteEditId(l.id)
+                        setNoteText(l.fcNote ?? '')
+                      }}
+                      className="mt-2 w-full rounded-xl border border-[#e8dcc0] bg-[#fdf7ea] px-3 py-2 text-left"
+                    >
+                      <div className="flex items-center gap-1 text-[11px] font-bold text-[#8a6a1e]">
+                        <StickyNote className="h-3.5 w-3.5" /> 메모
+                        {l.fcNoteAt ? (
+                          <span className="font-normal text-[#a08850]">
+                            · {new Date(l.fcNoteAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        ) : null}
+                        {mine ? <span className="ml-auto font-normal text-[#a08850]">눌러서 수정</span> : null}
+                      </div>
+                      <div className="mt-0.5 whitespace-pre-wrap break-words text-[14px] leading-6 text-[#0e1e3a]">{l.fcNote}</div>
+                    </button>
+                  ) : mine ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNoteEditId(l.id)
+                        setNoteText('')
+                      }}
+                      className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl border border-dashed border-[#c6982f]/60 py-2 text-[13px] font-semibold text-[#8a6a1e] hover:bg-[#fdf7ea]"
+                    >
+                      <StickyNote className="h-4 w-4" /> 메모 쓰기
+                    </button>
                   ) : null}
 
                   {/* 3줄: 전화 · 콜 완료 (가장 많이 누르는 버튼을 크게) */}
@@ -1529,7 +1619,7 @@ export default function LeadDistributionPage(): JSX.Element {
                     {l.phone ? (
                       <a
                         href={`tel:${l.phone}`}
-                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#cbd5e1] py-2 text-[12px] font-bold text-[#0e1e3a] hover:bg-[#f1f5f9]"
+                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#cbd5e1] py-2.5 text-[14px] font-bold text-[#0e1e3a] hover:bg-[#f1f5f9]"
                       >
                         <Phone className="h-3.5 w-3.5" /> {l.phone}
                       </a>
@@ -1540,7 +1630,7 @@ export default function LeadDistributionPage(): JSX.Element {
                       <button
                         type="button"
                         onClick={() => void doCall(l)}
-                        className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#0e1e3a] py-2 text-[12px] font-bold text-[#e6c877] hover:brightness-125"
+                        className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#0e1e3a] py-2.5 text-[14px] font-bold text-[#e6c877] hover:brightness-125"
                       >
                         <PhoneCall className="h-3.5 w-3.5" /> 콜 완료
                       </button>
