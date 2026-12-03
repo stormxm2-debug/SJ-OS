@@ -47,7 +47,7 @@ export interface MenuHub {
 const v = (key: ViewName, label: string): HubMember => ({ key, label, view: { name: key } as View })
 
 export const MENU_HUBS: MenuHub[] = [
-  { key: 'hub-home', label: '홈', icon: Home, members: [v('staff-home', '홈'), v('quick-actions', '빠른 실행'), v('notice', '공지사항')] },
+  { key: 'hub-home', label: '홈', icon: Home, members: [v('staff-home', '홈'), v('otp-relay', '인증번호'), v('quick-actions', '빠른 실행'), v('notice', '공지사항')] },
   { key: 'hub-attendance', label: '출퇴근', icon: Clock, members: [v('attendance', '출퇴근')] },
   { key: 'hub-schedule', label: '일정', icon: CalendarDays, members: [v('schedule', '내 일정'), v('shared-schedule', '전 직원 일정')] },
   {
@@ -109,8 +109,7 @@ export const MENU_HUBS: MenuHub[] = [
       v('contacts', '매니저 연락처'),
       v('manager-contacts', '연락처 엑셀 등록'),
       v('a4-print', '서류 A4 인쇄'),
-      v('content-studio', 'AI 콘텐츠'),
-      v('otp-relay', '인증번호 전달함')
+      v('content-studio', 'AI 콘텐츠')
     ]
   },
   {

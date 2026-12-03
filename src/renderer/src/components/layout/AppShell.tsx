@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
+import OtpLiveToast from '@renderer/components/notifications/OtpLiveToast'
 import HubTabs from './HubTabs'
 import Sidebar from './Sidebar'
 import Topbar from './Topbar'
@@ -66,6 +67,8 @@ export default function AppShell(): JSX.Element {
       {/* 우하단 알림 (고객등록 요청/처리) + 출근 후 다짐 잠금 — wakeKey로 함께
           리마운트해 realtime 구독도 복귀 시 새로 맺는다. */}
       <NotificationCenter key={`nc-${wakeKey}`} />
+      {/* 인증번호 도착 카드 — 대표·관리자·총무, 어느 화면에서든 */}
+      <OtpLiveToast />
       {/* 하루 첫 접속 시 "오늘 접촉할 고객 N명" 브리핑 (자체생산 루틴 시작점) */}
       <MorningBriefing />
       <ResolutionLockGate key={`rg-${wakeKey}`} />
