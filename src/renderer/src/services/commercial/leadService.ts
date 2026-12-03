@@ -72,6 +72,9 @@ export interface Lead {
   /** FC 메모(통화 내용·다음 약속) — 업체 원본 메모(memo)와 별개 */
   fcNote?: string | null
   fcNoteAt?: string | null
+  /** 부재 등 연결 안 된 콜 시도 횟수 (3회면 다른 FC와 교환 권장) */
+  callAttempts?: number
+  lastAttemptAt?: string | null
 }
 
 /** DB 업체(회사) 레지스트리 항목 (관리자 관리). */
@@ -153,6 +156,8 @@ function mapLead(r: Record<string, any>): Lead {
     firstCallAt: r.first_call_at ?? null,
     fcNote: r.fc_note ?? null,
     fcNoteAt: r.fc_note_at ?? null,
+    callAttempts: Number(r.call_attempts ?? 0),
+    lastAttemptAt: r.last_attempt_at ?? null,
     createdAt: String(r.created_at ?? '')
   }
 }
@@ -247,7 +252,7 @@ export async function listAllLeads(): Promise<{ ok: boolean; leads: Lead[]; erro
   try {
     const { data, error } = await client
       .from('leads')
-      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at')
+      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at')
       .order('assigned_at', { ascending: false })
       .limit(500)
     if (error) return { ok: false, leads: [], error: error.message }
@@ -266,7 +271,7 @@ export async function listMyLeads(): Promise<{ ok: boolean; leads: Lead[]; error
   try {
     const { data, error } = await client
       .from('leads')
-      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at')
+      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at')
       .eq('assigned_fc_id', me)
       .order('assigned_at', { ascending: false })
       .limit(500)
@@ -292,6 +297,88 @@ export async function saveLeadNote(leadId: string, note: string): Promise<{ ok: 
   } catch {
     return { ok: false, error: '메모 저장 중 오류가 발생했습니다.' }
   }
+}
+
+/** 3차까지 연결 안 되면 교환 권장 */
+export const MAX_CALL_ATTEMPTS = 3
+
+/**
+ * 부재(연결 안 됨) 1회 기록 — 시도 횟수 +1, 상태 '부재중', 첫 접촉 시각(없으면) 기록,
+ * FC 메모 맨 위에 "N차 부재 (시각)" 한 줄을 남긴다.
+ */
+export async function recordMissedCall(lead: Lead): Promise<{ ok: boolean; attempts?: number; note?: string; error?: string }> {
+  const client = await getClient()
+  if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  const n = (lead.callAttempts ?? 0) + 1
+  const now = new Date()
+  const stamp = now.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const note = [`${n}차 부재 (${stamp})`, (lead.fcNote ?? '').trim()].filter(Boolean).join('\n').slice(0, 2000)
+  const patch: Record<string, unknown> = {
+    call_attempts: n,
+    last_attempt_at: now.toISOString(),
+    status: 'absent',
+    fc_note: note,
+    fc_note_at: now.toISOString()
+  }
+  if (!lead.firstCallAt) patch.first_call_at = now.toISOString()
+  try {
+    const { error } = await client.from('leads').update(patch).eq('id', lead.id)
+    if (error) return { ok: false, error: '부재 기록에 실패했습니다.' }
+    return { ok: true, attempts: n, note }
+  } catch {
+    return { ok: false, error: '부재 기록 중 오류가 발생했습니다.' }
+  }
+}
+
+/** 생년월일 문자열 → Date (YYYY-MM-DD, YYYYMMDD, YYMMDD, M/D/YY, 주민번호 앞자리+성별자리). */
+export function parseBirth(raw: string | null | undefined, genderDigit?: string | null): Date | null {
+  const t = (raw ?? '').trim()
+  if (!t) return null
+  let m = t.match(/(19|20)(\d{2})[-./년\s]*(\d{1,2})[-./월\s]*(\d{1,2})/)
+  if (m) return new Date(Number(m[1] + m[2]), Number(m[3]) - 1, Number(m[4]))
+  m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/) // 미국식 M/D/YY
+  if (m) {
+    const yy = Number(m[3])
+    return new Date(yy > (new Date().getFullYear() % 100) ? 1900 + yy : 2000 + yy, Number(m[1]) - 1, Number(m[2]))
+  }
+  m = t.match(/^(\d{2})(\d{2})(\d{2})(?:\s*-\s*(\d))?/) // YYMMDD(-성별)
+  if (m) {
+    const g = m[4] ?? genderDigit ?? ''
+    const yy = Number(m[1])
+    const century = g === '3' || g === '4' || g === '7' || g === '8' ? 2000 : g ? 1900 : yy > (new Date().getFullYear() % 100) ? 1900 : 2000
+    return new Date(century + yy, Number(m[2]) - 1, Number(m[3]))
+  }
+  return null
+}
+
+/** 만 나이 */
+export function koreanAge(birth: Date, today: Date = new Date()): number {
+  let age = today.getFullYear() - birth.getFullYear()
+  const before = today.getMonth() < birth.getMonth() || (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate())
+  if (before) age -= 1
+  return age
+}
+
+/**
+ * DB 메모에서 사람 정보 정리 — 주민번호(있으면 원문 그대로), 만 나이,
+ * 주민번호가 없으면 생년월일+성별로 앞자리(예: 600614-1)를 만들어 보여 준다.
+ */
+export function leadPersonInfo(rows: { label: string | null; value: string }[]): { rrn: string | null; rrnFront: string | null; age: number | null } {
+  const find = (re: RegExp): string | null => rows.find((r) => r.label && re.test(r.label))?.value ?? null
+  const rrn = find(/주민/)
+  const gender = find(/성별/)
+  const birthRaw = find(/생년|생일|나이|출생/) ?? rrn
+  const rrnGender = rrn?.match(/\d{6}\s*-\s*(\d)/)?.[1] ?? null
+  const birth = parseBirth(birthRaw, rrnGender)
+  const age = birth && !Number.isNaN(birth.getTime()) ? koreanAge(birth) : null
+  let rrnFront: string | null = null
+  if (!rrn && birth && gender && /^(남|여)/.test(gender)) {
+    const y = birth.getFullYear()
+    const male = gender.startsWith('남')
+    const g = y >= 2000 ? (male ? '3' : '4') : male ? '1' : '2'
+    rrnFront = `${String(y).slice(2)}${String(birth.getMonth() + 1).padStart(2, '0')}${String(birth.getDate()).padStart(2, '0')}-${g}`
+  }
+  return { rrn, rrnFront, age: age != null && age >= 0 && age < 130 ? age : null }
 }
 
 /** DB 원본 메모("날짜: … / 상품: … / 시/도: …")를 항목별로 나눈다. 형식이 아니면 한 덩어리. */
@@ -775,7 +862,7 @@ export async function listAllLeadsFull(): Promise<{ ok: boolean; leads: Lead[]; 
     const { rows, error } = await fetchAllPages<Record<string, unknown>>(async (from, to) => {
       const res = await client
         .from('leads')
-        .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at')
+        .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at')
         .order('created_at', { ascending: false })
         .order('id', { ascending: true })
         .range(from, to)
