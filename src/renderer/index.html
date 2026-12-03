@@ -1,7 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko" translate="no">
   <head>
     <meta charset="UTF-8" />
+    <!-- 한국어 앱 — 브라우저 자동번역(구글 번역) 차단. 번역은 DOM 텍스트 노드를 바꿔
+         React를 크래시시키고(에러 바운더리), 용어를 엉뚱한 동의어로 깨뜨린다. -->
+    <meta name="google" content="notranslate" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       http-equiv="Content-Security-Policy"
@@ -16,7 +19,7 @@
     <!-- 운영 주소 일원화 — 옛 주소(sj-invest-web)면 sj-invest.pages.dev 로 이동. public/host-redirect.js 참고 -->
     <script src="/host-redirect.js"></script>
   </head>
-  <body>
+  <body class="notranslate">
     <div id="root"></div>
     <!-- 백화면 자가 복구 — 번들과 독립 로드, CSP(script-src 'self') 준수. public/boot-watchdog.js 참고 -->
     <script src="/boot-watchdog.js" defer></script>
