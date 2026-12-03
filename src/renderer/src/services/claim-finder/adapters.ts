@@ -310,6 +310,18 @@ interface PolicyTermLike {
 
 const norm = (s: unknown): string => String(s ?? '').replace(/\s/g, '').toLowerCase()
 const insurerKey = (s: unknown): string => norm(s).replace(/(손해보험|화재해상|화재|해상|생명보험|생명|보험|주식회사|\(주\))/g, '')
+/** 상품명 비교용 키 — 괄호·기호·공백·흔한 꼬리말 제거. */
+const productKey = (s: unknown): string =>
+  norm(s)
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, '')
+    .replace(/무배당|\(무\)|갱신형|세만기형|연만기갱신형|해약환급금미지급형|간편심사형|[^0-9a-z가-힣]/g, '')
+/** 약관 상품과 계약 상품이 같은 상품인지 (한쪽이 다른 쪽을 포함, 최소 6글자). */
+export function sameProduct(termProduct: unknown, contractProduct: unknown): boolean {
+  const a = productKey(termProduct)
+  const b = productKey(contractProduct)
+  if (a.length < 6 || b.length < 6) return false
+  return a.includes(b) || b.includes(a)
+}
 const finiteOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 /**
@@ -333,11 +345,16 @@ export function attachPolicyTerms(
     const ck = insurerKey(c.insurer)
     const unknownInsurer = !ck || /미지정/.test(c.insurer)
     const sameInsurer = list.filter((t) => unknownInsurer || (insurerKey(t.insurer) && (insurerKey(t.insurer).includes(ck) || ck.includes(insurerKey(t.insurer)))))
+    // 상품명을 아는 계약은 '같은 상품' 약관만 — 같은 보험사라도 상품·판매시기마다 면책·감액이 다르다.
+    const candidates = c.productName ? sameInsurer.filter((t) => sameProduct(t.productName, c.productName)) : sameInsurer
+    if (c.productName && sameInsurer.length > 0 && candidates.length === 0) {
+      warnings.push(`${c.insurer} 「${c.productName}」 상품 약관이 보관함에 없습니다(같은 보험사 다른 상품 약관은 적용하지 않음).`)
+    }
     return {
       ...c,
       coverages: c.coverages.map((cov) => {
         const covN = norm(cov.name)
-        for (const term of sameInsurer) {
+        for (const term of candidates) {
           const clauses = Array.isArray(term?.summary?.clauses) ? (term!.summary!.clauses as TermsClauseLike[]) : []
           const hit = clauses.find((cl) => {
             const cn = norm(cl?.coverage)

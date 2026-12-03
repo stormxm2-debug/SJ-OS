@@ -149,3 +149,24 @@ test('비정상 구조화 값(지급비율>1, 감액 100%)은 무시', () => {
   assert.equal(cov.verifiedPayoutAmount, null)
   assert.equal(cov.reductionRules, undefined)
 })
+
+test('상품 단위 매칭: 같은 보험사 다른 상품 약관은 적용 안 함, 같은 상품(표기 차이)은 적용', async () => {
+  const { contractsFromVaultPolicies, sameProduct } = await load('src/renderer/src/services/claim-finder/adapters.ts')
+  const base = contractsFromVaultPolicies([
+    {
+      id: 'v1',
+      insurer: 'KB손해보험',
+      product: 'KB 탑클래스 3.N.5 초경증 간편건강보험(연만기갱신형)(무배당)(26.08)_해약환급금 미지급형(25389)',
+      policyDate: '2026-11-19',
+      extracted: { coverages: [{ name: '암진단비', amount: 20000000 }] }
+    }
+  ]).contracts
+  const clause = { coverage: '암진단', waitingDays: 90, payoutRatio: 1 }
+  const other = attachPolicyTerms(base, [{ id: 't1', insurer: 'KB손해보험', productName: 'KB 금쪽같은 자녀보험', summary: { clauses: [clause] } }])
+  assert.equal(other.matched, 0)
+  assert.ok(other.warnings.some((w) => w.includes('상품 약관이 보관함에 없습니다')))
+  const same = attachPolicyTerms(base, [{ id: 't2', insurer: 'KB손보', productName: 'KB 탑클래스 3.N.5 초경증 간편건강보험', summary: { clauses: [clause] } }])
+  assert.equal(same.matched, 1)
+  assert.equal(same.contracts[0].coverages[0].waitingDays, 90)
+  assert.ok(!sameProduct('일반', 'KB 탑클래스 3.N.5 초경증 간편건강보험'), '너무 짧은 상품명은 매칭 안 함')
+})
