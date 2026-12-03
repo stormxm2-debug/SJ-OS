@@ -243,6 +243,9 @@ export default function LeadDistributionPage(): JSX.Element {
   const [fcFilter, setFcFilter] = useState('all') // FC 카드를 누르면 그 FC 것만
   const [inputOpen, setInputOpen] = useState(false) // 관리자: DB 넣기 칸 펼침
   const [transferOpen, setTransferOpen] = useState(false) // 선택해서 넘기기/삭제 모드
+  // 대표(관리자)도 영업을 하므로 목록을 '전체 DB'(관리) ↔ '내 DB'(본인 영업)로 전환해 본다.
+  const [myLeads, setMyLeads] = useState<Lead[]>([])
+  const [listView, setListView] = useState<'all' | 'mine'>('all')
 
   // 관리자 입력
   const [paste, setPaste] = useState('')
@@ -288,7 +291,11 @@ export default function LeadDistributionPage(): JSX.Element {
     setLeads(res.leads)
     setError(res.ok ? '' : res.error ?? '리드를 불러오지 못했습니다.')
     setLoading(false)
-    if (admin) void listAllLeadsFull().then((r) => setAllLeads(r.leads))
+    if (admin) {
+      void listAllLeadsFull().then((r) => setAllLeads(r.leads))
+      // 대표 본인에게 배정된 DB('내 DB' 탭용)
+      void listMyLeads().then((r) => setMyLeads(r.leads))
+    }
     void listLeadTransfers().then(setTransfers)
   }
 
@@ -620,14 +627,14 @@ export default function LeadDistributionPage(): JSX.Element {
     }
   }
 
-  // 종류·FC 필터까지 적용한 목록 (숫자 카드 개수의 기준)
-  const baseLeads = useMemo(
-    () =>
-      leads.filter(
-        (l) => (typeFilter === 'all' || (l.dbType ?? '') === typeFilter) && (fcFilter === 'all' || (l.assignedFcId ?? 'none') === fcFilter)
-      ),
-    [leads, typeFilter, fcFilter]
-  )
+  // 종류·FC 필터까지 적용한 목록 (숫자 카드 개수의 기준).
+  // 대표(관리자)가 '내 DB(영업)' 탭을 켜면 본인 배정분(myLeads)만 소스로 쓴다.
+  const baseLeads = useMemo(() => {
+    const src = admin && listView === 'mine' ? myLeads : leads
+    return src.filter(
+      (l) => (typeFilter === 'all' || (l.dbType ?? '') === typeFilter) && (fcFilter === 'all' || (l.assignedFcId ?? 'none') === fcFilter)
+    )
+  }, [admin, listView, myLeads, leads, typeFilter, fcFilter])
   // + 상태 필터, 급한 순(24시간 초과 → 미콜 → 나머지)
   const filteredLeads = useMemo(() => {
     const rank = (l: Lead): number => (isOverdue(l) ? 0 : l.status === 'new' ? 1 : 2)
@@ -1446,10 +1453,36 @@ export default function LeadDistributionPage(): JSX.Element {
       {/* ── 리드 목록 (관리자=전체 / 직원=내 것) ─────────────────── */}
       <div>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-[13px] font-bold text-[#0e1e3a]">
-            {admin ? (fcFilter === 'all' ? '전체 DB' : `${byStaff.find((b) => b.fcId === fcFilter)?.name ?? ''} DB`) : '내 배정 DB'}
-            <span className="ml-1.5 text-[12px] font-semibold text-[#64748b]">{filteredLeads.length}건</span>
-          </h3>
+          {admin ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-0.5">
+                {([['all', '📋 전체 DB'], ['mine', '🎯 내 DB (영업)']] as const).map(([v, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setListView(v)}
+                    aria-pressed={listView === v}
+                    className={[
+                      'rounded-lg px-2.5 py-1 text-[12px] font-bold transition',
+                      listView === v
+                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-indigo-500/30'
+                        : 'text-slate-500 hover:text-slate-800'
+                    ].join(' ')}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <span className="text-[12px] font-semibold text-[#64748b]">
+                {listView === 'mine' ? '내 영업 DB' : fcFilter === 'all' ? '전체' : `${byStaff.find((b) => b.fcId === fcFilter)?.name ?? ''}`} {filteredLeads.length}건
+              </span>
+            </div>
+          ) : (
+            <h3 className="text-[13px] font-bold text-[#0e1e3a]">
+              내 배정 DB
+              <span className="ml-1.5 text-[12px] font-semibold text-[#64748b]">{filteredLeads.length}건</span>
+            </h3>
+          )}
           <div className="flex items-center gap-2">
             {filteredLeads.some((l) => admin || l.assignedFcId === session.id) ? (
               <button
