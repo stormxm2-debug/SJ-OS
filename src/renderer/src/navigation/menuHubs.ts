@@ -155,6 +155,9 @@ const ADMIN_HUBS = new Set(['hub-admin', 'hub-ceo'])
 
 export const isHubKey = (key: string): boolean => key.startsWith('hub-')
 
+/** 대표·관리자가 '직원 모드'일 때 숨기는 묶음 (FC와 같은 메뉴로 보기) */
+export const hiddenInStaffMode = (key: string): boolean => ADMIN_HUBS.has(key)
+
 export function findHub(key: string): MenuHub | undefined {
   return MENU_HUBS.find((h) => h.key === key)
 }

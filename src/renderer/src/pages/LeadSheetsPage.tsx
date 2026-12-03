@@ -42,6 +42,7 @@ export default function LeadSheetsPage(): JSX.Element {
   const [error, setError] = useState('')
   const [tab, setTab] = useState('__all__')
   const [fcFilter, setFcFilter] = useState('')
+  const [moreFilters, setMoreFilters] = useState(false) // FC·상태·종류·올린 시각 필터는 접어 둔다
   const [bucketFilter, setBucketFilter] = useState<'' | StatusBucket>('')
   const [typeFilter, setTypeFilter] = useState('')
   const [q, setQ] = useState('')
@@ -315,6 +316,18 @@ export default function LeadSheetsPage(): JSX.Element {
                     className="w-44 rounded-lg border border-slate-800 bg-slate-950 py-1 pl-7 pr-2 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
                   />
                 </label>
+                <button
+                  type="button"
+                  onClick={() => setMoreFilters((v) => !v)}
+                  className={[
+                    'rounded-lg border px-2.5 py-1 text-[11px] font-semibold',
+                    moreFilters || fcFilter || bucketFilter || typeFilter || batchFilter ? 'border-[#0e1e3a] text-[#0e1e3a]' : 'border-slate-700 text-slate-400'
+                  ].join(' ')}
+                >
+                  필터{fcFilter || bucketFilter || typeFilter || batchFilter ? ' ●' : ''} {moreFilters ? '▴' : '▾'}
+                </button>
+                {moreFilters ? (
+                <>
                 <select value={fcFilter} onChange={(e) => setFcFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[12px] text-slate-100 outline-none">
                   <option value="">FC 전체</option>
                   {fcs.map((r) => (
@@ -349,6 +362,8 @@ export default function LeadSheetsPage(): JSX.Element {
                     </option>
                   ))}
                 </select>
+                </>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => downloadLeadList(filtered, tabLabel)}

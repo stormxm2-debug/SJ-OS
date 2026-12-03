@@ -78,7 +78,7 @@ import { useAppMode, type AppMode } from '@renderer/navigation/AppModeContext'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { DEMO_USERS, ROLE_LABEL, isAdminRole, canAccessRoute, canSeeAdminMenu } from '@renderer/navigation/roleAccess'
 import { pickHiddenMenuItems, pickVisibleMenuItems } from '@renderer/navigation/menuVisibility'
-import { HUB_MENU_ITEMS, menuItemAllowed, menuItemView } from '@renderer/navigation/menuHubs'
+import { HUB_MENU_ITEMS, menuItemAllowed, menuItemView, hiddenInStaffMode } from '@renderer/navigation/menuHubs'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import { openFamilyBirthdayGate } from '@renderer/services/commercial/familyBirthdayService'
 import { openPasswordGate } from '@renderer/services/commercial/passwordService'
@@ -572,7 +572,7 @@ export default function Sidebar(): JSX.Element {
           </div>
         ) : admin && mode === 'staff' ? (
           <div className="space-y-1">
-            {renderList('staff', HUB_NAV)}
+            {renderList('staff', HUB_NAV.filter((it) => !hiddenInStaffMode(it.key)))}
             <MoreMenuToggle open={staffMoreOpen} onToggle={() => setStaffMoreOpen((v) => !v)} />
             {staffMoreOpen ? renderList('staff-more', pickHiddenMenuItems(STAFF_NAV)) : null}
           </div>

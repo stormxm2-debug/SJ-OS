@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { X, Star, LogOut, Pencil, Check, ArrowUp, ArrowDown, ArrowUpToLine, PinOff, Eye, EyeOff, RotateCcw, ChevronDown, ChevronRight } from 'lucide-react'
-import { menuItemAllowed, menuItemView } from '@renderer/navigation/menuHubs'
+import { menuItemAllowed, menuItemView, hiddenInStaffMode } from '@renderer/navigation/menuHubs'
+import { useAppMode } from '@renderer/navigation/AppModeContext'
+import { isAdminRole } from '@renderer/navigation/roleAccess'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { canAccessRoute } from '@renderer/navigation/roleAccess'
 import type { View } from '@renderer/navigation/types'
@@ -60,6 +62,10 @@ export default function MobileMenuPage({
   // '전체 메뉴' 칸 펼침 상태 (접힌 상태로 시작)
   const [openCats, setOpenCats] = useState<Record<string, boolean>>({})
   const [prefs, setPrefs] = useState(() => loadMenuPrefs())
+  // 대표·관리자: 대표 모드 / 직원 모드 (직원 모드 = FC와 같은 메뉴·DB 화면)
+  const { mode, setMode } = useAppMode()
+  const canSwitch = isAdminRole(session.role)
+  const staffView = canSwitch && mode === 'staff'
   useEffect(() => subscribeMenuPrefs(() => setPrefs(loadMenuPrefs())), [])
 
   const ctrlBtn = 'flex h-8 w-8 items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-slate-400 active:bg-slate-900 disabled:opacity-30'
@@ -116,6 +122,30 @@ export default function MobileMenuPage({
         </div>
       </header>
 
+      {canSwitch ? (
+        <div className="shrink-0 border-b border-slate-800 bg-white px-4 py-2">
+          <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-950 p-1">
+            {(['ceo', 'staff'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                aria-pressed={mode === m}
+                className={[
+                  'rounded-lg py-2 text-[13px] font-bold transition',
+                  mode === m ? 'bg-[#0e1e3a] text-[#e6c877] shadow-sm' : 'text-slate-500'
+                ].join(' ')}
+              >
+                {m === 'ceo' ? '대표 모드' : '직원 모드'}
+              </button>
+            ))}
+          </div>
+          <p className="mt-1 text-center text-[10px] text-slate-500">
+            {mode === 'ceo' ? '관리 메뉴와 전체 DB 관리 화면' : 'FC와 같은 메뉴 — DB 배정은 내 DB만(콜·메모·상담 잡기)'}
+          </p>
+        </div>
+      ) : null}
+
       {/* 카테고리 목록 */}
       <div className="flex-1 space-y-3 overflow-y-auto p-3 pb-10">
         {/* 편집 모드: 홈 즐겨찾기 줄 순서 */}
@@ -147,7 +177,7 @@ export default function MobileMenuPage({
           // 라우트 항목은 역할별 접근권한으로 필터(총무비서는 막힌 화면만 숨김).
           // 화면 이동이 아닌 동작(자비스·인사정보·비밀번호)은 항상 노출.
           const accessible = orderedItems(cat, prefs).filter(
-            (i) => menuItemAllowed(session.role, i) && !prefs.pinned.includes(i.key)
+            (i) => menuItemAllowed(session.role, i) && !(staffView && hiddenInStaffMode(i.key)) && !prefs.pinned.includes(i.key)
           )
           const items = edit ? accessible : accessible.filter((i) => !prefs.hidden.includes(i.key))
           if (items.length === 0) return null

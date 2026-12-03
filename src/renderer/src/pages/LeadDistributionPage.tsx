@@ -41,6 +41,7 @@ import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import type { View } from '@renderer/navigation/types'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
+import { useAppMode } from '@renderer/navigation/AppModeContext'
 import { createCustomer, listCustomers } from '@renderer/services/commercial/customerService'
 import { setHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
 import type { CustomerRecord } from '@shared/commercial/models'
@@ -154,7 +155,11 @@ function parsePaste(text: string): LeadInput[] {
 export default function LeadDistributionPage(): JSX.Element {
   const { session } = useSession()
   const { navigate } = useNavigation()
-  const admin = isAdminRole(session.role)
+  // 대표·관리자도 '직원 모드'에서는 FC 화면(내 DB만, 콜·메모 중심)으로 본다
+  const { mode } = useAppMode()
+  const admin = isAdminRole(session.role) && mode === 'ceo'
+  const [openDetail, setOpenDetail] = useState<Set<string>>(new Set()) // 대표 화면: 다른 FC DB 상세 펼침
+  const [settingsOpen, setSettingsOpen] = useState(false) // 대표 화면: 종류·업체 관리 펼침
 
   const [leads, setLeads] = useState<Lead[]>([])
   // FC 메모 — 카드마다 늘 열려 있는 입력칸(초안) + 빠른 문구
@@ -339,7 +344,7 @@ export default function LeadDistributionPage(): JSX.Element {
     void listSalesStaff().then(setStaff)
     if (admin) void listRegionMapping().then(setSavedMap)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [admin])
   useRealtimeSync(RT_TABLES, () => {
     void load()
     void loadTypes()
@@ -800,9 +805,18 @@ export default function LeadDistributionPage(): JSX.Element {
         <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
           <div className="mb-3 flex items-center gap-2">
             <UploadCloud className="h-4 w-4 text-[#b0821f]" />
-            <h2 className="text-sm font-bold text-slate-100">DB 입력 — 종류 고르고 붙여넣으면 자동 배정</h2>
+            <h2 className="text-sm font-bold text-slate-100">DB 넣기 — ① 파일·붙여넣기 → ② 종류·업체 고르기 → ③ 배정</h2>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen((v) => !v)}
+              className="ml-auto rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-semibold text-slate-400 hover:text-slate-100"
+            >
+              {settingsOpen ? '설정 닫기' : '⚙ 종류·업체 관리'}
+            </button>
           </div>
 
+          {settingsOpen || dbTypes.length === 0 ? (
+          <>
           {/* DB 종류 관리 + 이번 배정에 적용할 종류 */}
           <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
             <div className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-slate-200">
@@ -900,6 +914,9 @@ export default function LeadDistributionPage(): JSX.Element {
               </div>
             )}
           </div>
+
+          </>
+          ) : null}
 
           {/* 파일 업로드 → 판독 → 행 선택 */}
           <FileDropZone
@@ -1549,7 +1566,9 @@ export default function LeadDistributionPage(): JSX.Element {
           <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
             {filteredLeads.map((l) => {
               const r = remainLabel(l)
-              const mine = admin || l.assignedFcId === session.id
+              const mine = l.assignedFcId === session.id // 콜·메모·상담은 내 DB에서만
+              const canPick = admin || mine // 선택·넘기기
+              const compact = admin && !mine && !openDetail.has(l.id) // 대표 화면: 다른 FC DB는 한 줄 요약
               return (
                 <div
                   key={l.id}
@@ -1560,7 +1579,7 @@ export default function LeadDistributionPage(): JSX.Element {
                 >
                   {/* 1줄: (선택) 이름 · 상태 · 남은 시간 */}
                   <div className="flex items-center gap-2">
-                    {transferOpen && mine ? (
+                    {transferOpen && canPick ? (
                       <input
                         type="checkbox"
                         aria-label={`${l.name} 선택`}
@@ -1594,6 +1613,24 @@ export default function LeadDistributionPage(): JSX.Element {
                     const swapDue = mine && l.status === 'absent' && attempts >= MAX_CALL_ATTEMPTS
                     const draft = draftOf(l)
                     const dirty = draft.trim() !== (l.fcNote ?? '').trim()
+                    if (compact) {
+                      const region = rows.filter((x) => x.label && /시\/도|구군|지역|주소/.test(x.label)).map((x) => x.value).join(' ')
+                      return (
+                        <div className="mt-1.5 flex items-center gap-2 text-[13px] text-[#475569]">
+                          <span className="min-w-0 flex-1 truncate">
+                            {[info.age != null ? `만 ${info.age}세` : '', gender ?? '', region, l.phone ?? ''].filter(Boolean).join(' · ')}
+                            {attempts > 0 ? <span className="ml-1 font-bold text-rose-600">· {attempts}차 부재</span> : null}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setOpenDetail((o) => new Set(o).add(l.id))}
+                            className="shrink-0 rounded-lg border border-[#e2e8f0] px-2 py-1 text-[12px] font-semibold text-[#0e1e3a] hover:bg-[#f1f5f9]"
+                          >
+                            상세
+                          </button>
+                        </div>
+                      )
+                    }
                     return (
                       <>
                         {/* 고객 요약 — 나이·성별·주민번호 */}
@@ -1837,7 +1874,7 @@ export default function LeadDistributionPage(): JSX.Element {
                     </div>
                   ) : null}
 
-                  {l.memo ? (
+                  {l.memo && !compact ? (
                     <div className="mt-2">
                       <MapNavButtons location={addressForNav(l.memo)} />
                     </div>
