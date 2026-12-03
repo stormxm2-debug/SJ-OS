@@ -243,7 +243,7 @@ export default function LeadSheetsPage(): JSX.Element {
           ) : null}
 
           {/* 요약 */}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+          <div className="grid grid-cols-4 gap-1.5 lg:grid-cols-8">
             {[
               ['전체', summary.total],
               ['배정', summary.assigned],
@@ -254,9 +254,9 @@ export default function LeadSheetsPage(): JSX.Element {
               ['계약', summary.won],
               ['종료', summary.closed]
             ].map(([label, n]) => (
-              <div key={String(label)} className="rounded-xl border border-slate-800 bg-white px-3 py-2">
-                <div className="text-[11px] text-slate-500">{label}</div>
-                <div className="text-lg font-extrabold tabular-nums text-slate-100">{n}</div>
+              <div key={String(label)} className="rounded-xl border border-[#e2e8f0] bg-white px-2 py-1.5 text-center shadow-sm">
+                <div className="truncate text-[10px] text-[#64748b]">{label}</div>
+                <div className="text-base font-extrabold tabular-nums text-[#0e1e3a]">{n}</div>
               </div>
             ))}
           </div>
@@ -267,35 +267,34 @@ export default function LeadSheetsPage(): JSX.Element {
             {fcs.length === 0 ? (
               <p className="text-[12px] text-slate-500">표시할 DB가 없습니다.</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[480px] text-left text-[12px]">
-                  <thead>
-                    <tr className="text-[11px] text-slate-500">
-                      <th className="px-2 py-1.5">FC</th>
-                      <th className="px-2 py-1.5 text-right">전체</th>
-                      <th className="px-2 py-1.5 text-right">미콜</th>
-                      <th className="px-2 py-1.5 text-right">진행 중</th>
-                      <th className="px-2 py-1.5 text-right">계약</th>
-                      <th className="px-2 py-1.5 text-right">종료</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fcs.map((r) => (
-                      <tr key={r.fcId || 'none'} className="border-t border-slate-800/60">
-                        <td className="px-2 py-1.5 font-semibold text-slate-100">
-                          <button type="button" className="hover:underline" onClick={() => setFcFilter(r.fcId || '__none__')}>
-                            {r.name}
-                          </button>
-                        </td>
-                        <td className="px-2 py-1.5 text-right tabular-nums text-slate-100">{r.total}</td>
-                        <td className="px-2 py-1.5 text-right tabular-nums text-slate-300">{r.uncalled}</td>
-                        <td className="px-2 py-1.5 text-right tabular-nums text-slate-300">{r.working}</td>
-                        <td className="px-2 py-1.5 text-right tabular-nums text-emerald-600">{r.won}</td>
-                        <td className="px-2 py-1.5 text-right tabular-nums text-slate-500">{r.closed}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                {fcs.map((r) => (
+                  <button
+                    key={r.fcId || 'none'}
+                    type="button"
+                    onClick={() => setFcFilter(r.fcId || '__none__')}
+                    className="rounded-xl border border-[#e2e8f0] bg-white p-2.5 text-left shadow-sm transition hover:border-[#c6982f]/60"
+                  >
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span className="truncate text-[13px] font-extrabold text-[#0e1e3a]">{r.name}</span>
+                      <span className="text-[12px] font-bold tabular-nums text-[#0e1e3a]">{r.total}건</span>
+                    </div>
+                    <div className="mt-1.5 grid grid-cols-4 gap-0.5 text-center text-[10px]">
+                      <div className="rounded bg-sky-50 py-0.5 text-sky-700">
+                        미콜<div className="text-[12px] font-bold tabular-nums">{r.uncalled}</div>
+                      </div>
+                      <div className="rounded bg-amber-50 py-0.5 text-amber-700">
+                        진행<div className="text-[12px] font-bold tabular-nums">{r.working}</div>
+                      </div>
+                      <div className="rounded bg-emerald-50 py-0.5 text-emerald-700">
+                        계약<div className="text-[12px] font-bold tabular-nums">{r.won}</div>
+                      </div>
+                      <div className="rounded bg-[#f1f5f9] py-0.5 text-[#64748b]">
+                        종료<div className="text-[12px] font-bold tabular-nums">{r.closed}</div>
+                      </div>
+                    </div>
+                  </button>
+                ))}
               </div>
             )}
           </div>
@@ -448,7 +447,41 @@ export default function LeadSheetsPage(): JSX.Element {
               </div>
             ) : null}
 
-            <div className="max-h-[60vh] overflow-auto rounded-lg border border-slate-800">
+            {/* 폰: 카드 목록 */}
+            <div className="space-y-2 md:hidden">
+              {filtered.length === 0 ? <p className="py-6 text-center text-[12px] text-[#64748b]">조건에 맞는 DB가 없습니다.</p> : null}
+              {filtered.slice(0, shown).map((l) => (
+                <div key={l.id} className={['rounded-xl border bg-white p-2.5 shadow-sm', selected.has(l.id) ? 'border-[#0e1e3a]' : 'border-[#e2e8f0]'].join(' ')}>
+                  <div className="flex items-center gap-2">
+                    <input type="checkbox" checked={selected.has(l.id)} onChange={() => toggleOne(l.id)} className="h-4 w-4 accent-[#c6982f]" aria-label={`${l.name} 선택`} />
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-extrabold text-[#0e1e3a]">{l.name}</span>
+                    <span className="shrink-0 rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-bold text-[#475569]">{LEAD_STATUS_LABEL[l.status] ?? l.status}</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-[#64748b]">
+                    {l.phone ? (
+                      <a href={`tel:${l.phone}`} className="font-semibold text-[#0e1e3a] underline">
+                        {l.phone}
+                      </a>
+                    ) : null}
+                    <span>{vendorOf(l)}</span>
+                    {l.dbType ? <span>· {l.dbType}</span> : null}
+                    <span>· {l.assignedFcName ?? NO_FC}</span>
+                    <span>· {fmt(l.assignedAt)}</span>
+                  </div>
+                  {l.memo ? <div className="mt-1 line-clamp-2 text-[11px] text-[#64748b]">{l.memo}</div> : null}
+                  <button
+                    type="button"
+                    onClick={() => setEditing({ id: l.id, name: l.name, phone: l.phone ?? '', memo: l.memo ?? '', vendor: l.vendor ?? '', dbType: l.dbType ?? '' })}
+                    className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-[#e2e8f0] px-2 py-0.5 text-[11px] text-[#475569]"
+                  >
+                    <Pencil className="h-3 w-3" /> 수정
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* PC: 표 */}
+            <div className="hidden max-h-[60vh] overflow-auto rounded-lg border border-slate-800 md:block">
               <table className="w-full min-w-[860px] text-left text-[12px]">
                 <thead className="sticky top-0 bg-slate-900">
                   <tr className="text-[11px] text-slate-500">

@@ -5,13 +5,11 @@ import {
   Loader2,
   AlertTriangle,
   PhoneCall,
-  PhoneOff,
   Clock,
   CheckCircle2,
   ArrowRightLeft,
   Trash2,
   ListChecks,
-  Flame,
   UserRound,
   Tag,
   Plus,
@@ -19,7 +17,9 @@ import {
   UserPlus,
   ShieldQuestion,
   FileSearch,
-  MapPin
+  MapPin,
+  Phone,
+  ChevronDown
 } from 'lucide-react'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 
@@ -39,7 +39,6 @@ import type { View } from '@renderer/navigation/types'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
 import { createCustomer, listCustomers } from '@renderer/services/commercial/customerService'
 import { setHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
-import InsuranceHubBar from '@renderer/components/insurance-hub/InsuranceHubBar'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import {
@@ -103,6 +102,19 @@ const STATUS_CHIP: Record<LeadStatus, string> = {
 /** FC가 진행하며 체크하는 카테고리 칩 (미콜은 초기 상태라 제외). */
 const PROGRESS_STATUSES: LeadStatus[] = LEAD_STATUS_FLOW.filter((s) => s !== 'new')
 
+/** 화면 위 숫자 카드 = 상태 필터 */
+type StatusTab = 'all' | 'new' | 'overdue' | 'progress' | 'contracted' | 'closed'
+const IN_PROGRESS = new Set<LeadStatus>(['absent', 'recall', 'called', 'appointment', 'consulting'])
+const CLOSED = new Set<LeadStatus>(['rejected', 'invalid', 'fail'])
+function inTab(l: Lead, tab: StatusTab): boolean {
+  if (tab === 'all') return true
+  if (tab === 'new') return l.status === 'new'
+  if (tab === 'overdue') return isOverdue(l)
+  if (tab === 'progress') return IN_PROGRESS.has(l.status)
+  if (tab === 'contracted') return l.status === 'contracted'
+  return CLOSED.has(l.status)
+}
+
 /** 고객 전환을 제안할 상태 (통화가 성사된 이후 단계). */
 const CONVERTIBLE = new Set<LeadStatus>(['called', 'appointment', 'consulting', 'contracted'])
 
@@ -154,6 +166,10 @@ export default function LeadDistributionPage(): JSX.Element {
   // FC별 개수 집계용 전체 리드(관리자). 최근 500건 제한 없이 끝까지.
   const [allLeads, setAllLeads] = useState<Lead[]>([])
   const [typeFilter, setTypeFilter] = useState('all') // 목록 필터
+  const [statusTab, setStatusTab] = useState<StatusTab>('all') // 숫자 카드 = 상태 필터
+  const [fcFilter, setFcFilter] = useState('all') // FC 카드를 누르면 그 FC 것만
+  const [inputOpen, setInputOpen] = useState(false) // 관리자: DB 넣기 칸 펼침
+  const [transferOpen, setTransferOpen] = useState(false) // 선택해서 넘기기/삭제 모드
 
   // 관리자 입력
   const [paste, setPaste] = useState('')
@@ -531,10 +547,20 @@ export default function LeadDistributionPage(): JSX.Element {
     }
   }
 
-  const filteredLeads = useMemo(
-    () => (typeFilter === 'all' ? leads : leads.filter((l) => (l.dbType ?? '') === typeFilter)),
-    [leads, typeFilter]
+  // 종류·FC 필터까지 적용한 목록 (숫자 카드 개수의 기준)
+  const baseLeads = useMemo(
+    () =>
+      leads.filter(
+        (l) => (typeFilter === 'all' || (l.dbType ?? '') === typeFilter) && (fcFilter === 'all' || (l.assignedFcId ?? 'none') === fcFilter)
+      ),
+    [leads, typeFilter, fcFilter]
   )
+  // + 상태 필터, 급한 순(24시간 초과 → 미콜 → 나머지)
+  const filteredLeads = useMemo(() => {
+    const rank = (l: Lead): number => (isOverdue(l) ? 0 : l.status === 'new' ? 1 : 2)
+    return baseLeads.filter((l) => inTab(l, statusTab)).sort((a, b) => rank(a) - rank(b))
+  }, [baseLeads, statusTab])
+  const tabCount = (t: StatusTab): number => baseLeads.filter((l) => inTab(l, t)).length
 
   const doCall = async (lead: Lead): Promise<void> => {
     const res = await markCalled(lead.id)
@@ -642,28 +668,56 @@ export default function LeadDistributionPage(): JSX.Element {
 
   return (
     <div className="space-y-5">
-      <InsuranceHubBar current="leads" />
-      {/* 히어로 */}
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0e1e3a] shadow-sm">
-        <div className="relative px-5 py-6 sm:px-7">
-          <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#c6982f]/15 blur-2xl" />
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6c877]/40 bg-[#c6982f]/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#e6c877]">
-              <ListChecks className="h-3 w-3" /> DB 배정
-            </span>
-            {overdue.length > 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-rose-300/40 bg-rose-400/15 px-2.5 py-1 text-[11px] font-bold text-rose-300">
-                <Flame className="h-3 w-3" /> 미콜 {overdue.length}건
-              </span>
-            ) : null}
-          </div>
-          <h1 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">DB 배정</h1>
-          <p className="mt-1.5 max-w-2xl text-[13px] leading-6" style={{ color: 'rgba(203,213,225,0.92)' }}>
-            {admin
-              ? 'DB종류를 고르고 붙여넣으면 활성 직원에게 공평하게 자동 배정되고, 배정된 직원에게 알림이 갑니다. 24시간 내 콜하지 않으면 미콜로 경고됩니다.'
-              : '나에게 배정된 DB입니다. 24시간 안에 콜하고 "콜 완료"를 눌러 주세요.'}
+      {/* 머리말 — 제목 + 한 줄 안내 (+ 관리자: DB 넣기 버튼) */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-2 text-lg font-extrabold text-[#0e1e3a]">
+            <ListChecks className="h-5 w-5 text-[#b0821f]" /> {admin ? 'DB 배정' : '내 DB'}
+          </h1>
+          <p className="text-[12px] text-[#64748b]">
+            {admin ? '숫자 카드를 누르면 그 상태만, FC 카드를 누르면 그 FC 것만 보여요.' : '배정되면 24시간 안에 전화하고 [콜 완료]를 눌러 주세요.'}
           </p>
         </div>
+        {admin ? (
+          <button
+            type="button"
+            onClick={() => setInputOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-3.5 py-2 text-[13px] font-bold text-[#e6c877] shadow-sm hover:brightness-125"
+          >
+            {inputOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {inputOpen ? 'DB 넣기 닫기' : 'DB 넣기 · 배정'}
+          </button>
+        ) : null}
+      </div>
+
+      {/* 숫자 카드 = 상태 필터 */}
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+        {(
+          [
+            ['all', '전체', 'text-[#0e1e3a]'],
+            ['new', '미콜', 'text-sky-700'],
+            ['overdue', '24시간 초과', 'text-rose-600'],
+            ['progress', '진행 중', 'text-amber-700'],
+            ['contracted', '계약', 'text-emerald-700'],
+            ['closed', '종료', 'text-slate-500']
+          ] as [StatusTab, string, string][]
+        ).map(([t, label, tone]) => {
+          const on = statusTab === t
+          return (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setStatusTab(t)}
+              aria-pressed={on}
+              className={[
+                'rounded-2xl border bg-white px-3 py-2.5 text-left shadow-sm transition',
+                on ? 'border-[#0e1e3a] ring-2 ring-[#0e1e3a]/15' : 'border-[#e2e8f0] hover:border-[#c6982f]/60'
+              ].join(' ')}
+            >
+              <div className="text-[11px] font-semibold text-[#64748b]">{label}</div>
+              <div className={['text-xl font-extrabold leading-tight', tone].join(' ')}>{tabCount(t)}</div>
+            </button>
+          )
+        })}
       </div>
 
       {error ? (
@@ -673,8 +727,8 @@ export default function LeadDistributionPage(): JSX.Element {
         </div>
       ) : null}
 
-      {/* ── 관리자: 입력 + 분배 ─────────────────────────────────── */}
-      {admin ? (
+      {/* ── 관리자: 입력 + 분배 (평소엔 접힘 — 위 [DB 넣기 · 배정]으로 펼침) ── */}
+      {admin && (inputOpen || (!loading && leads.length === 0)) ? (
         <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
           <div className="mb-3 flex items-center gap-2">
             <UploadCloud className="h-4 w-4 text-[#b0821f]" />
@@ -1235,67 +1289,98 @@ export default function LeadDistributionPage(): JSX.Element {
         </div>
       ) : null}
 
-      {/* ── 관리자: 미콜 경고 ───────────────────────────────────── */}
-      {admin && overdue.length > 0 ? (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 shadow-sm">
-          <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-rose-800">
-            <PhoneOff className="h-4 w-4" /> 24시간 초과 미콜 {overdue.length}건 — 즉시 확인 필요
-          </h3>
-          <div className="space-y-1.5">
-            {overdue.slice(0, 12).map((l) => (
-              <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-white px-3 py-2 text-[12px]">
-                <span className="font-semibold text-slate-100">
-                  {l.name} <span className="font-normal text-slate-500">· {l.assignedFcName ?? '미배정'}</span>
-                </span>
-                <span className={remainLabel(l).tone}>{remainLabel(l).text}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      {/* ── 관리자: 직원별 현황 ─────────────────────────────────── */}
+      {/* ── 관리자: FC 카드 — 누르면 그 FC 것만 ─────────────────── */}
       {admin && byStaff.length > 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
-          <h3 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-            <Users className="h-4 w-4 text-[#b0821f]" /> 직원별 배정 현황
-          </h3>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-            {byStaff.map((s) => (
-              <div key={s.name} className="rounded-xl border border-slate-800 bg-slate-950 p-3">
-                <div className="flex items-center gap-1.5 text-[13px] font-bold text-slate-100">
-                  <UserRound className="h-3.5 w-3.5 text-slate-500" /> {s.name}
+        <div>
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="flex items-center gap-1.5 text-[13px] font-bold text-[#0e1e3a]">
+              <Users className="h-4 w-4 text-[#b0821f]" /> FC별 현황
+            </h3>
+            {fcFilter !== 'all' ? (
+              <button type="button" onClick={() => setFcFilter('all')} className="text-[12px] font-semibold text-[#b0821f] hover:underline">
+                전체 FC 보기
+              </button>
+            ) : null}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {byStaff.map((st) => {
+              const on = fcFilter === st.fcId
+              const done = st.total > 0 ? Math.round(((st.total - st.uncalled) / st.total) * 100) : 0
+              return (
+                <div
+                  key={st.fcId}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setFcFilter(on ? 'all' : st.fcId)}
+                  onKeyDown={(e) => (e.key === 'Enter' ? setFcFilter(on ? 'all' : st.fcId) : undefined)}
+                  className={[
+                    'cursor-pointer rounded-2xl border bg-white p-3 shadow-sm transition',
+                    on ? 'border-[#0e1e3a] ring-2 ring-[#0e1e3a]/15' : st.overdue > 0 ? 'border-rose-200' : 'border-[#e2e8f0] hover:border-[#c6982f]/60'
+                  ].join(' ')}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <UserRound className="h-4 w-4 text-[#94a3b8]" />
+                    <span className="min-w-0 flex-1 truncate text-[14px] font-extrabold text-[#0e1e3a]">{st.name}</span>
+                    {st.overdue > 0 ? <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">초과 {st.overdue}</span> : null}
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-1 text-center">
+                    <div className="rounded-lg bg-[#f1f5f9] py-1">
+                      <div className="text-[10px] text-[#64748b]">배정</div>
+                      <div className="text-[15px] font-extrabold text-[#0e1e3a]">{st.total}</div>
+                    </div>
+                    <div className="rounded-lg bg-sky-50 py-1">
+                      <div className="text-[10px] text-sky-700">미콜</div>
+                      <div className="text-[15px] font-extrabold text-sky-700">{st.uncalled}</div>
+                    </div>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#e2e8f0]" title={`콜 진행 ${done}%`}>
+                    <div className="h-full rounded-full bg-emerald-500" style={{ width: `${done}%` }} />
+                  </div>
+                  {st.fcId !== 'none' && st.uncalled > 0 ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        void doUnassign(
+                          leads.filter((l) => l.assignedFcId === st.fcId && l.status === 'new'),
+                          `${st.name} 미콜 ${st.uncalled}건`
+                        )
+                      }}
+                      className="mt-2 w-full rounded-lg border border-rose-200 px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                    >
+                      미콜 {st.uncalled}건 배정 취소
+                    </button>
+                  ) : null}
                 </div>
-                <div className="mt-1.5 flex items-center gap-3 text-[12px]">
-                  <span className="text-slate-500">배정 {s.total}</span>
-                  <span className="text-sky-600">미콜 {s.uncalled}</span>
-                  {s.overdue > 0 ? <span className="font-bold text-rose-600">초과 {s.overdue}</span> : null}
-                </div>
-                {s.fcId !== 'none' && s.uncalled > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void doUnassign(
-                        leads.filter((l) => l.assignedFcId === s.fcId && l.status === 'new'),
-                        `${s.name} 미콜 ${s.uncalled}건`
-                      )
-                    }
-                    className="mt-2 w-full rounded-lg border border-rose-200 bg-white px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
-                  >
-                    미콜 {s.uncalled}건 배정 취소
-                  </button>
-                ) : null}
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       ) : null}
 
       {/* ── 리드 목록 (관리자=전체 / 직원=내 것) ─────────────────── */}
-      <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-slate-100">{admin ? '전체 DB' : '내 배정 DB'}</h3>
+      <div>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-[13px] font-bold text-[#0e1e3a]">
+            {admin ? (fcFilter === 'all' ? '전체 DB' : `${byStaff.find((b) => b.fcId === fcFilter)?.name ?? ''} DB`) : '내 배정 DB'}
+            <span className="ml-1.5 text-[12px] font-semibold text-[#64748b]">{filteredLeads.length}건</span>
+          </h3>
           <div className="flex items-center gap-2">
+            {filteredLeads.some((l) => admin || l.assignedFcId === session.id) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTransferOpen((v) => !v)
+                  setPicked(new Set())
+                }}
+                className={[
+                  'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-bold',
+                  transferOpen ? 'bg-[#0e1e3a] text-white' : 'border border-[#c6982f]/50 bg-[#fdf7ea] text-[#8a6a1e]'
+                ].join(' ')}
+              >
+                <ArrowRightLeft className="h-3.5 w-3.5" /> {transferOpen ? '선택 끝내기' : admin ? '선택 · 넘기기 · 삭제' : 'DB 넘기기'}
+              </button>
+            ) : null}
             {dbTypes.length > 0 ? (
               <select
                 value={typeFilter}
@@ -1309,26 +1394,11 @@ export default function LeadDistributionPage(): JSX.Element {
                 ))}
               </select>
             ) : null}
-            <span className="text-[12px] text-slate-500">{filteredLeads.length}건</span>
           </div>
         </div>
-        {/* 상태별 현황 요약 — 지금 DB들이 어느 단계에 있는지 한눈에 */}
-        {filteredLeads.length > 0 ? (
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            {LEAD_STATUS_FLOW.map((s) => {
-              const n = filteredLeads.filter((l) => l.status === s).length
-              if (n === 0) return null
-              return (
-                <span key={s} className={['rounded-full px-2 py-0.5 text-[10px] font-bold', STATUS_CHIP[s]].join(' ')}>
-                  {LEAD_STATUS_LABEL[s]} {n}
-                </span>
-              )
-            })}
-          </div>
-        ) : null}
         {/* DB 넘기기 — 체크한 DB를 다른 FC에게 (일정 때문에 소화 못 할 때) */}
-        {filteredLeads.some((l) => admin || l.assignedFcId === session.id) ? (
-          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#c6982f]/40 bg-[#fdf7ea] px-3 py-2">
+        {transferOpen ? (
+          <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#c6982f]/40 bg-[#fdf7ea] px-3 py-2 shadow-sm">
             <ArrowRightLeft className="h-4 w-4 text-[#b0821f]" />
             <span className="text-[12px] font-bold text-[#6b5216]">DB 넘기기</span>
             <button
@@ -1408,72 +1478,105 @@ export default function LeadDistributionPage(): JSX.Element {
                 : '아직 배정된 DB가 없습니다.'}
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
             {filteredLeads.map((l) => {
               const r = remainLabel(l)
+              const mine = admin || l.assignedFcId === session.id
               return (
-                <div key={l.id} className={['rounded-xl border p-3', isOverdue(l) ? 'border-rose-300 bg-rose-50/40' : 'border-slate-800 bg-slate-950'].join(' ')}>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {admin || l.assignedFcId === session.id ? (
+                <div
+                  key={l.id}
+                  className={[
+                    'flex flex-col rounded-2xl border bg-white p-3 shadow-sm',
+                    isOverdue(l) ? 'border-rose-300' : picked.has(l.id) ? 'border-[#0e1e3a]' : 'border-[#e2e8f0]'
+                  ].join(' ')}
+                >
+                  {/* 1줄: (선택) 이름 · 상태 · 남은 시간 */}
+                  <div className="flex items-center gap-2">
+                    {transferOpen && mine ? (
                       <input
                         type="checkbox"
-                        aria-label={`${l.name} 넘기기 선택`}
+                        aria-label={`${l.name} 선택`}
                         className="h-4 w-4 cursor-pointer accent-[#0e1e3a]"
                         checked={picked.has(l.id)}
                         onChange={() => togglePick(l.id)}
                       />
                     ) : null}
-                    <span className="text-[13px] font-bold text-slate-100">{l.name}</span>
-                    {l.phone ? <span className="text-[12px] text-slate-400">{l.phone}</span> : null}
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold text-[#0e1e3a]">{l.name}</span>
+                    <span className={['shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold', STATUS_CHIP[l.status]].join(' ')}>{LEAD_STATUS_LABEL[l.status]}</span>
+                  </div>
+                  {/* 2줄: 종류·업체·담당·남은 시간 */}
+                  <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
                     {l.dbType ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#c6982f]/15 px-2 py-0.5 text-[10px] font-bold text-[#b0821f]">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#c6982f]/15 px-1.5 py-0.5 font-bold text-[#8a6a1e]">
                         <Tag className="h-2.5 w-2.5" /> {l.dbType}
                       </span>
                     ) : null}
-                    {l.source ? <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">{l.source}</span> : null}
-                    <span className={['rounded-full px-2 py-0.5 text-[10px] font-bold', STATUS_CHIP[l.status]].join(' ')}>{LEAD_STATUS_LABEL[l.status]}</span>
-                    {admin ? <span className="text-[11px] text-slate-500">· {l.assignedFcName ?? '미배정'}</span> : null}
-                    <span className={['ml-auto inline-flex items-center gap-1 text-[11px]', r.tone].join(' ')}>
+                    {l.source ? <span className="rounded-full bg-violet-50 px-1.5 py-0.5 font-bold text-violet-700">{l.source}</span> : null}
+                    {admin ? <span className="font-semibold text-[#475569]">· {l.assignedFcName ?? '미배정'}</span> : null}
+                    <span className={['ml-auto inline-flex items-center gap-0.5', r.tone].join(' ')}>
                       <Clock className="h-3 w-3" /> {r.text}
                     </span>
                   </div>
-                  {/* 진행 상태 카테고리 — 본인 리드(또는 관리자)가 체크 */}
-                  {admin || l.assignedFcId === session.id ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-1">
-                      {PROGRESS_STATUSES.map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => void doStatus(l, s)}
-                          className={[
-                            'rounded-full px-2 py-1 text-[10px] font-bold transition',
-                            l.status === s
-                              ? STATUS_CHIP[s] + ' ring-1 ring-current'
-                              : 'border border-slate-700 bg-white text-slate-500 hover:border-[#c6982f]/50 hover:text-[#8a6a1e]'
-                          ].join(' ')}
-                        >
-                          {LEAD_STATUS_LABEL[s]}
-                        </button>
-                      ))}
+                  {l.memo ? (
+                    <div className="mt-1.5 flex items-start gap-1 text-[11px] text-[#64748b]">
+                      <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-[#94a3b8]" />
+                      <span className="line-clamp-2 break-words">{l.memo}</span>
                     </div>
                   ) : null}
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    {l.status === 'new' ? (
+
+                  {/* 3줄: 전화 · 콜 완료 (가장 많이 누르는 버튼을 크게) */}
+                  <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                    {l.phone ? (
+                      <a
+                        href={`tel:${l.phone}`}
+                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#cbd5e1] py-2 text-[12px] font-bold text-[#0e1e3a] hover:bg-[#f1f5f9]"
+                      >
+                        <Phone className="h-3.5 w-3.5" /> {l.phone}
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center justify-center rounded-xl border border-dashed border-[#cbd5e1] py-2 text-[11px] text-[#94a3b8]">번호 없음</span>
+                    )}
+                    {l.status === 'new' && mine ? (
                       <button
                         type="button"
                         onClick={() => void doCall(l)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-2.5 py-1 text-[11px] font-bold text-[#e6c877] hover:brightness-125"
+                        className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#0e1e3a] py-2 text-[12px] font-bold text-[#e6c877] hover:brightness-125"
                       >
-                        <PhoneCall className="h-3 w-3" /> 콜 완료
+                        <PhoneCall className="h-3.5 w-3.5" /> 콜 완료
                       </button>
+                    ) : mine ? (
+                      <label className="relative">
+                        <select
+                          value={l.status}
+                          onChange={(e) => void doStatus(l, e.target.value as LeadStatus)}
+                          className="w-full appearance-none rounded-xl border border-[#cbd5e1] bg-white py-2 pl-3 pr-7 text-[12px] font-bold text-[#0e1e3a] outline-none"
+                          aria-label="진행 상태"
+                        >
+                          {!PROGRESS_STATUSES.includes(l.status) ? <option value={l.status}>{LEAD_STATUS_LABEL[l.status]}</option> : null}
+                          {PROGRESS_STATUSES.map((st) => (
+                            <option key={st} value={st}>
+                              {LEAD_STATUS_LABEL[st]}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b]" />
+                      </label>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-emerald-600">
-                        <CheckCircle2 className="h-3 w-3" /> 첫 콜{l.firstCallAt ? ` · ${new Date(l.firstCallAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}
+                      <span className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#f1f5f9] py-2 text-[11px] text-emerald-700">
+                        <CheckCircle2 className="h-3 w-3" /> 첫 콜 완료
                       </span>
                     )}
-                    {/* 내 리드 통화 성사 후: 고객으로 전환 → 보험 허브 태워 AI 도구 직행 */}
-                    {CONVERTIBLE.has(l.status) && l.assignedFcId === session.id ? (
-                      converted[l.id] ? (
+                  </div>
+                  {l.status !== 'new' && l.firstCallAt ? (
+                    <div className="mt-1 text-[10px] text-[#94a3b8]">
+                      첫 콜 {new Date(l.firstCallAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                  ) : null}
+
+                  {/* 내 리드 통화 성사 후: 고객으로 전환 → 보험 도구 */}
+                  {CONVERTIBLE.has(l.status) && l.assignedFcId === session.id ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {converted[l.id] ? (
                         <>
                           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#b0821f]">
                             <CheckCircle2 className="h-3 w-3" /> 고객 연결됨
@@ -1481,14 +1584,14 @@ export default function LeadDistributionPage(): JSX.Element {
                           <button
                             type="button"
                             onClick={() => goTool(converted[l.id], { name: 'pre-underwriting' })}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#b0821f] hover:bg-[#c6982f]/10"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/40 px-2 py-1 text-[11px] font-semibold text-[#b0821f] hover:bg-[#c6982f]/10"
                           >
                             <ShieldQuestion className="h-3 w-3" /> 사전심사
                           </button>
                           <button
                             type="button"
                             onClick={() => goTool(converted[l.id], { name: 'insurance-analysis' })}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#b0821f] hover:bg-[#c6982f]/10"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/40 px-2 py-1 text-[11px] font-semibold text-[#b0821f] hover:bg-[#c6982f]/10"
                           >
                             <FileSearch className="h-3 w-3" /> 보장분석
                           </button>
@@ -1498,54 +1601,57 @@ export default function LeadDistributionPage(): JSX.Element {
                           type="button"
                           disabled={convertBusyId === l.id}
                           onClick={() => void convertLead(l)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#b0821f] hover:bg-[#c6982f]/10 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/40 px-2 py-1 text-[11px] font-semibold text-[#b0821f] hover:bg-[#c6982f]/10 disabled:opacity-50"
                         >
                           {convertBusyId === l.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserPlus className="h-3 w-3" />} 고객 전환
                         </button>
-                      )
-                    ) : null}
-                    {admin ? (
+                      )}
+                    </div>
+                  ) : null}
+
+                  {l.memo ? (
+                    <div className="mt-2">
+                      <MapNavButtons location={addressForNav(l.memo)} />
+                    </div>
+                  ) : null}
+
+                  {/* 관리자 줄: 재배정 · 배정 취소 · 삭제 */}
+                  {admin ? (
+                    <div className="mt-2 flex items-center gap-1.5 border-t border-[#f1f5f9] pt-2">
+                      {staff.length > 0 ? (
+                        <select
+                          value={l.assignedFcId ?? ''}
+                          onChange={(e) => void doReassign(l, e.target.value)}
+                          className="min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 text-[11px] text-[#475569] outline-none"
+                          title="재배정"
+                        >
+                          <option value="" disabled>
+                            {l.assignedFcId ? '재배정…' : '배정하기…'}
+                          </option>
+                          {staff.map((st) => (
+                            <option key={st.id} value={st.id}>
+                              {st.name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : null}
+                      {l.assignedFcId ? (
+                        <button
+                          type="button"
+                          onClick={() => void doUnassign([l], `${l.name}님(${l.assignedFcName ?? '담당자'})`)}
+                          className="shrink-0 rounded-lg border border-rose-200 px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
+                        >
+                          배정 취소
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => void doDelete([l.id], `${l.name}님 DB`)}
                         aria-label={`${l.name} DB 삭제`}
-                        className="inline-flex items-center rounded-lg border border-slate-800 bg-white p-1 text-slate-400 hover:border-rose-300 hover:text-rose-600"
+                        className="shrink-0 rounded-lg border border-[#e2e8f0] p-1 text-[#94a3b8] hover:border-rose-300 hover:text-rose-600"
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
-                    ) : null}
-                    {admin && l.assignedFcId ? (
-                      <button
-                        type="button"
-                        onClick={() => void doUnassign([l], `${l.name}님(${l.assignedFcName ?? '담당자'})`)}
-                        className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-2 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50"
-                      >
-                        배정 취소
-                      </button>
-                    ) : null}
-                    {admin && staff.length > 0 ? (
-                      <select
-                        value={l.assignedFcId ?? ''}
-                        onChange={(e) => void doReassign(l, e.target.value)}
-                        className={[l.assignedFcId ? '' : 'ml-auto', 'rounded-lg border border-slate-800 bg-white px-2 py-1 text-[11px] text-slate-600 outline-none'].join(' ')}
-                        title="재배정"
-                      >
-                        <option value="" disabled>{l.assignedFcId ? '재배정…' : '배정하기…'}</option>
-                        {staff.map((s) => (
-                          <option key={s.id} value={s.id}>{s.name}</option>
-                        ))}
-                      </select>
-                    ) : null}
-                  </div>
-                  {l.memo ? (
-                    <div className="mt-1.5">
-                      <div className="flex items-start gap-1 text-[11px] text-slate-500">
-                        <MapPin className="mt-0.5 h-3 w-3 shrink-0 text-slate-400" />
-                        <span className="break-words">{l.memo}</span>
-                      </div>
-                      <div className="mt-1">
-                        <MapNavButtons location={addressForNav(l.memo)} />
-                      </div>
                     </div>
                   ) : null}
                 </div>
