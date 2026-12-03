@@ -69,6 +69,9 @@ export interface Lead {
   assignedAt: string | null
   firstCallAt: string | null
   createdAt: string
+  /** FC 메모(통화 내용·다음 약속) — 업체 원본 메모(memo)와 별개 */
+  fcNote?: string | null
+  fcNoteAt?: string | null
 }
 
 /** DB 업체(회사) 레지스트리 항목 (관리자 관리). */
@@ -148,6 +151,8 @@ function mapLead(r: Record<string, any>): Lead {
     assignedFcName: r.assigned_fc_name ?? null,
     assignedAt: r.assigned_at ?? null,
     firstCallAt: r.first_call_at ?? null,
+    fcNote: r.fc_note ?? null,
+    fcNoteAt: r.fc_note_at ?? null,
     createdAt: String(r.created_at ?? '')
   }
 }
@@ -242,7 +247,7 @@ export async function listAllLeads(): Promise<{ ok: boolean; leads: Lead[]; erro
   try {
     const { data, error } = await client
       .from('leads')
-      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at')
+      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at')
       .order('assigned_at', { ascending: false })
       .limit(500)
     if (error) return { ok: false, leads: [], error: error.message }
@@ -261,7 +266,7 @@ export async function listMyLeads(): Promise<{ ok: boolean; leads: Lead[]; error
   try {
     const { data, error } = await client
       .from('leads')
-      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at')
+      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at')
       .eq('assigned_fc_id', me)
       .order('assigned_at', { ascending: false })
       .limit(500)
@@ -270,6 +275,40 @@ export async function listMyLeads(): Promise<{ ok: boolean; leads: Lead[]; error
   } catch {
     return { ok: false, leads: [] }
   }
+}
+
+/** FC 메모 저장 (통화 내용·다음 약속). 빈 값이면 지운다. RLS: 담당 FC·관리자. */
+export async function saveLeadNote(leadId: string, note: string): Promise<{ ok: boolean; error?: string }> {
+  const client = await getClient()
+  if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  try {
+    const text = note.trim().slice(0, 2000)
+    const { error } = await client
+      .from('leads')
+      .update({ fc_note: text || null, fc_note_at: text ? new Date().toISOString() : null })
+      .eq('id', leadId)
+    if (error) return { ok: false, error: '메모 저장에 실패했습니다.' }
+    return { ok: true }
+  } catch {
+    return { ok: false, error: '메모 저장 중 오류가 발생했습니다.' }
+  }
+}
+
+/** DB 원본 메모("날짜: … / 상품: … / 시/도: …")를 항목별로 나눈다. 형식이 아니면 한 덩어리. */
+export function parseLeadMemo(memo: string | null | undefined): { label: string | null; value: string }[] {
+  const text = (memo ?? '').trim()
+  if (!text) return []
+  // 구분자는 ' / '(앞뒤 공백) — '시/도'처럼 공백 없는 / 는 항목 이름의 일부
+  const parts = text.split(/\s+\/\s+(?=[^:]{1,12}:)/)
+  const out: { label: string | null; value: string }[] = []
+  for (const p of parts) {
+    const m = p.match(/^([^:]{1,12})\s*:\s*([\s\S]*)$/)
+    if (m) {
+      const v = m[2].trim()
+      if (v) out.push({ label: m[1].trim(), value: v })
+    } else if (p.trim()) out.push({ label: null, value: p.trim() })
+  }
+  return out
 }
 
 /** '콜 완료' — 첫 콜 시각 기록 + 상태 called. 이미 콜했으면 시각은 유지. */
@@ -736,7 +775,7 @@ export async function listAllLeadsFull(): Promise<{ ok: boolean; leads: Lead[]; 
     const { rows, error } = await fetchAllPages<Record<string, unknown>>(async (from, to) => {
       const res = await client
         .from('leads')
-        .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at')
+        .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at')
         .order('created_at', { ascending: false })
         .order('id', { ascending: true })
         .range(from, to)
