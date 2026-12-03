@@ -18,11 +18,14 @@ import {
   ShieldQuestion,
   FileSearch,
   MapPin,
+  CalendarPlus,
+  PhoneMissed,
   StickyNote,
   Phone,
   ChevronDown
 } from 'lucide-react'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
+import LeadBookingSheet from '@renderer/components/leads/LeadBookingSheet'
 
 /** DB 메모(주소·지역 열)에서 길찾기용 주소를 뽑는다(가장 상세한 세그먼트). */
 function addressForNav(memo: string): string {
@@ -61,6 +64,9 @@ import {
   markCalled,
   saveLeadNote,
   parseLeadMemo,
+  leadPersonInfo,
+  recordMissedCall,
+  MAX_CALL_ATTEMPTS,
   reassignLead,
   updateLeadStatus,
   isOverdue,
@@ -151,22 +157,65 @@ export default function LeadDistributionPage(): JSX.Element {
   const admin = isAdminRole(session.role)
 
   const [leads, setLeads] = useState<Lead[]>([])
-  // FC 메모 편집 (카드별)
-  const [noteEditId, setNoteEditId] = useState<string | null>(null)
-  const [noteText, setNoteText] = useState('')
-  const [noteBusy, setNoteBusy] = useState(false)
-  const saveNote = async (l: Lead): Promise<void> => {
-    setNoteBusy(true)
-    const res = await saveLeadNote(l.id, noteText)
-    setNoteBusy(false)
+  // FC 메모 — 카드마다 늘 열려 있는 입력칸(초안) + 빠른 문구
+  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [noteBusyId, setNoteBusyId] = useState<string | null>(null)
+  const draftOf = (l: Lead): string => drafts[l.id] ?? l.fcNote ?? ''
+  const patchLead = (id: string, patch: Partial<Lead>): void => setLeads((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)))
+  const saveNote = async (l: Lead, text?: string): Promise<void> => {
+    const value = (text ?? draftOf(l)).trim()
+    setNoteBusyId(l.id)
+    const res = await saveLeadNote(l.id, value)
+    setNoteBusyId(null)
     if (!res.ok) {
       window.alert(res.error ?? '메모 저장 실패')
       return
     }
-    const text = noteText.trim() || null
-    setLeads((prev) => prev.map((x) => (x.id === l.id ? { ...x, fcNote: text, fcNoteAt: text ? new Date().toISOString() : null } : x)))
-    setNoteEditId(null)
+    patchLead(l.id, { fcNote: value || null, fcNoteAt: value ? new Date().toISOString() : null })
+    setDrafts((d) => {
+      const n = { ...d }
+      delete n[l.id]
+      return n
+    })
   }
+  const addQuick = (l: Lead, phrase: string): void => {
+    const cur = draftOf(l).trim()
+    setDrafts((d) => ({ ...d, [l.id]: cur ? `${phrase}\n${cur}` : phrase }))
+  }
+
+  // 부재 1·2·3차 → 3차면 다른 FC와 교환 권장
+  const [swapTo, setSwapTo] = useState<Record<string, string>>({})
+  const doMissed = async (l: Lead): Promise<void> => {
+    const res = await recordMissedCall(l)
+    if (!res.ok) {
+      window.alert(res.error ?? '부재 기록 실패')
+      return
+    }
+    const n = res.attempts ?? (l.callAttempts ?? 0) + 1
+    patchLead(l.id, { callAttempts: n, status: 'absent', fcNote: res.note ?? l.fcNote, fcNoteAt: new Date().toISOString(), firstCallAt: l.firstCallAt ?? new Date().toISOString() })
+    setDrafts((d) => {
+      const x = { ...d }
+      delete x[l.id]
+      return x
+    })
+    if (n >= MAX_CALL_ATTEMPTS) {
+      window.alert(`${l.name}님 ${n}차까지 연결이 안 됐습니다.\n\n카드 아래 '다른 FC와 교환'에서 받을 FC를 골라 넘겨 주세요.`)
+    }
+  }
+  const doSwap = async (l: Lead): Promise<void> => {
+    const to = staff.find((x) => x.id === swapTo[l.id])
+    if (!to) return
+    if (!window.confirm(`${l.name}님 DB를 ${to.name}님에게 넘길까요? (${l.callAttempts ?? 0}차 부재)`)) return
+    const res = await transferLeads([l.id], to.id, `${l.callAttempts ?? 0}차 부재 — 교환`)
+    if (!res.ok) {
+      window.alert(res.error ?? '넘기기에 실패했습니다.')
+      return
+    }
+    await load()
+  }
+
+  // 상담 잡기 시트
+  const [bookingLead, setBookingLead] = useState<Lead | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [staff, setStaff] = useState<SalesStaff[]>([])
@@ -1536,132 +1585,221 @@ export default function LeadDistributionPage(): JSX.Element {
                       <Clock className="h-3 w-3" /> {r.text}
                     </span>
                   </div>
-                  {/* 상세 정보 — 업체가 준 메모를 항목별로 크게 */}
-                  {l.memo ? (
-                    <div className="mt-2 rounded-xl bg-[#f8fafc] px-3 py-2">
-                      {parseLeadMemo(l.memo).map((row, i) =>
-                        row.label ? (
-                          <div key={i} className="flex gap-2 py-0.5 text-[14px] leading-6">
-                            <span className="w-[86px] shrink-0 text-[13px] text-[#64748b]">{row.label}</span>
-                            <span className="min-w-0 flex-1 break-words font-semibold text-[#0e1e3a]">{row.value}</span>
+                  {(() => {
+                    const rows = parseLeadMemo(l.memo)
+                    const info = leadPersonInfo(rows)
+                    const gender = rows.find((x) => x.label && /성별/.test(x.label))?.value
+                    const attempts = l.callAttempts ?? 0
+                    const reachable = l.status === 'new' || l.status === 'absent' || l.status === 'recall'
+                    const swapDue = mine && l.status === 'absent' && attempts >= MAX_CALL_ATTEMPTS
+                    const draft = draftOf(l)
+                    const dirty = draft.trim() !== (l.fcNote ?? '').trim()
+                    return (
+                      <>
+                        {/* 고객 요약 — 나이·성별·주민번호 */}
+                        {info.age != null || info.rrn || info.rrnFront || gender ? (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {info.age != null ? (
+                              <span className="rounded-lg bg-[#0e1e3a] px-2.5 py-1 text-[14px] font-extrabold text-white">만 {info.age}세</span>
+                            ) : null}
+                            {gender ? <span className="rounded-lg bg-[#eef2f8] px-2.5 py-1 text-[14px] font-bold text-[#0e1e3a]">{gender}</span> : null}
+                            {info.rrn ? (
+                              <span className="rounded-lg bg-[#eef2f8] px-2.5 py-1 text-[14px] font-bold tracking-wide text-[#0e1e3a]">{info.rrn}</span>
+                            ) : info.rrnFront ? (
+                              <span className="rounded-lg bg-[#eef2f8] px-2.5 py-1 text-[14px] font-bold tracking-wide text-[#0e1e3a]" title="생년월일·성별로 만든 앞자리">
+                                {info.rrnFront}●●●●●●
+                              </span>
+                            ) : null}
                           </div>
-                        ) : (
-                          <div key={i} className="flex items-start gap-1.5 py-0.5 text-[14px] leading-6 text-[#0e1e3a]">
-                            <MapPin className="mt-1 h-3.5 w-3.5 shrink-0 text-[#94a3b8]" />
-                            <span className="break-words">{row.value}</span>
-                          </div>
-                        )
-                      )}
-                    </div>
-                  ) : null}
-
-                  {/* FC 메모 — 통화 내용·다음 약속 */}
-                  {noteEditId === l.id ? (
-                    <div className="mt-2 rounded-xl border border-[#c6982f]/50 bg-[#fdf7ea] p-2">
-                      <textarea
-                        value={noteText}
-                        onChange={(e) => setNoteText(e.target.value)}
-                        rows={3}
-                        autoFocus
-                        placeholder="예) 12/5 오후 3시 재통화 약속 · 실손만 있음 · 배우자 함께 상담 원함"
-                        className="w-full resize-y rounded-lg border border-[#e8dcc0] bg-white p-2 text-[14px] leading-6 text-[#0e1e3a] outline-none focus:border-[#c6982f]"
-                      />
-                      <div className="mt-1.5 flex justify-end gap-1.5">
-                        <button type="button" onClick={() => setNoteEditId(null)} className="rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-[12px] text-[#475569]">
-                          취소
-                        </button>
-                        <button
-                          type="button"
-                          disabled={noteBusy}
-                          onClick={() => void saveNote(l)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-bold text-[#e6c877] disabled:opacity-50"
-                        >
-                          {noteBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} 저장
-                        </button>
-                      </div>
-                    </div>
-                  ) : l.fcNote ? (
-                    <button
-                      type="button"
-                      disabled={!mine}
-                      onClick={() => {
-                        setNoteEditId(l.id)
-                        setNoteText(l.fcNote ?? '')
-                      }}
-                      className="mt-2 w-full rounded-xl border border-[#e8dcc0] bg-[#fdf7ea] px-3 py-2 text-left"
-                    >
-                      <div className="flex items-center gap-1 text-[11px] font-bold text-[#8a6a1e]">
-                        <StickyNote className="h-3.5 w-3.5" /> 메모
-                        {l.fcNoteAt ? (
-                          <span className="font-normal text-[#a08850]">
-                            · {new Date(l.fcNoteAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                          </span>
                         ) : null}
-                        {mine ? <span className="ml-auto font-normal text-[#a08850]">눌러서 수정</span> : null}
-                      </div>
-                      <div className="mt-0.5 whitespace-pre-wrap break-words text-[14px] leading-6 text-[#0e1e3a]">{l.fcNote}</div>
-                    </button>
-                  ) : mine ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNoteEditId(l.id)
-                        setNoteText('')
-                      }}
-                      className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl border border-dashed border-[#c6982f]/60 py-2 text-[13px] font-semibold text-[#8a6a1e] hover:bg-[#fdf7ea]"
-                    >
-                      <StickyNote className="h-4 w-4" /> 메모 쓰기
-                    </button>
-                  ) : null}
 
-                  {/* 3줄: 전화 · 콜 완료 (가장 많이 누르는 버튼을 크게) */}
-                  <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-                    {l.phone ? (
-                      <a
-                        href={`tel:${l.phone}`}
-                        className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#cbd5e1] py-2.5 text-[14px] font-bold text-[#0e1e3a] hover:bg-[#f1f5f9]"
-                      >
-                        <Phone className="h-3.5 w-3.5" /> {l.phone}
-                      </a>
-                    ) : (
-                      <span className="inline-flex items-center justify-center rounded-xl border border-dashed border-[#cbd5e1] py-2 text-[11px] text-[#94a3b8]">번호 없음</span>
-                    )}
-                    {l.status === 'new' && mine ? (
-                      <button
-                        type="button"
-                        onClick={() => void doCall(l)}
-                        className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#0e1e3a] py-2.5 text-[14px] font-bold text-[#e6c877] hover:brightness-125"
-                      >
-                        <PhoneCall className="h-3.5 w-3.5" /> 콜 완료
-                      </button>
-                    ) : mine ? (
-                      <label className="relative">
-                        <select
-                          value={l.status}
-                          onChange={(e) => void doStatus(l, e.target.value as LeadStatus)}
-                          className="w-full appearance-none rounded-xl border border-[#cbd5e1] bg-white py-2 pl-3 pr-7 text-[12px] font-bold text-[#0e1e3a] outline-none"
-                          aria-label="진행 상태"
-                        >
-                          {!PROGRESS_STATUSES.includes(l.status) ? <option value={l.status}>{LEAD_STATUS_LABEL[l.status]}</option> : null}
-                          {PROGRESS_STATUSES.map((st) => (
-                            <option key={st} value={st}>
-                              {LEAD_STATUS_LABEL[st]}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b]" />
-                      </label>
-                    ) : (
-                      <span className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#f1f5f9] py-2 text-[11px] text-emerald-700">
-                        <CheckCircle2 className="h-3 w-3" /> 첫 콜 완료
-                      </span>
-                    )}
-                  </div>
-                  {l.status !== 'new' && l.firstCallAt ? (
-                    <div className="mt-1 text-[10px] text-[#94a3b8]">
-                      첫 콜 {new Date(l.firstCallAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    </div>
-                  ) : null}
+                        {/* 상세 정보 — 업체가 준 메모를 항목별로 크게 */}
+                        {rows.length > 0 ? (
+                          <div className="mt-2 rounded-xl bg-[#f8fafc] px-3 py-2">
+                            {rows.map((row, i) =>
+                              row.label ? (
+                                <div key={i} className="flex gap-2 py-0.5 text-[14px] leading-6">
+                                  <span className="w-[86px] shrink-0 text-[13px] text-[#64748b]">{row.label}</span>
+                                  <span className="min-w-0 flex-1 break-words font-semibold text-[#0e1e3a]">
+                                    {row.value}
+                                    {info.age != null && /나이|생년|생일/.test(row.label) ? <span className="ml-1.5 text-[#b0821f]">(만 {info.age}세)</span> : null}
+                                  </span>
+                                </div>
+                              ) : (
+                                <div key={i} className="flex items-start gap-1.5 py-0.5 text-[14px] leading-6 text-[#0e1e3a]">
+                                  <MapPin className="mt-1 h-3.5 w-3.5 shrink-0 text-[#94a3b8]" />
+                                  <span className="break-words">{row.value}</span>
+                                </div>
+                              )
+                            )}
+                          </div>
+                        ) : null}
+
+                        {/* 연락 — 전화 크게 + 1·2·3차 기록 + 상담 잡기 */}
+                        <div className="mt-2.5 rounded-xl border border-[#e2e8f0] p-2">
+                          {l.phone ? (
+                            <a
+                              href={`tel:${l.phone}`}
+                              className="flex items-center justify-center gap-1.5 rounded-xl bg-[#eef2f8] py-3 text-[17px] font-extrabold text-[#0e1e3a] hover:bg-[#e2e8f0]"
+                            >
+                              <Phone className="h-4 w-4" /> {l.phone}
+                            </a>
+                          ) : (
+                            <div className="rounded-xl border border-dashed border-[#cbd5e1] py-2.5 text-center text-[12px] text-[#94a3b8]">번호 없음</div>
+                          )}
+                          {mine ? (
+                            <>
+                              {/* 1·2·3차 표시 */}
+                              <div className="mt-2 flex items-center gap-1.5 px-0.5">
+                                {[1, 2, 3].map((k) => (
+                                  <span
+                                    key={k}
+                                    className={[
+                                      'flex-1 rounded-lg py-1 text-center text-[12px] font-bold',
+                                      attempts >= k ? 'bg-rose-100 text-rose-700' : 'bg-[#f1f5f9] text-[#94a3b8]'
+                                    ].join(' ')}
+                                  >
+                                    {k}차 {attempts >= k ? '부재' : '—'}
+                                  </span>
+                                ))}
+                              </div>
+                              <div className="mt-2 grid grid-cols-3 gap-1.5">
+                                {reachable ? (
+                                  <button
+                                    type="button"
+                                    disabled={attempts >= MAX_CALL_ATTEMPTS}
+                                    onClick={() => void doMissed(l)}
+                                    className="inline-flex flex-col items-center justify-center rounded-xl border border-rose-200 py-2 text-[13px] font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                                  >
+                                    <PhoneMissed className="h-4 w-4" /> {Math.min(attempts + 1, MAX_CALL_ATTEMPTS)}차 부재
+                                  </button>
+                                ) : (
+                                  <span className="inline-flex flex-col items-center justify-center rounded-xl bg-[#f1f5f9] py-2 text-[12px] font-semibold text-emerald-700">
+                                    <CheckCircle2 className="h-4 w-4" /> 연결됨
+                                  </span>
+                                )}
+                                {l.status === 'new' || l.status === 'absent' ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => void doCall(l)}
+                                    className="inline-flex flex-col items-center justify-center rounded-xl border border-[#0e1e3a] py-2 text-[13px] font-bold text-[#0e1e3a] hover:bg-[#f1f5f9]"
+                                  >
+                                    <PhoneCall className="h-4 w-4" /> 통화됨
+                                  </button>
+                                ) : (
+                                  <label className="relative">
+                                    <select
+                                      value={l.status}
+                                      onChange={(e) => void doStatus(l, e.target.value as LeadStatus)}
+                                      className="h-full w-full appearance-none rounded-xl border border-[#cbd5e1] bg-white py-2 pl-2 pr-6 text-[12px] font-bold text-[#0e1e3a] outline-none"
+                                      aria-label="진행 상태"
+                                    >
+                                      {!PROGRESS_STATUSES.includes(l.status) ? <option value={l.status}>{LEAD_STATUS_LABEL[l.status]}</option> : null}
+                                      {PROGRESS_STATUSES.map((st) => (
+                                        <option key={st} value={st}>
+                                          {LEAD_STATUS_LABEL[st]}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b]" />
+                                  </label>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setBookingLead(l)}
+                                  className="inline-flex flex-col items-center justify-center rounded-xl bg-[#0e1e3a] py-2 text-[13px] font-bold text-[#e6c877] hover:brightness-125"
+                                >
+                                  <CalendarPlus className="h-4 w-4" /> 상담 잡기
+                                </button>
+                              </div>
+                              {swapDue ? (
+                                <div className="mt-2 rounded-xl border border-rose-300 bg-rose-50 p-2">
+                                  <div className="text-[13px] font-bold text-rose-700">3차까지 연결 안 됨 — 다른 FC와 교환하세요</div>
+                                  <div className="mt-1.5 flex gap-1.5">
+                                    <select
+                                      value={swapTo[l.id] ?? ''}
+                                      onChange={(e) => setSwapTo((m) => ({ ...m, [l.id]: e.target.value }))}
+                                      className="min-w-0 flex-1 rounded-lg border border-rose-200 bg-white px-2 py-2 text-[13px] text-[#0e1e3a] outline-none"
+                                    >
+                                      <option value="">받을 FC 선택…</option>
+                                      {staff
+                                        .filter((st) => st.id !== l.assignedFcId)
+                                        .map((st) => (
+                                          <option key={st.id} value={st.id}>
+                                            {st.name}
+                                          </option>
+                                        ))}
+                                    </select>
+                                    <button
+                                      type="button"
+                                      disabled={!swapTo[l.id]}
+                                      onClick={() => void doSwap(l)}
+                                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-rose-600 px-3 py-2 text-[13px] font-bold text-white disabled:opacity-40"
+                                    >
+                                      <ArrowRightLeft className="h-3.5 w-3.5" /> 넘기기
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : null}
+                            </>
+                          ) : l.firstCallAt ? (
+                            <div className="mt-1.5 text-center text-[11px] text-emerald-700">
+                              <CheckCircle2 className="mr-0.5 inline h-3 w-3" /> 첫 콜{' '}
+                              {new Date(l.firstCallAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                            </div>
+                          ) : null}
+                        </div>
+
+                        {/* FC 메모 — 늘 열려 있는 입력칸 + 빠른 문구, [저장] 한 번 */}
+                        {mine ? (
+                          <div className="mt-2 rounded-xl border border-[#e8dcc0] bg-[#fdf7ea] p-2">
+                            <div className="mb-1 flex items-center gap-1 text-[12px] font-bold text-[#8a6a1e]">
+                              <StickyNote className="h-3.5 w-3.5" /> 메모
+                              {l.fcNoteAt && !dirty ? (
+                                <span className="font-normal text-[#a08850]">
+                                  · {new Date(l.fcNoteAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 저장됨
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="mb-1.5 flex flex-wrap gap-1">
+                              {['재통화 요청', '관심 있음', '가족과 상의', '실손만 있음', '거절'].map((q) => (
+                                <button
+                                  key={q}
+                                  type="button"
+                                  onClick={() => addQuick(l, q)}
+                                  className="rounded-full border border-[#e8dcc0] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]"
+                                >
+                                  + {q}
+                                </button>
+                              ))}
+                            </div>
+                            <textarea
+                              value={draft}
+                              onChange={(e) => setDrafts((d) => ({ ...d, [l.id]: e.target.value }))}
+                              rows={Math.min(6, Math.max(2, draft.split('\n').length))}
+                              placeholder="통화 내용·다음 약속을 적고 [저장]"
+                              className="w-full resize-y rounded-lg border border-[#e8dcc0] bg-white p-2 text-[14px] leading-6 text-[#0e1e3a] outline-none focus:border-[#c6982f]"
+                            />
+                            {dirty ? (
+                              <button
+                                type="button"
+                                disabled={noteBusyId === l.id}
+                                onClick={() => void saveNote(l)}
+                                className="mt-1.5 inline-flex w-full items-center justify-center gap-1 rounded-lg bg-[#0e1e3a] py-2 text-[14px] font-bold text-[#e6c877] disabled:opacity-50"
+                              >
+                                {noteBusyId === l.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 메모 저장
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : l.fcNote ? (
+                          <div className="mt-2 rounded-xl border border-[#e8dcc0] bg-[#fdf7ea] px-3 py-2">
+                            <div className="text-[11px] font-bold text-[#8a6a1e]">메모</div>
+                            <div className="whitespace-pre-wrap break-words text-[14px] leading-6 text-[#0e1e3a]">{l.fcNote}</div>
+                          </div>
+                        ) : null}
+                      </>
+                    )
+                  })()}
 
                   {/* 내 리드 통화 성사 후: 고객으로 전환 → 보험 도구 */}
                   {CONVERTIBLE.has(l.status) && l.assignedFcId === session.id ? (
@@ -1750,6 +1888,23 @@ export default function LeadDistributionPage(): JSX.Element {
           </div>
         )}
       </div>
+
+      {bookingLead ? (
+        <LeadBookingSheet
+          lead={bookingLead}
+          address={addressForNav(bookingLead.memo ?? '')}
+          details={parseLeadMemo(bookingLead.memo)
+            .map((r) => (r.label ? `${r.label}: ${r.value}` : r.value))
+            .join(' / ')}
+          myName={session.name}
+          onClose={() => setBookingLead(null)}
+          onBooked={({ note }) => {
+            patchLead(bookingLead.id, { status: 'appointment', fcNote: note, fcNoteAt: new Date().toISOString() })
+            setBookingLead(null)
+            window.alert('내 일정표에 등록했습니다.')
+          }}
+        />
+      ) : null}
 
       {/* 넘긴·받은 기록 — 몇 건을 누구에게 넘겼는지 */}
       {transfers.length > 0 ? (

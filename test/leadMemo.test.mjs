@@ -23,3 +23,24 @@ test('형식이 아닌 메모는 한 덩어리', () => {
   assert.deepEqual(m.parseLeadMemo('서울 강남구 역삼동'), [{ label: null, value: '서울 강남구 역삼동' }])
   assert.deepEqual(m.parseLeadMemo(''), [])
 })
+
+test('나이·주민번호: 원문 주민번호 그대로, 없으면 생년월일+성별로 앞자리', () => {
+  const today = new Date()
+  const a = m.leadPersonInfo(m.parseLeadMemo('나이: 1960-06-14 / 성별: 남'))
+  assert.equal(a.rrn, null)
+  assert.equal(a.rrnFront, '600614-1')
+  assert.equal(a.age, m.koreanAge(new Date(1960, 5, 14), today))
+  const b = m.leadPersonInfo(m.parseLeadMemo('주민번호: 650922-2123456 / 성별: 여'))
+  assert.equal(b.rrn, '650922-2123456')
+  assert.equal(b.rrnFront, null)
+  assert.equal(b.age, m.koreanAge(new Date(1965, 8, 22), today))
+  const c = m.leadPersonInfo(m.parseLeadMemo('나이: 9/22/65 / 성별: 남'))
+  assert.equal(c.rrnFront, '650922-1')
+  const d = m.leadPersonInfo(m.parseLeadMemo('나이: 1957-01-27 / 성별: 여'))
+  assert.equal(d.rrnFront, '570127-2')
+})
+
+test('만 나이: 생일 전이면 한 살 적게', () => {
+  assert.equal(m.koreanAge(new Date(1960, 5, 14), new Date(2026, 5, 13)), 65)
+  assert.equal(m.koreanAge(new Date(1960, 5, 14), new Date(2026, 5, 14)), 66)
+})
