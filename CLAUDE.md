@@ -68,6 +68,21 @@ Key areas:
 - `src/renderer/src/services/jarvis/` — Jarvis command/intent layer.
 - `src/renderer/src/backlog/` — backlog store and autonomous loop.
 
+## UI color rule (must follow)
+
+`tailwind.config.js` remaps colors for the bright theme, so default Tailwind
+names do NOT look like their names:
+- `slate` is inverted: `slate-50…500` are DARK, `slate-700…950` are light.
+- Accent families (sky, amber, emerald, violet, rose, indigo, cyan, orange,
+  teal, blue, green, fuchsia): shades `100–400` are remapped to DARK vivid
+  colors (they were text shades for the old dark theme).
+
+Therefore, for any light background / pastel tile / badge, use **fixed hex
+values** (e.g. `bg-[#e0f2fe] text-[#075985]`), never `bg-sky-100`,
+`bg-slate-100`, etc. `*-50` and `*-500…900` are unchanged. After changing
+colors, render the component with the built CSS and look at it before
+reporting.
+
 ## Commands
 
 ```bash

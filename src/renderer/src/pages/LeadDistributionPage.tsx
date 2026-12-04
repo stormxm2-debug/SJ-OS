@@ -116,7 +116,7 @@ const STATUS_CHIP: Record<LeadStatus, string> = {
   consulting: 'bg-cyan-50 text-cyan-700',
   contracted: 'bg-emerald-50 text-emerald-700',
   rejected: 'bg-rose-50 text-rose-700',
-  invalid: 'bg-slate-100 text-slate-500',
+  invalid: 'bg-[#f1f5f9] text-[#64748b]',
   fail: 'bg-rose-50 text-rose-700'
 }
 
@@ -1469,7 +1469,7 @@ export default function LeadDistributionPage(): JSX.Element {
                   <div className="flex items-center gap-1.5">
                     <UserRound className="h-4 w-4 text-[#94a3b8]" />
                     <span className="min-w-0 flex-1 truncate text-[14px] font-extrabold text-[#0e1e3a]">{st.name}</span>
-                    {st.overdue > 0 ? <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-700">초과 {st.overdue}</span> : null}
+                    {st.overdue > 0 ? <span className="rounded-full bg-[#ffe4e6] px-1.5 py-0.5 text-[10px] font-bold text-[#be123c]">초과 {st.overdue}</span> : null}
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-1 text-center">
                     <div className="rounded-lg bg-[#f1f5f9] py-1">
@@ -1511,7 +1511,7 @@ export default function LeadDistributionPage(): JSX.Element {
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           {admin ? (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-100 p-0.5">
+              <div className="flex items-center gap-1 rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-0.5">
                 {([['all', '📋 전체 DB'], ['mine', '🎯 내 DB (영업)']] as const).map(([v, label]) => (
                   <button
                     key={v}
@@ -1680,7 +1680,7 @@ export default function LeadDistributionPage(): JSX.Element {
                     ) : null}
                     <span className="min-w-0 flex-1 truncate text-[18px] font-extrabold text-[#0e1e3a]">{l.name}</span>
                     <span className={['shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold', STATUS_CHIP[l.status]].join(' ')}>{LEAD_STATUS_LABEL[l.status]}</span>
-                    {l.fcDoneAt ? <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">완료</span> : null}
+                    {l.fcDoneAt ? <span className="shrink-0 rounded-full bg-[#d1fae5] px-2 py-0.5 text-[10px] font-bold text-[#047857]">완료</span> : null}
                   </div>
                   {/* 2줄: 종류·업체·담당·남은 시간 */}
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-[12px]">
@@ -1747,20 +1747,20 @@ export default function LeadDistributionPage(): JSX.Element {
                           const v = (label: string): string => rows.find((x) => x.label === label)?.value ?? ''
                           const birth = rows.find((x) => x.label && /나이|생년|생일/.test(x.label))?.value ?? ''
                           const tiles: { key: string; title: string; main: string; sub?: string; tone: string }[] = []
-                          if (info.age != null) tiles.push({ key: 'age', title: '만 나이', main: `${info.age}세`, sub: [gender, birth].filter(Boolean).join(' · '), tone: 'bg-[#0e1e3a] text-white' })
-                          if (info.rrn || info.rrnFront) tiles.push({ key: 'rrn', title: '주민번호', main: info.rrn ?? `${info.rrnFront}`, sub: info.rrn ? undefined : '●●●●●●', tone: 'bg-slate-100 text-slate-800' })
+                          if (info.age != null) tiles.push({ key: 'age', title: '만 나이', main: `${info.age}세`, sub: [gender, birth].filter(Boolean).join(' · '), tone: 'bg-[#0e1e3a] text-white border-[#0e1e3a]' })
+                          if (info.rrn || info.rrnFront) tiles.push({ key: 'rrn', title: '주민번호', main: info.rrn ?? `${info.rrnFront}`, sub: info.rrn ? undefined : '●●●●●●', tone: 'bg-[#f1f5f9] text-[#0e1e3a] border-[#cbd5e1]' })
                           const gu = v('구군/동읍면') || rows.find((x) => x.label && /구군|시군구/.test(x.label))?.value || ''
-                          if (gu) tiles.push({ key: 'gu', title: '구군/동읍면', main: gu, sub: v('시/도') || undefined, tone: 'bg-sky-100 text-sky-900' })
-                          if (v('보험료')) tiles.push({ key: 'prem', title: '보험료', main: v('보험료'), tone: 'bg-amber-100 text-amber-900' })
-                          if (v('통화 시간')) tiles.push({ key: 'call', title: '통화 시간', main: v('통화 시간'), tone: 'bg-emerald-100 text-emerald-900' })
-                          if (v('방문 시간')) tiles.push({ key: 'visit', title: '방문 시간', main: v('방문 시간'), tone: 'bg-violet-100 text-violet-900' })
+                          if (gu) tiles.push({ key: 'gu', title: '구군/동읍면', main: gu, sub: v('시/도') || undefined, tone: 'bg-[#e0f2fe] text-[#075985] border-[#7dd3fc]' })
+                          if (v('보험료')) tiles.push({ key: 'prem', title: '보험료', main: v('보험료'), tone: 'bg-[#fef3c7] text-[#92400e] border-[#fcd34d]' })
+                          if (v('통화 시간')) tiles.push({ key: 'call', title: '통화 시간', main: v('통화 시간'), tone: 'bg-[#d1fae5] text-[#065f46] border-[#6ee7b7]' })
+                          if (v('방문 시간')) tiles.push({ key: 'visit', title: '방문 시간', main: v('방문 시간'), tone: 'bg-[#ede9fe] text-[#5b21b6] border-[#c4b5fd]' })
                           return tiles.length ? (
-                            <div className="mt-2 grid grid-cols-3 gap-2">
+                            <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                               {tiles.map((t) => (
-                                <div key={t.key} className={['flex aspect-square flex-col items-center justify-center rounded-2xl p-1.5 text-center shadow-sm', t.tone].join(' ')}>
-                                  <div className="text-[11px] font-bold opacity-75">{t.title}</div>
-                                  <div className={['mt-0.5 break-all font-extrabold leading-tight', t.main.length > 8 ? 'text-[14px]' : 'text-[19px]'].join(' ')}>{t.main}</div>
-                                  {t.sub ? <div className="mt-0.5 line-clamp-2 text-[10px] font-semibold opacity-75">{t.sub}</div> : null}
+                                <div key={t.key} className={['flex h-[68px] flex-col items-center justify-center rounded-xl border px-1 text-center', t.tone].join(' ')}>
+                                  <div className="text-[10px] font-bold opacity-80">{t.title}</div>
+                                  <div className={['w-full truncate font-extrabold leading-tight', t.main.length > 7 ? 'text-[13px]' : 'text-[16px]'].join(' ')}>{t.main}</div>
+                                  {t.sub ? <div className="w-full truncate text-[10px] font-semibold opacity-80">{t.sub}</div> : null}
                                 </div>
                               ))}
                             </div>
