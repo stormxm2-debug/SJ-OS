@@ -400,6 +400,7 @@ export function leadFields(memo: string | null | undefined): { label: string; va
   const val = (re: RegExp): string => rows.find((r) => r.label && re.test(r.label))?.value ?? ''
   const hasAddr = rows.some((r) => r.label && /^주소|상세주소|거주지/.test(r.label))
   let addrPiece = ''
+  const extra: Record<string, string> = {}
   for (const r of rows) {
     if (!r.label) {
       // 이름 없는 덩어리 = 주소로 본다
@@ -411,7 +412,11 @@ export function leadFields(memo: string | null | undefined): { label: string; va
       const segs = r.value.split('/').map((x) => x.trim()).filter(Boolean)
       const rest: string[] = []
       for (const seg of segs) {
-        if (!addrPiece && ADDR_RE.test(seg) && !/[:：]/.test(seg)) addrPiece = seg
+        // 보험료·통화 희망·방문 희망은 따로 칸으로
+        if (/보험료/.test(seg) && !extra['보험료']) extra['보험료'] = seg.replace(/^.*?보험료\s*[:：]?\s*/, '').trim() || seg
+        else if (/통화/.test(seg) && !extra['통화 시간']) extra['통화 시간'] = seg.replace(/희망$/, '').trim()
+        else if (/방문/.test(seg) && !extra['방문 시간']) extra['방문 시간'] = seg.replace(/희망$/, '').trim()
+        else if (!addrPiece && ADDR_RE.test(seg) && !/[:：]/.test(seg)) addrPiece = seg
         else rest.push(seg)
       }
       if (rest.length) out.push({ label: r.label, value: rest.join(' / ') })
@@ -429,6 +434,8 @@ export function leadFields(memo: string | null | undefined): { label: string; va
       out.splice(at >= 0 ? at + 1 : out.length, 0, { label: '주소', value: addr })
     }
   }
+  // 메모에서 뽑은 보험료·통화·방문 칸 (같은 이름 항목이 원래 있으면 그대로 둔다)
+  for (const [k, v] of Object.entries(extra)) if (v && !out.some((r) => r.label === k)) out.push({ label: k, value: v })
   return out
 }
 
