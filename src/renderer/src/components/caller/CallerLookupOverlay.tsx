@@ -91,11 +91,11 @@ export default function CallerLookupOverlay(): JSX.Element | null {
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onClick={close}>
       <div
-        className="w-full max-w-md overflow-hidden rounded-t-3xl bg-white text-slate-900 shadow-2xl sm:rounded-3xl"
+        className="w-full max-w-md overflow-hidden rounded-t-3xl bg-white text-[#0e1e3a] shadow-2xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 헤더 */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-3 text-white">
+        <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] bg-gradient-to-r from-indigo-600 to-blue-600 px-4 py-3 text-white">
           <div className="flex items-center gap-2">
             <Phone className="h-4 w-4" />
             <span className="text-sm font-bold">발신자 확인</span>
@@ -116,7 +116,7 @@ export default function CallerLookupOverlay(): JSX.Element | null {
         </div>
 
         {/* 전화 걸기 (공통) */}
-        <div className="border-t border-slate-100 px-4 py-3">
+        <div className="border-t border-[#e2e8f0] px-4 py-3">
           <a
             href={telHref}
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white active:brightness-95"
@@ -133,8 +133,8 @@ function Row({ icon, label, children }: { icon: JSX.Element; label: string; chil
   return (
     <div className="flex items-start gap-2 py-1.5 text-[13px]">
       <span className="mt-0.5 shrink-0 text-slate-500">{icon}</span>
-      <span className="w-14 shrink-0 font-semibold text-slate-600">{label}</span>
-      <span className="min-w-0 flex-1 break-words font-medium text-slate-900">{children}</span>
+      <span className="w-14 shrink-0 font-semibold text-[#475569]">{label}</span>
+      <span className="min-w-0 flex-1 break-words font-medium text-[#0e1e3a]">{children}</span>
     </div>
   )
 }
@@ -158,16 +158,16 @@ function CallerBody({
           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-bold text-indigo-700">
             <UserRound className="h-3.5 w-3.5" /> 내 고객
           </span>
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+          <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[11px] font-semibold text-[#475569]">
             {CUSTOMER_STATUS_LABEL[c.status]}
           </span>
         </div>
-        <div className="text-xl font-extrabold text-slate-900">
+        <div className="text-xl font-extrabold text-[#0e1e3a]">
           {c.name || '이름 미상'}
           {c.relation ? <span className="ml-1.5 text-sm font-semibold text-slate-500">· {c.relation}</span> : null}
           {a ? <span className="ml-1.5 text-sm font-semibold text-slate-500">· {a}세</span> : null}
         </div>
-        <div className="mt-2 divide-y divide-slate-50">
+        <div className="mt-2 divide-y divide-[#f1f5f9]">
           {c.registeredInsurers.length ? (
             <Row icon={<Inbox className="h-3.5 w-3.5" />} label="가입사">{c.registeredInsurers.join(', ')}</Row>
           ) : null}
@@ -201,12 +201,12 @@ function CallerBody({
           <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-700">
             <Inbox className="h-3.5 w-3.5" /> 내 DB (배정 고객)
           </span>
-          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+          <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[11px] font-semibold text-[#475569]">
             {LEAD_STATUS_LABEL[l.status]}
           </span>
         </div>
-        <div className="text-xl font-extrabold text-slate-900">{l.name || '이름 미상'}</div>
-        <div className="mt-2 divide-y divide-slate-50">
+        <div className="text-xl font-extrabold text-[#0e1e3a]">{l.name || '이름 미상'}</div>
+        <div className="mt-2 divide-y divide-[#f1f5f9]">
           {l.dbType ? <Row icon={<Inbox className="h-3.5 w-3.5" />} label="DB종류">{l.dbType}</Row> : null}
           {l.vendor ? <Row icon={<Inbox className="h-3.5 w-3.5" />} label="업체">{l.vendor}</Row> : null}
           {l.source ? <Row icon={<Inbox className="h-3.5 w-3.5" />} label="출처">{l.source}</Row> : null}
@@ -227,10 +227,10 @@ function CallerBody({
   // 미등록
   return (
     <div className="py-2 text-center">
-      <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100">
-        <HelpCircle className="h-7 w-7 text-slate-400" />
+      <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f1f5f9]">
+        <HelpCircle className="h-7 w-7 text-[#94a3b8]" />
       </div>
-      <div className="text-lg font-extrabold text-slate-900">{result.normalized || caller}</div>
+      <div className="text-lg font-extrabold text-[#0e1e3a]">{result.normalized || caller}</div>
       <p className="mt-1.5 text-sm text-slate-500">
         내 고객·내 DB에 없는 번호입니다.
         <br />신규 고객일 수 있어요.

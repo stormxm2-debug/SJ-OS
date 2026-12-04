@@ -33,23 +33,6 @@ See [`CTO_MANIFESTO.md`](./CTO_MANIFESTO.md) for the full governance charter.
 - **Tailwind CSS** — styling.
 - **electron-vite** — build/dev tooling.
 
-## UI 규칙 — 글자 대비 (반드시 지킬 것)
-
-앱 셸은 **어두운 테마**(`bg-slate-950 text-slate-200`)라, 기본 글자색이 **밝은 회색**이다.
-그래서 **흰색/밝은 배경** 위에 글자를 올리면, 색을 명시하지 않은 글자는 밝은 기본색을
-물려받아 **흰 바탕에 흰 글씨처럼 안 보인다** (발신자 확인 카드에서 실제로 발생).
-
-따라서 **흰색·밝은 배경의 카드/모달/오버레이/팝업**을 만들 때:
-1. 컨테이너 최상단에 **진한 기본 글자색을 명시**한다 — 예: `bg-white text-slate-900`.
-   (기본색 상속에 절대 의존하지 말 것.)
-2. 제목은 `text-slate-900`, 본문/값은 `text-slate-800`~`text-slate-700`,
-   보조 라벨은 `text-slate-600`(그 이하로 흐리게 쓰지 말 것). 강조는 `font-medium` 이상.
-3. 반대로 **어두운 배경** 위 글자는 `text-white`/`text-slate-100`~`200`.
-4. 비워질 수 있는 값은 폴백을 둔다 — 예: `{name || '이름 미상'}`.
-
-새 화면을 만든 뒤에는 이 대비 규칙을 먼저 자가 점검한다 (대표가 매번 "안 보인다"고
-지적하지 않도록).
-
 ## Project structure
 
 ```
@@ -68,20 +51,38 @@ Key areas:
 - `src/renderer/src/services/jarvis/` — Jarvis command/intent layer.
 - `src/renderer/src/backlog/` — backlog store and autonomous loop.
 
-## UI color rule (must follow)
+## UI 색상·글자 대비 규칙 (반드시 지킬 것)
 
-`tailwind.config.js` remaps colors for the bright theme, so default Tailwind
-names do NOT look like their names:
-- `slate` is inverted: `slate-50…500` are DARK, `slate-700…950` are light.
-- Accent families (sky, amber, emerald, violet, rose, indigo, cyan, orange,
-  teal, blue, green, fuchsia): shades `100–400` are remapped to DARK vivid
-  colors (they were text shades for the old dark theme).
+**이 앱은 밝은 테마**다(밝은 배경 + 진한 글자). 단, `tailwind.config.js`가 색 이름을
+바꿔 쓰기 때문에 **Tailwind 기본 색 이름이 이름대로 보이지 않는다.** 이걸 모르고
+`slate-900`(흰색)을 진한 글자로, `sky-100`(진한 파랑)을 연한 배경으로 써서 "안 보인다"는
+지적이 반복됐다.
 
-Therefore, for any light background / pastel tile / badge, use **fixed hex
-values** (e.g. `bg-[#e0f2fe] text-[#075985]`), never `bg-sky-100`,
-`bg-slate-100`, etc. `*-50` and `*-500…900` are unchanged. After changing
-colors, render the component with the built CSS and look at it before
-reporting.
+### 실제 색 (tailwind.config.js 기준)
+| 토큰 | 실제 색 | 쓰임 |
+|---|---|---|
+| `slate-50`~`300` | 거의 검정~진회색 (`#0b1120`~`#334155`) | **진한 글자** (`text-slate-100/200`) |
+| `slate-500` | 중간 회색 `#64748b` | 보조 글자 (이보다 흐리게 쓰지 말 것) |
+| `slate-600`~`700` | 연회색 `#94a3b8`/`#cbd5e1` | 비활성·구분선 (글자로 쓰지 말 것) |
+| `slate-800` | `#e2e8f0` | 테두리 |
+| `slate-900` | **흰색** `#ffffff` | 카드 배경 (**글자색으로 쓰면 안 보임**) |
+| `slate-950` | `#f5f8fd` | 앱 배경 |
+| 강조색(sky·amber·emerald·violet·rose·indigo·cyan·orange·teal·blue·green·fuchsia) `100`~`400` | **진한 원색** | 글자색으로만 (배경으로 쓰면 진하게 나옴) |
+| 강조색 `50`, `500`~`900` | 원래 Tailwind 색 | 그대로 |
+
+### 규칙
+1. **새로 만드는 화면은 고정 색코드(hex)를 쓴다.** 연한 배경·칩·배지는 특히 그렇다.
+   - 제목/값: `text-[#0e1e3a]` · 본문: `text-[#334155]` · 보조 라벨: `text-[#475569]`~`text-[#64748b]`
+   - 카드: `bg-white` · 연회색 칸: `bg-[#f1f5f9]` · 테두리: `border-[#e2e8f0]`
+   - 연한 색 칸 예: 하늘 `bg-[#e0f2fe] text-[#075985]`, 노랑 `bg-[#fef3c7] text-[#92400e]`,
+     초록 `bg-[#d1fae5] text-[#065f46]`, 보라 `bg-[#ede9fe] text-[#5b21b6]`, 빨강 `bg-[#ffe4e6] text-[#be123c]`
+   - 진한 배경(남색 `#0e1e3a` 등) 위 글자는 `text-white` 또는 금색 `text-[#e6c877]`
+2. **`bg-sky-100`·`bg-slate-100` 같은 연한 배경 토큰, `text-slate-900`·`text-slate-600` 같은 글자 토큰을 쓰지 않는다.**
+   (기존 화면의 `text-slate-100/200`·`bg-slate-950/900`은 위 표대로 동작하므로 그대로 둬도 된다.)
+3. **흰 카드·모달·오버레이·팝업은 컨테이너에 진한 글자색을 명시한다** — 예: `bg-white text-[#0e1e3a]`.
+   기본 글자색 상속에 기대지 않는다.
+4. 비어 있을 수 있는 값은 폴백을 둔다 — 예: `{name || '이름 미상'}`.
+5. **색을 바꾼 뒤에는 빌드된 CSS(`out/renderer/assets/index-*.css`)로 실제로 렌더링해 보고 확인한 다음 보고한다.**
 
 ## Commands
 
