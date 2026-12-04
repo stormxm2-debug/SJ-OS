@@ -1,7 +1,7 @@
 import type { CustomerRecord } from '@shared/commercial/models'
 import type { Lead } from './leadService'
 import { listCustomers } from './customerService'
-import { listMyLeads } from './leadService'
+import { listMyLeads, listAllLeads } from './leadService'
 
 /**
  * 발신자 확인(Caller ID) — 전화가 오면 그 번호가 "내 고객"이거나 "내가 받은 DB(리드)"인지
@@ -46,10 +46,13 @@ function samePhone(a: string, b: string): boolean {
 }
 
 /**
- * 번호로 발신자 식별. 내 고객 → 내 DB(리드) 순으로 찾는다.
+ * 번호로 발신자 식별. 내 고객 → DB(리드) 순으로 찾는다.
  * 매칭이 없으면 kind: 'none' (미등록 — 신규일 수 있음).
+ *
+ * allLeads=true면 전체 DB에서 찾는다 (대표·관리자·총무용). 그 외(FC·팀장)는 본인에게
+ * 배정된 DB만. 어느 경우든 실제 경계는 RLS가 쥔다.
  */
-export async function lookupByPhone(raw: string): Promise<CallerLookupResult> {
+export async function lookupByPhone(raw: string, opts?: { allLeads?: boolean }): Promise<CallerLookupResult> {
   const normalized = normalizePhone(raw)
   if (!normalized) return { kind: 'none', normalized: '' }
 
@@ -64,9 +67,9 @@ export async function lookupByPhone(raw: string): Promise<CallerLookupResult> {
     /* 조회 실패는 리드 조회로 넘어간다 */
   }
 
-  // 내가 받은 DB(리드)
+  // DB(리드) — 대표·관리자·총무는 전체, FC·팀장은 본인 배정분
   try {
-    const res = await listMyLeads()
+    const res = opts?.allLeads ? await listAllLeads() : await listMyLeads()
     if (res.ok) {
       const hit = res.leads.find((l) => samePhone(normalizePhone(l.phone), normalized))
       if (hit) return { kind: 'lead', normalized, lead: hit }

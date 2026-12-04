@@ -5,6 +5,7 @@ import { CUSTOMER_STATUS_LABEL } from '@renderer/services/commercial/customerVal
 import { LEAD_STATUS_LABEL } from '@renderer/services/commercial/leadService'
 import { getBirthInfo } from '@renderer/services/commercial/birthdayService'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
+import { useSession } from '@renderer/navigation/SessionContext'
 import type { View } from '@renderer/navigation/types'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 
@@ -44,6 +45,9 @@ function age(birthYear?: number): number | null {
 
 export default function CallerLookupOverlay(): JSX.Element | null {
   const { navigate } = useNavigation()
+  const { session } = useSession()
+  // 대표·관리자·총무는 전체 DB에서, FC·팀장은 본인 배정 DB에서 발신자를 찾는다.
+  const allLeads = session.role === 'owner' || session.role === 'admin' || session.role === 'back-office'
   const [caller, setCaller] = useState<string | null>(() => readCaller())
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<CallerLookupResult | null>(null)
@@ -63,7 +67,7 @@ export default function CallerLookupOverlay(): JSX.Element | null {
     let alive = true
     setLoading(true)
     setResult(null)
-    void lookupByPhone(caller).then((r) => {
+    void lookupByPhone(caller, { allLeads }).then((r) => {
       if (alive) {
         setResult(r)
         setLoading(false)
@@ -72,7 +76,7 @@ export default function CallerLookupOverlay(): JSX.Element | null {
     return () => {
       alive = false
     }
-  }, [caller])
+  }, [caller, allLeads])
 
   const close = useCallback((): void => {
     clearCallerParam()
@@ -87,7 +91,7 @@ export default function CallerLookupOverlay(): JSX.Element | null {
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onClick={close}>
       <div
-        className="w-full max-w-md overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+        className="w-full max-w-md overflow-hidden rounded-t-3xl bg-white text-slate-900 shadow-2xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 헤더 */}
@@ -128,9 +132,9 @@ export default function CallerLookupOverlay(): JSX.Element | null {
 function Row({ icon, label, children }: { icon: JSX.Element; label: string; children: ReactNode }): JSX.Element {
   return (
     <div className="flex items-start gap-2 py-1.5 text-[13px]">
-      <span className="mt-0.5 shrink-0 text-slate-400">{icon}</span>
-      <span className="w-14 shrink-0 font-semibold text-slate-500">{label}</span>
-      <span className="min-w-0 flex-1 break-words text-slate-800">{children}</span>
+      <span className="mt-0.5 shrink-0 text-slate-500">{icon}</span>
+      <span className="w-14 shrink-0 font-semibold text-slate-600">{label}</span>
+      <span className="min-w-0 flex-1 break-words font-medium text-slate-900">{children}</span>
     </div>
   )
 }
@@ -159,9 +163,9 @@ function CallerBody({
           </span>
         </div>
         <div className="text-xl font-extrabold text-slate-900">
-          {c.name}
-          {c.relation ? <span className="ml-1.5 text-sm font-semibold text-slate-400">· {c.relation}</span> : null}
-          {a ? <span className="ml-1.5 text-sm font-semibold text-slate-400">· {a}세</span> : null}
+          {c.name || '이름 미상'}
+          {c.relation ? <span className="ml-1.5 text-sm font-semibold text-slate-500">· {c.relation}</span> : null}
+          {a ? <span className="ml-1.5 text-sm font-semibold text-slate-500">· {a}세</span> : null}
         </div>
         <div className="mt-2 divide-y divide-slate-50">
           {c.registeredInsurers.length ? (

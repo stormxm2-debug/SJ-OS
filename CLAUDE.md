@@ -33,6 +33,23 @@ See [`CTO_MANIFESTO.md`](./CTO_MANIFESTO.md) for the full governance charter.
 - **Tailwind CSS** — styling.
 - **electron-vite** — build/dev tooling.
 
+## UI 규칙 — 글자 대비 (반드시 지킬 것)
+
+앱 셸은 **어두운 테마**(`bg-slate-950 text-slate-200`)라, 기본 글자색이 **밝은 회색**이다.
+그래서 **흰색/밝은 배경** 위에 글자를 올리면, 색을 명시하지 않은 글자는 밝은 기본색을
+물려받아 **흰 바탕에 흰 글씨처럼 안 보인다** (발신자 확인 카드에서 실제로 발생).
+
+따라서 **흰색·밝은 배경의 카드/모달/오버레이/팝업**을 만들 때:
+1. 컨테이너 최상단에 **진한 기본 글자색을 명시**한다 — 예: `bg-white text-slate-900`.
+   (기본색 상속에 절대 의존하지 말 것.)
+2. 제목은 `text-slate-900`, 본문/값은 `text-slate-800`~`text-slate-700`,
+   보조 라벨은 `text-slate-600`(그 이하로 흐리게 쓰지 말 것). 강조는 `font-medium` 이상.
+3. 반대로 **어두운 배경** 위 글자는 `text-white`/`text-slate-100`~`200`.
+4. 비워질 수 있는 값은 폴백을 둔다 — 예: `{name || '이름 미상'}`.
+
+새 화면을 만든 뒤에는 이 대비 규칙을 먼저 자가 점검한다 (대표가 매번 "안 보인다"고
+지적하지 않도록).
+
 ## Project structure
 
 ```
