@@ -75,6 +75,10 @@ export interface Lead {
   /** 부재 등 연결 안 된 콜 시도 횟수 (3회면 다른 FC와 교환 권장) */
   callAttempts?: number
   lastAttemptAt?: string | null
+  /** FC가 고친 고객 정보 (항목 이름 → 값). 원본 memo 는 그대로 */
+  fcEdits?: Record<string, string> | null
+  /** FC가 [완료]를 누른 시각 — 목록 맨 아래로 */
+  fcDoneAt?: string | null
 }
 
 /** DB 업체(회사) 레지스트리 항목 (관리자 관리). */
@@ -158,6 +162,8 @@ function mapLead(r: Record<string, any>): Lead {
     fcNoteAt: r.fc_note_at ?? null,
     callAttempts: Number(r.call_attempts ?? 0),
     lastAttemptAt: r.last_attempt_at ?? null,
+    fcEdits: r.fc_edits && typeof r.fc_edits === 'object' ? (r.fc_edits as Record<string, string>) : null,
+    fcDoneAt: r.fc_done_at ?? null,
     createdAt: String(r.created_at ?? '')
   }
 }
@@ -252,7 +258,7 @@ export async function listAllLeads(): Promise<{ ok: boolean; leads: Lead[]; erro
   try {
     const { data, error } = await client
       .from('leads')
-      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at')
+      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at, fc_edits, fc_done_at')
       .order('assigned_at', { ascending: false })
       .limit(500)
     if (error) return { ok: false, leads: [], error: error.message }
@@ -271,7 +277,7 @@ export async function listMyLeads(): Promise<{ ok: boolean; leads: Lead[]; error
   try {
     const { data, error } = await client
       .from('leads')
-      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at')
+      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at, fc_edits, fc_done_at')
       .eq('assigned_fc_id', me)
       .order('assigned_at', { ascending: false })
       .limit(500)
@@ -379,6 +385,81 @@ export function leadPersonInfo(rows: { label: string | null; value: string }[]):
     rrnFront = `${String(y).slice(2)}${String(birth.getMonth() + 1).padStart(2, '0')}${String(birth.getDate()).padStart(2, '0')}-${g}`
   }
   return { rrn, rrnFront, age: age != null && age >= 0 && age < 130 ? age : null }
+}
+
+/** 주소처럼 보이는 조각 (동·로·길·읍·면·리·번지·아파트·인근 등) */
+const ADDR_RE = /(\S+(동|로|길|읍|면|리|가)(\s|$|\d))|아파트|빌라|번지|인근|\d+-\d+/
+
+/**
+ * DB 카드에 보여 줄 항목 — 원본 메모를 항목별로 나누고 '주소' 칸을 만든다.
+ * 주소 = 시/도 + 구군 + 메모 속 주소 조각(예: "송하동 광주대학교 인근"). 메모에는 나머지 조각만 남긴다.
+ */
+export function leadFields(memo: string | null | undefined): { label: string; value: string }[] {
+  const rows = parseLeadMemo(memo)
+  const out: { label: string; value: string }[] = []
+  const val = (re: RegExp): string => rows.find((r) => r.label && re.test(r.label))?.value ?? ''
+  const hasAddr = rows.some((r) => r.label && /^주소|상세주소|거주지/.test(r.label))
+  let addrPiece = ''
+  for (const r of rows) {
+    if (!r.label) {
+      // 이름 없는 덩어리 = 주소로 본다
+      if (!addrPiece && ADDR_RE.test(r.value)) addrPiece = r.value
+      else out.push({ label: '메모', value: r.value })
+      continue
+    }
+    if (!hasAddr && /^(메모|비고|특이사항)$/.test(r.label)) {
+      const segs = r.value.split('/').map((x) => x.trim()).filter(Boolean)
+      const rest: string[] = []
+      for (const seg of segs) {
+        if (!addrPiece && ADDR_RE.test(seg) && !/[:：]/.test(seg)) addrPiece = seg
+        else rest.push(seg)
+      }
+      if (rest.length) out.push({ label: r.label, value: rest.join(' / ') })
+      continue
+    }
+    out.push({ label: r.label, value: r.value })
+  }
+  if (!hasAddr) {
+    const region = [val(/시\/?도|^시도$|^지역$/), val(/구군|시군구|동읍면/)].filter(Boolean).join(' ')
+    const addr = [region, addrPiece].filter(Boolean).join(' ').trim()
+    if (addr) {
+      // 구군(또는 시/도) 바로 뒤에 주소 칸
+      let at = out.findIndex((r) => /구군|시군구|동읍면/.test(r.label))
+      if (at < 0) at = out.findIndex((r) => /시\/?도|지역/.test(r.label))
+      out.splice(at >= 0 ? at + 1 : out.length, 0, { label: '주소', value: addr })
+    }
+  }
+  return out
+}
+
+/** FC가 고친 고객 정보 저장 (빈 값 항목은 지움). */
+export async function saveLeadEdits(leadId: string, edits: Record<string, string>): Promise<{ ok: boolean; edits?: Record<string, string> | null; error?: string }> {
+  const client = await getClient()
+  if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  const clean: Record<string, string> = {}
+  for (const [k, v] of Object.entries(edits)) if (k.trim() && v.trim()) clean[k.trim()] = v.trim().slice(0, 300)
+  const value = Object.keys(clean).length ? clean : null
+  try {
+    const { error } = await client.from('leads').update({ fc_edits: value }).eq('id', leadId)
+    if (error) return { ok: false, error: '수정 정보 저장에 실패했습니다.' }
+    return { ok: true, edits: value }
+  } catch {
+    return { ok: false, error: '수정 정보 저장 중 오류가 발생했습니다.' }
+  }
+}
+
+/** [완료] 표시/해제 — 완료한 DB는 목록 맨 아래로. */
+export async function setLeadDone(leadId: string, done: boolean): Promise<{ ok: boolean; at?: string | null; error?: string }> {
+  const client = await getClient()
+  if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  const at = done ? new Date().toISOString() : null
+  try {
+    const { error } = await client.from('leads').update({ fc_done_at: at }).eq('id', leadId)
+    if (error) return { ok: false, error: '완료 표시에 실패했습니다.' }
+    return { ok: true, at }
+  } catch {
+    return { ok: false, error: '완료 표시 중 오류가 발생했습니다.' }
+  }
 }
 
 /** DB 원본 메모("날짜: … / 상품: … / 시/도: …")를 항목별로 나눈다. 형식이 아니면 한 덩어리. */
@@ -862,7 +943,7 @@ export async function listAllLeadsFull(): Promise<{ ok: boolean; leads: Lead[]; 
     const { rows, error } = await fetchAllPages<Record<string, unknown>>(async (from, to) => {
       const res = await client
         .from('leads')
-        .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at')
+        .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at, fc_edits, fc_done_at')
         .order('created_at', { ascending: false })
         .order('id', { ascending: true })
         .range(from, to)

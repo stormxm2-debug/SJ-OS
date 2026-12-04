@@ -44,3 +44,17 @@ test('만 나이: 생일 전이면 한 살 적게', () => {
   assert.equal(m.koreanAge(new Date(1960, 5, 14), new Date(2026, 5, 13)), 65)
   assert.equal(m.koreanAge(new Date(1960, 5, 14), new Date(2026, 5, 14)), 66)
 })
+
+test('주소 칸: 시/도 + 구군 + 메모 속 주소 조각, 메모엔 나머지만', () => {
+  const f = m.leadFields('날짜: 12월 03일 / 상품: 고령 / 시/도: 광주 / 구군/동읍면: 남구 / 나이: 1957-08-17 / 성별: 여 / 메모: 송하동 광주대학교 인근/본인점검/보험료:20만원대/오후통화희망/평일방문희망')
+  const by = Object.fromEntries(f.map((r) => [r.label, r.value]))
+  assert.equal(by['주소'], '광주 남구 송하동 광주대학교 인근')
+  assert.equal(by['메모'], '본인점검 / 보험료:20만원대 / 오후통화희망 / 평일방문희망')
+  assert.equal(f.findIndex((r) => r.label === '주소'), f.findIndex((r) => r.label === '구군/동읍면') + 1)
+})
+
+test('주소 칸: 메모 주소가 번지 형태여도 찾는다', () => {
+  const f = m.leadFields('시/도: 광주 / 구군/동읍면: 서구 / 메모: 쌍촌동 용산아파트 인근 / 본인점검/보험료: 20만원대')
+  const by = Object.fromEntries(f.map((r) => [r.label, r.value]))
+  assert.equal(by['주소'], '광주 서구 쌍촌동 용산아파트 인근')
+})

@@ -28,6 +28,14 @@ import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 import LeadBookingSheet from '@renderer/components/leads/LeadBookingSheet'
 
 /** DB 메모(주소·지역 열)에서 길찾기용 주소를 뽑는다(가장 상세한 세그먼트). */
+/** 길찾기·상담 장소용 주소 — FC가 고친 주소 > 만든 주소 칸 > 메모에서 추정 */
+function leadAddress(l: Lead): string {
+  const edited = l.fcEdits?.['주소']?.trim()
+  if (edited) return edited
+  const made = leadFields(l.memo).find((f) => f.label === '주소')?.value
+  return made || addressForNav(l.memo ?? '')
+}
+
 function addressForNav(memo: string): string {
   const parts = memo
     .split(/[/|·]/)
@@ -65,6 +73,9 @@ import {
   markCalled,
   saveLeadNote,
   parseLeadMemo,
+  leadFields,
+  saveLeadEdits,
+  setLeadDone,
   leadPersonInfo,
   recordMissedCall,
   MAX_CALL_ATTEMPTS,
@@ -162,12 +173,19 @@ export default function LeadDistributionPage(): JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false) // 대표 화면: 종류·업체 관리 펼침
 
   const [leads, setLeads] = useState<Lead[]>([])
+  // 작업 중 카드(이번에 콜·상태·메모를 건드린 것) — 탭 필터와 상관없이 제자리에 남긴다
+  const [stickyIds, setStickyIds] = useState<Set<string>>(new Set())
+  const stick = (id: string): void => setStickyIds((s0) => (s0.has(id) ? s0 : new Set(s0).add(id)))
+  // FC가 고친 고객 정보 (카드별 입력 중 값)
+  const [editDrafts, setEditDrafts] = useState<Record<string, Record<string, string>>>({})
+  const [editBusyId, setEditBusyId] = useState<string | null>(null)
   // FC 메모 — 카드마다 늘 열려 있는 입력칸(초안) + 빠른 문구
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [noteBusyId, setNoteBusyId] = useState<string | null>(null)
   const draftOf = (l: Lead): string => drafts[l.id] ?? l.fcNote ?? ''
   const patchLead = (id: string, patch: Partial<Lead>): void => setLeads((prev) => prev.map((x) => (x.id === id ? { ...x, ...patch } : x)))
   const saveNote = async (l: Lead, text?: string): Promise<void> => {
+    stick(l.id)
     const value = (text ?? draftOf(l)).trim()
     setNoteBusyId(l.id)
     const res = await saveLeadNote(l.id, value)
@@ -183,6 +201,37 @@ export default function LeadDistributionPage(): JSX.Element {
       return n
     })
   }
+  const saveEdits = async (l: Lead): Promise<void> => {
+    stick(l.id)
+    const merged = { ...(l.fcEdits ?? {}), ...(editDrafts[l.id] ?? {}) }
+    setEditBusyId(l.id)
+    const res = await saveLeadEdits(l.id, merged)
+    setEditBusyId(null)
+    if (!res.ok) {
+      window.alert(res.error ?? '저장 실패')
+      return
+    }
+    patchLead(l.id, { fcEdits: res.edits ?? null })
+    setEditDrafts((d) => {
+      const n = { ...d }
+      delete n[l.id]
+      return n
+    })
+  }
+  const toggleDone = async (l: Lead): Promise<void> => {
+    const res = await setLeadDone(l.id, !l.fcDoneAt)
+    if (!res.ok) {
+      window.alert(res.error ?? '완료 표시 실패')
+      return
+    }
+    patchLead(l.id, { fcDoneAt: res.at ?? null })
+    setStickyIds((s0) => {
+      const n = new Set(s0)
+      n.delete(l.id)
+      return n
+    })
+  }
+
   const addQuick = (l: Lead, phrase: string): void => {
     const cur = draftOf(l).trim()
     setDrafts((d) => ({ ...d, [l.id]: cur ? `${phrase}\n${cur}` : phrase }))
@@ -191,6 +240,7 @@ export default function LeadDistributionPage(): JSX.Element {
   // 부재 1·2·3차 → 3차면 다른 FC와 교환 권장
   const [swapTo, setSwapTo] = useState<Record<string, string>>({})
   const doMissed = async (l: Lead): Promise<void> => {
+    stick(l.id)
     const res = await recordMissedCall(l)
     if (!res.ok) {
       window.alert(res.error ?? '부재 기록 실패')
@@ -629,19 +679,25 @@ export default function LeadDistributionPage(): JSX.Element {
     [leads, typeFilter, fcFilter]
   )
   // + 상태 필터, 급한 순(24시간 초과 → 미콜 → 나머지)
+  // 순서는 '완료 안 한 것 먼저, 배정 최신순'으로 고정 — 통화됨·상태를 바꿔도 카드가 움직이지 않는다.
+  // 작업 중(이번에 손댄) 카드는 상태가 바뀌어도 지금 보는 칸에 남는다. [완료]를 눌러야 맨 아래로.
   const filteredLeads = useMemo(() => {
-    const rank = (l: Lead): number => (isOverdue(l) ? 0 : l.status === 'new' ? 1 : 2)
-    return baseLeads.filter((l) => inTab(l, statusTab)).sort((a, b) => rank(a) - rank(b))
-  }, [baseLeads, statusTab])
+    const t = (l: Lead): number => Date.parse(l.assignedAt ?? l.createdAt) || 0
+    return baseLeads
+      .filter((l) => inTab(l, statusTab) || stickyIds.has(l.id))
+      .sort((a, b) => (a.fcDoneAt ? 1 : 0) - (b.fcDoneAt ? 1 : 0) || t(b) - t(a) || a.id.localeCompare(b.id))
+  }, [baseLeads, statusTab, stickyIds])
   const tabCount = (t: StatusTab): number => baseLeads.filter((l) => inTab(l, t)).length
 
   const doCall = async (lead: Lead): Promise<void> => {
+    stick(lead.id)
     const res = await markCalled(lead.id)
     if (res.ok) await load()
     else setError(res.error ?? '처리 실패')
   }
 
   const doStatus = async (lead: Lead, status: LeadStatus): Promise<void> => {
+    stick(lead.id)
     // 미콜에서 벗어나는 첫 상태 변경이면 첫 접촉 시각도 함께 기록 (24h SLA 판정 근거).
     const res = await updateLeadStatus(lead.id, status, { stampFirstCall: !lead.firstCallAt && status !== 'new' })
     if (res.ok) await load()
@@ -1574,7 +1630,8 @@ export default function LeadDistributionPage(): JSX.Element {
                   key={l.id}
                   className={[
                     'flex flex-col rounded-2xl border bg-white p-3 shadow-sm',
-                    isOverdue(l) ? 'border-rose-300' : picked.has(l.id) ? 'border-[#0e1e3a]' : 'border-[#e2e8f0]'
+                    l.fcDoneAt ? 'opacity-60' : '',
+                    isOverdue(l) && !l.fcDoneAt ? 'border-rose-300' : picked.has(l.id) ? 'border-[#0e1e3a]' : 'border-[#e2e8f0]'
                   ].join(' ')}
                 >
                   {/* 1줄: (선택) 이름 · 상태 · 남은 시간 */}
@@ -1590,6 +1647,7 @@ export default function LeadDistributionPage(): JSX.Element {
                     ) : null}
                     <span className="min-w-0 flex-1 truncate text-[18px] font-extrabold text-[#0e1e3a]">{l.name}</span>
                     <span className={['shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold', STATUS_CHIP[l.status]].join(' ')}>{LEAD_STATUS_LABEL[l.status]}</span>
+                    {l.fcDoneAt ? <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">완료</span> : null}
                   </div>
                   {/* 2줄: 종류·업체·담당·남은 시간 */}
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-[12px]">
@@ -1605,7 +1663,13 @@ export default function LeadDistributionPage(): JSX.Element {
                     </span>
                   </div>
                   {(() => {
-                    const rows = parseLeadMemo(l.memo)
+                    const fields = leadFields(l.memo)
+                    const savedEdits = l.fcEdits ?? {}
+                    const draftEdits = editDrafts[l.id] ?? {}
+                    const editVal = (label: string): string => draftEdits[label] ?? savedEdits[label] ?? ''
+                    // 화면 계산(나이·주소 등)은 고친 값 우선
+                    const rows = fields.map((f) => ({ label: f.label as string | null, value: editVal(f.label).trim() || f.value }))
+                    const editsDirty = Object.keys(draftEdits).some((k) => (draftEdits[k] ?? '').trim() !== (savedEdits[k] ?? '').trim())
                     const info = leadPersonInfo(rows)
                     const gender = rows.find((x) => x.label && /성별/.test(x.label))?.value
                     const attempts = l.callAttempts ?? 0
@@ -1650,25 +1714,59 @@ export default function LeadDistributionPage(): JSX.Element {
                           </div>
                         ) : null}
 
-                        {/* 상세 정보 — 업체가 준 메모를 항목별로 크게 */}
-                        {rows.length > 0 ? (
-                          <div className="mt-2 rounded-xl bg-[#f8fafc] px-3 py-2">
-                            {rows.map((row, i) =>
-                              row.label ? (
-                                <div key={i} className="flex gap-2 py-0.5 text-[14px] leading-6">
-                                  <span className="w-[86px] shrink-0 text-[13px] text-[#64748b]">{row.label}</span>
-                                  <span className="min-w-0 flex-1 break-words font-semibold text-[#0e1e3a]">
-                                    {row.value}
-                                    {info.age != null && /나이|생년|생일/.test(row.label) ? <span className="ml-1.5 text-[#b0821f]">(만 {info.age}세)</span> : null}
-                                  </span>
-                                </div>
-                              ) : (
-                                <div key={i} className="flex items-start gap-1.5 py-0.5 text-[14px] leading-6 text-[#0e1e3a]">
-                                  <MapPin className="mt-1 h-3.5 w-3.5 shrink-0 text-[#94a3b8]" />
-                                  <span className="break-words">{row.value}</span>
-                                </div>
-                              )
-                            )}
+                        {/* 고객 정보 카드 — 왼쪽 원래 정보 / 오른쪽 내가 고친 정보 */}
+                        {fields.length > 0 ? (
+                          <div className="mt-2">
+                            <div className="mb-1 grid grid-cols-2 gap-2 px-1 text-[11px] font-bold text-[#94a3b8]">
+                              <span>받은 정보</span>
+                              <span>{mine ? '수정 (통화하며 고치기)' : '수정된 정보'}</span>
+                            </div>
+                            <div className="space-y-1.5">
+                              {fields.map((f) => {
+                                const ev = editVal(f.label)
+                                const edited = ev.trim() !== '' && ev.trim() !== f.value
+                                return (
+                                  <div key={f.label} className={['rounded-xl border bg-white p-2 shadow-sm', edited ? 'border-[#c6982f]/60' : 'border-[#e2e8f0]'].join(' ')}>
+                                    <div className="mb-1 text-[11px] font-bold text-[#64748b]">
+                                      {f.label}
+                                      {info.age != null && /나이|생년|생일/.test(f.label) ? <span className="ml-1 text-[#b0821f]">만 {info.age}세</span> : null}
+                                    </div>
+                                    <div className="grid grid-cols-2 gap-2">
+                                      <div className="min-w-0 break-words rounded-lg bg-[#f8fafc] px-2 py-1.5 text-[14px] font-semibold leading-6 text-[#0e1e3a]">
+                                        {f.label === '주소' ? <MapPin className="mr-0.5 inline h-3.5 w-3.5 text-[#94a3b8]" /> : null}
+                                        {f.value}
+                                      </div>
+                                      {mine ? (
+                                        <textarea
+                                          value={ev}
+                                          rows={f.value.length > 18 ? 2 : 1}
+                                          onChange={(e) => setEditDrafts((d) => ({ ...d, [l.id]: { ...(d[l.id] ?? {}), [f.label]: e.target.value } }))}
+                                          placeholder="고칠 내용"
+                                          className={[
+                                            'min-w-0 resize-none rounded-lg border px-2 py-1.5 text-[14px] leading-6 outline-none focus:border-[#c6982f]',
+                                            edited ? 'border-[#c6982f]/60 bg-[#fdf7ea] font-semibold text-[#0e1e3a]' : 'border-[#e2e8f0] bg-white text-[#0e1e3a]'
+                                          ].join(' ')}
+                                        />
+                                      ) : (
+                                        <div className={['min-w-0 break-words rounded-lg px-2 py-1.5 text-[14px] leading-6', edited ? 'bg-[#fdf7ea] font-semibold text-[#0e1e3a]' : 'text-[#cbd5e1]'].join(' ')}>
+                                          {edited ? ev : '—'}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                            {mine && editsDirty ? (
+                              <button
+                                type="button"
+                                disabled={editBusyId === l.id}
+                                onClick={() => void saveEdits(l)}
+                                className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl bg-[#c6982f] py-2.5 text-[14px] font-extrabold text-[#201603] disabled:opacity-50"
+                              >
+                                {editBusyId === l.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 고친 정보 저장
+                              </button>
+                            ) : null}
                           </div>
                         ) : null}
 
@@ -1876,8 +1974,22 @@ export default function LeadDistributionPage(): JSX.Element {
 
                   {l.memo && !compact ? (
                     <div className="mt-2">
-                      <MapNavButtons location={addressForNav(l.memo)} />
+                      <MapNavButtons location={leadAddress(l)} />
                     </div>
+                  ) : null}
+
+                  {/* 완료 — 누르면 맨 아래로 (통화·수정이 끝났을 때) */}
+                  {mine ? (
+                    <button
+                      type="button"
+                      onClick={() => void toggleDone(l)}
+                      className={[
+                        'mt-2.5 inline-flex w-full items-center justify-center gap-1 rounded-xl py-2.5 text-[14px] font-extrabold',
+                        l.fcDoneAt ? 'border border-[#e2e8f0] bg-white text-[#64748b]' : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      ].join(' ')}
+                    >
+                      <CheckCircle2 className="h-4 w-4" /> {l.fcDoneAt ? '다시 열기 (위로)' : '완료 — 아래로 보내기'}
+                    </button>
                   ) : null}
 
                   {/* 관리자 줄: 재배정 · 배정 취소 · 삭제 */}
@@ -1929,7 +2041,7 @@ export default function LeadDistributionPage(): JSX.Element {
       {bookingLead ? (
         <LeadBookingSheet
           lead={bookingLead}
-          address={addressForNav(bookingLead.memo ?? '')}
+          address={leadAddress(bookingLead)}
           details={parseLeadMemo(bookingLead.memo)
             .map((r) => (r.label ? `${r.label}: ${r.value}` : r.value))
             .join(' / ')}
