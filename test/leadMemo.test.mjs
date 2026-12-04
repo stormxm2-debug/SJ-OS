@@ -49,7 +49,10 @@ test('주소 칸: 시/도 + 구군 + 메모 속 주소 조각, 메모엔 나머�
   const f = m.leadFields('날짜: 12월 03일 / 상품: 고령 / 시/도: 광주 / 구군/동읍면: 남구 / 나이: 1957-08-17 / 성별: 여 / 메모: 송하동 광주대학교 인근/본인점검/보험료:20만원대/오후통화희망/평일방문희망')
   const by = Object.fromEntries(f.map((r) => [r.label, r.value]))
   assert.equal(by['주소'], '광주 남구 송하동 광주대학교 인근')
-  assert.equal(by['메모'], '본인점검 / 보험료:20만원대 / 오후통화희망 / 평일방문희망')
+  assert.equal(by['메모'], '본인점검')
+  assert.equal(by['보험료'], '20만원대')
+  assert.equal(by['통화 시간'], '오후통화')
+  assert.equal(by['방문 시간'], '평일방문')
   assert.equal(f.findIndex((r) => r.label === '주소'), f.findIndex((r) => r.label === '구군/동읍면') + 1)
 })
 
@@ -57,4 +60,13 @@ test('주소 칸: 메모 주소가 번지 형태여도 찾는다', () => {
   const f = m.leadFields('시/도: 광주 / 구군/동읍면: 서구 / 메모: 쌍촌동 용산아파트 인근 / 본인점검/보험료: 20만원대')
   const by = Object.fromEntries(f.map((r) => [r.label, r.value]))
   assert.equal(by['주소'], '광주 서구 쌍촌동 용산아파트 인근')
+})
+
+test('보험료·통화·방문 칸 (괄호·상시 표현)', () => {
+  const by = Object.fromEntries(m.leadFields('시/도: 전남 / 구군/동읍면: 목포시 / 메모: 수문로 20번길 7-32/본인점검/보험료20만원(본인)/상시통화/상시방문').map((r) => [r.label, r.value]))
+  assert.equal(by['보험료'], '20만원(본인)')
+  assert.equal(by['통화 시간'], '상시통화')
+  assert.equal(by['방문 시간'], '상시방문')
+  assert.equal(by['주소'], '전남 목포시 수문로 20번길 7-32')
+  assert.equal(by['메모'], '본인점검')
 })

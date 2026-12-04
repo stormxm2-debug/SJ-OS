@@ -1730,32 +1730,52 @@ export default function LeadDistributionPage(): JSX.Element {
                     }
                     return (
                       <>
-                        {/* 고객 요약 — 나이·성별·주민번호 */}
-                        {info.age != null || info.rrn || info.rrnFront || gender ? (
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            {info.age != null ? (
-                              <span className="rounded-lg bg-[#0e1e3a] px-2.5 py-1 text-[14px] font-extrabold text-white">만 {info.age}세</span>
-                            ) : null}
-                            {gender ? <span className="rounded-lg bg-[#eef2f8] px-2.5 py-1 text-[14px] font-bold text-[#0e1e3a]">{gender}</span> : null}
-                            {info.rrn ? (
-                              <span className="rounded-lg bg-[#eef2f8] px-2.5 py-1 text-[14px] font-bold tracking-wide text-[#0e1e3a]">{info.rrn}</span>
-                            ) : info.rrnFront ? (
-                              <span className="rounded-lg bg-[#eef2f8] px-2.5 py-1 text-[14px] font-bold tracking-wide text-[#0e1e3a]" title="생년월일·성별로 만든 앞자리">
-                                {info.rrnFront}●●●●●●
-                              </span>
-                            ) : null}
-                          </div>
-                        ) : null}
+                        {/* 받은 날짜·상품 — 고치지 않는 정보 */}
+                        {(() => {
+                          const date = fields.find((f) => f.label === '날짜')?.value
+                          const product = fields.find((f) => f.label === '상품')?.value
+                          return date || product ? (
+                            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[12px]">
+                              {date ? <span className="rounded-md bg-[#f1f5f9] px-2 py-0.5 text-[#475569]">📅 {date}</span> : null}
+                              {product ? <span className="rounded-md bg-[#f1f5f9] px-2 py-0.5 font-semibold text-[#475569]">상품 {product}</span> : null}
+                            </div>
+                          ) : null
+                        })()}
+
+                        {/* 한눈에 — 정사각형 색 칸 */}
+                        {(() => {
+                          const v = (label: string): string => rows.find((x) => x.label === label)?.value ?? ''
+                          const birth = rows.find((x) => x.label && /나이|생년|생일/.test(x.label))?.value ?? ''
+                          const tiles: { key: string; title: string; main: string; sub?: string; tone: string }[] = []
+                          if (info.age != null) tiles.push({ key: 'age', title: '만 나이', main: `${info.age}세`, sub: [gender, birth].filter(Boolean).join(' · '), tone: 'bg-[#0e1e3a] text-white' })
+                          if (info.rrn || info.rrnFront) tiles.push({ key: 'rrn', title: '주민번호', main: info.rrn ?? `${info.rrnFront}`, sub: info.rrn ? undefined : '●●●●●●', tone: 'bg-slate-100 text-slate-800' })
+                          const gu = v('구군/동읍면') || rows.find((x) => x.label && /구군|시군구/.test(x.label))?.value || ''
+                          if (gu) tiles.push({ key: 'gu', title: '구군/동읍면', main: gu, sub: v('시/도') || undefined, tone: 'bg-sky-100 text-sky-900' })
+                          if (v('보험료')) tiles.push({ key: 'prem', title: '보험료', main: v('보험료'), tone: 'bg-amber-100 text-amber-900' })
+                          if (v('통화 시간')) tiles.push({ key: 'call', title: '통화 시간', main: v('통화 시간'), tone: 'bg-emerald-100 text-emerald-900' })
+                          if (v('방문 시간')) tiles.push({ key: 'visit', title: '방문 시간', main: v('방문 시간'), tone: 'bg-violet-100 text-violet-900' })
+                          return tiles.length ? (
+                            <div className="mt-2 grid grid-cols-3 gap-2">
+                              {tiles.map((t) => (
+                                <div key={t.key} className={['flex aspect-square flex-col items-center justify-center rounded-2xl p-1.5 text-center shadow-sm', t.tone].join(' ')}>
+                                  <div className="text-[11px] font-bold opacity-75">{t.title}</div>
+                                  <div className={['mt-0.5 break-all font-extrabold leading-tight', t.main.length > 8 ? 'text-[14px]' : 'text-[19px]'].join(' ')}>{t.main}</div>
+                                  {t.sub ? <div className="mt-0.5 line-clamp-2 text-[10px] font-semibold opacity-75">{t.sub}</div> : null}
+                                </div>
+                              ))}
+                            </div>
+                          ) : null
+                        })()}
 
                         {/* 고객 정보 카드 — 왼쪽 원래 정보 / 오른쪽 내가 고친 정보 */}
-                        {fields.length > 0 ? (
-                          <div className="mt-2">
+                        {fields.some((f) => f.label !== '날짜' && f.label !== '상품') ? (
+                          <div className="mt-3">
                             <div className="mb-1 grid grid-cols-2 gap-2 px-1 text-[11px] font-bold text-[#94a3b8]">
                               <span>받은 정보</span>
                               <span>{mine ? '수정 (통화하며 고치기)' : '수정된 정보'}</span>
                             </div>
                             <div className="space-y-1.5">
-                              {fields.map((f) => {
+                              {fields.filter((f) => f.label !== '날짜' && f.label !== '상품').map((f) => {
                                 const ev = editVal(f.label)
                                 const edited = ev.trim() !== '' && ev.trim() !== f.value
                                 return (
@@ -1817,20 +1837,61 @@ export default function LeadDistributionPage(): JSX.Element {
                           )}
                           {mine ? (
                             <>
-                              {/* 1·2·3차 표시 */}
-                              <div className="mt-2 flex items-center gap-1.5 px-0.5">
-                                {[1, 2, 3].map((k) => (
-                                  <span
-                                    key={k}
-                                    className={[
-                                      'flex-1 rounded-lg py-1 text-center text-[12px] font-bold',
-                                      attempts >= k ? 'bg-rose-100 text-rose-700' : 'bg-[#f1f5f9] text-[#94a3b8]'
-                                    ].join(' ')}
-                                  >
-                                    {k}차 {attempts >= k ? '부재' : '—'}
-                                  </span>
-                                ))}
-                              </div>
+                              {/* TA 단계 — 1차 TA → 2차 통화 → 3차 통화 → 상담 약속 */}
+                              {(() => {
+                                const connected = !reachable || l.status === 'appointment' || l.status === 'consulting' || l.status === 'contracted'
+                                const booked = l.status === 'appointment' || l.status === 'consulting' || l.status === 'contracted'
+                                const steps = ['1차 TA', '2차 통화', '3차 통화', '상담 약속']
+                                // 지금 해야 할 단계: 연결 전이면 (부재 수 + 1)차, 연결됐으면 상담 약속
+                                const now = booked ? 4 : connected ? 3 : Math.min(attempts, 2)
+                                const last = l.lastAttemptAt
+                                  ? new Date(l.lastAttemptAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                                  : ''
+                                return (
+                                  <div className="mt-2">
+                                    <div className="flex items-center">
+                                      {steps.map((label, i) => {
+                                        const missed = i < 3 && i < attempts
+                                        // 연결된 차수(부재 다음 차수)와 상담 약속 단계만 ✓
+                                        const done = (connected && i < 3 && i === Math.min(attempts, 2)) || (booked && i === 3)
+                                        const current = !booked && i === now
+                                        return (
+                                          <div key={label} className="flex flex-1 items-center">
+                                            <div className="flex flex-1 flex-col items-center">
+                                              <div
+                                                className={[
+                                                  'flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-extrabold',
+                                                  missed && !done ? 'bg-rose-500 text-white' : done ? 'bg-emerald-500 text-white' : current ? 'bg-[#0e1e3a] text-[#e6c877] ring-4 ring-[#c6982f]/30' : 'bg-[#e2e8f0] text-[#94a3b8]'
+                                                ].join(' ')}
+                                              >
+                                                {missed && !done ? '✕' : done ? '✓' : i + 1}
+                                              </div>
+                                              <div className={['mt-1 text-[11px] font-bold', current ? 'text-[#0e1e3a]' : missed && !done ? 'text-rose-600' : done ? 'text-emerald-700' : 'text-[#94a3b8]'].join(' ')}>
+                                                {label}
+                                              </div>
+                                            </div>
+                                            {i < steps.length - 1 ? <div className={['h-0.5 w-3 shrink-0', i < now ? 'bg-[#94a3b8]' : 'bg-[#e2e8f0]'].join(' ')} /> : null}
+                                          </div>
+                                        )
+                                      })}
+                                    </div>
+                                    <div
+                                      className={[
+                                        'mt-2 rounded-lg px-3 py-2 text-center text-[14px] font-extrabold',
+                                        booked ? 'bg-emerald-50 text-emerald-700' : connected ? 'bg-[#fdf7ea] text-[#8a6a1e]' : attempts >= MAX_CALL_ATTEMPTS ? 'bg-rose-50 text-rose-700' : 'bg-[#eef2f8] text-[#0e1e3a]'
+                                      ].join(' ')}
+                                    >
+                                      {booked
+                                        ? '✓ 상담 약속 완료'
+                                        : connected
+                                          ? '통화 연결됨 → [상담 잡기]로 약속을 잡으세요'
+                                          : attempts >= MAX_CALL_ATTEMPTS
+                                            ? '3차까지 부재 → 다른 FC와 교환'
+                                            : `지금: ${steps[now]} 하세요${attempts > 0 ? ` (${attempts}차 부재${last ? ` · ${last}` : ''})` : ''}`}
+                                    </div>
+                                  </div>
+                                )
+                              })()}
                               <div className="mt-2 grid grid-cols-3 gap-1.5">
                                 {reachable ? (
                                   <button
