@@ -19,6 +19,7 @@ import {
   FileSearch,
   MapPin,
   CalendarPlus,
+  CalendarDays,
   PhoneMissed,
   StickyNote,
   Phone,
@@ -26,6 +27,8 @@ import {
 } from 'lucide-react'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 import LeadBookingSheet from '@renderer/components/leads/LeadBookingSheet'
+import MonthView, { type MonthEvent } from '@renderer/components/schedule/MonthView'
+import { listScheduleEvents } from '@renderer/services/commercial/scheduleService'
 
 /** DB 메모(주소·지역 열)에서 길찾기용 주소를 뽑는다(가장 상세한 세그먼트). */
 function addressForNav(memo: string): string {
@@ -246,6 +249,18 @@ export default function LeadDistributionPage(): JSX.Element {
   // 대표(관리자)도 영업을 하므로 목록을 '전체 DB'(관리) ↔ '내 DB'(본인 영업)로 전환해 본다.
   const [myLeads, setMyLeads] = useState<Lead[]>([])
   const [listView, setListView] = useState<'all' | 'mine'>('all')
+  // 상담 집중 모드 — 메뉴 숨기고 좌: DB 리스트 / 우: 월간 일정. 전화하며 상담잡기 → 월간에 바로 등록.
+  const [focus, setFocus] = useState(false)
+  const [schedEvents, setSchedEvents] = useState<MonthEvent[]>([])
+  const loadSched = async (): Promise<void> => {
+    const r = await listScheduleEvents()
+    const mine = (r.events ?? []).filter((ev) => ev.staffId === session.id)
+    setSchedEvents(mine.map((ev) => ({ id: ev.id, startsAt: ev.startsAt, title: ev.title })))
+  }
+  useEffect(() => {
+    if (focus) void loadSched()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus])
 
   // 관리자 입력
   const [paste, setPaste] = useState('')
@@ -758,15 +773,25 @@ export default function LeadDistributionPage(): JSX.Element {
             {admin ? '숫자 카드를 누르면 그 상태만, FC 카드를 누르면 그 FC 것만 보여요.' : '배정되면 24시간 안에 전화하고 [콜 완료]를 눌러 주세요.'}
           </p>
         </div>
-        {admin ? (
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setInputOpen((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-3.5 py-2 text-[13px] font-bold text-[#e6c877] shadow-sm hover:brightness-125"
+            onClick={() => setFocus(true)}
+            title="메뉴를 숨기고 왼쪽 DB · 오른쪽 월간 일정으로 전화하며 상담잡기"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#c6982f]/50 bg-[#fdf7ea] px-3.5 py-2 text-[13px] font-bold text-[#8a6a1e] hover:brightness-95"
           >
-            {inputOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {inputOpen ? 'DB 넣기 닫기' : 'DB 넣기 · 배정'}
+            <CalendarDays className="h-4 w-4" /> 상담 집중 모드
           </button>
-        ) : null}
+          {admin ? (
+            <button
+              type="button"
+              onClick={() => setInputOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-3.5 py-2 text-[13px] font-bold text-[#e6c877] shadow-sm hover:brightness-125"
+            >
+              {inputOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {inputOpen ? 'DB 넣기 닫기' : 'DB 넣기 · 배정'}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       {/* 숫자 카드 = 상태 필터 */}
@@ -1451,7 +1476,7 @@ export default function LeadDistributionPage(): JSX.Element {
       ) : null}
 
       {/* ── 리드 목록 (관리자=전체 / 직원=내 것) ─────────────────── */}
-      <div>
+      <div className={focus ? 'fixed left-0 top-12 bottom-0 z-40 w-[56%] overflow-y-auto bg-[#f4f6fb] p-4 text-[#0e1e3a]' : undefined}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           {admin ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -1959,6 +1984,32 @@ export default function LeadDistributionPage(): JSX.Element {
         )}
       </div>
 
+      {/* 상담 집중 모드 — 배경(사이드바 덮기) + 상단바 + 우측 월간 일정 */}
+      {focus ? (
+        <>
+          <div className="fixed inset-0 z-30 bg-[#f4f6fb]" />
+          <div className="fixed inset-x-0 top-0 z-40 flex h-12 items-center justify-between gap-2 border-b border-[#e2e8f0] bg-white px-4">
+            <b className="flex min-w-0 items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
+              <PhoneCall className="h-4 w-4 shrink-0 text-[#4f46e5]" /> 상담 집중 모드
+              <span className="truncate font-medium text-[#64748b]">— 왼쪽에서 전화·상담잡기 → 오른쪽 월간 일정에 등록</span>
+            </b>
+            <button
+              type="button"
+              onClick={() => setFocus(false)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
+            >
+              <X className="h-3.5 w-3.5" /> 닫기
+            </button>
+          </div>
+          <div className="fixed right-0 bottom-0 top-12 z-40 w-[44%] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
+            <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-[#0e1e3a]">
+              <CalendarDays className="h-4 w-4 text-[#4f46e5]" /> 내 월간 일정
+            </div>
+            <MonthView events={schedEvents} onSelectDay={() => {}} />
+          </div>
+        </>
+      ) : null}
+
       {bookingLead ? (
         <LeadBookingSheet
           lead={bookingLead}
@@ -1971,7 +2022,8 @@ export default function LeadDistributionPage(): JSX.Element {
           onBooked={({ note }) => {
             patchLead(bookingLead.id, { status: 'appointment', fcNote: note, fcNoteAt: new Date().toISOString() })
             setBookingLead(null)
-            window.alert('내 일정표에 등록했습니다.')
+            void loadSched() // 집중 모드 우측 월간 일정 즉시 갱신
+            if (!focus) window.alert('내 일정표에 등록했습니다.')
           }}
         />
       ) : null}
