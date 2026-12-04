@@ -23,10 +23,12 @@ import {
   StickyNote,
   Phone,
   Pencil,
+  Search,
   ChevronDown
 } from 'lucide-react'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 import LeadBookingSheet from '@renderer/components/leads/LeadBookingSheet'
+import AddressSearchModal, { formatPickedAddress, type PickedAddress } from '@renderer/components/leads/AddressSearchModal'
 import MonthView, { type MonthEvent } from '@renderer/components/schedule/MonthView'
 import { listScheduleEvents } from '@renderer/services/commercial/scheduleService'
 
@@ -187,6 +189,8 @@ export default function LeadDistributionPage(): JSX.Element {
   const [editBusyId, setEditBusyId] = useState<string | null>(null)
   // 정보 수정은 인라인 대신 메모창(모달)으로 — 카드가 깔끔해진다.
   const [editLead, setEditLead] = useState<Lead | null>(null)
+  // 주소 검색 모달 — 통화하며 주소 확인용. onPick 있으면 수정칸에 바로 넣는다(없으면 복사만).
+  const [addrSearch, setAddrSearch] = useState<{ onPick?: (a: PickedAddress) => void } | null>(null)
   // FC 메모 — 카드마다 늘 열려 있는 입력칸(초안) + 빠른 문구
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [noteBusyId, setNoteBusyId] = useState<string | null>(null)
@@ -1560,7 +1564,7 @@ export default function LeadDistributionPage(): JSX.Element {
       ) : null}
 
       {/* ── 리드 목록 (관리자=전체 / 직원=내 것) ─────────────────── */}
-      <div className={focus ? 'fixed left-0 top-12 bottom-0 z-40 w-[38%] overflow-y-auto bg-[#f4f6fb] p-4 text-[#0e1e3a]' : undefined}>
+      <div className={focus ? 'fixed left-0 top-12 bottom-0 z-40 w-[32%] min-w-[360px] overflow-y-auto bg-[#f4f6fb] p-3 text-[#0e1e3a]' : undefined}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           {admin ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -2192,15 +2196,24 @@ export default function LeadDistributionPage(): JSX.Element {
               <PhoneCall className="h-4 w-4 shrink-0 text-[#4f46e5]" /> 상담 집중 모드
               <span className="truncate font-medium text-[#64748b]">— 왼쪽에서 전화·상담잡기 → 오른쪽 월간 일정에 등록</span>
             </b>
-            <button
-              type="button"
-              onClick={() => setFocus(false)}
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
-            >
-              <X className="h-3.5 w-3.5" /> 닫기
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAddrSearch({})}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#4f46e5]/40 bg-[#eef2ff] px-2.5 py-1 text-[12px] font-bold text-[#4338ca] hover:brightness-95"
+              >
+                <Search className="h-3.5 w-3.5" /> 주소 검색
+              </button>
+              <button
+                type="button"
+                onClick={() => setFocus(false)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
+              >
+                <X className="h-3.5 w-3.5" /> 닫기
+              </button>
+            </div>
           </div>
-          <div className="fixed right-0 bottom-0 top-12 z-40 w-[62%] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
+          <div className="fixed right-0 bottom-0 top-12 z-40 w-[68%] min-w-[520px] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
             <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-[#0e1e3a]">
               <CalendarDays className="h-4 w-4 text-[#4f46e5]" /> 내 월간 일정
             </div>
@@ -2243,9 +2256,25 @@ export default function LeadDistributionPage(): JSX.Element {
                       const edited = ev.trim() !== '' && ev.trim() !== f.value
                       return (
                         <div key={f.label} className={['rounded-xl border bg-white p-2', edited ? 'border-[#c6982f]/60' : 'border-[#e2e8f0]'].join(' ')}>
-                          <div className="mb-1 text-[11px] font-bold text-[#64748b]">
-                            {f.label}
-                            {info.age != null && /나이|생년|생일/.test(f.label) ? <span className="ml-1 text-[#b0821f]">만 {info.age}세</span> : null}
+                          <div className="mb-1 flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-[#64748b]">
+                              {f.label}
+                              {info.age != null && /나이|생년|생일/.test(f.label) ? <span className="ml-1 text-[#b0821f]">만 {info.age}세</span> : null}
+                            </span>
+                            {/주소|거주지|주소지/.test(f.label) ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setAddrSearch({
+                                    onPick: (a) =>
+                                      setEditDrafts((d) => ({ ...d, [l.id]: { ...(d[l.id] ?? {}), [f.label]: formatPickedAddress(a) } }))
+                                  })
+                                }
+                                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#4f46e5]/40 bg-[#eef2ff] px-1.5 py-0.5 text-[11px] font-bold text-[#4338ca] hover:brightness-95"
+                              >
+                                <Search className="h-3 w-3" /> 주소 검색
+                              </button>
+                            ) : null}
                           </div>
                           <div className="grid grid-cols-2 gap-2">
                             <div className="min-w-0 break-words rounded-lg bg-[#f8fafc] px-2 py-1.5 text-[13px] font-semibold leading-6 text-[#0e1e3a]">
@@ -2292,6 +2321,8 @@ export default function LeadDistributionPage(): JSX.Element {
             )
           })()
         : null}
+
+      {addrSearch ? <AddressSearchModal onClose={() => setAddrSearch(null)} onPick={addrSearch.onPick} /> : null}
 
       {bookingLead ? (
         <LeadBookingSheet
