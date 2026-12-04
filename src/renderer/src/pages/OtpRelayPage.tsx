@@ -133,9 +133,19 @@ function Board(): JSX.Element {
         setCodes((prev) => [match ?? row, ...prev].slice(0, 40))
       })
     })
+    // 실시간(WebSocket)이 간헐적으로 안 붙는 환경 대비 — 짧은 주기로 자동 새로고침.
+    // 덕분에 '새로고침'을 안 눌러도 몇 초 안에 새 인증번호가 보드에 뜬다.
+    const poll = window.setInterval(() => {
+      void listRecentCodes().then((rows) => {
+        if (!alive) return
+        rows.forEach((r) => seen.current.add(r.id))
+        setCodes(rows)
+      })
+    }, 5000)
     return () => {
       alive = false
       off()
+      window.clearInterval(poll)
     }
   }, [])
 
