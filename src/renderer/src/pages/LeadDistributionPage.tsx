@@ -20,7 +20,6 @@ import {
   MapPin,
   CalendarPlus,
   CalendarDays,
-  PhoneMissed,
   StickyNote,
   Phone,
   ChevronDown
@@ -80,7 +79,10 @@ import {
   saveLeadEdits,
   setLeadDone,
   leadPersonInfo,
-  recordMissedCall,
+  recordCallOutcome,
+  CALL_OUTCOME_LABEL,
+  isMissOutcome,
+  type CallOutcome,
   MAX_CALL_ATTEMPTS,
   reassignLead,
   updateLeadStatus,
@@ -242,24 +244,27 @@ export default function LeadDistributionPage(): JSX.Element {
 
   // 부재 1·2·3차 → 3차면 다른 FC와 교환 권장
   const [swapTo, setSwapTo] = useState<Record<string, string>>({})
-  const doMissed = async (l: Lead): Promise<void> => {
+  const doOutcome = async (l: Lead, round: number, outcome: CallOutcome): Promise<void> => {
     stick(l.id)
-    const res = await recordMissedCall(l)
-    if (!res.ok) {
-      window.alert(res.error ?? '부재 기록 실패')
+    const res = await recordCallOutcome(l, round, outcome)
+    if (!res.ok || !res.patch) {
+      window.alert(res.error ?? '통화 결과 저장 실패')
       return
     }
-    const n = res.attempts ?? (l.callAttempts ?? 0) + 1
-    patchLead(l.id, { callAttempts: n, status: 'absent', fcNote: res.note ?? l.fcNote, fcNoteAt: new Date().toISOString(), firstCallAt: l.firstCallAt ?? new Date().toISOString() })
+    patchLead(l.id, res.patch)
     setDrafts((d) => {
       const x = { ...d }
       delete x[l.id]
       return x
     })
-    if (n >= MAX_CALL_ATTEMPTS) {
-      window.alert(`${l.name}님 ${n}차까지 연결이 안 됐습니다.\n\n카드 아래 '다른 FC와 교환'에서 받을 FC를 골라 넘겨 주세요.`)
+    const log = res.patch.callLog ?? []
+    if (log.length >= MAX_CALL_ATTEMPTS && log.every((r) => isMissOutcome(r.outcome))) {
+      window.alert(`${l.name}님 3차 통화까지 연결이 안 됐습니다.\n\n카드 아래 '다른 FC와 교환'에서 받을 FC를 골라 넘겨 주세요.`)
+    } else if (outcome === 'consult') {
+      if (window.confirm(`${l.name}님 1차상담 체크했습니다. 지금 상담 일정을 잡을까요?`)) setBookingLead({ ...l, ...res.patch })
     }
   }
+
   const doSwap = async (l: Lead): Promise<void> => {
     const to = staff.find((x) => x.id === swapTo[l.id])
     if (!to) return
@@ -1731,8 +1736,10 @@ export default function LeadDistributionPage(): JSX.Element {
                     const info = leadPersonInfo(rows)
                     const gender = rows.find((x) => x.label && /성별/.test(x.label))?.value
                     const attempts = l.callAttempts ?? 0
-                    const reachable = l.status === 'new' || l.status === 'absent' || l.status === 'recall'
-                    const swapDue = mine && l.status === 'absent' && attempts >= MAX_CALL_ATTEMPTS
+                    const callLog = l.callLog ?? []
+                    const swapDue =
+                      mine &&
+                      (callLog.length >= MAX_CALL_ATTEMPTS ? callLog.every((r) => isMissOutcome(r.outcome)) : l.status === 'absent' && attempts >= MAX_CALL_ATTEMPTS)
                     const draft = draftOf(l)
                     const dirty = draft.trim() !== (l.fcNote ?? '').trim()
                     if (compact) {
@@ -1862,110 +1869,119 @@ export default function LeadDistributionPage(): JSX.Element {
                           )}
                           {mine ? (
                             <>
-                              {/* TA 단계 — 1차 TA → 2차 통화 → 3차 통화 → 상담 약속 */}
+                              {/* 1·2·3차 통화 — 차수마다 결과 체크(재전화·부재·노관심·1차상담) */}
                               {(() => {
-                                const connected = !reachable || l.status === 'appointment' || l.status === 'consulting' || l.status === 'contracted'
-                                const booked = l.status === 'appointment' || l.status === 'consulting' || l.status === 'contracted'
-                                const steps = ['1차 TA', '2차 통화', '3차 통화', '상담 약속']
-                                // 지금 해야 할 단계: 연결 전이면 (부재 수 + 1)차, 연결됐으면 상담 약속
-                                const now = booked ? 4 : connected ? 3 : Math.min(attempts, 2)
-                                const last = l.lastAttemptAt
-                                  ? new Date(l.lastAttemptAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-                                  : ''
+                                const OUTCOMES: { key: CallOutcome; on: string; off: string }[] = [
+                                  { key: 'recall', on: 'bg-[#d97706] text-white border-[#d97706]', off: 'bg-[#fffbeb] text-[#92400e] border-[#fcd34d]' },
+                                  { key: 'absent', on: 'bg-[#e11d48] text-white border-[#e11d48]', off: 'bg-[#fff1f2] text-[#be123c] border-[#fda4af]' },
+                                  { key: 'no_interest', on: 'bg-[#475569] text-white border-[#475569]', off: 'bg-[#f8fafc] text-[#475569] border-[#cbd5e1]' },
+                                  { key: 'consult', on: 'bg-[#059669] text-white border-[#059669]', off: 'bg-[#ecfdf5] text-[#065f46] border-[#6ee7b7]' }
+                                ]
+                                const booked = l.status === 'appointment' || l.status === 'contracted'
+                                const nextRound = Math.min(callLog.length, 2) // 0-based 지금 할 차수
+                                const connected = callLog.some((r) => !isMissOutcome(r.outcome))
+                                const last = callLog.length ? callLog[callLog.length - 1] : null
+                                const lastAt = last ? new Date(last.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
                                 return (
                                   <div className="mt-2">
-                                    <div className="flex items-center">
-                                      {steps.map((label, i) => {
-                                        const missed = i < 3 && i < attempts
-                                        // 연결된 차수(부재 다음 차수)와 상담 약속 단계만 ✓
-                                        const done = (connected && i < 3 && i === Math.min(attempts, 2)) || (booked && i === 3)
-                                        const current = !booked && i === now
+                                    <div className="grid grid-cols-3 gap-1.5">
+                                      {[0, 1, 2].map((i) => {
+                                        const r = callLog[i]
+                                        // 이미 체크한 차수는 바꿀 수 있고, 다음 차수는 연결(노관심·1차상담) 전까지만 열린다
+                                        const open = i < callLog.length || (i === callLog.length && !connected)
+                                        const current = !connected && !booked && i === nextRound && !r
                                         return (
-                                          <div key={label} className="flex flex-1 items-center">
-                                            <div className="flex flex-1 flex-col items-center">
-                                              <div
-                                                className={[
-                                                  'flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-extrabold',
-                                                  missed && !done ? 'bg-rose-500 text-white' : done ? 'bg-emerald-500 text-white' : current ? 'bg-[#0e1e3a] text-[#e6c877] ring-4 ring-[#c6982f]/30' : 'bg-[#e2e8f0] text-[#94a3b8]'
-                                                ].join(' ')}
-                                              >
-                                                {missed && !done ? '✕' : done ? '✓' : i + 1}
-                                              </div>
-                                              <div className={['mt-1 text-[11px] font-bold', current ? 'text-[#0e1e3a]' : missed && !done ? 'text-rose-600' : done ? 'text-emerald-700' : 'text-[#94a3b8]'].join(' ')}>
-                                                {label}
-                                              </div>
+                                          <div
+                                            key={i}
+                                            className={[
+                                              'rounded-xl border p-1.5',
+                                              current ? 'border-[#0e1e3a] bg-[#eef2f8]' : r ? 'border-[#e2e8f0] bg-white' : 'border-dashed border-[#e2e8f0] bg-white'
+                                            ].join(' ')}
+                                          >
+                                            <div className={['mb-1 text-center text-[12px] font-extrabold', current ? 'text-[#0e1e3a]' : r ? 'text-[#334155]' : 'text-[#94a3b8]'].join(' ')}>
+                                              {i + 1}차 통화{current ? ' ◀' : ''}
                                             </div>
-                                            {i < steps.length - 1 ? <div className={['h-0.5 w-3 shrink-0', i < now ? 'bg-[#94a3b8]' : 'bg-[#e2e8f0]'].join(' ')} /> : null}
+                                            <div className="space-y-1">
+                                              {OUTCOMES.map((o) => {
+                                                const on = r?.outcome === o.key
+                                                return (
+                                                  <button
+                                                    key={o.key}
+                                                    type="button"
+                                                    disabled={!open}
+                                                    onClick={() => void doOutcome(l, i + 1, o.key)}
+                                                    className={[
+                                                      'flex w-full items-center justify-center gap-0.5 rounded-lg border py-1.5 text-[12px] font-bold transition disabled:opacity-35',
+                                                      on ? o.on : o.off
+                                                    ].join(' ')}
+                                                  >
+                                                    {on ? '✓ ' : ''}
+                                                    {CALL_OUTCOME_LABEL[o.key]}
+                                                  </button>
+                                                )
+                                              })}
+                                            </div>
+                                            {r ? (
+                                              <div className="mt-1 text-center text-[10px] text-[#64748b]">
+                                                {new Date(r.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                              </div>
+                                            ) : null}
                                           </div>
                                         )
                                       })}
                                     </div>
                                     <div
                                       className={[
-                                        'mt-2 rounded-lg px-3 py-2 text-center text-[14px] font-extrabold',
-                                        booked ? 'bg-emerald-50 text-emerald-700' : connected ? 'bg-[#fdf7ea] text-[#8a6a1e]' : attempts >= MAX_CALL_ATTEMPTS ? 'bg-rose-50 text-rose-700' : 'bg-[#eef2f8] text-[#0e1e3a]'
+                                        'mt-2 rounded-lg px-3 py-2 text-center text-[13px] font-extrabold',
+                                        booked
+                                          ? 'bg-[#ecfdf5] text-[#047857]'
+                                          : last?.outcome === 'consult'
+                                            ? 'bg-[#fdf7ea] text-[#8a6a1e]'
+                                            : last?.outcome === 'no_interest'
+                                              ? 'bg-[#f1f5f9] text-[#475569]'
+                                              : swapDue
+                                                ? 'bg-[#fff1f2] text-[#be123c]'
+                                                : 'bg-[#eef2f8] text-[#0e1e3a]'
                                       ].join(' ')}
                                     >
                                       {booked
                                         ? '✓ 상담 약속 완료'
-                                        : connected
-                                          ? '통화 연결됨 → [상담 잡기]로 약속을 잡으세요'
-                                          : attempts >= MAX_CALL_ATTEMPTS
-                                            ? '3차까지 부재 → 다른 FC와 교환'
-                                            : `지금: ${steps[now]} 하세요${attempts > 0 ? ` (${attempts}차 부재${last ? ` · ${last}` : ''})` : ''}`}
+                                        : last?.outcome === 'consult'
+                                          ? '1차상담 → [상담 잡기]로 일정을 잡으세요'
+                                          : last?.outcome === 'no_interest'
+                                            ? '노관심 — 정리 후 [완료]'
+                                            : swapDue
+                                              ? '3차 통화까지 연결 안 됨 → 다른 FC와 교환'
+                                              : `지금: ${nextRound + 1}차 통화 하세요${last ? ` (${callLog.length}차 ${CALL_OUTCOME_LABEL[last.outcome]} · ${lastAt})` : ''}`}
+                                    </div>
+                                    <div className="mt-2 grid grid-cols-2 gap-1.5">
+                                      <label className="relative">
+                                        <select
+                                          value={l.status}
+                                          onChange={(e) => void doStatus(l, e.target.value as LeadStatus)}
+                                          className="h-full w-full appearance-none rounded-xl border border-[#cbd5e1] bg-white py-2.5 pl-3 pr-7 text-[13px] font-bold text-[#0e1e3a] outline-none"
+                                          aria-label="진행 상태"
+                                        >
+                                          {!PROGRESS_STATUSES.includes(l.status) ? <option value={l.status}>{LEAD_STATUS_LABEL[l.status]}</option> : null}
+                                          {PROGRESS_STATUSES.map((st) => (
+                                            <option key={st} value={st}>
+                                              {LEAD_STATUS_LABEL[st]}
+                                            </option>
+                                          ))}
+                                        </select>
+                                        <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b]" />
+                                      </label>
+                                      <button
+                                        type="button"
+                                        onClick={() => setBookingLead(l)}
+                                        className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#0e1e3a] py-2.5 text-[14px] font-bold text-[#e6c877] hover:brightness-125"
+                                      >
+                                        <CalendarPlus className="h-4 w-4" /> 상담 잡기
+                                      </button>
                                     </div>
                                   </div>
                                 )
                               })()}
-                              <div className="mt-2 grid grid-cols-3 gap-1.5">
-                                {reachable ? (
-                                  <button
-                                    type="button"
-                                    disabled={attempts >= MAX_CALL_ATTEMPTS}
-                                    onClick={() => void doMissed(l)}
-                                    className="inline-flex flex-col items-center justify-center rounded-xl border border-rose-200 py-2 text-[13px] font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-40"
-                                  >
-                                    <PhoneMissed className="h-4 w-4" /> {Math.min(attempts + 1, MAX_CALL_ATTEMPTS)}차 부재
-                                  </button>
-                                ) : (
-                                  <span className="inline-flex flex-col items-center justify-center rounded-xl bg-[#f1f5f9] py-2 text-[12px] font-semibold text-emerald-700">
-                                    <CheckCircle2 className="h-4 w-4" /> 연결됨
-                                  </span>
-                                )}
-                                {l.status === 'new' || l.status === 'absent' ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => void doCall(l)}
-                                    className="inline-flex flex-col items-center justify-center rounded-xl border border-[#0e1e3a] py-2 text-[13px] font-bold text-[#0e1e3a] hover:bg-[#f1f5f9]"
-                                  >
-                                    <PhoneCall className="h-4 w-4" /> 통화됨
-                                  </button>
-                                ) : (
-                                  <label className="relative">
-                                    <select
-                                      value={l.status}
-                                      onChange={(e) => void doStatus(l, e.target.value as LeadStatus)}
-                                      className="h-full w-full appearance-none rounded-xl border border-[#cbd5e1] bg-white py-2 pl-2 pr-6 text-[12px] font-bold text-[#0e1e3a] outline-none"
-                                      aria-label="진행 상태"
-                                    >
-                                      {!PROGRESS_STATUSES.includes(l.status) ? <option value={l.status}>{LEAD_STATUS_LABEL[l.status]}</option> : null}
-                                      {PROGRESS_STATUSES.map((st) => (
-                                        <option key={st} value={st}>
-                                          {LEAD_STATUS_LABEL[st]}
-                                        </option>
-                                      ))}
-                                    </select>
-                                    <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b]" />
-                                  </label>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => setBookingLead(l)}
-                                  className="inline-flex flex-col items-center justify-center rounded-xl bg-[#0e1e3a] py-2 text-[13px] font-bold text-[#e6c877] hover:brightness-125"
-                                >
-                                  <CalendarPlus className="h-4 w-4" /> 상담 잡기
-                                </button>
-                              </div>
                               {swapDue ? (
                                 <div className="mt-2 rounded-xl border border-rose-300 bg-rose-50 p-2">
                                   <div className="text-[13px] font-bold text-rose-700">3차까지 연결 안 됨 — 다른 FC와 교환하세요</div>

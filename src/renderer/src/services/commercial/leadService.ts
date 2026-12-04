@@ -79,6 +79,8 @@ export interface Lead {
   fcEdits?: Record<string, string> | null
   /** FC가 [완료]를 누른 시각 — 목록 맨 아래로 */
   fcDoneAt?: string | null
+  /** 1·2·3차 통화 결과 (index 0 = 1차) */
+  callLog?: CallRound[] | null
 }
 
 /** DB 업체(회사) 레지스트리 항목 (관리자 관리). */
@@ -164,6 +166,7 @@ function mapLead(r: Record<string, any>): Lead {
     lastAttemptAt: r.last_attempt_at ?? null,
     fcEdits: r.fc_edits && typeof r.fc_edits === 'object' ? (r.fc_edits as Record<string, string>) : null,
     fcDoneAt: r.fc_done_at ?? null,
+    callLog: Array.isArray(r.call_log) ? (r.call_log as CallRound[]) : null,
     createdAt: String(r.created_at ?? '')
   }
 }
@@ -258,7 +261,7 @@ export async function listAllLeads(): Promise<{ ok: boolean; leads: Lead[]; erro
   try {
     const { data, error } = await client
       .from('leads')
-      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at, fc_edits, fc_done_at')
+      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at, fc_edits, fc_done_at, call_log')
       .order('assigned_at', { ascending: false })
       .limit(500)
     if (error) return { ok: false, leads: [], error: error.message }
@@ -277,7 +280,7 @@ export async function listMyLeads(): Promise<{ ok: boolean; leads: Lead[]; error
   try {
     const { data, error } = await client
       .from('leads')
-      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at, fc_edits, fc_done_at')
+      .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at, fc_edits, fc_done_at, call_log')
       .eq('assigned_fc_id', me)
       .order('assigned_at', { ascending: false })
       .limit(500)
@@ -302,6 +305,65 @@ export async function saveLeadNote(leadId: string, note: string): Promise<{ ok: 
     return { ok: true }
   } catch {
     return { ok: false, error: '메모 저장 중 오류가 발생했습니다.' }
+  }
+}
+
+/** 통화 결과 — 1·2·3차 통화마다 하나 체크 */
+export type CallOutcome = 'recall' | 'absent' | 'no_interest' | 'consult'
+export interface CallRound {
+  outcome: CallOutcome
+  at: string
+}
+export const CALL_OUTCOME_LABEL: Record<CallOutcome, string> = {
+  recall: '재전화',
+  absent: '부재',
+  no_interest: '노관심',
+  consult: '1차상담'
+}
+/** 결과별 DB 상태: 재전화→재통화 예정, 부재→부재중, 노관심→거절, 1차상담→상담중 */
+const OUTCOME_STATUS: Record<CallOutcome, LeadStatus> = {
+  recall: 'recall',
+  absent: 'absent',
+  no_interest: 'rejected',
+  consult: 'consulting'
+}
+/** 연결이 안 된 결과(다음 차수 통화가 필요한 것) */
+export const isMissOutcome = (o: CallOutcome | undefined): boolean => o === 'absent' || o === 'recall'
+
+/**
+ * N차 통화 결과 기록 — call_log[N-1] 에 결과·시각, 시도 수 = 기록된 차수 수,
+ * 상태는 결과에 맞게, 메모 맨 위에 "N차 통화: 부재 (시각)" 한 줄.
+ * 같은 차수를 다시 누르면 결과만 바꾼다.
+ */
+export async function recordCallOutcome(lead: Lead, round: number, outcome: CallOutcome): Promise<{ ok: boolean; patch?: Partial<Lead>; error?: string }> {
+  const client = await getClient()
+  if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  const idx = Math.max(0, Math.min(2, round - 1))
+  const log: CallRound[] = [...(lead.callLog ?? [])].slice(0, 3)
+  if (idx > log.length) return { ok: false, error: `${log.length + 1}차 통화부터 체크해 주세요.` }
+  const now = new Date()
+  log[idx] = { outcome, at: now.toISOString() }
+  const stamp = now.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const fcNote = [`${idx + 1}차 통화: ${CALL_OUTCOME_LABEL[outcome]} (${stamp})`, (lead.fcNote ?? '').trim()].filter(Boolean).join('\n').slice(0, 2000)
+  const status = OUTCOME_STATUS[log[log.length - 1].outcome]
+  const row: Record<string, unknown> = {
+    call_log: log,
+    call_attempts: log.length,
+    last_attempt_at: now.toISOString(),
+    status,
+    fc_note: fcNote,
+    fc_note_at: now.toISOString()
+  }
+  if (!lead.firstCallAt) row.first_call_at = now.toISOString()
+  try {
+    const { error } = await client.from('leads').update(row).eq('id', lead.id)
+    if (error) return { ok: false, error: '통화 결과 저장에 실패했습니다.' }
+    return {
+      ok: true,
+      patch: { callLog: log, callAttempts: log.length, lastAttemptAt: now.toISOString(), status, fcNote, fcNoteAt: now.toISOString(), firstCallAt: lead.firstCallAt ?? now.toISOString() }
+    }
+  } catch {
+    return { ok: false, error: '통화 결과 저장 중 오류가 발생했습니다.' }
   }
 }
 
@@ -950,7 +1012,7 @@ export async function listAllLeadsFull(): Promise<{ ok: boolean; leads: Lead[]; 
     const { rows, error } = await fetchAllPages<Record<string, unknown>>(async (from, to) => {
       const res = await client
         .from('leads')
-        .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at, fc_edits, fc_done_at')
+        .select('id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at, fc_edits, fc_done_at, call_log')
         .order('created_at', { ascending: false })
         .order('id', { ascending: true })
         .range(from, to)
