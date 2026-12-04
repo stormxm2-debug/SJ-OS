@@ -6,6 +6,7 @@ import { useIsMobile } from './navigation/appTarget'
 import AppShell from './components/layout/AppShell'
 import MobileShell from './components/layout/MobileShell'
 import LoginScreen from './components/layout/LoginScreen'
+import CallerLookupOverlay from './components/caller/CallerLookupOverlay'
 import PublicApplyPage from './pages/PublicApplyPage'
 import HealthInputPage from './pages/HealthInputPage'
 
@@ -17,7 +18,13 @@ function AppGate(): JSX.Element {
   const { authState } = useSession()
   const isMobile = useIsMobile()
   if (authState !== 'logged-in') return <LoginScreen />
-  return isMobile ? <MobileShell /> : <AppShell />
+  return (
+    <>
+      {isMobile ? <MobileShell /> : <AppShell />}
+      {/* 발신자 확인 — ?caller=<번호>로 들어오면 어느 화면 위에도 뜬다 */}
+      <CallerLookupOverlay />
+    </>
+  )
 }
 
 /** 셀프 유입 퍼널 공개 랜딩(?apply=1) — 로그인·세션 없이 렌더 (외부 방문자용). */
