@@ -22,6 +22,7 @@ import {
   CalendarDays,
   StickyNote,
   Phone,
+  Pencil,
   ChevronDown
 } from 'lucide-react'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
@@ -184,6 +185,8 @@ export default function LeadDistributionPage(): JSX.Element {
   // FC가 고친 고객 정보 (카드별 입력 중 값)
   const [editDrafts, setEditDrafts] = useState<Record<string, Record<string, string>>>({})
   const [editBusyId, setEditBusyId] = useState<string | null>(null)
+  // 정보 수정은 인라인 대신 메모창(모달)으로 — 카드가 깔끔해진다.
+  const [editLead, setEditLead] = useState<Lead | null>(null)
   // FC 메모 — 카드마다 늘 열려 있는 입력칸(초안) + 빠른 문구
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [noteBusyId, setNoteBusyId] = useState<string | null>(null)
@@ -310,7 +313,15 @@ export default function LeadDistributionPage(): JSX.Element {
   const loadSched = async (): Promise<void> => {
     const r = await listScheduleEvents()
     const mine = (r.events ?? []).filter((ev) => ev.staffId === session.id)
-    setSchedEvents(mine.map((ev) => ({ id: ev.id, startsAt: ev.startsAt, title: ev.title })))
+    // 칸 표시 순서: 1.시간(MonthView 가 앞에 자동 표기) 2.군(지역) 3.이름
+    setSchedEvents(
+      mine.map((ev) => {
+        const gun = (ev.location ?? '').trim()
+        const who = (ev.customerName ?? '').trim()
+        const label = [gun, who].filter(Boolean).join(' · ') || ev.title
+        return { id: ev.id, startsAt: ev.startsAt, title: ev.title, type: ev.type, label }
+      })
+    )
   }
   useEffect(() => {
     if (focus) void loadSched()
@@ -714,6 +725,18 @@ export default function LeadDistributionPage(): JSX.Element {
       .filter((l) => inTab(l, statusTab) || stickyIds.has(l.id))
       .sort((a, b) => (a.fcDoneAt ? 1 : 0) - (b.fcDoneAt ? 1 : 0) || t(b) - t(a) || a.id.localeCompare(b.id))
   }, [baseLeads, statusTab, stickyIds])
+  // 똑같은 내용(이름·번호·메모 동일)은 한 칸만 — 중복 붙여넣기로 생긴 쌍둥이 DB를 합쳐 깔끔하게 보인다.
+  const dedupedLeads = useMemo(() => {
+    const seen = new Set<string>()
+    const out: Lead[] = []
+    for (const l of filteredLeads) {
+      const key = [(l.name ?? '').trim(), (l.phone ?? '').trim(), (l.memo ?? '').trim()].join('\u0001')
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(l)
+    }
+    return out
+  }, [filteredLeads])
   const tabCount = (t: StatusTab): number => baseLeads.filter((l) => inTab(l, t)).length
 
   const doCall = async (lead: Lead): Promise<void> => {
@@ -1537,7 +1560,7 @@ export default function LeadDistributionPage(): JSX.Element {
       ) : null}
 
       {/* ── 리드 목록 (관리자=전체 / 직원=내 것) ─────────────────── */}
-      <div className={focus ? 'fixed left-0 top-12 bottom-0 z-40 w-[56%] overflow-y-auto bg-[#f4f6fb] p-4 text-[#0e1e3a]' : undefined}>
+      <div className={focus ? 'fixed left-0 top-12 bottom-0 z-40 w-[38%] overflow-y-auto bg-[#f4f6fb] p-4 text-[#0e1e3a]' : undefined}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           {admin ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -1560,13 +1583,13 @@ export default function LeadDistributionPage(): JSX.Element {
                 ))}
               </div>
               <span className="text-[12px] font-semibold text-[#64748b]">
-                {listView === 'mine' ? '내 영업 DB' : fcFilter === 'all' ? '전체' : `${byStaff.find((b) => b.fcId === fcFilter)?.name ?? ''}`} {filteredLeads.length}건
+                {listView === 'mine' ? '내 영업 DB' : fcFilter === 'all' ? '전체' : `${byStaff.find((b) => b.fcId === fcFilter)?.name ?? ''}`} {dedupedLeads.length}건
               </span>
             </div>
           ) : (
             <h3 className="text-[13px] font-bold text-[#0e1e3a]">
               내 배정 DB
-              <span className="ml-1.5 text-[12px] font-semibold text-[#64748b]">{filteredLeads.length}건</span>
+              <span className="ml-1.5 text-[12px] font-semibold text-[#64748b]">{dedupedLeads.length}건</span>
             </h3>
           )}
           <div className="flex items-center gap-2">
@@ -1673,7 +1696,7 @@ export default function LeadDistributionPage(): JSX.Element {
           <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
           </div>
-        ) : filteredLeads.length === 0 ? (
+        ) : dedupedLeads.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-700 py-8 text-center text-[12px] text-slate-500">
             {leads.length > 0
               ? '해당 DB종류의 DB가 없습니다.'
@@ -1682,8 +1705,8 @@ export default function LeadDistributionPage(): JSX.Element {
                 : '아직 배정된 DB가 없습니다.'}
           </div>
         ) : (
-          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-            {filteredLeads.map((l) => {
+          <div className={focus ? 'grid gap-2.5 grid-cols-1' : 'grid gap-2.5 md:grid-cols-2 xl:grid-cols-3'}>
+            {dedupedLeads.map((l) => {
               const r = remainLabel(l)
               const mine = l.assignedFcId === session.id // 콜·메모·상담은 내 DB에서만
               const canPick = admin || mine // 선택·넘기기
@@ -1787,71 +1810,58 @@ export default function LeadDistributionPage(): JSX.Element {
                           if (v('통화 시간')) tiles.push({ key: 'call', title: '통화 시간', main: v('통화 시간'), tone: 'bg-[#d1fae5] text-[#065f46] border-[#6ee7b7]' })
                           if (v('방문 시간')) tiles.push({ key: 'visit', title: '방문 시간', main: v('방문 시간'), tone: 'bg-[#ede9fe] text-[#5b21b6] border-[#c4b5fd]' })
                           return tiles.length ? (
-                            <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                            <div className="mt-2 grid grid-cols-3 gap-1.5">
                               {tiles.map((t) => (
-                                <div key={t.key} className={['flex h-[68px] flex-col items-center justify-center rounded-xl border px-1 text-center', t.tone].join(' ')}>
+                                <div key={t.key} className={['flex min-h-[68px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-center', t.tone].join(' ')}>
                                   <div className="text-[10px] font-bold opacity-80">{t.title}</div>
-                                  <div className={['w-full truncate font-extrabold leading-tight', t.main.length > 7 ? 'text-[13px]' : 'text-[16px]'].join(' ')}>{t.main}</div>
-                                  {t.sub ? <div className="w-full truncate text-[10px] font-semibold opacity-80">{t.sub}</div> : null}
+                                  <div className={['w-full break-all font-extrabold leading-tight', t.main.length > 7 ? 'text-[13px]' : 'text-[15px]'].join(' ')}>{t.main}</div>
+                                  {t.sub ? <div className="w-full break-all text-[10px] font-semibold leading-tight opacity-80">{t.sub}</div> : null}
                                 </div>
                               ))}
                             </div>
                           ) : null
                         })()}
 
-                        {/* 고객 정보 카드 — 왼쪽 원래 정보 / 오른쪽 내가 고친 정보 */}
+                        {/* 고객 정보 — 깔끔한 한 줄 보기 (수정은 [수정] 버튼 → 메모창 모달) */}
                         {fields.some((f) => f.label !== '날짜' && f.label !== '상품') ? (
                           <div className="mt-3">
-                            <div className="mb-1 grid grid-cols-2 gap-2 px-1 text-[11px] font-bold text-[#94a3b8]">
-                              <span>받은 정보</span>
-                              <span>{mine ? '수정 (통화하며 고치기)' : '수정된 정보'}</span>
+                            <div className="mb-1 flex items-center justify-between px-1">
+                              <span className="text-[11px] font-bold text-[#94a3b8]">
+                                받은 정보{editsDirty ? <span className="ml-1 text-[#b0821f]">· 저장 안 됨</span> : null}
+                              </span>
+                              {mine ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditLead(l)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/50 bg-[#fdf7ea] px-2 py-1 text-[12px] font-bold text-[#8a6a1e] hover:brightness-95"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" /> 수정
+                                </button>
+                              ) : null}
                             </div>
-                            <div className="space-y-1.5">
+                            <div className="space-y-1">
                               {fields.filter((f) => f.label !== '날짜' && f.label !== '상품').map((f) => {
                                 const ev = editVal(f.label)
                                 const edited = ev.trim() !== '' && ev.trim() !== f.value
+                                const shown = edited ? ev : f.value
                                 return (
-                                  <div key={f.label} className={['rounded-xl border bg-white p-2 shadow-sm', edited ? 'border-[#c6982f]/60' : 'border-[#e2e8f0]'].join(' ')}>
-                                    <div className="mb-1 text-[11px] font-bold text-[#64748b]">
+                                  <div
+                                    key={f.label}
+                                    className={['flex items-start gap-2 rounded-lg border px-2 py-1.5', edited ? 'border-[#c6982f]/50 bg-[#fdf7ea]' : 'border-[#e2e8f0] bg-white'].join(' ')}
+                                  >
+                                    <span className="shrink-0 pt-0.5 text-[11px] font-bold text-[#64748b]">
                                       {f.label}
                                       {info.age != null && /나이|생년|생일/.test(f.label) ? <span className="ml-1 text-[#b0821f]">만 {info.age}세</span> : null}
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-2">
-                                      <div className="min-w-0 break-words rounded-lg bg-[#f8fafc] px-2 py-1.5 text-[14px] font-semibold leading-6 text-[#0e1e3a]">
-                                        {f.label === '주소' ? <MapPin className="mr-0.5 inline h-3.5 w-3.5 text-[#94a3b8]" /> : null}
-                                        {f.value}
-                                      </div>
-                                      {mine ? (
-                                        <textarea
-                                          value={ev}
-                                          rows={f.value.length > 18 ? 2 : 1}
-                                          onChange={(e) => setEditDrafts((d) => ({ ...d, [l.id]: { ...(d[l.id] ?? {}), [f.label]: e.target.value } }))}
-                                          placeholder="고칠 내용"
-                                          className={[
-                                            'min-w-0 resize-none rounded-lg border px-2 py-1.5 text-[14px] leading-6 outline-none focus:border-[#c6982f]',
-                                            edited ? 'border-[#c6982f]/60 bg-[#fdf7ea] font-semibold text-[#0e1e3a]' : 'border-[#e2e8f0] bg-white text-[#0e1e3a]'
-                                          ].join(' ')}
-                                        />
-                                      ) : (
-                                        <div className={['min-w-0 break-words rounded-lg px-2 py-1.5 text-[14px] leading-6', edited ? 'bg-[#fdf7ea] font-semibold text-[#0e1e3a]' : 'text-[#cbd5e1]'].join(' ')}>
-                                          {edited ? ev : '—'}
-                                        </div>
-                                      )}
-                                    </div>
+                                    </span>
+                                    <span className="min-w-0 flex-1 break-words text-right text-[14px] font-semibold leading-6 text-[#0e1e3a]">
+                                      {f.label === '주소' ? <MapPin className="mr-0.5 inline h-3.5 w-3.5 text-[#94a3b8]" /> : null}
+                                      {shown}
+                                      {edited ? <span className="ml-1 inline-block rounded bg-[#c6982f] px-1 align-middle text-[9px] font-bold text-white">수정</span> : null}
+                                    </span>
                                   </div>
                                 )
                               })}
                             </div>
-                            {mine && editsDirty ? (
-                              <button
-                                type="button"
-                                disabled={editBusyId === l.id}
-                                onClick={() => void saveEdits(l)}
-                                className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl bg-[#c6982f] py-2.5 text-[14px] font-extrabold text-[#201603] disabled:opacity-50"
-                              >
-                                {editBusyId === l.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 고친 정보 저장
-                              </button>
-                            ) : null}
                           </div>
                         ) : null}
 
@@ -2190,14 +2200,98 @@ export default function LeadDistributionPage(): JSX.Element {
               <X className="h-3.5 w-3.5" /> 닫기
             </button>
           </div>
-          <div className="fixed right-0 bottom-0 top-12 z-40 w-[44%] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
+          <div className="fixed right-0 bottom-0 top-12 z-40 w-[62%] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
             <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-[#0e1e3a]">
               <CalendarDays className="h-4 w-4 text-[#4f46e5]" /> 내 월간 일정
             </div>
-            <MonthView events={schedEvents} onSelectDay={() => {}} />
+            <MonthView events={schedEvents} onSelectDay={() => {}} weekdayToggle />
           </div>
         </>
       ) : null}
+
+      {/* 정보 수정 — 메모창(모달). 최상위에 두어 집중 모드 오른쪽 패널 위로 겹쳐 뜬다. */}
+      {editLead
+        ? (() => {
+            const l = editLead
+            const fields = leadFields(l.memo)
+            const savedEdits = l.fcEdits ?? {}
+            const draftEdits = editDrafts[l.id] ?? {}
+            const editVal = (label: string): string => draftEdits[label] ?? savedEdits[label] ?? ''
+            const rows = fields.map((f) => ({ label: f.label as string | null, value: editVal(f.label).trim() || f.value }))
+            const editsDirty = Object.keys(draftEdits).some((k) => (draftEdits[k] ?? '').trim() !== (savedEdits[k] ?? '').trim())
+            const info = leadPersonInfo(rows)
+            const editFields = fields.filter((f) => f.label !== '날짜' && f.label !== '상품')
+            return (
+              <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={() => setEditLead(null)}>
+                <div
+                  className="flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white text-[#0e1e3a] shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between border-b border-[#e2e8f0] px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-extrabold text-[#0e1e3a]">
+                      <Pencil className="h-4 w-4 shrink-0 text-[#c6982f]" />
+                      <span className="truncate">{l.name || '이름 미상'} 정보 수정</span>
+                    </div>
+                    <button type="button" onClick={() => setEditLead(null)} aria-label="닫기" className="rounded-lg p-1 text-[#64748b] hover:bg-[#f1f5f9]">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3">
+                    <div className="text-[11px] font-semibold text-[#64748b]">통화하며 바뀐 내용을 오른쪽 칸에 고쳐 적으세요. 왼쪽은 받은 정보입니다.</div>
+                    {editFields.map((f) => {
+                      const ev = editVal(f.label)
+                      const edited = ev.trim() !== '' && ev.trim() !== f.value
+                      return (
+                        <div key={f.label} className={['rounded-xl border bg-white p-2', edited ? 'border-[#c6982f]/60' : 'border-[#e2e8f0]'].join(' ')}>
+                          <div className="mb-1 text-[11px] font-bold text-[#64748b]">
+                            {f.label}
+                            {info.age != null && /나이|생년|생일/.test(f.label) ? <span className="ml-1 text-[#b0821f]">만 {info.age}세</span> : null}
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="min-w-0 break-words rounded-lg bg-[#f8fafc] px-2 py-1.5 text-[13px] font-semibold leading-6 text-[#0e1e3a]">
+                              {f.label === '주소' ? <MapPin className="mr-0.5 inline h-3.5 w-3.5 text-[#94a3b8]" /> : null}
+                              {f.value}
+                            </div>
+                            <textarea
+                              value={ev}
+                              rows={f.value.length > 18 ? 2 : 1}
+                              onChange={(e) => setEditDrafts((d) => ({ ...d, [l.id]: { ...(d[l.id] ?? {}), [f.label]: e.target.value } }))}
+                              placeholder="고칠 내용"
+                              className={[
+                                'min-w-0 resize-none rounded-lg border px-2 py-1.5 text-[13px] leading-6 outline-none focus:border-[#c6982f]',
+                                edited ? 'border-[#c6982f]/60 bg-[#fdf7ea] font-semibold text-[#0e1e3a]' : 'border-[#e2e8f0] bg-white text-[#0e1e3a]'
+                              ].join(' ')}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="flex gap-2 border-t border-[#e2e8f0] px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => setEditLead(null)}
+                      className="flex-1 rounded-xl border border-[#cbd5e1] py-2.5 text-[14px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
+                    >
+                      닫기
+                    </button>
+                    <button
+                      type="button"
+                      disabled={editBusyId === l.id || !editsDirty}
+                      onClick={async () => {
+                        await saveEdits(l)
+                        setEditLead(null)
+                      }}
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#c6982f] py-2.5 text-[14px] font-extrabold text-[#201603] disabled:opacity-50"
+                    >
+                      {editBusyId === l.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 저장
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )
+          })()
+        : null}
 
       {bookingLead ? (
         <LeadBookingSheet

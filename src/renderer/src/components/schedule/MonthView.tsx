@@ -35,9 +35,11 @@ interface MonthViewProps {
   maxPerCell?: number
   /** 보고 있는 달이 바뀔 때 알림(PDF 출력 등). */
   onAnchorChange?: (year: number, monthIndex0: number) => void
+  /** 평일만 기본 표시 + '주말 보기' 토글 버튼 노출(상담 집중 모드용). 기본 false → 기존 7열 동작. */
+  weekdayToggle?: boolean
 }
 
-export default function MonthView({ events, initialDate, notices = [], onSelectDay, maxPerCell = 3, onAnchorChange }: MonthViewProps): JSX.Element {
+export default function MonthView({ events, initialDate, notices = [], onSelectDay, maxPerCell = 3, onAnchorChange, weekdayToggle = false }: MonthViewProps): JSX.Element {
   const init = kstYmd(initialDate ?? new Date())
   const [anchor, setAnchor] = useState<{ year: number; monthIndex0: number }>({
     year: Number.isNaN(init.y) ? new Date().getFullYear() : init.y,
@@ -48,7 +50,13 @@ export default function MonthView({ events, initialDate, notices = [], onSelectD
     onAnchorChange?.(anchor.year, anchor.monthIndex0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchor])
+  // 평일만 보기(기본) ↔ 주말 포함. weekdayToggle 이 아닐 땐 항상 주말 포함(기존 동작).
+  const [showWeekend, setShowWeekend] = useState(false)
+  const weekendsVisible = weekdayToggle ? showWeekend : true
+  const shownDows = weekendsVisible ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]
+  const gridColsClass = weekendsVisible ? 'grid-cols-7' : 'grid-cols-5'
   const cells = useMemo(() => monthMatrix(anchor.year, anchor.monthIndex0), [anchor])
+  const visibleCells = useMemo(() => (weekendsVisible ? cells : cells.filter((c) => c.dow !== 0 && c.dow !== 6)), [cells, weekendsVisible])
   const byDay = useMemo(() => groupByDay(events, (e) => e.startsAt), [events])
   // 보이는 날짜 칸에 해당하는 공지만 계산 (날짜 없는 공지는 noticesByDayKey 가 제외)
   const noticesByDay = useMemo(() => noticesByDayKey(notices, cells.map((c) => c.key)), [notices, cells])
@@ -172,30 +180,43 @@ export default function MonthView({ events, initialDate, notices = [], onSelectD
           <button type="button" onClick={goToday} className="rounded-full border border-[#cbd5e1] px-2 py-0.5 text-[11px] font-semibold text-[#64748b] transition hover:border-[#0e1e3a] hover:text-[#0e1e3a]">
             오늘
           </button>
+          {weekdayToggle ? (
+            <button
+              type="button"
+              onClick={() => setShowWeekend((v) => !v)}
+              aria-pressed={showWeekend}
+              className={[
+                'rounded-full border px-2 py-0.5 text-[11px] font-bold transition',
+                showWeekend ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : 'border-[#cbd5e1] text-[#64748b] hover:border-[#0e1e3a] hover:text-[#0e1e3a]'
+              ].join(' ')}
+            >
+              {showWeekend ? '평일만' : '주말 보기'}
+            </button>
+          ) : null}
         </div>
         <button type="button" onClick={() => go(1)} aria-label="다음 달" className="rounded-lg p-1.5 text-[#64748b] transition hover:bg-[#f1f5f9] hover:text-[#0e1e3a]">
           <ChevronRight className="h-5 w-5" />
         </button>
       </div>
 
-      {/* 요일 헤더 (일→토) */}
-      <div className="grid grid-cols-7 border-b border-[#e2e8f0] bg-[#f8fafc]">
-        {DOW.map((n, i) => (
+      {/* 요일 헤더 (평일만 보기면 월→금, 아니면 일→토) */}
+      <div className={['grid border-b border-[#e2e8f0] bg-[#f8fafc]', gridColsClass].join(' ')}>
+        {shownDows.map((i) => (
           <div
-            key={n}
+            key={i}
             className={[
               'py-1.5 text-center text-[11px] font-bold sm:text-[12px]',
               dowColor(i),
               i === 0 ? 'bg-rose-50' : i === 6 ? 'bg-sky-50' : ''
             ].join(' ')}
           >
-            {n}
+            {DOW[i]}
           </div>
         ))}
       </div>
 
-      {/* 6주 x 7열 — 왼쪽/위 테두리는 칸의 border-r/b 로 그린다 */}
-      <div className="grid grid-cols-7 border-l border-t border-[#e2e8f0]">{cells.map(renderCell)}</div>
+      {/* 6주 x (5|7)열 — 왼쪽/위 테두리는 칸의 border-r/b 로 그린다 */}
+      <div className={['grid border-l border-t border-[#e2e8f0]', gridColsClass].join(' ')}>{visibleCells.map(renderCell)}</div>
     </div>
   )
 }
