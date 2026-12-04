@@ -58,7 +58,7 @@ function PolicyBlock({ p }: { p: PolicyDoc }): JSX.Element {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="truncate text-[13px] font-bold text-slate-100">{p.insurer || '증권'}</span>
-            <span className={['rounded-full px-1.5 py-0.5 text-[9.5px] font-bold', p.policyKind === 'ours' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-200 text-slate-600'].join(' ')}>
+            <span className={['rounded-full px-1.5 py-0.5 text-[9.5px] font-bold', p.policyKind === 'ours' ? 'bg-indigo-50 text-indigo-700' : 'bg-[#f1f5f9] text-[#475569]'].join(' ')}>
               {p.policyKind === 'ours' ? '자사' : '기존'}
             </span>
           </div>
