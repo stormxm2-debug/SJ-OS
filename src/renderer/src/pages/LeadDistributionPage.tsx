@@ -1564,7 +1564,7 @@ export default function LeadDistributionPage(): JSX.Element {
       ) : null}
 
       {/* ── 리드 목록 (관리자=전체 / 직원=내 것) ─────────────────── */}
-      <div className={focus ? 'fixed left-0 top-12 bottom-0 z-40 w-[32%] min-w-[360px] overflow-y-auto bg-[#f4f6fb] p-3 text-[#0e1e3a]' : undefined}>
+      <div className={focus ? 'fixed left-0 top-12 bottom-0 z-40 w-[22%] min-w-[320px] overflow-y-auto bg-[#f4f6fb] p-3 text-[#0e1e3a]' : undefined}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           {admin ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -1762,6 +1762,9 @@ export default function LeadDistributionPage(): JSX.Element {
                     const editsDirty = Object.keys(draftEdits).some((k) => (draftEdits[k] ?? '').trim() !== (savedEdits[k] ?? '').trim())
                     const info = leadPersonInfo(rows)
                     const gender = rows.find((x) => x.label && /성별/.test(x.label))?.value
+                    // 상단 '한눈에'에 구군 타일이 있으면 하단 '받은 정보'에서는 구군·시/도 생략(중복 제거).
+                    const guInTile = !!(rows.find((x) => x.label === '구군/동읍면')?.value || rows.find((x) => x.label && /구군|시군구/.test(x.label))?.value)
+                    const hideInList = (label: string | null): boolean => !!label && guInTile && (/구군|시군구/.test(label) || label === '시/도')
                     const attempts = l.callAttempts ?? 0
                     const callLog = l.callLog ?? []
                     const swapDue =
@@ -1827,7 +1830,7 @@ export default function LeadDistributionPage(): JSX.Element {
                         })()}
 
                         {/* 고객 정보 — 깔끔한 한 줄 보기 (수정은 [수정] 버튼 → 메모창 모달) */}
-                        {fields.some((f) => f.label !== '날짜' && f.label !== '상품') ? (
+                        {fields.some((f) => f.label !== '날짜' && f.label !== '상품' && !hideInList(f.label)) ? (
                           <div className="mt-3">
                             <div className="mb-1 flex items-center justify-between px-1">
                               <span className="text-[11px] font-bold text-[#94a3b8]">
@@ -1844,7 +1847,7 @@ export default function LeadDistributionPage(): JSX.Element {
                               ) : null}
                             </div>
                             <div className="space-y-1">
-                              {fields.filter((f) => f.label !== '날짜' && f.label !== '상품').map((f) => {
+                              {fields.filter((f) => f.label !== '날짜' && f.label !== '상품' && !hideInList(f.label)).map((f) => {
                                 const ev = editVal(f.label)
                                 const edited = ev.trim() !== '' && ev.trim() !== f.value
                                 const shown = edited ? ev : f.value
@@ -2213,7 +2216,7 @@ export default function LeadDistributionPage(): JSX.Element {
               </button>
             </div>
           </div>
-          <div className="fixed right-0 bottom-0 top-12 z-40 w-[68%] min-w-[520px] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
+          <div className="fixed right-0 bottom-0 top-12 z-40 w-[78%] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
             <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-[#0e1e3a]">
               <CalendarDays className="h-4 w-4 text-[#4f46e5]" /> 내 월간 일정
             </div>
