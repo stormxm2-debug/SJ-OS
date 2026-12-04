@@ -23,8 +23,10 @@ class MainActivity : AppCompatActivity() {
         val status = findViewById<TextView>(R.id.status)
         val logView = findViewById<TextView>(R.id.log)
 
+        val appUrlEt = findViewById<EditText>(R.id.appurl)
         urlEt.setText(prefs.getString("url", getString(R.string.default_url)))
         tokenEt.setText(prefs.getString("token", ""))
+        appUrlEt.setText(prefs.getString("app_url", getString(R.string.default_app_url)))
         findViewById<TextView>(R.id.version).text = "버전 " + appVersion()
 
         val autoOpen = findViewById<CheckBox>(R.id.autoOpen)
@@ -33,10 +35,31 @@ class MainActivity : AppCompatActivity() {
             prefs.edit().putBoolean("auto_open", checked).apply()
         }
 
+        val callerId = findViewById<CheckBox>(R.id.callerId)
+        callerId.isChecked = prefs.getBoolean("caller_id", true)
+        callerId.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean("caller_id", checked).apply()
+        }
+
+        findViewById<Button>(R.id.callerperm).setOnClickListener {
+            try {
+                requestPermissions(
+                    arrayOf(
+                        android.Manifest.permission.READ_PHONE_STATE,
+                        android.Manifest.permission.READ_CALL_LOG
+                    ),
+                    1001
+                )
+            } catch (e: Exception) {
+                status.text = "설정 > 앱 > SJ 인증번호 > 권한에서 '전화'를 켜주세요."
+            }
+        }
+
         findViewById<Button>(R.id.save).setOnClickListener {
             prefs.edit()
                 .putString("url", urlEt.text.toString().trim())
                 .putString("token", tokenEt.text.toString().trim())
+                .putString("app_url", appUrlEt.text.toString().trim())
                 .apply()
             status.text = "저장됨 ✓ 아래 ①알림 접근, ②접근성 둘 다 켜주세요."
         }

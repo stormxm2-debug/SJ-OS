@@ -13,8 +13,8 @@ android {
         // targetSdk 28: Android 10의 백그라운드 액티비티 시작(BAL) 제한을 피해
         // 보안 알림톡 '자동 열기'가 폰 사용 중/백그라운드에서도 동작하게 함. (내부 전용 앱)
         targetSdk 28
-        versionCode 15
-        versionName '2.4'
+        versionCode 16
+        versionName '2.5'
     }
 
     // 고정 서명키 — 매 빌드 동일 서명이라 '덮어 설치(업데이트)'가 정상 동작한다.(내부 전용)

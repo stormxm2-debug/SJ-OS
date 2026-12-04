@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 백그라운드에서 카톡 자동 열기(BAL 예외)용 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 전화 발신자 확인: 걸려온 번호 읽어 SJ 앱 열기 -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
 
     <application
         android:allowBackup="true"
@@ -31,6 +34,15 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- 전화 수신 감지 → SJ 앱 발신자 확인 열기 -->
+        <receiver
+            android:name=".CallReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PHONE_STATE" />
+            </intent-filter>
+        </receiver>
 
         <!-- 카톡 화면 인증번호 리더 (알림이 안 뜨고 카톡창을 열어야 보이는 경우) -->
         <service

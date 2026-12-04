@@ -117,6 +117,66 @@
             android:textSize="12sp"
             android:buttonTint="#E6C877" />
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="18dp"
+            android:background="#2A3C5E" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="전화 발신자 확인"
+            android:textColor="#E6C877"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="저장 안 한 번호로 전화가 와도, 그 번호가 내 고객·내 DB면 SJ 앱이 자동으로 열려 누군지 보여줍니다."
+            android:textColor="#C9D3E6"
+            android:textSize="12sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="SJ 앱 주소"
+            android:textColor="#9FB0CC"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/appurl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#FFFFFF"
+            android:inputType="textUri"
+            android:padding="12dp"
+            android:textSize="13sp" />
+
+        <CheckBox
+            android:id="@+id/callerId"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:checked="true"
+            android:text="전화 오면 발신자 자동 확인 (SJ 앱 열기)"
+            android:textColor="#C9D3E6"
+            android:textSize="12sp"
+            android:buttonTint="#E6C877" />
+
+        <Button
+            android:id="@+id/callerperm"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#1B3A6B"
+            android:text="④ 전화 권한 허용 (발신자 확인용)"
+            android:textColor="#E6C877" />
+
         <TextView
             android:id="@+id/status"
             android:layout_width="match_parent"
