@@ -483,11 +483,18 @@ export default function SupabaseCustomerManager(): JSX.Element {
           address: form.address.trim() || head?.address || ''
         })
       )
-      setSaving(false)
       if (!res.ok) {
+        setSaving(false)
         setFormErrors([res.error ?? '저장에 실패했습니다.'])
         return
       }
+      // 기존 세대에 가족으로 추가할 때도, 체크한 보험사가 있으면 그 가족을 총무에게 등록 요청
+      if (regPick.length > 0 && res.customer) {
+        const rr = await createRegistration(res.customer.id, regPick)
+        setRegMsg(rr.ok ? { ok: true, text: `${regPick.length}개 보험사 고객등록을 총무에게 요청했습니다.` } : { ok: false, text: rr.error ?? '보험사 등록 요청에 실패했습니다.' })
+        setRegPick([])
+      }
+      setSaving(false)
     } else {
       // 세대주 생성 → household 지정 → 가족들 생성 (주소 미입력 시 세대주 주소)
       const headRes = await createCustomer(buildInput({ relation: '본인' }))
@@ -498,14 +505,10 @@ export default function SupabaseCustomerManager(): JSX.Element {
       }
       const headId = headRes.customer.id
       await updateCustomer(headId, { householdId: headId })
-      // 체크한 보험사가 있으면 고객 저장과 함께 총무에게 등록 요청 (실패해도 고객 저장은 유지)
-      if (regPick.length > 0) {
-        const rr = await createRegistration(headId, regPick)
-        setRegMsg(rr.ok ? { ok: true, text: `${regPick.length}개 보험사 고객등록을 총무에게 요청했습니다.` } : { ok: false, text: rr.error ?? '보험사 등록 요청에 실패했습니다.' })
-        setRegPick([])
-      }
+      // 가족 생성 (주소 미입력 시 세대주 주소 상속). 각 가족의 id를 모아 등록 요청에 함께 쓴다.
+      const famIds: string[] = []
       for (const fam of form.family) {
-        await createCustomer({
+        const famRes = await createCustomer({
           name: fam.name,
           phone: fam.phone,
           address: fam.address.trim() || form.address.trim(),
@@ -517,6 +520,22 @@ export default function SupabaseCustomerManager(): JSX.Element {
           relation: fam.relation,
           attachments: []
         })
+        if (famRes.ok && famRes.customer) famIds.push(famRes.customer.id)
+      }
+      // 체크한 보험사가 있으면 세대주 + 가족 전원을 총무에게 등록 요청 (가족도 '고객등록 현황'에 뜨게)
+      if (regPick.length > 0) {
+        const targets = [headId, ...famIds]
+        let ok = 0
+        for (const id of targets) {
+          const rr = await createRegistration(id, regPick)
+          if (rr.ok) ok += 1
+        }
+        setRegMsg(
+          ok > 0
+            ? { ok: true, text: `본인${famIds.length > 0 ? ` 외 가족 ${famIds.length}명` : ''} · ${regPick.length}개 보험사 고객등록을 총무에게 요청했습니다.` }
+            : { ok: false, text: '보험사 등록 요청에 실패했습니다.' }
+        )
+        setRegPick([])
       }
       setSaving(false)
     }
