@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 import LeadBookingSheet from '@renderer/components/leads/LeadBookingSheet'
+import { listPurchases, purchaseBalances, thisMonth, type LeadPurchase } from '@renderer/services/commercial/leadPurchaseService'
 import AddressSearchModal, { formatPickedAddress, type PickedAddress } from '@renderer/components/leads/AddressSearchModal'
 import MonthView, { type MonthEvent } from '@renderer/components/schedule/MonthView'
 import { typeStyle } from '@renderer/services/schedule/typeColors'
@@ -179,6 +180,12 @@ export default function LeadDistributionPage(): JSX.Element {
   // 대표·관리자도 '직원 모드'에서는 FC 화면(내 DB만, 콜·메모 중심)으로 본다
   const { mode } = useAppMode()
   const admin = isAdminRole(session.role) && mode === 'ceo'
+  // FC: 이번 달 내가 산 DB 건수 · 받은 건수 · 남은 건수
+  const [myPurchases, setMyPurchases] = useState<LeadPurchase[]>([])
+  useEffect(() => {
+    if (admin || !session.id) return
+    void listPurchases(thisMonth(), session.id).then(setMyPurchases)
+  }, [admin, session.id])
   const [openDetail, setOpenDetail] = useState<Set<string>>(new Set()) // 대표 화면: 다른 FC DB 상세 펼침
   const [settingsOpen, setSettingsOpen] = useState(false) // 대표 화면: 종류·업체 관리 펼침
 
@@ -887,6 +894,24 @@ export default function LeadDistributionPage(): JSX.Element {
           ) : null}
         </div>
       </div>
+
+      {/* FC: 이번 달 구매 잔량 */}
+      {!admin && myPurchases.length > 0
+        ? (() => {
+            const b = purchaseBalances(myPurchases, leads, thisMonth()).get(session.id) ?? { bought: 0, received: 0, remaining: 0 }
+            const over = b.remaining < 0
+            return (
+              <div className="flex items-center gap-2 rounded-2xl border border-[#e8dcc0] bg-[#fdf7ea] px-3 py-2.5 text-[#0e1e3a]">
+                <span className="text-[12px] font-bold text-[#8a6a1e]">이번 달 DB</span>
+                <span className="text-[14px] font-extrabold">구매 {b.bought}</span>
+                <span className="text-[14px] font-extrabold text-[#075985]">· 받음 {b.received}</span>
+                <span className={['ml-auto rounded-lg px-2.5 py-1 text-[14px] font-extrabold', over ? 'bg-[#ffe4e6] text-[#be123c]' : 'bg-[#d1fae5] text-[#065f46]'].join(' ')}>
+                  {over ? `초과 ${-b.remaining}건` : `남음 ${b.remaining}건`}
+                </span>
+              </div>
+            )
+          })()
+        : null}
 
       {/* 숫자 카드 = 상태 필터 */}
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">

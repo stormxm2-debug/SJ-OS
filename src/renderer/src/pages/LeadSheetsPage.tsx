@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Download, FileSpreadsheet, Loader2, Pencil, RefreshCw, Search, Trash2 } from 'lucide-react'
+import { Download, FileSpreadsheet, Loader2, Pencil, Plus, RefreshCw, Search, ShoppingCart, Trash2, X } from 'lucide-react'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import {
@@ -17,13 +17,14 @@ import {
 } from '@renderer/services/commercial/leadService'
 import { NO_FC, bucketOf, fcRows, summarize, vendorOf, vendorTabs, type StatusBucket } from '@renderer/services/commercial/leadSheets'
 import { downloadLeadList, downloadVendorWorkbook } from '@renderer/services/commercial/leadSheetsExport'
+import { addPurchase, deletePurchase, listPurchases, purchaseBalances, thisMonth, type LeadPurchase } from '@renderer/services/commercial/leadPurchaseService'
 
 /**
  * DB 업체별 시트 — 여러 회사에서 들어오는 DB를 업체별 탭으로 나눠 보고,
  * FC별 개수·상태 요약을 확인하고, 업체마다 시트가 나뉜 엑셀로 저장한다. (관리자 전용)
  */
 
-const RT_TABLES = ['leads', 'lead_vendors']
+const RT_TABLES = ['leads', 'lead_vendors', 'lead_purchases']
 const PAGE = 200
 const BUCKET_LABEL: Record<StatusBucket, string> = { new: '미콜', working: '진행 중', won: '계약', closed: '종료(거절·무효)' }
 
@@ -58,6 +59,16 @@ export default function LeadSheetsPage(): JSX.Element {
   const [editing, setEditing] = useState<{ id: string; name: string; phone: string; memo: string; vendor: string; dbType: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  // FC별 DB 구매 — 이번 달 구매·받음·남음
+  const [month, setMonth] = useState(thisMonth())
+  const [purchases, setPurchases] = useState<LeadPurchase[]>([])
+  const [buyOpen, setBuyOpen] = useState(false)
+  const [buyFc, setBuyFc] = useState('')
+  const [buyQty, setBuyQty] = useState('')
+  const [buyMemo, setBuyMemo] = useState('')
+  const [buyBusy, setBuyBusy] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
+  const loadPurchases = async (m = month): Promise<void> => setPurchases(await listPurchases(m))
 
   const load = async (): Promise<void> => {
     const [res, vs, st, ty] = await Promise.all([listAllLeadsFull(), listVendors(), listSalesStaff(), listDbTypes()])
@@ -76,14 +87,50 @@ export default function LeadSheetsPage(): JSX.Element {
   useEffect(() => {
     void load()
   }, [])
+  useEffect(() => {
+    void loadPurchases(month)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [month])
   useRealtimeSync(RT_TABLES, () => {
     void load()
+    void loadPurchases()
   })
 
   const tabs = useMemo(() => vendorTabs(leads, registered), [leads, registered])
   const inTab = useMemo(() => (tab === '__all__' ? leads : leads.filter((l) => vendorOf(l) === tab)), [leads, tab])
   const summary = useMemo(() => summarize(inTab), [inTab])
   const fcs = useMemo(() => fcRows(inTab), [inTab])
+  // 구매 잔량 — 업체 탭이면 그 업체 구매·DB만
+  const balances = useMemo(
+    () => purchaseBalances(purchases, leads, month, tab === '__all__' ? undefined : tab, vendorOf),
+    [purchases, leads, month, tab]
+  )
+  const balanceRows = useMemo(() => {
+    const ids = new Set<string>([...staff.map((s0) => s0.id), ...balances.keys()])
+    return [...ids]
+      .map((id) => ({ id, name: staff.find((s0) => s0.id === id)?.name ?? leads.find((l) => l.assignedFcId === id)?.assignedFcName ?? 'FC', ...(balances.get(id) ?? { bought: 0, received: 0, remaining: 0 }) }))
+      .filter((r) => r.bought > 0 || r.received > 0 || staff.some((s0) => s0.id === r.id))
+      .sort((a, b) => b.bought - a.bought || b.received - a.received || a.name.localeCompare(b.name))
+  }, [staff, balances, leads])
+  const buyTotals = useMemo(() => balanceRows.reduce((a, r) => ({ bought: a.bought + r.bought, received: a.received + r.received }), { bought: 0, received: 0 }), [balanceRows])
+  const savePurchase = async (): Promise<void> => {
+    setBuyBusy(true)
+    const res = await addPurchase({ fcId: buyFc, month, qty: Number(buyQty), vendor: tab === '__all__' ? null : tab, memo: buyMemo })
+    setBuyBusy(false)
+    if (!res.ok) {
+      setMsg(res.error ?? '저장 실패')
+      return
+    }
+    setBuyQty('')
+    setBuyMemo('')
+    await loadPurchases()
+  }
+  const removePurchase = async (p: LeadPurchase): Promise<void> => {
+    if (!window.confirm(`${staff.find((s0) => s0.id === p.fcId)?.name ?? 'FC'} ${p.qty}건 구매 기록을 지울까요?`)) return
+    const res = await deletePurchase(p.id)
+    if (!res.ok) setMsg(res.error ?? '삭제 실패')
+    await loadPurchases()
+  }
   const types = useMemo(() => [...new Set(inTab.map((l) => l.dbType ?? '').filter(Boolean))].sort(), [inTab])
   // 올린 시각(분 단위)별 묶음 — 잘못 올린 파일을 한꺼번에 찾아 고치거나 지우는 데 쓴다.
   const batches = useMemo(() => {
@@ -260,6 +307,129 @@ export default function LeadSheetsPage(): JSX.Element {
                 <div className="text-base font-extrabold tabular-nums text-[#0e1e3a]">{n}</div>
               </div>
             ))}
+          </div>
+
+          {/* FC별 DB 구매 — 이번 달 구매·받음·남음 */}
+          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
+            <div className="mb-2 flex flex-wrap items-center gap-2">
+              <span className="flex items-center gap-1.5 text-[13px] font-bold">
+                <ShoppingCart className="h-4 w-4 text-[#b0821f]" /> DB 구매 · 남은 건수 — {tab === '__all__' ? '전체 업체' : tab}
+              </span>
+              <span className="text-[12px] text-[#64748b]">
+                구매 {buyTotals.bought} · 받음 {buyTotals.received} · 남음 {buyTotals.bought - buyTotals.received}
+              </span>
+              <div className="ml-auto flex items-center gap-1.5">
+                <input
+                  type="month"
+                  value={month}
+                  onChange={(e) => e.target.value && setMonth(e.target.value)}
+                  className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 text-[12px] text-[#0e1e3a]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setBuyOpen((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-2.5 py-1.5 text-[12px] font-bold text-[#e6c877]"
+                >
+                  {buyOpen ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} 구매 입력
+                </button>
+              </div>
+            </div>
+
+            {buyOpen ? (
+              <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#e8dcc0] bg-[#fdf7ea] p-2">
+                <select value={buyFc} onChange={(e) => setBuyFc(e.target.value)} className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-[13px] text-[#0e1e3a]">
+                  <option value="">FC 선택…</option>
+                  {staff.map((s0) => (
+                    <option key={s0.id} value={s0.id}>
+                      {s0.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  inputMode="numeric"
+                  value={buyQty}
+                  onChange={(e) => setBuyQty(e.target.value)}
+                  placeholder="구매 건수"
+                  className="w-24 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-[13px] text-[#0e1e3a]"
+                />
+                <input
+                  value={buyMemo}
+                  onChange={(e) => setBuyMemo(e.target.value)}
+                  placeholder="메모 (예: 입금 12/5)"
+                  className="min-w-[120px] flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-[13px] text-[#0e1e3a]"
+                />
+                <button
+                  type="button"
+                  disabled={buyBusy || !buyFc || !(Number(buyQty) > 0)}
+                  onClick={() => void savePurchase()}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[13px] font-bold text-white disabled:opacity-40"
+                >
+                  {buyBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} 저장
+                </button>
+                <span className="w-full text-[11px] text-[#64748b]">
+                  {month} · {tab === '__all__' ? '업체 지정 없음(전체)' : `업체: ${tab}`} 구매로 기록됩니다.
+                </span>
+              </div>
+            ) : null}
+
+            {balanceRows.length === 0 ? (
+              <p className="text-[12px] text-[#64748b]">이 달 구매·배정 기록이 없습니다. [구매 입력]으로 FC가 산 건수를 적어 주세요.</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                {balanceRows.map((r) => {
+                  const over = r.remaining < 0
+                  return (
+                    <div key={r.id} className="rounded-xl border border-[#e2e8f0] bg-white p-2.5">
+                      <div className="truncate text-[13px] font-extrabold text-[#0e1e3a]">{r.name}</div>
+                      <div className="mt-1.5 grid grid-cols-3 gap-1 text-center">
+                        <div className="rounded-lg bg-[#f1f5f9] py-1">
+                          <div className="text-[10px] font-semibold text-[#475569]">구매</div>
+                          <div className="text-[15px] font-extrabold tabular-nums text-[#0e1e3a]">{r.bought}</div>
+                        </div>
+                        <div className="rounded-lg bg-[#e0f2fe] py-1">
+                          <div className="text-[10px] font-semibold text-[#075985]">받음</div>
+                          <div className="text-[15px] font-extrabold tabular-nums text-[#075985]">{r.received}</div>
+                        </div>
+                        <div className={['rounded-lg py-1', over ? 'bg-[#ffe4e6]' : r.remaining > 0 ? 'bg-[#d1fae5]' : 'bg-[#f1f5f9]'].join(' ')}>
+                          <div className={['text-[10px] font-semibold', over ? 'text-[#be123c]' : r.remaining > 0 ? 'text-[#065f46]' : 'text-[#475569]'].join(' ')}>
+                            {over ? '초과' : '남음'}
+                          </div>
+                          <div className={['text-[15px] font-extrabold tabular-nums', over ? 'text-[#be123c]' : r.remaining > 0 ? 'text-[#065f46]' : 'text-[#475569]'].join(' ')}>
+                            {over ? -r.remaining : r.remaining}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+
+            {purchases.length > 0 ? (
+              <div className="mt-2">
+                <button type="button" onClick={() => setShowHistory((v) => !v)} className="text-[12px] font-semibold text-[#8a6a1e] hover:underline">
+                  구매 기록 {purchases.length}건 {showHistory ? '▴' : '▾'}
+                </button>
+                {showHistory ? (
+                  <div className="mt-1.5 space-y-1">
+                    {purchases.map((p) => (
+                      <div key={p.id} className="flex items-center gap-2 rounded-lg border border-[#e2e8f0] px-2.5 py-1.5 text-[12px] text-[#334155]">
+                        <span className="font-bold text-[#0e1e3a]">{staff.find((s0) => s0.id === p.fcId)?.name ?? 'FC'}</span>
+                        <span>{p.qty}건</span>
+                        {p.vendor ? <span className="text-[#64748b]">· {p.vendor}</span> : null}
+                        {p.memo ? <span className="min-w-0 flex-1 truncate text-[#64748b]">· {p.memo}</span> : <span className="flex-1" />}
+                        <span className="text-[11px] text-[#64748b]">{new Date(p.createdAt).toLocaleDateString('ko-KR')}</span>
+                        <button type="button" onClick={() => void removePurchase(p)} aria-label="구매 기록 삭제" className="text-[#94a3b8] hover:text-[#be123c]">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
           {/* FC별 개수 */}
