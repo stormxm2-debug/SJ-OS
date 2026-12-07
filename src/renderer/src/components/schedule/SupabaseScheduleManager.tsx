@@ -989,7 +989,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
                     <span
                       className={[
                         'text-[11px] font-semibold',
-                        isSel ? 'text-indigo-100' : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-600' : 'text-slate-500'
+                        isSel ? 'text-white' : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-600' : 'text-slate-500'
                       ].join(' ')}
                     >
                       {DAY_NAMES[dow]}
@@ -1006,7 +1006,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
                   <div
                     className={[
                       'text-[10px] leading-tight',
-                      isSel ? 'font-semibold text-indigo-100' : cnt > 0 ? 'font-semibold text-indigo-600' : 'text-slate-600'
+                      isSel ? 'font-semibold text-white' : cnt > 0 ? 'font-semibold text-indigo-600' : 'text-slate-600'
                     ].join(' ')}
                   >
                     {cnt > 0 ? `${cnt}건` : '·'}
@@ -1026,7 +1026,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
                           {hhmm(ev.startsAt)} {ev.customerName ?? ev.manualCustomerName ?? typeLabel(ev.type)}
                         </span>
                       ))}
-                      {cnt > 3 ? <span className={['text-[9px] font-medium', isSel ? 'text-indigo-100' : 'text-slate-500'].join(' ')}>+{cnt - 3}건 더</span> : null}
+                      {cnt > 3 ? <span className={['text-[9px] font-medium', isSel ? 'text-white' : 'text-slate-500'].join(' ')}>+{cnt - 3}건 더</span> : null}
                     </div>
                   ) : null}
                 </button>
@@ -1173,7 +1173,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
                         <span
                           className={[
                             'text-[10px] font-semibold',
-                            sel ? 'text-indigo-100' : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-600' : 'text-slate-500'
+                            sel ? 'text-white' : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-600' : 'text-slate-500'
                           ].join(' ')}
                         >
                           {DAY_NAMES[dow]}

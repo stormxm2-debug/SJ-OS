@@ -46,7 +46,7 @@ export default function StaffTablePage(): JSX.Element {
         <div className="flex items-center gap-2">
           <Table2 className="h-4 w-4 text-[#e6c877]" />
           <h1 className="text-sm font-extrabold text-white">전 직원 정리표</h1>
-          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-200">{month} · {rows.length}명</span>
+          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/90">{month} · {rows.length}명</span>
         </div>
         <button
           type="button"

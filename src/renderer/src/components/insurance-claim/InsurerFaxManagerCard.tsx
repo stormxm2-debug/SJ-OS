@@ -201,7 +201,7 @@ export default function InsurerFaxManagerCard({
               disabled={busy || !fax.trim()}
               className={[
                 'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-bold',
-                busy || !fax.trim() ? 'cursor-not-allowed bg-slate-200 text-slate-400' : 'bg-[#0e1e3a] text-[#e6c877] hover:brightness-125'
+                busy || !fax.trim() ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-[#0e1e3a] text-[#e6c877] hover:brightness-125'
               ].join(' ')}
             >
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} 저장

@@ -118,7 +118,7 @@ export default function ConfigStatusPage(): JSX.Element {
       ) : null}
 
       <div className="rounded-xl border border-[#c6982f]/40 bg-[#fdf9ef] px-4 py-3 text-[12px] leading-5 text-slate-600">
-        키 등록은 보안상 여기서 하지 않고 <b className="text-slate-800">Supabase 대시보드 → Edge Functions → Secrets</b> 에서 직접 추가합니다.
+        키 등록은 보안상 여기서 하지 않고 <b className="text-[#0e1e3a]">Supabase 대시보드 → Edge Functions → Secrets</b> 에서 직접 추가합니다.
         이 화면은 등록 여부(있음/없음)만 보여주며, 키 값은 서버가 반환하지 않습니다.
       </div>
     </div>

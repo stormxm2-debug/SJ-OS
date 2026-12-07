@@ -226,7 +226,7 @@ export function AttendanceManageCard({ staff, paused, onChanged }: { staff: Staf
             type="button"
             onClick={() => void doPause()}
             disabled={!pauseSel || busyId === pauseSel}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-700 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#475569] px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50"
           >
             <Pause className="h-3.5 w-3.5" /> 멈춤
           </button>

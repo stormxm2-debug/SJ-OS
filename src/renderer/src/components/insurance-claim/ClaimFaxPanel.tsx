@@ -269,7 +269,7 @@ export default function ClaimFaxPanel({
             disabled={!canSend}
             className={[
               'mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-[13px] font-extrabold transition',
-              canSend ? 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877] hover:brightness-125' : 'cursor-not-allowed bg-slate-200 text-slate-400'
+              canSend ? 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877] hover:brightness-125' : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
             ].join(' ')}
           >
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}

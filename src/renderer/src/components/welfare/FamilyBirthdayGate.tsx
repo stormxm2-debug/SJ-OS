@@ -178,7 +178,7 @@ function AddForm({ defaultName, onAdded }: { defaultName: string; onAdded: () =>
         type="button"
         onClick={() => void add()}
         disabled={busy || !name.trim() || (rrn.replace(/\D/g, '').length < 6)}
-        className={['mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12px] font-extrabold', busy || !name.trim() || rrn.replace(/\D/g, '').length < 6 ? 'cursor-not-allowed bg-slate-200 text-slate-400' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877]'].join(' ')}
+        className={['mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12px] font-extrabold', busy || !name.trim() || rrn.replace(/\D/g, '').length < 6 ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877]'].join(' ')}
       >
         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} 추가
       </button>
