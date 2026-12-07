@@ -24,12 +24,14 @@ import {
   Phone,
   Pencil,
   Search,
+  MessageSquareText,
   ChevronDown
 } from 'lucide-react'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 import LeadBookingSheet from '@renderer/components/leads/LeadBookingSheet'
 import { listPurchases, purchaseBalances, thisMonth, type LeadPurchase } from '@renderer/services/commercial/leadPurchaseService'
 import AddressSearchModal, { formatPickedAddress, type PickedAddress } from '@renderer/components/leads/AddressSearchModal'
+import ConsultationScriptModal from '@renderer/components/leads/ConsultationScriptModal'
 import MonthView, { type MonthEvent } from '@renderer/components/schedule/MonthView'
 import { typeStyle } from '@renderer/services/schedule/typeColors'
 import { listScheduleEvents } from '@renderer/services/commercial/scheduleService'
@@ -200,6 +202,8 @@ export default function LeadDistributionPage(): JSX.Element {
   const [editLead, setEditLead] = useState<Lead | null>(null)
   // 주소 검색 모달 — 통화하며 주소 확인용. onPick 있으면 수정칸에 바로 넣는다(없으면 복사만).
   const [addrSearch, setAddrSearch] = useState<{ onPick?: (a: PickedAddress) => void } | null>(null)
+  // 관리 제도 설명 멘트 모달 — 통화 중 고객 설명용. 대표/관리자만 수정(전 직원 공유).
+  const [scriptOpen, setScriptOpen] = useState(false)
   // FC 메모 — 카드마다 늘 열려 있는 입력칸(초안) + 빠른 문구
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [noteBusyId, setNoteBusyId] = useState<string | null>(null)
@@ -2243,6 +2247,13 @@ export default function LeadDistributionPage(): JSX.Element {
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
+                onClick={() => setScriptOpen(true)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#c6982f]/50 bg-[#fdf7ea] px-2.5 py-1 text-[12px] font-bold text-[#8a6a1e] hover:brightness-95"
+              >
+                <MessageSquareText className="h-3.5 w-3.5" /> 관리 제도 멘트
+              </button>
+              <button
+                type="button"
                 onClick={() => setAddrSearch({})}
                 className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#4f46e5]/40 bg-[#eef2ff] px-2.5 py-1 text-[12px] font-bold text-[#4338ca] hover:brightness-95"
               >
@@ -2375,6 +2386,8 @@ export default function LeadDistributionPage(): JSX.Element {
         : null}
 
       {addrSearch ? <AddressSearchModal onClose={() => setAddrSearch(null)} onPick={addrSearch.onPick} /> : null}
+
+      {scriptOpen ? <ConsultationScriptModal canEdit={isAdminRole(session.role)} onClose={() => setScriptOpen(false)} /> : null}
 
       {/* 월간 일정 블록 상세 — 집중 모드 오른쪽 달력에서 일정을 누르면 뜬다 */}
       {schedDetail
