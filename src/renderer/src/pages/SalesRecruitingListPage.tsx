@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import {
   FIELDS,
+  EXAMPLE_ROWS,
   SALES_RT_TABLES,
   isSupabaseMode,
   currentMonth,
@@ -96,6 +97,17 @@ export default function SalesRecruitingListPage(): JSX.Element {
       setRowsOf(k, [...rowsOf(k), created])
     } catch (e) {
       setErr(e instanceof Error ? e.message : '추가하지 못했습니다.')
+    }
+  }
+
+  // 빈 리스트에서 "예시로 1줄 채우기" — 표준 흐름대로 채워진 샘플 줄을 넣는다(수정·삭제 자유).
+  const onAddExample = async (k: ListKind): Promise<void> => {
+    try {
+      const next = rowsOf(k).length
+      const created = await addRow(k, month, next, EXAMPLE_ROWS[k])
+      setRowsOf(k, [...rowsOf(k), created])
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : '예시를 넣지 못했습니다.')
     }
   }
 
@@ -233,6 +245,7 @@ export default function SalesRecruitingListPage(): JSX.Element {
         archive={archive}
         loading={loading}
         onAdd={() => onAdd('customer')}
+        onAddExample={() => onAddExample('customer')}
         onEdit={onEdit}
         onCommit={onCommit}
         onFocus={() => (editingRef.current = true)}
@@ -246,6 +259,7 @@ export default function SalesRecruitingListPage(): JSX.Element {
         archive={archive}
         loading={loading}
         onAdd={() => onAdd('recruit')}
+        onAddExample={() => onAddExample('recruit')}
         onEdit={onEdit}
         onCommit={onCommit}
         onFocus={() => (editingRef.current = true)}
@@ -263,6 +277,7 @@ function ListTable({
   archive,
   loading,
   onAdd,
+  onAddExample,
   onEdit,
   onCommit,
   onFocus,
@@ -275,6 +290,7 @@ function ListTable({
   archive: boolean
   loading: boolean
   onAdd: () => void
+  onAddExample: () => void
   onEdit: (k: ListKind, id: string, key: string, value: string) => void
   onCommit: (k: ListKind, id: string, key: string, value: string) => void
   onFocus: () => void
@@ -313,7 +329,23 @@ function ListTable({
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={fields.length + 2} className="px-3 py-6 text-center text-xs text-slate-400">
-                  {loading ? '불러오는 중…' : archive ? '완료된 항목이 없습니다.' : '‘줄 추가’로 시작하세요.'}
+                  {loading ? (
+                    '불러오는 중…'
+                  ) : archive ? (
+                    '완료된 항목이 없습니다.'
+                  ) : (
+                    <div className="flex flex-col items-center gap-2">
+                      <span className="text-[#475569]">아직 비어 있어요. ‘줄 추가’로 직접 넣거나, 예시로 채우는 법을 확인해 보세요.</span>
+                      <button
+                        type="button"
+                        onClick={onAddExample}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#2e4a74] bg-[#eef3fa] px-3 py-1.5 text-xs font-bold text-[#1f3864] transition hover:bg-[#dde7f5]"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> 예시로 1줄 채우기
+                      </button>
+                      <span className="text-[11px] text-slate-400">예시 줄은 그대로 수정하거나 삭제하면 됩니다.</span>
+                    </div>
+                  )}
                 </td>
               </tr>
             ) : (
