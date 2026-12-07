@@ -7,7 +7,11 @@ export function buildEventChipLabel(input: {
   typeLabel: string
   location?: string | null
   customerName?: string | null
+  /** DB(리드)에서 넘어온 상담이면 고객명 앞에 'DB'를 붙인다. */
+  dbLead?: boolean
 }): string {
-  const parts = [input.typeLabel, input.location?.trim(), input.customerName?.trim()].filter((p): p is string => !!p && p.length > 0)
+  const name = input.customerName?.trim()
+  const shownName = name ? (input.dbLead ? `DB ${name}` : name) : input.dbLead ? 'DB' : ''
+  const parts = [input.typeLabel, input.location?.trim(), shownName].filter((p): p is string => !!p && p.length > 0)
   return parts.join(' · ')
 }

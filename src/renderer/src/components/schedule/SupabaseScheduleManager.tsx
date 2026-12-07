@@ -771,7 +771,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
           {pdfError ? <div className="mt-2 text-[12px] text-rose-600">{pdfError}</div> : null}
         </div>
         <MonthView
-          events={myEvents.map((ev) => ({ id: ev.id, startsAt: ev.startsAt, title: ev.title, type: ev.type, label: buildEventChipLabel({ typeLabel: SCHEDULE_TYPE_LABEL[ev.type as ScheduleType] ?? String(ev.type), location: ev.location, customerName: ev.customerName ?? ev.manualCustomerName }) }))}
+          events={myEvents.map((ev) => ({ id: ev.id, startsAt: ev.startsAt, title: ev.title, type: ev.type, label: buildEventChipLabel({ typeLabel: SCHEDULE_TYPE_LABEL[ev.type as ScheduleType] ?? String(ev.type), location: ev.location, customerName: ev.customerName ?? ev.manualCustomerName, dbLead: (ev.memo ?? '').includes('DB 상담 약속') }) }))}
           initialDate={selectedDay}
           onAnchorChange={(year, monthIndex0) => setMonthAnchor({ year, monthIndex0 })}
           onSelectDay={(d) => {
@@ -1417,6 +1417,8 @@ function EventCard({
   const isPlanned = event.status === 'planned'
   const isDone = event.status === 'done'
   const isCancelled = event.status === 'cancelled'
+  // DB(리드)에서 상담 잡기로 넘어온 일정 — 메모가 'DB 상담 약속…'으로 생성된다.
+  const isDbLead = (event.memo ?? '').includes('DB 상담 약속')
 
   const finish = async (): Promise<void> => {
     if (!memo.trim()) {
@@ -1491,8 +1493,12 @@ function EventCard({
         <span className={['rounded-full px-2.5 py-1 text-[11px] font-bold', typeBadgeClass(event.type)].join(' ')}>{typeLabel(event.type)}</span>
         {event.customerName ? (
           <span className="inline-flex items-center gap-1 text-sm font-semibold text-slate-100">
-            <UserRound className="h-3.5 w-3.5 text-slate-500" /> {event.customerName}
-            {!event.customerId ? <span className="text-[9px] font-medium text-slate-500">(직접입력)</span> : null}
+            <UserRound className="h-3.5 w-3.5 text-slate-500" />
+            {isDbLead ? (
+              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700">DB</span>
+            ) : null}
+            {event.customerName}
+            {!event.customerId && !isDbLead ? <span className="text-[9px] font-medium text-slate-500">(직접입력)</span> : null}
           </span>
         ) : (
           <span className="text-sm text-slate-400">{event.type === 'personal' ? '개인 일정' : '고객 미지정'}</span>
