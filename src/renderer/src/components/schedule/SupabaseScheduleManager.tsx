@@ -1500,17 +1500,15 @@ function EventCard({
         <span className="ml-auto text-[12px] tabular-nums text-slate-500">
           {hhmm(event.startsAt)}
           {/* 종료가 시작보다 뒤일 때만 범위 표시 — 완료 처리 시각이 시작보다 빨라 '17:00~16:27'로
-              거꾸로 보이던 문제 방지. 진행 중이면 '진행중'. */}
-          {event.endsAt && Date.parse(event.endsAt) > Date.parse(event.startsAt)
-            ? ` ~ ${hhmm(event.endsAt)}`
-            : isActive && started
-              ? ' ~ 진행중'
-              : ''}
+              거꾸로 보이던 문제 방지. '진행중'은 상태 뱃지로만 표기(시간 중복 방지). */}
+          {event.endsAt && Date.parse(event.endsAt) > Date.parse(event.startsAt) ? ` ~ ${hhmm(event.endsAt)}` : ''}
         </span>
         {isDone ? (
           <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-600">완료</span>
         ) : isCancelled ? (
           <span className="rounded-full bg-slate-950 px-2 py-0.5 text-[10px] font-bold text-slate-500">취소</span>
+        ) : isActive && started ? (
+          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-600">진행중</span>
         ) : (
           <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-600">예정</span>
         )}
@@ -1683,29 +1681,42 @@ function AiBriefBox({
   customerId?: string
   onRegisterNext: (type: ScheduleType, customerId?: string, hint?: string) => void
 }): JSX.Element {
+  // 기본 접힘 — 헤더를 눌러야 분석 내용이 보인다 (대표 지시: "눌러야 보이게").
+  const [open, setOpen] = useState(false)
   return (
     <div className="mt-2 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3">
-      <div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold text-indigo-700">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-1.5 text-[11px] font-bold text-indigo-700"
+      >
         <Sparkles className="h-3.5 w-3.5" /> AI 비서 분석
-      </div>
-      <p className="text-[12px] leading-6 text-slate-200">{brief.summary}</p>
-      {brief.todos.length > 0 ? (
-        <ul className="mt-1.5 space-y-0.5">
-          {brief.todos.map((t, i) => (
-            <li key={i} className="flex items-start gap-1.5 text-[12px] leading-5 text-slate-300">
-              <span className="mt-0.5 text-indigo-500">☐</span> {t}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {brief.next ? (
-        <button
-          type="button"
-          onClick={() => onRegisterNext(brief.next!.type as ScheduleType, customerId, brief.next!.suggestion)}
-          className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-indigo-300 bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50"
-        >
-          <Plus className="h-3 w-3" /> {brief.next.suggestion} → 등록
-        </button>
+        <span className="ml-1 font-medium text-indigo-400">{open ? '접기' : '보기'}</span>
+        <ChevronDown className={['ml-auto h-4 w-4 transition-transform', open ? 'rotate-180' : ''].join(' ')} />
+      </button>
+      {open ? (
+        <div className="mt-2">
+          <p className="text-[12px] leading-6 text-slate-200">{brief.summary}</p>
+          {brief.todos.length > 0 ? (
+            <ul className="mt-1.5 space-y-0.5">
+              {brief.todos.map((t, i) => (
+                <li key={i} className="flex items-start gap-1.5 text-[12px] leading-5 text-slate-300">
+                  <span className="mt-0.5 text-indigo-500">☐</span> {t}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {brief.next ? (
+            <button
+              type="button"
+              onClick={() => onRegisterNext(brief.next!.type as ScheduleType, customerId, brief.next!.suggestion)}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-indigo-300 bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50"
+            >
+              <Plus className="h-3 w-3" /> {brief.next.suggestion} → 등록
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   )
