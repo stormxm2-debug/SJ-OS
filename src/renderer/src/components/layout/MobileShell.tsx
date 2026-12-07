@@ -4,14 +4,15 @@ import OtpLiveToast from '@renderer/components/notifications/OtpLiveToast'
 import { HUB_MENU_ITEMS, hubOfView } from '@renderer/navigation/menuHubs'
 import Router from '@renderer/components/Router'
 import HubTabs from './HubTabs'
-import { Home, Clock, UserRound, CalendarDays, TrendingUp, Menu, ShieldAlert, RefreshCw, Camera, Loader2 } from 'lucide-react'
+import { Home, Clock, UserRound, CalendarDays, TrendingUp, Menu, ShieldAlert, RefreshCw, Camera, Loader2, ArrowLeftRight } from 'lucide-react'
 import { captureAndShareElement } from '@renderer/services/share/screenCapture'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import type { View, ViewName } from '@renderer/navigation/types'
 import { useSession } from '@renderer/navigation/SessionContext'
+import { useAppMode } from '@renderer/navigation/AppModeContext'
 import BrandLogo from '@renderer/components/brand/BrandLogo'
 import InsurerLinksMenu from '@renderer/components/navigation/InsurerLinksMenu'
-import { routeCategory, canAccessRoute, type UserRole } from '@renderer/navigation/roleAccess'
+import { routeCategory, canAccessRoute, isAdminRole, type UserRole } from '@renderer/navigation/roleAccess'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import JarvisPanel from '@renderer/components/jarvis/JarvisPanel'
 import JarvisClapListener from '@renderer/components/jarvis/JarvisClapListener'
@@ -99,6 +100,9 @@ const TABS: { key: string; label: string; icon: typeof Home; view: View; match: 
 export default function MobileShell(): JSX.Element {
   const { route, navigate } = useNavigation()
   const { session, logout } = useSession()
+  const { mode, setMode } = useAppMode()
+  // 대표·관리자만: 상단바에서 바로 대표↔직원 모드 전환 (기존엔 전체메뉴 안에만 있었음)
+  const canSwitchMode = isAdminRole(session.role)
   const [moreOpen, setMoreOpen] = useState(false)
   // 폰 절전/백그라운드 복귀 시 전체 재조회 (잠들었다 깨어난 화면의 옛 데이터 문제 해결)
   const { wakeKey, lastSyncAt, refresh } = useWakeKey()
@@ -144,6 +148,21 @@ export default function MobileShell(): JSX.Element {
           <BrandLogo showMark={false} onClick={() => navigate({ name: 'staff-home' })} className="min-w-0" wordmarkClassName="truncate text-[14px]" />
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {canSwitchMode ? (
+            <button
+              type="button"
+              onClick={() => setMode(mode === 'ceo' ? 'staff' : 'ceo')}
+              title="대표 ↔ 직원 모드 전환"
+              aria-label={`현재 ${mode === 'ceo' ? '대표' : '직원'} 모드 — 누르면 전환`}
+              className={[
+                'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-1.5 text-[10px] font-bold active:brightness-95',
+                mode === 'ceo' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'border border-[#0e1e3a]/30 bg-[#eef3fa] text-[#1f3864]'
+              ].join(' ')}
+            >
+              <ArrowLeftRight className="h-3 w-3" />
+              {mode === 'ceo' ? '대표' : '직원'}
+            </button>
+          ) : null}
           <a
             href="https://www.ssfirefs.com/login"
             target="_blank"
