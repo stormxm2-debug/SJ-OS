@@ -142,14 +142,13 @@ export function SessionProvider({ children }: { children: ReactNode }): JSX.Elem
       const res = await resolveSessionAndProfile()
       if (!active) return
       if (res.state === 'ok') {
-        setSession({
-          id: res.profile.id,
-          name: res.profile.name,
-          role: res.profile.role,
-          teamName: res.profile.teamId,
-          isLoggedIn: true,
-          lastLoginAt: nowIso()
-        })
+        const p = res.profile
+        // 같은 사람·역할이면 그대로 둔다 (주기 재확인 때 화면 전체가 다시 그려지지 않게)
+        setSession((prev) =>
+          prev.isLoggedIn && prev.id === p.id && prev.role === p.role && prev.name === p.name && prev.teamName === p.teamId
+            ? prev
+            : { id: p.id, name: p.name, role: p.role, teamName: p.teamId, isLoggedIn: true, lastLoginAt: nowIso() }
+        )
         setAuthError(undefined)
         setAuthState('logged-in')
       } else if (res.state === 'profile-missing') {
@@ -167,9 +166,19 @@ export function SessionProvider({ children }: { children: ReactNode }): JSX.Elem
     }
     void apply()
     const unsub = onAuthStateChange(() => void apply())
+    // 로그인이 서버에서 풀렸는데(토큰 만료·다른 기기 등) 화면만 로그인 상태로 남아
+    // 데이터가 안 뜨던 문제 — 5분마다, 그리고 앱으로 돌아올 때 다시 확인한다.
+    // 비활동 처리·역할 변경도 이때 바로 반영된다.
+    const timer = window.setInterval(() => void apply(), 5 * 60 * 1000)
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') void apply()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       active = false
       unsub()
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [supabaseConfigured])
 
