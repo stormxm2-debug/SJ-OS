@@ -27,18 +27,20 @@ export interface FieldDef {
 /** '날짜 · 내용' 저장 구분자 (엑셀에서도 그대로 읽히게 사람이 읽는 형태). */
 export const DATED_SEP = ' · '
 
-/** 저장 문자열 → { 날짜, 내용 } */
+/** 저장 문자열 → { 날짜, 내용 }. (내용만 있는 경우 'date'가 비고 content가 보존되게 구분자 기준으로 자른다) */
 export function parseDated(v: string | undefined | null): { date: string; content: string } {
-  const s = (v ?? '').trim()
-  if (!s) return { date: '', content: '' }
+  const s = v ?? ''
   const i = s.indexOf(DATED_SEP)
-  if (i < 0) return { date: s, content: '' }
-  return { date: s.slice(0, i), content: s.slice(i + DATED_SEP.length) }
+  if (i < 0) return { date: s.trim(), content: '' }
+  return { date: s.slice(0, i).trim(), content: s.slice(i + DATED_SEP.length).trim() }
 }
 
-/** { 날짜, 내용 } → 저장 문자열 */
+/** { 날짜, 내용 } → 저장 문자열. 내용이 있으면 날짜가 비어도 구분자를 넣어 왕복 보존. */
 export function joinDated(date: string, content: string): string {
-  return [date.trim(), content.trim()].filter(Boolean).join(DATED_SEP)
+  const d = date.trim()
+  const c = content.trim()
+  if (!c) return d
+  return `${d}${DATED_SEP}${c}`
 }
 
 /** 고객 영업 리스트 입력 칸 (이름 → 소개인원). */
@@ -89,10 +91,10 @@ export const EXAMPLE_ROWS: Record<ListKind, Record<string, string>> = {
     name: '이수진(예시)',
     kakaoAp: '○',
     taAp: '○',
-    apMeet: '12/3 · 카톡 약속',
-    consult1: '12/5 · 니즈 확인',
+    apMeet: '2026-12-03 · 카톡 약속',
+    consult1: '2026-12-05 · 니즈 확인',
     consult2: '',
-    contractExpected: '12/12 · 종신 예정',
+    contractExpected: '2026-12-12 · 종신 예정',
     contract: '',
     policyDelivered: '',
     giftDelivered: '',
@@ -103,15 +105,15 @@ export const EXAMPLE_ROWS: Record<ListKind, Record<string, string>> = {
     age: '34',
     regionJob: '목포/자영업',
     contact: '010-1234-5678',
-    apMeet: '11/28 · 첫 통화',
-    meet1: '12/2 · 카페 미팅',
-    meet2: '12/9 · 비전 공유',
+    apMeet: '2026-11-28 · 첫 통화',
+    meet1: '2026-12-02 · 카페 미팅',
+    meet2: '2026-12-09 · 비전 공유',
     meet3: '',
     consultDone: '',
     contractDone: '',
     bmCis1: '',
     bmCis2: '',
-    enrollExpected: '12/20 · 입과 목표',
+    enrollExpected: '2026-12-20 · 입과 목표',
     repBuzz: '관심 높음'
   }
 }
