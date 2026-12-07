@@ -1740,7 +1740,7 @@ export default function LeadDistributionPage(): JSX.Element {
                 : '아직 배정된 DB가 없습니다.'}
           </div>
         ) : (
-          <div className={focus ? 'grid gap-2.5 grid-cols-1' : 'grid gap-2.5 md:grid-cols-2 xl:grid-cols-3'}>
+          <div className={focus ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3'}>
             {dedupedLeads.map((l) => {
               const r = remainLabel(l)
               const mine = l.assignedFcId === session.id // 콜·메모·상담은 내 DB에서만
@@ -1751,7 +1751,7 @@ export default function LeadDistributionPage(): JSX.Element {
                 <div
                   key={l.id}
                   className={[
-                    'flex flex-col rounded-2xl border bg-white p-3 shadow-sm',
+                    'flex min-w-0 flex-col rounded-2xl border bg-white p-3 shadow-sm', // min-w-0: 긴 한 줄 요약이 카드를 화면 밖으로 밀지 않게
                     l.fcDoneAt ? 'opacity-60' : '',
                     isOverdue(l) && !l.fcDoneAt ? 'border-rose-300' : picked.has(l.id) ? 'border-[#0e1e3a]' : 'border-[#e2e8f0]'
                   ].join(' ')}
@@ -1811,7 +1811,9 @@ export default function LeadDistributionPage(): JSX.Element {
                     const draft = draftOf(l)
                     const dirty = draft.trim() !== (l.fcNote ?? '').trim()
                     if (compact) {
-                      const region = rows.filter((x) => x.label && /시\/도|구군|지역|주소/.test(x.label)).map((x) => x.value).join(' ')
+                      const addr = rows.find((x) => x.label === '주소')?.value
+                      // 주소 칸이 있으면 주소만(시/도·구군이 이미 들어 있음), 없으면 시/도 + 구군
+                      const region = addr || rows.filter((x) => x.label && /시\/도|구군|지역/.test(x.label)).map((x) => x.value).join(' ')
                       return (
                         <div className="mt-1.5 flex items-center gap-2 text-[13px] text-[#475569]">
                           <span className="min-w-0 flex-1 truncate">
