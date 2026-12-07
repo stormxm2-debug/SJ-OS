@@ -59,6 +59,43 @@ export const FIELDS: Record<ListKind, FieldDef[]> = {
   customer: CUSTOMER_FIELDS,
   recruit: RECRUIT_FIELDS
 }
+
+/**
+ * 예시 줄 — 빈 리스트에서 "어떻게 채우는지" 바로 보여주기 위한 샘플 1줄.
+ * 날짜는 '월/일'처럼 짧게, 완료 단계는 비워 두어 진행 흐름이 보이게 했다.
+ * 사용자가 그대로 수정하거나 삭제하면 된다(실데이터 아님).
+ */
+export const EXAMPLE_ROWS: Record<ListKind, Record<string, string>> = {
+  customer: {
+    name: '이수진(예시)',
+    kakaoAp: '○',
+    taAp: '○',
+    apMeet: '12/3',
+    consult1: '12/5',
+    consult2: '',
+    contractExpected: '12/12',
+    contract: '',
+    policyDelivered: '',
+    giftDelivered: '',
+    referrals: '2명'
+  },
+  recruit: {
+    name: '김정민(예시)',
+    age: '34',
+    regionJob: '목포/자영업',
+    contact: '010-1234-5678',
+    apMeet: '11/28',
+    meet1: '12/2',
+    meet2: '12/9',
+    meet3: '',
+    consultDone: '',
+    contractDone: '',
+    bmCis1: '',
+    bmCis2: '',
+    enrollExpected: '12/20',
+    repBuzz: '관심 높음'
+  }
+}
 const TABLE: Record<ListKind, string> = {
   customer: 'sales_customer_rows',
   recruit: 'sales_recruit_rows'
@@ -142,14 +179,23 @@ export async function listRows(
   return (data || []).map((r: any) => mapRow(kind, r))
 }
 
-export async function addRow(kind: ListKind, month: string, orderIndex: number): Promise<ListRow> {
+export async function addRow(
+  kind: ListKind,
+  month: string,
+  orderIndex: number,
+  initial?: Record<string, string>
+): Promise<ListRow> {
   const c = await sb()
   if (!c) throw new Error('전산(서버) 연동이 필요합니다.')
-  const { data, error } = await c
-    .from(TABLE[kind])
-    .insert({ month, order_index: orderIndex })
-    .select('*')
-    .single()
+  // 초기값(예시 줄 등)은 key → DB 컬럼으로 변환해 한 번에 insert 한다.
+  const insert: Record<string, unknown> = { month, order_index: orderIndex }
+  if (initial) {
+    for (const f of FIELDS[kind]) {
+      const v = initial[f.key]
+      if (v !== undefined && v !== '') insert[f.col] = v
+    }
+  }
+  const { data, error } = await c.from(TABLE[kind]).insert(insert).select('*').single()
   if (error) throw new Error(error.message)
   return mapRow(kind, data)
 }
