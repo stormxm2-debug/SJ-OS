@@ -147,7 +147,7 @@ export default function FamilyCaregiverPage(): JSX.Element {
           {/* 공유 로그인 정보 — 눈에 확 보이게 크게 */}
           <div className="mt-6 w-full max-w-lg rounded-2xl border-2 border-[#e6c877] bg-slate-950 p-5 text-left shadow-md">
             <div className="mb-3 flex items-center justify-between">
-              <span className="text-[15px] font-extrabold text-[#e6c877]">접수 폼 로그인</span>
+              <span className="text-[15px] font-extrabold text-[#8a6a1e]">접수 폼 로그인</span>
               <span className="text-[12px] font-semibold text-slate-400">복사해서 입력</span>
             </div>
             {login?.login_id || login?.password ? (

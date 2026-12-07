@@ -1,9 +1,12 @@
 import * as XLSX from 'xlsx'
+import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
 
 /**
  * 보장분석 정리 — 고객 보유 보험을 담보별로 정리하고 부족/미가입을 한눈에 본다.
  *
- * 저장은 이 브라우저(localStorage) — FC 개인 작업 자료. 권장금액은 "참고 기준"이며
+ * 저장: 서버(coverage_analyses, 본인 자료) + 이 기기 캐시(localStorage — 화면을 바로 그리기 위해).
+ * syncAnalyses()가 서버 목록을 받아 오고, 기기에만 있던 예전 자료는 그때 서버로 올린다(2026-12-08).
+ * FC 개인 작업 자료. 권장금액은 "참고 기준"이며
  * 화면에서 자유롭게 수정한다(회사/설계 기준에 맞게). 엑셀 내보내기 지원.
  */
 
@@ -138,27 +141,94 @@ export function listAnalyses(): CoverageAnalysis[] {
   return []
 }
 
+function writeCache(list: CoverageAnalysis[]): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function sb(): Promise<{ client: any; uid: string } | null> {
+  try {
+    await initSupabaseClient()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const client = getSupabaseClient() as any
+    if (!client) return null
+    const uid = (await client.auth.getSession())?.data?.session?.user?.id as string | undefined
+    return uid ? { client, uid } : null
+  } catch {
+    return null
+  }
+}
+
+function toRow(a: CoverageAnalysis): { id: string; customer_name: string; data: CoverageAnalysis; updated_at: string } {
+  return { id: a.id, customer_name: a.customerName ?? '', data: a, updated_at: a.updatedAt || new Date().toISOString() }
+}
+
+async function pushOne(a: CoverageAnalysis): Promise<void> {
+  const s = await sb()
+  if (!s) return
+  await s.client.from('coverage_analyses').upsert({ ...toRow(a), owner_staff_id: s.uid })
+}
+
+/**
+ * 서버와 맞추기 — 서버 목록(본인 것)을 받아 기기 캐시를 갱신하고, 기기에만 있던 자료는 서버로 올린다.
+ * 같은 id 는 더 최근에 고친 쪽을 쓴다. 서버 연결이 없으면 기기 목록 그대로.
+ */
+export async function syncAnalyses(): Promise<CoverageAnalysis[]> {
+  const local = listAnalyses()
+  const s = await sb()
+  if (!s) return local
+  try {
+    const { data, error } = await s.client
+      .from('coverage_analyses')
+      .select('id, data, updated_at')
+      .eq('owner_staff_id', s.uid)
+      .order('updated_at', { ascending: false })
+    if (error) return local
+    const server = new Map<string, CoverageAnalysis>()
+    for (const r of (data as { id: string; data: CoverageAnalysis; updated_at: string }[]) ?? []) {
+      server.set(r.id, { ...r.data, id: r.id, updatedAt: r.data?.updatedAt || r.updated_at })
+    }
+    const upload: CoverageAnalysis[] = []
+    for (const a of local) {
+      const srv = server.get(a.id)
+      if (!srv || (a.updatedAt || '') > (srv.updatedAt || '')) {
+        server.set(a.id, a)
+        upload.push(a)
+      }
+    }
+    if (upload.length) {
+      await s.client.from('coverage_analyses').upsert(upload.map((a) => ({ ...toRow(a), owner_staff_id: s.uid })))
+    }
+    const merged = [...server.values()].sort((x, y) => (y.updatedAt || '').localeCompare(x.updatedAt || ''))
+    writeCache(merged)
+    return merged
+  } catch {
+    return local
+  }
+}
+
 export function saveAnalysis(a: CoverageAnalysis): CoverageAnalysis[] {
   const next = listAnalyses()
   const withTs = { ...a, updatedAt: new Date().toISOString() }
   const idx = next.findIndex((x) => x.id === a.id)
   if (idx >= 0) next[idx] = withTs
   else next.unshift(withTs)
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    /* storage unavailable */
-  }
+  writeCache(next)
+  void pushOne(withTs)
   return next
 }
 
 export function removeAnalysis(id: string): CoverageAnalysis[] {
   const next = listAnalyses().filter((x) => x.id !== id)
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-  } catch {
-    /* ignore */
-  }
+  writeCache(next)
+  void (async () => {
+    const s = await sb()
+    if (s) await s.client.from('coverage_analyses').delete().eq('id', id)
+  })()
   return next
 }
 

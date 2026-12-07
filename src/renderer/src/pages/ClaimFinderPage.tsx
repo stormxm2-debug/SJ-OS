@@ -4,7 +4,7 @@ import { listVaultPolicies, extractVaultPolicy, type VaultPolicy } from '@render
 import { getSupabaseClient } from '@renderer/services/commercial/supabaseClient'
 import { listPendingUploads, extractUpload, type PendingUpload } from '@renderer/services/health-record/healthUploadAiService'
 import { listCustomerHealthResults, healthProductLabel, type HealthRecordRequest } from '@renderer/services/commercial/healthRecordService'
-import { listAnalyses, type CoverageAnalysis } from '@renderer/services/commercial/coverageAnalysis'
+import { syncAnalyses, type CoverageAnalysis } from '@renderer/services/commercial/coverageAnalysis'
 import { listPolicyTerms, type PolicyTerm } from '@renderer/services/insurance-claim/policyTermsService'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import { getHubCustomer, setHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
@@ -213,7 +213,7 @@ export default function ClaimFinderPage(): JSX.Element {
     void (async () => {
       const c = await listCustomers()
       if (c.ok) setCustomers(c.customers)
-      setAnalyses(listAnalyses())
+      setAnalyses(await syncAnalyses())
       const t = await listPolicyTerms()
       if (t.ok) setTerms(t.items)
       refreshSavedRuns()

@@ -38,7 +38,7 @@ export default function MapNavButtons({ location }: { location: string }): JSX.E
         href={`https://map.naver.com/p/search/${enc}`}
         target="_blank"
         rel="noreferrer"
-        className="inline-flex items-center gap-1 rounded-full bg-[#03C75A] px-2.5 py-1 text-[10px] font-bold text-white transition hover:brightness-95"
+        className="inline-flex items-center gap-1 rounded-full bg-[#02A04A] px-2.5 py-1 text-[10px] font-bold text-white transition hover:brightness-95"
       >
         <Navigation className="h-3 w-3" /> 네이버지도
       </a>

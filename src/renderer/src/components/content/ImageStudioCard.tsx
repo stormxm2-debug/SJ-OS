@@ -99,7 +99,7 @@ export default function ImageStudioCard(): JSX.Element {
         disabled={busy || !prompt.trim()}
         className={[
           'mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-[13px] font-extrabold transition',
-          busy || !prompt.trim() ? 'cursor-not-allowed bg-slate-200 text-slate-400' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877] hover:brightness-125'
+          busy || !prompt.trim() ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877] hover:brightness-125'
         ].join(' ')}
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}

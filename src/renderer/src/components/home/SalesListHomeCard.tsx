@@ -55,7 +55,7 @@ export default function SalesListHomeCard(): JSX.Element | null {
         <ListChecks className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-bold text-slate-800">영업·리쿠르팅 리스트</span>
+        <span className="block text-sm font-bold text-[#0e1e3a]">영업·리쿠르팅 리스트</span>
         <span className="block truncate text-[12px] text-slate-500">{sub}</span>
       </span>
       <ChevronRight className="h-5 w-5 shrink-0 text-slate-300" />

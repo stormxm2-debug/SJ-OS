@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ClipboardList, Plus, Trash2, Download, Save, FilePlus2, RotateCcw } from 'lucide-react'
 import {
   listAnalyses,
+  syncAnalyses,
   saveAnalysis,
   removeAnalysis,
   exportAnalysis,
@@ -34,6 +35,18 @@ const won = (n: number): string => (Number(n) || 0).toLocaleString('ko-KR')
 export default function CoverageAnalysisPage(): JSX.Element {
   const [saved, setSaved] = useState<CoverageAnalysis[]>(() => listAnalyses())
   const [a, setA] = useState<CoverageAnalysis>(() => saved[0] ?? blankAnalysis())
+  // 서버와 맞추기 (다른 기기에서 만든 분석도 보이게, 이 기기에만 있던 예전 자료는 서버로)
+  useEffect(() => {
+    let alive = true
+    void syncAnalyses().then((list) => {
+      if (!alive) return
+      setSaved(list)
+      setA((cur) => (cur.policies.length === 0 && !cur.customerName && list[0] ? list[0] : cur))
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
   const [status, setStatus] = useState<string | null>(null)
 
   const sum = useMemo(() => summarize(a), [a])

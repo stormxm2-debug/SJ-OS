@@ -733,7 +733,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                         type="button"
                         disabled={regBusy || !regInsurer.trim() || !regProduct.trim()}
                         onClick={() => termsFileRef.current?.click()}
-                        className={['inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-bold', regBusy || !regInsurer.trim() || !regProduct.trim() ? 'cursor-not-allowed bg-slate-200 text-slate-400' : 'bg-[#0e1e3a] text-[#e6c877] hover:brightness-125'].join(' ')}
+                        className={['inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-bold', regBusy || !regInsurer.trim() || !regProduct.trim() ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-[#0e1e3a] text-[#e6c877] hover:brightness-125'].join(' ')}
                       >
                         {regBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />} 약관 PDF 등록
                       </button>
@@ -834,7 +834,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 'mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-extrabold transition sm:w-auto sm:px-8',
                 files.length > 0 && sizeIssues.length === 0
                   ? 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877] shadow-md hover:brightness-125'
-                  : 'cursor-not-allowed bg-slate-200 text-slate-400'
+                  : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
               ].join(' ')}
             >
               <Sparkles className="h-4 w-4" />
@@ -1219,7 +1219,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 'mt-2 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-extrabold transition',
                 rejection.trim() && !appealLoading
                   ? 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877] hover:brightness-125'
-                  : 'cursor-not-allowed bg-slate-200 text-slate-400'
+                  : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
               ].join(' ')}
             >
               {appealLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scale className="h-4 w-4" />}

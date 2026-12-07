@@ -538,7 +538,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
         className={[
           'mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-[13px] font-extrabold',
           busy || !canDigest
-            ? 'cursor-not-allowed bg-slate-200 text-slate-400'
+            ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
             : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877]'
         ].join(' ')}
       >
@@ -619,7 +619,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
             className={[
               'mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-[13px] font-extrabold',
               busy || !digest.title.trim()
-                ? 'cursor-not-allowed bg-slate-200 text-slate-400'
+                ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
                 : 'bg-[#e6c877] text-[#0e1e3a] hover:brightness-105'
             ].join(' ')}
           >

@@ -554,7 +554,7 @@ function CustomerDetailModal({
                   type="button"
                   onClick={() => void save()}
                   disabled={saving}
-                  className={['inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] font-bold', saving ? 'cursor-not-allowed bg-slate-200 text-slate-400' : 'bg-[#0e1e3a] text-[#e6c877] hover:brightness-125'].join(' ')}
+                  className={['inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[12px] font-bold', saving ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-[#0e1e3a] text-[#e6c877] hover:brightness-125'].join(' ')}
                 >
                   {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} 저장
                 </button>
