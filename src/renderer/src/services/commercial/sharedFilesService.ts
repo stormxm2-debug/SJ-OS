@@ -35,6 +35,9 @@ export interface SharedFileItem {
   deletedAt?: string | null
   /** 삭제 주체 라벨: 'member'(회원) | 'owner'(대표). */
   deletedByRole?: string | null
+  /** 총무의 공유 자료 삭제 요청 (대표 승인 대기). */
+  deleteRequestedAt?: string | null
+  deleteRequestedName?: string | null
 }
 
 export const SHARED_FILE_MAX_BYTES = 20 * 1024 * 1024
@@ -94,7 +97,9 @@ function mapRow(r: Record<string, unknown>): SharedFileItem {
     sizeBytes: Number(r.size_bytes ?? 0),
     createdAt: String(r.created_at ?? ''),
     deletedAt: (r.deleted_at as string | null) ?? null,
-    deletedByRole: (r.deleted_by_role as string | null) ?? null
+    deletedByRole: (r.deleted_by_role as string | null) ?? null,
+    deleteRequestedAt: (r.delete_requested_at as string | null) ?? null,
+    deleteRequestedName: (r.delete_requested_name as string | null) ?? null
   }
 }
 
@@ -223,6 +228,22 @@ export async function deleteSharedFile(item: SharedFileItem): Promise<{ ok: bool
     return { ok: true }
   } catch {
     return { ok: false, error: '삭제 중 오류가 발생했습니다.' }
+  }
+}
+
+/**
+ * 공유 자료 삭제 요청 — 총무는 직접 지우지 않고 요청만 남긴다(대표 승인 후 삭제).
+ * cancel=true: 요청 취소(총무) / 반려(대표·관리자).
+ */
+export async function requestSharedFileDelete(item: SharedFileItem, cancel = false): Promise<{ ok: boolean; error?: string }> {
+  const client = await getClient()
+  if (!client) return { ok: false, error: NOT_CONFIGURED }
+  try {
+    const { error } = await client.rpc('request_shared_file_delete', { p_id: item.id, p_cancel: cancel })
+    if (error) return { ok: false, error: cancel ? '요청 취소에 실패했습니다.' : '삭제 요청에 실패했습니다.' }
+    return { ok: true }
+  } catch {
+    return { ok: false, error: '삭제 요청 중 오류가 발생했습니다.' }
   }
 }
 

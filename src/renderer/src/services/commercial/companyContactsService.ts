@@ -3,7 +3,7 @@ import { INSURERS } from './registrationService'
 
 /**
  * 보험사 매니저 연락처부 서비스.
- * 서버(company_contacts)에서 중앙 관리 — RLS: 조회=전 직원, 등록/수정/삭제=owner·admin.
+ * 서버(company_contacts)에서 중앙 관리 — RLS: 조회=전 직원, 등록/수정=owner·admin·back-office, 삭제=owner·admin.
  * 직원은 앱에서 바로 통화/문자하거나 vCard(.vcf)로 내 폰 주소록에 저장한다.
  */
 

@@ -355,7 +355,14 @@ const ALL_NAV_ITEMS: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), ...JARV
 const HUB_NAV: NavItem[] = [...HUB_MENU_ITEMS, ...pickVisibleMenuItems(JARVIS_NAV_LIST)]
 const VISIBLE_NAV_GROUPS: NavGroup[] = [
   // 고객등록 칸: 총무·대표·관리자는 상황판(처리), FC·팀장은 본인 등록 현황(읽기 전용).
-  { label: '고객등록', items: [{ key: 'backoffice-desk', label: '고객등록 현황', icon: ClipboardCheck, view: { name: 'backoffice-desk' }, match: ['backoffice-desk'] }] },
+  {
+    label: '고객등록',
+    items: [
+      { key: 'backoffice-desk', label: '고객등록 현황', icon: ClipboardCheck, view: { name: 'backoffice-desk' }, match: ['backoffice-desk'] },
+      // 인증번호 전달함 — 대표·관리자·총무에게 맨 위에 바로 보이게 (2026-12-07 총무 요청). FC는 숨김.
+      { key: 'otp-board', label: '인증번호 전달함', icon: KeyRound, view: { name: 'otp-relay' }, match: ['otp-relay'] }
+    ]
+  },
   // 메뉴 = 묶음(허브) 9~11개. 묶음 안 화면은 화면 위 탭 줄로 오간다 (빠른 실행은 '홈' 묶음 안).
   { label: '메뉴', items: HUB_NAV },
   // 나머지 메뉴는 접힌 '전체 메뉴' 칸 안에 (누르면 펼쳐진다)
@@ -580,7 +587,7 @@ export default function Sidebar(): JSX.Element {
           <div className="space-y-4">
             {VISIBLE_NAV_GROUPS.map((group) => {
               // 총무비서 등 역할별로 막힌 항목은 제거하고, 남는 항목이 없으면 그룹째 숨긴다.
-              const items = group.items.filter((it) => menuItemAllowed(session.role, it))
+              const items = group.items.filter((it) => menuItemAllowed(session.role, it) && (it.key !== 'otp-board' || showAdminMenu))
               if (items.length === 0) return null
               const hasActive = items.some((it) => it.match?.includes(route.name))
               // 편집 모드에서는 접힌 그룹도 펼쳐 숨김/순서를 손볼 수 있게 한다.
