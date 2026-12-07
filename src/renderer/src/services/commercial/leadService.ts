@@ -471,16 +471,71 @@ export function leadFields(memo: string | null | undefined): { label: string; va
       continue
     }
     if (!hasAddr && /^(메모|비고|특이사항)$/.test(r.label)) {
+      // 이 DB 형식의 메모 = "<주소조각>/본인점검/보험료…/통화…/방문…".
+      // 본인점검(또는 보험료·통화·방문 키워드) 전까지는 전부 주소로, 그 뒤 보험료·통화시간·
+      // 방문시간은 각 칸으로 뽑고, 끝까지 분류 안 된 조각만 메모에 남긴다.
       const segs = r.value.split('/').map((x) => x.trim()).filter(Boolean)
+      const addrBits: string[] = []
       const rest: string[] = []
-      for (const seg of segs) {
-        // 보험료·통화 희망·방문 희망은 따로 칸으로
-        if (/보험료/.test(seg) && !extra['보험료']) extra['보험료'] = seg.replace(/^.*?보험료\s*[:：]?\s*/, '').trim() || seg
-        else if (/통화/.test(seg) && !extra['통화 시간']) extra['통화 시간'] = seg.replace(/희망$/, '').trim()
-        else if (/방문/.test(seg) && !extra['방문 시간']) extra['방문 시간'] = seg.replace(/희망$/, '').trim()
-        else if (!addrPiece && ADDR_RE.test(seg) && !/[:：]/.test(seg)) addrPiece = seg
+      let inFields = false
+      const TIME_TOKENS = ['상시', '주중', '평일', '주말', '오전', '오후', '저녁', '밤', '낮']
+      const pickTime = (raw: string, kind: '통화' | '방문'): { time: string; residual: string } => {
+        let s = raw.replace(new RegExp(`${kind}|희망`, 'g'), '')
+        if (kind === '통화') s = s.replace(/토오하|토오화|토오/g, '') // '통화' 오타 보정
+        s = s.replace(/\s+/g, ' ').trim()
+        const tok = TIME_TOKENS.find((t) => s.includes(t))
+        if (tok) {
+          let time = tok
+          let residual = s.replace(tok, '').replace(/\s+/g, ' ').trim()
+          // '5시이후'·'7시' 같은 짧은 시간 보충어는 시간에 붙인다
+          if (/시/.test(residual) && residual.length <= 6 && !/\s/.test(residual)) {
+            time += residual
+            residual = ''
+          }
+          return { time, residual }
+        }
+        return { time: s, residual: '' }
+      }
+      for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i]
+        const pc = seg.match(/^(.*?)점검$/)
+        if (pc) {
+          inFields = true
+          const who = pc[1].trim()
+          if (who && who !== '본인' && !extra['점검']) extra['점검'] = who // '가족점검' 등만 표기(본인은 생략)
+          continue
+        }
+        if (/보험료/.test(seg)) {
+          inFields = true
+          let prem = seg.replace(/^보험료\s*[:：\-]?\s*/, '').trim()
+          // "보험료/10만원대" 처럼 금액이 다음 조각에 있으면 가져온다
+          if (!prem && i + 1 < segs.length && /[원만\d]/.test(segs[i + 1]) && !/통화|방문|점검|토오/.test(segs[i + 1])) prem = segs[++i].trim()
+          if (!extra['보험료'] && prem) extra['보험료'] = prem
+          continue
+        }
+        if (/통화|토오/.test(seg)) {
+          inFields = true
+          const got = pickTime(seg, '통화')
+          let time = got.time
+          if (!time && i + 1 < segs.length && TIME_TOKENS.some((t) => segs[i + 1].startsWith(t))) time = pickTime(segs[++i], '통화').time
+          if (!extra['통화 시간'] && time) extra['통화 시간'] = time
+          if (got.residual) rest.push(got.residual)
+          continue
+        }
+        if (/방문/.test(seg)) {
+          inFields = true
+          const got = pickTime(seg, '방문')
+          let time = got.time
+          if (!time && i + 1 < segs.length && TIME_TOKENS.some((t) => segs[i + 1].startsWith(t))) time = pickTime(segs[++i], '방문').time
+          if (!extra['방문 시간'] && time) extra['방문 시간'] = time
+          if (got.residual) rest.push(got.residual)
+          continue
+        }
+        // 본인점검/필드 전은 주소 조각, 그 뒤 미분류는 메모.
+        if (!inFields) addrBits.push(seg)
         else rest.push(seg)
       }
+      if (addrBits.length && !addrPiece) addrPiece = addrBits.join(' ')
       if (rest.length) out.push({ label: r.label, value: rest.join(' / ') })
       continue
     }
@@ -535,8 +590,10 @@ export async function setLeadDone(leadId: string, done: boolean): Promise<{ ok: 
 export function parseLeadMemo(memo: string | null | undefined): { label: string | null; value: string }[] {
   const text = (memo ?? '').trim()
   if (!text) return []
-  // 구분자는 ' / '(앞뒤 공백) — '시/도'처럼 공백 없는 / 는 항목 이름의 일부
-  const parts = text.split(/\s+\/\s+(?=[^:]{1,12}:)/)
+  // 구분자는 ' / '(앞뒤 공백) + 바로 뒤가 '진짜 라벨:'일 때만. 라벨은 슬래시 없는 이름이거나
+  // 알려진 슬래시 라벨(시/도·구군/동읍면)만 인정 — 그래야 메모 안의 "본인점검/보험료:…" 같은
+  // 조각에서 잘못 쪼개지지 않는다(그 뒤는 leadFields의 메모 분류가 처리).
+  const parts = text.split(/\s+\/\s+(?=(?:시\s*\/\s*도|구군\s*\/\s*동읍면|[^:/]{1,12})\s*:)(?!\s*(?:보험료|통화|방문|[^/:]*점검)\s*[:：])/)
   const out: { label: string | null; value: string }[] = []
   for (const p of parts) {
     const m = p.match(/^([^:]{1,12})\s*:\s*([\s\S]*)$/)
