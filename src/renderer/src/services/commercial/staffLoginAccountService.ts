@@ -106,6 +106,46 @@ export async function createStaffAccountWithPassword(input: {
 }
 
 /**
+ * 대표·관리자가 직원 비밀번호를 직접 정한다(admin-set-staff-password 엣지 함수 — 승인·코드 없음).
+ * 가입 전 직원이면 계정까지 만들어 바로 로그인 가능하게 한다. 직원 지정: 명부 id 또는 전화번호.
+ */
+export async function setStaffPassword(input: { loginAccountId?: string; phone?: string; password: string }): Promise<MutationResult> {
+  if (!isSupabase()) return { ok: false, mode: 'local-mock', error: '서버 연결 후 사용할 수 있습니다.' }
+  const base = getFunctionsBaseUrl()
+  const anon = getSupabaseAnonKey()
+  if (!base || !anon) return { ok: false, mode: 'not-configured', error: '서버 설정이 없습니다.' }
+  try {
+    await initSupabaseClient()
+    const client = getSupabaseClient() as {
+      auth?: { getSession: () => Promise<{ data?: { session?: { access_token?: string } } }> }
+    } | null
+    const token = (await client?.auth?.getSession())?.data?.session?.access_token
+    if (!token) return { ok: false, mode: 'no-session', error: '로그인 세션이 없습니다.' }
+    const res = await fetch(`${base}/admin-set-staff-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${token}` },
+      body: JSON.stringify(input)
+    })
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string }
+    if (res.ok && data?.ok) return { ok: true, mode: 'supabase' }
+    return { ok: false, mode: 'supabase', error: data?.message ?? '비밀번호 설정에 실패했습니다.' }
+  } catch {
+    return { ok: false, mode: 'supabase', error: '네트워크 상태를 확인해주세요.' }
+  }
+}
+
+/** 전달하기 쉬운 임시 비밀번호 (영문 소문자 4 + 숫자 4, 헷갈리는 글자 제외). */
+export function makeEasyPassword(): string {
+  const letters = 'abcdefghjkmnpqrstuvwxyz'
+  const pick = (s: string): string => s[Math.floor(Math.random() * s.length)]
+  let a = ''
+  for (let i = 0; i < 4; i += 1) a += pick(letters)
+  let d = ''
+  for (let i = 0; i < 4; i += 1) d += pick('23456789')
+  return `${a}${d}`
+}
+
+/**
  * 초기 비밀번호 없이 등록한 직원용 6자리 초대 코드를 발급한다(issue-staff-invite 엣지 함수).
  * 관리자·총무가 직원 본인에게 직접 전달하고, 직원은 로그인 화면에서 코드와 새 비밀번호를 입력한다.
  * 코드는 응답으로 한 번만 받으며 어디에도 저장하지 않는다.

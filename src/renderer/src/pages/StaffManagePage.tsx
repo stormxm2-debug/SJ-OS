@@ -25,7 +25,9 @@ import {
   createStaffLoginAccount,
   issueStaffInviteCode,
   listPasswordResetRequests,
-  approvePasswordResetRequest
+  approvePasswordResetRequest,
+  setStaffPassword,
+  makeEasyPassword
 } from '@renderer/services/commercial/staffLoginAccountService'
 
 /**
@@ -55,6 +57,10 @@ export default function StaffManagePage(): JSX.Element {
   const [team, setTeam] = useState('')
   const [registering, setRegistering] = useState(false)
   const [invite, setInvite] = useState<{ name: string; code: string } | null>(null)
+  // 비밀번호 직접 정하기 (2026-12-07 대표 지시: 승인·코드 없이 관리자가 정해서 전달)
+  const [newPw, setNewPw] = useState('')
+  const [pwTarget, setPwTarget] = useState<{ loginAccountId?: string; phone?: string; name: string } | null>(null)
+  const [pwDone, setPwDone] = useState<{ name: string; password: string } | null>(null)
 
   // 목록 필터
   const [q, setQ] = useState('')
@@ -88,6 +94,18 @@ export default function StaffManagePage(): JSX.Element {
     setNotice(undefined)
     const created = await createStaffLoginAccount({ name: name.trim(), phone, role, teamName: team.trim() || undefined })
     if (!created.ok) { setRegistering(false); setError(created.error ?? '등록에 실패했습니다.'); return }
+    if (mode === 'supabase' && newPw.trim()) {
+      // 비밀번호를 정했으면 초대코드 없이 바로 로그인 가능하게
+      const pw = newPw.trim()
+      const set = await setStaffPassword({ phone, password: pw })
+      setRegistering(false)
+      if (!set.ok) { setError(`직원은 등록됐지만 비밀번호 설정에 실패했습니다(${set.error ?? '오류'}). 목록에서 [비밀번호]로 다시 정해 주세요.`); void load(); return }
+      setInvite(null)
+      setPwDone({ name: name.trim(), password: pw })
+      setName(''); setPhone(''); setTeam(''); setNewPw('')
+      void load()
+      return
+    }
     let code: string | null = null
     if (mode === 'supabase') {
       const inv = await issueStaffInviteCode(phone)
@@ -157,6 +175,7 @@ export default function StaffManagePage(): JSX.Element {
       {mode === 'not-configured' ? <Banner tone="amber">서버가 연결되지 않아 임시(로컬) 데이터로 표시됩니다.</Banner> : null}
       {error ? <Banner tone="rose">{error}</Banner> : null}
       {notice ? <Banner tone="emerald">{notice}</Banner> : null}
+      {pwDone ? <PasswordDoneBox name={pwDone.name} password={pwDone.password} onClose={() => setPwDone(null)} /> : null}
 
       {/* 1) 새 아이디 등록 */}
       <section className="rounded-2xl border border-[#e6eaf2] bg-white p-4 shadow-sm">
@@ -200,6 +219,20 @@ export default function StaffManagePage(): JSX.Element {
               className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] text-[#0f172a] placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
             />
           </label>
+          <label className="block sm:col-span-2">
+            <span className="mb-1 block text-[11px] font-semibold text-[#334155]">비밀번호 (선택 — 정하면 초대코드 없이 바로 로그인)</span>
+            <div className="flex gap-1.5">
+              <input
+                value={newPw}
+                onChange={(e) => setNewPw(e.target.value.replace(/\s/g, ''))}
+                placeholder="영문+숫자 8자 이상 (비우면 초대코드 방식)"
+                className="min-w-0 flex-1 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 font-mono text-[13px] text-[#0f172a] placeholder:font-sans placeholder:text-[#94a3b8] focus:border-indigo-400 focus:outline-none"
+              />
+              <button type="button" onClick={() => setNewPw(makeEasyPassword())} className="shrink-0 whitespace-nowrap rounded-xl border border-[#c6982f] bg-[#fdf7ea] px-3 text-[12px] font-bold text-[#8a6a1f]">
+                자동 만들기
+              </button>
+            </div>
+          </label>
         </div>
 
         <button
@@ -209,10 +242,10 @@ export default function StaffManagePage(): JSX.Element {
           className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-600 px-4 py-3 text-[14px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60 sm:w-auto"
         >
           {registering ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
-          등록하고 초대코드 발급
+          {newPw.trim() ? '등록하고 비밀번호 정하기' : '등록하고 초대코드 발급'}
         </button>
         <p className="mt-2 text-[11px] text-slate-500">
-          직원은 로그인 화면에서 <b>본인 휴대폰 번호 + 초대코드</b>로 비밀번호를 직접 설정합니다. (비밀번호는 관리자가 보지 않습니다.)
+          비밀번호를 정하면 직원은 <b>본인 휴대폰 번호 + 그 비밀번호</b>로 바로 로그인합니다. 비워 두면 초대코드로 직원이 직접 정합니다.
         </p>
 
         {invite ? <InviteBox name={invite.name} code={invite.code} onClose={() => setInvite(null)} /> : null}
@@ -236,6 +269,13 @@ export default function StaffManagePage(): JSX.Element {
                 </div>
                 <button
                   type="button"
+                  onClick={() => setPwTarget({ phone: r.normalizedPhone, name: staff.find((x) => x.phoneMasked === maskKoreanPhoneDisplay(r.normalizedPhone))?.name ?? maskKoreanPhoneDisplay(r.normalizedPhone) })}
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#0e1e3a] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                >
+                  <KeyRound className="h-3 w-3" /> 비밀번호 정해주기
+                </button>
+                <button
+                  type="button"
                   onClick={() => void approveReset(r)}
                   disabled={busyId === r.id}
                   className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
@@ -247,6 +287,7 @@ export default function StaffManagePage(): JSX.Element {
           </ul>
           ) : null}
           <p className="mt-2 text-[10px] leading-relaxed text-amber-800/70">
+            [비밀번호 정해주기]로 바로 새 비밀번호를 정해 전달하면 끝입니다. [승인]은 예전 방식(확인코드 발급)입니다.
             승인하면 6자리 확인코드가 발급됩니다. 직원 본인에게 전화·대면으로 직접 전달하세요. (24시간 유효, 5회 오류 시 재승인)
           </p>
         </section>
@@ -308,6 +349,15 @@ export default function StaffManagePage(): JSX.Element {
                     <div className="mt-0.5 text-[11px] text-slate-500">{s.phoneMasked}</div>
                   </div>
 
+                  {!isAdminRole && mode === 'supabase' ? (
+                    <button
+                      type="button"
+                      onClick={() => setPwTarget({ loginAccountId: s.loginAccountId ?? s.id, name: s.name })}
+                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 text-[11px] font-bold text-[#334155] hover:bg-[#f8fafc]"
+                    >
+                      <KeyRound className="h-3 w-3" /> 비밀번호
+                    </button>
+                  ) : null}
                   {joined ? (
                     isAdminRole ? (
                       <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-400 ring-1 ring-[#e2e8f0]">
@@ -327,6 +377,117 @@ export default function StaffManagePage(): JSX.Element {
           </ul>
         )}
       </section>
+
+      {pwTarget ? (
+        <SetPasswordDialog
+          target={pwTarget}
+          onClose={() => setPwTarget(null)}
+          onDone={(password) => {
+            setPwDone({ name: pwTarget.name, password })
+            setPwTarget(null)
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+            void load()
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+/** 비밀번호 직접 정하기 창 — 자동 생성 또는 직접 입력 → 서버에 바로 적용. */
+function SetPasswordDialog({
+  target,
+  onClose,
+  onDone
+}: {
+  target: { loginAccountId?: string; phone?: string; name: string }
+  onClose: () => void
+  onDone: (password: string) => void
+}): JSX.Element {
+  const [pw, setPw] = useState(() => makeEasyPassword())
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const save = async (): Promise<void> => {
+    setBusy(true)
+    setErr('')
+    const res = await setStaffPassword({ loginAccountId: target.loginAccountId, phone: target.phone, password: pw.trim() })
+    setBusy(false)
+    if (!res.ok) { setErr(res.error ?? '비밀번호 설정에 실패했습니다.'); return }
+    onDone(pw.trim())
+  }
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
+      <div className="w-full max-w-sm rounded-t-2xl bg-white p-4 text-[#0e1e3a] shadow-xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-1.5 text-[15px] font-extrabold">
+          <KeyRound className="h-4 w-4 text-[#b0821f]" /> {target.name || '직원'}님 비밀번호 정하기
+        </div>
+        <p className="mt-1 text-[12px] text-[#475569]">정하면 바로 적용됩니다. 승인·확인코드 없이 직원이 이 비밀번호로 로그인합니다.</p>
+        <div className="mt-3 flex gap-1.5">
+          <input
+            value={pw}
+            onChange={(e) => setPw(e.target.value.replace(/\s/g, ''))}
+            className="min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 font-mono text-[16px] font-bold tracking-wider text-[#0e1e3a] focus:border-[#c6982f] focus:outline-none"
+          />
+          <button type="button" onClick={() => setPw(makeEasyPassword())} className="shrink-0 whitespace-nowrap rounded-xl border border-[#c6982f] bg-[#fdf7ea] px-3 text-[12px] font-bold text-[#8a6a1f]">
+            다시 만들기
+          </button>
+        </div>
+        <p className="mt-1 text-[11px] text-[#64748b]">영문+숫자 8자 이상</p>
+        {err ? <p className="mt-2 text-[12px] font-semibold text-[#be123c]">{err}</p> : null}
+        <div className="mt-4 flex gap-2">
+          <button type="button" onClick={onClose} className="flex-1 rounded-xl border border-[#e2e8f0] bg-white py-2.5 text-[13px] font-bold text-[#475569]">
+            취소
+          </button>
+          <button
+            type="button"
+            disabled={busy || pw.trim().length < 8}
+            onClick={() => void save()}
+            className="inline-flex flex-[2] items-center justify-center gap-1.5 rounded-xl bg-[#0e1e3a] py-2.5 text-[13px] font-extrabold text-[#e6c877] disabled:opacity-50"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} 이 비밀번호로 정하기
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 정한 비밀번호 + 직원에게 보낼 안내. */
+function PasswordDoneBox({ name, password, onClose }: { name: string; password: string; onClose: () => void }): JSX.Element {
+  const [copied, setCopied] = useState(false)
+  const guide = [
+    `[SJ INVEST] ${name}님 로그인 안내`,
+    '',
+    `1) 접속: ${typeof window !== 'undefined' ? window.location.origin : ''}`,
+    '2) 본인 휴대폰 번호 + 아래 비밀번호로 로그인',
+    `   비밀번호: ${password}`,
+    '',
+    '※ 로그인 후 [내 설정 → 비밀번호 변경]에서 원하는 비밀번호로 바꿀 수 있어요.'
+  ].join('\n')
+  const copy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(password)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    } catch {
+      /* clipboard 불가 시 무시 */
+    }
+  }
+  return (
+    <div className="mt-3 rounded-xl border border-[#a7f3d0] bg-[#d1fae5] p-3 text-[#065f46]">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[12px] font-bold">{name}님 비밀번호를 정했습니다 — 바로 로그인 가능</div>
+        <button type="button" onClick={onClose} className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-[#475569]">닫기</button>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="rounded-lg bg-white px-3 py-1.5 font-mono text-[20px] font-extrabold tracking-wider text-[#065f46] ring-1 ring-[#a7f3d0]">{password}</span>
+        <button type="button" onClick={() => void copy()} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#a7f3d0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#065f46]">
+          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {copied ? '복사됨' : '복사'}
+        </button>
+        <button type="button" onClick={() => void shareMeetingText(guide)} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#FEE500] px-2.5 py-1.5 text-[11px] font-bold text-[#3c1e1e]">
+          <Share2 className="h-3.5 w-3.5" /> 안내 보내기
+        </button>
+      </div>
     </div>
   )
 }
