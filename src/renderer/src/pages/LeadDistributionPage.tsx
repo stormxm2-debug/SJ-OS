@@ -1809,7 +1809,13 @@ export default function LeadDistributionPage(): JSX.Element {
                     const gender = rows.find((x) => x.label && /성별/.test(x.label))?.value
                     // 상단 '한눈에'에 구군 타일이 있으면 하단 '받은 정보'에서는 구군·시/도 생략(중복 제거).
                     const guInTile = !!(rows.find((x) => x.label === '구군/동읍면')?.value || rows.find((x) => x.label && /구군|시군구/.test(x.label))?.value)
-                    const hideInList = (label: string | null): boolean => !!label && guInTile && (/구군|시군구/.test(label) || label === '시/도')
+                    // 위 색 칸에 이미 나온 항목은 아래 목록에서 뺀다(세로 길이 줄이기) — 주소·메모 등만 남김
+                    const tileHas = (re: RegExp): boolean => rows.some((x) => !!x.label && re.test(x.label) && !!x.value)
+                    const hideInList = (label: string | null): boolean =>
+                      !!label &&
+                      ((guInTile && (/구군|시군구/.test(label) || label === '시/도')) ||
+                        (info.age != null && /나이|생년|생일|성별/.test(label)) ||
+                        (/^(보험료|통화 시간|방문 시간)$/.test(label) && tileHas(/^(보험료|통화 시간|방문 시간)$/)))
                     const attempts = l.callAttempts ?? 0
                     const callLog = l.callLog ?? []
                     const swapDue =
@@ -1844,9 +1850,9 @@ export default function LeadDistributionPage(): JSX.Element {
                           const date = fields.find((f) => f.label === '날짜')?.value
                           const product = fields.find((f) => f.label === '상품')?.value
                           return date || product ? (
-                            <div className="mt-1.5 flex flex-wrap gap-1.5 text-[12px]">
-                              {date ? <span className="rounded-md bg-[#f1f5f9] px-2 py-0.5 text-[#475569]">📅 {date}</span> : null}
-                              {product ? <span className="rounded-md bg-[#f1f5f9] px-2 py-0.5 font-semibold text-[#475569]">상품 {product}</span> : null}
+                            <div className="mt-1 flex flex-wrap gap-1 text-[11px]">
+                              {date ? <span className="rounded-md bg-[#f1f5f9] px-1.5 py-0.5 text-[#475569]">📅 {date}</span> : null}
+                              {product ? <span className="rounded-md bg-[#f1f5f9] px-1.5 py-0.5 font-semibold text-[#475569]">상품 {product}</span> : null}
                             </div>
                           ) : null
                         })()}
@@ -1864,12 +1870,12 @@ export default function LeadDistributionPage(): JSX.Element {
                           if (v('통화 시간')) tiles.push({ key: 'call', title: '통화 시간', main: v('통화 시간'), tone: 'bg-[#d1fae5] text-[#065f46] border-[#6ee7b7]' })
                           if (v('방문 시간')) tiles.push({ key: 'visit', title: '방문 시간', main: v('방문 시간'), tone: 'bg-[#ede9fe] text-[#5b21b6] border-[#c4b5fd]' })
                           return tiles.length ? (
-                            <div className="mt-2 grid grid-cols-3 gap-1.5">
+                            <div className="mt-1.5 grid grid-cols-3 gap-1">
                               {tiles.map((t) => (
-                                <div key={t.key} className={['flex min-h-[68px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-center', t.tone].join(' ')}>
-                                  <div className="text-[10px] font-bold opacity-80">{t.title}</div>
-                                  <div className={['w-full break-all font-extrabold leading-tight', t.main.length > 7 ? 'text-[13px]' : 'text-[15px]'].join(' ')}>{t.main}</div>
-                                  {t.sub ? <div className="w-full break-all text-[10px] font-semibold leading-tight opacity-80">{t.sub}</div> : null}
+                                <div key={t.key} className={['flex min-h-[50px] flex-col items-center justify-center rounded-lg border px-1 py-1 text-center', t.tone].join(' ')}>
+                                  <div className="text-[9px] font-bold leading-tight opacity-80">{t.title}</div>
+                                  <div className={['w-full break-all font-extrabold leading-tight', t.main.length > 7 ? 'text-[12px]' : 'text-[14px]'].join(' ')}>{t.main}</div>
+                                  {t.sub ? <div className="w-full truncate text-[9px] font-semibold leading-tight opacity-80">{t.sub}</div> : null}
                                 </div>
                               ))}
                             </div>
@@ -1878,8 +1884,8 @@ export default function LeadDistributionPage(): JSX.Element {
 
                         {/* 고객 정보 — 깔끔한 한 줄 보기 (수정은 [수정] 버튼 → 메모창 모달) */}
                         {fields.some((f) => f.label !== '날짜' && f.label !== '상품' && !hideInList(f.label)) ? (
-                          <div className="mt-3">
-                            <div className="mb-1 flex items-center justify-between px-1">
+                          <div className="mt-2">
+                            <div className="mb-0.5 flex items-center justify-between px-1">
                               <span className="text-[11px] font-bold text-[#94a3b8]">
                                 받은 정보{editsDirty ? <span className="ml-1 text-[#b0821f]">· 저장 안 됨</span> : null}
                               </span>
@@ -1887,13 +1893,13 @@ export default function LeadDistributionPage(): JSX.Element {
                                 <button
                                   type="button"
                                   onClick={() => setEditLead(l)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/50 bg-[#fdf7ea] px-2 py-1 text-[12px] font-bold text-[#8a6a1e] hover:brightness-95"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/50 bg-[#fdf7ea] px-2 py-0.5 text-[12px] font-bold text-[#8a6a1e] hover:brightness-95"
                                 >
                                   <Pencil className="h-3.5 w-3.5" /> 수정
                                 </button>
                               ) : null}
                             </div>
-                            <div className="space-y-1">
+                            <div className="space-y-0.5">
                               {fields.filter((f) => f.label !== '날짜' && f.label !== '상품' && !hideInList(f.label)).map((f) => {
                                 const ev = editVal(f.label)
                                 const edited = ev.trim() !== '' && ev.trim() !== f.value
@@ -1901,13 +1907,13 @@ export default function LeadDistributionPage(): JSX.Element {
                                 return (
                                   <div
                                     key={f.label}
-                                    className={['flex items-start gap-2 rounded-lg border px-2 py-1.5', edited ? 'border-[#c6982f]/50 bg-[#fdf7ea]' : 'border-[#e2e8f0] bg-white'].join(' ')}
+                                    className={['flex items-start gap-2 rounded-lg border px-2 py-1', edited ? 'border-[#c6982f]/50 bg-[#fdf7ea]' : 'border-[#e2e8f0] bg-white'].join(' ')}
                                   >
                                     <span className="shrink-0 pt-0.5 text-[11px] font-bold text-[#64748b]">
                                       {f.label}
                                       {info.age != null && /나이|생년|생일/.test(f.label) ? <span className="ml-1 text-[#b0821f]">만 {info.age}세</span> : null}
                                     </span>
-                                    <span className="min-w-0 flex-1 break-words text-right text-[14px] font-semibold leading-6 text-[#0e1e3a]">
+                                    <span className="min-w-0 flex-1 break-words text-right text-[13px] font-semibold leading-5 text-[#0e1e3a]">
                                       {f.label === '주소' ? <MapPin className="mr-0.5 inline h-3.5 w-3.5 text-[#94a3b8]" /> : null}
                                       {shown}
                                       {edited ? <span className="ml-1 inline-block rounded bg-[#c6982f] px-1 align-middle text-[9px] font-bold text-white">수정</span> : null}
@@ -1920,11 +1926,11 @@ export default function LeadDistributionPage(): JSX.Element {
                         ) : null}
 
                         {/* 연락 — 전화 크게 + 1·2·3차 기록 + 상담 잡기 */}
-                        <div className="mt-2.5 rounded-xl border border-[#e2e8f0] p-2">
+                        <div className="mt-2 rounded-xl border border-[#e2e8f0] p-1.5">
                           {l.phone ? (
                             <a
                               href={`tel:${l.phone}`}
-                              className="flex items-center justify-center gap-1.5 rounded-xl bg-[#eef2f8] py-3 text-[17px] font-extrabold text-[#0e1e3a] hover:bg-[#e2e8f0]"
+                              className="flex items-center justify-center gap-1.5 rounded-lg bg-[#eef2f8] py-2 text-[16px] font-extrabold text-[#0e1e3a] hover:bg-[#e2e8f0]"
                             >
                               <Phone className="h-4 w-4" /> {l.phone}
                             </a>
@@ -1958,14 +1964,14 @@ export default function LeadDistributionPage(): JSX.Element {
                                           <div
                                             key={i}
                                             className={[
-                                              'rounded-xl border p-1.5',
+                                              'rounded-lg border p-1',
                                               current ? 'border-[#0e1e3a] bg-[#eef2f8]' : r ? 'border-[#e2e8f0] bg-white' : 'border-dashed border-[#e2e8f0] bg-white'
                                             ].join(' ')}
                                           >
-                                            <div className={['mb-1 text-center text-[12px] font-extrabold', current ? 'text-[#0e1e3a]' : r ? 'text-[#334155]' : 'text-[#94a3b8]'].join(' ')}>
+                                            <div className={['mb-0.5 text-center text-[11px] font-extrabold', current ? 'text-[#0e1e3a]' : r ? 'text-[#334155]' : 'text-[#94a3b8]'].join(' ')}>
                                               {i + 1}차 통화{current ? ' ◀' : ''}
                                             </div>
-                                            <div className="space-y-1">
+                                            <div className="grid grid-cols-2 gap-0.5">
                                               {OUTCOMES.map((o) => {
                                                 const on = r?.outcome === o.key
                                                 return (
@@ -1975,7 +1981,7 @@ export default function LeadDistributionPage(): JSX.Element {
                                                     disabled={!open}
                                                     onClick={() => void doOutcome(l, i + 1, o.key)}
                                                     className={[
-                                                      'flex w-full items-center justify-center gap-0.5 rounded-lg border py-1.5 text-[12px] font-bold transition disabled:opacity-35',
+                                                      'flex w-full items-center justify-center rounded-md border px-0.5 py-1 text-[10.5px] font-bold leading-tight transition disabled:opacity-35',
                                                       on ? o.on : o.off
                                                     ].join(' ')}
                                                   >
@@ -1986,7 +1992,7 @@ export default function LeadDistributionPage(): JSX.Element {
                                               })}
                                             </div>
                                             {r ? (
-                                              <div className="mt-1 text-center text-[10px] text-[#64748b]">
+                                              <div className="mt-0.5 text-center text-[9px] text-[#64748b]">
                                                 {new Date(r.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                               </div>
                                             ) : null}
@@ -1996,7 +2002,7 @@ export default function LeadDistributionPage(): JSX.Element {
                                     </div>
                                     <div
                                       className={[
-                                        'mt-2 rounded-lg px-3 py-2 text-center text-[13px] font-extrabold',
+                                        'mt-1.5 rounded-lg px-2 py-1 text-center text-[12px] font-extrabold',
                                         booked
                                           ? 'bg-[#ecfdf5] text-[#047857]'
                                           : last?.outcome === 'consult'
@@ -2018,12 +2024,12 @@ export default function LeadDistributionPage(): JSX.Element {
                                               ? '3차 통화까지 연결 안 됨 → 다른 FC와 교환'
                                               : `지금: ${nextRound + 1}차 통화 하세요${last ? ` (${callLog.length}차 ${CALL_OUTCOME_LABEL[last.outcome]} · ${lastAt})` : ''}`}
                                     </div>
-                                    <div className="mt-2 grid grid-cols-2 gap-1.5">
+                                    <div className="mt-1.5 grid grid-cols-2 gap-1">
                                       <label className="relative">
                                         <select
                                           value={l.status}
                                           onChange={(e) => void doStatus(l, e.target.value as LeadStatus)}
-                                          className="h-full w-full appearance-none rounded-xl border border-[#cbd5e1] bg-white py-2.5 pl-3 pr-7 text-[13px] font-bold text-[#0e1e3a] outline-none"
+                                          className="h-full w-full appearance-none rounded-lg border border-[#cbd5e1] bg-white py-1.5 pl-2.5 pr-7 text-[13px] font-bold text-[#0e1e3a] outline-none"
                                           aria-label="진행 상태"
                                         >
                                           {!PROGRESS_STATUSES.includes(l.status) ? <option value={l.status}>{LEAD_STATUS_LABEL[l.status]}</option> : null}
@@ -2038,7 +2044,7 @@ export default function LeadDistributionPage(): JSX.Element {
                                       <button
                                         type="button"
                                         onClick={() => setBookingLead(l)}
-                                        className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#0e1e3a] py-2.5 text-[14px] font-bold text-[#e6c877] hover:brightness-125"
+                                        className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#0e1e3a] py-1.5 text-[13px] font-bold text-[#e6c877] hover:brightness-125"
                                       >
                                         <CalendarPlus className="h-4 w-4" /> 상담 잡기
                                       </button>
@@ -2086,7 +2092,7 @@ export default function LeadDistributionPage(): JSX.Element {
 
                         {/* FC 메모 — 늘 열려 있는 입력칸 + 빠른 문구, [저장] 한 번 */}
                         {mine ? (
-                          <div className="mt-2 rounded-xl border border-[#e8dcc0] bg-[#fdf7ea] p-2">
+                          <div className="mt-1.5 rounded-xl border border-[#e8dcc0] bg-[#fdf7ea] p-1.5">
                             <div className="mb-1 flex items-center gap-1 text-[12px] font-bold text-[#8a6a1e]">
                               <StickyNote className="h-3.5 w-3.5" /> 메모
                               {l.fcNoteAt && !dirty ? (
@@ -2095,13 +2101,14 @@ export default function LeadDistributionPage(): JSX.Element {
                                 </span>
                               ) : null}
                             </div>
-                            <div className="mb-1.5 flex flex-wrap gap-1">
+                            {/* 빠른 문구 — 한 줄(옆으로 밀어서 더 보기) */}
+                            <div className="-mx-0.5 mb-1 flex gap-1 overflow-x-auto px-0.5 pb-0.5">
                               {['재통화 요청', '관심 있음', '가족과 상의', '실손만 있음', '거절'].map((q) => (
                                 <button
                                   key={q}
                                   type="button"
                                   onClick={() => addQuick(l, q)}
-                                  className="rounded-full border border-[#e8dcc0] bg-white px-2.5 py-1 text-[12px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]"
+                                  className="shrink-0 whitespace-nowrap rounded-full border border-[#e8dcc0] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]"
                                 >
                                   + {q}
                                 </button>
@@ -2112,7 +2119,7 @@ export default function LeadDistributionPage(): JSX.Element {
                               onChange={(e) => setDrafts((d) => ({ ...d, [l.id]: e.target.value }))}
                               rows={Math.min(6, Math.max(2, draft.split('\n').length))}
                               placeholder="통화 내용·다음 약속을 적고 [저장]"
-                              className="w-full resize-y rounded-lg border border-[#e8dcc0] bg-white p-2 text-[14px] leading-6 text-[#0e1e3a] outline-none focus:border-[#c6982f]"
+                              className="w-full resize-y rounded-lg border border-[#e8dcc0] bg-white px-2 py-1.5 text-[14px] leading-5 text-[#0e1e3a] outline-none focus:border-[#c6982f]"
                             />
                             {dirty ? (
                               <button
