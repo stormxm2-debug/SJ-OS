@@ -13,6 +13,8 @@ import {
   FIELDS,
   EXAMPLE_ROWS,
   SALES_RT_TABLES,
+  parseDated,
+  joinDated,
   isSupabaseMode,
   currentMonth,
   shiftMonth,
@@ -360,18 +362,30 @@ function ListTable({
                       className="h-4 w-4 accent-[#0e1e3a]"
                     />
                   </td>
-                  {fields.map((f) => (
-                    <td key={f.key} className="px-1 py-1">
-                      <input
-                        value={row.values[f.key] ?? ''}
-                        disabled={archive}
-                        onFocus={onFocus}
-                        onChange={(e) => onEdit(kind, row.id, f.key, e.target.value)}
-                        onBlur={(e) => onCommit(kind, row.id, f.key, e.target.value)}
-                        className="w-full min-w-[64px] rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-xs font-medium text-[#0e1e3a] outline-none focus:border-[#2e4a74] disabled:bg-[#f8fafc] disabled:text-[#475569]"
-                      />
-                    </td>
-                  ))}
+                  {fields.map((f) =>
+                    f.dated ? (
+                      <td key={f.key} className="px-1 py-1 align-top">
+                        <DatedCell
+                          value={row.values[f.key] ?? ''}
+                          disabled={archive}
+                          onFocus={onFocus}
+                          onChange={(v) => onEdit(kind, row.id, f.key, v)}
+                          onCommit={(v) => onCommit(kind, row.id, f.key, v)}
+                        />
+                      </td>
+                    ) : (
+                      <td key={f.key} className="px-1 py-1">
+                        <input
+                          value={row.values[f.key] ?? ''}
+                          disabled={archive}
+                          onFocus={onFocus}
+                          onChange={(e) => onEdit(kind, row.id, f.key, e.target.value)}
+                          onBlur={(e) => onCommit(kind, row.id, f.key, e.target.value)}
+                          className="w-full min-w-[64px] rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-xs font-medium text-[#0e1e3a] outline-none focus:border-[#2e4a74] disabled:bg-[#f8fafc] disabled:text-[#475569]"
+                        />
+                      </td>
+                    )
+                  )}
                   <td className="px-2 py-1 text-center">
                     <button
                       type="button"
@@ -391,9 +405,53 @@ function ListTable({
       {!archive ? (
         <div className="flex items-center gap-1 border-t border-[#e2e8f0] px-4 py-2 text-[11px] text-slate-400">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-          완료 체크 → 보관함으로 이동 · 체크 안 하면 다음 달 리스트로 자동 이월
+          완료 체크 → 보관함으로 이동 · 체크 안 하면 다음 달 리스트로 자동 이월 · 단계 칸은 날짜 + 간략 내용으로 적으세요
         </div>
       ) : null}
     </section>
+  )
+}
+
+/** 날짜 + 간략 내용 입력 칸 — 위에 날짜(월/일), 아래에 짧은 내용. 저장은 "날짜 · 내용" 한 값. */
+function DatedCell({
+  value,
+  disabled,
+  onFocus,
+  onChange,
+  onCommit
+}: {
+  value: string
+  disabled: boolean
+  onFocus: () => void
+  onChange: (v: string) => void
+  onCommit: (v: string) => void
+}): JSX.Element {
+  const { date, content } = parseDated(value)
+  const inputCls =
+    'w-full min-w-[84px] rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-xs text-[#0e1e3a] outline-none focus:border-[#2e4a74] disabled:bg-[#f8fafc] disabled:text-[#475569]'
+  return (
+    <div className="flex flex-col gap-1">
+      <input
+        value={date}
+        disabled={disabled}
+        onFocus={onFocus}
+        inputMode="numeric"
+        placeholder="월/일"
+        aria-label="날짜"
+        onChange={(e) => onChange(joinDated(e.target.value, content))}
+        onBlur={(e) => onCommit(joinDated(e.target.value, content))}
+        className={[inputCls, 'font-semibold'].join(' ')}
+      />
+      <input
+        value={content}
+        disabled={disabled}
+        onFocus={onFocus}
+        placeholder="간략 내용"
+        aria-label="내용"
+        onChange={(e) => onChange(joinDated(date, e.target.value))}
+        onBlur={(e) => onCommit(joinDated(date, e.target.value))}
+        className={[inputCls, 'text-[#475569]'].join(' ')}
+      />
+    </div>
   )
 }

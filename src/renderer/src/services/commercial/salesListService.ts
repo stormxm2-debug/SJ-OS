@@ -20,6 +20,25 @@ export interface FieldDef {
   col: string
   label: string
   width: number
+  /** true면 '날짜 + 간략 내용'으로 입력한다(두 칸). 저장은 "날짜 · 내용" 한 문자열. */
+  dated?: boolean
+}
+
+/** '날짜 · 내용' 저장 구분자 (엑셀에서도 그대로 읽히게 사람이 읽는 형태). */
+export const DATED_SEP = ' · '
+
+/** 저장 문자열 → { 날짜, 내용 } */
+export function parseDated(v: string | undefined | null): { date: string; content: string } {
+  const s = (v ?? '').trim()
+  if (!s) return { date: '', content: '' }
+  const i = s.indexOf(DATED_SEP)
+  if (i < 0) return { date: s, content: '' }
+  return { date: s.slice(0, i), content: s.slice(i + DATED_SEP.length) }
+}
+
+/** { 날짜, 내용 } → 저장 문자열 */
+export function joinDated(date: string, content: string): string {
+  return [date.trim(), content.trim()].filter(Boolean).join(DATED_SEP)
 }
 
 /** 고객 영업 리스트 입력 칸 (이름 → 소개인원). */
@@ -27,13 +46,13 @@ export const CUSTOMER_FIELDS: FieldDef[] = [
   { key: 'name', col: 'name', label: '이름', width: 14 },
   { key: 'kakaoAp', col: 'kakao_ap', label: '카톡AP', width: 10 },
   { key: 'taAp', col: 'ta_ap', label: 'TA AP', width: 10 },
-  { key: 'apMeet', col: 'ap_meet', label: 'AP만남', width: 11 },
-  { key: 'consult1', col: 'consult1', label: '1차상담', width: 10 },
-  { key: 'consult2', col: 'consult2', label: '2차상담', width: 10 },
-  { key: 'contractExpected', col: 'contract_expected', label: '계약예정', width: 10 },
-  { key: 'contract', col: 'contract', label: '계약', width: 9 },
-  { key: 'policyDelivered', col: 'policy_delivered', label: '증권전달', width: 10 },
-  { key: 'giftDelivered', col: 'gift_delivered', label: '선물전달', width: 10 },
+  { key: 'apMeet', col: 'ap_meet', label: 'AP만남', width: 16, dated: true },
+  { key: 'consult1', col: 'consult1', label: '1차상담', width: 16, dated: true },
+  { key: 'consult2', col: 'consult2', label: '2차상담', width: 16, dated: true },
+  { key: 'contractExpected', col: 'contract_expected', label: '계약예정', width: 16, dated: true },
+  { key: 'contract', col: 'contract', label: '계약', width: 16, dated: true },
+  { key: 'policyDelivered', col: 'policy_delivered', label: '증권전달', width: 16, dated: true },
+  { key: 'giftDelivered', col: 'gift_delivered', label: '선물전달', width: 16, dated: true },
   { key: 'referrals', col: 'referrals', label: '소개인원', width: 10 }
 ]
 
@@ -43,16 +62,16 @@ export const RECRUIT_FIELDS: FieldDef[] = [
   { key: 'age', col: 'age', label: '나이', width: 7 },
   { key: 'regionJob', col: 'region_job', label: '지역/직업', width: 12 },
   { key: 'contact', col: 'contact', label: '연락처', width: 15 },
-  { key: 'apMeet', col: 'ap_meet', label: 'AP만남', width: 10 },
-  { key: 'meet1', col: 'meet1', label: '1차만남', width: 10 },
-  { key: 'meet2', col: 'meet2', label: '2차만남', width: 10 },
-  { key: 'meet3', col: 'meet3', label: '3차만남', width: 10 },
-  { key: 'consultDone', col: 'consult_done', label: '상담완료', width: 10 },
-  { key: 'contractDone', col: 'contract_done', label: '계약완료', width: 10 },
-  { key: 'bmCis1', col: 'bm_cis1', label: 'BM CIS1차', width: 11 },
-  { key: 'bmCis2', col: 'bm_cis2', label: 'BM CIS2차', width: 11 },
-  { key: 'enrollExpected', col: 'enroll_expected', label: '입과예상일', width: 11 },
-  { key: 'repBuzz', col: 'rep_buzz', label: '대표 버즈', width: 10 }
+  { key: 'apMeet', col: 'ap_meet', label: 'AP만남', width: 16, dated: true },
+  { key: 'meet1', col: 'meet1', label: '1차만남', width: 16, dated: true },
+  { key: 'meet2', col: 'meet2', label: '2차만남', width: 16, dated: true },
+  { key: 'meet3', col: 'meet3', label: '3차만남', width: 16, dated: true },
+  { key: 'consultDone', col: 'consult_done', label: '상담완료', width: 16, dated: true },
+  { key: 'contractDone', col: 'contract_done', label: '계약완료', width: 16, dated: true },
+  { key: 'bmCis1', col: 'bm_cis1', label: 'BM CIS1차', width: 16, dated: true },
+  { key: 'bmCis2', col: 'bm_cis2', label: 'BM CIS2차', width: 16, dated: true },
+  { key: 'enrollExpected', col: 'enroll_expected', label: '입과예상일', width: 16, dated: true },
+  { key: 'repBuzz', col: 'rep_buzz', label: '대표 버즈', width: 12 }
 ]
 
 export const FIELDS: Record<ListKind, FieldDef[]> = {
@@ -70,10 +89,10 @@ export const EXAMPLE_ROWS: Record<ListKind, Record<string, string>> = {
     name: '이수진(예시)',
     kakaoAp: '○',
     taAp: '○',
-    apMeet: '12/3',
-    consult1: '12/5',
+    apMeet: '12/3 · 카톡 약속',
+    consult1: '12/5 · 니즈 확인',
     consult2: '',
-    contractExpected: '12/12',
+    contractExpected: '12/12 · 종신 예정',
     contract: '',
     policyDelivered: '',
     giftDelivered: '',
@@ -84,15 +103,15 @@ export const EXAMPLE_ROWS: Record<ListKind, Record<string, string>> = {
     age: '34',
     regionJob: '목포/자영업',
     contact: '010-1234-5678',
-    apMeet: '11/28',
-    meet1: '12/2',
-    meet2: '12/9',
+    apMeet: '11/28 · 첫 통화',
+    meet1: '12/2 · 카페 미팅',
+    meet2: '12/9 · 비전 공유',
     meet3: '',
     consultDone: '',
     contractDone: '',
     bmCis1: '',
     bmCis2: '',
-    enrollExpected: '12/20',
+    enrollExpected: '12/20 · 입과 목표',
     repBuzz: '관심 높음'
   }
 }
