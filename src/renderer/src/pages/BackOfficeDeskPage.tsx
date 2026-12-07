@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ClipboardCheck, Loader2, AlertTriangle, CheckCircle2, XCircle, RefreshCw, MessageSquarePlus, BellRing, Copy, Check } from 'lucide-react'
+import { ClipboardCheck, Loader2, AlertTriangle, CheckCircle2, XCircle, RefreshCw, MessageSquarePlus, BellRing, Copy, Check, Eye } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
@@ -60,6 +60,8 @@ export default function BackOfficeDeskPage(): JSX.Element {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [memoId, setMemoId] = useState<string | null>(null)
   const [memoText, setMemoText] = useState('')
+  // 처리 이력에서 고객정보를 펼쳐 볼 요청 id (대기로 되돌리지 않고 바로 확인)
+  const [infoId, setInfoId] = useState<string | null>(null)
   const [perm, setPerm] = useState<NotifyPerm>(() => readPerm())
   // 이 기기의 웹 푸시 연결 상태 (앱을 닫아도 알림이 오도록 서버에 구독을 저장했는지)
   const [pushState, setPushState] = useState<{ ok: boolean; text: string } | null>(null)
@@ -375,6 +377,17 @@ export default function BackOfficeDeskPage(): JSX.Element {
                   <span className="ml-auto flex items-center gap-1.5">
                     <button
                       type="button"
+                      onClick={() => setInfoId((v) => (v === r.id ? null : r.id))}
+                      aria-pressed={infoId === r.id}
+                      className={[
+                        'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition',
+                        infoId === r.id ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-indigo-200 bg-white text-indigo-600 hover:bg-indigo-50'
+                      ].join(' ')}
+                    >
+                      <Eye className="h-3 w-3" /> {infoId === r.id ? '고객정보 닫기' : '고객정보'}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => {
                         setMemoId(r.id)
                         setMemoText(r.note ?? '')
@@ -393,6 +406,11 @@ export default function BackOfficeDeskPage(): JSX.Element {
                       대기로 되돌리기
                     </button>
                   </span>
+                ) : null}
+                {canProcess && infoId === r.id ? (
+                  <div className="basis-full">
+                    <CustomerInfoBox info={r.customer} />
+                  </div>
                 ) : null}
               </div>
             ))}
