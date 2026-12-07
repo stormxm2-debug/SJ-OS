@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSession } from '@renderer/navigation/SessionContext'
+import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import { UploadCloud, UsersRound, Search, Download, Trash2, Loader2, RefreshCw, Users2 } from 'lucide-react'
 import {
   loadContactsAsync,
@@ -50,7 +52,10 @@ interface PersonRow {
 export default function ManagerContactsExcelPage(): JSX.Element {
   const mode = contactsStorageMode()
   const shared = mode === 'shared'
-  const canEdit = true // 팀 공유 목록은 로그인한 전 직원이 수정 가능(RLS도 authenticated 허용)
+  const { session } = useSession()
+  // 엑셀 등록(일괄 교체): 대표·관리자·총무 / 전체 삭제: 대표·관리자만 (2026-12-07 대표 지시, RLS·RPC도 동일)
+  const canEdit = isAdminRole(session.role) || isBackOffice(session.role)
+  const canClear = isAdminRole(session.role)
 
   const [data, setData] = useState<ContactsData>(EMPTY)
   const [loading, setLoading] = useState(true)
@@ -320,7 +325,7 @@ export default function ManagerContactsExcelPage(): JSX.Element {
             <span className="rounded-full border border-slate-800 bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
               설계매니저 {counts.managers} · 부지점장/지점장 {counts.leaders}
             </span>
-            {canEdit ? (
+            {canClear ? (
               <button
                 type="button"
                 onClick={() => void clearAll()}

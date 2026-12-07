@@ -100,7 +100,7 @@ export async function remoteList(): Promise<ContactsData> {
   return group((data ?? []) as FlatRow[])
 }
 
-/** 팀 공유 목록 전체를 원자적으로 교체한다(owner·admin 만 성공). */
+/** 팀 공유 목록 전체를 원자적으로 교체한다(대표·관리자·총무만 성공). */
 export async function remoteReplaceAll(data: ContactsData): Promise<void> {
   const client = await getClient()
   if (!client) throw new Error('서버 설정이 없습니다.')
@@ -109,7 +109,7 @@ export async function remoteReplaceAll(data: ContactsData): Promise<void> {
   if (error) {
     // RLS 위반(권한 없음) 등
     const msg = /row-level security|permission|policy/i.test(error.message ?? '')
-      ? '수정 권한이 없습니다. 관리자(대표/관리자)만 목록을 변경할 수 있습니다.'
+      ? '수정 권한이 없습니다. 대표·관리자·총무만 목록을 변경할 수 있습니다.'
       : '저장에 실패했습니다. 잠시 후 다시 시도해 주세요.'
     throw new Error(msg)
   }

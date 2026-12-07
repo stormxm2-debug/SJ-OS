@@ -379,6 +379,21 @@ export async function reregisterAllAlerts(onProgress?: (done: number, total: num
   return { ok: true, total: targets.length, registered }
 }
 
+/** 서버 함수 오류 본문의 이유를 사람이 읽을 문장으로 (AI 크레딧 부족 등). */
+async function functionErrorText(err: unknown, fallback: string): Promise<string> {
+  let msg = ''
+  try {
+    const ctx = (err as { context?: { json?: () => Promise<unknown> } })?.context
+    const body = ctx?.json ? ((await ctx.json()) as { error?: unknown }) : null
+    msg = typeof body?.error === 'string' ? body.error : ''
+  } catch {
+    /* 본문 없음 */
+  }
+  if (/credit balance|billing/i.test(msg)) return `${fallback} — AI(Claude) 이용 크레딧이 부족합니다. 대표님께 충전을 요청해 주세요.`
+  if (/rate limit|overloaded/i.test(msg)) return `${fallback} — AI 사용량이 몰렸습니다. 1~2분 뒤 다시 시도해 주세요.`
+  return msg ? `${fallback} (${msg.slice(0, 80)})` : fallback
+}
+
 /**
  * 증권 PDF를 AI로 판독만(DB 변경 없음). 자동 업로드(누구 증권인지 파악)·면책 분석의 공통 입구.
  * 보험사·상품·날짜·피보험자/계약자명·생년월일·면책·감액·부담보를 한 번에 읽는다.
@@ -398,7 +413,7 @@ export async function extractPolicy(
   let ex: any = null
   try {
     const res = await c.functions.invoke('policy-extract-plus', { body: { files: prepared.docs } })
-    if (res.error) return { ok: false, error: '증권 판독에 실패했습니다.' }
+    if (res.error) return { ok: false, error: await functionErrorText(res.error, '증권 판독에 실패했습니다.') }
     ex = (res.data as any)?.extraction ?? null
   } catch {
     return { ok: false, error: '증권 판독에 실패했습니다.' }

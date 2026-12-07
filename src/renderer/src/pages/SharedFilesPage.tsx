@@ -21,7 +21,7 @@ const PdfFillEditor = lazy(() => import('@renderer/components/files/PdfFillEdito
 import Card from '@renderer/components/ui/Card'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 import { useSession } from '@renderer/navigation/SessionContext'
-import { isAdminRole } from '@renderer/navigation/roleAccess'
+import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import {
   listSharedFiles,
   uploadSharedFile,
@@ -29,6 +29,7 @@ import {
   softDeleteFile,
   restoreFile,
   sharedFileUrl,
+  requestSharedFileDelete,
   formatFileSize,
   extOf,
   type SharedFileItem,
@@ -53,6 +54,8 @@ function iconFor(name: string): JSX.Element {
 export default function SharedFilesPage(): JSX.Element {
   const { session } = useSession()
   const admin = isAdminRole(session.role)
+  // 총무: 공유 자료 업로드 가능, 삭제는 대표 승인(삭제 요청만) — 2026-12-07 대표 지시
+  const backOffice = isBackOffice(session.role)
 
   const [scope, setScope] = useState<SharedFileScope>('company')
   const [personalView, setPersonalView] = useState<SharedFileView>('active') // 대표 전용: 활성/삭제됨(보관)
@@ -72,7 +75,7 @@ export default function SharedFilesPage(): JSX.Element {
 
   // 대표가 개인함의 '삭제됨(보관)'을 보는 중 = 보관함 뷰 (업로드/소프트삭제 없음)
   const isArchive = scope === 'personal' && admin && personalView === 'deleted'
-  const canUpload = scope === 'company' ? admin : !isArchive
+  const canUpload = scope === 'company' ? admin || backOffice : !isArchive
 
   const load = useCallback(
     async (s: SharedFileScope = scope, v: SharedFileView = personalView): Promise<void> => {
@@ -127,6 +130,14 @@ export default function SharedFilesPage(): JSX.Element {
     if (typeof window !== 'undefined' && !window.confirm(`"${item.name}" 파일을 삭제할까요?\n(서버에는 보관되며, 대표는 '삭제됨'에서 복원할 수 있어요)`)) return
     const res = await softDeleteFile(item, admin)
     if (!res.ok) return setNotes([res.error ?? '삭제에 실패했습니다.'])
+    void load()
+  }
+
+  /** 총무: 공유 자료 삭제 요청(또는 요청 취소). 대표·관리자: 요청 반려. */
+  const askDelete = async (item: SharedFileItem, cancel: boolean): Promise<void> => {
+    if (!cancel && typeof window !== 'undefined' && !window.confirm(`"${item.name}" 삭제를 대표님께 요청할까요?\n대표 승인 후 삭제됩니다.`)) return
+    const res = await requestSharedFileDelete(item, cancel)
+    if (!res.ok) return setNotes([res.error ?? '요청에 실패했습니다.'])
     void load()
   }
 
@@ -246,7 +257,7 @@ export default function SharedFilesPage(): JSX.Element {
         </div>
         <p className="mt-1.5 text-[11px] text-slate-500">
           {scope === 'company'
-            ? '전 직원이 볼 수 있는 회사 자료입니다 · 업로드/삭제는 대표·관리자만'
+            ? '전 직원이 볼 수 있는 회사 자료입니다 · 업로드는 대표·관리자·총무, 삭제는 대표 승인'
             : admin
               ? '전 회원의 개인 파일입니다 · 열람·관리 가능 · 삭제는 서버에 보관되어 복원할 수 있어요'
               : '내 개인 보관함입니다 · 나만 올리고 관리해요 (회사 규정상 대표는 열람·관리할 수 있어요)'}
@@ -282,6 +293,13 @@ export default function SharedFilesPage(): JSX.Element {
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {n}
           </div>
         ))}
+
+        {admin && scope === 'company' && items.some((i) => i.deleteRequestedAt) ? (
+          <div className="mt-2 flex items-start gap-2 rounded-lg border border-[#fcd34d] bg-[#fef3c7] px-3 py-2 text-[12px] font-semibold text-[#92400e]">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            총무 삭제 요청 {items.filter((i) => i.deleteRequestedAt).length}건 — 아래 목록에서 [승인·삭제] 또는 [반려]를 눌러 주세요.
+          </div>
+        ) : null}
 
         {/* 업로드 존 */}
         {canUpload ? (
@@ -321,7 +339,7 @@ export default function SharedFilesPage(): JSX.Element {
           <div className="mt-3 rounded-xl border border-dashed border-slate-700 bg-white/50 px-3 py-2.5 text-center text-[11px] text-slate-500">
             {isArchive
               ? '삭제되어 보관 중인 파일입니다. 복원하거나 영구삭제할 수 있어요.'
-              : '공유 자료 업로드는 대표·관리자만 가능합니다 — 개인 파일은 [내 파일] 탭에 올려주세요'}
+              : '공유 자료 업로드는 대표·관리자·총무만 가능합니다 — 개인 파일은 [내 파일] 탭에 올려주세요'}
           </div>
         )}
         <input
@@ -364,6 +382,12 @@ export default function SharedFilesPage(): JSX.Element {
                     {/* 소유 회원 (공유 자료 + 대표가 보는 개인 파일) */}
                     {(scope === 'company' || admin) && item.ownerName ? (
                       <span className="rounded-full bg-slate-950 px-1.5 py-0.5 font-semibold text-slate-400">{item.ownerName}</span>
+                    ) : null}
+                    {/* 총무의 삭제 요청 (대표 승인 대기) */}
+                    {item.scope === 'company' && item.deleteRequestedAt ? (
+                      <span className="rounded-full bg-[#fef3c7] px-1.5 py-0.5 font-bold text-[#92400e]">
+                        삭제 요청 · {item.deleteRequestedName || '총무'}
+                      </span>
                     ) : null}
                     {/* 삭제 보관: 누가 지웠는지 */}
                     {item.deletedAt ? (
@@ -408,6 +432,34 @@ export default function SharedFilesPage(): JSX.Element {
                       className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-300 bg-white px-2 py-1.5 text-[11px] font-bold text-rose-600 transition hover:bg-rose-50"
                     >
                       <ShieldAlert className="h-3 w-3" /> 영구삭제
+                    </button>
+                  </>
+                ) : item.scope === 'company' && backOffice ? (
+                  <button
+                    type="button"
+                    onClick={() => void askDelete(item, Boolean(item.deleteRequestedAt))}
+                    className={[
+                      'inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold',
+                      item.deleteRequestedAt ? 'border-[#e2e8f0] bg-[#f1f5f9] text-[#475569]' : 'border-[#fecdd3] bg-white text-[#be123c]'
+                    ].join(' ')}
+                  >
+                    <Trash2 className="h-3 w-3" /> {item.deleteRequestedAt ? '요청 취소' : '삭제 요청'}
+                  </button>
+                ) : item.scope === 'company' && admin && item.deleteRequestedAt ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void remove(item)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#be123c] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                    >
+                      <Trash2 className="h-3 w-3" /> 승인·삭제
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void askDelete(item, true)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#475569]"
+                    >
+                      반려
                     </button>
                   </>
                 ) : canDelete(item) ? (

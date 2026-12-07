@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 import InsurerFaxManagerCard from '@renderer/components/insurance-claim/InsurerFaxManagerCard'
 import { useSession } from '@renderer/navigation/SessionContext'
-import { isAdminRole } from '@renderer/navigation/roleAccess'
+import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import { INSURERS } from '@renderer/services/commercial/registrationService'
 import {
   listCompanyContacts,
@@ -75,11 +75,13 @@ function titleRank(title: string): number {
  * 매니저 연락처 — 각 보험사 담당 매니저 연락처를 서버에서 중앙 관리한다.
  * 직원: 목록 조회 + 앱에서 바로 통화/문자 + vCard로 내 폰 주소록 저장(단건/전체).
  * 번호가 서버에서 바뀌면 (이 기기에서 저장한 적 있는 연락처에) '번호 변경됨' 뱃지를
- * 띄워 다시 저장하도록 유도한다. 관리자(owner/admin)만 등록/수정/삭제 — RLS로 강제.
+ * 띄워 다시 저장하도록 유도한다. 대표·관리자·총무는 등록/수정, 삭제는 대표·관리자만 — RLS로 강제.
  */
 export default function ManagerContactsPage(): JSX.Element {
   const { session } = useSession()
-  const admin = isAdminRole(session.role)
+  // 등록·수정: 대표·관리자·총무 / 삭제: 대표·관리자 (2026-12-07 대표 지시)
+  const admin = isAdminRole(session.role) || isBackOffice(session.role)
+  const canDelete = isAdminRole(session.role)
   const [items, setItems] = useState<CompanyContact[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>()
@@ -316,7 +318,7 @@ export default function ManagerContactsPage(): JSX.Element {
                       }}
                     />
                   ) : (
-                    <ContactCard key={c.id} c={c} admin={admin} onSave={() => void saveToPhone([c], `${contactDisplayName(c)}.vcf`)} onEdit={() => setEditing(c)} onDelete={() => void remove(c)} />
+                    <ContactCard key={c.id} c={c} admin={admin} canDelete={canDelete} onSave={() => void saveToPhone([c], `${contactDisplayName(c)}.vcf`)} onEdit={() => setEditing(c)} onDelete={() => void remove(c)} />
                   )
                 )}
               </div>
@@ -377,7 +379,7 @@ export default function ManagerContactsPage(): JSX.Element {
                     }}
                   />
                 ) : (
-                  <ContactCard key={c.id} c={c} admin={admin} onSave={() => void saveToPhone([c], `${contactDisplayName(c)}.vcf`)} onEdit={() => setEditing(c)} onDelete={() => void remove(c)} />
+                  <ContactCard key={c.id} c={c} admin={admin} canDelete={canDelete} onSave={() => void saveToPhone([c], `${contactDisplayName(c)}.vcf`)} onEdit={() => setEditing(c)} onDelete={() => void remove(c)} />
                 )
               )}
             </div>
@@ -393,7 +395,7 @@ export default function ManagerContactsPage(): JSX.Element {
 const telHref = (phone: string): string => `tel:${phone.replace(/[^+\d]/g, '')}`
 const smsHref = (phone: string): string => `sms:${phone.replace(/[^+\d]/g, '')}`
 
-function ContactCard({ c, admin, onSave, onEdit, onDelete }: { c: CompanyContact; admin: boolean; onSave: () => void; onEdit: () => void; onDelete: () => void }): JSX.Element {
+function ContactCard({ c, admin, canDelete, onSave, onEdit, onDelete }: { c: CompanyContact; admin: boolean; canDelete: boolean; onSave: () => void; onEdit: () => void; onDelete: () => void }): JSX.Element {
   const stale = isStaleOnPhone(c)
   const savedBefore = Boolean(getSavedAt(c.id))
   return (
@@ -404,7 +406,9 @@ function ContactCard({ c, admin, onSave, onEdit, onDelete }: { c: CompanyContact
         {admin ? (
           <span className="ml-auto flex items-center gap-1">
             <button type="button" onClick={onEdit} className="rounded-lg border border-slate-200 p-1.5 text-slate-500 active:bg-slate-50" aria-label="수정"><Pencil className="h-3.5 w-3.5" /></button>
-            <button type="button" onClick={onDelete} className="rounded-lg border border-rose-200 p-1.5 text-rose-500 active:bg-rose-50" aria-label="삭제"><Trash2 className="h-3.5 w-3.5" /></button>
+            {canDelete ? (
+              <button type="button" onClick={onDelete} className="rounded-lg border border-rose-200 p-1.5 text-rose-500 active:bg-rose-50" aria-label="삭제"><Trash2 className="h-3.5 w-3.5" /></button>
+            ) : null}
           </span>
         ) : null}
       </div>
