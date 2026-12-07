@@ -53,7 +53,9 @@ async function callClaude(apiKey: string, content: unknown[]): Promise<{ ok: boo
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
-        model: Deno.env.get('POLICY_COVERAGES_MODEL') || Deno.env.get('CLAIM_EXTRACT_MODEL') || 'claude-sonnet-5',
+        // 서류 판독(칸 채우기)은 가벼운 모델 — 비용 약 1/20 (2026-12-07 대표 승인). 시크릿으로 바꿀 수 있음.
+        model: Deno.env.get('POLICY_COVERAGES_MODEL') || Deno.env.get('CLAIM_EXTRACT_MODEL') || 'claude-haiku-5-5',
+        output_config: { effort: 'low' },
         max_tokens: 12000,
         system: SYSTEM,
         messages: [{ role: 'user', content }]
