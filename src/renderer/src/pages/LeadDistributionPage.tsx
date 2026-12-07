@@ -24,12 +24,14 @@ import {
   Phone,
   Pencil,
   Search,
+  MessageSquareText,
   ChevronDown
 } from 'lucide-react'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 import LeadBookingSheet from '@renderer/components/leads/LeadBookingSheet'
 import { listPurchases, purchaseBalances, thisMonth, type LeadPurchase } from '@renderer/services/commercial/leadPurchaseService'
 import AddressSearchModal, { formatPickedAddress, type PickedAddress } from '@renderer/components/leads/AddressSearchModal'
+import ConsultationScriptModal from '@renderer/components/leads/ConsultationScriptModal'
 import MonthView, { type MonthEvent } from '@renderer/components/schedule/MonthView'
 import { typeStyle } from '@renderer/services/schedule/typeColors'
 import { listScheduleEvents } from '@renderer/services/commercial/scheduleService'
@@ -200,6 +202,8 @@ export default function LeadDistributionPage(): JSX.Element {
   const [editLead, setEditLead] = useState<Lead | null>(null)
   // 주소 검색 모달 — 통화하며 주소 확인용. onPick 있으면 수정칸에 바로 넣는다(없으면 복사만).
   const [addrSearch, setAddrSearch] = useState<{ onPick?: (a: PickedAddress) => void } | null>(null)
+  // 관리 제도 설명 멘트 모달 — 통화 중 고객 설명용. 대표/관리자만 수정(전 직원 공유).
+  const [scriptOpen, setScriptOpen] = useState(false)
   // FC 메모 — 카드마다 늘 열려 있는 입력칸(초안) + 빠른 문구
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [noteBusyId, setNoteBusyId] = useState<string | null>(null)
@@ -1595,7 +1599,7 @@ export default function LeadDistributionPage(): JSX.Element {
       ) : null}
 
       {/* ── 리드 목록 (관리자=전체 / 직원=내 것) ─────────────────── */}
-      <div className={focus ? 'fixed left-0 top-12 bottom-0 z-40 w-[32%] min-w-[360px] overflow-y-auto bg-[#f4f6fb] p-3 text-[#0e1e3a]' : undefined}>
+      <div className={focus ? 'fixed left-0 top-12 bottom-0 z-40 w-[22%] min-w-[320px] overflow-y-auto bg-[#f4f6fb] p-3 text-[#0e1e3a]' : undefined}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           {admin ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -1803,6 +1807,9 @@ export default function LeadDistributionPage(): JSX.Element {
                     const editsDirty = Object.keys(draftEdits).some((k) => (draftEdits[k] ?? '').trim() !== (savedEdits[k] ?? '').trim())
                     const info = leadPersonInfo(rows)
                     const gender = rows.find((x) => x.label && /성별/.test(x.label))?.value
+                    // 상단 '한눈에'에 구군 타일이 있으면 하단 '받은 정보'에서는 구군·시/도 생략(중복 제거).
+                    const guInTile = !!(rows.find((x) => x.label === '구군/동읍면')?.value || rows.find((x) => x.label && /구군|시군구/.test(x.label))?.value)
+                    const hideInList = (label: string | null): boolean => !!label && guInTile && (/구군|시군구/.test(label) || label === '시/도')
                     const attempts = l.callAttempts ?? 0
                     const callLog = l.callLog ?? []
                     const swapDue =
@@ -1868,7 +1875,7 @@ export default function LeadDistributionPage(): JSX.Element {
                         })()}
 
                         {/* 고객 정보 — 깔끔한 한 줄 보기 (수정은 [수정] 버튼 → 메모창 모달) */}
-                        {fields.some((f) => f.label !== '날짜' && f.label !== '상품') ? (
+                        {fields.some((f) => f.label !== '날짜' && f.label !== '상품' && !hideInList(f.label)) ? (
                           <div className="mt-3">
                             <div className="mb-1 flex items-center justify-between px-1">
                               <span className="text-[11px] font-bold text-[#94a3b8]">
@@ -1885,7 +1892,7 @@ export default function LeadDistributionPage(): JSX.Element {
                               ) : null}
                             </div>
                             <div className="space-y-1">
-                              {fields.filter((f) => f.label !== '날짜' && f.label !== '상품').map((f) => {
+                              {fields.filter((f) => f.label !== '날짜' && f.label !== '상품' && !hideInList(f.label)).map((f) => {
                                 const ev = editVal(f.label)
                                 const edited = ev.trim() !== '' && ev.trim() !== f.value
                                 const shown = edited ? ev : f.value
@@ -2240,6 +2247,13 @@ export default function LeadDistributionPage(): JSX.Element {
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
+                onClick={() => setScriptOpen(true)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#c6982f]/50 bg-[#fdf7ea] px-2.5 py-1 text-[12px] font-bold text-[#8a6a1e] hover:brightness-95"
+              >
+                <MessageSquareText className="h-3.5 w-3.5" /> 관리 제도 멘트
+              </button>
+              <button
+                type="button"
                 onClick={() => setAddrSearch({})}
                 className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#4f46e5]/40 bg-[#eef2ff] px-2.5 py-1 text-[12px] font-bold text-[#4338ca] hover:brightness-95"
               >
@@ -2254,7 +2268,7 @@ export default function LeadDistributionPage(): JSX.Element {
               </button>
             </div>
           </div>
-          <div className="fixed right-0 bottom-0 top-12 z-40 w-[68%] min-w-[520px] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
+          <div className="fixed right-0 bottom-0 top-12 z-40 w-[78%] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
             <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-[#0e1e3a]">
               <CalendarDays className="h-4 w-4 text-[#4f46e5]" /> 내 월간 일정
             </div>
@@ -2372,6 +2386,8 @@ export default function LeadDistributionPage(): JSX.Element {
         : null}
 
       {addrSearch ? <AddressSearchModal onClose={() => setAddrSearch(null)} onPick={addrSearch.onPick} /> : null}
+
+      {scriptOpen ? <ConsultationScriptModal canEdit={isAdminRole(session.role)} onClose={() => setScriptOpen(false)} /> : null}
 
       {/* 월간 일정 블록 상세 — 집중 모드 오른쪽 달력에서 일정을 누르면 뜬다 */}
       {schedDetail
