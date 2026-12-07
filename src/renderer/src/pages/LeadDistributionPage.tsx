@@ -30,7 +30,9 @@ import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 import LeadBookingSheet from '@renderer/components/leads/LeadBookingSheet'
 import AddressSearchModal, { formatPickedAddress, type PickedAddress } from '@renderer/components/leads/AddressSearchModal'
 import MonthView, { type MonthEvent } from '@renderer/components/schedule/MonthView'
+import { typeStyle } from '@renderer/services/schedule/typeColors'
 import { listScheduleEvents } from '@renderer/services/commercial/scheduleService'
+import type { ScheduleWithCustomer } from '@renderer/services/commercial/supabaseScheduleAdapter'
 
 /** DB 메모(주소·지역 열)에서 길찾기용 주소를 뽑는다(가장 상세한 세그먼트). */
 /** 길찾기·상담 장소용 주소 — FC가 고친 주소 > 만든 주소 칸 > 메모에서 추정 */
@@ -314,9 +316,13 @@ export default function LeadDistributionPage(): JSX.Element {
   // 상담 집중 모드 — 메뉴 숨기고 좌: DB 리스트 / 우: 월간 일정. 전화하며 상담잡기 → 월간에 바로 등록.
   const [focus, setFocus] = useState(false)
   const [schedEvents, setSchedEvents] = useState<MonthEvent[]>([])
+  // 월간 일정 블록을 눌렀을 때 상세를 보여주기 위해 원본 일정도 보관한다.
+  const [schedRaw, setSchedRaw] = useState<ScheduleWithCustomer[]>([])
+  const [schedDetail, setSchedDetail] = useState<ScheduleWithCustomer | null>(null)
   const loadSched = async (): Promise<void> => {
     const r = await listScheduleEvents()
     const mine = (r.events ?? []).filter((ev) => ev.staffId === session.id)
+    setSchedRaw(mine)
     // 칸 표시 순서: 1.시간(MonthView 가 앞에 자동 표기) 2.군(지역) 3.이름
     setSchedEvents(
       mine.map((ev) => {
@@ -1714,7 +1720,8 @@ export default function LeadDistributionPage(): JSX.Element {
               const r = remainLabel(l)
               const mine = l.assignedFcId === session.id // 콜·메모·상담은 내 DB에서만
               const canPick = admin || mine // 선택·넘기기
-              const compact = admin && !mine && !openDetail.has(l.id) // 대표 화면: 다른 FC DB는 한 줄 요약
+              // 집중 모드: 모든 DB를 기본 한 줄 요약(한눈에) → [상세]로 펼침. 일반 화면은 기존대로.
+              const compact = focus ? !openDetail.has(l.id) : admin && !mine && !openDetail.has(l.id)
               return (
                 <div
                   key={l.id}
@@ -1738,6 +1745,15 @@ export default function LeadDistributionPage(): JSX.Element {
                     <span className="min-w-0 flex-1 truncate text-[18px] font-extrabold text-[#0e1e3a]">{l.name}</span>
                     <span className={['shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold', STATUS_CHIP[l.status]].join(' ')}>{LEAD_STATUS_LABEL[l.status]}</span>
                     {l.fcDoneAt ? <span className="shrink-0 rounded-full bg-[#d1fae5] px-2 py-0.5 text-[10px] font-bold text-[#047857]">완료</span> : null}
+                    {openDetail.has(l.id) ? (
+                      <button
+                        type="button"
+                        onClick={() => setOpenDetail((o) => { const n = new Set(o); n.delete(l.id); return n })}
+                        className="shrink-0 rounded-lg border border-[#e2e8f0] px-2 py-0.5 text-[11px] font-semibold text-[#64748b] hover:bg-[#f1f5f9]"
+                      >
+                        접기
+                      </button>
+                    ) : null}
                   </div>
                   {/* 2줄: 종류·업체·담당·남은 시간 */}
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-[12px]">
@@ -2217,7 +2233,15 @@ export default function LeadDistributionPage(): JSX.Element {
             <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-[#0e1e3a]">
               <CalendarDays className="h-4 w-4 text-[#4f46e5]" /> 내 월간 일정
             </div>
-            <MonthView events={schedEvents} onSelectDay={() => {}} weekdayToggle />
+            <MonthView
+              events={schedEvents}
+              onSelectDay={() => {}}
+              onSelectEvent={(ev) => {
+                const raw = schedRaw.find((x) => x.id === ev.id)
+                if (raw) setSchedDetail(raw)
+              }}
+              weekdayToggle
+            />
           </div>
         </>
       ) : null}
@@ -2323,6 +2347,79 @@ export default function LeadDistributionPage(): JSX.Element {
         : null}
 
       {addrSearch ? <AddressSearchModal onClose={() => setAddrSearch(null)} onPick={addrSearch.onPick} /> : null}
+
+      {/* 월간 일정 블록 상세 — 집중 모드 오른쪽 달력에서 일정을 누르면 뜬다 */}
+      {schedDetail
+        ? (() => {
+            const ev = schedDetail
+            const st = typeStyle(ev.type)
+            const start = new Date(ev.startsAt)
+            const end = ev.endsAt ? new Date(ev.endsAt) : null
+            const dateStr = Number.isNaN(start.getTime())
+              ? ''
+              : start.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })
+            const hm = (d: Date): string => d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: true })
+            const timeStr = Number.isNaN(start.getTime()) ? '' : end ? `${hm(start)} ~ ${hm(end)}` : hm(start)
+            return (
+              <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4" onClick={() => setSchedDetail(null)}>
+                <div
+                  className="flex max-h-[85vh] w-full max-w-sm flex-col overflow-hidden rounded-2xl bg-white text-[#0e1e3a] shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-bold" style={{ backgroundColor: st.bg, borderColor: st.border, color: st.text }}>
+                        {st.tag}
+                      </span>
+                      <span className="truncate text-[15px] font-extrabold text-[#0e1e3a]">{ev.customerName || ev.title || '일정'}</span>
+                    </div>
+                    <button type="button" onClick={() => setSchedDetail(null)} aria-label="닫기" className="shrink-0 rounded-lg p-1 text-[#64748b] hover:bg-[#f1f5f9]">
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3 text-[13px]">
+                    {ev.title ? (
+                      <div className="flex items-start gap-2">
+                        <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#94a3b8]" />
+                        <span className="min-w-0 flex-1 break-words font-semibold text-[#0e1e3a]">{ev.title}</span>
+                      </div>
+                    ) : null}
+                    {dateStr || timeStr ? (
+                      <div className="flex items-center gap-2">
+                        <Clock className="h-4 w-4 shrink-0 text-[#94a3b8]" />
+                        <span className="font-semibold text-[#0e1e3a]">{[dateStr, timeStr].filter(Boolean).join(' · ')}</span>
+                      </div>
+                    ) : null}
+                    {ev.location ? (
+                      <div className="flex items-start gap-2">
+                        <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#94a3b8]" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block break-words font-semibold text-[#0e1e3a]">{ev.location}</span>
+                          <span className="mt-1 block"><MapNavButtons location={ev.location} /></span>
+                        </span>
+                      </div>
+                    ) : null}
+                    {ev.memo ? (
+                      <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2.5">
+                        <div className="mb-1 text-[11px] font-bold text-[#64748b]">메모</div>
+                        <div className="whitespace-pre-wrap break-words text-[13px] leading-6 text-[#334155]">{ev.memo}</div>
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="border-t border-[#e2e8f0] px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => setSchedDetail(null)}
+                      className="w-full rounded-xl border border-[#cbd5e1] py-2.5 text-[14px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
+                    >
+                      닫기
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )
+          })()
+        : null}
 
       {bookingLead ? (
         <LeadBookingSheet

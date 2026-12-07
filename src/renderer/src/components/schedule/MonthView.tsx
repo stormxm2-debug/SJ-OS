@@ -31,6 +31,8 @@ interface MonthViewProps {
   notices?: CalendarNotice[]
   /** 날짜 칸 터치 시: 그 날짜(로컬 Date)로 상세 이동. */
   onSelectDay: (date: Date) => void
+  /** 일정 블록 터치 시: 그 일정 상세로. 없으면 블록 클릭도 날짜 선택으로 동작. */
+  onSelectEvent?: (ev: MonthEvent) => void
   /** 칸당 표시할 최대 일정 수(초과분은 +N). 기본 3. */
   maxPerCell?: number
   /** 보고 있는 달이 바뀔 때 알림(PDF 출력 등). */
@@ -39,7 +41,7 @@ interface MonthViewProps {
   weekdayToggle?: boolean
 }
 
-export default function MonthView({ events, initialDate, notices = [], onSelectDay, maxPerCell = 3, onAnchorChange, weekdayToggle = false }: MonthViewProps): JSX.Element {
+export default function MonthView({ events, initialDate, notices = [], onSelectDay, onSelectEvent, maxPerCell = 3, onAnchorChange, weekdayToggle = false }: MonthViewProps): JSX.Element {
   const init = kstYmd(initialDate ?? new Date())
   const [anchor, setAnchor] = useState<{ year: number; monthIndex0: number }>({
     year: Number.isNaN(init.y) ? new Date().getFullYear() : init.y,
@@ -148,11 +150,29 @@ export default function MonthView({ events, initialDate, notices = [], onSelectD
         {/* 일반 일정 — 공지 아래, 제목 직사각형 블록 */}
         {visibleEvents.map((ev) => {
           const st = typeStyle(ev.type)
+          const clickable = !!onSelectEvent
           return (
           <span
             key={ev.id}
             title={ev.title}
-            className="line-clamp-2 break-all rounded border px-1 py-[2px] text-[11px] leading-[1.25] sm:truncate sm:py-[1px] sm:text-[11px]"
+            role={clickable ? 'button' : undefined}
+            tabIndex={clickable ? 0 : undefined}
+            onClick={clickable ? (e) => { e.stopPropagation(); onSelectEvent!(ev) } : undefined}
+            onKeyDown={
+              clickable
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      e.stopPropagation()
+                      onSelectEvent!(ev)
+                    }
+                  }
+                : undefined
+            }
+            className={[
+              'line-clamp-2 break-all rounded border px-1 py-[2px] text-[11px] leading-[1.25] sm:truncate sm:py-[1px] sm:text-[11px]',
+              clickable ? 'cursor-pointer hover:brightness-95' : ''
+            ].join(' ')}
             style={{ backgroundColor: st.bg, borderColor: st.border, color: st.text }}
           >
             {/* 모바일(좁은 칸)에선 제목 우선 — 시간은 sm+에서만 표시해 제목이 읽히게 한다. */}
