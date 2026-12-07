@@ -12,12 +12,13 @@ import { copyText } from '@renderer/services/share/clipboard'
  * 열어 두지 않아도 놓치지 않게 한다. 만료되면 자동으로 사라진다.
  */
 
-const BOARD_ROLES = new Set(['owner', 'admin', 'back-office'])
+// 인증번호(OTP) 실시간 알림은 총무비서(back-office) 계정에만 뜬다. (대표 지시 — 대표/관리자 제외)
+const OTP_TOAST_ROLES = new Set(['back-office'])
 
 export default function OtpLiveToast(): JSX.Element | null {
   const { session } = useSession()
   const { route, navigate } = useNavigation()
-  const enabled = session.isLoggedIn && BOARD_ROLES.has(session.role) && getBackendConfig().mode === 'supabase'
+  const enabled = session.isLoggedIn && OTP_TOAST_ROLES.has(session.role) && getBackendConfig().mode === 'supabase'
   const [codes, setCodes] = useState<OtpCode[]>([])
   const [dismissed, setDismissed] = useState<Set<string>>(new Set())
   const [copiedId, setCopiedId] = useState<string | null>(null)
