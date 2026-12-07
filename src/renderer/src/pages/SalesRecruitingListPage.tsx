@@ -379,6 +379,7 @@ function ListTable({
                           value={row.values[f.key] ?? ''}
                           disabled={archive}
                           onFocus={onFocus}
+                          inputMode={f.key === 'contact' ? 'tel' : f.key === 'age' ? 'numeric' : undefined}
                           onChange={(e) => onEdit(kind, row.id, f.key, e.target.value)}
                           onBlur={(e) => onCommit(kind, row.id, f.key, e.target.value)}
                           className="w-full min-w-[64px] rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-xs font-medium text-[#0e1e3a] outline-none focus:border-[#2e4a74] disabled:bg-[#f8fafc] disabled:text-[#475569]"
@@ -427,22 +428,29 @@ function DatedCell({
   onCommit: (v: string) => void
 }): JSX.Element {
   const { date, content } = parseDated(value)
+  // 날짜 선택기는 'YYYY-MM-DD'만 인식 — 옛 '12/2' 등은 빈 값으로 보이되 내용은 보존된다.
+  const dateForPicker = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ''
   const inputCls =
     'w-full min-w-[84px] rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-xs text-[#0e1e3a] outline-none focus:border-[#2e4a74] disabled:bg-[#f8fafc] disabled:text-[#475569]'
   return (
     <div className="flex flex-col gap-1">
+      {/* 날짜: 폰에서 날짜 선택기(달력) 자판이 뜨게 type="date" */}
       <input
-        value={date}
+        type="date"
+        value={dateForPicker}
         disabled={disabled}
         onFocus={onFocus}
-        inputMode="numeric"
-        placeholder="월/일"
         aria-label="날짜"
-        onChange={(e) => onChange(joinDated(e.target.value, content))}
+        onChange={(e) => {
+          onChange(joinDated(e.target.value, content))
+          onCommit(joinDated(e.target.value, content))
+        }}
         onBlur={(e) => onCommit(joinDated(e.target.value, content))}
         className={[inputCls, 'font-semibold'].join(' ')}
       />
+      {/* 내용: 한글 등 일반 키보드 */}
       <input
+        type="text"
         value={content}
         disabled={disabled}
         onFocus={onFocus}
