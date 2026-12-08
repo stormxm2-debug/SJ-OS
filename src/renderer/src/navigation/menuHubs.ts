@@ -85,6 +85,7 @@ export const MENU_HUBS: MenuHub[] = [
     members: [
       v('insurance-analysis', 'AI 보험분석'),
       v('coverage-analysis', '보장분석 정리'),
+      v('coverage-before-after', '보장분석 이전이후'),
       v('hospital-coverage', '가입제안서 담보'),
       { key: 'bojang114', label: '한장보험료 비교 ↗', href: 'https://samsung.bojang114.com/index.html' },
       v('underwriting', '인수 가이드'),

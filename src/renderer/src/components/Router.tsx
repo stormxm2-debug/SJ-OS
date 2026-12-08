@@ -25,6 +25,7 @@ import SalaryCalculatorPage from '@renderer/pages/SalaryCalculatorPage'
 import FcOsPage from '@renderer/pages/FcOsPage'
 import InsuranceAnalysisPage from '@renderer/pages/InsuranceAnalysisPage'
 import CoverageAnalysisPage from '@renderer/pages/CoverageAnalysisPage'
+import BeforeAfterCoveragePage from '@renderer/pages/BeforeAfterCoveragePage'
 import HospitalCoveragePage from '@renderer/pages/HospitalCoveragePage'
 import InsuranceClaimAssistantPage from '@renderer/pages/InsuranceClaimAssistantPage'
 import ExemptionsPage from '@renderer/pages/ExemptionsPage'
@@ -152,6 +153,8 @@ export default function Router(): JSX.Element {
       return <InsuranceAnalysisPage />
     case 'coverage-analysis':
       return <CoverageAnalysisPage />
+    case 'coverage-before-after':
+      return <BeforeAfterCoveragePage />
     case 'hospital-coverage':
       return <HospitalCoveragePage />
     case 'claim-assistant':

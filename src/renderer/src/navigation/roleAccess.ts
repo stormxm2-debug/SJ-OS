@@ -43,6 +43,7 @@ export const STAFF_ROUTES: ViewName[] = [
   'claim-finder',
   'insurance-analysis',
   'coverage-analysis',
+  'coverage-before-after',
   'hospital-coverage',
   'claim-assistant',
   'exemptions',

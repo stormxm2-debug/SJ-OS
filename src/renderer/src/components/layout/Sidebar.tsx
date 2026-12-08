@@ -154,6 +154,7 @@ const NAV_GROUPS: NavGroup[] = [
       { key: 'manager-contacts', label: '매니저 연락처 (엑셀 등록)', icon: UsersRound, view: { name: 'manager-contacts' }, match: ['manager-contacts'] },
       { key: 'insurance-analysis', label: '보험분석', icon: FileSearch, view: { name: 'insurance-analysis' }, match: ['insurance-analysis'] },
       { key: 'coverage-analysis', label: '보장분석 정리', icon: ClipboardCheck, view: { name: 'coverage-analysis' }, match: ['coverage-analysis'] },
+      { key: 'coverage-before-after', label: '보장분석 이전이후', icon: ClipboardCheck, view: { name: 'coverage-before-after' }, match: ['coverage-before-after'] },
       { key: 'hospital-coverage', label: '가입제안서 담보 정리', icon: FileSpreadsheet, view: { name: 'hospital-coverage' }, match: ['hospital-coverage'] },
       { key: 'claim-assistant', label: '보험금 청구비서', icon: ReceiptText, view: { name: 'claim-assistant' }, match: ['claim-assistant'] },
       { key: 'otp-relay', label: '인증번호 전달함', icon: KeyRound, view: { name: 'otp-relay' }, match: ['otp-relay'] },
