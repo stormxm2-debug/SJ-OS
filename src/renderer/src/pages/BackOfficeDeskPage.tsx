@@ -27,7 +27,8 @@ import { ensureWebPushSubscription, webPushSupported } from '@renderer/services/
  * 목록은 실시간 구독으로 자동 갱신된다.
  */
 
-const RT_TABLES = ['customer_registrations']
+// customers 도 구독 — FC가 고객정보를 고치면 총무 화면에 '수정됨'이 바로 반영되게.
+const RT_TABLES = ['customer_registrations', 'customers']
 
 type NotifyPerm = NotificationPermission | 'unsupported'
 
@@ -231,11 +232,22 @@ export default function BackOfficeDeskPage(): JSX.Element {
           <div className="mt-3 space-y-2">
             {pending.map((r) => {
               const editing = canProcess && memoId === r.id
+              // 요청 후 FC가 고객정보를 고쳤는지 — 고객 최종수정시각 > 요청시각(2초 여유)
+              const edited =
+                !!r.customer?.updatedAt && Date.parse(r.customer.updatedAt) > Date.parse(r.requestedAt) + 2000
               return (
                 <div key={r.id} className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">대기</span>
                     <span className="text-sm font-bold text-slate-100">{r.customerName || '(고객)'}</span>
+                    {edited ? (
+                      <span
+                        title={`요청 이후 고객정보가 수정됨 (${fmt(r.customer!.updatedAt!)})`}
+                        className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600"
+                      >
+                        ✎ 수정됨 · {fmt(r.customer!.updatedAt!)}
+                      </span>
+                    ) : null}
                     <span className="text-[12px] text-slate-500">
                       {canProcess ? `${r.staffName || '(FC)'} 등록` : '내가 등록'} · {fmt(r.requestedAt)}
                     </span>

@@ -85,6 +85,8 @@ export interface RegistrationCustomerInfo {
   relation?: string
   memo?: string
   source?: string
+  /** 고객 정보 최종 수정 시각 — 요청 시각보다 뒤면 FC가 요청 후 정보를 고친 것. */
+  updatedAt?: string
   attachmentCount: number
   attachments: { path: string; name: string; kind: 'image' | 'pdf' | 'audio' }[]
 }
@@ -103,7 +105,7 @@ async function uid(client: any): Promise<string | null> {
 }
 
 const COLS =
-  'id, customer_id, staff_id, insurers, status, note, requested_at, processed_at, customer:customers(id, name, phone, rrn, birth_date, address, medical_history, job, job_grade, height_cm, weight_kg, relation, memo, source, attachments), staff:profiles(id, name)'
+  'id, customer_id, staff_id, insurers, status, note, requested_at, processed_at, customer:customers(id, name, phone, rrn, birth_date, address, medical_history, job, job_grade, height_cm, weight_kg, relation, memo, source, attachments, updated_at), staff:profiles(id, name)'
 
 function mapRow(r: Record<string, any>): CustomerRegistration {
   const cust = (r.customer as Record<string, any> | null) ?? null
@@ -133,6 +135,7 @@ function mapRow(r: Record<string, any>): CustomerRegistration {
           relation: (cust.relation as string | null) ?? undefined,
           memo: (cust.memo as string | null) ?? undefined,
           source: (cust.source as string | null) ?? undefined,
+          updatedAt: (cust.updated_at as string | null) ?? undefined,
           attachmentCount: Array.isArray(cust.attachments) ? cust.attachments.length : 0,
           attachments: Array.isArray(cust.attachments) ? (cust.attachments as RegistrationCustomerInfo['attachments']) : []
         }
