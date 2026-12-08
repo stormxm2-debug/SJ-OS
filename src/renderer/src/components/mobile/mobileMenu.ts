@@ -121,6 +121,7 @@ export const MOBILE_MENU: MobileMenuCategory[] = [
       { key: 'plan-request', label: '설계 요청서', icon: FileSignature, view: { name: 'plan-request' } },
       { key: 'insurance-analysis', label: '보험분석', icon: FileSearch, view: { name: 'insurance-analysis' } },
       { key: 'coverage-analysis', label: '보장분석 정리', icon: ClipboardCheck, view: { name: 'coverage-analysis' } },
+      { key: 'coverage-before-after', label: '보장분석 이전이후', icon: ClipboardCheck, view: { name: 'coverage-before-after' } },
       { key: 'hospital-coverage', label: '가입제안서 담보 정리', icon: FileSpreadsheet, view: { name: 'hospital-coverage' } },
       { key: 'claim-assistant', label: '보험금 청구비서', icon: FileText, view: { name: 'claim-assistant' } },
       { key: 'otp-relay', label: '인증번호 전달함', icon: KeyRound, view: { name: 'otp-relay' } },

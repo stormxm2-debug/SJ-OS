@@ -30,6 +30,7 @@ export type View =
   | { name: 'manager-contacts' }
   | { name: 'insurance-analysis' }
   | { name: 'coverage-analysis' }
+  | { name: 'coverage-before-after' }
   | { name: 'hospital-coverage' }
   | { name: 'claim-assistant' }
   | { name: 'exemptions' }
