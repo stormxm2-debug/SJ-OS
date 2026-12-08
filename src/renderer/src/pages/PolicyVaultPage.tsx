@@ -253,7 +253,10 @@ function printPdf(file: File): void {
  * '누구 고객인지' 찾아 보험사·날짜·면책·부담보까지 자동 정리한다(못 찾으면 그 건만 수동 선택).
  * 올리는 즉시 다음 증권을 바로 올릴 수 있고(뒤에서 병렬 처리), 업로드 시 자동 인쇄를 켤 수 있다.
  */
-const MAX_CONCURRENT = 4
+// 증권 판독은 AI(Claude) 호출이라 동시에 2건 이상 보내면 과부하/동시요청 제한으로
+// 하나가 실패한다(2개 올릴 때 1개만 등록되던 원인). 한 건씩 순서대로 처리한다.
+// 대기줄은 그대로라 여러 개를 한꺼번에 올려도 자동으로 줄 서서 차례로 등록된다.
+const MAX_CONCURRENT = 1
 
 function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError: (e?: string) => void }): JSX.Element {
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
