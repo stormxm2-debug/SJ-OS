@@ -30,6 +30,7 @@ import {
   updateCustomer
 } from '@renderer/services/commercial/customerService'
 import { deleteCustomerRecord, deleteCustomerRecords } from '@renderer/services/commercial/recordDeleteService'
+import { listSalesStaff, type SalesStaff } from '@renderer/services/commercial/leadService'
 import CustomerDetailModal from '@renderer/components/customer/CustomerDetailModal'
 import CustomerTodayStrip from '@renderer/components/customer/CustomerTodayStrip'
 import {
@@ -84,6 +85,8 @@ interface FormState {
   editingId: string | null
   /** 가족 추가 대상 세대(기존 고객의 가족으로 등록할 때). */
   joinHouseholdId?: string
+  /** 담당 FC 지정(총무/관리자) — 비우면 본인 소유. 신규 등록에만 사용. */
+  ownerStaffId?: string
   name: string
   phone: string
   rrn: string
@@ -102,6 +105,7 @@ function emptyForm(): FormState {
   return {
     editingId: null,
     joinHouseholdId: undefined,
+    ownerStaffId: undefined,
     name: '',
     phone: '',
     rrn: '',
@@ -134,6 +138,12 @@ export default function SupabaseCustomerManager(): JSX.Element {
   // "직원 고객"을 분리한다 (대표 지시: 내 것과 섞이지 않게). FC는 원래 본인만.
   const elevated = session.role !== 'fc'
   const [scope, setScope] = useState<'mine' | 'staff'>('mine')
+  // 담당 FC 지정용 영업 직원 목록 (총무/관리자/팀장만 로드). 고객을 특정 FC 소유로 등록할 때 사용.
+  const [staffOptions, setStaffOptions] = useState<SalesStaff[]>([])
+  useEffect(() => {
+    if (!elevated) return
+    void listSalesStaff().then(setStaffOptions)
+  }, [elevated])
 
   const [detail, setDetail] = useState<CustomerRecord | null>(null)
   const [showForm, setShowForm] = useState(false)
@@ -477,11 +487,13 @@ export default function SupabaseCustomerManager(): JSX.Element {
     } else if (form.joinHouseholdId) {
       // 기존 세대에 가족으로 등록 — 주소 비우면 세대주 주소 상속
       const head = customers.find((c) => c.id === form.joinHouseholdId || (c.householdId === form.joinHouseholdId && c.relation === '본인'))
+      // 기존 세대에 추가하는 가족은 세대주와 같은 담당(FC) 소유로 등록한다.
       const res = await createCustomer(
         buildInput({
           householdId: form.joinHouseholdId,
           address: form.address.trim() || head?.address || ''
-        })
+        }),
+        head?.ownerStaffId
       )
       if (!res.ok) {
         setSaving(false)
@@ -497,7 +509,9 @@ export default function SupabaseCustomerManager(): JSX.Element {
       setSaving(false)
     } else {
       // 세대주 생성 → household 지정 → 가족들 생성 (주소 미입력 시 세대주 주소)
-      const headRes = await createCustomer(buildInput({ relation: '본인' }))
+      // 담당 FC 지정(총무/관리자) 시 세대주·가족 모두 그 FC 소유로 등록.
+      const assignOwner = form.ownerStaffId?.trim() || undefined
+      const headRes = await createCustomer(buildInput({ relation: '본인' }), assignOwner)
       if (!headRes.ok || !headRes.customer) {
         setSaving(false)
         setFormErrors([headRes.error ?? '저장에 실패했습니다.'])
@@ -519,7 +533,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
           householdId: headId,
           relation: fam.relation,
           attachments: []
-        })
+        }, assignOwner)
         if (famRes.ok && famRes.customer) famIds.push(famRes.customer.id)
       }
       // 체크한 보험사가 있으면 세대주 + 가족 전원을 총무에게 등록 요청 (가족도 '고객등록 현황'에 뜨게)
@@ -626,6 +640,32 @@ export default function SupabaseCustomerManager(): JSX.Element {
           <div className="mb-3 text-sm font-bold text-slate-100">
             {form.editingId ? '고객 정보 수정' : form.joinHouseholdId ? '가족 등록 (기존 세대)' : '새 고객 등록'}
           </div>
+
+          {/* 담당 FC 지정 — 총무/관리자/팀장이 특정 FC 고객으로 등록할 때. 비우면 본인 소유. */}
+          {elevated && !form.editingId && !form.joinHouseholdId ? (
+            <div className="mb-3 rounded-xl border border-[#c6982f]/40 bg-[#fdf7ea] p-3">
+              <div className="mb-1 text-[12px] font-bold text-[#8a6a1e]">담당 FC 지정</div>
+              <select
+                value={form.ownerStaffId ?? ''}
+                onChange={(e) => setForm((f) => ({ ...f, ownerStaffId: e.target.value || undefined }))}
+                className="w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-sm font-semibold text-[#0e1e3a] focus:outline-none"
+              >
+                <option value="">나(본인) 고객으로 등록</option>
+                {staffOptions
+                  .filter((s) => s.id !== session.id)
+                  .map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name} FC 고객으로 등록
+                    </option>
+                  ))}
+              </select>
+              <p className="mt-1 text-[11px] text-[#8a6a1e]">
+                {form.ownerStaffId
+                  ? `선택한 FC의 고객으로 들어갑니다 (세대주·가족 모두).`
+                  : `비워두면 내 개인 고객으로 등록됩니다. FC를 고르면 그 FC 고객이 됩니다.`}
+              </p>
+            </div>
+          ) : null}
 
           {/* 1) 기본 정보 — 이름·연락처·주민번호 */}
           <FormSection icon={UserRound} title="기본 정보">

@@ -39,9 +39,9 @@ export async function listCustomers(opts?: { mineOnly?: boolean }): Promise<Cust
   return { ok: true, mode: 'local-mock', customers: items }
 }
 
-export async function createCustomer(input: CustomerInput): Promise<CustomerMutationResult> {
+export async function createCustomer(input: CustomerInput, ownerStaffId?: string): Promise<CustomerMutationResult> {
   if (isSupabase()) {
-    const res = await supabaseCustomerAdapter.createCustomer(input)
+    const res = await supabaseCustomerAdapter.createCustomer(input, ownerStaffId)
     if (res.ok) return { ok: true, mode: 'supabase', customer: res.data }
     return { ok: false, mode: res.reason === 'no-session' ? 'no-session' : 'supabase', error: res.message }
   }
