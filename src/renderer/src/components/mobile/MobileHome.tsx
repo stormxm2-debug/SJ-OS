@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Star } from 'lucide-react'
-import { menuItemAllowed, menuItemView } from '@renderer/navigation/menuHubs'
+import { menuItemAllowed, menuItemView, hiddenInStaffMode } from '@renderer/navigation/menuHubs'
 import { useSession } from '@renderer/navigation/SessionContext'
-import { canAccessRoute } from '@renderer/navigation/roleAccess'
+import { useAppMode } from '@renderer/navigation/AppModeContext'
+import { canAccessRoute, isAdminRole } from '@renderer/navigation/roleAccess'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import RecentAnnouncementsWidget from '@renderer/components/home/RecentAnnouncementsWidget'
@@ -21,6 +22,9 @@ import { openPasswordGate } from '@renderer/services/commercial/passwordService'
 export default function MobileHome(): JSX.Element {
   const { session } = useSession()
   const { navigate } = useNavigation()
+  const { mode } = useAppMode()
+  // 대표·관리자가 '직원 모드'면 홈 즐겨찾기도 전체 메뉴와 똑같이 관리자 항목을 숨긴다.
+  const staffView = isAdminRole(session.role) && mode === 'staff'
 
   // 즐겨찾기 — 전체 메뉴에서 ⭐를 누르면 즉시 반영된다. 관리자 전용 항목은
   // 관리자가 아닌 계정에서 걸러낸다 (기기 공유 등으로 저장돼 있어도 숨김).
@@ -32,7 +36,7 @@ export default function MobileHome(): JSX.Element {
   const favItems = favKeys
     .filter((k) => !REMOVED_MENU_KEYS.includes(k))
     .map((k) => findMenuItem(k))
-    .filter((i): i is NonNullable<typeof i> => Boolean(i && menuItemAllowed(session.role, i)))
+    .filter((i): i is NonNullable<typeof i> => Boolean(i && menuItemAllowed(session.role, i) && !(staffView && hiddenInStaffMode(i.key))))
 
   return (
     <div className="space-y-3">

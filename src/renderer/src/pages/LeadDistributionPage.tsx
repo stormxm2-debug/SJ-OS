@@ -183,7 +183,8 @@ export default function LeadDistributionPage(): JSX.Element {
   const { mode } = useAppMode()
   const admin = isAdminRole(session.role) && mode === 'ceo'
   // 총무·대표·관리자: 남의 DB라도 '그 DB의 담당 FC 고객'으로 전환 가능 (RLS가 실제 경계).
-  const canConvertForFc = isAdminRole(session.role) || isBackOffice(session.role)
+  // 단, 대표가 '직원 모드'면 FC와 똑같이 — 남의 DB 전환 버튼은 숨긴다.
+  const canConvertForFc = (isAdminRole(session.role) || isBackOffice(session.role)) && mode === 'ceo'
   // FC: 이번 달 내가 산 DB 건수 · 받은 건수 · 남은 건수
   const [myPurchases, setMyPurchases] = useState<LeadPurchase[]>([])
   useEffect(() => {

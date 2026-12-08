@@ -54,6 +54,7 @@ import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { Send, ShieldCheck, ShieldQuestion } from 'lucide-react'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { useSession } from '@renderer/navigation/SessionContext'
+import { useAppMode } from '@renderer/navigation/AppModeContext'
 import CustomerUnderwritingHint from './CustomerUnderwritingHint'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 import { PhoneSegments, RrnSegments } from '@renderer/components/ui/SegmentedInputs'
@@ -136,7 +137,9 @@ export default function SupabaseCustomerManager(): JSX.Element {
 
   // 대표/관리자/팀장은 RLS로 직원 고객까지 내려오므로 화면에서 "내 고객"과
   // "직원 고객"을 분리한다 (대표 지시: 내 것과 섞이지 않게). FC는 원래 본인만.
-  const elevated = session.role !== 'fc'
+  // 직원 모드(대표·관리자가 '직원 모드'로 볼 때)는 FC와 똑같이 — 관리자 UI 숨기고 내 고객만.
+  const { mode } = useAppMode()
+  const elevated = session.role !== 'fc' && mode === 'ceo'
   const [scope, setScope] = useState<'mine' | 'staff'>('mine')
   // 담당 FC 지정용 영업 직원 목록 (총무/관리자/팀장만 로드). 고객을 특정 FC 소유로 등록할 때 사용.
   const [staffOptions, setStaffOptions] = useState<SalesStaff[]>([])
@@ -168,7 +171,8 @@ export default function SupabaseCustomerManager(): JSX.Element {
   const [regMsg, setRegMsg] = useState<{ ok: boolean; text: string } | undefined>()
 
   const load = async (): Promise<void> => {
-    const res = await listCustomers()
+    // 직원 모드/FC는 내 고객만 (대표가 직원 모드로 보면 FC처럼 본인 고객만 보이게).
+    const res = await listCustomers(elevated ? undefined : { mineOnly: true })
     setCustomers(res.customers)
     setError(res.ok ? undefined : res.error)
     setLoading(false)
@@ -209,7 +213,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
   useEffect(() => {
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [elevated]) // 모드 전환(대표↔직원) 시 고객 범위를 다시 불러온다
   useRealtimeSync(RT_TABLES, load)
 
   // 편집 중 고객의 첨부 미리보기 URL
