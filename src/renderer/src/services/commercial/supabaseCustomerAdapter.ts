@@ -120,21 +120,24 @@ export const supabaseCustomerAdapter = {
     return { ok: true, data: mapRow(data, ownerNames) }
   },
 
-  async createCustomer(input: CustomerInput): Promise<AdapterResult<CustomerRecord>> {
+  async createCustomer(input: CustomerInput, ownerStaffId?: string): Promise<AdapterResult<CustomerRecord>> {
     const client = await getClient()
     if (!client) return err('not-configured', '서버 설정이 없습니다.')
     const userId = await currentUserId(client)
     if (!userId) return err('no-session', '로그인 세션이 없습니다.')
-    // team_id from the current profile (best-effort).
+    // 담당 FC 지정(총무/관리자) 시 그 FC를 소유자로 — RLS 정책(customers_insert_admin_backoffice)이 허용.
+    // 미지정이면 본인(auth.uid()).
+    const owner = ownerStaffId?.trim() || userId
+    // team_id: 소유자(지정 FC 또는 본인)의 팀을 따른다 (팀장 열람 범위 유지).
     let teamId: string | null = null
     try {
-      const { data: prof } = await client.from('profiles').select('team_id').eq('id', userId).maybeSingle()
+      const { data: prof } = await client.from('profiles').select('team_id').eq('id', owner).maybeSingle()
       teamId = (prof?.team_id as string | null) ?? null
     } catch {
       teamId = null
     }
     const row = {
-      owner_staff_id: userId, // must equal auth.uid() (RLS enforces)
+      owner_staff_id: owner, // 본인이면 auth.uid(), 지정 FC면 그 id (RLS가 권한 검사)
       team_id: teamId,
       name: input.name.trim(),
       phone: input.phone?.trim() || null,
