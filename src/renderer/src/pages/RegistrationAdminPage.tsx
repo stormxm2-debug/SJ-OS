@@ -17,6 +17,19 @@ import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 
 const RT_TABLES = ['customer_registrations']
 
+/** 보험사 전산 등록용 한 줄 — 흰 배경에 진한 글자 명시(상속 X). 빈 값은 '미입력'. */
+function RegInfo({ label, value, highlight, wide }: { label: string; value?: string; highlight?: boolean; wide?: boolean }): JSX.Element {
+  const v = (value ?? '').trim()
+  return (
+    <div className={wide ? 'col-span-2 sm:col-span-3' : ''}>
+      <div className="text-[10px] font-bold text-[#64748b]">{label}</div>
+      <div className={['break-words text-[13px] leading-5', v ? (highlight ? 'font-extrabold text-[#0e1e3a]' : 'font-semibold text-[#0e1e3a]') : 'font-semibold text-[#c026d3]'].join(' ')}>
+        {v || '미입력'}
+      </div>
+    </div>
+  )
+}
+
 export default function RegistrationAdminPage(): JSX.Element {
   const [items, setItems] = useState<CustomerRegistration[]>([])
   const [loading, setLoading] = useState(true)
@@ -114,6 +127,27 @@ export default function RegistrationAdminPage(): JSX.Element {
                     </button>
                   </span>
                 </div>
+                {r.customer ? (
+                  <div className="mt-2 rounded-lg border border-amber-200 bg-white p-2">
+                    <div className="mb-1 text-[10px] font-bold text-[#8a6a1e]">보험사 전산 등록용 정보</div>
+                    <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3">
+                      <RegInfo label="주민번호" value={r.customer.rrn} highlight />
+                      <RegInfo label="생년월일" value={r.customer.birthDate} />
+                      <RegInfo label="연락처" value={r.customer.phone} />
+                      <RegInfo label="직업" value={[r.customer.job, r.customer.jobGrade].filter(Boolean).join(' · ')} highlight />
+                      <RegInfo
+                        label="키 / 몸무게"
+                        value={[r.customer.heightCm ? `${r.customer.heightCm}cm` : '', r.customer.weightKg ? `${r.customer.weightKg}kg` : ''].filter(Boolean).join(' / ')}
+                      />
+                      <RegInfo label="주소" value={r.customer.address} wide />
+                      {r.customer.medicalHistory ? <RegInfo label="병력" value={r.customer.medicalHistory} wide /> : null}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] font-semibold text-rose-700">
+                    고객 정보를 불러오지 못했습니다. 새로고침 후에도 안 보이면 담당 FC에게 문의하세요.
+                  </div>
+                )}
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {r.insurers.map((ins) => (
                     <span key={ins} className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-600">
