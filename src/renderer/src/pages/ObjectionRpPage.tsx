@@ -485,7 +485,7 @@ function ManagePanel({ items, onSaved }: { items: ObjectionItem[]; onSaved: () =
         <div className="flex gap-1.5">
           <button
             type="button"
-            onClick={() => setDraft((d) => [...d, { key: itemKey(`새 멘트 ${Date.now()}`), objection: '', answer: '', category: '기타' }])}
+            onClick={() => setDraft((d) => [...d, { key: itemKey(`새 멘트 ${Date.now()}`), objection: '', answer: '', friend: '', category: '기타' }])}
             className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] font-bold text-[#334155]"
           >
             <Plus className="h-3.5 w-3.5" /> 직접 추가
@@ -526,6 +526,14 @@ function ManagePanel({ items, onSaved }: { items: ObjectionItem[]; onSaved: () =
             rows={3}
             placeholder="모범 답변"
             className="mt-1 w-full rounded-lg bg-[#fdf7ea] px-2.5 py-1.5 text-[13px] text-[#334155] placeholder:text-[#94a3b8] focus:outline-none"
+          />
+          <div className="mt-1 text-[10px] font-bold text-[#065f46]">고객이 지인에게 해 줄 말 → 증권 표지 '소개 대화' 페이지에 들어감 ({'{fc}'} = 설계사 이름)</div>
+          <textarea
+            value={it.friend}
+            onChange={(e) => edit(i, { friend: e.target.value })}
+            rows={2}
+            placeholder="예: 나도 처음엔 그랬는데, 점검받아 보니 빠진 게 있더라. 무료니까 한번 받아 봐."
+            className="mt-0.5 w-full rounded-lg bg-[#d1fae5] px-2.5 py-1.5 text-[13px] text-[#065f46] placeholder:text-[#64748b] focus:outline-none"
           />
         </div>
       ))}

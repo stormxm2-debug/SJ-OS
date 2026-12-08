@@ -1,7 +1,7 @@
 // SJ INVEST — 거절 대응 RP (objection-roleplay)
 //
 // 증권분석 상담 때 고객이 하는 거절 멘트를 FC가 자연스럽게 외워 소개까지 끌어오도록 연습시킨다 (2026-12-08 대표 지시).
-//  mode 'extract' : 대표가 올린 거절 멘트 자료(PDF·사진·텍스트) → [{objection, answer, category}] 목록 (대표·관리자·총무)
+//  mode 'extract' : 대표가 올린 거절 멘트 자료(PDF·사진·텍스트) → [{objection, answer, friend, category}] 목록 (대표·관리자·총무)
 //  mode 'turn'    : AI가 고객 역할 — 거절 멘트를 던지고, FC 답변을 채점·코칭하고, 마지막엔 소개 요청까지 (로그인 직원)
 // 모델: OBJECTION_RP_MODEL 시크릿 또는 claude-haiku-5-5 (짧은 대화라 가벼운 모델, 1턴 약 1원 안팎)
 // 시크릿: ANTHROPIC_API_KEY
@@ -60,7 +60,7 @@ async function callClaude(apiKey: string, system: string, messages: unknown[], m
 const EXTRACT_SYSTEM = [
   '당신은 보험 영업 교육 담당자입니다. 첨부 자료(증권분석 상담 거절 대응 자료)에서 "고객 거절 멘트"와 "설계사 대응(모범 답변)"을 짝지어 뽑아',
   '아래 JSON만 출력하세요. 응답 첫 글자는 반드시 { 입니다.',
-  '{"items":[{"objection":"고객이 실제로 하는 말투 그대로(80자 이내)","answer":"설계사 모범 답변 — 자연스러운 구어체, 2~4문장(300자 이내)","category":"보험료|이미 있음|시간 없음|지인 설계사|필요 없음|생각해 볼게요|가족 반대|소개 거절|기타"}]}',
+  '{"items":[{"objection":"고객이 실제로 하는 말투 그대로(80자 이내)","answer":"설계사 모범 답변 — 자연스러운 구어체, 2~4문장(300자 이내)","friend":"이 거절을 우리 고객이 지인에게 소개할 때 지인이 했다면, 고객이 해 줄 말 — 친구에게 하는 편한 반말, 내 경험담 톤, 1~2문장(150자 이내), 설계사는 {fc}로","category":"보험료|이미 있음|시간 없음|지인 설계사|필요 없음|생각해 볼게요|가족 반대|소개 거절|기타"}]}',
   '규칙: 1) 자료에 있는 거절·대응만. 대응이 없으면 자료 취지에 맞게 짧게 보충하되 지어낸 수치·상품명 금지.',
   '2) 같은 거절은 하나로. 최대 60개. 3) 소개 요청 때 고객이 하는 거절(예: 소개할 사람 없어요)이 있으면 category="소개 거절".'
 ].join('\n')
@@ -134,7 +134,7 @@ Deno.serve(async (req) => {
     const parsed = parseJson(res.text ?? '')
     const items = Array.isArray(parsed?.items)
       ? parsed!.items
-          .map((it: any) => ({ objection: str(it?.objection, 120), answer: str(it?.answer, 500), category: str(it?.category, 20) || '기타' }))
+          .map((it: any) => ({ objection: str(it?.objection, 120), answer: str(it?.answer, 500), friend: str(it?.friend, 300), category: str(it?.category, 20) || '기타' }))
           .filter((it: any) => it.objection && it.answer)
           .slice(0, 60)
       : []

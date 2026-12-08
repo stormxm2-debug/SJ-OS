@@ -15,6 +15,8 @@ export interface ObjectionItem {
   key: string
   objection: string
   answer: string
+  /** 고객이 지인에게 소개할 때 해 줄 말 (증권 표지 '소개 대화' 페이지에 들어간다) */
+  friend: string
   category: string
 }
 
@@ -68,15 +70,15 @@ function normalize(list: unknown): ObjectionItem[] {
     const key = itemKey(objection)
     if (seen.has(key)) continue
     seen.add(key)
-    out.push({ key, objection, answer, category: String(it?.category ?? '기타').trim() || '기타' })
+    out.push({ key, objection, answer, friend: String(it?.friend ?? '').trim(), category: String(it?.category ?? '기타').trim() || '기타' })
   }
   return out
 }
 
 /** 서버 없이 화면을 볼 때(데모)용 예시. */
 const DEMO_ITEMS = normalize([
-  { objection: '보험은 지금 있는 걸로 충분해요.', answer: '네, 잘 준비해 두셨어요. 그래서 오늘은 새로 드는 게 아니라, 지금 보험이 실제로 얼마나 나오는지 확인만 해 드리려는 거예요. 10분이면 됩니다.', category: '이미 있음' },
-  { objection: '보험료가 너무 부담돼서요.', answer: '그 부담을 줄이려고 분석을 해 드리는 거예요. 중복된 걸 정리하면 오히려 보험료가 줄어드는 경우가 많습니다.', category: '보험료' },
+  { objection: '보험은 지금 있는 걸로 충분해요.', answer: '네, 잘 준비해 두셨어요. 그래서 오늘은 새로 드는 게 아니라, 지금 보험이 실제로 얼마나 나오는지 확인만 해 드리려는 거예요. 10분이면 됩니다.', friend: '나도 그런 줄 알았는데, 점검받아 보니 겹치는 것도 있고 빠진 것도 있더라. 무료니까 한번 받아 봐.', category: '이미 있음' },
+  { objection: '보험료가 너무 부담돼서요.', answer: '그 부담을 줄이려고 분석을 해 드리는 거예요. 중복된 걸 정리하면 오히려 보험료가 줄어드는 경우가 많습니다.', friend: '오히려 새는 보험료를 줄여 주더라. 가입하라고 조르는 거 전혀 없어.', category: '보험료' },
   { objection: '주변에 소개할 사람이 딱히 없는데요.', answer: '부담 갖지 마세요. 최근에 보험 얘기하신 분이나 아이 낳은 지인 한 분만 떠올려 주세요. 제가 똑같이 무료로 점검만 해 드릴게요.', category: '소개 거절' }
 ])
 
@@ -99,7 +101,7 @@ export async function saveObjections(items: ObjectionItem[]): Promise<{ ok: bool
   const c = await client()
   if (!c) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
   const uid = (await c.auth.getSession())?.data?.session?.user?.id
-  const content = JSON.stringify({ items: normalize(items).map(({ objection, answer, category }) => ({ objection, answer, category })) })
+  const content = JSON.stringify({ items: normalize(items).map(({ objection, answer, friend, category }) => ({ objection, answer, friend, category })) })
   const { error } = await c.from('company_scripts').upsert({ key: SCRIPT_KEY, content, updated_by: uid ?? null, updated_at: new Date().toISOString() })
   if (error) return { ok: false, error: /policy|permission|security/i.test(error.message ?? '') ? '대표·관리자만 저장할 수 있습니다.' : '저장에 실패했습니다.' }
   return { ok: true }
