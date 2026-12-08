@@ -58,7 +58,7 @@ function addressForNav(memo: string): string {
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import type { View } from '@renderer/navigation/types'
-import { isAdminRole } from '@renderer/navigation/roleAccess'
+import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import { useAppMode } from '@renderer/navigation/AppModeContext'
 import { createCustomer, listCustomers } from '@renderer/services/commercial/customerService'
 import { setHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
@@ -182,6 +182,8 @@ export default function LeadDistributionPage(): JSX.Element {
   // 대표·관리자도 '직원 모드'에서는 FC 화면(내 DB만, 콜·메모 중심)으로 본다
   const { mode } = useAppMode()
   const admin = isAdminRole(session.role) && mode === 'ceo'
+  // 총무·대표·관리자: 남의 DB라도 '그 DB의 담당 FC 고객'으로 전환 가능 (RLS가 실제 경계).
+  const canConvertForFc = isAdminRole(session.role) || isBackOffice(session.role)
   // FC: 이번 달 내가 산 DB 건수 · 받은 건수 · 남은 건수
   const [myPurchases, setMyPurchases] = useState<LeadPurchase[]>([])
   useEffect(() => {
@@ -842,14 +844,18 @@ export default function LeadDistributionPage(): JSX.Element {
         return
       }
     }
-    const res = await createCustomer({
-      name: lead.name,
-      phone: lead.phone ?? undefined,
-      source: lead.source ?? (lead.dbType ? `DB배정(${lead.dbType})` : 'DB배정'),
-      status: lead.status === 'contracted' ? 'contracted' : 'contacted',
-      tags: [],
-      memo: lead.memo ?? undefined
-    })
+    const res = await createCustomer(
+      {
+        name: lead.name,
+        phone: lead.phone ?? undefined,
+        source: lead.source ?? (lead.dbType ? `DB배정(${lead.dbType})` : 'DB배정'),
+        status: lead.status === 'contracted' ? 'contracted' : 'contacted',
+        tags: [],
+        memo: lead.memo ?? undefined
+      },
+      // 전환된 고객은 그 DB의 담당 FC 소유로 — 총무/대표가 전환해도 FC 고객이 된다.
+      lead.assignedFcId ?? undefined
+    )
     setConvertBusyId(null)
     if (!res.ok || !res.customer) {
       setError(res.error ?? '고객 전환에 실패했습니다.')
@@ -2142,8 +2148,8 @@ export default function LeadDistributionPage(): JSX.Element {
                     )
                   })()}
 
-                  {/* 내 리드 통화 성사 후: 고객으로 전환 → 보험 도구 */}
-                  {CONVERTIBLE.has(l.status) && l.assignedFcId === session.id ? (
+                  {/* 통화 성사 후 고객 전환 → 보험 도구. 내 리드(본인) 또는 총무/대표(담당 FC 고객으로). */}
+                  {CONVERTIBLE.has(l.status) && (l.assignedFcId === session.id || (canConvertForFc && !!l.assignedFcId)) ? (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {converted[l.id] ? (
                         <>
@@ -2172,7 +2178,8 @@ export default function LeadDistributionPage(): JSX.Element {
                           onClick={() => void convertLead(l)}
                           className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/40 px-2 py-1 text-[11px] font-semibold text-[#b0821f] hover:bg-[#c6982f]/10 disabled:opacity-50"
                         >
-                          {convertBusyId === l.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserPlus className="h-3 w-3" />} 고객 전환
+                          {convertBusyId === l.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserPlus className="h-3 w-3" />}
+                          {l.assignedFcId === session.id ? ' 고객 전환' : ` 고객 전환 → ${l.assignedFcName ?? 'FC'}`}
                         </button>
                       )}
                     </div>
