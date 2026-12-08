@@ -55,6 +55,7 @@ export const STAFF_ROUTES: ViewName[] = [
   'today-contacts',
   'otp-relay',
   'sales-recruiting',
+  'objection-rp',
   'content-studio',
   'knowledge',
   'security-center',

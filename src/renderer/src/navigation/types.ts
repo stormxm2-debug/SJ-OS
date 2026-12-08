@@ -43,6 +43,7 @@ export type View =
   | { name: 'today-contacts' }
   | { name: 'plan-request' }
   | { name: 'sales-recruiting' }
+  | { name: 'objection-rp' }
   | { name: 'files' }
   | { name: 'a4-print' }
   | { name: 'policy-vault' }

@@ -40,6 +40,7 @@ import ReferralEnginePage from '@renderer/pages/ReferralEnginePage'
 import TodayContactsPage from '@renderer/pages/TodayContactsPage'
 import PlanRequestPage from '@renderer/pages/PlanRequestPage'
 import SalesRecruitingListPage from '@renderer/pages/SalesRecruitingListPage'
+import ObjectionRpPage from '@renderer/pages/ObjectionRpPage'
 import SharedFilesPage from '@renderer/pages/SharedFilesPage'
 import A4PrintPage from '@renderer/pages/A4PrintPage'
 import PolicyVaultPage from '@renderer/pages/PolicyVaultPage'
@@ -178,6 +179,8 @@ export default function Router(): JSX.Element {
       return <PlanRequestPage />
     case 'sales-recruiting':
       return <SalesRecruitingListPage />
+    case 'objection-rp':
+      return <ObjectionRpPage />
     case 'contacts':
       return <ManagerContactsPage />
     case 'files':
