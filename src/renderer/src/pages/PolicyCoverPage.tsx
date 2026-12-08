@@ -6,7 +6,8 @@ import { useSession } from '@renderer/navigation/SessionContext'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import { buildApplyLink } from '@renderer/services/commercial/referralService'
 import { getSupabaseClient, initSupabaseClient } from '@renderer/services/commercial/supabaseClient'
-import { buildPolicyCoverHtml, defaultCoverMessage } from '@renderer/services/commercial/policyCover'
+import { buildPolicyCoverHtml, defaultCoverMessage, DEFAULT_FRIEND_TALK, type FriendTalk } from '@renderer/services/commercial/policyCover'
+import { loadObjections } from '@renderer/services/commercial/objectionService'
 import type { CustomerRecord } from '@shared/commercial/models'
 
 /**
@@ -37,6 +38,15 @@ export default function PolicyCoverPage(): JSX.Element {
   const [fcTitle, setFcTitle] = useState(session.position ?? '')
   const [fcPhone, setFcPhone] = useState('')
   const [qr, setQr] = useState<string | undefined>()
+  // 소개 대화 페이지 — 회사 '거절 대응' 목록 중 고객용 말이 있는 것(최대 4개), 없으면 기본 대화
+  const [companyTalk, setCompanyTalk] = useState<FriendTalk[]>([])
+  const [includeTalk, setIncludeTalk] = useState(true)
+  useEffect(() => {
+    void loadObjections().then((r) =>
+      setCompanyTalk(r.items.filter((i) => i.friend && i.category !== '소개 거절').slice(0, 4).map((i) => ({ objection: i.objection, reply: i.friend })))
+    )
+  }, [])
+  const friendTalk = includeTalk ? (companyTalk.length ? companyTalk : DEFAULT_FRIEND_TALK) : []
   const frameRef = useRef<HTMLIFrameElement>(null)
 
   useEffect(() => {
@@ -89,9 +99,11 @@ export default function PolicyCoverPage(): JSX.Element {
         fcTitle,
         fcPhone,
         referralQr: qr,
-        issuedOn: todayIso()
+        issuedOn: todayIso(),
+        friendTalk
       }),
-    [customerName, insurer, productName, contractDate, monthlyPremium, coverages, message, session.name, fcTitle, fcPhone, qr]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [customerName, insurer, productName, contractDate, monthlyPremium, coverages, message, session.name, fcTitle, fcPhone, qr, includeTalk, companyTalk]
   )
 
   const print = (): void => {
@@ -197,6 +209,15 @@ export default function PolicyCoverPage(): JSX.Element {
                 <input value={fcPhone} onChange={(e) => setFcPhone(e.target.value)} placeholder="010-0000-0000" className={inputCls} />
               </Field>
             </div>
+            <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-[#a7f3d0] bg-[#d1fae5] p-3">
+              <input type="checkbox" checked={includeTalk} onChange={(e) => setIncludeTalk(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#065f46]" />
+              <span className="text-[12px] leading-5 text-[#065f46]">
+                <b>소개 대화 페이지 넣기</b> — 지인이 &quot;보험 이미 있어&quot;처럼 거절하면 고객이 어떻게 답하면 되는지 대화로 보여 줍니다.
+                <span className="block text-[11px] text-[#047857]">
+                  {companyTalk.length ? `회사 거절 대응 멘트 ${companyTalk.length}개 사용 (영업 → 거절 대응 RP → 멘트 관리에서 수정)` : '기본 대화 4개 사용 — 회사 멘트를 등록하면 그 내용으로 바뀝니다'}
+                </span>
+              </span>
+            </label>
             <p className="text-[11px] leading-5 text-slate-500">
               표지 아래 QR은 <b>내 소개 신청 링크</b>입니다. 고객이 찍으면 소개 신청서가 열리고, 접수된 소개는 나에게 배정됩니다.
               인쇄 창에서 &quot;PDF로 저장&quot;을 고르면 카톡으로 보낼 파일도 만들 수 있어요.

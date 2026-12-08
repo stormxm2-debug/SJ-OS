@@ -29,7 +29,27 @@ export interface PolicyCoverInput {
   referralQr?: string
   /** 발행일 (YYYY-MM-DD) */
   issuedOn: string
+  /**
+   * 소개 대화 연습 — 지인이 하는 거절과 고객이 해 줄 말 (2026-12-08 대표 지시).
+   * 비우면 기본 4개. 빈 배열([])이면 이 페이지를 빼고 만든다.
+   */
+  friendTalk?: FriendTalk[]
 }
+
+export interface FriendTalk {
+  /** 지인이 하는 거절 */
+  objection: string
+  /** 고객(나)이 지인에게 해 줄 말 */
+  reply: string
+}
+
+/** 기본 소개 대화 — 고객 말투. {fc} 는 담당 설계사 이름으로 바뀐다. */
+export const DEFAULT_FRIEND_TALK: FriendTalk[] = [
+  { objection: '나 보험 이미 많이 들어 있어.', reply: '나도 그런 줄 알았는데, 점검받아 보니 겹치는 것도 있고 정작 필요한 건 빠져 있더라. 무료니까 확인만 한번 받아 봐.' },
+  { objection: '괜히 보험료만 더 나가는 거 아니야?', reply: '나도 그게 걱정이었는데, 오히려 새는 보험료를 줄여 주더라고. 가입하라고 조르는 거 전혀 없어.' },
+  { objection: '설계사 만나면 부담스러워서 싫어.', reply: '{fc} 님은 강요 안 하셔. 설명만 듣고, 결정은 네가 하면 돼. 나도 그래서 편하게 받았어.' },
+  { objection: '나중에 시간 날 때 할게.', reply: '아프고 나면 늦대. 10분이면 되니까 이번에 그냥 받아 봐. 내가 연락처 전해 줄게.' }
+]
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
@@ -289,7 +309,35 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     ${pageFoot(7)}
   </div>`
 
-  // ── 7. 소개 — 왜 소개 + 소개란 + 서명 ──
+  // ── 7. 소개 대화 — 지인이 거절하면 이렇게 (고객이 그대로 따라 말하게) ──
+  const talks = (input.friendTalk ?? DEFAULT_FRIEND_TALK)
+    .filter((t) => t.objection.trim() && t.reply.trim())
+    .slice(0, 5)
+  const talkHtml = talks
+    .map(
+      (t) => `<div class="talk">
+        <div class="talk-q"><span>지인</span>&ldquo;${esc(t.objection.trim())}&rdquo;</div>
+        <div class="talk-a"><span>${who}님</span>&ldquo;${esc(t.reply.trim().replace(/\{fc\}/g, input.fcName.trim() || '담당 설계사'))}&rdquo;</div>
+      </div>`
+    )
+    .join('')
+  const pageTalk = talks.length
+    ? `<div class="page tint">${pageHead}
+    <div class="pc">
+      <div class="lead-num gold">소개할 때, 이렇게 말해 주세요</div>
+      <h2>아끼는 분이 이렇게 말하면,<br/>이렇게 답해 주세요</h2>
+      <p class="lead">처음엔 누구나 망설입니다. ${who}님도 그러셨을 거예요. 아래 대화를 한 번 소리 내어 읽어 보시면, 소개가 훨씬 자연스러워집니다.</p>
+      <div class="talks">${talkHtml}</div>
+      <div class="pullbox soft center">
+        <b>가입이 아니라 '점검'을 선물하는 겁니다.</b>
+        <p>점검은 무료이고, 결정은 그분이 하십니다. 그래서 부담 없이 권하셔도 됩니다.</p>
+      </div>
+    </div>
+    ${pageFoot(8)}
+  </div>`
+    : ''
+
+  // ── 8. 소개 — 왜 소개 + 소개란 + 서명 ──
   const page6 = `<div class="page">${pageHead}
     <div class="pc">
       <div class="lead-num gold">마지막, 가장 하고 싶은 이야기</div>
@@ -322,7 +370,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <div class="sign"><span>${issued}</span><b class="hand">${fcName} 드림</b></div>
       </div>
     </div>
-    ${pageFoot(8)}
+    ${pageFoot(talks.length ? 9 : 8)}
   </div>`
 
   return `<!doctype html>
@@ -482,6 +530,14 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .stat small { display: block; font-family: var(--sans); font-size: 6.8pt; color: var(--muted); margin-top: 1.5mm; }
   .pullbox.warn { background: #faece6; border: 0.3mm solid #eccabf; border-left: 1.2mm solid var(--brick); }
   .pullbox.warn > b { color: var(--brick); }
+  .talks { margin-top: 5mm; display: flex; flex-direction: column; gap: 4mm; }
+  .talk { background: var(--card); border: 0.3mm solid var(--line); border-radius: 3mm; padding: 4mm 5mm; }
+  .talk-q, .talk-a { font-size: 10.5pt; line-height: 1.7; }
+  .talk-q { color: var(--muted); }
+  .talk-a { margin-top: 2mm; color: var(--ink2); font-weight: 700; }
+  .talk-q span, .talk-a span { display: inline-block; min-width: 16mm; margin-right: 2mm; padding: 0.4mm 2mm; border-radius: 2mm; font-family: var(--sans); font-size: 8pt; font-weight: 700; text-align: center; }
+  .talk-q span { background: #ede6d8; color: var(--muted); }
+  .talk-a span { background: var(--green); color: #fff; }
 
   /* 보험 감정 (흔한 속마음 인용) */
   .feelings { display: grid; gap: 2.6mm; margin: 4mm 0 5mm; }
@@ -575,5 +631,5 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   @media screen { body { padding: 6mm 0; } .page { box-shadow: 0 2mm 9mm rgba(41,47,40,0.22); margin-bottom: 6mm; } }
   @media print { html, body { background: #fff; } body { padding: 0; } .page { box-shadow: none; margin: 0; } }
 </style></head>
-<body>${page1}${pageCeo}${page2}${pageAges}${page3}${page4}${page5}${page6}</body></html>`
+<body>${page1}${pageCeo}${page2}${pageAges}${page3}${page4}${page5}${pageTalk}${page6}</body></html>`
 }
