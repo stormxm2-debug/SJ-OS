@@ -14,6 +14,7 @@ export type View =
   | { name: 'birthdays' }
   | { name: 'stats-report' }
   | { name: 'content-studio' }
+  | { name: 'training-studio' }
   | { name: 'knowledge' }
   | { name: 'family-caregiver' }
   | { name: 'health-record' }

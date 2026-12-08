@@ -109,7 +109,8 @@ export const MENU_HUBS: MenuHub[] = [
       v('contacts', '매니저 연락처'),
       v('manager-contacts', '연락처 엑셀 등록'),
       v('a4-print', '서류 A4 인쇄'),
-      v('content-studio', 'AI 콘텐츠')
+      v('content-studio', 'AI 콘텐츠'),
+      v('training-studio', 'AI 교육자료')
     ]
   },
   {

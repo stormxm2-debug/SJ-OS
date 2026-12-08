@@ -73,6 +73,7 @@ import SharedSchedulePage from '@renderer/pages/SharedSchedulePage'
 import BirthdayPage from '@renderer/pages/BirthdayPage'
 import StatsReportPage from '@renderer/pages/StatsReportPage'
 import ContentStudioPage from '@renderer/pages/ContentStudioPage'
+import TrainingStudioPage from '@renderer/pages/TrainingStudioPage'
 import KnowledgeBriefingPage from '@renderer/pages/KnowledgeBriefingPage'
 import FamilyCaregiverPage from '@renderer/pages/FamilyCaregiverPage'
 import HealthRecordPage from '@renderer/pages/HealthRecordPage'
@@ -122,6 +123,8 @@ export default function Router(): JSX.Element {
       return <StatsReportPage />
     case 'content-studio':
       return <ContentStudioPage />
+    case 'training-studio':
+      return <TrainingStudioPage />
     case 'knowledge':
       return <KnowledgeBriefingPage />
     case 'family-caregiver':

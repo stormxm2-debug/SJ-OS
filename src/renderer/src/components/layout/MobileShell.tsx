@@ -76,6 +76,7 @@ import PolicyCoverPage from '@renderer/pages/PolicyCoverPage'
 import BirthdayPage from '@renderer/pages/BirthdayPage'
 import StatsReportPage from '@renderer/pages/StatsReportPage'
 import ContentStudioPage from '@renderer/pages/ContentStudioPage'
+import TrainingStudioPage from '@renderer/pages/TrainingStudioPage'
 import { useWakeKey } from '@renderer/services/commercial/wakeResync'
 
 /**
@@ -320,6 +321,8 @@ function MobileContent({ routeName, role }: { routeName: ViewName; role: UserRol
       return <ClaimFinderPage />
     case 'content-studio':
       return <ContentStudioPage />
+    case 'training-studio':
+      return <TrainingStudioPage />
     case 'consultation':
       return <SupabaseConsultationManager />
     case 'schedule':
