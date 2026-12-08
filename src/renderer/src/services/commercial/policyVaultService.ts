@@ -9,11 +9,13 @@ import { initSupabaseClient, getSupabaseClient, isDemoMode } from './supabaseCli
 import { demoPolicies } from './demoData'
 import { getBackendConfig } from './backendConfig'
 import { prepareFiles, fileSizeIssue } from '@renderer/services/insurance-claim/claimExpertService'
+import { shrinkPdfForReading } from './policyPdfShrink'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const BUCKET = 'customer-policies'
-const MAX_MB = 15
+/** 보관(저장소)용 원본 한도. AI 판독은 큰 PDF를 앞쪽 페이지로 줄여 보낸다(policyPdfShrink). */
+const MAX_MB = 50
 
 export interface PolicyDoc {
   id: string
@@ -404,10 +406,23 @@ export async function extractPolicy(
 ): Promise<{ ok: true; extraction: PolicyExtraction } | { ok: false; error: string }> {
   const c = await sb()
   if (!c) return { ok: false, error: '서버 연동이 필요합니다.' }
-  const issue = fileSizeIssue(file)
-  if (issue) return { ok: false, error: issue }
+  if (file.size > MAX_MB * 1024 * 1024) return { ok: false, error: `파일은 ${MAX_MB}MB 이하여야 합니다.` }
   onProgress?.('증권 압축·준비 중…')
-  const prepared = await prepareFiles([file])
+  let toRead: File[] = [file]
+  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+  if (isPdf) {
+    try {
+      const shrunk = await shrinkPdfForReading(file)
+      toRead = shrunk.files
+      if (shrunk.note) onProgress?.(`큰 증권이라 ${shrunk.note} 중…`)
+    } catch {
+      return { ok: false, error: 'PDF를 열지 못했습니다. 파일이 손상되었거나 암호가 걸려 있는지 확인해 주세요.' }
+    }
+  } else {
+    const issue = fileSizeIssue(file)
+    if (issue) return { ok: false, error: issue }
+  }
+  const prepared = await prepareFiles(toRead)
   if (!prepared.ok) return { ok: false, error: prepared.error ?? '파일 준비 중 오류가 발생했습니다.' }
   onProgress?.('AI가 증권을 읽는 중… (30초~1분)')
   let ex: any = null
