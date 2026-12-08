@@ -4,6 +4,7 @@ import Card from '@renderer/components/ui/Card'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import { listCustomers, filterCustomers } from '@renderer/services/commercial/customerService'
+import { listSalesStaff } from '@renderer/services/commercial/leadService'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { Sparkles } from 'lucide-react'
 import { listPolicies, policyUrl, deletePolicy, analyzePolicyExemptions, noticeMessageFor, extractPolicy, commitExtractedPolicy, reregisterAllAlerts, type PolicyDoc, type PolicyExtraction } from '@renderer/services/commercial/policyVaultService'
@@ -266,19 +267,25 @@ function UploadPanel({ onUploaded, onError }: { onUploaded: () => void; onError:
   const [resolvingKey, setResolvingKey] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
+  // 활동 중인 영업 직원 (비활동 직원은 FC 선택에서 뺀다 — 2026-12-08)
+  const [activeIds, setActiveIds] = useState<Set<string> | null>(null)
   useEffect(() => {
     void (async () => {
-      const res = await listCustomers()
+      const [res, staff] = await Promise.all([listCustomers(), listSalesStaff()])
       setCustomers(res.customers ?? [])
+      if (staff.length > 0) setActiveIds(new Set(staff.map((s) => s.id)))
     })()
   }, [])
 
-  // 고객을 가진 FC 목록(이름순).
+  // 고객을 가진 활동 FC 목록(이름순).
   const fcs = useMemo(() => {
     const m = new Map<string, string>()
     for (const c of customers) if (c.ownerStaffId && c.ownerStaffName) m.set(c.ownerStaffId, c.ownerStaffName)
-    return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
-  }, [customers])
+    return [...m.entries()]
+      .filter(([id]) => !activeIds || activeIds.has(id))
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+  }, [customers, activeIds])
 
   const fcName = useMemo(() => fcs.find((f) => f.id === fcId)?.name ?? '', [fcs, fcId])
 
@@ -545,10 +552,11 @@ function PendingPick({
   const [query, setQuery] = useState('')
   const mine = useMemo(() => customers.filter((c) => c.ownerStaffId === item.fcId), [customers, item.fcId])
   const readName = item.ex.insuredName || item.ex.policyholderName
+  // 검색 전에는 AI가 읽은 이름·생년월일과 비슷한 고객만 후보로 (관계없는 실제 고객 목록을 띄우지 않는다)
   const results = useMemo(() => {
-    const base = query.trim() ? filterCustomers(mine, query, 'all') : mine
-    return base.slice(0, 8)
-  }, [mine, query])
+    if (query.trim()) return filterCustomers(mine, query, 'all').slice(0, 8)
+    return mine.filter((c) => looksLike(c, readName, item.ex.birthDate)).slice(0, 5)
+  }, [mine, query, readName, item.ex.birthDate])
 
   return (
     <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
@@ -569,36 +577,58 @@ function PendingPick({
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
-      <div className="mt-2 flex items-center gap-2 rounded-lg border border-slate-800 bg-white px-3">
+      {!query.trim() && results.length > 0 ? <p className="mt-2 text-[11px] font-semibold text-[#475569]">이름·생년월일이 비슷한 고객</p> : null}
+      <div className="mt-2 flex items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-3">
         <Search className="h-4 w-4 shrink-0 text-slate-500" />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={`${item.fcName} FC 고객 검색 (이름·전화)`}
-          className="w-full py-2 text-sm text-slate-100 focus:outline-none"
+          className="w-full py-2 text-sm text-[#0e1e3a] focus:outline-none"
         />
       </div>
       {results.length > 0 ? (
-        <div className="mt-1 overflow-hidden rounded-lg border border-slate-800 bg-white">
+        <div className="mt-1 overflow-hidden rounded-lg border border-[#e2e8f0] bg-white">
           {results.map((c) => (
             <button
               key={c.id}
               type="button"
               disabled={busy}
               onClick={() => onPick(c)}
-              className="flex w-full items-center gap-2 border-b border-slate-100 px-3 py-2 text-left last:border-0 hover:bg-slate-950 disabled:opacity-50"
+              className="flex w-full items-center gap-2 border-b border-[#eef1f6] px-3 py-2 text-left last:border-0 hover:bg-[#f8fafc] disabled:opacity-50"
             >
-              <span className="text-[13px] font-semibold text-slate-100">{c.name}</span>
-              <span className="text-[11px] text-slate-500">{c.phone ?? ''}</span>
-              {c.birthDate ? <span className="text-[11px] text-slate-400">{c.birthDate}</span> : null}
+              <span className="text-[13px] font-semibold text-[#0e1e3a]">{c.name || '이름 미상'}</span>
+              <span className="text-[11px] text-[#64748b]">{maskPhone(c.phone)}</span>
+              {c.birthDate ? <span className="text-[11px] text-[#64748b]">{c.birthDate}</span> : null}
             </button>
           ))}
         </div>
       ) : (
-        <p className="mt-1 text-[11px] text-slate-500">{mine.length === 0 ? '이 FC에게 등록된 고객이 없습니다.' : '검색 결과가 없습니다.'}</p>
+        <p className="mt-1 text-[11px] text-[#64748b]">
+          {mine.length === 0 ? '이 FC에게 등록된 고객이 없습니다.' : query.trim() ? '검색 결과가 없습니다.' : '비슷한 이름의 고객이 없습니다 — 이름이나 전화번호로 검색해 고르세요.'}
+        </p>
       )}
     </div>
   )
+}
+
+/** 전화번호 가운데 가리기 (010-****-1234). */
+function maskPhone(phone?: string): string {
+  const d = (phone ?? '').replace(/\D/g, '')
+  if (d.length < 8) return ''
+  return `${d.slice(0, 3)}-****-${d.slice(-4)}`
+}
+
+/** AI가 읽은 이름·생년월일과 비슷한 고객인지 (같은 생년월일, 또는 같은 성 + 이름 한 글자 이상 같음). */
+function looksLike(c: CustomerRecord, readName?: string | null, birth?: string | null): boolean {
+  const b = (birth ?? '').replace(/\D/g, '')
+  const cb = (c.birthDate ?? '').replace(/\D/g, '')
+  if (b.length >= 6 && cb.length >= 6 && (cb.endsWith(b.slice(-6)) || b.endsWith(cb.slice(-6)))) return true
+  const r = (readName ?? '').replace(/\s/g, '')
+  const n = (c.name ?? '').replace(/\s/g, '')
+  if (r.length < 2 || n.length < 2) return false
+  if (r[0] !== n[0]) return false
+  return [...r.slice(1)].some((ch) => n.slice(1).includes(ch))
 }
 
 type NoticeGroup = { label: string; chips: string[]; tone: 'amber' | 'sky' | 'rose' }
