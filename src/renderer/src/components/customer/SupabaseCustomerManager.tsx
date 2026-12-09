@@ -80,6 +80,8 @@ interface FamilyDraft {
   rrn: string
   phone: string
   address: string
+  /** 직업 (2026-12-09 팀장 요청 — 가족도 직업 입력) */
+  job: string
 }
 
 interface FormState {
@@ -534,6 +536,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
           status: 'new',
           tags: [],
           rrn: fam.rrn ? normalizeRrn(fam.rrn) : undefined,
+          job: fam.job.trim() || undefined,
           householdId: headId,
           relation: fam.relation,
           attachments: []
@@ -994,7 +997,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                 <button
                   type="button"
                   onClick={() =>
-                    setForm((f) => ({ ...f, family: [...f.family, { relation: '배우자', name: '', rrn: '', phone: '', address: '' }] }))
+                    setForm((f) => ({ ...f, family: [...f.family, { relation: '배우자', name: '', rrn: '', phone: '', address: '', job: '' }] }))
                   }
                   className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50"
                 >
@@ -1006,7 +1009,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
               ) : (
                 <div className="space-y-2">
                   {form.family.map((fam, i) => (
-                    <div key={i} className="grid grid-cols-1 gap-1.5 rounded-lg border border-slate-800 bg-white p-2 sm:grid-cols-[90px_1fr_1fr_1fr_1fr_auto]">
+                    <div key={i} className="grid grid-cols-1 gap-1.5 rounded-lg border border-slate-800 bg-white p-2 sm:grid-cols-[90px_1fr_1fr_1fr]">
                       <select
                         value={fam.relation}
                         onChange={(e) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, relation: e.target.value } : x)) }))}
@@ -1033,6 +1036,12 @@ export default function SupabaseCustomerManager(): JSX.Element {
                         className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12px] text-slate-100 focus:outline-none"
                       />
                       <input
+                        value={fam.job}
+                        onChange={(e) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, job: e.target.value } : x)) }))}
+                        placeholder="직업 (예: 주부, 학생, 사무직)"
+                        className="sm:col-span-2 rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12px] text-slate-100 focus:outline-none"
+                      />
+                      <input
                         value={fam.address}
                         onChange={(e) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, address: e.target.value } : x)) }))}
                         placeholder="주소 (비우면 위 주소)"
@@ -1042,7 +1051,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                         type="button"
                         onClick={() => setForm((f) => ({ ...f, family: f.family.filter((_, j) => j !== i) }))}
                         aria-label="가족 삭제"
-                        className="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                        className="justify-self-end rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
