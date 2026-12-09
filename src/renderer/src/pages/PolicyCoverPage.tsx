@@ -32,6 +32,8 @@ export default function PolicyCoverPage(): JSX.Element {
   const [insurer, setInsurer] = useState('')
   const [productName, setProductName] = useState('')
   const [contractDate, setContractDate] = useState(todayIso())
+  // 편지에 찍히는 '드린 날' — 기본은 출력일(오늘). FC가 바꿀 수 있다.
+  const [issuedOn, setIssuedOn] = useState(todayIso())
   const [monthlyPremium, setMonthlyPremium] = useState('')
   const [coverages, setCoverages] = useState('')
   const [message, setMessage] = useState('')
@@ -99,11 +101,11 @@ export default function PolicyCoverPage(): JSX.Element {
         fcTitle,
         fcPhone,
         referralQr: qr,
-        issuedOn: todayIso(),
+        issuedOn: issuedOn || todayIso(),
         friendTalk
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [customerName, insurer, productName, contractDate, monthlyPremium, coverages, message, session.name, fcTitle, fcPhone, qr, includeTalk, companyTalk]
+    [customerName, insurer, productName, contractDate, issuedOn, monthlyPremium, coverages, message, session.name, fcTitle, fcPhone, qr, includeTalk, companyTalk]
   )
 
   const print = (): void => {
@@ -119,6 +121,7 @@ export default function PolicyCoverPage(): JSX.Element {
     setInsurer('')
     setProductName('')
     setContractDate(todayIso())
+    setIssuedOn(todayIso())
     setMonthlyPremium('')
     setCoverages('')
     setMessage('')
@@ -177,6 +180,9 @@ export default function PolicyCoverPage(): JSX.Element {
                 <input type="date" value={contractDate} onChange={(e) => setContractDate(e.target.value)} className={inputCls} />
               </Field>
             </div>
+            <Field label="편지 날짜 (드린 날) · 기본 출력일">
+              <input type="date" value={issuedOn} onChange={(e) => setIssuedOn(e.target.value)} className={inputCls} />
+            </Field>
             <Field label="상품명">
               <input value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="예) 무배당 건강보험" className={inputCls} />
             </Field>

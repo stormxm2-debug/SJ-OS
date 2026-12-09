@@ -111,8 +111,13 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
 
   const seal = `<span class="seal" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="50" cy="50" r="40" fill="none" stroke="currentColor" stroke-width="0.8"/><text x="50" y="44" text-anchor="middle" class="seal-sj">SJ</text><text x="50" y="62" text-anchor="middle" class="seal-sub">INVEST</text></svg></span>`
 
+  // 소개 대화 페이지(talks) 유무로 총 페이지가 8/9로 달라진다 → footer 총계를 동적으로.
+  const talks = (input.friendTalk ?? DEFAULT_FRIEND_TALK)
+    .filter((t) => t.objection.trim() && t.reply.trim())
+    .slice(0, 5)
+  const totalPages = talks.length ? 9 : 8
   const pageFoot = (n: number): string =>
-    `<footer class="pf"><span>SJ INVEST · ${who}님께 드리는 편지</span><span>${n} <i>/</i> 8</span></footer>`
+    `<footer class="pf"><span>SJ INVEST · ${who}님께 드리는 편지</span><span>${n} <i>/</i> ${totalPages}</span></footer>`
   const pageHead = `<header class="ph"><span class="brand2">SJ INVEST</span><span class="phr">든든한 내일을 위한 약속</span></header>`
   const weave = (t: string): string => `<div class="weave">✎ ${t}</div>`
 
@@ -309,10 +314,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     ${pageFoot(7)}
   </div>`
 
-  // ── 7. 소개 대화 — 지인이 거절하면 이렇게 (고객이 그대로 따라 말하게) ──
-  const talks = (input.friendTalk ?? DEFAULT_FRIEND_TALK)
-    .filter((t) => t.objection.trim() && t.reply.trim())
-    .slice(0, 5)
+  // ── 7. 소개 대화 — 지인이 거절하면 이렇게 (고객이 그대로 따라 말하게) ── (talks는 위에서 계산)
   const talkHtml = talks
     .map(
       (t) => `<div class="talk">
