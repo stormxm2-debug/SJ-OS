@@ -92,10 +92,11 @@ export default function LoginScreen(): JSX.Element {
     setForgotMsg(res.message)
   }
 
-  // 테스트 빠른 로그인은 '숨긴 주소'(?qa=TOKEN)일 때만 노출.
+  // 데모 로그인 노출: 숨긴 주소(?qa=TOKEN) 또는 공유용 데모 링크(?demo=1).
   const qaEnabled = useMemo(() => {
     try {
-      return new URLSearchParams(window.location.search).get('qa') === QA_TOKEN
+      const p = new URLSearchParams(window.location.search)
+      return p.get('qa') === QA_TOKEN || p.get('demo') === '1'
     } catch {
       return false
     }
@@ -229,8 +230,8 @@ function QaDemoLogin(): JSX.Element {
   return (
     <div className="mt-4 border-t border-dashed border-amber-300 pt-3">
       <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-2.5">
-        <div className="mb-1.5 flex items-center gap-1 text-[10px] font-bold text-[#b0821f]">
-          <FlaskConical className="h-3 w-3" /> 테스트 로그인 (데모 · 샘플 데이터) — 버튼 한 번
+        <div className="mb-1.5 flex items-center gap-1 text-[11px] font-bold text-[#b0821f]">
+          <FlaskConical className="h-3 w-3" /> 데모로 둘러보기 — 역할을 고르면 바로 체험
         </div>
         <div className="grid grid-cols-3 gap-1.5">
           {QA_ROLES.map((r) => (
@@ -238,13 +239,14 @@ function QaDemoLogin(): JSX.Element {
               key={r.role}
               type="button"
               onClick={() => startDemo(r.role)}
-              className="flex items-center justify-center gap-1 rounded-lg bg-[#0e1e3a] py-2 text-[12px] font-bold text-white hover:opacity-90"
+              className="flex flex-col items-center justify-center gap-0.5 rounded-lg bg-[#0e1e3a] py-2.5 text-[12px] font-bold text-white hover:opacity-90"
             >
               <LogIn className="h-3.5 w-3.5" /> {r.label}
+              <span className="text-[9px] font-medium text-white/70">체험</span>
             </button>
           ))}
         </div>
-        <p className="mt-1.5 text-[10px] text-slate-500">실제 고객 개인정보는 보이지 않는 안전한 테스트 모드입니다.</p>
+        <p className="mt-1.5 text-[10px] text-slate-500">샘플(가짜) 데이터로 둘러보는 안전한 체험 모드입니다. 실제 고객 개인정보는 보이지 않습니다.</p>
       </div>
     </div>
   )
