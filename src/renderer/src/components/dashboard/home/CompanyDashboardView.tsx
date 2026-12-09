@@ -21,6 +21,7 @@ import { SCHEDULE_TYPE_LABEL } from '@renderer/services/commercial/scheduleValid
 import type { ScheduleType } from '@renderer/services/commercial/scheduleValidation'
 import { loadCompanyControl, type CompanyControlSnapshot, type ControlMode } from '@renderer/services/commercial/companyControlService'
 import { getCompanyRevenueOverride } from '@renderer/services/commercial/displayOverrideService'
+import { useAppMode } from '@renderer/navigation/AppModeContext'
 
 /**
  * CEO 관제 센터 — 실데이터(Supabase) 회사 스냅샷. 기존 로컬 목업 위젯을 걷어내고
@@ -61,6 +62,7 @@ const EMPTY: CompanyControlSnapshot = {
 }
 
 export default function CompanyDashboardView(): JSX.Element {
+  const { mode } = useAppMode()
   const [snap, setSnap] = useState<CompanyControlSnapshot>(EMPTY)
   const [loading, setLoading] = useState(true)
   // 회사 매출 표시 override (데모·발표용, 만료 시 자동 복구)
@@ -72,14 +74,17 @@ export default function CompanyDashboardView(): JSX.Element {
     setLoading(false)
   }, [])
 
+  // 대표 모드에서만 적용 — 대표 본인 화면에만 보이고, 다른 사람/직원 모드엔 실제값 그대로.
+  const ceoMode = mode === 'ceo'
   useEffect(() => {
     void load()
-    void getCompanyRevenueOverride().then(setRevOverride)
-  }, [load])
+    if (ceoMode) void getCompanyRevenueOverride().then(setRevOverride)
+    else setRevOverride(null)
+  }, [load, ceoMode])
   useRealtimeSync(RT_TABLES, load)
 
   const { staff, todaySchedule, recentCustomers } = snap
-  const summary = revOverride != null ? { ...snap.summary, monthlyRevenue: revOverride } : snap.summary
+  const summary = ceoMode && revOverride != null ? { ...snap.summary, monthlyRevenue: revOverride } : snap.summary
   const notice = MODE_NOTICE[snap.mode]
 
   const nameById = useMemo(() => new Map(staff.map((s) => [s.id, s.name])), [staff])
