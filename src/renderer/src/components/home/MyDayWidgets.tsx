@@ -13,6 +13,7 @@ import {
   currentMonth,
   SHORT_TERM_RATE
 } from '@renderer/services/commercial/performanceRecordsService'
+import { getCompanyRevenueOverride } from '@renderer/services/commercial/displayOverrideService'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import BirthdayWidget from './BirthdayWidget'
 import { isBackOffice } from '@renderer/navigation/roleAccess'
@@ -50,6 +51,12 @@ export default function MyDayWidgets(): JSX.Element {
   const [perf, setPerf] = useState<MyPerf | null>(null)
   // 총무비서는 본인 실적이 없으므로 이번 달 회사 전체 매출을 보여준다 (대표 지시)
   const backOffice = isBackOffice(session.role)
+  // 회사 매출 표시 override (데모·발표용, 만료 시 자동 복구)
+  const [revOverride, setRevOverride] = useState<number | null>(null)
+  useEffect(() => {
+    if (!backOffice) return
+    void getCompanyRevenueOverride().then(setRevOverride)
+  }, [backOffice])
 
   const load = async (): Promise<void> => {
     const month = currentMonth()
@@ -93,7 +100,9 @@ export default function MyDayWidgets(): JSX.Element {
       .slice(0, 3)
   }, [events])
   const list = today.length > 0 ? today : upcoming
-  const total = perf ? weightedTotal(perf) : 0
+  const realTotal = perf ? weightedTotal(perf) : 0
+  // 회사 매출(총무 화면)에만 override 적용 — 활성 시 그 값으로 표시.
+  const total = backOffice && revOverride != null ? revOverride : realTotal
 
   return (
     <div className="space-y-3">
