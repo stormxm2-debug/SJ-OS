@@ -1006,7 +1006,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
               ) : (
                 <div className="space-y-2">
                   {form.family.map((fam, i) => (
-                    <div key={i} className="grid grid-cols-1 gap-1.5 rounded-lg border border-slate-800 bg-white p-2 sm:grid-cols-[90px_1fr_1fr_1fr_auto]">
+                    <div key={i} className="grid grid-cols-1 gap-1.5 rounded-lg border border-slate-800 bg-white p-2 sm:grid-cols-[90px_1fr_1fr_1fr_1fr_auto]">
                       <select
                         value={fam.relation}
                         onChange={(e) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, relation: e.target.value } : x)) }))}
@@ -1025,6 +1025,13 @@ export default function SupabaseCustomerManager(): JSX.Element {
                         className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12px] text-slate-100 focus:outline-none"
                       />
                       <RrnSegments compact value={fam.rrn} onChange={(v) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, rrn: v } : x)) }))} />
+                      <input
+                        value={fam.phone}
+                        onChange={(e) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)) }))}
+                        placeholder="연락처"
+                        inputMode="tel"
+                        className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12px] text-slate-100 focus:outline-none"
+                      />
                       <input
                         value={fam.address}
                         onChange={(e) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, address: e.target.value } : x)) }))}
