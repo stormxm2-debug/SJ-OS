@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BarChart3, ChevronLeft, ChevronRight, Plus, Trash2, Loader2, Crown, X, AlertTriangle } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
+import { useAppMode } from '@renderer/navigation/AppModeContext'
+import { getCompanyRevenueOverride } from '@renderer/services/commercial/displayOverrideService'
 import {
   addEntry,
   deleteEntry,
@@ -62,6 +64,13 @@ function moveMonth(m: string, delta: number): string {
 
 export default function MobilePerformance(): JSX.Element {
   const { session } = useSession()
+  const { mode } = useAppMode()
+  // 대표 모드에서만 회사 총매출 표시 override (데모·발표용, 만료 시 자동 복구). 다른 사람엔 실제값.
+  const [revOverride, setRevOverride] = useState<number | null>(null)
+  useEffect(() => {
+    if (mode === 'ceo') void getCompanyRevenueOverride().then(setRevOverride)
+    else setRevOverride(null)
+  }, [mode])
   const [month, setMonth] = useState(currentMonth())
   const [entries, setEntries] = useState<ContractEntry[]>([])
   const [excel, setExcel] = useState<PerformanceEntry[]>([])
@@ -108,6 +117,9 @@ export default function MobilePerformance(): JSX.Element {
   )
   const myChannels = useMemo(() => summarizeChannels(myEntries), [myEntries])
   const ranked = useMemo(() => [...effective].sort((a, b) => weightedTotal(b) - weightedTotal(a)), [effective])
+  const companyTotalReal = useMemo(() => ranked.reduce((s, e) => s + weightedTotal(e), 0), [ranked])
+  // 대표 모드 + override 활성 시 그 값으로 (대표 본인 화면만).
+  const companyTotalShown = mode === 'ceo' && revOverride != null ? revOverride : companyTotalReal
   const avg = effective.length > 0 ? Math.round(effective.reduce((s, e) => s + weightedTotal(e), 0) / effective.length) : 0
   const diff = myTotal - avg
 
@@ -236,7 +248,7 @@ export default function MobilePerformance(): JSX.Element {
             <span className="text-[11px] font-bold" style={{ color: '#e6c877' }}>
               {monthLabel(month)} 회사 총매출
             </span>
-            <span className="text-[15px] font-black tabular-nums text-white">{comma(ranked.reduce((s, e) => s + weightedTotal(e), 0))}원</span>
+            <span className="text-[15px] font-black tabular-nums text-white">{comma(companyTotalShown)}원</span>
           </div>
           <div className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-slate-100">
             <Crown className="h-4 w-4 text-[#c6982f]" /> {monthLabel(month)} 직원 순위
