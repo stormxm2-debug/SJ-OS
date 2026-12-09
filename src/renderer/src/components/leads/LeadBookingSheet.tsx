@@ -86,6 +86,7 @@ export default function LeadBookingSheet({
       type: 'meeting-1',
       status: 'planned',
       manualCustomerName: lead.name,
+      leadId: lead.id,
       startsAt: starts.toISOString(),
       endsAt: ends.toISOString(),
       location: place.trim() || undefined,

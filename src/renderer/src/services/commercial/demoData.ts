@@ -28,6 +28,7 @@ export const demoSchedule: ScheduleEvent[] = [
   { id: 's-demo-4', staffId: 'u-fc', staffName: '일반 FC', customerId: 'c-demo-3', title: '박상호 자녀보험 상담', type: 'meeting-1', startsAt: iso(1, 11, 0), status: 'planned', location: '서울 강서구 화곡로 310' },
   { id: 's-demo-5', staffId: 'u-fc', staffName: '일반 FC', customerId: 'c-demo-5', title: '정우성 연금 제안', type: 'meeting-3', startsAt: iso(2, 15, 0), status: 'planned', location: '대전 서구 둔산로 100' },
   { id: 's-demo-6', staffId: 'u-kim', staffName: '김세종', customerId: 'c-demo-7', title: '오세훈 대표 법인보험 미팅', type: 'meeting-2', startsAt: iso(0, 9, 30), status: 'planned', location: '서울 강남구 테헤란로 521' },
+  { id: 's-demo-8', staffId: 'u-kim', staffName: '김세종', leadId: 'l-demo-6', manualCustomerName: '한소희', title: '1차만남 · 한소희', type: 'meeting-1', startsAt: iso(0, 15, 0), status: 'planned', location: '서울 강동구 천호대로 1150', memo: 'DB 상담 약속 (평일 오후 희망)\n연락처 010-3390-2231' },
   { id: 's-demo-7', staffId: 'u-kim', staffName: '김세종', customerId: 'c-demo-8', title: '강다은 암보험 클로징', type: 'closing', startsAt: iso(1, 16, 0), status: 'planned', location: '인천 연수구 송도과학로 32' }
 ]
 
@@ -38,7 +39,7 @@ export const demoLeads: Lead[] = [
   { id: 'l-demo-3', name: '남궁민', phone: '010-5567-9980', source: '인스타', memo: '부산 해운대구 우동 센텀2로 25', status: 'appointment', dbType: '실버DB', vendor: '블루넷', assignedFcId: 'u-fc', assignedFcName: '일반 FC', assignedAt: iso(-1, 11), firstCallAt: iso(-1, 15), createdAt: iso(-3, 9) },
   { id: 'l-demo-4', name: '서예지', phone: '010-2278-1122', source: 'DB', memo: '대구 수성구 범어동 달구벌대로 2100', status: 'absent', dbType: '소상공인DB', vendor: '디비킹', assignedFcId: 'u-fc', assignedFcName: '일반 FC', assignedAt: iso(0, 8), firstCallAt: null, createdAt: iso(-1, 9) },
   { id: 'l-demo-5', name: '김래원', phone: '010-7745-6610', source: '지인소개', memo: '거주지: 인천 서구 청라대로 500', status: 'consulting', dbType: '여성일반DB', vendor: '블루넷', assignedFcId: 'u-kim', assignedFcName: '김세종', assignedAt: iso(-2, 10), firstCallAt: iso(-2, 13), createdAt: iso(-4, 9) },
-  { id: 'l-demo-6', name: '한소희', phone: '010-3390-2231', source: '네이버광고', memo: '서울 강동구 천호대로 1150', status: 'new', dbType: '실버DB', vendor: '디비킹', assignedFcId: 'u-kim', assignedFcName: '김세종', assignedAt: iso(0, 9, 30), firstCallAt: null, createdAt: iso(0, 8) }
+  { id: 'l-demo-6', name: '한소희', phone: '010-3390-2231', source: '네이버광고', memo: '날짜: 12월 08일 / 상품: 실버 / 시/도: 서울 / 구군/동읍면: 강동구 / 나이: 1968-03-12 / 성별: 여 / 메모: 천호대로 1150 인근/본인점검/보험료:25만원대/오후통화희망/평일방문희망', status: 'appointment', fcNote: '1차 통화: 1차상담 (12/8)\n상담 약속: 오늘 오후 3시 · 고객 자택', dbType: '실버DB', vendor: '디비킹', assignedFcId: 'u-kim', assignedFcName: '김세종', assignedAt: iso(0, 9, 30), firstCallAt: null, createdAt: iso(0, 8) }
 ]
 
 /** 증권 — 가짜 고객(c-demo-N)에 연결. 자사/기존, 날짜, 알릴의무 요약 포함. */

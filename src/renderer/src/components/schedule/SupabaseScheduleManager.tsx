@@ -57,6 +57,7 @@ import { typeStyle } from '@renderer/services/schedule/typeColors'
 import { buildMonthPdf, loadKoreanFontBytes } from '@renderer/services/schedule/calendarPdf'
 import koreanFontUrl from '@renderer/assets/fonts/NanumGothic-Regular.ttf?url'
 import { kstDayKey } from '@renderer/services/schedule/calendarMonth'
+import ScheduleLeadInfo from './ScheduleLeadInfo'
 
 /**
  * 일정관리 v3 — 주간 중심 + AI 한줄 등록.
@@ -1418,7 +1419,7 @@ function EventCard({
   const isDone = event.status === 'done'
   const isCancelled = event.status === 'cancelled'
   // DB(리드)에서 상담 잡기로 넘어온 일정 — 메모가 'DB 상담 약속…'으로 생성된다.
-  const isDbLead = (event.memo ?? '').includes('DB 상담 약속')
+  const isDbLead = !!event.leadId || (event.memo ?? '').includes('DB 상담 약속')
 
   const finish = async (): Promise<void> => {
     if (!memo.trim()) {
@@ -1495,7 +1496,7 @@ function EventCard({
           <span className="inline-flex items-center gap-1 text-sm font-semibold text-slate-100">
             <UserRound className="h-3.5 w-3.5 text-slate-500" />
             {isDbLead ? (
-              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-700">DB</span>
+              <span className="rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400e]">DB</span>
             ) : null}
             {event.customerName}
             {!event.customerId && !isDbLead ? <span className="text-[9px] font-medium text-slate-500">(직접입력)</span> : null}
@@ -1551,6 +1552,9 @@ function EventCard({
           <Trash2 className="h-3.5 w-3.5" />
         </button>
       </div>
+
+      {/* DB(리드) 상담 일정 — 그 DB 고객 정보 전체 */}
+      {isDbLead ? <ScheduleLeadInfo leadId={event.leadId} name={event.customerName} /> : null}
 
       {/* 장소 + 네비 */}
       {event.location ? (

@@ -128,6 +128,8 @@ export interface ScheduleEvent {
   staffId: string
   staffName: string
   customerId?: string
+  /** DB(리드)에서 상담 잡기로 만든 일정이면 그 리드 id */
+  leadId?: string
   title: string
   /** 영업 프로세스 유형 9종 (구버전 4종은 기존 행 호환용으로만 유지). */
   type:

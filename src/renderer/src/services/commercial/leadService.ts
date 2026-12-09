@@ -291,6 +291,31 @@ export async function listMyLeads(): Promise<{ ok: boolean; leads: Lead[]; error
   }
 }
 
+/**
+ * 일정에 연결된 DB 고객 찾기 — 리드 id 로, 없으면(예전 일정) 내 DB 중 같은 이름으로.
+ * RLS: 담당 FC·관리자만 보인다.
+ */
+export async function findLeadForSchedule(leadId?: string, name?: string): Promise<Lead | null> {
+  const client = await getClient()
+  if (!client) return isDemoMode() ? demoLeads.find((l) => l.id === leadId || (!!name && l.name === name)) ?? null : null
+  const cols = 'id, name, phone, source, memo, status, db_type, vendor, assigned_fc_id, assigned_fc_name, assigned_at, first_call_at, created_at, fc_note, fc_note_at, call_attempts, last_attempt_at, fc_edits, fc_done_at, call_log'
+  try {
+    if (leadId) {
+      const { data } = await client.from('leads').select(cols).eq('id', leadId).maybeSingle()
+      if (data) return mapLead(data)
+    }
+    const who = (name ?? '').trim()
+    if (!who) return null
+    const me = await uid(client)
+    if (!me) return null
+    const { data } = await client.from('leads').select(cols).eq('assigned_fc_id', me).eq('name', who).order('assigned_at', { ascending: false }).limit(1)
+    const row = (data as any[] | null)?.[0]
+    return row ? mapLead(row) : null
+  } catch {
+    return null
+  }
+}
+
 /** FC 메모 저장 (통화 내용·다음 약속). 빈 값이면 지운다. RLS: 담당 FC·관리자. */
 export async function saveLeadNote(leadId: string, note: string): Promise<{ ok: boolean; error?: string }> {
   const client = await getClient()
