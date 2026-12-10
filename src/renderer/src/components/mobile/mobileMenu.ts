@@ -92,6 +92,8 @@ export const MOBILE_MENU: MobileMenuCategory[] = [
       { key: 'notification-settings', label: '알림 설정', icon: Bell, view: { name: 'notification-settings' } },
       { key: 'health-record', label: '고객 건강기록 조회', icon: HeartPulse, view: { name: 'health-record' } },
       { key: 'claim-finder', label: '보험금 발굴', icon: FileSearch, view: { name: 'claim-finder' } },
+      { key: 'fc-tools', label: '설계사 1분 도구', icon: FileSearch, view: { name: 'fc-tools' } },
+      { key: 'training-studio', label: 'AI 교육자료', icon: FileSearch, view: { name: 'training-studio' } },
       { key: 'sales-recruiting', label: '영업·리쿠르팅 리스트', icon: ListChecks, view: { name: 'sales-recruiting' } }
     ]
   },

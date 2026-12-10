@@ -98,7 +98,7 @@ export const MENU_HUBS: MenuHub[] = [
     key: 'hub-claim',
     label: '보험금',
     icon: ReceiptText,
-    members: [v('claim-assistant', '청구비서'), v('claim-finder', '보험금 발굴'), v('exemptions', '면책기간 알람'), v('family-caregiver', '가족 간병인')]
+    members: [v('fc-tools', '설계사 1분 도구'), v('claim-assistant', '청구비서'), v('claim-finder', '보험금 발굴'), v('exemptions', '면책기간 알람'), v('family-caregiver', '가족 간병인')]
   },
   {
     key: 'hub-library',
