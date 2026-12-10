@@ -1,3 +1,4 @@
+import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate } from '@renderer/services/insurance-claim/claimFormDefaults'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ClipboardCheck, Coins, FileSignature, Loader2, Printer, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Zap, Upload, FileCheck2 } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
@@ -422,7 +423,11 @@ function ClaimFormTab(): JSX.Element {
                   <FileCheck2 className="h-4 w-4" /> {officialForm.insurer} 공식 양식 등록됨
                 </div>
                 <p className="mt-0.5 text-[11px] text-[#4338ca]">
-                  {officialForm.template.length > 0 ? `저장된 위치에 ${officialForm.template.length}개 항목이 자동으로 채워집니다.` : '처음 한 번만 항목을 눌러 칸에 배치하면, 다음부터 자동으로 채워집니다.'}
+                  {officialForm.template.length > 0
+                    ? `저장된 위치에 ${officialForm.template.length}개 항목이 자동으로 채워집니다.`
+                    : defaultClaimTemplate(officialForm.insurer).length > 0
+                      ? '기본 위치에 자동으로 채워집니다. 칸이 어긋난 항목은 지우고 다시 찍어 저장하면 그 위치가 기억됩니다.'
+                      : '처음 한 번만 항목을 눌러 칸에 배치하면, 다음부터 자동으로 채워집니다.'}
                 </p>
                 <button
                   type="button"
@@ -539,8 +544,9 @@ function ClaimFormTab(): JSX.Element {
             data={editing.data}
             presets={presets}
             initialItems={templateToItems(
-              editing.form.template,
-              Object.fromEntries(presets.map((p) => [p.key, p.value]))
+              // 저장된 위치 우선, 없는 항목은 보험사 기본 위치(예: 삼성화재)로 채운다.
+              mergeClaimTemplate(editing.form.template, defaultClaimTemplate(editing.form.insurer)),
+              expandClaimValues(Object.fromEntries(presets.map((p) => [p.key, p.value])))
             )}
             onItemsSaved={(items) => {
               void saveClaimFormTemplate(editing.form.id, items).then(loadForms)
