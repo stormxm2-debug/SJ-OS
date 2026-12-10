@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ClipboardCheck, Coins, FileSignature, Loader2, Printer, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Zap } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ClipboardCheck, Coins, FileSignature, Loader2, Printer, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Zap, Upload, FileCheck2 } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -9,12 +9,23 @@ import { buildDisclosureReport, DISCLOSURE_STATUS_LABEL, type DisclosureStatus }
 import { listInsurerFax, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
 import { buildClaimFormHtml, CLAIM_TYPES, type ClaimType } from '@renderer/services/insurance-claim/claimFormHtml'
 import { listCustomers } from '@renderer/services/commercial/customerService'
+import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
+import {
+  listClaimForms,
+  uploadClaimForm,
+  downloadClaimForm,
+  saveClaimFormTemplate,
+  templateToItems,
+  type InsurerClaimForm
+} from '@renderer/services/insurance-claim/claimFormLibrary'
+
+const PdfFillEditor = lazy(() => import('@renderer/components/files/PdfFillEditor'))
 
 /**
  * 설계사 1분 도구 — 제일 귀찮은 3가지를 한 화면에.
  *  ① 고지의무 정리: 조회해 둔 진료내역을 알릴의무 문항별(3개월·1년·5년·중대질병)로 자동 분류
  *  ② 숨은 보험금 찾기: 진료내역 × 보장분석 대조(보험금 발굴·청구비서로 연결)
- *  ③ 보험금 청구서: 빈칸만 채우면 A4 청구서 PDF + 보험사 접수 팩스번호
+ *  ③ 보험금 청구서: 보험사 공식 양식(등록된 PDF)에 고객 정보를 채움 — 미등록 보험사는 공통 양식. 접수 팩스번호 표시
  * 흰 카드 + 진한 글자(고정 hex) — CLAUDE.md 색상 규칙.
  */
 
@@ -260,9 +271,19 @@ function ClaimFormTab(): JSX.Element {
   const [accountHolder, setAccountHolder] = useState('')
   const [claimDate, setClaimDate] = useState(todayIso())
 
+  // 보험사별 공식 양식(등록된 PDF)
+  const canManageForms = isAdminRole(session.role) || isBackOffice(session.role)
+  const [forms, setForms] = useState<InsurerClaimForm[]>([])
+  const [formBusy, setFormBusy] = useState(false)
+  const [formNote, setFormNote] = useState<string | undefined>()
+  const [editing, setEditing] = useState<{ form: InsurerClaimForm; data: ArrayBuffer } | null>(null)
+  const uploadRef = useRef<HTMLInputElement>(null)
+  const loadForms = (): void => void listClaimForms().then(setForms)
+
   useEffect(() => {
     void listInsurerFax().then((r) => setFaxList(r.items))
     void listCustomers({ mineOnly: true }).then((r) => setCustomers(r.customers))
+    loadForms()
   }, [])
 
   // 보험사 이름이 팩스 목록과 맞으면 접수 팩스번호를 같이 띄운다.
@@ -271,6 +292,55 @@ function ClaimFormTab(): JSX.Element {
     if (!key) return undefined
     return faxList.find((f) => f.insurer.replace(/\s/g, '') === key) ?? faxList.find((f) => f.insurer.replace(/\s/g, '').includes(key) || key.includes(f.insurer.replace(/\s/g, '')))
   }, [insurer, faxList])
+
+  // 입력한 보험사와 이름이 맞는 공식 양식
+  const officialForm = useMemo(() => {
+    const key = insurer.replace(/\s/g, '')
+    if (!key) return undefined
+    return forms.find((f) => f.insurer.replace(/\s/g, '') === key) ?? forms.find((f) => f.insurer.replace(/\s/g, '').includes(key) || key.includes(f.insurer.replace(/\s/g, '')))
+  }, [insurer, forms])
+
+  // 공식 양식에 눌러서 넣을 값 (키는 양식 자동 배치 템플릿과 공유)
+  const presets = useMemo(
+    () => [
+      { key: 'insuredName', label: '성명', value: insuredName },
+      { key: 'insuredBirth', label: '생년월일', value: insuredBirth.replace(/-/g, '.') },
+      { key: 'insuredPhone', label: '연락처', value: insuredPhone },
+      { key: 'policyNo', label: '증권번호', value: policyNo },
+      { key: 'accidentDate', label: '사고일', value: accidentDate.replace(/-/g, '.') },
+      { key: 'hospital', label: '병원명', value: hospital },
+      { key: 'diagnosis', label: '진단명', value: diagnosis },
+      { key: 'detail', label: '사고경위', value: detail },
+      { key: 'bank', label: '은행', value: bank },
+      { key: 'account', label: '계좌번호', value: account },
+      { key: 'accountHolder', label: '예금주', value: accountHolder || insuredName },
+      { key: 'claimDate', label: '청구일', value: claimDate.replace(/-/g, '.') }
+    ],
+    [insuredName, insuredBirth, insuredPhone, policyNo, accidentDate, hospital, diagnosis, detail, bank, account, accountHolder, claimDate]
+  )
+
+  const openOfficial = async (): Promise<void> => {
+    if (!officialForm || formBusy) return
+    setFormBusy(true)
+    setFormNote(undefined)
+    const res = await downloadClaimForm(officialForm)
+    setFormBusy(false)
+    if (!res.ok || !res.data) {
+      setFormNote(res.error ?? '양식 파일을 불러오지 못했습니다.')
+      return
+    }
+    setEditing({ form: officialForm, data: res.data })
+  }
+
+  const onUploadForm = async (file: File | undefined): Promise<void> => {
+    if (!file) return
+    setFormBusy(true)
+    const res = await uploadClaimForm(insurer, file)
+    setFormBusy(false)
+    if (uploadRef.current) uploadRef.current.value = ''
+    setFormNote(res.ok ? `${insurer.trim()} 공식 양식을 등록했습니다.` : res.error)
+    if (res.ok) loadForms()
+  }
 
   const pickCustomer = (id: string): void => {
     const c = customers.find((x) => x.id === id)
@@ -344,6 +414,45 @@ function ClaimFormTab(): JSX.Element {
           <div className={['rounded-xl border px-3 py-2 text-[13px] font-semibold', fax ? 'border-[#6ee7b7] bg-[#d1fae5] text-[#065f46]' : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'].join(' ')}>
             {fax ? `📠 ${fax.insurer} 접수 팩스 ${fax.fax}${fax.label ? ` (${fax.label})` : ''}` : '보험사를 고르면 등록된 접수 팩스번호가 여기 뜹니다.'}
           </div>
+          {/* 보험사 공식 양식 — 등록돼 있으면 그 양식으로 작성, 없으면 공통 양식 */}
+          <div className={['rounded-xl border px-3 py-2.5', officialForm ? 'border-[#a5b4fc] bg-[#eef2ff]' : 'border-[#e2e8f0] bg-[#f8fafc]'].join(' ')}>
+            {officialForm ? (
+              <>
+                <div className="flex items-center gap-1.5 text-[13px] font-bold text-[#3730a3]">
+                  <FileCheck2 className="h-4 w-4" /> {officialForm.insurer} 공식 양식 등록됨
+                </div>
+                <p className="mt-0.5 text-[11px] text-[#4338ca]">
+                  {officialForm.template.length > 0 ? `저장된 위치에 ${officialForm.template.length}개 항목이 자동으로 채워집니다.` : '처음 한 번만 항목을 눌러 칸에 배치하면, 다음부터 자동으로 채워집니다.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void openOfficial()}
+                  disabled={formBusy || !insuredName.trim()}
+                  className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#4f46e5] px-4 py-2.5 text-sm font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                >
+                  {formBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSignature className="h-4 w-4" />} {officialForm.insurer} 양식으로 작성
+                </button>
+              </>
+            ) : (
+              <p className="text-[12px] text-[#64748b]">
+                {insurer.trim() ? `${insurer.trim()} 공식 양식이 아직 등록되지 않았습니다 — 아래 공통 양식으로 출력됩니다.` : '보험사를 입력하면 등록된 공식 양식을 찾아 줍니다.'}
+              </p>
+            )}
+            {canManageForms && insurer.trim() ? (
+              <>
+                <input ref={uploadRef} type="file" accept="application/pdf" className="hidden" onChange={(e) => void onUploadForm(e.target.files?.[0])} />
+                <button
+                  type="button"
+                  onClick={() => uploadRef.current?.click()}
+                  disabled={formBusy}
+                  className="mt-2 inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[12px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-50"
+                >
+                  <Upload className="h-3.5 w-3.5" /> {officialForm ? '공식 양식 PDF 교체' : `${insurer.trim()} 공식 양식 PDF 등록`}
+                </button>
+              </>
+            ) : null}
+            {formNote ? <p className="mt-1.5 text-[12px] font-semibold text-[#334155]">{formNote}</p> : null}
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <Field label="피보험자 성명 *">
               <input value={insuredName} onChange={(e) => setInsuredName(e.target.value)} className={inputCls} />
@@ -407,16 +516,39 @@ function ClaimFormTab(): JSX.Element {
             disabled={!insurer.trim() || !insuredName.trim()}
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0e1e3a] px-4 py-3 text-sm font-extrabold text-white hover:brightness-125 disabled:opacity-50"
           >
-            <Printer className="h-4 w-4" /> 인쇄 · PDF 저장
+            <Printer className="h-4 w-4" /> 공통 양식 인쇄 · PDF 저장
           </button>
           <p className="text-[11px] leading-5 text-[#64748b]">
-            공통 양식입니다. 대부분 접수되지만 보험사가 자사 양식·개인정보 동의서를 추가로 요구할 수 있습니다. 서명은 출력 후 자필로 받으세요. 입력 내용은 저장되지 않습니다.
+            공식 양식이 등록된 보험사는 위 [양식으로 작성]을 쓰세요. 공통 양식은 미등록 보험사용이며, 보험사가 자사 양식을 요구할 수 있습니다. 서명은 자필로 받으세요.
           </p>
         </div>
       </Panel>
       <div className="rounded-2xl border border-[#e2e8f0] bg-white p-2 shadow-sm">
         <iframe ref={frameRef} title="보험금 청구서 미리보기" srcDoc={html} className="h-[900px] w-full rounded-xl bg-[#e9edf3]" />
       </div>
+      {editing ? (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 text-sm text-white">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> 양식을 여는 중…
+            </div>
+          }
+        >
+          <PdfFillEditor
+            fileName={`${editing.form.insurer}_청구서_${insuredName.trim() || '고객'}.pdf`}
+            data={editing.data}
+            presets={presets}
+            initialItems={templateToItems(
+              editing.form.template,
+              Object.fromEntries(presets.map((p) => [p.key, p.value]))
+            )}
+            onItemsSaved={(items) => {
+              void saveClaimFormTemplate(editing.form.id, items).then(loadForms)
+            }}
+            onClose={() => setEditing(null)}
+          />
+        </Suspense>
+      ) : null}
     </div>
   )
 }
