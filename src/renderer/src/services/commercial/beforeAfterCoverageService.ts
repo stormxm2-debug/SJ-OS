@@ -67,6 +67,37 @@ export interface BeforeAfter {
   afterInsurers: string[]
 }
 
+// ── 금액 한글 표기 (대표 요청: 1억·3천만 식) ──────────────────────────────────
+/** 만원 단위 정수 → '3천만원' · '1억 2천만원' · '500만원'. 0/없으면 ''. */
+export function fmtManwon(manwon: number | null | undefined): string {
+  if (manwon == null || manwon <= 0) return ''
+  const eok = Math.floor(manwon / 10000)
+  const man = manwon % 10000
+  const korMan = (n: number): string => (n % 1000 === 0 && n >= 1000 ? `${n / 1000}천` : n.toLocaleString('ko-KR'))
+  const parts: string[] = []
+  if (eok) parts.push(`${eok}억`)
+  if (man) parts.push(`${korMan(man)}만`)
+  return `${parts.join(' ')}원`
+}
+/** 원 단위 정수 → '4만 2,401원' · '27만 2,774원' · '5만원'. */
+export function fmtWon(won: number | null | undefined): string {
+  if (won == null || won <= 0) return '0원'
+  const man = Math.floor(won / 10000)
+  const rest = won % 10000
+  if (man && rest) return `${man.toLocaleString('ko-KR')}만 ${rest.toLocaleString('ko-KR')}원`
+  if (man) return `${man.toLocaleString('ko-KR')}만원`
+  return `${rest.toLocaleString('ko-KR')}원`
+}
+/** 담보 셀 금액 표시: 한글 금액(만원 환산값) 우선, 없으면 원문(amountText). */
+export function cellAmountLabel(c: { amountManwon: number | null; amountText: string }): string {
+  return fmtManwon(c.amountManwon) || c.amountText || '—'
+}
+/** 카테고리 행의 이전/이후 합계(만원). amountManwon 없는 항목은 0으로 본다. */
+export function rowSums(row: CategoryRow): { before: number; after: number } {
+  const sum = (cells: CellItem[]): number => cells.reduce((s, c) => s + (c.amountManwon ?? 0), 0)
+  return { before: sum(row.before), after: sum(row.after) }
+}
+
 const MAX_MB = 15
 
 function cat(v: unknown): CoverageCategory {
@@ -200,19 +231,18 @@ export function buildBeforeAfter(docs: AnalysisDoc[]): BeforeAfter {
 
 /** 이전이후 비교표를 엑셀(.xlsx)로 내려받기. 카테고리별로 이전/이후 담보를 나열한다. */
 export function exportBeforeAfterXlsx(ba: BeforeAfter, customerName: string): void {
-  const won = (n: number): string => `${n.toLocaleString('ko-KR')}원`
   const diff = ba.afterPremium - ba.beforePremium
   const aoa: (string | number)[][] = []
   aoa.push([`${customerName || '고객'} 보장분석 (이전 → 이후)`])
-  aoa.push([`이전 월보험료 합계: ${won(ba.beforePremium)}`, `이후 월보험료 합계: ${won(ba.afterPremium)}`, `차액: ${diff > 0 ? '+' : ''}${won(diff)}`])
+  aoa.push([`이전 월보험료 합계: ${fmtWon(ba.beforePremium)}`, `이후 월보험료 합계: ${fmtWon(ba.afterPremium)}`, `차액: ${diff > 0 ? '+' : ''}${fmtWon(Math.abs(diff))}${diff <= 0 ? ' 절감' : ' 증가'}`])
   aoa.push([])
-  aoa.push(['카테고리', '구분', '담보', '가입금액(만원)', '가입금액', '보험사'])
+  aoa.push(['카테고리', '구분', '담보', '가입금액', '가입금액(원문)', '보험사'])
   for (const row of ba.rows) {
-    for (const c of row.before) aoa.push([row.category, '이전', c.label, c.amountManwon ?? '', c.amountText, c.insurer ?? ''])
-    for (const c of row.after) aoa.push([row.category, '이후', c.label, c.amountManwon ?? '', c.amountText, c.insurer ?? ''])
+    for (const c of row.before) aoa.push([row.category, '이전', c.label, cellAmountLabel(c), c.amountText, c.insurer ?? ''])
+    for (const c of row.after) aoa.push([row.category, '이후', c.label, cellAmountLabel(c), c.amountText, c.insurer ?? ''])
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa)
-  ws['!cols'] = [{ wch: 12 }, { wch: 6 }, { wch: 32 }, { wch: 13 }, { wch: 14 }, { wch: 14 }]
+  ws['!cols'] = [{ wch: 12 }, { wch: 6 }, { wch: 32 }, { wch: 14 }, { wch: 14 }, { wch: 14 }]
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, '보장분석')
   const day = new Date().toISOString().slice(0, 10)
