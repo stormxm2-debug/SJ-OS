@@ -14,7 +14,7 @@ import { fetchAllPages } from './pagedFetch'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const SELECT_COLS =
-  'id, staff_id, customer_id, title, type, starts_at, ends_at, status, memo, location, manual_customer_name, ai_brief, created_at, updated_at, customer:customers(id, name, status, owner_staff_id, team_id)'
+  'id, staff_id, customer_id, lead_id, title, type, starts_at, ends_at, status, memo, location, manual_customer_name, ai_brief, created_at, updated_at, customer:customers(id, name, status, owner_staff_id, team_id)'
 
 export type AdapterReason = 'not-configured' | 'no-session' | 'error'
 export interface AdapterOk<T> {
@@ -56,6 +56,7 @@ function mapRow(row: Record<string, unknown>): ScheduleWithCustomer {
     staffId: String(row.staff_id ?? ''),
     staffName: '',
     customerId: (row.customer_id as string | null) ?? undefined,
+    leadId: (row.lead_id as string | null) ?? undefined,
     title: String(row.title ?? ''),
     type: (row.type as ScheduleEvent['type']) ?? 'internal',
     startsAt: String(row.starts_at ?? ''),
@@ -81,7 +82,8 @@ function buildInsert(input: ScheduleInput, staffId: string): Record<string, unkn
     ends_at: input.endsAt?.trim() || null,
     status: input.status,
     memo: input.memo?.trim() || null,
-    location: input.location?.trim() || null
+    location: input.location?.trim() || null,
+    ...(input.leadId ? { lead_id: input.leadId } : {})
   }
 }
 

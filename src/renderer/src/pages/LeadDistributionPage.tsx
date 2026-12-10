@@ -29,6 +29,7 @@ import {
 } from 'lucide-react'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 import LeadBookingSheet from '@renderer/components/leads/LeadBookingSheet'
+import ScheduleLeadInfo from '@renderer/components/schedule/ScheduleLeadInfo'
 import { listPurchases, purchaseBalances, thisMonth, type LeadPurchase } from '@renderer/services/commercial/leadPurchaseService'
 import AddressSearchModal, { formatPickedAddress, type PickedAddress } from '@renderer/components/leads/AddressSearchModal'
 import ConsultationScriptModal from '@renderer/components/leads/ConsultationScriptModal'
@@ -2436,6 +2437,7 @@ export default function LeadDistributionPage(): JSX.Element {
                     </button>
                   </div>
                   <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3 text-[13px]">
+                    {ev.leadId || (ev.memo ?? '').includes('DB 상담 약속') ? <ScheduleLeadInfo leadId={ev.leadId} name={ev.customerName} /> : null}
                     {ev.title ? (
                       <div className="flex items-start gap-2">
                         <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-[#94a3b8]" />

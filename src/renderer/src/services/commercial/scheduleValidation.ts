@@ -72,6 +72,8 @@ export interface ScheduleInput {
   memo?: string
   /** 만남 장소/주소 (선택). */
   location?: string
+  /** DB(리드)에서 상담 잡기로 만든 일정이면 그 리드 id */
+  leadId?: string
 }
 
 export interface ValidationResult {
