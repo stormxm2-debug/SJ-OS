@@ -39,6 +39,8 @@ const norm = (s: string): string => s.replace(/\s+/g, '')
 export function isDailyItem(it: DailyItemInput): boolean {
   if (it.amountManwon == null || it.amountManwon <= 0) return false
   const l = norm(it.label)
+  // 자동차·교통사고로 입원했을 때만 나오는 일당은 일반 상해 입원 금액에 넣으면 부풀려진다 → 표에서 제외
+  if (/자동차사고|교통사고|교통상해|자동차부상/.test(l)) return false
   if (/일당/.test(l) || /\/일|1일당|일당/.test(it.amountText ?? '')) return true
   // 생명보험사 표기("입원특약"·"입원급여금"·"간병인사용입원" 등)는 '일당' 글자가 없다.
   // 일시금(위로금·진단·수술 등)이 아니고 하루 금액으로 볼 만한 크기(100만원 이하)면 일당으로 본다.

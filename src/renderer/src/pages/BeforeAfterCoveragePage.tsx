@@ -151,7 +151,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     for (const it of todo) {
       patch(it.id, { status: 'running', error: undefined })
       const res = await extractCoverage(it.file)
-      if (res.ok && res.doc) patch(it.id, { status: 'done', doc: res.doc })
+      if (res.ok && res.doc && res.doc.items.length === 0) patch(it.id, { status: 'error', error: '담보를 읽지 못했습니다 — 가입제안서·증권이 맞는지 확인해 주세요.' })
+      else if (res.ok && res.doc) patch(it.id, { status: 'done', doc: res.doc })
       else {
         patch(it.id, { status: 'error', error: res.error })
         if (res.disabled) {
@@ -316,7 +317,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     const sum = noSum ? 0 : cellsSum(cells)
     return (
       <div className="space-y-1">
-        {noSum ? <div className="text-[11px] font-bold text-[#4338ca]">↑ 위 ‘병원별 하루 보장’ 표 참고 (합산 안 함)</div> : null}
+        {noSum ? <div className="text-[11px] font-bold text-[#4338ca]">‘입원비’ 탭에서 병원별 금액 확인 (합산 안 함)</div> : null}
         {sum > 0 ? (
           <>
             <div className="flex items-center gap-1">
@@ -412,6 +413,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             </button>
           ))}
         </div>
+        {dailyCols.some((c) => hasDailyData(c.table)) ? (
         <div className="overflow-x-auto">
           <div className="min-w-max overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
             <div className="grid bg-[#f8fafc] text-[12px] font-bold" style={dailyGrid}>
@@ -444,9 +446,12 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             })}
           </div>
         </div>
+        ) : (
+          <p className="text-[12px] font-semibold text-[#64748b]">일반 입원일당 담보가 없습니다.</p>
+        )}
         {dailyCols.some((c) => c.unparsed.length > 0) ? (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-relaxed text-[#92400e]">
-            <div className="font-extrabold">표에 넣지 못한 입원 담보 (하루 금액이 아니거나 금액을 못 읽음)</div>
+            <div className="font-extrabold">표에 넣지 않은 입원 담보 (자동차·교통사고 한정이거나, 하루 금액이 아니거나, 금액을 못 읽음)</div>
             {dailyCols
               .filter((c) => c.unparsed.length > 0)
               .map((c) => (

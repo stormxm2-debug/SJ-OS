@@ -69,3 +69,9 @@ test('선택한 회사 합계 — 칸별로 더한다', () => {
   assert.equal(t['질병']['종합병원'].base, 5); assert.equal(t['질병']['종합병원'].room1, 10); assert.equal(t['질병']['종합병원'].caregiver, 15)
   assert.equal(t['질병']['종합병원'].max, 30); assert.equal(t['질병']['요양병원'].base, 5)
 })
+
+test('자동차·교통사고 한정 입원일당은 일반 입원 표에서 뺀다', () => {
+  assert.equal(m.parseDailyItem(it('자동차사고입원일당(1-14급,1일이상180일한도)', 7)), null)
+  assert.equal(m.unparsedDailyItems([it('자동차사고입원일당(1-14급,1일이상180일한도)', 7)]).length, 1)
+  assert.equal(m.parseDailyItem(it('상해입원일당(1일이상180일한도)', 3)).kind, 'base')
+})
