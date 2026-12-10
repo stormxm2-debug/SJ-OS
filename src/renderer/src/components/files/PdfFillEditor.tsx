@@ -33,12 +33,21 @@ export default function PdfFillEditor({
   fileName,
   data,
   onClose,
-  onSaved
+  onSaved,
+  presets,
+  initialItems,
+  onItemsSaved
 }: {
   fileName: string
   data: ArrayBuffer
   onClose: () => void
   onSaved?: () => void
+  /** 눌러서 바로 배치할 값 목록(청구서 자동 입력용). */
+  presets?: { key: string; label: string; value: string }[]
+  /** 열 때 미리 배치해 둘 항목(저장된 양식 템플릿). */
+  initialItems?: FillItem[]
+  /** 저장 성공 시 배치 항목 전달(템플릿 기억용). */
+  onItemsSaved?: (items: FillItem[]) => void
 }): JSX.Element {
   const { session } = useSession()
   const [pages, setPages] = useState<PageInfo[]>([])
@@ -46,7 +55,9 @@ export default function PdfFillEditor({
   const [mode, setMode] = useState<Mode>('text')
   const [textDraft, setTextDraft] = useState('')
   const [textSize, setTextSize] = useState<'s' | 'm' | 'l'>('m')
-  const [items, setItems] = useState<FillItem[]>([])
+  const [items, setItems] = useState<FillItem[]>(() => initialItems ?? [])
+  // 프리셋 칩으로 고른 값이면 배치 항목에 fieldKey 를 남겨 다음에 자동 배치한다.
+  const [presetKey, setPresetKey] = useState<string | null>(null)
   const [note, setNote] = useState<string | undefined>()
 
   // 서명: 한 번 그려두면 여러 곳에 반복 배치
@@ -106,7 +117,8 @@ export default function PdfFillEditor({
         setNote('아래 입력칸에 넣을 내용을 먼저 적고, 원하는 위치를 탭하세요.')
         return
       }
-      setItems((prev) => [...prev, { id: newId(), page: pageIndex, xf, yf, kind: 'text', text: textDraft.trim(), sizePt: SIZE_PT[textSize] }])
+      const active = presets?.find((p) => p.key === presetKey && p.value.trim() === textDraft.trim())
+      setItems((prev) => [...prev, { id: newId(), page: pageIndex, xf, yf, kind: 'text', text: textDraft.trim(), sizePt: SIZE_PT[textSize], ...(active ? { fieldKey: active.key } : {}) }])
     } else if (mode === 'check') {
       setItems((prev) => [...prev, { id: newId(), page: pageIndex, xf, yf, kind: 'check' }])
     } else if (mode === 'sign') {
@@ -138,6 +150,7 @@ export default function PdfFillEditor({
       const outName = `${base}_작성_${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}.pdf`
       const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' })
       setSavedBlob({ blob, name: outName })
+      onItemsSaved?.(items)
       if (getSupabaseConfigStatus().isConfigured) {
         const up = await uploadSharedFile(new File([blob], outName, { type: 'application/pdf' }), 'personal', session.name || '직원')
         setNote(up.ok ? `저장 완료 — [내 파일]에 "${outName}"로 올렸어요. 아래에서 바로 공유/인쇄할 수 있습니다.` : `${up.error} — 아래 공유/다운로드는 사용할 수 있습니다.`)
@@ -235,6 +248,28 @@ export default function PdfFillEditor({
                 {s === 's' ? '작게' : s === 'm' ? '보통' : '크게'}
               </button>
             ))}
+          </div>
+        ) : null}
+        {mode === 'text' && presets && presets.some((p) => p.value.trim()) ? (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {presets
+              .filter((p) => p.value.trim())
+              .map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  onClick={() => {
+                    setTextDraft(p.value)
+                    setPresetKey(p.key)
+                  }}
+                  className={[
+                    'rounded-full border px-2 py-1 text-[11px] font-bold',
+                    presetKey === p.key && textDraft.trim() === p.value.trim() ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : 'border-[#cbd5e1] bg-white text-[#334155]'
+                  ].join(' ')}
+                >
+                  {p.label}
+                </button>
+              ))}
           </div>
         ) : null}
         {mode === 'sign' ? (

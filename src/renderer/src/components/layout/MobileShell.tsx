@@ -76,6 +76,7 @@ import PolicyCoverPage from '@renderer/pages/PolicyCoverPage'
 import BirthdayPage from '@renderer/pages/BirthdayPage'
 import StatsReportPage from '@renderer/pages/StatsReportPage'
 import ContentStudioPage from '@renderer/pages/ContentStudioPage'
+import FcQuickToolsPage from '@renderer/pages/FcQuickToolsPage'
 import TrainingStudioPage from '@renderer/pages/TrainingStudioPage'
 import { useWakeKey } from '@renderer/services/commercial/wakeResync'
 
@@ -317,6 +318,8 @@ function MobileContent({ routeName, role }: { routeName: ViewName; role: UserRol
       return <FamilyCaregiverPage />
     case 'health-record':
       return <HealthRecordPage />
+    case 'fc-tools':
+      return <FcQuickToolsPage />
     case 'claim-finder':
       return <ClaimFinderPage />
     case 'content-studio':

@@ -75,6 +75,7 @@ import SharedSchedulePage from '@renderer/pages/SharedSchedulePage'
 import BirthdayPage from '@renderer/pages/BirthdayPage'
 import StatsReportPage from '@renderer/pages/StatsReportPage'
 import ContentStudioPage from '@renderer/pages/ContentStudioPage'
+import FcQuickToolsPage from '@renderer/pages/FcQuickToolsPage'
 import TrainingStudioPage from '@renderer/pages/TrainingStudioPage'
 import KnowledgeBriefingPage from '@renderer/pages/KnowledgeBriefingPage'
 import FamilyCaregiverPage from '@renderer/pages/FamilyCaregiverPage'
@@ -133,6 +134,8 @@ export default function Router(): JSX.Element {
       return <FamilyCaregiverPage />
     case 'health-record':
       return <HealthRecordPage />
+    case 'fc-tools':
+      return <FcQuickToolsPage />
     case 'claim-finder':
       return <ClaimFinderPage />
     case 'security-center':

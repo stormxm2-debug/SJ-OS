@@ -41,6 +41,8 @@ export const STAFF_ROUTES: ViewName[] = [
   'family-caregiver',
   'health-record',
   'claim-finder',
+  'fc-tools',
+  'training-studio',
   'insurance-analysis',
   'coverage-analysis',
   'coverage-before-after',

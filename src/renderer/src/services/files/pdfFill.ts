@@ -27,6 +27,8 @@ export interface FillItem {
   /** A4(595pt) 기준 포인트 크기 — 페이지 폭에 비례 스케일 */
   sizePt?: number
   sign?: { dataUrl: string; wf: number }
+  /** 양식 자동 배치용 항목 키(예: insuredName) — 있으면 이 위치를 양식 템플릿으로 기억한다. */
+  fieldKey?: string
 }
 
 let fontCache: ArrayBuffer | null = null
