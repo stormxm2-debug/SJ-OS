@@ -4,6 +4,7 @@ import Card from '@renderer/components/ui/Card'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import type { CustomerRecord } from '@shared/commercial/models'
+import { buildDailyTable, hasDailyData, HOSPITAL_TYPES, type DailyCause, type DailyCell } from '@renderer/services/commercial/hospitalDailyBenefit'
 import {
   extractCoverage,
   buildBeforeAfter,
@@ -66,6 +67,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const [verdict, setVerdict] = useState<CompareVerdict | undefined>()
   const [verdictBusy, setVerdictBusy] = useState(false)
   const [verdictMsg, setVerdictMsg] = useState<string | undefined>()
+  const [dailyCause, setDailyCause] = useState<DailyCause>('질병')
   const restoredVerdict = useRef<{ key: string; verdict?: CompareVerdict } | undefined>()
 
   useEffect(() => {
@@ -225,7 +227,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const pendingCount = items.filter((it) => it.status === 'pending' || it.status === 'error').length
 
   // 막대그래프·변화강조용 파생값
-  const rowsVis = useMemo(() => ba.rows.map((r) => ({ row: r, beforeSum: rowSums(r).before, afterSum: rowSums(r).after })), [ba])
+  const rowsVis = useMemo(() => ba.rows.filter((r) => r.category !== '입원비').map((r) => ({ row: r, beforeSum: rowSums(r).before, afterSum: rowSums(r).after })), [ba])
   const maxSum = useMemo(() => Math.max(1, ...rowsVis.flatMap((v) => [v.beforeSum, v.afterSum])), [rowsVis])
   const added = ba.rows.filter((r) => r.before.length === 0 && r.after.length > 0)
   const removed = ba.rows.filter((r) => r.before.length > 0 && r.after.length === 0)
@@ -300,11 +302,12 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   )
 
   // 비교표 한 칸 — 합계(굵게) + 막대 + 담보 목록
-  const compareCell = (cells: CellItem[], color: string, rowMax: number, best: boolean, missing: boolean): JSX.Element => {
+  const compareCell = (cells: CellItem[], color: string, rowMax: number, best: boolean, missing: boolean, noSum = false): JSX.Element => {
     if (cells.length === 0) return missing ? <span className="text-[12px] font-bold text-[#be123c]">없음 (빠짐)</span> : <span className="text-[12px] text-[#94a3b8]">—</span>
-    const sum = cellsSum(cells)
+    const sum = noSum ? 0 : cellsSum(cells)
     return (
       <div className="space-y-1">
+        {noSum ? <div className="text-[11px] font-bold text-[#4338ca]">↑ 위 ‘병원별 하루 보장’ 표 참고 (합산 안 함)</div> : null}
         {sum > 0 ? (
           <>
             <div className="flex items-center gap-1">
@@ -325,6 +328,100 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       </div>
     )
   }
+
+  // 입원비 — 병원별 하루 보장 (한꺼번에 더하지 않고 병원·원인·병실·간병 방식으로 나눈다)
+  const inpRow = cmp.rows.find((r) => r.category === '입원비')
+  const dailyCols = inpRow
+    ? [
+        ...(cmp.hasBefore ? [{ id: 'before', label: '이전(기존)', color: '#475569', table: buildDailyTable(inpRow.before), isPlan: false }] : []),
+        ...cmp.plans.map((p, i) => ({ id: p.id, label: p.label, color: planColor(i), table: buildDailyTable(inpRow.plans[i] ?? []), isPlan: true }))
+      ]
+    : []
+  const showDaily = dailyCols.some((c) => hasDailyData(c.table))
+  const man = (n: number): string => `${n.toLocaleString('ko-KR')}만원`
+  const dailyLine = (label: string, n: number, plus = true): JSX.Element | null =>
+    n > 0 ? (
+      <div className="flex items-baseline justify-between gap-1.5 text-[11px]">
+        <span className="text-[#475569]">{label}</span>
+        <span className="shrink-0 font-bold text-[#334155]">{plus ? '+' : ''}{man(n)}</span>
+      </div>
+    ) : null
+  const dailyCellView = (c: DailyCell, color: string, best: boolean): JSX.Element => {
+    if (c.items.length === 0) return <span className="text-[12px] text-[#94a3b8]">—</span>
+    return (
+      <div className="space-y-0.5">
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="text-[11px] font-bold text-[#64748b]">하루 최대</span>
+          <span className="text-[14px] font-extrabold" style={{ color }}>{c.max > 0 ? man(c.max) : '—'}</span>
+          {best ? <span className="rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#065f46]">최고</span> : null}
+        </div>
+        {dailyLine('기본 입원일당', c.base, false)}
+        {dailyLine('1인실 입원 시', c.room1)}
+        {dailyLine('2~3인실 입원 시', c.room23)}
+        {dailyLine('간병인 사용 시', c.caregiver)}
+        {dailyLine('간호간병통합병동', c.integrated)}
+        {dailyLine('중환자실 입원 시', c.icu)}
+        {c.late > 0 ? (
+          <div className="flex items-baseline justify-between gap-1.5 border-t border-dashed border-[#e2e8f0] pt-0.5 text-[11px]">
+            <span className="text-[#64748b]">181일 이후</span>
+            <span className="shrink-0 font-bold text-[#64748b]">{man(c.late)}</span>
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+  const dailyGrid = { gridTemplateColumns: `92px repeat(${Math.max(1, dailyCols.length)}, minmax(190px, 1fr))` }
+  const dailyCard = showDaily ? (
+    <Card title="입원비 — 어떤 병원에 입원하면 하루 얼마" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+      <div className="space-y-2 p-1 text-[#0e1e3a]">
+        <div className="inline-flex overflow-hidden rounded-lg border border-[#cbd5e1]">
+          {(['질병', '상해'] as DailyCause[]).map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => setDailyCause(c)}
+              className={['px-3 py-1 text-[12px] font-bold transition', dailyCause === c ? 'bg-[#4f46e5] text-white' : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'].join(' ')}
+            >
+              {c}으로 입원
+            </button>
+          ))}
+        </div>
+        <div className="overflow-x-auto">
+          <div className="min-w-max overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
+            <div className="grid bg-[#f8fafc] text-[12px] font-bold" style={dailyGrid}>
+              <div className="border-b border-r border-[#e2e8f0] px-2 py-2 text-[#64748b]">병원</div>
+              {dailyCols.map((c) => (
+                <div key={c.id} className="truncate border-b border-r border-[#e2e8f0] px-2 py-2 last:border-r-0" style={{ color: c.color }}>
+                  {c.label}
+                </div>
+              ))}
+            </div>
+            {HOSPITAL_TYPES.map((h) => {
+              const planMax = dailyCols.filter((c) => c.isPlan).map((c) => c.table[dailyCause][h].max)
+              const top = planMax.length ? Math.max(...planMax) : 0
+              const showBest = planMax.length >= 2 && top > 0 && planMax.some((n) => n !== top)
+              return (
+                <div key={h} className="grid border-b border-[#e2e8f0] last:border-b-0" style={dailyGrid}>
+                  <div className="border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">{h}</div>
+                  {dailyCols.map((c) => {
+                    const cell = c.table[dailyCause][h]
+                    return (
+                      <div key={c.id} className="border-r border-[#e2e8f0] px-2 py-2 last:border-r-0">
+                        {dailyCellView(cell, c.color, c.isPlan && showBest && cell.max === top)}
+                      </div>
+                    )
+                  })}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+        <p className="text-[11px] leading-relaxed text-[#94a3b8]">
+          ‘하루 최대’ = 기본 입원일당 + 병실(1인실·2~3인실 중 큰 쪽) + 간병(간병인·간호간병통합 중 큰 쪽). 담보명으로 병원을 나눈 계산이며, 상급종합병원은 종합병원 담보도 함께 받는 것으로 봤습니다. 지급 한도일수(30일·180일 등)와 실제 지급 조건은 약관으로 확인하세요.
+        </p>
+      </div>
+    </Card>
+  ) : null
 
   const gridCols = { gridTemplateColumns: `84px repeat(${cmp.plans.length + (cmp.hasBefore ? 1 : 0)}, minmax(170px, 1fr))` }
 
@@ -365,6 +462,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
       {verdictCard}
 
+      {dailyCard}
+
       {/* 담보 비교표 — 이전 | 회사별 */}
       <Card title="담보 비교표 (회사별)" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
         <div className="overflow-x-auto p-1">
@@ -383,14 +482,15 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               const rowMax = Math.max(1, cellsSum(row.before), ...sums)
               const top = Math.max(...sums)
               // 안끼리 금액이 실제로 갈릴 때만 '최고' 표시
-              const showBest = top > 0 && sums.some((s) => s !== top)
+              const noSum = row.category === '입원비'
+              const showBest = !noSum && top > 0 && sums.some((s) => s !== top)
               return (
                 <div key={row.category} className="grid border-b border-[#e2e8f0] last:border-b-0" style={gridCols}>
                   <div className="border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">{row.category}</div>
-                  {cmp.hasBefore ? <div className="border-r border-[#e2e8f0] px-2 py-2">{compareCell(row.before, '#475569', rowMax, false, false)}</div> : null}
+                  {cmp.hasBefore ? <div className="border-r border-[#e2e8f0] px-2 py-2">{compareCell(row.before, '#475569', rowMax, false, false, noSum)}</div> : null}
                   {row.plans.map((cells, i) => (
                     <div key={cmp.plans[i].id} className="border-r border-[#e2e8f0] px-2 py-2 last:border-r-0">
-                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0)}
+                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSum)}
                     </div>
                   ))}
                 </div>
@@ -619,6 +719,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           </Card>
 
           {cmp.plans.length > 0 ? verdictCard : null}
+
+          {dailyCard}
 
           {/* 보장 변화 강조 */}
           {added.length > 0 || removed.length > 0 ? (
