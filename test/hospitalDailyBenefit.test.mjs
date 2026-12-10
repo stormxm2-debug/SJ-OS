@@ -52,3 +52,20 @@ test('병원별 하루 금액 — 한꺼번에 더하지 않는다', () => {
   assert.equal(t['상해']['종합병원'].base, 3); assert.equal(t['상해']['종합병원'].room1, 0)
   assert.equal(m.hasDailyData(t), true); assert.equal(m.hasDailyData(m.buildDailyTable([])), false)
 })
+
+test('생명보험사 표기(일당 글자 없음)도 읽고, 일시금은 뺀다', () => {
+  const a = m.parseDailyItem(it('(무)간병인사용입원특약(요양병원제외)', 15))
+  assert.equal(a.kind, 'caregiver'); assert.deepEqual(a.causes, ['질병', '상해']); assert.ok(!a.hospitals.includes('요양병원'))
+  assert.equal(m.parseDailyItem(it('질병입원급여금', 3)).kind, 'base')
+  assert.equal(m.parseDailyItem(it('입원위로금', 50)), null)
+  assert.equal(m.parseDailyItem(it('입원수술비', 30)), null)
+  assert.equal(m.unparsedDailyItems([it('입원위로금', 50), it('질병입원일당', 2)]).length, 1)
+})
+
+test('선택한 회사 합계 — 칸별로 더한다', () => {
+  const a = m.buildDailyTable([it('질병입원일당', 2), it('질병입원일당(종합병원)(1인실)', 10)])
+  const b = m.buildDailyTable([it('질병입원일당', 3), it('간병인사용질병입원일당', 15)])
+  const t = m.sumDailyTables([a, b])
+  assert.equal(t['질병']['종합병원'].base, 5); assert.equal(t['질병']['종합병원'].room1, 10); assert.equal(t['질병']['종합병원'].caregiver, 15)
+  assert.equal(t['질병']['종합병원'].max, 30); assert.equal(t['질병']['요양병원'].base, 5)
+})
