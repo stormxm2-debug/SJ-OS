@@ -229,6 +229,229 @@ export function buildBeforeAfter(docs: AnalysisDoc[]): BeforeAfter {
   }
 }
 
+// ── 회사별 설계안 비교 (이후 파일 = 각각 별도 안, 합치지 않는다) ───────────────
+export interface PlanCol {
+  id: string
+  /** 화면 표시명 — 보험사명(중복이면 번호), 없으면 파일명. */
+  label: string
+  insurer: string | null
+  product: string | null
+  premium: number
+}
+export interface CompareRow {
+  category: CoverageCategory
+  before: CellItem[]
+  /** plans[i] = Comparison.plans[i] 의 해당 카테고리 담보. */
+  plans: CellItem[][]
+}
+export interface Comparison {
+  rows: CompareRow[]
+  beforePremium: number
+  beforeInsurers: string[]
+  hasBefore: boolean
+  plans: PlanCol[]
+}
+
+export function cellsSum(cells: CellItem[]): number {
+  return cells.reduce((s, c) => s + (c.amountManwon ?? 0), 0)
+}
+
+/** 이전(기존 보험)은 합산, 이후는 파일마다 별도 안으로 나눠 카테고리별 비교표를 만든다. */
+export function buildComparison(docs: AnalysisDoc[]): Comparison {
+  const before = docs.filter((d) => d.kind === 'before')
+  const after = docs.filter((d) => d.kind === 'after')
+  const toCells = (d: AnalysisDoc, category: CoverageCategory): CellItem[] =>
+    d.items.filter((it) => it.category === category).map((it) => ({ label: it.label, amountText: it.amountText, amountManwon: it.amountManwon, insurer: d.insurer }))
+
+  const used = new Map<string, number>()
+  const plans: PlanCol[] = after.map((d, i) => {
+    const baseName = (d.insurer ?? '').trim() || d.fileName.replace(/\.[^.]+$/, '') || `안 ${i + 1}`
+    const n = (used.get(baseName) ?? 0) + 1
+    used.set(baseName, n)
+    return { id: d.id, label: n > 1 ? `${baseName} (${n})` : baseName, insurer: d.insurer, product: d.product, premium: d.monthlyPremium ?? 0 }
+  })
+
+  const rows: CompareRow[] = []
+  for (const category of COVERAGE_CATEGORIES) {
+    const b = before.flatMap((d) => toCells(d, category))
+    const p = after.map((d) => toCells(d, category))
+    if (b.length || p.some((cells) => cells.length)) rows.push({ category, before: b, plans: p })
+  }
+  return {
+    rows,
+    beforePremium: before.reduce((s, d) => s + (d.monthlyPremium ?? 0), 0),
+    beforeInsurers: uniq(before.map((d) => d.insurer)),
+    hasBefore: before.length > 0,
+    plans
+  }
+}
+
+export interface CompareVerdict {
+  summary: string
+  cheapest: string
+  bestCoverage: string
+  recommendation: string
+  plans: { label: string; pros: string[]; cons: string[] }[]
+  cautions: string[]
+}
+
+/** AI 총평 — 추출된 담보·금액만 보낸다(파일·고객 이름은 보내지 않는다). */
+export async function comparePlans(docs: AnalysisDoc[]): Promise<{ ok: boolean; verdict?: CompareVerdict; error?: string; disabled?: boolean }> {
+  const base = getFunctionsBaseUrl()
+  const anon = getSupabaseAnonKey()
+  if (!base || !anon) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  const cmp = buildComparison(docs)
+  if (cmp.plans.length === 0) return { ok: false, error: '비교할 이후(신규) 설계안이 없습니다.' }
+  const slim = (d: AnalysisDoc): { category: string; label: string; amountManwon: number | null; amountText: string }[] =>
+    d.items.map((it) => ({ category: it.category, label: it.label, amountManwon: it.amountManwon, amountText: it.amountText }))
+  const beforeDocs = docs.filter((d) => d.kind === 'before')
+  const body = {
+    before: beforeDocs.length ? { premium: cmp.beforePremium || null, items: beforeDocs.flatMap(slim) } : null,
+    plans: docs
+      .filter((d) => d.kind === 'after')
+      .map((d, i) => ({ label: cmp.plans[i].label, insurer: d.insurer, product: d.product, premium: d.monthlyPremium, items: slim(d) }))
+  }
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 120000)
+  try {
+    const token = (await bearer()) ?? anon
+    const res = await fetch(`${base}/coverage-compare`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    })
+    const payload = (await res.json().catch(() => null)) as Record<string, unknown> | null
+    if (!res.ok || !payload?.success) {
+      const disabled = payload?.code === 'ANTHROPIC_API_KEY_MISSING' || res.status === 404
+      return { ok: false, error: String(payload?.error ?? `총평 실패 (HTTP ${res.status})`), disabled }
+    }
+    const r = (payload.result ?? {}) as Record<string, unknown>
+    const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((s) => String(s ?? '').trim()).filter(Boolean) : [])
+    return {
+      ok: true,
+      verdict: {
+        summary: String(r.summary ?? ''),
+        cheapest: String(r.cheapest ?? ''),
+        bestCoverage: String(r.bestCoverage ?? ''),
+        recommendation: String(r.recommendation ?? ''),
+        plans: (Array.isArray(r.plans) ? (r.plans as Record<string, unknown>[]) : []).map((p) => ({ label: String(p.label ?? ''), pros: list(p.pros), cons: list(p.cons) })),
+        cautions: list(r.cautions)
+      }
+    }
+  } catch (e) {
+    const aborted = e instanceof DOMException && e.name === 'AbortError'
+    return { ok: false, error: aborted ? '총평 시간이 초과되었습니다. 다시 시도해 주세요.' : '총평 중 오류가 발생했습니다.' }
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+/** 회사별 비교표를 엑셀로 — 열: 카테고리 | 이전 | 안1 | 안2 … (칸마다 합계 + 담보 목록). */
+export function exportComparisonXlsx(cmp: Comparison, customerName: string): void {
+  const cellText = (cells: CellItem[]): string => {
+    if (cells.length === 0) return ''
+    const lines = cells.map((c) => `${c.label} ${cellAmountLabel(c)}`)
+    const sum = cellsSum(cells)
+    return cells.length > 1 && sum > 0 ? [`합계 ${fmtManwon(sum)}`, ...lines].join('\n') : lines.join('\n')
+  }
+  const aoa: (string | number)[][] = []
+  aoa.push([`${customerName || '고객'} 보장분석 (회사별 비교)`])
+  aoa.push([])
+  aoa.push(['구분', ...(cmp.hasBefore ? ['이전(기존)'] : []), ...cmp.plans.map((p) => p.label)])
+  aoa.push(['월 보험료', ...(cmp.hasBefore ? [fmtWon(cmp.beforePremium)] : []), ...cmp.plans.map((p) => (p.premium ? fmtWon(p.premium) : '—'))])
+  aoa.push(['상품', ...(cmp.hasBefore ? [cmp.beforeInsurers.join(', ')] : []), ...cmp.plans.map((p) => p.product ?? '')])
+  for (const row of cmp.rows) aoa.push([row.category, ...(cmp.hasBefore ? [cellText(row.before)] : []), ...row.plans.map(cellText)])
+  const ws = XLSX.utils.aoa_to_sheet(aoa)
+  ws['!cols'] = [{ wch: 12 }, ...(cmp.hasBefore ? [{ wch: 34 }] : []), ...cmp.plans.map(() => ({ wch: 34 }))]
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, '회사별 비교')
+  const day = new Date().toISOString().slice(0, 10)
+  XLSX.writeFile(wb, `보장분석_회사비교_${(customerName || '고객').replace(/[\\/?*[\]:]/g, ' ')}_${day}.xlsx`)
+}
+
+// ── 고객에 저장 · 이력 (coverage_ba_analyses) ────────────────────────────────
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export interface SavedBAAnalysis {
+  id: string
+  customerId?: string
+  customerName: string
+  docs: AnalysisDoc[]
+  updatedAt: string
+}
+
+async function sbClient(): Promise<{ client: any; uid: string } | null> {
+  try {
+    await initSupabaseClient()
+    const client = getSupabaseClient() as any
+    if (!client) return null
+    const { data } = await client.auth.getSession()
+    const uid = data?.session?.user?.id
+    return uid ? { client, uid } : null
+  } catch {
+    return null
+  }
+}
+
+/** 분석을 고객에 저장(또는 갱신). id 를 주면 덮어쓴다. */
+export async function saveBAAnalysis(args: { id?: string; customerId?: string; customerName: string; docs: AnalysisDoc[] }): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const s = await sbClient()
+  if (!s) return { ok: false, error: '로그인(서버 연결) 후 저장할 수 있습니다.' }
+  const id = args.id || `ba-${Date.now()}-${Math.floor(Math.random() * 1e6)}`
+  const updatedAt = new Date().toISOString()
+  // File 등 비직렬화 값은 저장하지 않는다 (docs 는 이미 직렬화 가능).
+  const data = { docs: args.docs, customerName: args.customerName, customerId: args.customerId ?? null, savedAt: updatedAt }
+  try {
+    const { error } = await s.client.from('coverage_ba_analyses').upsert({
+      id,
+      owner_staff_id: s.uid,
+      customer_id: args.customerId ?? null,
+      customer_name: args.customerName.slice(0, 80),
+      data,
+      updated_at: updatedAt
+    })
+    if (error) return { ok: false, error: '저장에 실패했습니다.' }
+    return { ok: true, id }
+  } catch {
+    return { ok: false, error: '저장 중 오류가 발생했습니다.' }
+  }
+}
+
+/** 저장된 분석 목록. customerId 를 주면 그 고객 것만, 없으면 내 최근 것. */
+export async function listBAAnalyses(customerId?: string): Promise<{ ok: boolean; items: SavedBAAnalysis[]; error?: string }> {
+  const s = await sbClient()
+  if (!s) return { ok: false, items: [], error: '로그인 후 사용할 수 있습니다.' }
+  try {
+    let q = s.client.from('coverage_ba_analyses').select('id, customer_id, customer_name, data, updated_at').order('updated_at', { ascending: false }).limit(50)
+    if (customerId) q = q.eq('customer_id', customerId)
+    const { data, error } = await q
+    if (error) return { ok: false, items: [], error: '목록을 불러오지 못했습니다.' }
+    const items: SavedBAAnalysis[] = (Array.isArray(data) ? data : []).map((r: any) => ({
+      id: String(r.id),
+      customerId: (r.customer_id as string | null) ?? undefined,
+      customerName: String(r.customer_name ?? r.data?.customerName ?? ''),
+      docs: Array.isArray(r.data?.docs) ? (r.data.docs as AnalysisDoc[]) : [],
+      updatedAt: String(r.updated_at ?? '')
+    }))
+    return { ok: true, items }
+  } catch {
+    return { ok: false, items: [], error: '목록 조회 중 오류가 발생했습니다.' }
+  }
+}
+
+export async function deleteBAAnalysis(id: string): Promise<{ ok: boolean; error?: string }> {
+  const s = await sbClient()
+  if (!s) return { ok: false, error: '로그인 후 사용할 수 있습니다.' }
+  try {
+    const { error } = await s.client.from('coverage_ba_analyses').delete().eq('id', id)
+    if (error) return { ok: false, error: '삭제에 실패했습니다.' }
+    return { ok: true }
+  } catch {
+    return { ok: false, error: '삭제 중 오류가 발생했습니다.' }
+  }
+}
+
 /** 이전이후 비교표를 엑셀(.xlsx)로 내려받기. 카테고리별로 이전/이후 담보를 나열한다. */
 export function exportBeforeAfterXlsx(ba: BeforeAfter, customerName: string): void {
   const diff = ba.afterPremium - ba.beforePremium
