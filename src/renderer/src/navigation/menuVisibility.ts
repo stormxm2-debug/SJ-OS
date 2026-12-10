@@ -25,7 +25,11 @@ export const VISIBLE_MENU_KEYS: string[] = [
 export const REMOVED_MENU_KEYS: string[] = [
   'salary', // 급여 계산기
   'sales-activity', // 영업활동
-  'stats-report' // 통계 리포트
+  'stats-report', // 통계 리포트
+  // 2026-12-10 중복·업무 외 정리 (화면은 남김, 메뉴에서만 숨김)
+  'approvals', // 승인 센터 (예전 개발용, 이 기기에만 저장)
+  'dev-requests', // 개발 요청함 (대표 실험용)
+  'sj-marketing' // SJ마케팅 (대표 실험용)
 ]
 
 /** 항목 목록에서 보이는 것만 골라 VISIBLE_MENU_KEYS 순서로 돌려준다. 같은 키는 첫 번째만. */

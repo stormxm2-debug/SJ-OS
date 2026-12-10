@@ -52,7 +52,7 @@ export default function HubTabs({
                 active ? 'bg-[#0e1e3a] text-white shadow-sm' : 'text-[#475569] hover:bg-[#eef2f8] hover:text-[#0e1e3a]'
               ].join(' ')}
             >
-              {m.label}
+              {m.group ?? m.label}
             </button>
           )
         })}

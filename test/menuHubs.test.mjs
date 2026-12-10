@@ -63,3 +63,35 @@ test('총무: 계정·팀 관리 탭은 안 보이고 직원 현황은 보인다
   assert.ok(tabs.includes('staff-table'))
   assert.ok(!tabs.includes('staff-manage'))
 })
+
+test('겹치던 화면 묶기 (2026-12-10): 하위 탭은 묶음 탭 줄에서 빠지고 하위 탭 줄로', () => {
+  const cov = m.findHub('hub-coverage')
+  const row = m.hubMembersFor(cov, 'fc').map((x) => x.key)
+  assert.ok(row.includes('insurance-analysis') && row.includes('underwriting'))
+  for (const k of ['coverage-analysis', 'coverage-before-after', 'hospital-coverage', 'disease-exceptions']) assert.ok(!row.includes(k), k)
+  assert.deepEqual(m.subTabsFor('coverage-analysis', 'fc').map((x) => x.key), ['insurance-analysis', 'coverage-analysis', 'coverage-before-after', 'hospital-coverage'])
+  assert.deepEqual(m.subTabsFor('underwriting', 'fc').map((x) => x.key), ['underwriting', 'disease-exceptions'])
+  assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'insurance-analysis'), 'hospital-coverage'))
+})
+
+test('하위 탭: 연락처·보험금·소개·고객·증권 보관함 묶음', () => {
+  assert.deepEqual(m.subTabsFor('manager-contacts', 'fc').map((x) => x.key), ['contacts', 'manager-contacts'])
+  assert.deepEqual(m.subTabsFor('claim-assistant', 'fc').map((x) => x.key), ['claim-finder', 'claim-assistant', 'fc-tools'])
+  assert.deepEqual(m.subTabsFor('referrals', 'fc').map((x) => x.key), ['referral-board', 'referrals'])
+  assert.deepEqual(m.subTabsFor('customer', 'fc').map((x) => x.key), ['customer', 'consultation'])
+  assert.deepEqual(m.subTabsFor('birthdays', 'fc').map((x) => x.key), ['today-contacts', 'birthdays'])
+  assert.equal(m.hubOfView('exemptions').key, 'hub-customer', '면책기간 알람은 증권 보관함 아래로')
+  assert.deepEqual(m.subTabsFor('exemptions', 'fc').map((x) => x.key), ['policy-vault', 'exemptions'])
+})
+
+test('하위 탭도 역할 권한을 따른다 (FC는 DB 업체별 시트 없음 → 하위 탭 줄 없음)', () => {
+  assert.deepEqual(m.subTabsFor('leads', 'fc'), [])
+  assert.deepEqual(m.subTabsFor('leads', 'owner').map((x) => x.key), ['leads', 'lead-sheets'])
+  assert.deepEqual(m.subTabsFor('performance', 'owner'), [], '묶음 없는 화면은 하위 탭 없음')
+})
+
+test('업무 외 화면은 메뉴에서만 숨김 (승인 센터·개발 요청함·SJ마케팅)', () => {
+  const ceo = m.hubMembersFor(m.findHub('hub-ceo'), 'owner').map((x) => x.key)
+  assert.ok(!ceo.includes('dev-requests') && !ceo.includes('sj-marketing'))
+  assert.ok(!m.hubMembersFor(m.findHub('hub-admin'), 'owner').map((x) => x.key).includes('approvals'))
+})
