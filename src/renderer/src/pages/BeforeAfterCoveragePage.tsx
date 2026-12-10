@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp, Save, UserRound, FolderOpen, Trash2 } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
@@ -62,6 +62,11 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const [currentId, setCurrentId] = useState<string | undefined>()
   const [saveBusy, setSaveBusy] = useState(false)
   const [saveMsg, setSaveMsg] = useState<string | undefined>()
+  // AI 총평 (고객 저장 시 함께 저장·복원)
+  const [verdict, setVerdict] = useState<CompareVerdict | undefined>()
+  const [verdictBusy, setVerdictBusy] = useState(false)
+  const [verdictMsg, setVerdictMsg] = useState<string | undefined>()
+  const restoredVerdict = useRef<{ key: string; verdict?: CompareVerdict } | undefined>()
 
   useEffect(() => {
     void (async () => {
@@ -87,15 +92,18 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
   // 저장된 분석 다시 열기 — AnalysisDoc[] → Item[](status:'done')로 복원
   const loadSaved = (s: SavedBAAnalysis): void => {
-    setItems(
-      s.docs.map((d) => ({
-        id: d.id || rid(),
-        file: new File([], `${d.insurer || '저장'}.pdf`, { type: 'application/pdf' }),
-        kind: d.kind,
-        status: 'done' as const,
-        doc: { insurer: d.insurer, product: d.product, monthlyPremium: d.monthlyPremium, items: d.items }
-      }))
-    )
+    const restored = s.docs.map((d) => ({
+      id: d.id || rid(),
+      file: new File([], `${d.insurer || '저장'}.pdf`, { type: 'application/pdf' }),
+      kind: d.kind,
+      status: 'done' as const,
+      doc: { insurer: d.insurer, product: d.product, monthlyPremium: d.monthlyPremium, items: d.items }
+    }))
+    // 저장된 AI 총평도 함께 복원 (문서 구성이 바뀌면 아래 effect 가 지운다)
+    restoredVerdict.current = { key: restored.map((it) => `${it.id}:${it.kind}`).join('|'), verdict: s.verdict }
+    setVerdict(s.verdict)
+    setVerdictMsg(undefined)
+    setItems(restored)
     setCustomerId(s.customerId)
     setCustomerName(s.customerName)
     setCustQuery(s.customerName)
@@ -165,12 +173,11 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   }, [cmp])
 
   // AI 총평
-  const [verdict, setVerdict] = useState<CompareVerdict | undefined>()
-  const [verdictBusy, setVerdictBusy] = useState(false)
-  const [verdictMsg, setVerdictMsg] = useState<string | undefined>()
   const docsKey = analysisDocs.map((d) => `${d.id}:${d.kind}`).join('|')
   useEffect(() => {
-    setVerdict(undefined)
+    // 문서 구성이 바뀌면 총평은 무효 — 단, 방금 다시 연 저장본의 총평은 유지한다.
+    const keep = restoredVerdict.current && restoredVerdict.current.key === docsKey ? restoredVerdict.current.verdict : undefined
+    setVerdict(keep)
     setVerdictMsg(undefined)
   }, [docsKey])
   const runVerdict = async (): Promise<void> => {
@@ -178,8 +185,19 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     setVerdictBusy(true)
     setVerdictMsg(undefined)
     const r = await comparePlans(analysisDocs)
-    if (r.ok && r.verdict) setVerdict(r.verdict)
-    else setVerdictMsg(r.disabled ? 'AI 총평 기능이 아직 켜지지 않았습니다. 대표님께 문의해 주세요.' : r.error || '총평에 실패했습니다.')
+    if (r.ok && r.verdict) {
+      setVerdict(r.verdict)
+      restoredVerdict.current = { key: docsKey, verdict: r.verdict }
+      // 이미 저장된 분석이면 총평도 바로 저장본에 반영
+      if (currentId && customerName.trim()) {
+        const sv = await saveBAAnalysis({ id: currentId, customerId, customerName: customerName.trim(), docs: analysisDocs, verdict: r.verdict })
+        if (sv.ok) {
+          setSaveMsg('AI 총평을 저장본에 반영했습니다.')
+          const l = await listBAAnalyses()
+          if (l.ok) setSaved(l.items)
+        }
+      }
+    } else setVerdictMsg(r.disabled ? 'AI 총평 기능이 아직 켜지지 않았습니다. 대표님께 문의해 주세요.' : r.error || '총평에 실패했습니다.')
     setVerdictBusy(false)
   }
 
@@ -192,10 +210,10 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     }
     setSaveBusy(true)
     setSaveMsg(undefined)
-    const r = await saveBAAnalysis({ id: currentId, customerId, customerName: name, docs: analysisDocs })
+    const r = await saveBAAnalysis({ id: currentId, customerId, customerName: name, docs: analysisDocs, verdict })
     if (r.ok) {
       setCurrentId(r.id)
-      setSaveMsg('고객에 저장했습니다.')
+      setSaveMsg(verdict ? '고객에 저장했습니다 (AI 총평 포함).' : '고객에 저장했습니다.')
       const s = await listBAAnalyses()
       if (s.ok) setSaved(s.items)
     } else {
@@ -554,7 +572,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               >
                 <UserRound className="h-4 w-4 shrink-0 text-[#64748b]" />
                 <span className="min-w-0 flex-1 truncate text-[13px] font-extrabold text-[#0e1e3a]">{s.customerName || '이름 미상'}</span>
-                <span className="shrink-0 text-[11px] font-semibold text-[#64748b]">증권 {s.docs.length}건 · {new Date(s.updatedAt).toLocaleDateString('ko-KR')}</span>
+                <span className="shrink-0 text-[11px] font-semibold text-[#64748b]">증권 {s.docs.length}건{s.verdict ? ' · AI 총평' : ''} · {new Date(s.updatedAt).toLocaleDateString('ko-KR')}</span>
                 <button
                   type="button"
                   onClick={() => loadSaved(s)}
