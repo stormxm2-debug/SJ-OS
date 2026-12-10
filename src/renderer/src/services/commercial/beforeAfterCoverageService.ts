@@ -378,7 +378,24 @@ export interface SavedBAAnalysis {
   customerId?: string
   customerName: string
   docs: AnalysisDoc[]
+  /** 저장 당시 받아 둔 AI 총평(없을 수 있음). */
+  verdict?: CompareVerdict
   updatedAt: string
+}
+
+/** 저장된 총평 복원 — 형식이 어긋난 값은 버린다. */
+function parseVerdict(v: any): CompareVerdict | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const list = (x: unknown): string[] => (Array.isArray(x) ? x.map((t) => String(t ?? '').trim()).filter(Boolean) : [])
+  const out: CompareVerdict = {
+    summary: String(v.summary ?? ''),
+    cheapest: String(v.cheapest ?? ''),
+    bestCoverage: String(v.bestCoverage ?? ''),
+    recommendation: String(v.recommendation ?? ''),
+    plans: (Array.isArray(v.plans) ? v.plans : []).map((p: any) => ({ label: String(p?.label ?? ''), pros: list(p?.pros), cons: list(p?.cons) })),
+    cautions: list(v.cautions)
+  }
+  return out.summary || out.recommendation || out.plans.length ? out : undefined
 }
 
 async function sbClient(): Promise<{ client: any; uid: string } | null> {
@@ -395,13 +412,13 @@ async function sbClient(): Promise<{ client: any; uid: string } | null> {
 }
 
 /** 분석을 고객에 저장(또는 갱신). id 를 주면 덮어쓴다. */
-export async function saveBAAnalysis(args: { id?: string; customerId?: string; customerName: string; docs: AnalysisDoc[] }): Promise<{ ok: boolean; id?: string; error?: string }> {
+export async function saveBAAnalysis(args: { id?: string; customerId?: string; customerName: string; docs: AnalysisDoc[]; verdict?: CompareVerdict }): Promise<{ ok: boolean; id?: string; error?: string }> {
   const s = await sbClient()
   if (!s) return { ok: false, error: '로그인(서버 연결) 후 저장할 수 있습니다.' }
   const id = args.id || `ba-${Date.now()}-${Math.floor(Math.random() * 1e6)}`
   const updatedAt = new Date().toISOString()
   // File 등 비직렬화 값은 저장하지 않는다 (docs 는 이미 직렬화 가능).
-  const data = { docs: args.docs, customerName: args.customerName, customerId: args.customerId ?? null, savedAt: updatedAt }
+  const data = { docs: args.docs, customerName: args.customerName, customerId: args.customerId ?? null, verdict: args.verdict ?? null, savedAt: updatedAt }
   try {
     const { error } = await s.client.from('coverage_ba_analyses').upsert({
       id,
@@ -432,6 +449,7 @@ export async function listBAAnalyses(customerId?: string): Promise<{ ok: boolean
       customerId: (r.customer_id as string | null) ?? undefined,
       customerName: String(r.customer_name ?? r.data?.customerName ?? ''),
       docs: Array.isArray(r.data?.docs) ? (r.data.docs as AnalysisDoc[]) : [],
+      verdict: parseVerdict(r.data?.verdict),
       updatedAt: String(r.updated_at ?? '')
     }))
     return { ok: true, items }
