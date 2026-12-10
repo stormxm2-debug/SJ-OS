@@ -8,7 +8,7 @@ import { listHealthRecords, healthProductLabel, type HealthRecordRequest } from 
 import { buildCareRecords } from '@renderer/services/health-record/careWorkspace'
 import { buildDisclosureReport, DISCLOSURE_STATUS_LABEL, type DisclosureStatus } from '@renderer/services/health-record/disclosureCheck'
 import { listInsurerFax, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
-import { buildClaimFormHtml, CLAIM_TYPES, type ClaimType } from '@renderer/services/insurance-claim/claimFormHtml'
+import { buildClaimFormsHtml, CLAIM_TYPES, type ClaimType } from '@renderer/services/insurance-claim/claimFormHtml'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import {
@@ -280,6 +280,7 @@ function ClaimFormTab(): JSX.Element {
   const [editing, setEditing] = useState<{ form: InsurerClaimForm; data: ArrayBuffer } | null>(null)
   const uploadRef = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
   const [custQuery, setCustQuery] = useState('')
   const [custOpen, setCustOpen] = useState(false)
   const loadForms = (): void => void listClaimForms().then(setForms)
@@ -290,12 +291,24 @@ function ClaimFormTab(): JSX.Element {
     loadForms()
   }, [])
 
-  // 보험사 이름이 팩스 목록과 맞으면 접수 팩스번호를 같이 띄운다.
-  const fax = useMemo(() => {
-    const key = insurer.replace(/\s/g, '')
+  const norm = (n: string): string => n.replace(/\s/g, '')
+  const findFax = (name: string): InsurerFax | undefined => {
+    const key = norm(name)
     if (!key) return undefined
-    return faxList.find((f) => f.insurer.replace(/\s/g, '') === key) ?? faxList.find((f) => f.insurer.replace(/\s/g, '').includes(key) || key.includes(f.insurer.replace(/\s/g, '')))
-  }, [insurer, faxList])
+    return faxList.find((f) => norm(f.insurer) === key) ?? faxList.find((f) => norm(f.insurer).includes(key) || key.includes(norm(f.insurer)))
+  }
+  const findForm = (name: string): InsurerClaimForm | undefined => {
+    const key = norm(name)
+    if (!key) return undefined
+    return forms.find((f) => norm(f.insurer) === key) ?? forms.find((f) => norm(f.insurer).includes(key) || key.includes(norm(f.insurer)))
+  }
+  // 보험사 이름이 팩스 목록과 맞으면 접수 팩스번호를 같이 띄운다.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const fax = useMemo(() => findFax(insurer), [insurer, faxList])
+
+  // 이번에 뽑을 보험사: 여러 개 체크했으면 그 목록, 아니면 입력한 한 곳
+  const targets = useMemo(() => (picked.length > 0 ? picked : insurer.trim() ? [insurer.trim()] : []), [picked, insurer])
+  const multi = picked.length >= 2
 
   // 체크로 고를 보험사 목록: 공식 양식 등록된 곳 → 팩스 등록된 곳 → 자주 쓰는 보험사 (중복 제거)
   const insurerChoices = useMemo(() => {
@@ -309,11 +322,8 @@ function ClaimFormTab(): JSX.Element {
   }, [forms, faxList])
 
   // 입력한 보험사와 이름이 맞는 공식 양식
-  const officialForm = useMemo(() => {
-    const key = insurer.replace(/\s/g, '')
-    if (!key) return undefined
-    return forms.find((f) => f.insurer.replace(/\s/g, '') === key) ?? forms.find((f) => f.insurer.replace(/\s/g, '').includes(key) || key.includes(f.insurer.replace(/\s/g, '')))
-  }, [insurer, forms])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const officialForm = useMemo(() => findForm(insurer), [insurer, forms])
 
   // 공식 양식에 눌러서 넣을 값 (키는 양식 자동 배치 템플릿과 공유)
   const presets = useMemo(
@@ -396,28 +406,80 @@ function ClaimFormTab(): JSX.Element {
   }, [custQuery, customers])
   const toggleType = (t: ClaimType): void => setClaimTypes((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]))
 
+  // 공통 양식으로 뽑을 보험사: 여러 개 체크 시 공식 양식이 없는 곳만(전부 공식 양식이면 미리보기는 현재 보험사)
+  const commonTargets = useMemo(() => {
+    if (!multi) return [insurer]
+    const rest = targets.filter((n) => !findForm(n))
+    return rest.length > 0 ? rest : [insurer]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [multi, targets, insurer, forms])
+  const officialTargets = useMemo(
+    () => (multi ? targets.filter((n) => findForm(n)) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [multi, targets, forms]
+  )
+
   const html = useMemo(
     () =>
-      buildClaimFormHtml({
-        insurer,
-        fax: fax?.fax,
-        policyNo,
-        insuredName,
-        insuredBirth,
-        insuredPhone,
-        accidentDate,
-        hospital,
-        diagnosis,
-        claimTypes,
-        detail,
-        bank,
-        account,
-        accountHolder,
-        claimDate,
-        fcName: session.name
-      }),
-    [insurer, fax, policyNo, insuredName, insuredBirth, insuredPhone, accidentDate, hospital, diagnosis, claimTypes, detail, bank, account, accountHolder, claimDate, session.name]
+      buildClaimFormsHtml(
+        commonTargets.map((name) => ({
+          insurer: name,
+          fax: findFax(name)?.fax,
+          policyNo,
+          insuredName,
+          insuredBirth,
+          insuredPhone,
+          accidentDate,
+          hospital,
+          diagnosis,
+          claimTypes,
+          detail,
+          bank,
+          account,
+          accountHolder,
+          claimDate,
+          fcName: session.name
+        }))
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [commonTargets, faxList, policyNo, insuredName, insuredBirth, insuredPhone, accidentDate, hospital, diagnosis, claimTypes, detail, bank, account, accountHolder, claimDate, session.name]
   )
+
+  // 체크한 보험사 중 공식 양식이 있는 곳을 모두 채워 한 PDF로 합쳐 내려받는다.
+  const downloadOfficialBatch = async (): Promise<void> => {
+    if (officialTargets.length === 0 || formBusy) return
+    setFormBusy(true)
+    setFormNote(undefined)
+    try {
+      const { fillPdf, mergePdfs } = await import('@renderer/services/files/pdfFill')
+      const values = expandClaimValues(Object.fromEntries(presets.map((p) => [p.key, p.value])))
+      const parts: Uint8Array[] = []
+      const failed: string[] = []
+      for (const name of officialTargets) {
+        const form = findForm(name)
+        if (!form) continue
+        const res = await downloadClaimForm(form)
+        if (!res.ok || !res.data) {
+          failed.push(name)
+          continue
+        }
+        parts.push(await fillPdf(res.data, templateToItems(mergeClaimTemplate(form.template, defaultClaimTemplate(form.insurer)), values)))
+      }
+      if (parts.length > 0) {
+        const merged = await mergePdfs(parts)
+        const url = URL.createObjectURL(new Blob([merged.slice().buffer], { type: 'application/pdf' }))
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `청구서_${insuredName.trim() || '고객'}_${parts.length}개사.pdf`
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      }
+      setFormNote([parts.length ? `공식 양식 ${parts.length}곳을 한 PDF로 내려받았습니다.` : '', failed.length ? `불러오지 못함: ${failed.join(', ')}` : ''].filter(Boolean).join(' · '))
+    } catch {
+      setFormNote('한꺼번에 뽑는 중 오류가 발생했습니다. 보험사별 [양식으로 작성]을 이용해주세요.')
+    }
+    setFormBusy(false)
+  }
 
   const print = (): void => {
     const w = frameRef.current?.contentWindow
@@ -474,17 +536,22 @@ function ClaimFormTab(): JSX.Element {
             ) : null}
           </div>
           <div>
-            <span className="mb-1 block text-[12px] font-bold text-[#475569]">보험사 체크 (눌러서 선택 · 📄 = 공식 양식 등록됨)</span>
+            <span className="mb-1 block text-[12px] font-bold text-[#475569]">보험사 체크 (여러 곳 선택 가능 · 📄 = 공식 양식 등록됨)</span>
             <div className="flex flex-wrap gap-1.5">
               {insurerChoices.map((name) => {
-                const on = insurer.replace(/\s/g, '') === name.replace(/\s/g, '')
+                const on = picked.some((x) => norm(x) === norm(name)) || (picked.length === 0 && norm(insurer) === norm(name))
                 const hasForm = forms.some((f) => f.insurer.replace(/\s/g, '') === name.replace(/\s/g, ''))
                 return (
                   <button
                     key={name}
                     type="button"
                     aria-pressed={on}
-                    onClick={() => setInsurer(on ? '' : name)}
+                    onClick={() => {
+                      // 여러 곳 체크 가능 — 마지막에 누른 곳이 아래 '현재 보험사'가 된다.
+                      const next = on ? picked.filter((x) => norm(x) !== norm(name)) : [...picked, name]
+                      setPicked(next)
+                      setInsurer(on ? (next[next.length - 1] ?? '') : name)
+                    }}
                     className={[
                       'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[12px] font-bold',
                       on ? 'border-[#4f46e5] bg-[#4f46e5] text-white' : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f1f5f9]'
@@ -500,7 +567,12 @@ function ClaimFormTab(): JSX.Element {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Field label="보험사 * (목록에 없으면 직접 입력)">
-              <input list="fc-tools-insurers" value={insurer} onChange={(e) => setInsurer(e.target.value)} placeholder="예) 삼성화재" className={inputCls} />
+              <input list="fc-tools-insurers" value={insurer}
+                onChange={(e) => {
+                  setInsurer(e.target.value)
+                  if (picked.length < 2) setPicked([]) // 직접 입력하면 한 곳 체크는 풀린다(여러 곳 체크는 유지)
+                }}
+                placeholder="예) 삼성화재" className={inputCls} />
               <datalist id="fc-tools-insurers">
                 {faxList.map((f) => (
                   <option key={f.id} value={f.insurer} />
@@ -628,13 +700,33 @@ function ClaimFormTab(): JSX.Element {
           <Field label="청구일">
             <input type="date" value={claimDate} onChange={(e) => setClaimDate(e.target.value)} className={inputCls} />
           </Field>
+          {multi ? (
+            <div className="rounded-xl border border-[#a5b4fc] bg-[#eef2ff] px-3 py-2.5 text-[#3730a3]">
+              <div className="text-[13px] font-extrabold">체크한 {targets.length}개 보험사 한꺼번에 뽑기</div>
+              <p className="mt-0.5 text-[11px] leading-5 text-[#4338ca]">
+                공식 양식 {officialTargets.length}곳{officialTargets.length ? ` (${officialTargets.join(', ')})` : ''} · 공통 양식 {targets.length - officialTargets.length}곳
+                {targets.length - officialTargets.length ? ` (${targets.filter((n) => !officialTargets.includes(n)).join(', ')})` : ''}
+              </p>
+              {officialTargets.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => void downloadOfficialBatch()}
+                  disabled={formBusy || !insuredName.trim()}
+                  className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#4f46e5] px-4 py-2.5 text-sm font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                >
+                  {formBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSignature className="h-4 w-4" />} 공식 양식 {officialTargets.length}곳 한 PDF로 받기
+                </button>
+              ) : null}
+              <p className="mt-1.5 text-[11px] leading-5 text-[#4338ca]">체크·서명 칸은 비워서 나옵니다. 고객이 직접 표시·서명해야 합니다.</p>
+            </div>
+          ) : null}
           <button
             type="button"
             onClick={print}
-            disabled={!insurer.trim() || !insuredName.trim()}
+            disabled={(multi ? targets.length - officialTargets.length === 0 : !insurer.trim()) || !insuredName.trim()}
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0e1e3a] px-4 py-3 text-sm font-extrabold text-white hover:brightness-125 disabled:opacity-50"
           >
-            <Printer className="h-4 w-4" /> 공통 양식 인쇄 · PDF 저장
+            <Printer className="h-4 w-4" /> {multi ? `공통 양식 ${targets.length - officialTargets.length}곳 한 번에 인쇄 · PDF 저장` : '공통 양식 인쇄 · PDF 저장'}
           </button>
           <p className="text-[11px] leading-5 text-[#64748b]">
             공식 양식이 등록된 보험사는 위 [양식으로 작성]을 쓰세요. 공통 양식은 미등록 보험사용이며, 보험사가 자사 양식을 요구할 수 있습니다. 서명은 자필로 받으세요.
