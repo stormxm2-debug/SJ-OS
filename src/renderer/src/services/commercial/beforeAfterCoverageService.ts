@@ -229,6 +229,147 @@ export function buildBeforeAfter(docs: AnalysisDoc[]): BeforeAfter {
   }
 }
 
+// ── 회사별 설계안 비교 (이후 파일 = 각각 별도 안, 합치지 않는다) ───────────────
+export interface PlanCol {
+  id: string
+  /** 화면 표시명 — 보험사명(중복이면 번호), 없으면 파일명. */
+  label: string
+  insurer: string | null
+  product: string | null
+  premium: number
+}
+export interface CompareRow {
+  category: CoverageCategory
+  before: CellItem[]
+  /** plans[i] = Comparison.plans[i] 의 해당 카테고리 담보. */
+  plans: CellItem[][]
+}
+export interface Comparison {
+  rows: CompareRow[]
+  beforePremium: number
+  beforeInsurers: string[]
+  hasBefore: boolean
+  plans: PlanCol[]
+}
+
+export function cellsSum(cells: CellItem[]): number {
+  return cells.reduce((s, c) => s + (c.amountManwon ?? 0), 0)
+}
+
+/** 이전(기존 보험)은 합산, 이후는 파일마다 별도 안으로 나눠 카테고리별 비교표를 만든다. */
+export function buildComparison(docs: AnalysisDoc[]): Comparison {
+  const before = docs.filter((d) => d.kind === 'before')
+  const after = docs.filter((d) => d.kind === 'after')
+  const toCells = (d: AnalysisDoc, category: CoverageCategory): CellItem[] =>
+    d.items.filter((it) => it.category === category).map((it) => ({ label: it.label, amountText: it.amountText, amountManwon: it.amountManwon, insurer: d.insurer }))
+
+  const used = new Map<string, number>()
+  const plans: PlanCol[] = after.map((d, i) => {
+    const baseName = (d.insurer ?? '').trim() || d.fileName.replace(/\.[^.]+$/, '') || `안 ${i + 1}`
+    const n = (used.get(baseName) ?? 0) + 1
+    used.set(baseName, n)
+    return { id: d.id, label: n > 1 ? `${baseName} (${n})` : baseName, insurer: d.insurer, product: d.product, premium: d.monthlyPremium ?? 0 }
+  })
+
+  const rows: CompareRow[] = []
+  for (const category of COVERAGE_CATEGORIES) {
+    const b = before.flatMap((d) => toCells(d, category))
+    const p = after.map((d) => toCells(d, category))
+    if (b.length || p.some((cells) => cells.length)) rows.push({ category, before: b, plans: p })
+  }
+  return {
+    rows,
+    beforePremium: before.reduce((s, d) => s + (d.monthlyPremium ?? 0), 0),
+    beforeInsurers: uniq(before.map((d) => d.insurer)),
+    hasBefore: before.length > 0,
+    plans
+  }
+}
+
+export interface CompareVerdict {
+  summary: string
+  cheapest: string
+  bestCoverage: string
+  recommendation: string
+  plans: { label: string; pros: string[]; cons: string[] }[]
+  cautions: string[]
+}
+
+/** AI 총평 — 추출된 담보·금액만 보낸다(파일·고객 이름은 보내지 않는다). */
+export async function comparePlans(docs: AnalysisDoc[]): Promise<{ ok: boolean; verdict?: CompareVerdict; error?: string; disabled?: boolean }> {
+  const base = getFunctionsBaseUrl()
+  const anon = getSupabaseAnonKey()
+  if (!base || !anon) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  const cmp = buildComparison(docs)
+  if (cmp.plans.length === 0) return { ok: false, error: '비교할 이후(신규) 설계안이 없습니다.' }
+  const slim = (d: AnalysisDoc): { category: string; label: string; amountManwon: number | null; amountText: string }[] =>
+    d.items.map((it) => ({ category: it.category, label: it.label, amountManwon: it.amountManwon, amountText: it.amountText }))
+  const beforeDocs = docs.filter((d) => d.kind === 'before')
+  const body = {
+    before: beforeDocs.length ? { premium: cmp.beforePremium || null, items: beforeDocs.flatMap(slim) } : null,
+    plans: docs
+      .filter((d) => d.kind === 'after')
+      .map((d, i) => ({ label: cmp.plans[i].label, insurer: d.insurer, product: d.product, premium: d.monthlyPremium, items: slim(d) }))
+  }
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 120000)
+  try {
+    const token = (await bearer()) ?? anon
+    const res = await fetch(`${base}/coverage-compare`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+      signal: controller.signal
+    })
+    const payload = (await res.json().catch(() => null)) as Record<string, unknown> | null
+    if (!res.ok || !payload?.success) {
+      const disabled = payload?.code === 'ANTHROPIC_API_KEY_MISSING' || res.status === 404
+      return { ok: false, error: String(payload?.error ?? `총평 실패 (HTTP ${res.status})`), disabled }
+    }
+    const r = (payload.result ?? {}) as Record<string, unknown>
+    const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((s) => String(s ?? '').trim()).filter(Boolean) : [])
+    return {
+      ok: true,
+      verdict: {
+        summary: String(r.summary ?? ''),
+        cheapest: String(r.cheapest ?? ''),
+        bestCoverage: String(r.bestCoverage ?? ''),
+        recommendation: String(r.recommendation ?? ''),
+        plans: (Array.isArray(r.plans) ? (r.plans as Record<string, unknown>[]) : []).map((p) => ({ label: String(p.label ?? ''), pros: list(p.pros), cons: list(p.cons) })),
+        cautions: list(r.cautions)
+      }
+    }
+  } catch (e) {
+    const aborted = e instanceof DOMException && e.name === 'AbortError'
+    return { ok: false, error: aborted ? '총평 시간이 초과되었습니다. 다시 시도해 주세요.' : '총평 중 오류가 발생했습니다.' }
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+/** 회사별 비교표를 엑셀로 — 열: 카테고리 | 이전 | 안1 | 안2 … (칸마다 합계 + 담보 목록). */
+export function exportComparisonXlsx(cmp: Comparison, customerName: string): void {
+  const cellText = (cells: CellItem[]): string => {
+    if (cells.length === 0) return ''
+    const lines = cells.map((c) => `${c.label} ${cellAmountLabel(c)}`)
+    const sum = cellsSum(cells)
+    return cells.length > 1 && sum > 0 ? [`합계 ${fmtManwon(sum)}`, ...lines].join('\n') : lines.join('\n')
+  }
+  const aoa: (string | number)[][] = []
+  aoa.push([`${customerName || '고객'} 보장분석 (회사별 비교)`])
+  aoa.push([])
+  aoa.push(['구분', ...(cmp.hasBefore ? ['이전(기존)'] : []), ...cmp.plans.map((p) => p.label)])
+  aoa.push(['월 보험료', ...(cmp.hasBefore ? [fmtWon(cmp.beforePremium)] : []), ...cmp.plans.map((p) => (p.premium ? fmtWon(p.premium) : '—'))])
+  aoa.push(['상품', ...(cmp.hasBefore ? [cmp.beforeInsurers.join(', ')] : []), ...cmp.plans.map((p) => p.product ?? '')])
+  for (const row of cmp.rows) aoa.push([row.category, ...(cmp.hasBefore ? [cellText(row.before)] : []), ...row.plans.map(cellText)])
+  const ws = XLSX.utils.aoa_to_sheet(aoa)
+  ws['!cols'] = [{ wch: 12 }, ...(cmp.hasBefore ? [{ wch: 34 }] : []), ...cmp.plans.map(() => ({ wch: 34 }))]
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, '회사별 비교')
+  const day = new Date().toISOString().slice(0, 10)
+  XLSX.writeFile(wb, `보장분석_회사비교_${(customerName || '고객').replace(/[\\/?*[\]:]/g, ' ')}_${day}.xlsx`)
+}
+
 // ── 고객에 저장 · 이력 (coverage_ba_analyses) ────────────────────────────────
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
