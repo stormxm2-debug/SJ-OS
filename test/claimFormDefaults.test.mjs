@@ -16,7 +16,7 @@ await build({
   outfile: resolve(outdir, 'm.mjs'),
   logLevel: 'silent'
 })
-const { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate } = await import(pathToFileURL(resolve(outdir, 'm.mjs')).href)
+const { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate, inferInsurerFromFileName } = await import(pathToFileURL(resolve(outdir, 'm.mjs')).href)
 
 test('삼성화재는 기본 위치가 있고, 좌표는 모두 페이지 안(0~1)이다', () => {
   const slots = defaultClaimTemplate('삼성 화재')
@@ -57,4 +57,11 @@ test('저장된 위치가 우선이고, 없는 항목만 기본 위치로 보충
   assert.equal(merged[0].xf, 0.5)
   assert.ok(merged.some((s) => s.fieldKey === 'hospital'))
   assert.deepEqual(mergeClaimTemplate(saved, []), saved)
+})
+
+test('파일 이름에서 보험사를 찾는다', () => {
+  assert.equal(inferInsurerFromFileName('삼성화재_보험금청구서-설계사닷컴.pdf'), '삼성화재')
+  assert.equal(inferInsurerFromFileName('db 손해보험 청구서.PDF'), 'DB손해보험')
+  assert.equal(inferInsurerFromFileName('우리회사전용_청구서.pdf', ['우리회사전용']), '우리회사전용')
+  assert.equal(inferInsurerFromFileName('청구서.pdf'), undefined)
 })

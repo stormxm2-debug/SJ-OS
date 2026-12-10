@@ -84,3 +84,24 @@ export function expandClaimValues(values: Record<string, string>): Record<string
   if (birth) out.insuredBirth6 = `${birth.y.slice(2)}${birth.m}${birth.d}`
   return out
 }
+
+/** 파일 이름에서 보험사를 알아내기 위한 주요 보험사 이름(긴 이름 우선 비교). */
+const KNOWN_INSURERS = [
+  '삼성화재', '삼성생명', '현대해상', 'DB손해보험', 'DB생명', 'KB손해보험', 'KB라이프', '메리츠화재', '한화손해보험', '한화생명',
+  '롯데손해보험', '흥국화재', '흥국생명', 'MG손해보험', '농협손해보험', '농협생명', '하나손해보험', '하나생명', '교보생명', '교보라이프플래닛',
+  '신한라이프', '동양생명', '미래에셋생명', 'ABL생명', 'AIA생명', 'AIG손해보험', '라이나생명', '라이나손해보험', '메트라이프', '푸본현대생명',
+  'KDB생명', 'iM라이프', 'IBK연금보험', '처브라이프', '카디프생명', 'AXA손해보험', '캐롯손해보험', '카카오페이손해보험', '우체국보험', '새마을금고'
+]
+
+/**
+ * 양식 파일 이름에서 보험사 이름을 찾는다. (예: "삼성화재_보험금청구서.pdf" → "삼성화재")
+ * extra(팩스 목록 등 앱에 등록된 보험사 이름)를 먼저 보고, 없으면 주요 보험사 목록에서 찾는다.
+ */
+export function inferInsurerFromFileName(fileName: string, extra: string[] = []): string | undefined {
+  const key = (fileName ?? '').replace(/\.pdf$/i, '').replace(/[\s_\-.()[\]]/g, '').toLowerCase()
+  if (!key) return undefined
+  const names = [...extra, ...KNOWN_INSURERS].map((n) => n.trim()).filter(Boolean)
+  return names
+    .sort((a, b) => b.length - a.length)
+    .find((n) => key.includes(n.replace(/\s/g, '').toLowerCase()))
+}
