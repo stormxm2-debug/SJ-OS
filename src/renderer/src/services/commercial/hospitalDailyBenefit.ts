@@ -40,7 +40,15 @@ export function isDailyItem(it: DailyItemInput): boolean {
   if (it.amountManwon == null || it.amountManwon <= 0) return false
   const l = norm(it.label)
   if (/일당/.test(l) || /\/일|1일당|일당/.test(it.amountText ?? '')) return true
+  // 생명보험사 표기("입원특약"·"입원급여금"·"간병인사용입원" 등)는 '일당' 글자가 없다.
+  // 일시금(위로금·진단·수술 등)이 아니고 하루 금액으로 볼 만한 크기(100만원 이하)면 일당으로 본다.
+  if (/입원|간병|간호/.test(l) && !/위로금|진단|수술|일시금|치료비|지원금/.test(l) && it.amountManwon <= 100) return true
   return false
+}
+
+/** 입원비 카테고리인데 하루 금액으로 해석하지 못한 담보(표에 못 넣은 것). */
+export function unparsedDailyItems(items: DailyItemInput[]): DailyItemInput[] {
+  return items.filter((it) => !isDailyItem(it))
 }
 
 /** 담보명 하나를 병원·원인·종류로 해석. 일당이 아니면 null. */
@@ -153,4 +161,28 @@ export function buildDailyTable(items: DailyItemInput[]): DailyTable {
 /** 표에 보여줄 값이 하나라도 있는지. */
 export function hasDailyData(t: DailyTable): boolean {
   return (['질병', '상해'] as DailyCause[]).some((c) => HOSPITAL_TYPES.some((h) => t[c][h].items.length > 0))
+}
+
+/** 여러 회사안을 함께 가입했을 때의 합계표 (칸별 금액을 더한다). */
+export function sumDailyTables(tables: DailyTable[]): DailyTable {
+  const out = { 질병: {}, 상해: {} } as DailyTable
+  for (const cause of ['질병', '상해'] as DailyCause[]) {
+    for (const h of HOSPITAL_TYPES) {
+      const cell = emptyCell()
+      for (const t of tables) {
+        const c = t[cause][h]
+        cell.base += c.base
+        cell.room1 += c.room1
+        cell.room23 += c.room23
+        cell.caregiver += c.caregiver
+        cell.integrated += c.integrated
+        cell.icu += c.icu
+        cell.late += c.late
+        cell.items.push(...c.items)
+      }
+      cell.max = cell.base + Math.max(cell.room1, cell.room23) + Math.max(cell.caregiver, cell.integrated)
+      out[cause][h] = cell
+    }
+  }
+  return out
 }
