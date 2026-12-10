@@ -105,3 +105,6 @@ export function inferInsurerFromFileName(fileName: string, extra: string[] = [])
     .sort((a, b) => b.length - a.length)
     .find((n) => key.includes(n.replace(/\s/g, '').toLowerCase()))
 }
+
+/** 청구서 화면에서 바로 체크할 수 있게 보여 주는 자주 쓰는 보험사. */
+export const COMMON_INSURERS = ['삼성화재', '현대해상', 'DB손해보험', 'KB손해보험', '메리츠화재', '한화손해보험', '롯데손해보험', '흥국화재', '삼성생명', '한화생명', '교보생명', '신한라이프']

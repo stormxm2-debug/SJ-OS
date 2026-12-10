@@ -1,6 +1,6 @@
-import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate, inferInsurerFromFileName } from '@renderer/services/insurance-claim/claimFormDefaults'
+import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate, inferInsurerFromFileName, COMMON_INSURERS } from '@renderer/services/insurance-claim/claimFormDefaults'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ClipboardCheck, Coins, FileSignature, Loader2, Printer, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Zap, Upload, FileCheck2, Search, PencilLine } from 'lucide-react'
+import { ClipboardCheck, Coins, FileSignature, Loader2, Printer, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Zap, Upload, FileCheck2, Search, PencilLine, Check } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -297,6 +297,17 @@ function ClaimFormTab(): JSX.Element {
     return faxList.find((f) => f.insurer.replace(/\s/g, '') === key) ?? faxList.find((f) => f.insurer.replace(/\s/g, '').includes(key) || key.includes(f.insurer.replace(/\s/g, '')))
   }, [insurer, faxList])
 
+  // 체크로 고를 보험사 목록: 공식 양식 등록된 곳 → 팩스 등록된 곳 → 자주 쓰는 보험사 (중복 제거)
+  const insurerChoices = useMemo(() => {
+    const seen = new Set<string>()
+    return [...forms.map((f) => f.insurer), ...faxList.map((f) => f.insurer), ...COMMON_INSURERS].filter((n) => {
+      const k = n.replace(/\s/g, '')
+      if (!k || seen.has(k)) return false
+      seen.add(k)
+      return true
+    })
+  }, [forms, faxList])
+
   // 입력한 보험사와 이름이 맞는 공식 양식
   const officialForm = useMemo(() => {
     const key = insurer.replace(/\s/g, '')
@@ -462,8 +473,33 @@ function ClaimFormTab(): JSX.Element {
               </div>
             ) : null}
           </div>
+          <div>
+            <span className="mb-1 block text-[12px] font-bold text-[#475569]">보험사 체크 (눌러서 선택 · 📄 = 공식 양식 등록됨)</span>
+            <div className="flex flex-wrap gap-1.5">
+              {insurerChoices.map((name) => {
+                const on = insurer.replace(/\s/g, '') === name.replace(/\s/g, '')
+                const hasForm = forms.some((f) => f.insurer.replace(/\s/g, '') === name.replace(/\s/g, ''))
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setInsurer(on ? '' : name)}
+                    className={[
+                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[12px] font-bold',
+                      on ? 'border-[#4f46e5] bg-[#4f46e5] text-white' : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f1f5f9]'
+                    ].join(' ')}
+                  >
+                    {on ? <Check className="h-3.5 w-3.5" /> : null}
+                    {name}
+                    {hasForm ? ' 📄' : ''}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-2">
-            <Field label="보험사 *">
+            <Field label="보험사 * (목록에 없으면 직접 입력)">
               <input list="fc-tools-insurers" value={insurer} onChange={(e) => setInsurer(e.target.value)} placeholder="예) 삼성화재" className={inputCls} />
               <datalist id="fc-tools-insurers">
                 {faxList.map((f) => (
