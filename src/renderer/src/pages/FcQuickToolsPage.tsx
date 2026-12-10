@@ -1,6 +1,6 @@
 import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate, inferInsurerFromFileName, COMMON_INSURERS } from '@renderer/services/insurance-claim/claimFormDefaults'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ClipboardCheck, Coins, FileSignature, Loader2, Printer, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Zap, Upload, FileCheck2, Search, PencilLine, Check } from 'lucide-react'
+import { ClipboardCheck, Coins, FileSignature, Loader2, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Zap, Upload, FileCheck2, Search, PencilLine, Check } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -8,7 +8,6 @@ import { listHealthRecords, healthProductLabel, type HealthRecordRequest } from 
 import { buildCareRecords } from '@renderer/services/health-record/careWorkspace'
 import { buildDisclosureReport, DISCLOSURE_STATUS_LABEL, type DisclosureStatus } from '@renderer/services/health-record/disclosureCheck'
 import { listInsurerFax, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
-import { buildClaimFormsHtml, CLAIM_TYPES, type ClaimType } from '@renderer/services/insurance-claim/claimFormHtml'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import {
@@ -253,7 +252,6 @@ function Field({ label, children }: { label: string; children: ReactNode }): JSX
 
 function ClaimFormTab(): JSX.Element {
   const { session } = useSession()
-  const frameRef = useRef<HTMLIFrameElement>(null)
   const [faxList, setFaxList] = useState<InsurerFax[]>([])
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
 
@@ -265,7 +263,6 @@ function ClaimFormTab(): JSX.Element {
   const [accidentDate, setAccidentDate] = useState('')
   const [hospital, setHospital] = useState('')
   const [diagnosis, setDiagnosis] = useState('')
-  const [claimTypes, setClaimTypes] = useState<ClaimType[]>([])
   const [detail, setDetail] = useState('')
   const [bank, setBank] = useState('')
   const [account, setAccount] = useState('')
@@ -308,7 +305,6 @@ function ClaimFormTab(): JSX.Element {
 
   // 이번에 뽑을 보험사: 여러 개 체크했으면 그 목록, 아니면 입력한 한 곳
   const targets = useMemo(() => (picked.length > 0 ? picked : insurer.trim() ? [insurer.trim()] : []), [picked, insurer])
-  const multi = picked.length >= 2
 
   // 체크로 고를 보험사 목록: 공식 양식 등록된 곳 → 팩스 등록된 곳 → 자주 쓰는 보험사 (중복 제거)
   const insurerChoices = useMemo(() => {
@@ -344,17 +340,17 @@ function ClaimFormTab(): JSX.Element {
     [insuredName, insuredBirth, insuredPhone, policyNo, accidentDate, hospital, diagnosis, detail, bank, account, accountHolder, claimDate]
   )
 
-  const openOfficial = async (): Promise<void> => {
-    if (!officialForm || formBusy) return
+  const openOfficial = async (form: InsurerClaimForm | undefined): Promise<void> => {
+    if (!form || formBusy) return
     setFormBusy(true)
     setFormNote(undefined)
-    const res = await downloadClaimForm(officialForm)
+    const res = await downloadClaimForm(form)
     setFormBusy(false)
     if (!res.ok || !res.data) {
       setFormNote(res.error ?? '양식 파일을 불러오지 못했습니다.')
       return
     }
-    setEditing({ form: officialForm, data: res.data })
+    setEditing({ form, data: res.data })
   }
 
   // 공식 양식 PDF 등록 — 여러 개를 한 번에(드래그 포함). 파일 이름에서 보험사를 찾고,
@@ -404,46 +400,13 @@ function ClaimFormTab(): JSX.Element {
       .filter((c) => (c.name ?? '').replace(/\s/g, '').toLowerCase().includes(q) || (digits.length >= 3 && (c.phone ?? '').replace(/\D/g, '').includes(digits)))
       .slice(0, 8)
   }, [custQuery, customers])
-  const toggleType = (t: ClaimType): void => setClaimTypes((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]))
-
-  // 공통 양식으로 뽑을 보험사: 여러 개 체크 시 공식 양식이 없는 곳만(전부 공식 양식이면 미리보기는 현재 보험사)
-  const commonTargets = useMemo(() => {
-    if (!multi) return [insurer]
-    const rest = targets.filter((n) => !findForm(n))
-    return rest.length > 0 ? rest : [insurer]
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [multi, targets, insurer, forms])
+  // 체크한(또는 입력한) 보험사 중 공식 양식이 등록된 곳 / 아직 없는 곳
   const officialTargets = useMemo(
-    () => (multi ? targets.filter((n) => findForm(n)) : []),
+    () => targets.filter((n) => findForm(n)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [multi, targets, forms]
+    [targets, forms]
   )
-
-  const html = useMemo(
-    () =>
-      buildClaimFormsHtml(
-        commonTargets.map((name) => ({
-          insurer: name,
-          fax: findFax(name)?.fax,
-          policyNo,
-          insuredName,
-          insuredBirth,
-          insuredPhone,
-          accidentDate,
-          hospital,
-          diagnosis,
-          claimTypes,
-          detail,
-          bank,
-          account,
-          accountHolder,
-          claimDate,
-          fcName: session.name
-        }))
-      ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [commonTargets, faxList, policyNo, insuredName, insuredBirth, insuredPhone, accidentDate, hospital, diagnosis, claimTypes, detail, bank, account, accountHolder, claimDate, session.name]
-  )
+  const missingTargets = targets.filter((n) => !officialTargets.includes(n))
 
   // 체크한 보험사 중 공식 양식이 있는 곳을 모두 채워 한 PDF로 합쳐 내려받는다.
   const downloadOfficialBatch = async (): Promise<void> => {
@@ -479,13 +442,6 @@ function ClaimFormTab(): JSX.Element {
       setFormNote('한꺼번에 뽑는 중 오류가 발생했습니다. 보험사별 [양식으로 작성]을 이용해주세요.')
     }
     setFormBusy(false)
-  }
-
-  const print = (): void => {
-    const w = frameRef.current?.contentWindow
-    if (!w) return
-    w.focus()
-    w.print()
   }
 
   return (
@@ -586,7 +542,7 @@ function ClaimFormTab(): JSX.Element {
           <div className={['rounded-xl border px-3 py-2 text-[13px] font-semibold', fax ? 'border-[#6ee7b7] bg-[#d1fae5] text-[#065f46]' : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'].join(' ')}>
             {fax ? `📠 ${fax.insurer} 접수 팩스 ${fax.fax}${fax.label ? ` (${fax.label})` : ''}` : '보험사를 고르면 등록된 접수 팩스번호가 여기 뜹니다.'}
           </div>
-          {/* 보험사 공식 양식 — 등록돼 있으면 그 양식으로 작성, 없으면 공통 양식 */}
+          {/* 보험사 공식 양식 — 청구서는 각 보험사 양식으로만 작성한다 */}
           <div className={['rounded-xl border px-3 py-2.5', officialForm ? 'border-[#a5b4fc] bg-[#eef2ff]' : 'border-[#e2e8f0] bg-[#f8fafc]'].join(' ')}>
             {officialForm ? (
               <>
@@ -602,7 +558,7 @@ function ClaimFormTab(): JSX.Element {
                 </p>
                 <button
                   type="button"
-                  onClick={() => void openOfficial()}
+                  onClick={() => void openOfficial(officialForm)}
                   disabled={formBusy || !insuredName.trim()}
                   className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#4f46e5] px-4 py-2.5 text-sm font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                 >
@@ -611,7 +567,7 @@ function ClaimFormTab(): JSX.Element {
               </>
             ) : (
               <p className="text-[12px] text-[#64748b]">
-                {insurer.trim() ? `${insurer.trim()} 공식 양식이 아직 등록되지 않았습니다 — 아래 공통 양식으로 출력됩니다.` : '보험사를 입력하면 등록된 공식 양식을 찾아 줍니다.'}
+                {insurer.trim() ? `${insurer.trim()} 공식 양식이 아직 등록되지 않았습니다. ${canManageForms ? '아래에 그 보험사 청구서 PDF를 등록해 주세요.' : '총무·대표에게 양식 등록을 요청해 주세요.'}` : '보험사를 체크하면 등록된 공식 양식을 찾아 줍니다.'}
               </p>
             )}
             {canManageForms ? (
@@ -654,24 +610,6 @@ function ClaimFormTab(): JSX.Element {
           <Field label="연락처">
             <input inputMode="tel" value={insuredPhone} onChange={(e) => setInsuredPhone(e.target.value)} className={inputCls} />
           </Field>
-          <Field label="청구 유형 (여러 개 선택)">
-            <div className="flex flex-wrap gap-1.5">
-              {CLAIM_TYPES.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => toggleType(t)}
-                  aria-pressed={claimTypes.includes(t)}
-                  className={[
-                    'rounded-full border px-2.5 py-1 text-[12px] font-bold transition',
-                    claimTypes.includes(t) ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : 'border-[#cbd5e1] bg-white text-[#475569]'
-                  ].join(' ')}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-          </Field>
           <div className="grid grid-cols-2 gap-2">
             <Field label="사고(발병)일">
               <input type="date" value={accidentDate} onChange={(e) => setAccidentDate(e.target.value)} className={inputCls} />
@@ -700,42 +638,64 @@ function ClaimFormTab(): JSX.Element {
           <Field label="청구일">
             <input type="date" value={claimDate} onChange={(e) => setClaimDate(e.target.value)} className={inputCls} />
           </Field>
-          {multi ? (
-            <div className="rounded-xl border border-[#a5b4fc] bg-[#eef2ff] px-3 py-2.5 text-[#3730a3]">
-              <div className="text-[13px] font-extrabold">체크한 {targets.length}개 보험사 한꺼번에 뽑기</div>
-              <p className="mt-0.5 text-[11px] leading-5 text-[#4338ca]">
-                공식 양식 {officialTargets.length}곳{officialTargets.length ? ` (${officialTargets.join(', ')})` : ''} · 공통 양식 {targets.length - officialTargets.length}곳
-                {targets.length - officialTargets.length ? ` (${targets.filter((n) => !officialTargets.includes(n)).join(', ')})` : ''}
-              </p>
-              {officialTargets.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => void downloadOfficialBatch()}
-                  disabled={formBusy || !insuredName.trim()}
-                  className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#4f46e5] px-4 py-2.5 text-sm font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                >
-                  {formBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSignature className="h-4 w-4" />} 공식 양식 {officialTargets.length}곳 한 PDF로 받기
-                </button>
-              ) : null}
-              <p className="mt-1.5 text-[11px] leading-5 text-[#4338ca]">체크·서명 칸은 비워서 나옵니다. 고객이 직접 표시·서명해야 합니다.</p>
-            </div>
-          ) : null}
-          <button
-            type="button"
-            onClick={print}
-            disabled={(multi ? targets.length - officialTargets.length === 0 : !insurer.trim()) || !insuredName.trim()}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0e1e3a] px-4 py-3 text-sm font-extrabold text-white hover:brightness-125 disabled:opacity-50"
-          >
-            <Printer className="h-4 w-4" /> {multi ? `공통 양식 ${targets.length - officialTargets.length}곳 한 번에 인쇄 · PDF 저장` : '공통 양식 인쇄 · PDF 저장'}
-          </button>
-          <p className="text-[11px] leading-5 text-[#64748b]">
-            공식 양식이 등록된 보험사는 위 [양식으로 작성]을 쓰세요. 공통 양식은 미등록 보험사용이며, 보험사가 자사 양식을 요구할 수 있습니다. 서명은 자필로 받으세요.
-          </p>
         </div>
       </Panel>
-      <div className="rounded-2xl border border-[#e2e8f0] bg-white p-2 shadow-sm">
-        <iframe ref={frameRef} title="보험금 청구서 미리보기" srcDoc={html} className="h-[900px] w-full rounded-xl bg-[#e9edf3]" />
-      </div>
+      <Panel>
+        <div className="space-y-2.5">
+          <div>
+            <div className="text-[15px] font-extrabold text-[#0e1e3a]">보험사별 공식 청구서</div>
+            <p className="mt-0.5 text-[12px] text-[#64748b]">청구서는 각 보험사의 공식 양식으로만 작성합니다. 왼쪽에서 보험사를 체크하고 고객 정보를 넣으세요.</p>
+          </div>
+          {targets.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-3 py-8 text-center text-[13px] text-[#64748b]">보험사를 체크하면 여기에 양식 목록이 나옵니다.</div>
+          ) : (
+            <ul className="space-y-2">
+              {targets.map((name) => {
+                const form = findForm(name)
+                const fx = findFax(name)
+                return (
+                  <li key={name} className={['rounded-xl border px-3 py-2.5', form ? 'border-[#a5b4fc] bg-[#eef2ff]' : 'border-[#fcd34d] bg-[#fef3c7]'].join(' ')}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className={['text-[14px] font-extrabold', form ? 'text-[#3730a3]' : 'text-[#92400e]'].join(' ')}>{name || '보험사 미상'}</div>
+                        <div className={['text-[12px]', form ? 'text-[#4338ca]' : 'text-[#92400e]'].join(' ')}>
+                          {form ? `공식 양식 등록됨${form.fileName ? ` · ${form.fileName}` : ''}` : `공식 양식 미등록 — ${canManageForms ? '왼쪽 점선 칸에 이 보험사 청구서 PDF를 등록하세요.' : '총무·대표에게 양식 등록을 요청하세요.'}`}
+                        </div>
+                        {fx ? <div className="mt-0.5 text-[12px] font-semibold text-[#065f46]">📠 접수 팩스 {fx.fax}{fx.label ? ` (${fx.label})` : ''}</div> : null}
+                      </div>
+                      {form ? (
+                        <button
+                          type="button"
+                          onClick={() => void openOfficial(form)}
+                          disabled={formBusy || !insuredName.trim()}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#4f46e5] px-3 py-2 text-[13px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                        >
+                          <FileSignature className="h-4 w-4" /> 작성
+                        </button>
+                      ) : null}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {officialTargets.length >= 2 ? (
+            <button
+              type="button"
+              onClick={() => void downloadOfficialBatch()}
+              disabled={formBusy || !insuredName.trim()}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0e1e3a] px-4 py-3 text-sm font-extrabold text-white hover:brightness-125 disabled:opacity-50"
+            >
+              {formBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSignature className="h-4 w-4" />} 공식 양식 {officialTargets.length}곳 한 PDF로 받기
+            </button>
+          ) : null}
+          {missingTargets.length > 0 && officialTargets.length > 0 ? (
+            <p className="text-[12px] font-semibold text-[#92400e]">양식 미등록 {missingTargets.length}곳({missingTargets.join(', ')})은 한꺼번에 받기에서 빠집니다.</p>
+          ) : null}
+          {!insuredName.trim() && targets.length > 0 ? <p className="text-[12px] text-[#64748b]">피보험자 성명을 입력하면 작성 버튼이 켜집니다.</p> : null}
+          <p className="text-[11px] leading-5 text-[#64748b]">체크·서명 칸은 비워서 나옵니다. 동의 표시와 서명은 고객이 직접 해야 합니다.</p>
+        </div>
+      </Panel>
       {editing ? (
         <Suspense
           fallback={
