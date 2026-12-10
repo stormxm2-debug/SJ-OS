@@ -229,6 +229,88 @@ export function buildBeforeAfter(docs: AnalysisDoc[]): BeforeAfter {
   }
 }
 
+// ── 고객에 저장 · 이력 (coverage_ba_analyses) ────────────────────────────────
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export interface SavedBAAnalysis {
+  id: string
+  customerId?: string
+  customerName: string
+  docs: AnalysisDoc[]
+  updatedAt: string
+}
+
+async function sbClient(): Promise<{ client: any; uid: string } | null> {
+  try {
+    await initSupabaseClient()
+    const client = getSupabaseClient() as any
+    if (!client) return null
+    const { data } = await client.auth.getSession()
+    const uid = data?.session?.user?.id
+    return uid ? { client, uid } : null
+  } catch {
+    return null
+  }
+}
+
+/** 분석을 고객에 저장(또는 갱신). id 를 주면 덮어쓴다. */
+export async function saveBAAnalysis(args: { id?: string; customerId?: string; customerName: string; docs: AnalysisDoc[] }): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const s = await sbClient()
+  if (!s) return { ok: false, error: '로그인(서버 연결) 후 저장할 수 있습니다.' }
+  const id = args.id || `ba-${Date.now()}-${Math.floor(Math.random() * 1e6)}`
+  const updatedAt = new Date().toISOString()
+  // File 등 비직렬화 값은 저장하지 않는다 (docs 는 이미 직렬화 가능).
+  const data = { docs: args.docs, customerName: args.customerName, customerId: args.customerId ?? null, savedAt: updatedAt }
+  try {
+    const { error } = await s.client.from('coverage_ba_analyses').upsert({
+      id,
+      owner_staff_id: s.uid,
+      customer_id: args.customerId ?? null,
+      customer_name: args.customerName.slice(0, 80),
+      data,
+      updated_at: updatedAt
+    })
+    if (error) return { ok: false, error: '저장에 실패했습니다.' }
+    return { ok: true, id }
+  } catch {
+    return { ok: false, error: '저장 중 오류가 발생했습니다.' }
+  }
+}
+
+/** 저장된 분석 목록. customerId 를 주면 그 고객 것만, 없으면 내 최근 것. */
+export async function listBAAnalyses(customerId?: string): Promise<{ ok: boolean; items: SavedBAAnalysis[]; error?: string }> {
+  const s = await sbClient()
+  if (!s) return { ok: false, items: [], error: '로그인 후 사용할 수 있습니다.' }
+  try {
+    let q = s.client.from('coverage_ba_analyses').select('id, customer_id, customer_name, data, updated_at').order('updated_at', { ascending: false }).limit(50)
+    if (customerId) q = q.eq('customer_id', customerId)
+    const { data, error } = await q
+    if (error) return { ok: false, items: [], error: '목록을 불러오지 못했습니다.' }
+    const items: SavedBAAnalysis[] = (Array.isArray(data) ? data : []).map((r: any) => ({
+      id: String(r.id),
+      customerId: (r.customer_id as string | null) ?? undefined,
+      customerName: String(r.customer_name ?? r.data?.customerName ?? ''),
+      docs: Array.isArray(r.data?.docs) ? (r.data.docs as AnalysisDoc[]) : [],
+      updatedAt: String(r.updated_at ?? '')
+    }))
+    return { ok: true, items }
+  } catch {
+    return { ok: false, items: [], error: '목록 조회 중 오류가 발생했습니다.' }
+  }
+}
+
+export async function deleteBAAnalysis(id: string): Promise<{ ok: boolean; error?: string }> {
+  const s = await sbClient()
+  if (!s) return { ok: false, error: '로그인 후 사용할 수 있습니다.' }
+  try {
+    const { error } = await s.client.from('coverage_ba_analyses').delete().eq('id', id)
+    if (error) return { ok: false, error: '삭제에 실패했습니다.' }
+    return { ok: true }
+  } catch {
+    return { ok: false, error: '삭제 중 오류가 발생했습니다.' }
+  }
+}
+
 /** 이전이후 비교표를 엑셀(.xlsx)로 내려받기. 카테고리별로 이전/이후 담보를 나열한다. */
 export function exportBeforeAfterXlsx(ba: BeforeAfter, customerName: string): void {
   const diff = ba.afterPremium - ba.beforePremium

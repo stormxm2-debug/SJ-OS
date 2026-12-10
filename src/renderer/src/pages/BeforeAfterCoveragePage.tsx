@@ -1,16 +1,22 @@
-import { useMemo, useState } from 'react'
-import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp, Save, UserRound, FolderOpen, Trash2 } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
+import { listCustomers } from '@renderer/services/commercial/customerService'
+import type { CustomerRecord } from '@shared/commercial/models'
 import {
   extractCoverage,
   buildBeforeAfter,
   exportBeforeAfterXlsx,
+  saveBAAnalysis,
+  listBAAnalyses,
+  deleteBAAnalysis,
   fmtWon,
   fmtManwon,
   cellAmountLabel,
   rowSums,
   type AnalysisDoc,
+  type SavedBAAnalysis,
   type ExtractedDoc
 } from '@renderer/services/commercial/beforeAfterCoverageService'
 
@@ -37,6 +43,66 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const [analyzing, setAnalyzing] = useState(false)
   const [note, setNote] = useState<string | undefined>()
   const [showTable, setShowTable] = useState(false)
+  // 고객 연결 · 저장 · 이력
+  const [customers, setCustomers] = useState<CustomerRecord[]>([])
+  const [custQuery, setCustQuery] = useState('')
+  const [custOpen, setCustOpen] = useState(false)
+  const [customerId, setCustomerId] = useState<string | undefined>()
+  const [saved, setSaved] = useState<SavedBAAnalysis[]>([])
+  const [currentId, setCurrentId] = useState<string | undefined>()
+  const [saveBusy, setSaveBusy] = useState(false)
+  const [saveMsg, setSaveMsg] = useState<string | undefined>()
+
+  useEffect(() => {
+    void (async () => {
+      const r = await listCustomers()
+      if (r.ok) setCustomers(r.customers)
+      const s = await listBAAnalyses()
+      if (s.ok) setSaved(s.items)
+    })()
+  }, [])
+
+  const custMatches = useMemo(() => {
+    const q = custQuery.trim().toLowerCase()
+    if (!q) return customers.slice(0, 8)
+    return customers.filter((c) => c.name.toLowerCase().includes(q) || (c.phone ?? '').includes(q)).slice(0, 8)
+  }, [customers, custQuery])
+
+  const pickCustomer = (c: CustomerRecord): void => {
+    setCustomerId(c.id)
+    setCustomerName(c.name)
+    setCustQuery(c.name)
+    setCustOpen(false)
+  }
+
+  // 저장된 분석 다시 열기 — AnalysisDoc[] → Item[](status:'done')로 복원
+  const loadSaved = (s: SavedBAAnalysis): void => {
+    setItems(
+      s.docs.map((d) => ({
+        id: d.id || rid(),
+        file: new File([], `${d.insurer || '저장'}.pdf`, { type: 'application/pdf' }),
+        kind: d.kind,
+        status: 'done' as const,
+        doc: { insurer: d.insurer, product: d.product, monthlyPremium: d.monthlyPremium, items: d.items }
+      }))
+    )
+    setCustomerId(s.customerId)
+    setCustomerName(s.customerName)
+    setCustQuery(s.customerName)
+    setCurrentId(s.id)
+    setSaveMsg(undefined)
+    setNote(undefined)
+  }
+
+  const removeSaved = async (id: string): Promise<void> => {
+    const r = await deleteBAAnalysis(id)
+    if (r.ok) {
+      setSaved((prev) => prev.filter((s) => s.id !== id))
+      if (currentId === id) setCurrentId(undefined)
+    } else {
+      setSaveMsg(r.error || '삭제에 실패했습니다.')
+    }
+  }
 
   const addFiles = (files: File[]): void => {
     const ok = files.filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf') || /^image\//.test(f.type))
@@ -80,6 +146,27 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const hasResult = analysisDocs.length > 0 && ba.rows.length > 0
   const premiumDiff = ba.afterPremium - ba.beforePremium
 
+  const doSave = async (): Promise<void> => {
+    if (analysisDocs.length === 0 || saveBusy) return
+    const name = customerName.trim()
+    if (!name) {
+      setSaveMsg('고객 이름을 입력하거나 고객을 선택해 주세요.')
+      return
+    }
+    setSaveBusy(true)
+    setSaveMsg(undefined)
+    const r = await saveBAAnalysis({ id: currentId, customerId, customerName: name, docs: analysisDocs })
+    if (r.ok) {
+      setCurrentId(r.id)
+      setSaveMsg('고객에 저장했습니다.')
+      const s = await listBAAnalyses()
+      if (s.ok) setSaved(s.items)
+    } else {
+      setSaveMsg(r.error || '저장에 실패했습니다. 로그인 상태를 확인해 주세요.')
+    }
+    setSaveBusy(false)
+  }
+
   const pendingCount = items.filter((it) => it.status === 'pending' || it.status === 'error').length
 
   // 막대그래프·변화강조용 파생값
@@ -93,12 +180,43 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       <Card title="보장분석 이전이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
         <div className="space-y-3 p-1">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <input
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="고객 이름 (엑셀 파일명·제목에 들어감)"
-              className="w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#4f46e5] sm:max-w-xs"
-            />
+            <div className="relative w-full sm:max-w-xs">
+              <div className="flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 focus-within:border-[#4f46e5]">
+                <UserRound className="h-4 w-4 shrink-0 text-[#94a3b8]" />
+                <input
+                  value={custQuery}
+                  onChange={(e) => {
+                    setCustQuery(e.target.value)
+                    setCustomerName(e.target.value)
+                    setCustomerId(undefined)
+                    setCustOpen(true)
+                  }}
+                  onFocus={() => setCustOpen(true)}
+                  onBlur={() => window.setTimeout(() => setCustOpen(false), 150)}
+                  placeholder="고객 검색·이름 입력"
+                  className="min-w-0 flex-1 bg-transparent text-[14px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]"
+                />
+                {customerId ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" /> : null}
+              </div>
+              {custOpen && custMatches.length > 0 ? (
+                <div className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-xl border border-[#e2e8f0] bg-white py-1 shadow-lg">
+                  {custMatches.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        pickCustomer(c)
+                      }}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-[#eef2ff]"
+                    >
+                      <span className="truncate text-[13px] font-semibold text-[#0e1e3a]">{c.name || '이름 미상'}</span>
+                      {c.phone ? <span className="shrink-0 text-[11px] text-[#64748b]">{c.phone}</span> : null}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
             <span className="text-[12px] font-semibold text-[#64748b]">
               기존 보험 = <b className="text-[#475569]">이전</b> · 새로 가입시킬 제안서 = <b className="text-[#4338ca]">이후</b> 로 지정하세요.
             </span>
@@ -185,18 +303,68 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               {analyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {analyzing ? '판독 중…' : `AI 보장분석 (${pendingCount}건)`}
             </button>
             {hasResult ? (
-              <button
-                type="button"
-                onClick={() => exportBeforeAfterXlsx(ba, customerName)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-4 py-2.5 text-[14px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
-              >
-                <Download className="h-4 w-4" /> 엑셀 내려받기
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => void doSave()}
+                  disabled={saveBusy}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                >
+                  {saveBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {currentId ? '저장 업데이트' : '고객에 저장'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportBeforeAfterXlsx(ba, customerName)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-4 py-2.5 text-[14px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
+                >
+                  <Download className="h-4 w-4" /> 엑셀 내려받기
+                </button>
+              </>
             ) : null}
           </div>
+          {saveMsg ? (
+            <div className="flex items-start gap-1.5 rounded-xl border border-[#c7d2fe] bg-[#eef2ff] px-3 py-2 text-[12px] font-semibold text-[#4338ca]">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {saveMsg}
+            </div>
+          ) : null}
           <p className="text-[11px] font-medium text-[#94a3b8]">AI 판독은 건당 30초~1분, 한 건씩 순서대로 처리됩니다. 금액·담보 분류가 틀리면 엑셀에서 바로 고쳐 쓰세요.</p>
         </div>
       </Card>
+
+      {saved.length > 0 ? (
+        <Card title={`저장된 분석 (${saved.length})`} icon={<FolderOpen className="h-4 w-4 text-[#4f46e5]" />}>
+          <div className="space-y-1.5 p-1">
+            {saved.map((s) => (
+              <div
+                key={s.id}
+                className={[
+                  'flex flex-wrap items-center gap-2 rounded-xl border p-2',
+                  currentId === s.id ? 'border-[#4f46e5] bg-[#eef2ff]' : 'border-[#e2e8f0] bg-white'
+                ].join(' ')}
+              >
+                <UserRound className="h-4 w-4 shrink-0 text-[#64748b]" />
+                <span className="min-w-0 flex-1 truncate text-[13px] font-extrabold text-[#0e1e3a]">{s.customerName || '이름 미상'}</span>
+                <span className="shrink-0 text-[11px] font-semibold text-[#64748b]">증권 {s.docs.length}건 · {new Date(s.updatedAt).toLocaleDateString('ko-KR')}</span>
+                <button
+                  type="button"
+                  onClick={() => loadSaved(s)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12px] font-bold text-[#4338ca] hover:bg-[#eef2ff]"
+                >
+                  <FolderOpen className="h-3.5 w-3.5" /> 다시 열기
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void removeSaved(s.id)}
+                  aria-label="삭제"
+                  className="shrink-0 rounded-lg p-1 text-[#94a3b8] hover:text-rose-600"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
 
       {hasResult ? (
         <>
