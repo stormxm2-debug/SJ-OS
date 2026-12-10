@@ -107,3 +107,14 @@ export function buildClaimFormHtml(input: ClaimFormInput): string {
   </div>
 </div></body></html>`
 }
+
+/** 여러 보험사 청구서를 한 문서로 (보험사마다 새 쪽) — 한 번에 인쇄·PDF 저장용. */
+export function buildClaimFormsHtml(inputs: ClaimFormInput[]): string {
+  if (inputs.length === 0) return ''
+  const docs = inputs.map(buildClaimFormHtml)
+  if (docs.length === 1) return docs[0]
+  const bodyOf = (doc: string): string => doc.slice(doc.indexOf('<body>') + 6, doc.lastIndexOf('</body>'))
+  const head = docs[0].slice(0, docs[0].indexOf('<body>') + 6)
+  const pages = docs.map((d, i) => (i === 0 ? bodyOf(d) : `<div style="break-before:page;page-break-before:always;padding-top:1px">${bodyOf(d)}</div>`))
+  return `${head}${pages.join('')}</body></html>`
+}

@@ -88,3 +88,14 @@ export async function fillPdf(original: ArrayBuffer, items: FillItem[]): Promise
   }
   return doc.save()
 }
+
+/** 여러 PDF를 순서대로 한 파일로 합친다. */
+export async function mergePdfs(parts: (ArrayBuffer | Uint8Array)[]): Promise<Uint8Array> {
+  const out = await PDFDocument.create()
+  for (const part of parts) {
+    const src = await PDFDocument.load(part, { ignoreEncryption: true })
+    const pages = await out.copyPages(src, src.getPageIndices())
+    pages.forEach((pg) => out.addPage(pg))
+  }
+  return out.save()
+}
