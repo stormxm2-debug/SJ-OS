@@ -1,6 +1,6 @@
-import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate } from '@renderer/services/insurance-claim/claimFormDefaults'
+import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate, inferInsurerFromFileName } from '@renderer/services/insurance-claim/claimFormDefaults'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ClipboardCheck, Coins, FileSignature, Loader2, Printer, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Zap, Upload, FileCheck2 } from 'lucide-react'
+import { ClipboardCheck, Coins, FileSignature, Loader2, Printer, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Zap, Upload, FileCheck2, Search, PencilLine } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -279,6 +279,9 @@ function ClaimFormTab(): JSX.Element {
   const [formNote, setFormNote] = useState<string | undefined>()
   const [editing, setEditing] = useState<{ form: InsurerClaimForm; data: ArrayBuffer } | null>(null)
   const uploadRef = useRef<HTMLInputElement>(null)
+  const [dragOver, setDragOver] = useState(false)
+  const [custQuery, setCustQuery] = useState('')
+  const [custOpen, setCustOpen] = useState(false)
   const loadForms = (): void => void listClaimForms().then(setForms)
 
   useEffect(() => {
@@ -333,14 +336,32 @@ function ClaimFormTab(): JSX.Element {
     setEditing({ form: officialForm, data: res.data })
   }
 
-  const onUploadForm = async (file: File | undefined): Promise<void> => {
-    if (!file) return
+  // 공식 양식 PDF 등록 — 여러 개를 한 번에(드래그 포함). 파일 이름에서 보험사를 찾고,
+  // 못 찾으면 한 개일 때만 입력한 보험사로 등록한다.
+  const onUploadForms = async (list: FileList | File[] | null | undefined): Promise<void> => {
+    const files = Array.from(list ?? [])
+    if (files.length === 0 || formBusy) return
     setFormBusy(true)
-    const res = await uploadClaimForm(insurer, file)
+    const known = faxList.map((f) => f.insurer)
+    const done: string[] = []
+    const failed: string[] = []
+    for (const file of files) {
+      const target = inferInsurerFromFileName(file.name, known) ?? (files.length === 1 ? insurer.trim() : '')
+      if (!target) {
+        failed.push(`${file.name} (파일 이름에 보험사 이름이 없습니다)`)
+        continue
+      }
+      const res = await uploadClaimForm(target, file)
+      if (res.ok) done.push(target)
+      else failed.push(`${file.name} (${res.error ?? '등록 실패'})`)
+    }
     setFormBusy(false)
     if (uploadRef.current) uploadRef.current.value = ''
-    setFormNote(res.ok ? `${insurer.trim()} 공식 양식을 등록했습니다.` : res.error)
-    if (res.ok) loadForms()
+    setFormNote([done.length ? `등록 완료: ${done.join(', ')}` : '', failed.length ? `등록 안 됨: ${failed.join(' / ')}` : ''].filter(Boolean).join(' · '))
+    if (done.length) {
+      loadForms()
+      if (!insurer.trim()) setInsurer(done[0])
+    }
   }
 
   const pickCustomer = (id: string): void => {
@@ -350,7 +371,18 @@ function ClaimFormTab(): JSX.Element {
     setInsuredPhone(c.phone ?? '')
     setInsuredBirth(c.birthDate ?? '')
     setAccountHolder(c.name)
+    setCustQuery(c.name)
+    setCustOpen(false)
   }
+  // 이름·연락처로 내 고객 검색 (등록 안 된 고객은 그대로 직접 입력)
+  const custMatches = useMemo(() => {
+    const q = custQuery.replace(/\s/g, '').toLowerCase()
+    if (!q) return []
+    const digits = q.replace(/\D/g, '')
+    return customers
+      .filter((c) => (c.name ?? '').replace(/\s/g, '').toLowerCase().includes(q) || (digits.length >= 3 && (c.phone ?? '').replace(/\D/g, '').includes(digits)))
+      .slice(0, 8)
+  }, [custQuery, customers])
   const toggleType = (t: ClaimType): void => setClaimTypes((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]))
 
   const html = useMemo(
@@ -387,18 +419,49 @@ function ClaimFormTab(): JSX.Element {
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
       <Panel>
         <div className="space-y-2.5">
-          {customers.length > 0 ? (
-            <Field label="고객 선택 (내 고객 — 이름·연락처 자동 입력)">
-              <select defaultValue="" onChange={(e) => pickCustomer(e.target.value)} className={inputCls}>
-                <option value="">직접 입력</option>
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name || '이름 없음'}
-                  </option>
+          <div className="relative">
+            <span className="mb-1 block text-[12px] font-bold text-[#475569]">고객 이름 검색 (내 고객이면 이름·연락처 자동 입력)</span>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748b]" />
+              <input
+                value={custQuery}
+                onChange={(e) => {
+                  setCustQuery(e.target.value)
+                  setCustOpen(true)
+                }}
+                onFocus={() => setCustOpen(true)}
+                placeholder="고객 이름 또는 연락처"
+                className={`${inputCls} pl-9`}
+              />
+            </div>
+            {custOpen && custQuery.trim() ? (
+              <div className="absolute left-0 right-0 z-20 mt-1 overflow-hidden rounded-xl border border-[#e2e8f0] bg-white text-[#0e1e3a] shadow-lg">
+                {custMatches.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => pickCustomer(c.id)}
+                    className="flex w-full items-center justify-between gap-2 border-b border-[#f1f5f9] px-3 py-2.5 text-left text-sm hover:bg-[#eef2ff]"
+                  >
+                    <span className="font-bold text-[#0e1e3a]">{c.name || '이름 미상'}</span>
+                    <span className="text-[12px] text-[#64748b]">{[c.birthDate, c.phone].filter(Boolean).join(' · ') || '연락처 없음'}</span>
+                  </button>
                 ))}
-              </select>
-            </Field>
-          ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInsuredName(custQuery.trim())
+                    setAccountHolder(custQuery.trim())
+                    setCustOpen(false)
+                  }}
+                  className="flex w-full items-center gap-1.5 bg-[#f8fafc] px-3 py-2.5 text-left text-[13px] font-bold text-[#4338ca] hover:bg-[#eef2ff]"
+                >
+                  <PencilLine className="h-3.5 w-3.5" />
+                  {custMatches.length === 0 ? `등록된 고객이 없습니다 — "${custQuery.trim()}" 직접 입력` : `"${custQuery.trim()}" 직접 입력`}
+                </button>
+              </div>
+            ) : null}
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <Field label="보험사 *">
               <input list="fc-tools-insurers" value={insurer} onChange={(e) => setInsurer(e.target.value)} placeholder="예) 삼성화재" className={inputCls} />
@@ -443,18 +506,32 @@ function ClaimFormTab(): JSX.Element {
                 {insurer.trim() ? `${insurer.trim()} 공식 양식이 아직 등록되지 않았습니다 — 아래 공통 양식으로 출력됩니다.` : '보험사를 입력하면 등록된 공식 양식을 찾아 줍니다.'}
               </p>
             )}
-            {canManageForms && insurer.trim() ? (
-              <>
-                <input ref={uploadRef} type="file" accept="application/pdf" className="hidden" onChange={(e) => void onUploadForm(e.target.files?.[0])} />
+            {canManageForms ? (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragOver(true)
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setDragOver(false)
+                  void onUploadForms(e.dataTransfer.files)
+                }}
+                className={['mt-2 rounded-xl border-2 border-dashed px-3 py-3 text-center', dragOver ? 'border-[#4f46e5] bg-[#e0e7ff]' : 'border-[#cbd5e1] bg-white'].join(' ')}
+              >
+                <input ref={uploadRef} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => void onUploadForms(e.target.files)} />
+                <p className="text-[12px] font-semibold text-[#334155]">공식 양식 PDF를 여기로 끌어다 놓으세요 (여러 개 가능)</p>
+                <p className="mt-0.5 text-[11px] text-[#64748b]">파일 이름에 보험사 이름이 있으면 자동으로 그 보험사 양식으로 등록됩니다. 예) 삼성화재_청구서.pdf</p>
                 <button
                   type="button"
                   onClick={() => uploadRef.current?.click()}
                   disabled={formBusy}
                   className="mt-2 inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[12px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-50"
                 >
-                  <Upload className="h-3.5 w-3.5" /> {officialForm ? '공식 양식 PDF 교체' : `${insurer.trim()} 공식 양식 PDF 등록`}
+                  {formBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} {formBusy ? '등록 중…' : '파일 선택'}
                 </button>
-              </>
+              </div>
             ) : null}
             {formNote ? <p className="mt-1.5 text-[12px] font-semibold text-[#334155]">{formNote}</p> : null}
           </div>
