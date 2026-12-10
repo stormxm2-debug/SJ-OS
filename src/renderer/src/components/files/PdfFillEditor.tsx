@@ -332,7 +332,7 @@ export default function PdfFillEditor({
                       }}
                     >
                       {it.kind === 'text' ? (
-                        <span className="whitespace-pre font-semibold text-slate-900" style={{ fontSize: (it.sizePt ?? 14) * (p.w / 595) }}>
+                        <span className="whitespace-pre font-semibold text-[#0e1e3a]" style={{ fontSize: (it.sizePt ?? 14) * (p.w / 595) }}>
                           {it.text}
                         </span>
                       ) : it.kind === 'check' ? (

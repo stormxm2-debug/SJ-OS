@@ -1,0 +1,60 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { build } from 'esbuild'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { dirname, resolve } from 'node:path'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const outdir = mkdtempSync(resolve(tmpdir(), 'claim-defaults-'))
+await build({
+  entryPoints: [resolve(root, 'src/renderer/src/services/insurance-claim/claimFormDefaults.ts')],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  outfile: resolve(outdir, 'm.mjs'),
+  logLevel: 'silent'
+})
+const { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate } = await import(pathToFileURL(resolve(outdir, 'm.mjs')).href)
+
+test('삼성화재는 기본 위치가 있고, 좌표는 모두 페이지 안(0~1)이다', () => {
+  const slots = defaultClaimTemplate('삼성 화재')
+  assert.ok(slots.length >= 10)
+  for (const s of slots) {
+    assert.equal(s.page, 0)
+    assert.ok(s.xf > 0 && s.xf < 1 && s.yf > 0 && s.yf < 1, s.fieldKey)
+  }
+})
+
+test('기본 위치가 없는 보험사는 빈 배열', () => {
+  assert.deepEqual(defaultClaimTemplate('아무보험'), [])
+  assert.deepEqual(defaultClaimTemplate(''), [])
+})
+
+test('날짜를 양식 칸 모양(년/월/일, 주민번호 앞자리)으로 나눈다', () => {
+  const v = expandClaimValues({ accidentDate: '2026.12.3', claimDate: '2026-12-10', insuredBirth: '1990.01.05', insuredName: '홍길동' })
+  assert.equal(v.accidentYY, '26')
+  assert.equal(v.accidentMM, '12')
+  assert.equal(v.accidentDD, '03')
+  assert.equal(v.claimYYYY, '2026')
+  assert.equal(v.claimMM, '12')
+  assert.equal(v.claimDD, '10')
+  assert.equal(v.insuredBirth6, '900105')
+  assert.equal(v.insuredName, '홍길동')
+})
+
+test('날짜가 비어 있으면 파생 값을 만들지 않는다', () => {
+  const v = expandClaimValues({ accidentDate: '', claimDate: '' })
+  assert.equal(v.accidentYY, undefined)
+  assert.equal(v.claimYYYY, undefined)
+})
+
+test('저장된 위치가 우선이고, 없는 항목만 기본 위치로 보충한다', () => {
+  const saved = [{ fieldKey: 'insuredName', page: 0, xf: 0.5, yf: 0.5 }]
+  const merged = mergeClaimTemplate(saved, defaultClaimTemplate('삼성화재'))
+  assert.equal(merged.filter((s) => s.fieldKey === 'insuredName').length, 1)
+  assert.equal(merged[0].xf, 0.5)
+  assert.ok(merged.some((s) => s.fieldKey === 'hospital'))
+  assert.deepEqual(mergeClaimTemplate(saved, []), saved)
+})

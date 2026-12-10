@@ -9,7 +9,8 @@ import koreanFontUrl from '@renderer/assets/fonts/NanumGothic-Regular.ttf?url'
  *
  * - 좌표는 화면에서 찍은 지점을 페이지 크기의 비율(0~1, 좌상단 원점)로 저장하고,
  *   PDF 좌표(좌하단 원점)로 변환해 원본 PDF 위에 그린다. 원본은 수정하지 않는다.
- * - 한글 텍스트는 나눔고딕(OFL)을 subset 임베드 — 표준 PDF 폰트는 한글이 안 나온다.
+ * - 한글 텍스트는 나눔고딕(OFL)을 통째로 임베드 — 표준 PDF 폰트는 한글이 안 나온다.
+ *   (subset 임베드는 pdf-lib 에서 글자가 빠져 저장되는 문제가 있어 쓰지 않는다.)
  * - 서명은 PNG(투명 배경)로 임베드.
  */
 
@@ -58,7 +59,7 @@ export async function fillPdf(original: ArrayBuffer, items: FillItem[]): Promise
   let font: Awaited<ReturnType<typeof doc.embedFont>> | undefined
   if (items.some((i) => i.kind === 'text' && (i.text ?? '').trim())) {
     doc.registerFontkit(fontkit)
-    font = await doc.embedFont(await loadKoreanFont(), { subset: true })
+    font = await doc.embedFont(await loadKoreanFont(), { subset: false })
   }
   const pages = doc.getPages()
 
