@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react'
-import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 import {
   extractCoverage,
   buildBeforeAfter,
   exportBeforeAfterXlsx,
+  fmtWon,
+  fmtManwon,
+  cellAmountLabel,
+  rowSums,
   type AnalysisDoc,
   type ExtractedDoc
 } from '@renderer/services/commercial/beforeAfterCoverageService'
@@ -27,13 +31,12 @@ interface Item {
 }
 
 const rid = (): string => `d-${Date.now()}-${Math.floor(Math.random() * 1e6)}`
-const won = (n: number): string => `${n.toLocaleString('ko-KR')}원`
-
 export default function BeforeAfterCoveragePage(): JSX.Element {
   const [items, setItems] = useState<Item[]>([])
   const [customerName, setCustomerName] = useState('')
   const [analyzing, setAnalyzing] = useState(false)
   const [note, setNote] = useState<string | undefined>()
+  const [showTable, setShowTable] = useState(false)
 
   const addFiles = (files: File[]): void => {
     const ok = files.filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf') || /^image\//.test(f.type))
@@ -78,6 +81,12 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const premiumDiff = ba.afterPremium - ba.beforePremium
 
   const pendingCount = items.filter((it) => it.status === 'pending' || it.status === 'error').length
+
+  // 막대그래프·변화강조용 파생값
+  const rowsVis = useMemo(() => ba.rows.map((r) => ({ row: r, beforeSum: rowSums(r).before, afterSum: rowSums(r).after })), [ba])
+  const maxSum = useMemo(() => Math.max(1, ...rowsVis.flatMap((v) => [v.beforeSum, v.afterSum])), [rowsVis])
+  const added = ba.rows.filter((r) => r.before.length === 0 && r.after.length > 0)
+  const removed = ba.rows.filter((r) => r.before.length > 0 && r.after.length === 0)
 
   return (
     <div className="space-y-4">
@@ -150,7 +159,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                       </span>
                     ) : it.status === 'done' ? (
                       <span className="inline-flex items-center gap-1 text-emerald-700">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> {it.doc?.insurer ?? '완료'} · 담보 {it.doc?.items.length ?? 0}개{it.doc?.monthlyPremium ? ` · ${won(it.doc.monthlyPremium)}` : ''}
+                        <CheckCircle2 className="h-3.5 w-3.5" /> {it.doc?.insurer ?? '완료'} · 담보 {it.doc?.items.length ?? 0}개{it.doc?.monthlyPremium ? ` · ${fmtWon(it.doc.monthlyPremium)}` : ''}
                       </span>
                     ) : it.status === 'error' ? (
                       <span className="text-rose-600">{it.error ?? '실패'}</span>
@@ -191,71 +200,145 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
       {hasResult ? (
         <>
-          {/* 보험료 요약 */}
+          {/* 히어로 — 보험료 절감/증가 */}
           <Card title="월 보험료 이전 → 이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
-            <div className="grid grid-cols-3 gap-2 p-1 text-center">
-              <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
-                <div className="text-[11px] font-bold text-[#64748b]">이전(기존) 합계</div>
-                <div className="mt-0.5 text-[18px] font-extrabold text-[#475569]">{won(ba.beforePremium)}</div>
-                <div className="text-[10px] text-[#94a3b8]">{ba.beforeInsurers.join(', ') || '—'}</div>
+            <div className="flex flex-col items-center gap-1.5 p-2 text-center">
+              <div className="flex items-center gap-3 text-[14px]">
+                <span className="text-[#475569]">이전 <b className="text-[#334155]">{fmtWon(ba.beforePremium)}</b></span>
+                <ArrowRightLeft className="h-4 w-4 text-[#94a3b8]" />
+                <span className="text-[#4338ca]">이후 <b>{fmtWon(ba.afterPremium)}</b></span>
               </div>
-              <div className="rounded-xl border border-[#c7d2fe] bg-[#eef2ff] p-3">
-                <div className="text-[11px] font-bold text-[#4338ca]">이후(신규) 합계</div>
-                <div className="mt-0.5 text-[18px] font-extrabold text-[#4338ca]">{won(ba.afterPremium)}</div>
-                <div className="text-[10px] text-[#6366f1]">{ba.afterInsurers.join(', ') || '—'}</div>
+              <div
+                className={[
+                  'inline-flex items-center gap-2 rounded-2xl px-5 py-2.5 text-[22px] font-extrabold',
+                  premiumDiff <= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-[#92400e]'
+                ].join(' ')}
+              >
+                {premiumDiff <= 0 ? <TrendingDown className="h-6 w-6" /> : <TrendingUp className="h-6 w-6" />}월 {fmtWon(Math.abs(premiumDiff))} {premiumDiff <= 0 ? '절감' : '증가'}
               </div>
-              <div className={['rounded-xl border p-3', premiumDiff <= 0 ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'].join(' ')}>
-                <div className={['text-[11px] font-bold', premiumDiff <= 0 ? 'text-emerald-700' : 'text-[#92400e]'].join(' ')}>차액</div>
-                <div className={['mt-0.5 text-[18px] font-extrabold', premiumDiff <= 0 ? 'text-emerald-700' : 'text-[#92400e]'].join(' ')}>
-                  {premiumDiff > 0 ? '+' : ''}
-                  {won(premiumDiff)}
-                </div>
-                <div className="text-[10px] text-[#94a3b8]">{premiumDiff <= 0 ? '보험료 절감' : '보험료 증가'}</div>
-              </div>
+              <div className="text-[11px] text-[#94a3b8]">{ba.beforeInsurers.join(', ') || '기존 미입력'} → {ba.afterInsurers.join(', ') || '—'}</div>
             </div>
           </Card>
 
-          {/* 담보 이전이후 비교 */}
-          <Card title="담보 이전 → 이후 (카테고리별)" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
-            <div className="overflow-hidden rounded-xl border border-[#e2e8f0]">
-              <div className="grid grid-cols-[88px_1fr_1fr] bg-[#f8fafc] text-[11px] font-bold text-[#64748b]">
-                <div className="border-b border-r border-[#e2e8f0] px-2 py-2">카테고리</div>
-                <div className="border-b border-r border-[#e2e8f0] px-2 py-2">이전(기존)</div>
-                <div className="border-b border-[#e2e8f0] px-2 py-2 text-[#4338ca]">이후(신규)</div>
-              </div>
-              {ba.rows.map((row) => (
-                <div key={row.category} className="grid grid-cols-[88px_1fr_1fr] border-b border-[#e2e8f0] last:border-b-0">
-                  <div className="border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">{row.category}</div>
-                  <div className="space-y-1 border-r border-[#e2e8f0] px-2 py-2">
-                    {row.before.length === 0 ? (
-                      <span className="text-[12px] text-[#c026d3]">없음</span>
-                    ) : (
-                      row.before.map((c, i) => (
-                        <div key={i} className="flex items-baseline justify-between gap-2 text-[12px]">
-                          <span className="min-w-0 flex-1 break-words text-[#334155]">{c.label}</span>
-                          <span className="shrink-0 font-bold text-[#0e1e3a]">{c.amountText || (c.amountManwon != null ? `${c.amountManwon}만원` : '—')}</span>
-                        </div>
-                      ))
-                    )}
+          {/* 보장 변화 강조 */}
+          {added.length > 0 || removed.length > 0 ? (
+            <Card title="보장 변화" icon={<Sparkles className="h-4 w-4 text-[#4f46e5]" />}>
+              <div className="grid gap-2 p-1 sm:grid-cols-2">
+                <div className="rounded-xl border border-[#c7d2fe] bg-[#eef2ff] p-2.5">
+                  <div className="mb-1.5 flex items-center gap-1 text-[12px] font-bold text-[#4338ca]">
+                    <PlusCircle className="h-4 w-4" /> 새로 채워진 보장 {added.length}
                   </div>
-                  <div className="space-y-1 px-2 py-2">
-                    {row.after.length === 0 ? (
-                      <span className="text-[12px] text-[#94a3b8]">—</span>
-                    ) : (
-                      row.after.map((c, i) => (
-                        <div key={i} className="flex items-baseline justify-between gap-2 text-[12px]">
-                          <span className="min-w-0 flex-1 break-words text-[#334155]">
-                            {c.label}
-                            {c.insurer ? <span className="ml-1 rounded bg-[#eef2ff] px-1 text-[10px] font-semibold text-[#4338ca]">{c.insurer}</span> : null}
-                          </span>
-                          <span className="shrink-0 font-extrabold text-[#4338ca]">{c.amountText || (c.amountManwon != null ? `${c.amountManwon}만원` : '—')}</span>
-                        </div>
-                      ))
-                    )}
+                  {added.length ? (
+                    <div className="flex flex-wrap gap-1">
+                      {added.map((r) => (
+                        <span key={r.category} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#4338ca]">{r.category}</span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[#94a3b8]">없음</span>
+                  )}
+                </div>
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-2.5">
+                  <div className="mb-1.5 flex items-center gap-1 text-[12px] font-bold text-rose-700">
+                    <MinusCircle className="h-4 w-4" /> 이전에만 있던 보장 {removed.length}
+                  </div>
+                  {removed.length ? (
+                    <div className="flex flex-wrap gap-1">
+                      {removed.map((r) => (
+                        <span key={r.category} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-700">{r.category}</span>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[#94a3b8]">없음</span>
+                  )}
+                </div>
+              </div>
+            </Card>
+          ) : null}
+
+          {/* 담보 보장금액 막대 그래프 */}
+          <Card title="담보 보장금액 이전 → 이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+            <div className="space-y-2.5 p-1">
+              {rowsVis.map((v) => (
+                <div key={v.row.category}>
+                  <div className="mb-1 flex items-center justify-between text-[12px]">
+                    <span className="font-extrabold text-[#0e1e3a]">{v.row.category}</span>
+                    <span className="font-semibold">
+                      <span className="text-[#94a3b8]">{fmtManwon(v.beforeSum) || '없음'}</span>
+                      <span className="mx-1 text-[#cbd5e1]">→</span>
+                      <span className="text-[#4338ca]">{fmtManwon(v.afterSum) || '—'}</span>
+                    </span>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-7 shrink-0 text-[10px] font-bold text-[#94a3b8]">이전</span>
+                      <div className="h-3 flex-1 rounded-full bg-[#f1f5f9]">
+                        <div className="h-3 rounded-full bg-[#cbd5e1]" style={{ width: `${v.beforeSum > 0 ? Math.max(4, (v.beforeSum / maxSum) * 100) : 0}%` }} />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-7 shrink-0 text-[10px] font-bold text-[#4338ca]">이후</span>
+                      <div className="h-3 flex-1 rounded-full bg-[#eef2ff]">
+                        <div className="h-3 rounded-full bg-[#4f46e5]" style={{ width: `${v.afterSum > 0 ? Math.max(4, (v.afterSum / maxSum) * 100) : 0}%` }} />
+                      </div>
+                    </div>
                   </div>
                 </div>
               ))}
+              <p className="text-[11px] text-[#94a3b8]">막대는 카테고리별 가입금액 합계 기준입니다(진단비처럼 합산이 의미 있는 항목 위주로 보세요). 세부 금액은 아래 상세 표에서 확인하세요.</p>
             </div>
+          </Card>
+
+          {/* 담보 상세 (접기/펼치기) */}
+          <Card title="담보 상세 (이전 / 이후)" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+            <button
+              type="button"
+              onClick={() => setShowTable((s) => !s)}
+              className="mb-2 inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12px] font-bold text-[#4338ca] hover:bg-[#eef2ff]"
+            >
+              {showTable ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />} 상세 표 {showTable ? '접기' : '펼치기'}
+            </button>
+            {showTable ? (
+              <div className="overflow-hidden rounded-xl border border-[#e2e8f0]">
+                <div className="grid grid-cols-[88px_1fr_1fr] bg-[#f8fafc] text-[11px] font-bold text-[#64748b]">
+                  <div className="border-b border-r border-[#e2e8f0] px-2 py-2">카테고리</div>
+                  <div className="border-b border-r border-[#e2e8f0] px-2 py-2">이전(기존)</div>
+                  <div className="border-b border-[#e2e8f0] px-2 py-2 text-[#4338ca]">이후(신규)</div>
+                </div>
+                {ba.rows.map((row) => (
+                  <div key={row.category} className="grid grid-cols-[88px_1fr_1fr] border-b border-[#e2e8f0] last:border-b-0">
+                    <div className="border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">{row.category}</div>
+                    <div className="space-y-1 border-r border-[#e2e8f0] px-2 py-2">
+                      {row.before.length === 0 ? (
+                        <span className="text-[12px] text-[#c026d3]">없음</span>
+                      ) : (
+                        row.before.map((c, i) => (
+                          <div key={i} className="flex items-baseline justify-between gap-2 text-[12px]">
+                            <span className="min-w-0 flex-1 break-words text-[#334155]">{c.label}</span>
+                            <span className="shrink-0 font-bold text-[#0e1e3a]">{cellAmountLabel(c)}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                    <div className="space-y-1 px-2 py-2">
+                      {row.after.length === 0 ? (
+                        <span className="text-[12px] text-[#94a3b8]">—</span>
+                      ) : (
+                        row.after.map((c, i) => (
+                          <div key={i} className="flex items-baseline justify-between gap-2 text-[12px]">
+                            <span className="min-w-0 flex-1 break-words text-[#334155]">
+                              {c.label}
+                              {c.insurer ? <span className="ml-1 rounded bg-[#eef2ff] px-1 text-[10px] font-semibold text-[#4338ca]">{c.insurer}</span> : null}
+                            </span>
+                            <span className="shrink-0 font-extrabold text-[#4338ca]">{cellAmountLabel(c)}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
           </Card>
         </>
       ) : null}
