@@ -263,9 +263,23 @@ export function buildComparison(docs: AnalysisDoc[]): Comparison {
   const toCells = (d: AnalysisDoc, category: CoverageCategory): CellItem[] =>
     d.items.filter((it) => it.category === category).map((it) => ({ label: it.label, amountText: it.amountText, amountManwon: it.amountManwon, insurer: d.insurer }))
 
+  // 같은 보험사 설계안이 여러 개면 상품명을 붙여 구분한다 (예: 'DB손해보험 · 참좋은운전자상해').
+  const insurerCount = new Map<string, number>()
+  for (const d of after) {
+    const k = (d.insurer ?? '').trim()
+    if (k) insurerCount.set(k, (insurerCount.get(k) ?? 0) + 1)
+  }
+  const shortProduct = (p: string | null): string =>
+    (p ?? '')
+      .replace(/무배당|\(무\)|프로미라이프|\d{4}$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 14)
   const used = new Map<string, number>()
   const plans: PlanCol[] = after.map((d, i) => {
-    const baseName = (d.insurer ?? '').trim() || d.fileName.replace(/\.[^.]+$/, '') || `안 ${i + 1}`
+    const ins = (d.insurer ?? '').trim()
+    const sp = shortProduct(d.product)
+    const baseName = (ins && (insurerCount.get(ins) ?? 0) > 1 && sp ? `${ins} · ${sp}` : ins) || d.fileName.replace(/\.[^.]+$/, '') || `안 ${i + 1}`
     const n = (used.get(baseName) ?? 0) + 1
     used.set(baseName, n)
     return { id: d.id, label: n > 1 ? `${baseName} (${n})` : baseName, insurer: d.insurer, product: d.product, premium: d.monthlyPremium ?? 0 }
