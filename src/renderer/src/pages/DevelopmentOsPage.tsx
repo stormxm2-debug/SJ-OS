@@ -119,7 +119,7 @@ export default function DevelopmentOsPage(): JSX.Element {
           </button>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <FocusTile icon={<ListChecks className="h-4 w-4" />} label="생성된 프롬프트 패킷" value={String(promptPackets.length)} />
           <FocusTile icon={<Clock className="h-4 w-4" />} label="개발 중" value={String(promptSummary.inDevelopment)} />
           <FocusTile icon={<CheckCheck className="h-4 w-4" />} label="완료" value={String(promptSummary.completed)} />
@@ -153,7 +153,7 @@ export default function DevelopmentOsPage(): JSX.Element {
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <FocusTile icon={<Layers className="h-4 w-4" />} label="활성 에픽" value={session.currentEpic} />
             <FocusTile icon={<GitBranch className="h-4 w-4" />} label="활성 기능" value={session.currentFeature} />
             <FocusTile icon={<ListChecks className="h-4 w-4" />} label="활성 작업" value={session.currentTask} />
@@ -227,7 +227,7 @@ export default function DevelopmentOsPage(): JSX.Element {
             </ActionButton>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <InlineForm
               value={blockerDraft}
               onChange={setBlockerDraft}
@@ -283,7 +283,7 @@ export default function DevelopmentOsPage(): JSX.Element {
         icon={<Cpu className="h-4 w-4" />}
         action={<span className="text-xs text-slate-500">워커 {workers.length}명</span>}
       >
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {workers.map((worker) => (
             <WorkerMemoryCard key={worker.workerId} worker={worker} />
           ))}

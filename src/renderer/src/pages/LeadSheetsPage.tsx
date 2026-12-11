@@ -600,7 +600,7 @@ export default function LeadSheetsPage(): JSX.Element {
             {editing ? (
               <div className="mb-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
                 <div className="mb-2 text-[12px] font-bold text-slate-200">DB 수정</div>
-                <div className="grid gap-1.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="이름" className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none focus:border-[#c6982f]" />
                   <input value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} placeholder="전화" className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none focus:border-[#c6982f]" />
                   <select value={editing.vendor} onChange={(e) => setEditing({ ...editing, vendor: e.target.value })} className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none">

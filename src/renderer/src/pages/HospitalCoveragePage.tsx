@@ -1658,7 +1658,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                     </div>
                   )}
 
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <button
                       type="button"
                       onClick={() => setView(setViewMode(view, 'fc'))}
@@ -1742,7 +1742,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                   </div>
 
                   {/* 큰 숫자 — 얼마 내고, 얼마 아끼나 */}
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <div className="rounded-xl bg-[#0e1e3a] px-4 py-3 text-white">
                       <div className="text-[12px] font-semibold opacity-80">나눠서 가입하면 매달</div>
                       <div className="mt-0.5 text-[26px] font-extrabold leading-tight tabular-nums">
@@ -1822,7 +1822,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                   ) : null}
 
                   {/* 버튼 — 크게 */}
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <button type="button" onClick={explainPlan} disabled={Boolean(busy)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-amber-300 bg-amber-50 px-3 py-2.5 text-[13px] font-extrabold text-amber-800 transition hover:bg-amber-100 disabled:opacity-50">
                       <Sparkles className="h-4 w-4" /> 고객에게 설명할 말 3가지
                     </button>
@@ -1913,7 +1913,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                       </div>
                     ) : null}
 
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       {soleByCompany.map(({ company, rows }) => (
                         <div key={company}>
                           <div className="mb-1.5 flex items-baseline justify-between gap-2 px-0.5">

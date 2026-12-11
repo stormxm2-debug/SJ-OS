@@ -113,7 +113,7 @@ export default function HealthUploadPanel({ customers }: { customers: CustomerRe
             파일은 보안 저장소에 보관되고, 올린 본인과 관리자만 열 수 있으며 30일 뒤 목록에서 만료됩니다.
           </p>
           {/* 자료 받는 곳 — 누르면 기관 사이트가 새 창으로 열린다 */}
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {SOURCES.map((src) => (
               <div key={src.url} className="rounded-xl border border-[#e6c877] bg-white p-3">
                 <div className="flex items-start justify-between gap-2">
@@ -143,7 +143,7 @@ export default function HealthUploadPanel({ customers }: { customers: CustomerRe
               </div>
             ))}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <select
               value={customerId}
               onChange={(e) => {

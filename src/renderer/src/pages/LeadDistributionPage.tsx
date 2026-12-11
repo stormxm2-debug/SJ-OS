@@ -1409,7 +1409,7 @@ export default function LeadDistributionPage(): JSX.Element {
                   균등으로 채우기
                 </button>
               </div>
-              <div className="grid gap-1.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {staff.map((st) => (
                   <label key={st.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[12px] text-slate-200">
                     <span className="truncate">

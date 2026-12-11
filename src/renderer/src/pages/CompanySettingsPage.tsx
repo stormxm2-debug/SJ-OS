@@ -197,7 +197,7 @@ export default function CompanySettingsPage(): JSX.Element {
               {gptConfig.enabled ? '활성화됨' : '비활성화됨'}
             </Chip>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2">
               <div className="text-[11px] text-slate-500">프록시 URL</div>
               <div className="mt-0.5 truncate text-sm text-slate-200" title={gptConfig.proxyUrl}>
@@ -236,7 +236,7 @@ export default function CompanySettingsPage(): JSX.Element {
               </button>
             </div>
             {proxyStatus ? (
-              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <StatusRow label="프록시 연결" ok={proxyStatus.reachable} okText="정상" failText="오프라인" />
                 <StatusRow label="OpenAI 활성화" ok={proxyStatus.enabled} okText="ON" failText="OFF" />
                 <StatusRow label="API 키 설정" ok={proxyStatus.apiKeyConfigured} okText="설정됨" failText="없음" />

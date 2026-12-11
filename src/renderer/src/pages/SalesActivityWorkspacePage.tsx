@@ -146,7 +146,7 @@ export default function SalesActivityWorkspacePage(): JSX.Element {
           </div>
         ) : null}
 
-        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Metric icon={<CalendarCheck className="h-4 w-4" />} label="오늘 활동" value={`${summary.today}건`} tone="text-sky-300" />
           <Metric icon={<CalendarClock className="h-4 w-4" />} label="이번주" value={`${summary.thisWeek}건`} />
           <Metric icon={<ListChecks className="h-4 w-4" />} label="예정" value={`${summary.planned}건`} />
@@ -174,7 +174,7 @@ export default function SalesActivityWorkspacePage(): JSX.Element {
       ) : (
         <>
           {/* 회원별 순위 + 유형별 퍼널 */}
-          <div className="grid gap-5 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
             <Card title="회원별 영업활동" icon={<Trophy className="h-4 w-4" />} className="lg:col-span-2"
               action={<span className="text-xs text-slate-500">{ranking.length}명</span>}>
               {ranking.length === 0 ? (
@@ -225,7 +225,7 @@ export default function SalesActivityWorkspacePage(): JSX.Element {
           </div>
 
           {/* 오늘 일정 + 놓친 활동 */}
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Card title="오늘 일정" icon={<CalendarCheck className="h-4 w-4" />} action={<span className="text-xs text-slate-500">{todayList.length}건</span>}>
               {todayList.length === 0 ? (
                 <p className="text-sm text-slate-500">오늘 등록된 활동이 없습니다.</p>
@@ -266,7 +266,7 @@ export default function SalesActivityWorkspacePage(): JSX.Element {
             {upcoming.length === 0 ? (
               <p className="text-sm text-slate-500">예정된 다음 일정이 없습니다.</p>
             ) : (
-              <ul className="grid gap-2 sm:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {upcoming.map((e) => (
                   <ActivityLine key={e.id} e={e} time={fmtDateTime(e.startsAt)} />
                 ))}

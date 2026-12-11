@@ -116,7 +116,7 @@ export default function StaffCustomerBoard(): JSX.Element {
     <div className="space-y-5">
       {/* A. Summary cards */}
       <Card title="고객 관리 요약" icon={<Users className="h-4 w-4 text-indigo-300" />} action={<PreviewTag />}>
-        <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {SUMMARY.map((s) => (
             <div key={s.key} className="rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3">
               <div className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -129,7 +129,7 @@ export default function StaffCustomerBoard(): JSX.Element {
         </div>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {/* B. Priority customer list + search/filter */}
         <div className="lg:col-span-2">
           <Card title="우선 관리 고객" icon={<UserRound className="h-4 w-4 text-indigo-300" />} action={<PreviewTag />}>

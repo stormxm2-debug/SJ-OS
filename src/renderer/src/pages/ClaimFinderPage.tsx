@@ -502,7 +502,7 @@ export default function ClaimFinderPage(): JSX.Element {
         </p>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* ① 고객 + 동의 */}
         <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
           <h2 className="text-sm font-bold text-slate-100">① 고객 · 동의</h2>

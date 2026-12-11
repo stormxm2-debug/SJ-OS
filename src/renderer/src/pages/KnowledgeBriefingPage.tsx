@@ -510,7 +510,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
         ) : null}
       </div>
 
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="block">
           <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">제목 힌트 (선택)</span>
           <input

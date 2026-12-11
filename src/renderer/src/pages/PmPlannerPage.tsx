@@ -147,7 +147,7 @@ export default function PmPlannerPage(): JSX.Element {
           </div>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <StatTile icon={<ClipboardList className="h-4 w-4" />} label="백로그 항목" value={counts.backlogItems} />
           <StatTile icon={<Layers className="h-4 w-4" />} label="에픽" value={counts.epics} />
           <StatTile icon={<GitBranch className="h-4 w-4" />} label="기능" value={counts.features} />
@@ -157,7 +157,7 @@ export default function PmPlannerPage(): JSX.Element {
             value={`${counts.completedTasks}/${counts.tasks} 완료`}
           />
         </div>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <StatTile icon={<Sparkles className="h-4 w-4" />} label="개발 준비된 프롬프트" value={promptReady} />
           <StatTile icon={<Rocket className="h-4 w-4" />} label="Claude 전달 대기" value={promptSummary.waitingForClaude} />
           <StatTile icon={<CheckCheck className="h-4 w-4" />} label="완료된 프롬프트" value={promptSummary.completed} />
@@ -357,7 +357,7 @@ function FeatureCard({
         </div>
       </div>
 
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+      <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <AcceptanceCriteria items={feature.acceptanceCriteria} />
         <Dependencies ids={feature.dependencies} titleMap={titleMap} />
       </div>

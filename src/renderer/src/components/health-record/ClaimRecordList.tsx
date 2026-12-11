@@ -38,7 +38,7 @@ function Detail({ r, id, checkedAt }: { r: CareRecord; id: string; checkedAt?: s
   const flu = r.medications.some((m) => m.flu)
   const dt = 'font-semibold text-slate-400'
   return (
-    <dl id={id} className="mt-1 grid gap-x-3 gap-y-1 rounded-lg bg-slate-950 p-2.5 text-[13px] text-slate-200 sm:ml-[3.25rem] sm:grid-cols-[7rem_minmax(0,1fr)]">
+    <dl id={id} className="mt-1 grid grid-cols-1 gap-x-3 gap-y-1 rounded-lg bg-slate-950 p-2.5 text-[13px] text-slate-200 sm:ml-[3.25rem] sm:grid-cols-[7rem_minmax(0,1fr)]">
       <dt className={dt}>질병코드</dt><dd className="break-words">{r.code || <span className="text-slate-400">미제공</span>}</dd>
       <dt className={dt}>진료 구분</dt>
       <dd>{r.kind === '입원' ? `입원 · ${r.admissionDays == null ? '일수 미확인' : `${r.admissionDays}일`}` : r.kind === '통원' ? '통원' : <span className="text-slate-400">확인 필요</span>}</dd>

@@ -287,7 +287,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               </div>
             ) : null}
             {verdict.plans.length > 0 ? (
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {verdict.plans.map((p) => (
                   <div key={p.label} className="rounded-xl border border-[#e2e8f0] bg-white p-2.5">
                     <div className="mb-1.5 text-[13px] font-extrabold text-[#0e1e3a]">{p.label || '안'}</div>
@@ -527,7 +527,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       <>
       {/* 월 보험료 — 회사별 */}
       <Card title={`월 보험료 비교 (${cmp.plans.length}개 회사안)`} icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
-        <div className="grid gap-2 p-1 text-[#0e1e3a] sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-2 p-1 text-[#0e1e3a] sm:grid-cols-2 lg:grid-cols-3">
           {cmp.hasBefore ? (
             <div className="rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-3">
               <div className="text-[12px] font-bold text-[#475569]">이전 (기존 보험)</div>
@@ -899,7 +899,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           {/* 보장 변화 강조 */}
           {added.length > 0 || removed.length > 0 ? (
             <Card title="보장 변화" icon={<Sparkles className="h-4 w-4 text-[#4f46e5]" />}>
-              <div className="grid gap-2 p-1 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 p-1 sm:grid-cols-2">
                 <div className="rounded-xl border border-[#c7d2fe] bg-[#eef2ff] p-2.5">
                   <div className="mb-1.5 flex items-center gap-1 text-[12px] font-bold text-[#4338ca]">
                     <PlusCircle className="h-4 w-4" /> 새로 채워진 보장 {added.length}

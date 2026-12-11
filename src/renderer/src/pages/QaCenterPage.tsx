@@ -227,7 +227,7 @@ function LatestRunPanel({ run }: { run: QaRun }): JSX.Element {
       </div>
 
       {/* dimension statuses */}
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <DimensionTile icon={<CheckCircle2 className="h-4 w-4" />} label="타입체크" status={run.typecheckStatus} />
         <DimensionTile icon={<Boxes className="h-4 w-4" />} label="빌드" status={run.buildStatus} />
         <DimensionTile icon={<Activity className="h-4 w-4" />} label="회귀" status={run.regressionStatus} />
@@ -327,7 +327,7 @@ function LatestRunPanel({ run }: { run: QaRun }): JSX.Element {
       </div>
 
       {/* checks */}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
           <SectionLabel>통과한 검사 ({run.passedChecks.length})</SectionLabel>
           <CheckList items={run.passedChecks} tone="good" />

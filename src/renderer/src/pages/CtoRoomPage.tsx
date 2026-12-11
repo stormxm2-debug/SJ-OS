@@ -162,7 +162,7 @@ export default function CtoRoomPage(): JSX.Element {
         }
       >
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <div className="rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-3">
               <div className="flex items-center gap-1.5 text-xs text-slate-500">
                 <Gauge className="h-4 w-4 text-slate-400" />
@@ -189,7 +189,7 @@ export default function CtoRoomPage(): JSX.Element {
 
       {/* Current sprint + active work */}
       <Card title="현재 스프린트" icon={<Activity className="h-4 w-4" />}>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <StatTile icon={<Rocket className="h-4 w-4" />} label="스프린트" value={cto.currentSprint} />
           <StatTile icon={<Layers className="h-4 w-4" />} label="활성 에픽" value={cto.activeEpic} />
           <StatTile icon={<GitBranch className="h-4 w-4" />} label="활성 기능" value={cto.activeFeature} />
@@ -199,7 +199,7 @@ export default function CtoRoomPage(): JSX.Element {
 
       {/* Architecture health detail */}
       <Card title="아키텍처 상태" icon={<Gauge className="h-4 w-4" />}>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <SectionLabel>강점</SectionLabel>
             <BulletList items={cto.architectureHealth.strengths} tone="good" />
@@ -212,7 +212,7 @@ export default function CtoRoomPage(): JSX.Element {
       </Card>
 
       {/* QA / DevOps / Release readiness */}
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card title="QA 상태" icon={<ClipboardCheck className="h-4 w-4" />}>
           <div className="space-y-3">
             <SignalBadge signal={cto.qaStatus.signal} />
@@ -273,7 +273,7 @@ export default function CtoRoomPage(): JSX.Element {
         icon={<KanbanSquare className="h-4 w-4" />}
         action={<span className="text-xs text-slate-500">PM 플래너 실시간</span>}
       >
-        <div className="grid gap-3 sm:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
           <StatTile icon={<ClipboardCheck className="h-4 w-4" />} label="백로그 항목" value={pmSummary.backlogItems} />
           <StatTile icon={<Layers className="h-4 w-4" />} label="활성 에픽" value={pmSummary.activeEpics} />
           <StatTile icon={<ListTree className="h-4 w-4" />} label="열린 작업" value={pmSummary.openTasks} />
@@ -288,7 +288,7 @@ export default function CtoRoomPage(): JSX.Element {
         icon={<ShieldAlert className="h-4 w-4" />}
         action={<span className="text-xs text-slate-500">프롬프트 센터 실시간</span>}
       >
-        <div className="grid gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
           <StatTile icon={<ShieldAlert className="h-4 w-4" />} label="고위험 프롬프트" value={promptSummary.highRisk} />
           <StatTile icon={<ListTree className="h-4 w-4" />} label="개발 중" value={promptSummary.inDevelopment} />
           <StatTile icon={<AlertTriangle className="h-4 w-4" />} label="차단됨" value={promptSummary.blocked} />

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { stackWideTables } from '@renderer/components/mobile/stackWideTables'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import OtpLiveToast from '@renderer/components/notifications/OtpLiveToast'
 import { HUB_MENU_ITEMS, hubOfView } from '@renderer/navigation/menuHubs'
@@ -136,6 +137,23 @@ export default function MobileShell(): JSX.Element {
 
   // 화면 캡처 → 카톡 공유 (현재 콘텐츠 영역을 이미지로 떠서 공유창으로)
   const mainRef = useRef<HTMLElement>(null)
+  // 폰: 가로로 넘치는 표를 카드형으로 — 화면이 바뀌거나 목록이 채워질 때마다 다시 살핀다.
+  useEffect(() => {
+    const el = mainRef.current
+    if (!el) return
+    let raf = 0
+    const run = (): void => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => stackWideTables(el))
+    }
+    run()
+    const mo = new MutationObserver(run)
+    mo.observe(el, { childList: true, subtree: true })
+    return () => {
+      mo.disconnect()
+      cancelAnimationFrame(raf)
+    }
+  }, [])
   const [snapBusy, setSnapBusy] = useState(false)
   const [snapNote, setSnapNote] = useState<string | null>(null)
   const snap = async (): Promise<void> => {

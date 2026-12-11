@@ -127,7 +127,7 @@ export default function FamilyCaregiverPage(): JSX.Element {
         </button>
       </div>
 
-      <div className="grid flex-1 gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 flex-1 gap-3 lg:grid-cols-2">
         {/* 왼쪽: 폼 열기 + 로그인 정보 */}
         <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-800 bg-white px-6 py-8 text-center shadow-sm">
           <HeartHandshake className="h-10 w-10 text-[#0e1e3a]" />

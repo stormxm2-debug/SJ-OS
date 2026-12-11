@@ -246,7 +246,7 @@ export default function DeveloperPromptCenterPage(): JSX.Element {
               Jarvis가 CEO의 개발 지시를 구조화된 Claude Code 프롬프트로 변환합니다. 프롬프트를 복사해 Claude
               Code에 붙여넣고, 이곳에서 상태를 추적하세요. 이 화면은 코드를 직접 수정하지 않습니다.
             </p>
-            <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
               <StatTile icon={<Clock className="h-4 w-4" />} label="대기 중" value={summary.pending} />
               <StatTile icon={<Send className="h-4 w-4" />} label="Claude 전달 대기" value={summary.waitingForClaude} />
               <StatTile icon={<ListChecks className="h-4 w-4" />} label="개발 중" value={summary.inDevelopment} />

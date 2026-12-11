@@ -185,14 +185,14 @@ export default function DevOpsCenterPage(): JSX.Element {
       </Card>
 
       {/* Live summaries */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card title="릴리즈 요약" icon={<Rocket className="h-4 w-4" />} action={<span className="text-xs text-slate-500">릴리즈 센터에서</span>}>
           {release ? (
             <div className="space-y-3">
               <div className="text-sm text-slate-300">
                 {release.title} <span className="text-slate-400">{release.version}</span>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <MiniStat label="릴리즈 상태" value={release.status} />
                 <MiniStat label="QA" value={release.qaStatus} />
                 <MiniStat label="승인" value={release.approvalStatus} />
@@ -220,7 +220,7 @@ export default function DevOpsCenterPage(): JSX.Element {
           {qa ? (
             <div className="space-y-3">
               <div className="text-sm text-slate-300">{qa.title}</div>
-              <div className="grid gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <MiniStat label="타입체크" value={qa.typecheckStatus} />
                 <MiniStat label="빌드" value={qa.buildStatus} />
                 <MiniStat label="회귀" value={qa.regressionStatus} />
@@ -338,7 +338,7 @@ function CurrentDeploymentPanel({ deployment }: { deployment: DeploymentItem }):
       </div>
 
       {/* gates */}
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <GateTile icon={<Boxes className="h-4 w-4" />} label="빌드" status={deployment.buildStatus} styleMap={GATE_STYLES} />
         <GateTile icon={<ClipboardCheck className="h-4 w-4" />} label="QA" status={deployment.qaStatus} styleMap={GATE_STYLES} />
         <GateTile icon={<ShieldCheck className="h-4 w-4" />} label="승인" status={deployment.approvalStatus} styleMap={APPROVAL_STYLES} />

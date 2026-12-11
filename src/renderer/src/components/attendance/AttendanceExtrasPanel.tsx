@@ -70,7 +70,7 @@ export function JikchulSubmitCard({ staffName, onChanged }: { staffName?: string
         <MapPin className="h-3.5 w-3.5 text-[#b0821f]" /> 직출 보고
         <span className="font-medium text-slate-500">(승인되면 그날 출근 면제)</span>
       </div>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div>
           <label className="text-[10px] font-semibold text-slate-400">직출 날짜</label>
           <input

@@ -1622,7 +1622,7 @@ export default function JarvisPanel(): JSX.Element | null {
                 <span style={{ color: 'rgba(214,233,255,0.9)' }}>{answer.sourceWorkspace}</span>
               </div>
               {answer.cards.length > 0 ? (
-                <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {answer.cards.map((c) => (
                     <div key={c.label} className="rounded-xl border px-3 py-2" style={{ borderColor: 'rgba(103,232,249,0.18)', background: 'rgba(6,14,30,0.5)' }}>
                       <div className="text-[11px]" style={{ color: 'rgba(150,190,235,0.6)' }}>{c.label}</div>
@@ -1700,7 +1700,7 @@ export default function JarvisPanel(): JSX.Element | null {
                 <div className="font-semibold" style={{ color: '#f6e9c6' }}>{impl.title}</div>
                 <div className="mt-0.5 text-[11px]" style={{ color: 'rgba(150,190,235,0.6)' }}>요청 ID {impl.requestId}</div>
               </div>
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 <Field label="대상 워크스페이스" value={impl.targetWorkspace} />
                 <Field label="우선순위" value={impl.priority} />
                 <Field label="상태" value={impl.status} />
@@ -1783,7 +1783,7 @@ export default function JarvisPanel(): JSX.Element | null {
                 <div className="font-semibold" style={{ color: '#eaf6ff' }}>{build.projectName}</div>
                 <div className="mt-0.5 text-[11px]" style={{ color: 'rgba(150,190,235,0.6)' }}>프로젝트 ID {build.projectId}</div>
               </div>
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 <Field label="앱 타입" value={build.appType} />
                 <Field label="산업" value={build.industry} />
                 <Field label="대상 사용자" value={build.targetUsers} />
@@ -1805,7 +1805,7 @@ export default function JarvisPanel(): JSX.Element | null {
                   </ul>
                 </div>
               ) : null}
-              <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
+              <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <TagList label="필요 모듈" icon={<Layers className="h-3.5 w-3.5" style={{ color: '#9adcff' }} />} items={build.requiredModules} />
                 <TagList label="추천 화면" icon={<Compass className="h-3.5 w-3.5" style={{ color: '#9adcff' }} />} items={build.suggestedScreens} />
                 <TagList label="데이터 모델" icon={<Boxes className="h-3.5 w-3.5" style={{ color: '#6ee7b7' }} />} items={build.suggestedDataModels} />

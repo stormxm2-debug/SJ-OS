@@ -78,3 +78,64 @@ body {
 ::selection {
   background-color: rgba(37, 99, 235, 0.18);
 }
+
+/* ---------------------------------------------------------------------------
+ * 폰: 가로로 넘치는 표를 "한 줄 = 카드"로 (components/mobile/stackWideTables.ts 가 표시)
+ * ------------------------------------------------------------------------- */
+table[data-sj-stack] {
+  display: block;
+  min-width: 0 !important;
+  width: 100% !important;
+}
+table[data-sj-stack] thead {
+  display: none;
+}
+table[data-sj-stack] tbody,
+table[data-sj-stack] tfoot {
+  display: block;
+}
+table[data-sj-stack] tr {
+  display: block;
+  margin: 6px 0;
+  padding: 6px 10px;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px;
+  background: #ffffff;
+}
+table[data-sj-stack] td,
+table[data-sj-stack] tbody th {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  position: static !important;
+  width: auto !important;
+  min-width: 0 !important;
+  padding: 4px 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  text-align: right;
+  white-space: normal !important;
+  word-break: break-word;
+}
+table[data-sj-stack] td::before {
+  content: attr(data-label);
+  flex-shrink: 0;
+  max-width: 45%;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: left;
+}
+table[data-sj-stack] td[data-label=''] {
+  justify-content: flex-end;
+}
+table[data-sj-stack] td[data-label='']::before {
+  content: none;
+}
+table[data-sj-stack] td > * {
+  min-width: 0;
+}
+table[data-sj-stack] td:empty {
+  display: none;
+}
