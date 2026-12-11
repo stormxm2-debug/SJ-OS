@@ -1,3 +1,4 @@
+import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
 import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate, inferInsurerFromFileName, COMMON_INSURERS } from '@renderer/services/insurance-claim/claimFormDefaults'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ClipboardCheck, Coins, FileSignature, Loader2, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Zap, Upload, FileCheck2, Search, PencilLine, Check } from 'lucide-react'
@@ -280,6 +281,8 @@ function ClaimFormTab(): JSX.Element {
   const [picked, setPicked] = useState<string[]>([])
   const [custQuery, setCustQuery] = useState('')
   const [custOpen, setCustOpen] = useState(false)
+  const custRef = useRef<HTMLDivElement>(null)
+  useOutsideClose(custRef, custOpen, () => setCustOpen(false))
   const loadForms = (): void => void listClaimForms().then(setForms)
 
   useEffect(() => {
@@ -448,7 +451,7 @@ function ClaimFormTab(): JSX.Element {
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
       <Panel>
         <div className="space-y-2.5">
-          <div className="relative">
+          <div ref={custRef} className="relative">
             <span className="mb-1 block text-[12px] font-bold text-[#475569]">고객 이름 검색 (내 고객이면 이름·연락처 자동 입력)</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748b]" />

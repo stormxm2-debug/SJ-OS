@@ -1,3 +1,4 @@
+import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 import {
@@ -94,6 +95,8 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
   // 보험 허브의 "현재 작업 중 고객"과 양방향 동기화 — 다른 도구에서 골라도 이어진다
   const [customer, setCustomer] = useState<CustomerRecord | null>(() => getHubCustomer())
   const [pickerOpen, setPickerOpen] = useState(false)
+  const pickerRef = useRef<HTMLDivElement>(null)
+  useOutsideClose(pickerRef, pickerOpen, () => setPickerOpen(false))
 
   // 백그라운드 작업 매니저 구독 — 페이지를 떠나도 분석은 매니저가 계속 진행한다
   const [jobs, setJobs] = useState<ClaimJob[]>(() => [...getClaimJobs()])
@@ -579,7 +582,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                   </button>
                 </div>
               ) : (
-                <>
+                <div ref={pickerRef}>
                   <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
                     <Search className="h-4 w-4 text-slate-500" />
                     <input
@@ -623,7 +626,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                       </button>
                     </div>
                   ) : null}
-                </>
+                </div>
               )}
               {/* 지난 분석 이력 */}
               {pastLoadErr ? (
