@@ -1,3 +1,4 @@
+import { buildCoverageOverview } from '@renderer/services/commercial/coverageOverview'
 import DraftNotice from '@renderer/components/system/DraftNotice'
 import { useDraft } from '@renderer/services/draft/draftStore'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -91,7 +92,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const isMobile = useIsMobile()
   const [dailyCause, setDailyCause] = useState<DailyCause>('질병')
   const [dailyCare, setDailyCare] = useState<'none' | 'caregiver' | 'integrated'>('none')
-  const [resultTab, setResultTab] = useState<'summary' | 'daily' | 'detail'>('summary')
+  const [resultTab, setResultTab] = useState<'summary' | 'overview' | 'daily' | 'detail'>('summary')
   // 비교에서 뺀 회사안(체크 해제) — 저장에는 영향 없음
   const [excluded, setExcluded] = useState<string[]>([])
   const restoredVerdict = useRef<{ key: string; verdict?: CompareVerdict } | undefined>()
@@ -560,10 +561,149 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
   const gridCols = { gridTemplateColumns: `84px repeat(${cmp.plans.length + (cmp.hasBefore ? 1 : 0)}, minmax(170px, 1fr))` }
 
+  // 보장 종합 — 종합 제안서를 회사별로 한눈에 (한 칸에 숫자 하나, 누르면 담보 목록)
+  const overview = useMemo(() => buildCoverageOverview(cmp), [cmp])
+  const [openCat, setOpenCat] = useState<string | null>(null)
+  const ovCell = (c: { sum: number; count: number }, mode: 'sum' | 'count', best: boolean, lostVsBefore: boolean, color: string): JSX.Element => {
+    if (c.count === 0) return lostVsBefore ? <span className="text-[12px] font-extrabold text-[#be123c]">없음 (빠짐)</span> : <span className="text-[12px] font-bold text-[#94a3b8]">없음</span>
+    if (mode === 'count' || c.sum <= 0) return <span className="text-[12px] font-bold text-[#334155]">있음 · {c.count}개</span>
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        <span className="text-[14px] font-extrabold" style={{ color }}>{fmtManwon(c.sum)}</span>
+        {best ? <span className="rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#065f46]">최고</span> : null}
+      </span>
+    )
+  }
+  const ovCols = { gridTemplateColumns: `104px repeat(${cmp.plans.length + (cmp.hasBefore ? 1 : 0)}, minmax(104px, 1fr))` }
+  const overviewCard = (
+    <Card title={`보장 종합 — 회사별 한눈에 (${cmp.plans.length}개 회사안)`} icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+      <div className="space-y-2 p-1 text-[#0e1e3a]">
+        {/* 회사별 한 줄 요약 */}
+        <div className="flex flex-wrap gap-1.5">
+          {cmp.plans.map((p, i) => (
+            <div key={p.id} className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-[12px]">
+              <span className="font-extrabold" style={{ color: planColor(i) }}>{p.label || '회사 미상'}</span>
+              <span className="ml-1.5 font-semibold text-[#334155]">
+                {p.premium > 0 ? `월 ${p.premium.toLocaleString()}원 · ` : ''}최고 {overview.plans[i].bestCount}개
+                {overview.plans[i].missing.length ? ` · 없는 보장 ${overview.plans[i].missing.length}개` : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+        {overview.rows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-3 py-6 text-center text-[13px] text-[#64748b]">읽어낸 담보가 없습니다.</div>
+        ) : isMobile ? (
+          // 폰: 카테고리마다 회사를 아래로 쌓는다
+          <div className="space-y-2">
+            {overview.rows.map((row) => {
+              const src = cmp.rows.find((r) => r.category === row.category)
+              const open = openCat === row.category
+              return (
+                <div key={row.category} className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
+                  <button type="button" onClick={() => setOpenCat(open ? null : row.category)} className="flex w-full items-center justify-between bg-[#0e1e3a] px-2.5 py-1.5 text-left text-[12px] font-extrabold text-white">
+                    {row.category}
+                    <span className="text-[10px] font-semibold text-[#e6c877]">{open ? '담보 접기' : '담보 보기'}</span>
+                  </button>
+                  {cmp.hasBefore ? (
+                    <div className="flex items-center justify-between gap-2 border-t border-[#e2e8f0] px-2.5 py-1.5">
+                      <span className="text-[11px] font-extrabold text-[#475569]">이전(기존)</span>
+                      {ovCell(row.before, row.mode, false, false, '#475569')}
+                    </div>
+                  ) : null}
+                  {row.plans.map((c, i) => (
+                    <div key={cmp.plans[i].id} className="border-t border-[#e2e8f0] px-2.5 py-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="min-w-0 truncate text-[11px] font-extrabold" style={{ color: planColor(i) }}>{cmp.plans[i].label}</span>
+                        {ovCell(c, row.mode, row.best.includes(i), row.before.count > 0, planColor(i))}
+                      </div>
+                      {open && src ? (
+                        <div className="mt-1 space-y-0.5">
+                          {src.plans[i].map((x, k) => (
+                            <div key={k} className="flex items-baseline justify-between gap-1.5 text-[11px]">
+                              <span className="min-w-0 flex-1 break-words text-[#475569]">{x.label}</span>
+                              <span className="shrink-0 font-bold text-[#334155]">{cellAmountLabel(x)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <div className="min-w-max overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
+              <div className="grid bg-[#0e1e3a] text-[12px] font-extrabold text-white" style={ovCols}>
+                <div className="px-2 py-2">보장</div>
+                {cmp.hasBefore ? <div className="px-2 py-2 text-[#cbd5e1]">이전(기존)</div> : null}
+                {cmp.plans.map((p) => (
+                  <div key={p.id} className="truncate px-2 py-2" title={p.label}>{isMobile ? shortInsurer(p.label) : p.label}</div>
+                ))}
+              </div>
+              <div className="grid border-b border-[#e2e8f0] bg-[#f8fafc]" style={ovCols}>
+                <div className="px-2 py-2 text-[12px] font-extrabold text-[#475569]">월 보험료</div>
+                {cmp.hasBefore ? <div className="px-2 py-2 text-[12px] font-bold text-[#475569]">{cmp.beforePremium > 0 ? `${cmp.beforePremium.toLocaleString()}원` : '—'}</div> : null}
+                {cmp.plans.map((p) => (
+                  <div key={p.id} className="px-2 py-2 text-[12px] font-bold text-[#334155]">
+                    {p.premium > 0 ? `${p.premium.toLocaleString()}원` : '—'}
+                    {minPremium > 0 && p.premium === minPremium ? <span className="ml-1 rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#065f46]">최저</span> : null}
+                  </div>
+                ))}
+              </div>
+              {overview.rows.map((row) => {
+                const src = cmp.rows.find((r) => r.category === row.category)
+                const open = openCat === row.category
+                return (
+                  <div key={row.category} className="border-b border-[#e2e8f0] last:border-b-0">
+                    <button type="button" onClick={() => setOpenCat(open ? null : row.category)} className={['grid w-full text-left hover:bg-[#f8fafc]', open ? 'bg-[#eef2ff]' : ''].join(' ')} style={ovCols}>
+                      <div className="px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">
+                        {row.category}
+                        <span className="ml-1 text-[10px] font-semibold text-[#64748b]">{open ? '▾' : '▸'}</span>
+                      </div>
+                      {cmp.hasBefore ? <div className="px-2 py-2">{ovCell(row.before, row.mode, false, false, '#475569')}</div> : null}
+                      {row.plans.map((c, i) => (
+                        <div key={cmp.plans[i].id} className="px-2 py-2">{ovCell(c, row.mode, row.best.includes(i), row.before.count > 0, planColor(i))}</div>
+                      ))}
+                    </button>
+                    {open && src ? (
+                      <div className="grid border-t border-[#e2e8f0] bg-[#f8fafc]" style={ovCols}>
+                        <div className="px-2 py-2 text-[11px] font-semibold text-[#64748b]">담보 목록</div>
+                        {cmp.hasBefore ? (
+                          <div className="space-y-0.5 px-2 py-2">
+                            {src.before.map((x, k) => (
+                              <div key={k} className="text-[11px] text-[#475569]">{x.label} <b className="text-[#334155]">{cellAmountLabel(x)}</b></div>
+                            ))}
+                          </div>
+                        ) : null}
+                        {src.plans.map((cells, i) => (
+                          <div key={cmp.plans[i].id} className="space-y-0.5 px-2 py-2">
+                            {cells.length === 0 ? <span className="text-[11px] text-[#94a3b8]">—</span> : null}
+                            {cells.map((x, k) => (
+                              <div key={k} className="break-words text-[11px] text-[#475569]">{x.label} <b className="text-[#334155]">{cellAmountLabel(x)}</b></div>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+        <p className="text-[11px] leading-5 text-[#64748b]">
+          금액은 같은 종류 담보를 더한 합계이고, ‘최고’는 회사안끼리 합계가 가장 큰 칸입니다. 실손·배상책임·운전자·입원비처럼 더하면 뜻이 없는 담보는 가입 개수만 보여 줍니다{showDaily ? ' (입원비는 ‘입원비’ 탭 참고)' : ''}. 보장 이름을 누르면 담보 목록이 펼쳐집니다.
+        </p>
+      </div>
+    </Card>
+  )
+
   const tab = resultTab === 'daily' && !showDaily ? 'summary' : resultTab
   const tabBar = (
     <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#e2e8f0] bg-white p-1.5 text-[#0e1e3a]">
-      {([['summary', '요약 · 보험료 · AI 총평'], ...(showDaily ? [['daily', '입원비']] : []), ['detail', '담보 상세']] as [typeof resultTab, string][]).map(([k, label]) => (
+      {([['summary', '요약 · 보험료 · AI 총평'], ['overview', '보장 종합'], ...(showDaily ? [['daily', '입원비']] : []), ['detail', '담보 상세']] as [typeof resultTab, string][]).map(([k, label]) => (
         <button
           key={k}
           type="button"
@@ -634,6 +774,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
       {tab === 'daily' ? dailyCard : null}
 
+      {tab === 'overview' ? overviewCard : null}
       {tab === 'detail' ? (
       <>
       {/* 담보 비교표 — 이전 | 회사별 */}
