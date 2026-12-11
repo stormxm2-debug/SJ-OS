@@ -1,3 +1,4 @@
+import { clearAllDrafts } from '@renderer/services/draft/draftStore'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { DEMO_USERS, type DemoUser, type UserRole } from './roleAccess'
 import type { AuthMode } from '@shared/commercial/apiContract'
@@ -202,6 +203,7 @@ export function SessionProvider({ children }: { children: ReactNode }): JSX.Elem
         // 저장된 자동 로그인 자격증명을 먼저 지운다 — 안 그러면 로그인 화면이
         // 다시 자동 로그인해 로그아웃이 되지 않는다.
         clearAutoLogin()
+        clearAllDrafts() // 이 기기에 남은 작업 초안(고객 정보 포함)을 지운다
         if (supabaseConfigured) {
           void supabaseSignOut().then(() => {
             setSession(loggedOutSession())

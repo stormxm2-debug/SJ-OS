@@ -1,3 +1,5 @@
+import DraftNotice from '@renderer/components/system/DraftNotice'
+import { useDraft } from '@renderer/services/draft/draftStore'
 import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
 import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate, inferInsurerFromFileName, COMMON_INSURERS } from '@renderer/services/insurance-claim/claimFormDefaults'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -19,6 +21,24 @@ import {
   templateToItems,
   type InsurerClaimForm
 } from '@renderer/services/insurance-claim/claimFormLibrary'
+
+/** 작성 중인 청구서 임시 저장 내용 */
+interface ClaimDraft {
+  insurer: string
+  picked: string[]
+  policyNo: string
+  insuredName: string
+  insuredBirth: string
+  insuredPhone: string
+  accidentDate: string
+  hospital: string
+  diagnosis: string
+  detail: string
+  bank: string
+  account: string
+  accountHolder: string
+  custQuery: string
+}
 
 const PdfFillEditor = lazy(() => import('@renderer/components/files/PdfFillEditor'))
 
@@ -48,6 +68,9 @@ const dotDate = (ymd: string): string => (/^\d{8}$/.test(ymd) ? `${ymd.slice(0, 
 
 export default function FcQuickToolsPage(): JSX.Element {
   const [tab, setTab] = useState<Tab>('disclosure')
+  // 새로고침해도 보던 탭으로 돌아오게 한다.
+  const { session: tabSession } = useSession()
+  useDraft<Tab>('fc-tools-tab', tabSession.id, tab, (t) => setTab(t))
   return (
     <div className="space-y-4 text-[#0e1e3a]">
       <div>
@@ -291,6 +314,33 @@ function ClaimFormTab(): JSX.Element {
     loadForms()
   }, [])
 
+  // 새로고침·앱 재실행에도 남도록 작성 중인 청구서 내용을 이 기기에 임시 저장한다.
+  const claimDraft: ClaimDraft = { insurer, picked, policyNo, insuredName, insuredBirth, insuredPhone, accidentDate, hospital, diagnosis, detail, bank, account, accountHolder, custQuery }
+  const claimDraftEmpty = !insurer && picked.length === 0 && !policyNo && !insuredName && !insuredBirth && !insuredPhone && !accidentDate && !hospital && !diagnosis && !detail && !bank && !account && !accountHolder
+  useDraft<ClaimDraft>('fc-tools-claim', session.id, claimDraftEmpty ? null : claimDraft, (d) => {
+    setInsurer(d.insurer ?? '')
+    setPicked(Array.isArray(d.picked) ? d.picked : [])
+    setPolicyNo(d.policyNo ?? '')
+    setInsuredName(d.insuredName ?? '')
+    setInsuredBirth(d.insuredBirth ?? '')
+    setInsuredPhone(d.insuredPhone ?? '')
+    setAccidentDate(d.accidentDate ?? '')
+    setHospital(d.hospital ?? '')
+    setDiagnosis(d.diagnosis ?? '')
+    setDetail(d.detail ?? '')
+    setBank(d.bank ?? '')
+    setAccount(d.account ?? '')
+    setAccountHolder(d.accountHolder ?? '')
+    setCustQuery(d.custQuery ?? '')
+    setFromDraft(true)
+  })
+  const [fromDraft, setFromDraft] = useState(false)
+  const resetClaim = (): void => {
+    for (const set of [setInsurer, setPolicyNo, setInsuredName, setInsuredBirth, setInsuredPhone, setAccidentDate, setHospital, setDiagnosis, setDetail, setBank, setAccount, setAccountHolder, setCustQuery]) set('')
+    setPicked([])
+    setFromDraft(false)
+  }
+
   const norm = (n: string): string => n.replace(/\s/g, '')
   const findFax = (name: string): InsurerFax | undefined => {
     const key = norm(name)
@@ -451,6 +501,7 @@ function ClaimFormTab(): JSX.Element {
     <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
       <Panel>
         <div className="space-y-2.5">
+          {fromDraft ? <DraftNotice onReset={resetClaim} onClose={() => setFromDraft(false)} /> : null}
           <div ref={custRef} className="relative">
             <span className="mb-1 block text-[12px] font-bold text-[#475569]">고객 이름 검색 (내 고객이면 이름·연락처 자동 입력)</span>
             <div className="relative">
