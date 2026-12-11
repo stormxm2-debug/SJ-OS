@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import OtpLiveToast from '@renderer/components/notifications/OtpLiveToast'
 import { HUB_MENU_ITEMS, hubOfView } from '@renderer/navigation/menuHubs'
 import Router from '@renderer/components/Router'
+import KeepAliveHost from './KeepAliveHost'
 import HubTabs from './HubTabs'
 import SubTabs from './SubTabs'
 import { Home, Clock, UserRound, CalendarDays, TrendingUp, Menu, ShieldAlert, RefreshCw, Camera, Loader2, ArrowLeftRight, ZoomIn, ZoomOut } from 'lucide-react'
@@ -235,16 +236,24 @@ export default function MobileShell(): JSX.Element {
       ) : null}
 
       {/* Content — wakeKey 리마운트로 복귀 시 모든 화면 재조회 */}
-      <main ref={mainRef} key={wakeKey} className={['flex-1 overflow-y-auto p-3 pb-24', zoomPct > 100 ? 'overflow-x-auto' : 'overflow-x-hidden'].join(' ')}>
-        <NotificationPromptBanner />
-        {/* 메뉴 묶음 탭 — 같은 묶음의 다른 화면으로 바로 이동 */}
-        <HubTabs compact canOpen={mobileCanOpen} />
-        <SubTabs canOpen={mobileCanOpen} />
-        {/* 한 화면이 렌더 중 죽어도 앱 전체가 백화면이 되지 않게 막는다 */}
+      <main ref={mainRef} className={['flex-1 overflow-y-auto p-3 pb-24', zoomPct > 100 ? 'overflow-x-auto' : 'overflow-x-hidden'].join(' ')}>
+        <Fragment key={wakeKey}>
+          <NotificationPromptBanner />
+          {/* 메뉴 묶음 탭 — 같은 묶음의 다른 화면으로 바로 이동 */}
+          <HubTabs compact canOpen={mobileCanOpen} />
+          <SubTabs canOpen={mobileCanOpen} />
+        </Fragment>
+        {/* 작업 화면(보장분석·청구서 등)은 다른 메뉴를 보고 와도 그대로 유지한다. 그 외는 새로고침 시 다시 불러온다. */}
         <div style={{ zoom: zoomPct / 100 }}>
-          <ErrorBoundary key={route.name} onGoHome={() => navigate({ name: 'staff-home' })}>
-            <MobileContent routeName={route.name} role={session.role} />
-          </ErrorBoundary>
+          <KeepAliveHost
+            wakeKey={wakeKey}
+            render={(r) => (
+              // 한 화면이 렌더 중 죽어도 앱 전체가 백화면이 되지 않게 막는다
+              <ErrorBoundary key={r.name} onGoHome={() => navigate({ name: 'staff-home' })}>
+                <MobileContent routeName={r.name} role={session.role} />
+              </ErrorBoundary>
+            )}
+          />
         </div>
       </main>
 
