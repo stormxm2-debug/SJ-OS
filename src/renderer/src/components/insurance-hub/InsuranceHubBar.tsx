@@ -1,3 +1,4 @@
+import { REMOVED_MENU_KEYS } from '@renderer/navigation/menuVisibility'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, FileSearch, FileSignature, HeartPulse, Link2, ListChecks, ReceiptText, Search, ShieldQuestion, Stethoscope, User, X } from 'lucide-react'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -72,7 +73,7 @@ export default function InsuranceHubBar({ current }: { current: HubTool }): JSX.
 
         {/* 도구 이동 칩 */}
         <div className="flex flex-wrap items-center gap-1">
-          {TOOLS.map((t) => {
+          {TOOLS.filter((t) => t.key === current || !REMOVED_MENU_KEYS.includes(t.key)).map((t) => {
             const active = t.key === current
             const Icon = t.icon
             return (

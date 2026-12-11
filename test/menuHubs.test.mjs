@@ -69,8 +69,10 @@ test('겹치던 화면 묶기 (2026-12-10): 하위 탭은 묶음 탭 줄에서 �
   const row = m.hubMembersFor(cov, 'fc').map((x) => x.key)
   assert.ok(row.includes('insurance-analysis') && row.includes('underwriting'))
   for (const k of ['coverage-analysis', 'coverage-before-after', 'hospital-coverage', 'disease-exceptions']) assert.ok(!row.includes(k), k)
-  assert.deepEqual(m.subTabsFor('coverage-analysis', 'fc').map((x) => x.key), ['insurance-analysis', 'coverage-analysis', 'coverage-before-after', 'hospital-coverage'])
-  assert.deepEqual(m.subTabsFor('underwriting', 'fc').map((x) => x.key), ['underwriting', 'disease-exceptions'])
+  // 2026-12-11 대표 지시: 직접 정리·유병자 예외질환·AI 사전심사는 메뉴에서 숨김 (화면은 남김)
+  assert.deepEqual(m.subTabsFor('insurance-analysis', 'fc').map((x) => x.key), ['insurance-analysis', 'coverage-before-after', 'hospital-coverage'])
+  assert.deepEqual(m.subTabsFor('underwriting', 'fc'), [], '예외질환이 숨겨져 인수 가이드는 하위 탭 줄이 없다')
+  assert.ok(!row.includes('pre-underwriting'))
   assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'insurance-analysis'), 'hospital-coverage'))
 })
 
