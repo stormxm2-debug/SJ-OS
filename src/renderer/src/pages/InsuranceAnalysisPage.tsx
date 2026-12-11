@@ -1,3 +1,5 @@
+import { useSession } from '@renderer/navigation/SessionContext'
+import { useDraft } from '@renderer/services/draft/draftStore'
 import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import {
@@ -143,6 +145,21 @@ export default function InsuranceAnalysisPage(): JSX.Element {
     const t = window.setInterval(() => setAnalyzingMsg((i) => (i + 1) % ANALYZING_MESSAGES.length), 6000)
     return () => window.clearInterval(t)
   }, [phase])
+
+  // 새로고침·앱 재실행에도 남도록 분석 결과와 메모를 이 기기에 임시 저장한다(올린 파일 자체는 저장하지 않는다).
+  const { session: draftSession } = useSession()
+  useDraft<{ result: InsuranceAnalysisResult | null; extraNotes: string }>(
+    'insurance-analysis',
+    draftSession.id,
+    result || extraNotes.trim() ? { result, extraNotes } : null,
+    (d) => {
+      setExtraNotes(d.extraNotes ?? '')
+      if (d.result) {
+        setResult(d.result)
+        setPhase('result')
+      }
+    }
+  )
 
   const filteredCustomers = useMemo(() => {
     const q = customerQuery.trim()

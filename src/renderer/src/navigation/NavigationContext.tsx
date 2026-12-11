@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { View } from './types'
 import { recordFeatureVisit } from './newFeatures'
+import { isKeepAliveRoute } from './keepAlive'
 
 interface NavigationValue {
   route: View
@@ -25,7 +26,16 @@ export function NavigationProvider({
 }): JSX.Element {
   // 시작 화면 = 홈. (구: 'assistant' — 경영 비서가 관리자 전용이 되면서 직원 첫
   // 화면이 접근거부로 뜨는 문제를 막기 위해 역할 무관 홈으로 통일, 2026-07-20)
-  const [route, setRoute] = useState<View>({ name: 'staff-home' })
+  // 단, 새로고침이면 보던 '작업 화면'으로 되돌아간다 — 히스토리에 남아 있는 화면(sjView)을 읽는다.
+  const [route, setRoute] = useState<View>(() => {
+    try {
+      const v = (window.history.state as { sjView?: View } | null)?.sjView
+      if (v && typeof v.name === 'string' && isKeepAliveRoute(v.name)) return v
+    } catch {
+      /* ignore */
+    }
+    return { name: 'staff-home' }
+  })
   const routeRef = useRef(route)
   routeRef.current = route
 

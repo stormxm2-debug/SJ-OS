@@ -1,3 +1,6 @@
+import DraftNotice from '@renderer/components/system/DraftNotice'
+import { useDraft } from '@renderer/services/draft/draftStore'
+import { useSession } from '@renderer/navigation/SessionContext'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp, Save, UserRound, FolderOpen, Trash2 } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
@@ -43,6 +46,16 @@ interface Item {
   status: 'pending' | 'running' | 'done' | 'error'
   doc?: ExtractedDoc
   error?: string
+}
+
+/** 이 기기에 임시 저장하는 내용(분석이 끝난 문서만 — 파일 자체는 저장하지 않는다). */
+interface BADraft {
+  docs: { id: string; kind: Kind; name: string; doc: ExtractedDoc }[]
+  customerName: string
+  customerId?: string
+  currentId?: string
+  verdict?: CompareVerdict
+  excluded: string[]
 }
 
 /** 폰처럼 좁은 화면용 짧은 회사명 — 'DB손해보험'→'DB', '메리츠화재'→'메리츠', '흥국생명'→'흥국생명'. */
@@ -192,6 +205,48 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     const ps = cmp.plans.map((p) => p.premium).filter((n) => n > 0)
     return ps.length >= 2 ? Math.min(...ps) : 0
   }, [cmp])
+
+  // 새로고침·앱 재실행에도 남도록 분석이 끝난 문서와 선택 상태를 이 기기에 임시 저장한다.
+  const { session: draftSession } = useSession()
+  const doneItems = items.filter((it) => it.status === 'done' && it.doc)
+  useDraft<BADraft>(
+    'coverage-before-after',
+    draftSession.id,
+    doneItems.length > 0
+      ? {
+          docs: doneItems.map((it) => ({ id: it.id, kind: it.kind, name: it.file.name, doc: it.doc as ExtractedDoc })),
+          customerName,
+          customerId,
+          currentId,
+          verdict,
+          excluded
+        }
+      : null,
+    (d) => {
+      const restored = d.docs.map((x) => ({ id: x.id, file: new File([], x.name || '저장.pdf', { type: 'application/pdf' }), kind: x.kind, status: 'done' as const, doc: x.doc }))
+      restoredVerdict.current = { key: restored.filter((it) => it.kind === 'before' || !(d.excluded ?? []).includes(it.id)).map((it) => `${it.id}:${it.kind}`).join('|'), verdict: d.verdict }
+      setItems(restored)
+      setExcluded(d.excluded ?? [])
+      setVerdict(d.verdict)
+      setCustomerName(d.customerName ?? '')
+      setCustQuery(d.customerName ?? '')
+      setCustomerId(d.customerId)
+      setCurrentId(d.currentId)
+      setFromDraft(true)
+    }
+  )
+  const [fromDraft, setFromDraft] = useState(false)
+  const resetAll = (): void => {
+    restoredVerdict.current = undefined
+    setItems([])
+    setExcluded([])
+    setVerdict(undefined)
+    setCustomerName('')
+    setCustQuery('')
+    setCustomerId(undefined)
+    setCurrentId(undefined)
+    setFromDraft(false)
+  }
 
   // AI 총평
   const docsKey = activeDocs.map((d) => `${d.id}:${d.kind}`).join('|')
@@ -654,6 +709,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
   return (
     <div className="space-y-4">
+      {fromDraft ? <DraftNotice onReset={resetAll} onClose={() => setFromDraft(false)} /> : null}
       <Card title="보장분석 이전이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
         <div className="space-y-3 p-1">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
