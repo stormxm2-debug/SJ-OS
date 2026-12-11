@@ -1,3 +1,7 @@
+import { useSession } from '@renderer/navigation/SessionContext'
+import { useAppMode } from '@renderer/navigation/AppModeContext'
+import { isAdminRole } from '@renderer/navigation/roleAccess'
+import { setCustomerOwnOnlyDefault } from '@renderer/services/commercial/customerScope'
 import { Fragment, useEffect } from 'react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import OtpLiveToast from '@renderer/components/notifications/OtpLiveToast'
@@ -27,6 +31,10 @@ export default function AppShell(): JSX.Element {
   // 모바일/절전 복귀 시 전체 화면 재조회 — key 리마운트로 모든 화면이 최신 데이터를 다시 불러온다.
   const { wakeKey } = useWakeKey()
   const { route, navigate } = useNavigation()
+  // 대표·관리자의 직원 모드 = FC와 같은 화면 → 고객 검색·선택 목록은 내 고객만 (렌더마다 맞춘다)
+  const { session } = useSession()
+  const { mode } = useAppMode()
+  setCustomerOwnOnlyDefault(isAdminRole(session.role) && mode === 'staff')
 
   // Interaction watchdog (long-session stability). A single 5s interval that
   // guarantees the app can never be left unclickable: if anything ever leaves
@@ -59,6 +67,7 @@ export default function AppShell(): JSX.Element {
           {/* 작업 화면(보장분석·청구서 등)은 다른 메뉴로 가거나 창을 바꿨다 와도 그대로 유지한다.
               그 외 화면은 기존대로 복귀 시(wakeKey) 다시 불러온다. */}
           <KeepAliveHost
+            key={mode}
             wakeKey={wakeKey}
             render={(r) => (
               // 한 화면이 렌더 중 죽어도 앱 전체가 백화면이 되지 않게 막는다.
