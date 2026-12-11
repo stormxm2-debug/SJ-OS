@@ -4,6 +4,7 @@ import Card from '@renderer/components/ui/Card'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import type { CustomerRecord } from '@shared/commercial/models'
+import { useIsMobile } from '@renderer/navigation/appTarget'
 import { buildDailyTable, hasDailyData, sumDailyTables, unparsedDailyItems, HOSPITAL_TYPES, type DailyCause, type DailyCell } from '@renderer/services/commercial/hospitalDailyBenefit'
 import {
   extractCoverage,
@@ -44,6 +45,13 @@ interface Item {
   error?: string
 }
 
+/** 폰처럼 좁은 화면용 짧은 회사명 — 'DB손해보험'→'DB', '메리츠화재'→'메리츠', '흥국생명'→'흥국생명'. */
+function shortInsurer(label: string): string {
+  const [ins, prod] = label.split(' · ')
+  const base = ins.replace(/손해보험|화재해상보험|화재해상|화재보험|화재|해상보험|해상/g, '').replace(/생명보험/g, '생명').trim() || ins
+  return prod ? `${base} ${prod.slice(0, 4)}` : base
+}
+
 /** 회사별 안 색(이전은 회색 고정). */
 const PLAN_COLORS = ['#4f46e5', '#0891b2', '#d97706', '#be185d', '#059669', '#7c3aed', '#b45309', '#0f766e']
 
@@ -67,6 +75,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const [verdict, setVerdict] = useState<CompareVerdict | undefined>()
   const [verdictBusy, setVerdictBusy] = useState(false)
   const [verdictMsg, setVerdictMsg] = useState<string | undefined>()
+  const isMobile = useIsMobile()
   const [dailyCause, setDailyCause] = useState<DailyCause>('질병')
   const [dailyCare, setDailyCare] = useState<'none' | 'caregiver' | 'integrated'>('none')
   const [resultTab, setResultTab] = useState<'summary' | 'daily' | 'detail'>('summary')
@@ -365,6 +374,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const dailyCellView = (c: DailyCell, kind: DailyRowKind, color: string, best: boolean, strong: boolean): JSX.Element => {
     const v = rowValue(c, kind)
     if (v <= 0) return <span className="text-[13px] text-[#94a3b8]">—</span>
+    // 폰: 칸이 좁으므로 숫자만(단위 '만'), 최고는 칸 배경색으로 표시
+    if (isMobile) return <span className={['whitespace-nowrap font-extrabold', dailyCols.length >= 6 ? 'text-[11px]' : strong ? 'text-[13px]' : 'text-[12px]'].join(' ')} style={{ color }}>{v.toLocaleString('ko-KR')}만</span>
     const noCare = kind !== 'icu' && kind !== 'late' && dailyCare !== 'none' && careAdd(c) === 0
     return (
       <div className="flex flex-wrap items-center justify-end gap-1">
@@ -374,7 +385,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       </div>
     )
   }
-  const dailyGrid = { gridTemplateColumns: `104px 98px repeat(${Math.max(1, dailyCols.length)}, minmax(132px, 1fr))` }
+  // 폰: 가로 스크롤 없이 화면 폭에 맞춘다(병원·병실을 한 칸에, 회사 칸은 균등 분할)
+  const dailyGrid = { gridTemplateColumns: isMobile ? `62px repeat(${Math.max(1, dailyCols.length)}, minmax(0, 1fr))` : `104px 98px repeat(${Math.max(1, dailyCols.length)}, minmax(132px, 1fr))` }
   const dailyRows = HOSPITAL_TYPES.flatMap((h) => {
     const cells = dailyCols.map((c) => c.table[dailyCause][h])
     const has23 = cells.some((c) => c.room23 > 0)
@@ -401,27 +413,37 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             </button>
           ))}
         </div>
-        <div className="ml-2 inline-flex overflow-hidden rounded-lg border border-[#cbd5e1] align-top">
+        <div className={[isMobile ? 'mt-1.5 flex w-fit' : 'ml-2 inline-flex align-top', 'overflow-hidden rounded-lg border border-[#cbd5e1]'].join(' ')}>
           {([['none', '간병 없음'], ['caregiver', '간병인 사용'], ['integrated', '간호간병통합병동']] as const).map(([k, label]) => (
             <button
               key={k}
               type="button"
               onClick={() => setDailyCare(k)}
-              className={['px-3 py-1 text-[12px] font-bold transition', dailyCare === k ? 'bg-[#0e1e3a] text-white' : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'].join(' ')}
+              className={['whitespace-nowrap py-1 font-bold transition', isMobile ? 'px-2 text-[11px]' : 'px-3 text-[12px]', dailyCare === k ? 'bg-[#0e1e3a] text-white' : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'].join(' ')}
             >
-              {label}
+              {isMobile && k === 'integrated' ? '통합간병' : label}
             </button>
           ))}
         </div>
         {dailyCols.some((c) => hasDailyData(c.table)) ? (
-        <div className="overflow-x-auto">
-          <div className="min-w-max overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
-            <div className="grid bg-[#f8fafc] text-[12px] font-bold" style={dailyGrid}>
-              <div className="border-b border-r border-[#e2e8f0] px-2 py-2 text-[#64748b]">병원</div>
-              <div className="border-b border-r border-[#e2e8f0] px-2 py-2 text-[#64748b]">병실</div>
+        <div className={isMobile ? '' : 'overflow-x-auto'}>
+          <div className={[isMobile ? 'w-full' : 'min-w-max', 'overflow-hidden rounded-xl border border-[#e2e8f0] bg-white'].join(' ')}>
+            <div className={['grid bg-[#f8fafc] font-bold', isMobile ? 'text-[10px]' : 'text-[12px]'].join(' ')} style={dailyGrid}>
+              {isMobile ? (
+                <div className="border-b border-r border-[#e2e8f0] px-1 py-1.5 text-[#64748b]">병원·병실</div>
+              ) : (
+                <>
+                  <div className="border-b border-r border-[#e2e8f0] px-2 py-2 text-[#64748b]">병원</div>
+                  <div className="border-b border-r border-[#e2e8f0] px-2 py-2 text-[#64748b]">병실</div>
+                </>
+              )}
               {dailyCols.map((c) => (
-                <div key={c.id} className={['truncate border-b border-r border-[#e2e8f0] px-2 py-2 text-right last:border-r-0', c.kind === 'sum' ? 'bg-[#fef3c7]' : ''].join(' ')} style={{ color: c.kind === 'sum' ? '#92400e' : c.color }}>
-                  {c.label}
+                <div
+                  key={c.id}
+                  className={['border-b border-r border-[#e2e8f0] last:border-r-0', isMobile ? 'break-all px-0.5 py-1.5 text-center leading-tight' : 'truncate px-2 py-2 text-right', c.kind === 'sum' ? 'bg-[#fef3c7]' : ''].join(' ')}
+                  style={{ color: c.kind === 'sum' ? '#92400e' : c.color }}
+                >
+                  {isMobile ? (c.kind === 'sum' ? '합계' : c.kind === 'before' ? '이전' : shortInsurer(c.label)) : c.label}
                 </div>
               ))}
             </div>
@@ -431,12 +453,25 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               const showBest = planTotals.length >= 2 && top > 0 && planTotals.some((n) => n !== top)
               return (
                 <div key={`${r.h}-${r.room}`} className={['grid border-[#e2e8f0]', r.first ? 'border-t-2' : 'border-t'].join(' ')} style={dailyGrid}>
-                  <div className="border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">{r.first ? r.h : ''}</div>
-                  <div className={['border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-bold', r.room === 'icu' || r.room === 'late' ? 'text-[#94a3b8]' : 'text-[#475569]'].join(' ')}>{r.label}</div>
+                  {isMobile ? (
+                    <div className="border-r border-[#e2e8f0] px-1 py-1.5 leading-tight">
+                      {r.first ? <div className="text-[10px] font-extrabold text-[#0e1e3a]">{r.h}</div> : null}
+                      <div className={['text-[10px] font-bold', r.room === 'icu' || r.room === 'late' ? 'text-[#94a3b8]' : 'text-[#475569]'].join(' ')}>{r.label}</div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">{r.first ? r.h : ''}</div>
+                      <div className={['border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-bold', r.room === 'icu' || r.room === 'late' ? 'text-[#94a3b8]' : 'text-[#475569]'].join(' ')}>{r.label}</div>
+                    </>
+                  )}
                   {dailyCols.map((c) => {
                     const cell = c.table[dailyCause][r.h]
+                    const isBest = c.kind === 'plan' && showBest && rowValue(cell, r.room) === top
                     return (
-                      <div key={c.id} className={['border-r border-[#e2e8f0] px-2 py-2 text-right last:border-r-0', c.kind === 'sum' ? 'bg-[#fffbeb]' : ''].join(' ')}>
+                      <div
+                        key={c.id}
+                        className={['border-r border-[#e2e8f0] last:border-r-0', isMobile ? 'flex items-end justify-center px-0.5 py-1.5 text-center' : 'px-2 py-2 text-right', c.kind === 'sum' ? 'bg-[#fffbeb]' : isMobile && isBest ? 'bg-[#d1fae5]' : ''].join(' ')}
+                      >
                         {dailyCellView(cell, r.room, c.kind === 'sum' ? '#92400e' : c.color, c.kind === 'plan' && showBest && rowValue(cell, r.room) === top, c.kind === 'sum')}
                       </div>
                     )
@@ -462,7 +497,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           </div>
         ) : null}
         <p className="text-[11px] leading-relaxed text-[#94a3b8]">
-          각 칸 = 그 병원·병실에 입원했을 때 하루에 받는 총액(기본 입원일당 + 해당 병실 일당 + 위에서 고른 간병 방식). 중환자실·181일 이후 줄은 간병 방식과 무관합니다. ‘합계’ 열은 체크한 회사를 모두 함께 가입했을 때입니다. 상급종합병원은 종합병원 담보도 함께 받는 것으로 계산했고, 지급 한도일수(30일·180일 등)는 약관으로 확인하세요.
+          {isMobile ? '초록 칸 = 회사안 중 가장 큰 금액. ' : ''}각 칸 = 그 병원·병실에 입원했을 때 하루에 받는 총액(기본 입원일당 + 해당 병실 일당 + 위에서 고른 간병 방식). 중환자실·181일 이후 줄은 간병 방식과 무관합니다. ‘합계’ 열은 체크한 회사를 모두 함께 가입했을 때입니다. 상급종합병원은 종합병원 담보도 함께 받는 것으로 계산했고, 지급 한도일수(30일·180일 등)는 약관으로 확인하세요.
         </p>
       </div>
     </Card>
@@ -548,6 +583,35 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       <>
       {/* 담보 비교표 — 이전 | 회사별 */}
       <Card title="담보 비교표 (회사별)" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+        {isMobile ? (
+          // 폰: 가로로 늘어놓지 않고 카테고리마다 회사를 아래로 쌓는다
+          <div className="space-y-2 p-1 text-[#0e1e3a]">
+            {cmp.rows.map((row) => {
+              const sums = row.plans.map(cellsSum)
+              const rowMax = Math.max(1, cellsSum(row.before), ...sums)
+              const top = Math.max(...sums)
+              const noSum = row.category === '입원비'
+              const showBest = !noSum && top > 0 && sums.some((n) => n !== top)
+              return (
+                <div key={row.category} className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
+                  <div className="bg-[#0e1e3a] px-2.5 py-1.5 text-[12px] font-extrabold text-white">{row.category}</div>
+                  {cmp.hasBefore ? (
+                    <div className="border-t border-[#e2e8f0] px-2.5 py-2">
+                      <div className="mb-1 text-[11px] font-extrabold text-[#475569]">이전(기존)</div>
+                      {compareCell(row.before, '#475569', rowMax, false, false, noSum)}
+                    </div>
+                  ) : null}
+                  {row.plans.map((cells, i) => (
+                    <div key={cmp.plans[i].id} className="border-t border-[#e2e8f0] px-2.5 py-2">
+                      <div className="mb-1 text-[11px] font-extrabold" style={{ color: planColor(i) }}>{cmp.plans[i].label}</div>
+                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSum)}
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
+          </div>
+        ) : (
         <div className="overflow-x-auto p-1">
           <div className="min-w-max overflow-hidden rounded-xl border border-[#e2e8f0] bg-white text-[#0e1e3a]">
             <div className="grid bg-[#f8fafc] text-[12px] font-bold" style={gridCols}>
@@ -580,6 +644,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             })}
           </div>
         </div>
+        )}
         <p className="px-1 pt-1 text-[11px] text-[#94a3b8]">굵은 금액은 카테고리 합계, ‘최고’는 회사안끼리 비교해 합계가 가장 큰 칸입니다. ‘없음 (빠짐)’은 기존 보험에는 있는데 그 회사안에는 없는 보장입니다.</p>
       </Card>
       </>
