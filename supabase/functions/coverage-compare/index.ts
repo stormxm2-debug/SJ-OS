@@ -41,10 +41,13 @@ const SYSTEM = [
   '2) 각 안은 서로 대안이다(합치지 않는다). 같은 카테고리의 금액을 안끼리 비교해 어느 안이 높은지/낮은지 구체적으로 적는다. 암진단·뇌혈관진단·심장진단·수술비·입원비 같은 핵심 보장을 우선 본다.',
   '3) before(기존 보험)가 있으면 기존 대비 보험료 증감과, 기존에만 있고 새 안에서 빠지는 보장을 cautions 에 적는다.',
   '4) 보험료 대비 보장(가성비)을 따져 recommendation 을 쓴다. 단정적 과장("무조건", "최고") 금지, 근거를 숫자로.',
-  '5) plans 는 입력 순서·label 그대로, 각 pros/cons 는 1~4개, 한 항목 60자 이내. cautions 는 0~4개.',
+  '5) plans 는 입력 순서·label 그대로 **모든 안을 빠짐없이** 넣는다. 각 pros/cons 는 1~4개(안이 6개 이상이면 각 1~2개), 한 항목 60자 이내. cautions 는 0~4개.',
   '6) 갱신형 여부·납입기간·면책 등 데이터에 없는 조건은 판단하지 말고, 필요하면 cautions 에 "납입기간·갱신 여부는 제안서에서 확인" 정도만 적는다.',
   '7) 모두 한국어. JSON 외 아무 것도 출력하지 마세요.'
 ].join('\n')
+
+// 한 번에 비교하는 설계안 수 상한. (안이 많을수록 답이 길어지므로 max_tokens 도 넉넉히 준다.)
+const MAX_PLANS = 12
 
 interface InItem {
   category: string
@@ -85,7 +88,7 @@ Deno.serve(async (req) => {
   } catch {
     return json({ success: false, error: '잘못된 요청입니다.' }, 400)
   }
-  const rawPlans = Array.isArray(body.plans) ? (body.plans as Record<string, unknown>[]).slice(0, 8) : []
+  const rawPlans = Array.isArray(body.plans) ? (body.plans as Record<string, unknown>[]).slice(0, MAX_PLANS) : []
   if (rawPlans.length === 0) return json({ success: false, error: '비교할 설계안이 없습니다.' }, 400)
 
   const plans = rawPlans.map((p, i) => ({
@@ -107,7 +110,8 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         model: Deno.env.get('COVERAGE_COMPARE_MODEL') || Deno.env.get('COVERAGE_EXTRACT_MODEL') || 'claude-haiku-5-5',
         output_config: { effort: Deno.env.get('COVERAGE_COMPARE_EFFORT') || 'medium' },
-        max_tokens: 4000,
+        // 안이 많으면 답이 길어진다 — 4000 으로는 8~9개 안에서 JSON 이 중간에 잘려 '형식 오류'가 났다.
+        max_tokens: 16000,
         system: SYSTEM,
         messages: [{ role: 'user', content: `다음 데이터를 비교해 지정한 JSON으로만 답하세요.\n${JSON.stringify({ before, plans })}` }]
       }),
@@ -120,7 +124,14 @@ Deno.serve(async (req) => {
     }
     const blocks = (data as { content?: { type: string; text?: string }[] }).content ?? []
     const parsed = parseJson(blocks.filter((b) => b.type === 'text').map((b) => b.text ?? '').join(''))
-    if (!parsed) return json({ success: false, error: '총평 형식 오류 — 다시 시도해 주세요.' }, 502)
+    if (!parsed) {
+      const stop = (data as { stop_reason?: string }).stop_reason ?? ''
+      console.error('coverage-compare parse failed', { stop, plans: plans.length })
+      return json(
+        { success: false, error: stop === 'max_tokens' ? '비교할 회사가 많아 총평이 중간에 끊겼습니다. 회사 수를 줄여 다시 시도해 주세요.' : '총평 형식 오류 — 다시 시도해 주세요.' },
+        502
+      )
+    }
 
     const labels = plans.map((p) => p.label)
     const outPlans = (Array.isArray(parsed.plans) ? (parsed.plans as Record<string, unknown>[]) : [])
