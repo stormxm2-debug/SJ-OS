@@ -1,19 +1,19 @@
 /**
- * PWA auto-update — no service worker needed.
+ * PWA 새 버전 안내 — no service worker needed.
  *
  * The web build emits `version.json` containing a unique build id (see
  * vite.config.web.ts). Phones that keep the PWA open for days never re-request
  * index.html, so they keep running the old bundle after a deploy. This module
  * remembers the build id it started with and re-checks the server copy whenever
  * the app comes back to the foreground (on focus / tab show / network regained,
- * and on a short interval while open). When the server id differs, the page
- * reloads once and the phone is on the new build.
+ * and on a short interval while open). When the server id differs, a small
+ * "새 버전이 있어요 [업데이트]" button appears — the page reloads ONLY when the user
+ * taps it (2026-12-11 대표 지시: 배포가 잦아 폰이 너무 자주 새로고침되던 문제).
  *
  * - Electron/dev: version.json does not exist → first fetch fails → checks stop.
  * - `cache: 'no-store'` + `/version.json` no-store header (see public/_headers)
  *   bypass both browser and CDN caches so we always see the live deploy fast.
- * - A deploy never interrupts someone mid-typing (memo, form) — the reload waits
- *   for the next check once the field is no longer focused.
+ * - 자동 새로고침 없음 — 입력·통화 중인 화면이 갑자기 바뀌지 않는다.
  */
 
 // 열려 있는 앱은 2분마다 확인(앞으로 올 때는 즉시). version.json 요청은 아주 가벼워 부담 없음.
@@ -34,47 +34,61 @@ async function fetchBuildId(): Promise<string | null> {
   }
 }
 
-/** 메모·폼 입력 중에는 새로고침으로 내용을 날리지 않는다 — 다음 기회에 적용. */
-function isEditing(): boolean {
+/** 새 버전 안내 버튼 — 누를 때만 새로고침. 폰은 아래 탭바 위, PC는 오른쪽 아래. */
+function showUpdateButton(): void {
   try {
-    const el = document.activeElement as HTMLElement | null
-    if (!el) return false
-    const tag = el.tagName
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true
-  } catch {
-    return false
-  }
-}
-
-/** "업데이트 중" 짧은 안내 띠 — 사용자가 자동 갱신을 눈으로 확인할 수 있게. */
-function showUpdatingBanner(): void {
-  try {
-    if (document.getElementById('sj-update-banner')) return
-    const bar = document.createElement('div')
-    bar.id = 'sj-update-banner'
-    bar.setAttribute('role', 'status')
-    bar.textContent = '새 버전으로 업데이트 중…'
-    bar.style.cssText = [
+    if (document.getElementById('sj-update-pill')) return
+    const wrap = document.createElement('div')
+    wrap.id = 'sj-update-pill'
+    wrap.setAttribute('role', 'status')
+    const mobile = window.matchMedia?.('(max-width: 767px)').matches
+    wrap.style.cssText = [
       'position:fixed',
-      'left:0',
-      'right:0',
-      'top:0',
+      mobile ? 'left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom))' : 'right:20px;bottom:20px',
       'z-index:2147483647',
+      'display:flex',
+      'align-items:center',
+      'gap:8px',
       'background:#0e1e3a',
       'color:#fff',
-      'text-align:center',
-      'padding:10px 12px',
+      'border:2px solid #c6982f',
+      'border-radius:14px',
+      'padding:8px 8px 8px 14px',
       'font-family:-apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif',
       'font-size:13px',
       'font-weight:700',
-      'letter-spacing:0.2px',
-      'box-shadow:0 2px 8px rgba(0,0,0,0.25)'
+      'box-shadow:0 6px 20px rgba(0,0,0,0.25)'
     ].join(';')
-    document.body.appendChild(bar)
+    const text = document.createElement('span')
+    text.textContent = '새 버전이 있어요'
+    text.style.cssText = 'flex:1'
+    const go = document.createElement('button')
+    go.type = 'button'
+    go.textContent = '업데이트'
+    go.style.cssText = 'background:#c6982f;color:#201603;border:0;border-radius:10px;padding:8px 14px;font-size:13px;font-weight:800;cursor:pointer'
+    go.onclick = () => {
+      reloading = true
+      go.textContent = '업데이트 중…'
+      window.location.reload()
+    }
+    const later = document.createElement('button')
+    later.type = 'button'
+    later.textContent = '나중에'
+    later.style.cssText = 'background:transparent;color:#ffffffcc;border:0;padding:8px 6px;font-size:12px;font-weight:700;cursor:pointer'
+    later.onclick = () => {
+      wrap.remove()
+      dismissedFor = latestSeen
+    }
+    wrap.append(text, go, later)
+    document.body.appendChild(wrap)
   } catch {
-    /* 띠를 못 그려도 새로고침은 진행된다 */
+    /* 안내를 못 그려도 앱은 그대로 쓴다 */
   }
 }
+
+let latestSeen: string | null = null
+/** [나중에]를 누른 버전 — 그보다 더 새 버전이 나오면 다시 알려 준다. */
+let dismissedFor: string | null = null
 
 async function check(): Promise<void> {
   if (disabled || reloading) return
@@ -89,12 +103,9 @@ async function check(): Promise<void> {
     return
   }
   if (id === startedWith) return
-  // 새 버전 감지 — 입력 중이면 방해하지 않고 다음 확인 때 적용한다.
-  if (isEditing()) return
-  reloading = true
-  showUpdatingBanner()
-  // 띠를 잠깐 보여준 뒤 새로고침. /index.html 은 no-cache 라 최신 번들을 가리킨다.
-  window.setTimeout(() => window.location.reload(), 600)
+  latestSeen = id
+  if (id === dismissedFor) return
+  showUpdateButton()
 }
 
 /** Start update checks: at boot, on foreground/focus/network, and on a short interval. */

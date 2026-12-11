@@ -16,6 +16,13 @@ body,
   margin: 0;
 }
 
+/* 폰에서 화면을 위로 끌어내릴 때 브라우저가 페이지를 새로고침하던 것 막기 (2026-12-11 대표 지시).
+   새로고침은 위쪽 [↻ 시간] 버튼 또는 새 버전 안내의 [업데이트] 버튼으로만. */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
 /* ---------------------------------------------------------------------------
  * Emergency interaction safety (stabilization).
  * The app root chain must ALWAYS receive pointer events, so nothing (a stray

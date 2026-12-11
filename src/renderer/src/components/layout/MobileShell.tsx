@@ -130,7 +130,8 @@ export default function MobileShell(): JSX.Element {
     }
   }
   // 폰 절전/백그라운드 복귀 시 전체 재조회 (잠들었다 깨어난 화면의 옛 데이터 문제 해결)
-  const { wakeKey, lastSyncAt, refresh } = useWakeKey()
+  // 폰: 다른 앱에 갔다 와도 화면을 자동으로 다시 그리지 않는다 — [↻] 버튼으로만 (2026-12-11)
+  const { wakeKey, lastSyncAt, refresh, stale } = useWakeKey({ auto: false })
 
   // 화면 캡처 → 카톡 공유 (현재 콘텐츠 영역을 이미지로 떠서 공유창으로)
   const mainRef = useRef<HTMLElement>(null)
@@ -214,11 +215,14 @@ export default function MobileShell(): JSX.Element {
           <button
             type="button"
             onClick={refresh}
-            className="flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-[10px] font-bold text-indigo-600 active:bg-[#e0e7ff]"
+            className={[
+              'flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-1.5 text-[10px] font-bold',
+              stale ? 'animate-pulse border-[#c6982f] bg-[#c6982f] text-[#201603]' : 'border-[#c7d2fe] bg-[#eef2ff] text-[#4338ca] active:bg-[#e0e7ff]'
+            ].join(' ')}
             aria-label="새로고침"
           >
             <RefreshCw className="h-3 w-3" />
-            {lastSyncAt.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}
+            {stale ? '새로고침' : lastSyncAt.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}
           </button>
         </div>
       </header>
