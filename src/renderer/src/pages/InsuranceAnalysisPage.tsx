@@ -1,3 +1,4 @@
+import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import {
   ShieldCheck,
@@ -100,6 +101,8 @@ export default function InsuranceAnalysisPage(): JSX.Element {
   // 보험 허브의 "현재 작업 중 고객"과 양방향 동기화 — 다른 도구에서 골라도 이어진다
   const [customer, setCustomer] = useState<CustomerRecord | null>(() => getHubCustomer())
   const [pickerOpen, setPickerOpen] = useState(false)
+  const pickerRef = useRef<HTMLDivElement>(null)
+  useOutsideClose(pickerRef, pickerOpen, () => setPickerOpen(false))
   const [extraNotes, setExtraNotes] = useState('')
 
   const [result, setResult] = useState<InsuranceAnalysisResult | null>(null)
@@ -324,7 +327,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
                 </button>
               </div>
             ) : (
-              <div className="relative">
+              <div ref={pickerRef} className="relative">
                 <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
                   <Search className="h-4 w-4 text-slate-500" />
                   <input
