@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Upload, FileText, Trash2, Download, RotateCcw, FileSpreadsheet, CheckSquare, Square, Sparkles } from 'lucide-react'
 import { extractPdfPages, parseCoverageTable, REVIEW, type ParsedRow } from '@renderer/services/commercial/proposalParser'
+import { extractXlsxPages } from '@renderer/services/commercial/proposalXlsx'
 import {
   CATEGORIES,
   SIDES,
@@ -137,8 +138,13 @@ const stamp = (): string => {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`
 }
 
+const isSheetFile = (name: string): boolean => /\.(xlsx|xls)$/i.test(name)
+
 async function analyzeProposal(file: File, prefs: PlanPrefs): Promise<ProposalDoc> {
-  const { pages, scannedPages } = await extractPdfPages(await file.arrayBuffer())
+  // 엑셀 제안서도 같은 담보표 해석기로 (2026-12-11) — 셀을 PDF 글자 위치처럼 바꿔 읽는다
+  const { pages, scannedPages } = isSheetFile(file.name)
+    ? await extractXlsxPages(await file.arrayBuffer())
+    : await extractPdfPages(await file.arrayBuffer())
   const { rows, warnings } = parseCoverageTable(pages)
   const company = detectCompany(pages, file.name) ?? ''
 
@@ -256,8 +262,10 @@ export interface VersusCardData {
  */
 function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean }): JSX.Element {
   const two = card.offers.length === 2
+  // 회사 3곳 이상: 2개씩 접지 않고 한 줄에 모두 나란히 (좁으면 옆으로 밀기) — 2026-12-11
+  const many = card.offers.length >= 4
   const title = big ? 'text-[19px]' : 'text-[15px]'
-  const price = big ? 'text-[28px]' : 'text-[22px]'
+  const price = many ? (big ? 'text-[22px]' : 'text-[18px]') : big ? 'text-[28px]' : 'text-[22px]'
   const name = big ? 'text-[14px]' : 'text-[12px]'
 
   const box = (offer: VersusOffer): JSX.Element => {
@@ -267,7 +275,7 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
       return (
         <div
           key={offer.company}
-          className={['flex-grow basis-0 rounded-2xl border-2 border-dashed border-slate-800 px-3 py-3', two ? '' : 'min-w-[44%]'].join(' ')}
+          className={['flex-grow basis-0 rounded-2xl border-2 border-dashed border-slate-800 px-3 py-3', two ? '' : 'min-w-[104px]'].join(' ')}
         >
           <div className={[name, 'font-bold text-slate-500'].join(' ')}>{offer.company}</div>
           <div className="mt-1 text-[13px] font-bold text-slate-500">이 담보 없음</div>
@@ -279,7 +287,7 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
         key={offer.company}
         className={[
           'flex-grow basis-0 rounded-2xl border-2 px-3 py-3',
-          two ? '' : 'min-w-[44%]',
+          two ? '' : 'min-w-[104px]',
           win ? 'border-emerald-500 bg-emerald-50' : 'border-slate-800 bg-white'
         ].join(' ')}
       >
@@ -355,7 +363,7 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
         </p>
       ) : null}
 
-      <div className={['mt-2.5 flex items-stretch gap-2', two ? '' : 'flex-wrap'].join(' ')}>
+      <div className={['mt-2.5 flex items-stretch gap-2', two ? '' : '-mx-1 overflow-x-auto px-1 pb-1'].join(' ')}>
         {two ? (
           <>
             {box(card.offers[0])}
@@ -435,17 +443,34 @@ export default function HospitalCoveragePage(): JSX.Element {
     setError(null)
     const rejected: string[] = []
     const accepted: File[] = []
+    const sheets: File[] = []
     for (const file of Array.from(list)) {
-      if (/\.xlsx$/i.test(file.name)) {
-        void registerTemplate(file)
+      if (isSheetFile(file.name)) {
+        sheets.push(file)
       } else if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
         accepted.push(file)
       } else {
-        rejected.push(`${file.name}: 지금은 PDF만 읽을 수 있습니다(사진·스캔본은 추후 지원).`)
+        rejected.push(`${file.name}: PDF·엑셀 제안서만 읽을 수 있습니다(사진·스캔본은 추후 지원).`)
       }
     }
     if (accepted.length) setPending((prev) => [...prev, ...accepted])
     if (rejected.length) setError(rejected.join('\n'))
+    // 엑셀: '회사명' 칸이 있는 고객 양식이면 양식으로, 아니면 제안서로 (2026-12-11)
+    for (const file of sheets) {
+      void (async () => {
+        let isTemplate = false
+        try {
+          // 양식 판별이 늦거나 실패하면 제안서로 본다 (올린 파일이 사라지지 않게)
+          const timeout = new Promise<null>((res) => window.setTimeout(() => res(null), 5000))
+          const sheets = await Promise.race([inspectTemplate(await file.arrayBuffer()), timeout])
+          isTemplate = !!sheets && sheets.length > 0
+        } catch {
+          isTemplate = false
+        }
+        if (isTemplate) void registerTemplate(file)
+        else setPending((prev) => [...prev, file])
+      })()
+    }
   }
 
   const analyze = async (): Promise<void> => {
@@ -1130,7 +1155,7 @@ export default function HospitalCoveragePage(): JSX.Element {
         const feeSum = d.items.reduce((n, it) => n + (Number(it.premium.replace(/[^\d]/g, '')) || 0), 0)
         return {
           insurer: d.company.trim() || '회사 미확인',
-          product: d.fileName.replace(/\.pdf$/i, ''),
+          product: d.fileName.replace(/\.(pdf|xlsx|xls)$/i, ''),
           total: d.totalPremium ?? feeSum,
           rows: d.items.map((it) => ({
             name: it.coverageName,
@@ -1350,13 +1375,13 @@ export default function HospitalCoveragePage(): JSX.Element {
             ].join(' ')}
           >
             <Upload className="mx-auto h-7 w-7 text-slate-500" />
-            <p className="mt-2 text-[14px] font-bold text-slate-100">가입제안서 PDF를 끌어다 놓거나 눌러서 고르세요</p>
-            <p className="mt-1 text-[12px] text-slate-500">여러 건 한꺼번에 가능 · 고객 엑셀 양식(.xlsx)을 놓으면 양식으로 등록됩니다</p>
+            <p className="mt-2 text-[14px] font-bold text-[#0e1e3a]">가입제안서 PDF·엑셀을 끌어다 놓거나 눌러서 고르세요</p>
+            <p className="mt-1 text-[12px] text-[#64748b]">여러 회사 한꺼번에 올리면 모두 나란히 비교 · '회사명' 칸이 있는 고객 엑셀 양식은 양식으로 등록됩니다</p>
             <input
               ref={fileInput}
               type="file"
               multiple
-              accept=".pdf,.xlsx,application/pdf"
+              accept=".pdf,.xlsx,.xls,application/pdf"
               className="hidden"
               onChange={(e) => {
                 if (e.target.files) addFiles(e.target.files)
@@ -1811,11 +1836,21 @@ export default function HospitalCoveragePage(): JSX.Element {
               {/* 3) 담보 카드 — 담보 하나를 두고 회사를 맞붙인다(설계사용). */}
               {coverageCards.length > 0 ? (
                 <div className="space-y-2">
-                  <div className="flex flex-wrap items-baseline justify-between gap-1 px-1">
-                    <h3 className="text-[14px] font-extrabold text-slate-100">담보별 대결</h3>
-                    <p className="text-[11.5px] text-slate-500">
-                      자리는 제안서 순서 그대로 ({compareCompanies.join(' · ')}) · 초록 ✓ 가 싼 쪽
-                    </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                    <div>
+                      <h3 className="text-[14px] font-extrabold text-[#0e1e3a]">담보별 대결 · {compareCompanies.length}개 회사</h3>
+                      <p className="text-[11.5px] text-[#64748b]">
+                        자리는 제안서 순서 그대로 ({compareCompanies.join(' · ')}) · 초록 ✓ 가 싼 쪽
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={Boolean(busy)}
+                      onClick={() => void downloadExcel()}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-2 text-[12px] font-bold text-white disabled:opacity-50"
+                    >
+                      <Download className="h-3.5 w-3.5" /> 비교표 엑셀 받기
+                    </button>
                   </div>
                   <ul className="space-y-2">
                     {coverageCards.map((card) => (
