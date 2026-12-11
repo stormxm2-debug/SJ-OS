@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Fragment, useEffect } from 'react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import OtpLiveToast from '@renderer/components/notifications/OtpLiveToast'
 import HubTabs from './HubTabs'
@@ -6,6 +6,7 @@ import SubTabs from './SubTabs'
 import Sidebar from './Sidebar'
 import Topbar from './Topbar'
 import Router from '../Router'
+import KeepAliveHost from './KeepAliveHost'
 import ErrorBoundary from '@renderer/components/system/ErrorBoundary'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import JarvisPanel from '@renderer/components/jarvis/JarvisPanel'
@@ -47,17 +48,25 @@ export default function AppShell(): JSX.Element {
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <Topbar />
-        <main key={wakeKey} className="flex-1 overflow-y-auto p-6">
-          {/* 알림 꺼진 기기에 '알림 켜기' 안내 (각자 한 번만 허용하면 됨) */}
-          <NotificationPromptBanner />
-          {/* 메뉴 묶음 탭 — 같은 묶음의 다른 화면으로 바로 이동 */}
-          <HubTabs />
-          <SubTabs />
-          {/* 한 화면이 렌더 중 죽어도 앱 전체가 백화면이 되지 않게 막는다.
-              route 이름을 key로 줘서 다른 화면으로 이동하면 자동 복구된다. */}
-          <ErrorBoundary key={route.name} onGoHome={() => navigate({ name: 'staff-home' })}>
-            <Router />
-          </ErrorBoundary>
+        <main className="flex-1 overflow-y-auto p-6">
+          <Fragment key={wakeKey}>
+            {/* 알림 꺼진 기기에 '알림 켜기' 안내 (각자 한 번만 허용하면 됨) */}
+            <NotificationPromptBanner />
+            {/* 메뉴 묶음 탭 — 같은 묶음의 다른 화면으로 바로 이동 */}
+            <HubTabs />
+            <SubTabs />
+          </Fragment>
+          {/* 작업 화면(보장분석·청구서 등)은 다른 메뉴로 가거나 창을 바꿨다 와도 그대로 유지한다.
+              그 외 화면은 기존대로 복귀 시(wakeKey) 다시 불러온다. */}
+          <KeepAliveHost
+            wakeKey={wakeKey}
+            render={(r) => (
+              // 한 화면이 렌더 중 죽어도 앱 전체가 백화면이 되지 않게 막는다.
+              <ErrorBoundary key={r.name} onGoHome={() => navigate({ name: 'staff-home' })}>
+                <Router />
+              </ErrorBoundary>
+            )}
+          />
         </main>
       </div>
       {/* 자비스 플로팅 버튼은 대표 지시로 제거 (2026-07) — 자비스는 대시보드

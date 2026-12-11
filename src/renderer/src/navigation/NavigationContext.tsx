@@ -72,3 +72,12 @@ export function useNavigation(): NavigationValue {
   }
   return ctx
 }
+
+/**
+ * 뒤에 살려둔(keep-alive) 화면용 — 그 화면이 열렸을 때의 route 를 고정해서 내려준다.
+ * (Router 가 현재 route 가 아니라 '자기' route 로 화면을 그리게 한다. navigate 는 그대로.)
+ */
+export function RouteOverride({ route, children }: { route: View; children: ReactNode }): JSX.Element {
+  const ctx = useNavigation()
+  return <NavigationContext.Provider value={{ route, navigate: ctx.navigate }}>{children}</NavigationContext.Provider>
+}
