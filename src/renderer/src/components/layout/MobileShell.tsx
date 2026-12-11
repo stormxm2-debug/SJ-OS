@@ -5,7 +5,7 @@ import { HUB_MENU_ITEMS, hubOfView } from '@renderer/navigation/menuHubs'
 import Router from '@renderer/components/Router'
 import HubTabs from './HubTabs'
 import SubTabs from './SubTabs'
-import { Home, Clock, UserRound, CalendarDays, TrendingUp, Menu, ShieldAlert, RefreshCw, Camera, Loader2, ArrowLeftRight } from 'lucide-react'
+import { Home, Clock, UserRound, CalendarDays, TrendingUp, Menu, ShieldAlert, RefreshCw, Camera, Loader2, ArrowLeftRight, ZoomIn, ZoomOut } from 'lucide-react'
 import { captureAndShareElement } from '@renderer/services/share/screenCapture'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import type { View, ViewName } from '@renderer/navigation/types'
@@ -100,6 +100,10 @@ const TABS: { key: string; label: string; icon: typeof Home; view: View; match: 
   { key: 'sales', label: '영업', icon: TrendingUp, view: { name: 'performance' }, match: hubMatch('hub-sales', ['performance']) }
 ]
 
+
+const ZOOM_KEY = 'sj-os:mobile-zoom:v1'
+const ZOOM_MIN = 50
+const ZOOM_MAX = 200
 export default function MobileShell(): JSX.Element {
   const { route, navigate } = useNavigation()
   const { session, logout } = useSession()
@@ -107,6 +111,24 @@ export default function MobileShell(): JSX.Element {
   // 대표·관리자만: 상단바에서 바로 대표↔직원 모드 전환 (기존엔 전체메뉴 안에만 있었음)
   const canSwitchMode = isAdminRole(session.role)
   const [moreOpen, setMoreOpen] = useState(false)
+  // 화면 배율(축소·확대) — 폰에서 넓은 표를 한눈에 보거나 글자를 키울 때. 기기에 저장.
+  const [zoomPct, setZoomPct] = useState<number>(() => {
+    try {
+      const n = Number(localStorage.getItem(ZOOM_KEY))
+      return Number.isFinite(n) && n >= ZOOM_MIN && n <= ZOOM_MAX ? n : 100
+    } catch {
+      return 100
+    }
+  })
+  const changeZoom = (next: number): void => {
+    const v = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next / 10) * 10))
+    setZoomPct(v)
+    try {
+      localStorage.setItem(ZOOM_KEY, String(v))
+    } catch {
+      /* 저장 실패는 무시 — 이번 화면에서는 그대로 적용 */
+    }
+  }
   // 폰 절전/백그라운드 복귀 시 전체 재조회 (잠들었다 깨어난 화면의 옛 데이터 문제 해결)
   const { wakeKey, lastSyncAt, refresh } = useWakeKey()
 
@@ -209,16 +231,33 @@ export default function MobileShell(): JSX.Element {
       ) : null}
 
       {/* Content — wakeKey 리마운트로 복귀 시 모든 화면 재조회 */}
-      <main ref={mainRef} key={wakeKey} className="flex-1 overflow-y-auto overflow-x-hidden p-3 pb-24">
+      <main ref={mainRef} key={wakeKey} className={['flex-1 overflow-y-auto p-3 pb-24', zoomPct > 100 ? 'overflow-x-auto' : 'overflow-x-hidden'].join(' ')}>
         <NotificationPromptBanner />
         {/* 메뉴 묶음 탭 — 같은 묶음의 다른 화면으로 바로 이동 */}
         <HubTabs compact canOpen={mobileCanOpen} />
         <SubTabs canOpen={mobileCanOpen} />
         {/* 한 화면이 렌더 중 죽어도 앱 전체가 백화면이 되지 않게 막는다 */}
-        <ErrorBoundary key={route.name} onGoHome={() => navigate({ name: 'staff-home' })}>
-          <MobileContent routeName={route.name} role={session.role} />
-        </ErrorBoundary>
+        <div style={{ zoom: zoomPct / 100 }}>
+          <ErrorBoundary key={route.name} onGoHome={() => navigate({ name: 'staff-home' })}>
+            <MobileContent routeName={route.name} role={session.role} />
+          </ErrorBoundary>
+        </div>
       </main>
+
+      {/* 화면 배율 — 축소 / 100% / 확대 */}
+      {!moreOpen ? (
+        <div className="fixed bottom-[72px] right-2 z-20 flex items-center overflow-hidden rounded-full border border-[#cbd5e1] bg-white text-[#0e1e3a] shadow-lg">
+          <button type="button" onClick={() => changeZoom(zoomPct - 10)} disabled={zoomPct <= ZOOM_MIN} aria-label="화면 축소" className="flex h-9 w-9 items-center justify-center text-[#334155] disabled:opacity-30">
+            <ZoomOut className="h-4 w-4" />
+          </button>
+          <button type="button" onClick={() => changeZoom(100)} aria-label="화면 배율 100%로" className="h-9 min-w-[44px] border-x border-[#e2e8f0] px-1 text-[11px] font-extrabold text-[#0e1e3a]">
+            {zoomPct}%
+          </button>
+          <button type="button" onClick={() => changeZoom(zoomPct + 10)} disabled={zoomPct >= ZOOM_MAX} aria-label="화면 확대" className="flex h-9 w-9 items-center justify-center text-[#334155] disabled:opacity-30">
+            <ZoomIn className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
 
       {/* 전체 메뉴 — 더보기를 누르면 새 창처럼 전체 화면으로 열린다 */}
       {moreOpen ? (
