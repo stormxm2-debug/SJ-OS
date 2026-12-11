@@ -12,6 +12,9 @@ import { useEffect, useState } from 'react'
  *  - online: 네트워크 복구
  * 수동 새로고침 버튼(bump)도 같은 경로를 쓴다.
  * 리마운트는 작성 중이던 폼을 초기화하므로 임계값(3분)을 두어 짧은 전환에는 발동하지 않는다.
+ *
+ * 폰(auto=false, 2026-12-11 대표 지시): 위 신호에서 화면을 다시 그리지 않고 stale 표시만 켠다 —
+ * 상단 [↻] 버튼이 '눌러서 새로고침'으로 바뀌고, 누를 때만 다시 불러온다(자주 새로고침되던 문제).
  */
 const HIDDEN_MS = 3 * 60 * 1000
 
@@ -22,30 +25,35 @@ export function bumpWake(): void {
   for (const fn of bumpFns) fn()
 }
 
-export function useWakeKey(): { wakeKey: number; lastSyncAt: Date; refresh: () => void } {
+export function useWakeKey(opts: { auto?: boolean } = {}): { wakeKey: number; lastSyncAt: Date; refresh: () => void; stale: boolean } {
+  const auto = opts.auto !== false
   const [wakeKey, setWakeKey] = useState(0)
   const [lastSyncAt, setLastSyncAt] = useState<Date>(() => new Date())
+  const [stale, setStale] = useState(false)
 
   useEffect(() => {
     let hiddenAt = 0
     const bump = (): void => {
       setWakeKey((k) => k + 1)
       setLastSyncAt(new Date())
+      setStale(false)
     }
     bumpFns.push(bump)
+    // 자동 신호: PC는 바로 다시 불러오고, 폰은 '새로고침 필요' 표시만
+    const wake = (): void => (auto ? bump() : setStale(true))
 
     const onVisible = (): void => {
       if (document.visibilityState === 'hidden') {
         hiddenAt = Date.now()
       } else if (hiddenAt && Date.now() - hiddenAt >= HIDDEN_MS) {
         hiddenAt = 0
-        bump()
+        wake()
       }
     }
     const onPageShow = (e: PageTransitionEvent): void => {
-      if (e.persisted) bump() // bfcache 복원 = 확실히 오래된 화면
+      if (e.persisted) wake() // bfcache 복원 = 확실히 오래된 화면
     }
-    const onOnline = (): void => bump()
+    const onOnline = (): void => wake()
 
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('pageshow', onPageShow)
@@ -56,7 +64,7 @@ export function useWakeKey(): { wakeKey: number; lastSyncAt: Date; refresh: () =
       window.removeEventListener('pageshow', onPageShow)
       window.removeEventListener('online', onOnline)
     }
-  }, [])
+  }, [auto])
 
-  return { wakeKey, lastSyncAt, refresh: bumpWake }
+  return { wakeKey, lastSyncAt, refresh: bumpWake, stale }
 }
