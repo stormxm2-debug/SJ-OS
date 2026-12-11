@@ -2,10 +2,10 @@ import type { CellItem, Comparison, CoverageCategory } from './beforeAfterCovera
 
 /**
  * 보장 종합 — 종합 제안서를 회사별로 한눈에 보는 표 (한 칸에 숫자 하나).
- * - sum: 금액을 더해 비교할 수 있는 담보(진단비·수술비·사망 등) → 카테고리 합계
- * - count: 더하면 뜻이 없는 담보(실손 한도·배상·운전자 비용·입원 일당 등) → 가입 개수만
+ * - sum: 금액을 더해 비교할 수 있는 담보(진단비·사망 등) → 카테고리 합계
+ * - count: 더하면 뜻이 없는 담보(실손 한도·배상·운전자 비용·입원 일당·종별 수술비 등) → 가입 개수만
  */
-const COUNT_ONLY: CoverageCategory[] = ['입원비', '실손의료비', '배상책임', '운전자', '적립연금', '기타']
+const COUNT_ONLY: CoverageCategory[] = ['입원비', '수술비', '실손의료비', '배상책임', '운전자', '적립연금', '기타']
 
 export interface OverviewCell {
   /** 카테고리 합계(만원). count 모드이거나 금액을 못 읽었으면 0. */

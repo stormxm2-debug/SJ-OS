@@ -1,4 +1,5 @@
 import { buildCoverageOverview } from '@renderer/services/commercial/coverageOverview'
+import { buildSurgeryRows } from '@renderer/services/commercial/surgeryBenefit'
 import DraftNotice from '@renderer/components/system/DraftNotice'
 import { useDraft } from '@renderer/services/draft/draftStore'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -92,7 +93,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const isMobile = useIsMobile()
   const [dailyCause, setDailyCause] = useState<DailyCause>('질병')
   const [dailyCare, setDailyCare] = useState<'none' | 'caregiver' | 'integrated'>('none')
-  const [resultTab, setResultTab] = useState<'summary' | 'overview' | 'daily' | 'detail'>('summary')
+  const [resultTab, setResultTab] = useState<'summary' | 'overview' | 'daily' | 'surgery' | 'detail'>('summary')
   // 비교에서 뺀 회사안(체크 해제) — 저장에는 영향 없음
   const [excluded, setExcluded] = useState<string[]>([])
   const restoredVerdict = useRef<{ key: string; verdict?: CompareVerdict } | undefined>()
@@ -302,7 +303,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const pendingCount = items.filter((it) => it.status === 'pending' || it.status === 'error').length
 
   // 막대그래프·변화강조용 파생값
-  const rowsVis = useMemo(() => ba.rows.filter((r) => r.category !== '입원비').map((r) => ({ row: r, beforeSum: rowSums(r).before, afterSum: rowSums(r).after })), [ba])
+  const rowsVis = useMemo(() => ba.rows.filter((r) => r.category !== '입원비' && r.category !== '수술비').map((r) => ({ row: r, beforeSum: rowSums(r).before, afterSum: rowSums(r).after })), [ba])
   const maxSum = useMemo(() => Math.max(1, ...rowsVis.flatMap((v) => [v.beforeSum, v.afterSum])), [rowsVis])
   const added = ba.rows.filter((r) => r.before.length === 0 && r.after.length > 0)
   const removed = ba.rows.filter((r) => r.before.length > 0 && r.after.length === 0)
@@ -377,12 +378,13 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   )
 
   // 비교표 한 칸 — 합계(굵게) + 막대 + 담보 목록
-  const compareCell = (cells: CellItem[], color: string, rowMax: number, best: boolean, missing: boolean, noSum = false): JSX.Element => {
+  const compareCell = (cells: CellItem[], color: string, rowMax: number, best: boolean, missing: boolean, noSumNote = ''): JSX.Element => {
+    const noSum = noSumNote !== ''
     if (cells.length === 0) return missing ? <span className="text-[12px] font-bold text-[#be123c]">없음 (빠짐)</span> : <span className="text-[12px] text-[#94a3b8]">—</span>
     const sum = noSum ? 0 : cellsSum(cells)
     return (
       <div className="space-y-1">
-        {noSum ? <div className="text-[11px] font-bold text-[#4338ca]">‘입원비’ 탭에서 병원별 금액 확인 (합산 안 함)</div> : null}
+        {noSum ? <div className="text-[11px] font-bold text-[#4338ca]">{noSumNote}</div> : null}
         {sum > 0 ? (
           <>
             <div className="flex items-center gap-1">
@@ -561,6 +563,102 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
   const gridCols = { gridTemplateColumns: `84px repeat(${cmp.plans.length + (cmp.hasBefore ? 1 : 0)}, minmax(170px, 1fr))` }
 
+  // 수술비 — 종류별(질병/상해 × 일반·1~5종·N대)로 나눠 본다. 한꺼번에 더하지 않는다.
+  const surgRow = cmp.rows.find((r) => r.category === '수술비')
+  const surgCols = surgRow
+    ? [
+        ...(cmp.hasBefore ? [{ id: 'before', label: '이전(기존)', color: '#475569', kind: 'before' as const, items: surgRow.before }] : []),
+        ...cmp.plans.map((p, i) => ({ id: p.id, label: p.label, color: planColor(i), kind: 'plan' as const, items: surgRow.plans[i] ?? [] }))
+      ]
+    : []
+  const surgRows = buildSurgeryRows(surgCols.map((c) => c.items))
+  const surgPlanIdx = surgCols.flatMap((c, i) => (c.kind === 'plan' ? [i] : []))
+  const surgShowSum = surgPlanIdx.length >= 2
+  const showSurgery = surgRows.length > 0
+  const surgGrid = {
+    gridTemplateColumns: isMobile
+      ? `92px repeat(${Math.max(1, surgCols.length + (surgShowSum ? 1 : 0))}, minmax(0, 1fr))`
+      : `230px repeat(${Math.max(1, surgCols.length + (surgShowSum ? 1 : 0))}, minmax(120px, 1fr))`
+  }
+  const surgAmount = (n: number): string => (isMobile ? fmtManwon(n).replace(/원$/, '') : fmtManwon(n))
+  const SURG_GROUP: Record<string, string> = { 질병: '질병 수술', 상해: '상해 수술', 기타: '그 밖의 수술' }
+  const surgeryCard = showSurgery ? (
+    <Card title="수술비 — 종류별로 얼마 받나" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+      <div className="space-y-2 p-1 text-[#0e1e3a]">
+        <div className={isMobile ? '' : 'overflow-x-auto'}>
+          <div className={[isMobile ? 'w-full' : 'min-w-max', 'overflow-hidden rounded-xl border border-[#e2e8f0] bg-white'].join(' ')}>
+            <div className={['grid bg-[#f8fafc] font-bold', isMobile ? 'text-[10px]' : 'text-[12px]'].join(' ')} style={surgGrid}>
+              <div className={['border-b border-r border-[#e2e8f0] text-[#64748b]', isMobile ? 'px-1 py-1.5' : 'px-2 py-2'].join(' ')}>수술 종류</div>
+              {surgCols.map((c) => (
+                <div
+                  key={c.id}
+                  className={['border-b border-r border-[#e2e8f0] last:border-r-0', isMobile ? 'break-all px-0.5 py-1.5 text-center leading-tight' : 'truncate px-2 py-2 text-right'].join(' ')}
+                  style={{ color: c.color }}
+                >
+                  {isMobile ? (c.kind === 'before' ? '이전' : shortInsurer(c.label)) : c.label}
+                </div>
+              ))}
+              {surgShowSum ? (
+                <div className={['border-b border-[#e2e8f0] bg-[#fef3c7] text-[#92400e]', isMobile ? 'px-0.5 py-1.5 text-center' : 'truncate px-2 py-2 text-right'].join(' ')}>
+                  {isMobile ? '합계' : `선택 ${surgPlanIdx.length}개사 합계`}
+                </div>
+              ) : null}
+            </div>
+            {surgRows.map((r, idx) => {
+              const planVals = surgPlanIdx.map((i) => r.values[i])
+              const top = planVals.length ? Math.max(...planVals) : 0
+              const total = planVals.reduce((a, b) => a + b, 0)
+              // 두 회사 이상이 가진 수술비에서 금액이 갈릴 때만 '최고' 표시
+              const showBest = planVals.filter((n) => n > 0).length >= 2 && planVals.some((n) => n > 0 && n !== top)
+              const newGroup = idx === 0 || surgRows[idx - 1].cause !== r.cause
+              return (
+                <div key={r.key}>
+                  {newGroup ? (
+                    <div className={['border-t-2 border-[#cbd5e1] bg-[#eef2ff] font-extrabold text-[#4338ca]', isMobile ? 'px-1.5 py-1 text-[10px]' : 'px-2 py-1 text-[11px]'].join(' ')}>{SURG_GROUP[r.cause]}</div>
+                  ) : null}
+                  <div className="grid border-t border-[#e2e8f0]" style={surgGrid}>
+                    <div className={['border-r border-[#e2e8f0] font-bold text-[#0e1e3a]', isMobile ? 'break-words px-1 py-1.5 text-[10px] leading-tight' : 'break-words px-2 py-2 text-[12px]'].join(' ')}>{r.label}</div>
+                    {surgCols.map((c, i) => {
+                      const v = r.values[i]
+                      const isBest = c.kind === 'plan' && showBest && v === top
+                      return (
+                        <div
+                          key={c.id}
+                          className={['border-r border-[#e2e8f0] last:border-r-0', isMobile ? 'flex items-center justify-center px-0.5 py-1.5 text-center' : 'px-2 py-2 text-right', isMobile && isBest ? 'bg-[#d1fae5]' : ''].join(' ')}
+                        >
+                          {v > 0 ? (
+                            <span className="inline-flex flex-wrap items-center justify-end gap-1">
+                              {!isMobile && isBest ? <span className="rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#065f46]">최고</span> : null}
+                              <span className={['whitespace-nowrap font-extrabold', isMobile ? 'text-[11px]' : 'text-[14px]'].join(' ')} style={{ color: c.color }}>{surgAmount(v)}</span>
+                            </span>
+                          ) : (
+                            <span className="text-[12px] text-[#94a3b8]">—</span>
+                          )}
+                        </div>
+                      )
+                    })}
+                    {surgShowSum ? (
+                      <div className={['bg-[#fffbeb]', isMobile ? 'flex items-center justify-center px-0.5 py-1.5 text-center' : 'px-2 py-2 text-right'].join(' ')}>
+                        {total > 0 ? (
+                          <span className={['whitespace-nowrap font-extrabold text-[#92400e]', isMobile ? 'text-[11px]' : 'text-[15px]'].join(' ')}>{surgAmount(total)}</span>
+                        ) : (
+                          <span className="text-[12px] text-[#94a3b8]">—</span>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+        <p className="text-[11px] leading-relaxed text-[#94a3b8]">
+          {isMobile ? '초록 칸 = 회사안 중 가장 큰 금액. ' : ''}같은 종류의 수술비끼리만 한 줄로 비교합니다(1종과 5종, 116대 수술비 Ⅰ~Ⅵ처럼 서로 다른 수술에 나오는 금액은 더하지 않습니다). ‘합계’ 열은 체크한 회사를 모두 함께 가입했을 때 그 수술 한 번에 받는 금액입니다. 지급 횟수·감액 조건은 약관으로 확인하세요.
+        </p>
+      </div>
+    </Card>
+  ) : null
+
   // 보장 종합 — 종합 제안서를 회사별로 한눈에 (한 칸에 숫자 하나, 누르면 담보 목록)
   const overview = useMemo(() => buildCoverageOverview(cmp), [cmp])
   const [openCat, setOpenCat] = useState<string | null>(null)
@@ -700,10 +798,10 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     </Card>
   )
 
-  const tab = resultTab === 'daily' && !showDaily ? 'summary' : resultTab
+  const tab = (resultTab === 'daily' && !showDaily) || (resultTab === 'surgery' && !showSurgery) ? 'summary' : resultTab
   const tabBar = (
     <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#e2e8f0] bg-white p-1.5 text-[#0e1e3a]">
-      {([['summary', '요약 · 보험료 · AI 총평'], ['overview', '보장 종합'], ...(showDaily ? [['daily', '입원비']] : []), ['detail', '담보 상세']] as [typeof resultTab, string][]).map(([k, label]) => (
+      {([['summary', '요약 · 보험료 · AI 총평'], ['overview', '보장 종합'], ...(showDaily ? [['daily', '입원비']] : []), ...(showSurgery ? [['surgery', '수술비']] : []), ['detail', '담보 상세']] as [typeof resultTab, string][]).map(([k, label]) => (
         <button
           key={k}
           type="button"
@@ -774,6 +872,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
       {tab === 'daily' ? dailyCard : null}
 
+      {tab === 'surgery' ? surgeryCard : null}
+
       {tab === 'overview' ? overviewCard : null}
       {tab === 'detail' ? (
       <>
@@ -786,7 +886,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               const sums = row.plans.map(cellsSum)
               const rowMax = Math.max(1, cellsSum(row.before), ...sums)
               const top = Math.max(...sums)
-              const noSum = row.category === '입원비'
+              const noSumNote = row.category === '입원비' ? '‘입원비’ 탭에서 병원별 금액 확인 (합산 안 함)' : row.category === '수술비' ? '‘수술비’ 탭에서 종류별 금액 확인 (합산 안 함)' : ''
+              const noSum = noSumNote !== ''
               const showBest = !noSum && top > 0 && sums.some((n) => n !== top)
               return (
                 <div key={row.category} className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
@@ -794,13 +895,13 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                   {cmp.hasBefore ? (
                     <div className="border-t border-[#e2e8f0] px-2.5 py-2">
                       <div className="mb-1 text-[11px] font-extrabold text-[#475569]">이전(기존)</div>
-                      {compareCell(row.before, '#475569', rowMax, false, false, noSum)}
+                      {compareCell(row.before, '#475569', rowMax, false, false, noSumNote)}
                     </div>
                   ) : null}
                   {row.plans.map((cells, i) => (
                     <div key={cmp.plans[i].id} className="border-t border-[#e2e8f0] px-2.5 py-2">
                       <div className="mb-1 text-[11px] font-extrabold" style={{ color: planColor(i) }}>{cmp.plans[i].label}</div>
-                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSum)}
+                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSumNote)}
                     </div>
                   ))}
                 </div>
@@ -824,15 +925,16 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               const rowMax = Math.max(1, cellsSum(row.before), ...sums)
               const top = Math.max(...sums)
               // 안끼리 금액이 실제로 갈릴 때만 '최고' 표시
-              const noSum = row.category === '입원비'
+              const noSumNote = row.category === '입원비' ? '‘입원비’ 탭에서 병원별 금액 확인 (합산 안 함)' : row.category === '수술비' ? '‘수술비’ 탭에서 종류별 금액 확인 (합산 안 함)' : ''
+              const noSum = noSumNote !== ''
               const showBest = !noSum && top > 0 && sums.some((s) => s !== top)
               return (
                 <div key={row.category} className="grid border-b border-[#e2e8f0] last:border-b-0" style={gridCols}>
                   <div className="border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">{row.category}</div>
-                  {cmp.hasBefore ? <div className="border-r border-[#e2e8f0] px-2 py-2">{compareCell(row.before, '#475569', rowMax, false, false, noSum)}</div> : null}
+                  {cmp.hasBefore ? <div className="border-r border-[#e2e8f0] px-2 py-2">{compareCell(row.before, '#475569', rowMax, false, false, noSumNote)}</div> : null}
                   {row.plans.map((cells, i) => (
                     <div key={cmp.plans[i].id} className="border-r border-[#e2e8f0] px-2 py-2 last:border-r-0">
-                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSum)}
+                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSumNote)}
                     </div>
                   ))}
                 </div>
@@ -1166,6 +1268,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           ) : null}
 
           {tab === 'daily' ? dailyCard : null}
+
+          {tab === 'surgery' ? surgeryCard : null}
 
           {tab === 'detail' ? (
           <>
