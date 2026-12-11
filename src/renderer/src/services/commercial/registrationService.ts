@@ -106,8 +106,10 @@ async function uid(client: any): Promise<string | null> {
   }
 }
 
+// staff 는 FK 이름을 명시한다 — profiles 를 가리키는 FK 가 둘(staff_id, checked_by)이라
+// 'profiles(...)' 만 쓰면 PostgREST 가 모호하다며(PGRST201) 목록 전체가 실패한다.
 const COLS =
-  'id, customer_id, staff_id, insurers, status, note, requested_at, processed_at, checked_at, customer:customers(id, name, phone, rrn, birth_date, address, medical_history, job, job_grade, height_cm, weight_kg, relation, memo, source, attachments, updated_at), staff:profiles(id, name)'
+  'id, customer_id, staff_id, insurers, status, note, requested_at, processed_at, checked_at, customer:customers(id, name, phone, rrn, birth_date, address, medical_history, job, job_grade, height_cm, weight_kg, relation, memo, source, attachments, updated_at), staff:profiles!customer_registrations_staff_id_fkey(id, name)'
 
 function mapRow(r: Record<string, any>): CustomerRegistration {
   const cust = (r.customer as Record<string, any> | null) ?? null
