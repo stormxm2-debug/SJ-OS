@@ -41,10 +41,15 @@ export function isDailyItem(it: DailyItemInput): boolean {
   const l = norm(it.label)
   // 자동차·교통사고로 입원했을 때만 나오는 일당은 일반 상해 입원 금액에 넣으면 부풀려진다 → 표에서 제외
   if (/자동차사고|교통사고|교통상해|자동차부상/.test(l)) return false
+  // 간병인 담보는 '간병인사용 ○○입원일당'만 하루 금액으로 본다.
+  // '간병인비용지원'(일시금 100만원 등)·'간병인지원'은 일당이 아니므로 표에 넣지 않는다.
+  // (간호·간병통합서비스는 별도 종류라 여기서 거르지 않는다)
+  const careLabel = /간병/.test(l) && !/간호간병|간호·간병|통합서비스/.test(l)
+  if (careLabel) return /간병인사용/.test(l) && (/일당|입원비/.test(l) || /\/일|1일당|일당/.test(it.amountText ?? ''))
   if (/일당/.test(l) || /\/일|1일당|일당/.test(it.amountText ?? '')) return true
   // 생명보험사 표기("입원특약"·"입원급여금"·"간병인사용입원" 등)는 '일당' 글자가 없다.
   // 일시금(위로금·진단·수술 등)이 아니고 하루 금액으로 볼 만한 크기(100만원 이하)면 일당으로 본다.
-  if (/입원|간병|간호/.test(l) && !/위로금|진단|수술|일시금|치료비|지원금/.test(l) && it.amountManwon <= 100) return true
+  if (/입원|간호/.test(l) && !/위로금|진단|수술|일시금|치료비|지원금/.test(l) && it.amountManwon <= 100) return true
   return false
 }
 

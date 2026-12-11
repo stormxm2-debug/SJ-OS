@@ -54,8 +54,6 @@ test('병원별 하루 금액 — 한꺼번에 더하지 않는다', () => {
 })
 
 test('생명보험사 표기(일당 글자 없음)도 읽고, 일시금은 뺀다', () => {
-  const a = m.parseDailyItem(it('(무)간병인사용입원특약(요양병원제외)', 15))
-  assert.equal(a.kind, 'caregiver'); assert.deepEqual(a.causes, ['질병', '상해']); assert.ok(!a.hospitals.includes('요양병원'))
   assert.equal(m.parseDailyItem(it('질병입원급여금', 3)).kind, 'base')
   assert.equal(m.parseDailyItem(it('입원위로금', 50)), null)
   assert.equal(m.parseDailyItem(it('입원수술비', 30)), null)
@@ -74,4 +72,36 @@ test('자동차·교통사고 한정 입원일당은 일반 입원 표에서 뺀
   assert.equal(m.parseDailyItem(it('자동차사고입원일당(1-14급,1일이상180일한도)', 7)), null)
   assert.equal(m.unparsedDailyItems([it('자동차사고입원일당(1-14급,1일이상180일한도)', 7)]).length, 1)
   assert.equal(m.parseDailyItem(it('상해입원일당(1일이상180일한도)', 3)).kind, 'base')
+})
+
+test('간병인은 "간병인사용 일당"만 인식한다 (메리츠·롯데 실제 담보명)', () => {
+  const d = (label, n, text) => ({ label, amountManwon: n, amountText: text })
+  // 일시금 간병인비용지원 — 하루 금액이 아니다
+  assert.equal(m.parseDailyItem(d('질병입원간병인비용지원(간병인비용200만원이상)(요양병원제외)', 100, '1백만원')), null)
+  assert.equal(m.parseDailyItem(d('일반상해입원간병인비용지원(간병인비용1,000만원이상)(요양병원제외)', 150, '1백50만원')), null)
+  assert.equal(m.parseDailyItem(d('(20년갱신)갱신형간병인지원 요양성특정질병입원일당(Ⅰ)(181일이상)(요양병원)', 1, '간병인지원 또는 1만원')), null)
+  // 간병인사용 일당
+  const a = m.parseDailyItem(d('간병인사용질병입원일당(plus)(1일이상180일한도)(요양병원제외)', 15, '15만원/일'))
+  assert.equal(a.kind, 'caregiver'); assert.deepEqual(a.causes, ['질병']); assert.ok(!a.hospitals.includes('요양병원')); assert.equal(a.late, false)
+  const b = m.parseDailyItem(d('간병인사용일반상해입원일당(plus)(181일이상)(요양,정신,한방병원제외)', 15, '15만원/일'))
+  assert.equal(b.kind, 'caregiver'); assert.equal(b.late, true); assert.deepEqual(b.hospitals, ['일반 병·의원', '종합병원', '상급종합병원'])
+  const c = m.parseDailyItem(d('간병인사용 질병입원비Ⅱ(상급종합병원)(1일-180일)', 5, '5만원/일'))
+  assert.equal(c.kind, 'caregiver'); assert.deepEqual(c.hospitals, ['상급종합병원'])
+  // 간호·간병통합서비스는 그대로 인식
+  assert.equal(m.parseDailyItem(d('간호·간병통합서비스사용질병입원일당(1일이상180일한도)', 7, '7만원/일')).kind, 'integrated')
+  // 메리츠 병실 담보
+  const r = m.parseDailyItem(d('상급병실(1인실) 상급종합병원질병입원일당(1일이상10일한도)', 11, '11만원/일'))
+  assert.equal(r.kind, 'room1'); assert.deepEqual(r.hospitals, ['상급종합병원'])
+  assert.equal(m.parseDailyItem(d('2-3인실종합병원일반상해입원일당(1일이상30일한도)', 3, '3만원/일')).kind, 'room23')
+
+  // 메리츠 한 건 전체: 질병으로 일반 병원 입원 + 간병인 = 기본 2 + 간병인사용 15 (비용지원 100은 제외)
+  const t = m.buildDailyTable([
+    d('질병입원일당(1일이상)(건강가입)', 2, '2만원/일'),
+    d('간병인사용질병입원일당(plus)(1일이상180일한도)(요양병원제외)', 15, '15만원/일'),
+    d('간병인사용질병입원일당(1일이상180일한도)(요양병원)', 5, '5만원/일'),
+    d('질병입원간병인비용지원(간병인비용200만원이상)(요양병원제외)', 100, '1백만원'),
+    d('질병입원간병인비용지원(간병인비용500만원이상)(요양병원제외)', 100, '1백만원')
+  ])
+  assert.equal(t['질병']['일반 병·의원'].base, 2); assert.equal(t['질병']['일반 병·의원'].caregiver, 15)
+  assert.equal(t['질병']['요양병원'].caregiver, 5)
 })
