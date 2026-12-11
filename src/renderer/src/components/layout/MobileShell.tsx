@@ -4,6 +4,7 @@ import OtpLiveToast from '@renderer/components/notifications/OtpLiveToast'
 import { HUB_MENU_ITEMS, hubOfView } from '@renderer/navigation/menuHubs'
 import Router from '@renderer/components/Router'
 import HubTabs from './HubTabs'
+import SubTabs from './SubTabs'
 import { Home, Clock, UserRound, CalendarDays, TrendingUp, Menu, ShieldAlert, RefreshCw, Camera, Loader2, ArrowLeftRight } from 'lucide-react'
 import { captureAndShareElement } from '@renderer/services/share/screenCapture'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -212,6 +213,7 @@ export default function MobileShell(): JSX.Element {
         <NotificationPromptBanner />
         {/* 메뉴 묶음 탭 — 같은 묶음의 다른 화면으로 바로 이동 */}
         <HubTabs compact canOpen={mobileCanOpen} />
+        <SubTabs canOpen={mobileCanOpen} />
         {/* 한 화면이 렌더 중 죽어도 앱 전체가 백화면이 되지 않게 막는다 */}
         <ErrorBoundary key={route.name} onGoHome={() => navigate({ name: 'staff-home' })}>
           <MobileContent routeName={route.name} role={session.role} />

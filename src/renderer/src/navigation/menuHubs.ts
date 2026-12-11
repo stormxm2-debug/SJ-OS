@@ -35,6 +35,10 @@ export interface HubMember {
   action?: 'birthday-gate' | 'password-gate'
   /** 별도 탭 없이 다른 탭(이 key)에 딸린 하위 화면 — 그 화면에 있을 때 부모 탭이 켜진다. */
   tabOf?: string
+  /** 하위 탭 줄(SubTabs)에 보이는 딸린 화면 — 겹치던 화면을 한 메뉴로 묶을 때 (2026-12-10) */
+  subTab?: boolean
+  /** 묶음 탭 줄에 보일 이름 (하위 탭이 있는 부모일 때 묶은 이름) */
+  group?: string
 }
 
 export interface MenuHub {
@@ -45,6 +49,10 @@ export interface MenuHub {
 }
 
 const v = (key: ViewName, label: string): HubMember => ({ key, label, view: { name: key } as View })
+/** 하위 탭 묶음의 부모 — 묶음 탭 줄엔 group 이름, 하위 탭 줄엔 label */
+const g = (key: ViewName, group: string, label: string): HubMember => ({ ...v(key, label), group })
+/** 부모(parent) 화면에 딸려 하위 탭 줄에만 보이는 화면 */
+const s = (key: ViewName, label: string, parent: ViewName): HubMember => ({ ...v(key, label), tabOf: parent, subTab: true })
 
 export const MENU_HUBS: MenuHub[] = [
   { key: 'hub-home', label: '홈', icon: Home, members: [v('staff-home', '홈'), v('otp-relay', '인증번호'), v('quick-actions', '빠른 실행'), v('notice', '공지사항')] },
@@ -55,11 +63,13 @@ export const MENU_HUBS: MenuHub[] = [
     label: '고객',
     icon: UserRound,
     members: [
-      v('customer', '고객관리'),
-      v('today-contacts', '오늘의 접촉'),
-      v('birthdays', '생일 챙기기'),
-      v('consultation', '상담기록'),
-      v('policy-vault', '증권 보관함'),
+      // 겹치던 화면 묶기 (2026-12-10): 상담기록→고객관리, 생일→오늘의 접촉, 면책기간→증권 보관함
+      g('customer', '고객관리', '고객 목록'),
+      s('consultation', '상담기록', 'customer'),
+      g('today-contacts', '오늘의 접촉', '오늘의 접촉'),
+      s('birthdays', '생일 챙기기', 'today-contacts'),
+      g('policy-vault', '증권 보관함', '증권 보관함'),
+      s('exemptions', '면책기간 알람', 'policy-vault'),
       v('health-record', '건강기록 조회')
     ]
   },
@@ -69,10 +79,10 @@ export const MENU_HUBS: MenuHub[] = [
     icon: TrendingUp,
     members: [
       v('performance', '매출현황'),
-      v('leads', 'DB 배정'),
-      v('lead-sheets', 'DB 업체별 시트'),
-      v('referrals', '소개 영업'),
-      v('referral-board', '소개 보드'),
+      g('leads', 'DB 배정', 'DB 배정'),
+      s('lead-sheets', 'DB 업체별 시트', 'leads'),
+      g('referral-board', '소개', '소개 보드'),
+      s('referrals', '소개 영업', 'referral-board'),
       v('objection-rp', '거절 대응 RP'),
       v('policy-cover', '증권 표지'),
       v('plan-request', '설계 요청서'),
@@ -84,13 +94,13 @@ export const MENU_HUBS: MenuHub[] = [
     label: '보장·심사',
     icon: ShieldQuestion,
     members: [
-      v('insurance-analysis', 'AI 보험분석'),
-      v('coverage-analysis', '보장분석 정리'),
-      v('coverage-before-after', '보장분석 이전이후'),
-      v('hospital-coverage', '가입제안서 담보'),
+      g('insurance-analysis', '보장분석', 'AI 보험분석'),
+      s('coverage-analysis', '직접 정리', 'insurance-analysis'),
+      s('coverage-before-after', '이전·이후 비교', 'insurance-analysis'),
+      s('hospital-coverage', '가입제안서 담보', 'insurance-analysis'),
       { key: 'bojang114', label: '한장보험료 비교 ↗', href: 'https://samsung.bojang114.com/index.html' },
-      v('underwriting', '인수 가이드'),
-      v('disease-exceptions', '유병자 예외질환'),
+      g('underwriting', '인수 기준 검색', '인수 가이드'),
+      s('disease-exceptions', '유병자 예외질환', 'underwriting'),
       v('pre-underwriting', 'AI 사전심사')
     ]
   },
@@ -98,7 +108,8 @@ export const MENU_HUBS: MenuHub[] = [
     key: 'hub-claim',
     label: '보험금',
     icon: ReceiptText,
-    members: [v('fc-tools', '설계사 1분 도구'), v('claim-assistant', '청구비서'), v('claim-finder', '보험금 발굴'), v('exemptions', '면책기간 알람'), v('family-caregiver', '가족 간병인')]
+    // 보험금 찾기·청구 3개를 한 묶음으로 (면책기간 알람은 고객 → 증권 보관함으로)
+    members: [g('claim-finder', '보험금 찾기·청구', '보험금 발굴'), s('claim-assistant', '청구비서', 'claim-finder'), s('fc-tools', '설계사 1분 도구', 'claim-finder'), v('family-caregiver', '가족 간병인')]
   },
   {
     key: 'hub-library',
@@ -106,13 +117,13 @@ export const MENU_HUBS: MenuHub[] = [
     icon: BookOpen,
     members: [
       v('files', '자료실'),
-      v('knowledge', '자료 브리핑'),
+      g('knowledge', 'AI 자료 정리', '자료 브리핑'),
+      s('training-studio', 'AI 교육자료', 'knowledge'),
       v('wiki', '보험 백과사전'),
-      v('contacts', '매니저 연락처'),
-      v('manager-contacts', '연락처 엑셀 등록'),
+      g('contacts', '매니저 연락처', '연락처 목록'),
+      s('manager-contacts', '엑셀로 일괄 등록', 'contacts'),
       v('a4-print', '서류 A4 인쇄'),
-      v('content-studio', 'AI 콘텐츠'),
-      v('training-studio', 'AI 교육자료')
+      v('content-studio', 'AI 콘텐츠')
     ]
   },
   {
@@ -171,6 +182,24 @@ export function hubMembersFor(hub: MenuHub, role: UserRole): HubMember[] {
 }
 
 /** 탭이 지금 화면에서 켜져야 하는지 (자기 화면이거나, 딸린 하위 화면일 때). */
+/**
+ * 하위 탭 줄 — 지금 화면이 하위 탭 묶음(부모 + subTab 자식)에 속하면 그 묶음을 돌려준다(열 수 있는 것만, 2개 이상일 때).
+ * 예: 보장분석 → [AI 보험분석 | 직접 정리 | 이전·이후 비교 | 가입제안서 담보]
+ */
+export function subTabsFor(routeName: ViewName, role: UserRole): HubMember[] {
+  const hub = hubOfView(routeName)
+  if (!hub) return []
+  const me = hub.members.find((m) => m.view?.name === routeName)
+  if (!me) return []
+  const parentKey = me.subTab && me.tabOf ? me.tabOf : me.key
+  const parent = hub.members.find((m) => m.key === parentKey)
+  const kids = hub.members.filter((m) => m.subTab && m.tabOf === parentKey)
+  if (!parent || kids.length === 0) return []
+  const ok = (m: HubMember): boolean => !REMOVED_MENU_KEYS.includes(m.key) && (!m.view || canAccessRoute(role, m.view.name))
+  const list = [parent, ...kids].filter(ok)
+  return list.length >= 2 ? list : []
+}
+
 export function hubTabActive(hub: MenuHub, tab: HubMember, routeName: ViewName): boolean {
   if (tab.view?.name === routeName) return true
   return hub.members.some((m) => m.tabOf === tab.key && m.view?.name === routeName)
