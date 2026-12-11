@@ -71,17 +71,17 @@ const SYSTEM = [
   '9) 모두 한국어. JSON 외 아무 것도 출력하지 마세요.'
 ].join('\n')
 
-async function callClaude(apiKey: string, content: unknown[]): Promise<{ ok: boolean; text?: string; error?: string }> {
+async function callClaude(apiKey: string, content: unknown[], opts?: { model?: string; effort?: string; timeoutMs?: number }): Promise<{ ok: boolean; text?: string; error?: string }> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 160000)
+  const timer = setTimeout(() => controller.abort(), opts?.timeoutMs ?? 160000)
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
       body: JSON.stringify({
-        model: Deno.env.get('COVERAGE_EXTRACT_MODEL') || Deno.env.get('CLAIM_EXTRACT_MODEL') || 'claude-haiku-5-5',
+        model: opts?.model || Deno.env.get('COVERAGE_EXTRACT_MODEL') || Deno.env.get('CLAIM_EXTRACT_MODEL') || 'claude-haiku-5-5',
         // 보장분석은 담보 누락/오분류를 줄이려 effort 를 medium 으로(정확도 우선). 필요시 env 로 모델 교체.
-        output_config: { effort: Deno.env.get('COVERAGE_EXTRACT_EFFORT') || 'medium' },
+        output_config: { effort: opts?.effort || Deno.env.get('COVERAGE_EXTRACT_EFFORT') || 'medium' },
         max_tokens: 8000,
         system: SYSTEM,
         messages: [{ role: 'user', content }]
@@ -145,9 +145,32 @@ Deno.serve(async (req) => {
   }
   content.push({ type: 'text', text: '위 문서의 가입담보요약/보장내용 표에서 담보별 가입금액을 추출해 지정한 JSON으로만 답하세요.' })
 
+  const startedAt = Date.now()
   const res = await callClaude(apiKey, content)
-  if (!res.ok) return json({ success: false, error: res.error }, 502)
-  const parsed = parseJson(res.text ?? '')
+  let parsed = res.ok ? parseJson(res.text ?? '') : null
+  let usedFallback = false
+
+  // 1차(빠른 모델)가 담보를 하나도 못 찾았거나 형식이 깨졌으면, 더 강한 모델로 한 번 더 읽는다.
+  // (보험사마다 제안서 표 모양이 달라 빠른 모델이 표를 놓치는 경우가 있다 — 예: 메리츠화재)
+  const firstEmpty = !parsed || !Array.isArray(parsed.items) || (parsed.items as unknown[]).length === 0
+  if (firstEmpty && Date.now() - startedAt < 60000) {
+    const retryContent = [
+      ...content,
+      {
+        type: 'text',
+        text: '앞선 판독에서 담보를 하나도 찾지 못했습니다. 문서의 모든 페이지를 처음부터 끝까지 다시 훑어, "가입담보/담보사항/보장내용/보장명/특약/가입금액/보험가입금액" 표의 모든 행을 빠짐없이 추출하세요. 표가 이미지(스캔)여도 읽어내세요. 담보명과 금액이 한 줄에 나란히 있으면 그것이 담보 행입니다.'
+      }
+    ]
+    const res2 = await callClaude(apiKey, retryContent, { model: Deno.env.get('COVERAGE_EXTRACT_FALLBACK_MODEL') || 'claude-sonnet-5-5', effort: 'high', timeoutMs: 110000 })
+    const parsed2 = res2.ok ? parseJson(res2.text ?? '') : null
+    if (parsed2 && Array.isArray(parsed2.items) && (parsed2.items as unknown[]).length > 0) {
+      parsed = parsed2
+      usedFallback = true
+    }
+    console.log(`coverage-extract fallback: ${usedFallback ? 'recovered ' + (parsed2!.items as unknown[]).length + ' items' : 'still empty' + (res2.ok ? '' : ' (' + res2.error + ')')}`)
+  }
+
+  if (!parsed && !res.ok) return json({ success: false, error: res.error }, 502)
   if (!parsed || !Array.isArray(parsed.items)) return json({ success: false, error: '담보 추출 형식 오류 — 다시 시도해 주세요.' }, 502)
 
   const items = (parsed.items as Record<string, unknown>[])
@@ -165,6 +188,7 @@ Deno.serve(async (req) => {
 
   return json({
     success: true,
+    usedFallback,
     result: {
       insurer: parsed.insurer ? String(parsed.insurer).slice(0, 40) : null,
       product: parsed.product ? String(parsed.product).slice(0, 80) : null,
