@@ -1,3 +1,4 @@
+import { customerOwnOnlyDefault, resolveMineOnly } from './customerScope'
 import type { CustomerRecord, CustomerStatus } from '@shared/commercial/models'
 import type { CustomerInput } from './customerValidation'
 import { getBackendConfig } from './backendConfig'
@@ -31,7 +32,8 @@ function isSupabase(): boolean {
 
 export async function listCustomers(opts?: { mineOnly?: boolean }): Promise<CustomerListResult> {
   if (isSupabase()) {
-    const res = await supabaseCustomerAdapter.listCustomers(opts)
+    // 범위를 따로 주지 않으면 현재 기본 범위(대표의 직원 모드 = 내 고객만)를 따른다.
+    const res = await supabaseCustomerAdapter.listCustomers({ mineOnly: resolveMineOnly(opts?.mineOnly, customerOwnOnlyDefault()) })
     if (res.ok) return { ok: true, mode: 'supabase', customers: res.data }
     return { ok: false, mode: res.reason === 'no-session' ? 'no-session' : res.reason === 'not-configured' ? 'not-configured' : 'supabase', customers: [], error: res.message }
   }
