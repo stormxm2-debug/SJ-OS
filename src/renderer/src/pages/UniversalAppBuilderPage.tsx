@@ -113,7 +113,7 @@ export default function UniversalAppBuilderPage(): JSX.Element {
             변환됩니다. 외부 AI 도구는 계획된 어댑터이며 아직 모두 활성화된 것은 아닙니다 — 도구별 공식 API/키
             상태를 검증한 뒤 별도 승인으로 연동합니다.
           </p>
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <SummaryTile label="전체" value={summary.total} />
             <SummaryTile label="대기" value={summary.pending} tone="text-sky-300" />
             <SummaryTile label="승인 필요" value={summary.needsApproval} tone="text-amber-300" />
@@ -124,7 +124,7 @@ export default function UniversalAppBuilderPage(): JSX.Element {
         </div>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[0.9fr_1.1fr]">
         {/* Recent build projects */}
         <Card
           title="최근 빌드 프로젝트"
@@ -222,7 +222,7 @@ export default function UniversalAppBuilderPage(): JSX.Element {
                 </div>
               ) : null}
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <TagList label="필요 모듈" icon={<Layers className="h-3.5 w-3.5 text-violet-300" />} items={selected.requiredModules} />
                 <TagList label="추천 화면" icon={<Compass className="h-3.5 w-3.5 text-sky-300" />} items={selected.suggestedScreens} />
                 <TagList label="데이터 모델" icon={<Boxes className="h-3.5 w-3.5 text-emerald-300" />} items={selected.suggestedDataModels} />

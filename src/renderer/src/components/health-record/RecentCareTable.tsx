@@ -39,7 +39,7 @@ export const SUMMARY_FILTER_TITLE: Record<SummaryKindFilter, string> = { all: '�
 
 function Detail({ r, id }: { r: CareRecord; id: string }): JSX.Element {
   return (
-    <dl id={id} className="mt-2 grid gap-x-3 gap-y-1 rounded-lg bg-slate-950 p-2.5 text-[13px] text-slate-200 sm:grid-cols-[7rem_minmax(0,1fr)]">
+    <dl id={id} className="mt-2 grid grid-cols-1 gap-x-3 gap-y-1 rounded-lg bg-slate-950 p-2.5 text-[13px] text-slate-200 sm:grid-cols-[7rem_minmax(0,1fr)]">
       {r.code ? <><dt className="font-semibold text-slate-400">질병코드</dt><dd>{r.code}</dd></> : null}
       {r.kind !== '확인 필요' ? (
         <>

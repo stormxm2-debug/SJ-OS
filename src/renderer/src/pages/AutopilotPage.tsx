@@ -169,7 +169,7 @@ export default function AutopilotPage(): JSX.Element {
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Tile icon={<Building2 className="h-4 w-4" />} label="현재 부서" value={state.currentDepartment} />
             <Tile icon={<User className="h-4 w-4" />} label="현재 워커" value={state.currentWorker} />
             <Tile icon={<Activity className="h-4 w-4" />} label="현재 작업" value={state.currentAction} />
@@ -223,7 +223,7 @@ export default function AutopilotPage(): JSX.Element {
           </button>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Tile icon={<Boxes className="h-4 w-4" />} label="대기 중인 빌드 프로젝트" value={String(buildSummary.pending)} />
           <Tile icon={<AlertCircle className="h-4 w-4" />} label="승인 필요" value={String(buildSummary.needsApproval)} />
           <Tile icon={<ListChecks className="h-4 w-4" />} label="프롬프트 생성됨" value={String(buildSummary.promptGenerated)} />
@@ -250,7 +250,7 @@ export default function AutopilotPage(): JSX.Element {
           </button>
         }
       >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Tile icon={<ListChecks className="h-4 w-4" />} label="대기 중인 개발 프롬프트" value={String(promptSummary.pending)} />
           <Tile icon={<AlertCircle className="h-4 w-4" />} label="차단된 프롬프트" value={String(promptSummary.blocked)} />
           <Tile icon={<CheckCircle2 className="h-4 w-4" />} label="완료된 프롬프트" value={String(promptSummary.completed)} />
@@ -263,7 +263,7 @@ export default function AutopilotPage(): JSX.Element {
       </Card>
 
       {/* Blockers + warnings */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card
           title="블로커"
           icon={<AlertTriangle className="h-4 w-4" />}

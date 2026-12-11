@@ -25,7 +25,7 @@ export default function StartupPanel(): JSX.Element {
         </button>
       </div>
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-[1.2fr_0.8fr]">
+      <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_0.8fr]">
         <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
           <div className="flex items-center gap-2 text-sm text-slate-300">
             <Clock3 className="h-4 w-4 text-indigo-300" />

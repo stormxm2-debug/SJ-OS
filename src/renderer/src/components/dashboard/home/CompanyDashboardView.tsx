@@ -129,7 +129,7 @@ export default function CompanyDashboardView(): JSX.Element {
       ) : null}
 
       {/* 요약 카드 */}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-6">
         {summaryCards.map((card) => (
           <div key={card.label} className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
             <div className="text-[13px] font-medium text-slate-300">{card.label}</div>
@@ -139,7 +139,7 @@ export default function CompanyDashboardView(): JSX.Element {
         ))}
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.2fr_0.8fr]">
         {/* FC별 현황 */}
         <Card
           title="직원별 현황"
@@ -215,7 +215,7 @@ export default function CompanyDashboardView(): JSX.Element {
         {recentCustomers.length === 0 ? (
           <p className="text-sm text-slate-500">최근 등록된 고객이 없습니다.</p>
         ) : (
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {recentCustomers.map((c) => (
               <div key={c.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-sm">
                 <div className="flex min-w-0 items-center gap-2">

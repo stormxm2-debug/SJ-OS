@@ -1484,7 +1484,7 @@ function DiseaseSummaryView({ diseases }: { diseases: DiseaseSummary[] }): JSX.E
   return (
     <div className="space-y-2">
       <p className="text-[12px] text-slate-500">같은 병명(표기 기준)으로 묶은 <b>추정</b> 요약 — 수술·투약은 (진료일·기관) 일치로 연결했습니다. 표기가 다르면 같은 질환도 분리될 수 있어요(의학적 확정 아님).</p>
-      <ul className="grid gap-2 lg:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
         {diseases.map((d) => {
           const flags = diseaseFlags(d)
           const emphasize = flags.length > 0
@@ -1898,7 +1898,7 @@ export function SpecTable({ cols, records, groupBy = 'year' }: { cols: ColSpec[]
             {wonCols.length && g.self ? <span className="text-[12px] text-slate-400">본인부담 {won(g.self)}</span> : null}
           </div>
 
-          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {g.rows.map((r, i) => {
               const amounts = wonCols.filter((c) => num(r[c.key]) > 0)
               const type = String(r.resTreatType ?? '')

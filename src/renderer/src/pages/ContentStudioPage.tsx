@@ -252,7 +252,7 @@ export default function ContentStudioPage(): JSX.Element {
       {/* 영상 제작 도구 바로가기 */}
       <section className="rounded-2xl border border-slate-800 bg-white p-4">
         <h2 className="mb-3 text-sm font-bold text-slate-100">영상 제작 도구 바로가기</h2>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {TOOLS.map((t) => (
             <button
               key={t.name}

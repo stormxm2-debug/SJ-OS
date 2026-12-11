@@ -99,7 +99,7 @@ export default function SjMarketingPage(): JSX.Element {
 function CompanyList({ companies, openIt }: { companies: SjCompany[]; openIt: (id: string) => void }): JSX.Element {
   if (!companies.length) return <div className={card}><p className="py-4 text-center text-sm text-slate-500">아직 올라온 회사가 없습니다. 명령 탭에서 회사를 만들거나, 대표 PC의 SJ마케팅 서버가 켜져 있는지 확인해 주세요.</p></div>
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {companies.map((c) => {
         const t = c.data.tasks ?? []
         const wait = (c.data.asks ?? []).filter((a) => a.status === '대기').length
@@ -202,7 +202,7 @@ type Run = (kind: Parameters<typeof sendCommand>[0], payload: Record<string, unk
 
 function InboxTab({ items, sent, run }: { items: { co: SjCompany; a: SjAsk }[]; sent: Set<string>; run: Run }): JSX.Element {
   if (!items.length) return <div className={card}><p className="py-4 text-center text-sm text-slate-500">답을 기다리는 질문이 없습니다.</p></div>
-  return <div className="grid gap-3 sm:grid-cols-2">{items.map(({ co, a }) => <AskCard key={co.id + a.id} co={co} a={a} sent={sent.has(`${co.id}#${a.id}`)} run={run} />)}</div>
+  return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{items.map(({ co, a }) => <AskCard key={co.id + a.id} co={co} a={a} sent={sent.has(`${co.id}#${a.id}`)} run={run} />)}</div>
 }
 
 function AskCard({ co, a, sent, run }: { co: SjCompany; a: SjAsk; sent: boolean; run: Run }): JSX.Element {
@@ -291,7 +291,7 @@ function CommandTab({ companies, status, run }: { companies: SjCompany[]; status
       ) : <p className="text-[12px] text-slate-500">결재함에 답한 사실을 그 회사 결과물에 반영합니다.</p>}
       {kind === 'company' ? (
         <>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="회사 이름 (비우면 가칭)" className={input} />
             <input value={region} onChange={(e) => setRegion(e.target.value)} maxLength={60} placeholder="지역 (예: 광주)" className={input} />
           </div>
@@ -311,7 +311,7 @@ function CommandTab({ companies, status, run }: { companies: SjCompany[]; status
               {depts.map((d) => (
                 <details key={d} className="rounded border border-slate-800 p-1.5">
                   <summary className="cursor-pointer text-[12px] font-semibold text-slate-200">{d} {catalog.filter((t) => t.dept === d && picked.has(t.id)).length}/{catalog.filter((t) => t.dept === d).length}</summary>
-                  <div className="mt-1 grid gap-1 sm:grid-cols-2">
+                  <div className="mt-1 grid grid-cols-1 gap-1 sm:grid-cols-2">
                     {catalog.filter((t) => t.dept === d).map((t) => (
                       <label key={t.id} className="flex items-start gap-1.5 text-[12px] text-slate-300"><input type="checkbox" checked={picked.has(t.id)} disabled={t.id === 'risk'} onChange={() => toggle(t.id)} /><span><b>{t.name}</b>{t.does ? <span className="block text-[11px] text-slate-400">{t.does}</span> : null}</span></label>
                     ))}

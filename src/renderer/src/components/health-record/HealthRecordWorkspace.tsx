@@ -241,7 +241,7 @@ export default function HealthRecordWorkspace({ result, requestId, period, mode,
           </p>
           {guideError && !guideLoading ? <p className="break-words text-[12px] text-rose-700">상세: {guideError}</p> : null}
           {insurers.length ? (
-            <ul className="grid gap-2 sm:grid-cols-2">
+            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {insurers.map((ins, idx) => {
                 const gs = context.guides.filter(g => g.insurer === ins)
                 const es = context.exceptions.filter(e => e.insurer === ins)
@@ -311,7 +311,7 @@ export default function HealthRecordWorkspace({ result, requestId, period, mode,
         </ul>
       </details>
       {!requestId ? <p className="rounded-lg bg-amber-50 p-2 text-[13px] text-amber-800">청구 여부 표시는 아래 ‘최근 요청’에서 완료된 결과를 선택한 후 사용할 수 있습니다.</p> : null}
-      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
         <input aria-label="건강기록 검색" placeholder="병원 · 병명 · 코드 · 약 이름 검색" value={query} onChange={e=>{setQuery(e.target.value);resetSelection()}} className="min-h-11 w-full min-w-0 rounded-lg border border-slate-700 bg-white px-3 text-[14px] text-slate-100" />
         <select aria-label="진료 유형 필터" value={kind} onChange={e=>{setKind(e.target.value);resetSelection()}} className={control}><option value="all">모든 유형</option>{['입원','통원','수술','확인 필요'].map(s=><option key={s}>{s}</option>)}</select>
       </div>

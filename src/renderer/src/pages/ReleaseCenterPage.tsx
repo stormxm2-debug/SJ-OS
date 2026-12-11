@@ -190,12 +190,12 @@ export default function ReleaseCenterPage(): JSX.Element {
         {qa ? (
           <div className="space-y-3">
             <div className="text-sm text-slate-300">{qa.title}</div>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <GateTile label="타입체크" status={qa.typecheckStatus} />
               <GateTile label="빌드" status={qa.buildStatus} />
               <GateTile label="회귀" status={qa.regressionStatus} />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <SectionLabel>릴리즈 블로커 ({qa.releaseBlockers.length})</SectionLabel>
                 <PlainList items={qa.releaseBlockers} tone="bad" empty="없음" />
@@ -300,7 +300,7 @@ function CurrentReleasePanel({ release }: { release: ReleaseItem }): JSX.Element
       </div>
 
       {/* gates */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <GateTile icon={<Boxes className="h-4 w-4" />} label="빌드" status={release.buildStatus} />
         <GateTile icon={<ClipboardCheck className="h-4 w-4" />} label="QA" status={release.qaStatus} />
         <GateTile icon={<ShieldCheck className="h-4 w-4" />} label="승인" status={release.approvalStatus} styleMap={APPROVAL_STYLES} />

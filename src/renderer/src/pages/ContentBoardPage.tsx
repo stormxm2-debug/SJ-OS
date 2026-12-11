@@ -183,7 +183,7 @@ export default function ContentBoardPage(): JSX.Element {
         })}
       </div>
 
-      <div className="grid gap-3 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         {/* 목록 */}
         <section className="rounded-2xl border bg-white p-2.5" style={{ borderColor: LINE }}>
           {loading ? (
@@ -266,7 +266,7 @@ export default function ContentBoardPage(): JSX.Element {
                 </div>
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <label className="block">
                   <span className="mb-1 block text-[12px] font-semibold" style={{ color: MUTED }}>
                     상태

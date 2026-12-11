@@ -132,7 +132,7 @@ export default function MemoPage(): JSX.Element {
         </div>
       ) : null}
 
-      <div className="grid gap-3 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         {/* 목록 */}
         <section className="rounded-2xl border bg-white p-2.5" style={{ borderColor: LINE }}>
           <label className="mb-2 flex items-center gap-2 rounded-lg border px-2.5 py-2" style={{ borderColor: LINE }}>

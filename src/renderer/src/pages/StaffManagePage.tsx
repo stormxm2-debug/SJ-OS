@@ -184,7 +184,7 @@ export default function StaffManagePage(): JSX.Element {
           <h2 className="text-[13px] font-bold text-slate-100">새 직원 아이디 등록</h2>
         </div>
 
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1 block text-[11px] font-semibold text-[#334155]">이름</span>
             <input

@@ -90,7 +90,7 @@ export default function FcOsPage(): JSX.Element {
             <Loader2 className="h-4 w-4 animate-spin" /> 실시간 데이터를 불러오는 중…
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Metric icon={<Users className="h-4 w-4" />} label="전체 직원" value={`${rows.length}명`} />
             <Metric icon={<CircleDollarSign className="h-4 w-4" />} label={`${month.slice(5)}월 총매출`} value={`${wonShort(agg.total)}원`} gold />
             <Metric icon={<Trophy className="h-4 w-4" />} label="이번 달 계약" value={`${agg.contracts}건`} />
@@ -137,7 +137,7 @@ export default function FcOsPage(): JSX.Element {
         ) : rows.length === 0 ? (
           <p className="text-sm text-slate-500">직원 데이터가 없습니다.</p>
         ) : (
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {rows.map((m) => (
               <button
                 key={m.id}
