@@ -68,6 +68,8 @@ export interface CustomerRegistration {
   note?: string
   requestedAt: string
   processedAt?: string
+  /** 총무가 '확인함'을 누른 시각 — 있으면 요청자에게 '총무 확인 · 처리중'으로 보인다. */
+  checkedAt?: string
   /** FC가 입력한 고객 정보 — 총무가 보험사 전산에 등록할 때 보는 값 (현재 고객 카드 기준). */
   customer?: RegistrationCustomerInfo
 }
@@ -105,7 +107,7 @@ async function uid(client: any): Promise<string | null> {
 }
 
 const COLS =
-  'id, customer_id, staff_id, insurers, status, note, requested_at, processed_at, customer:customers(id, name, phone, rrn, birth_date, address, medical_history, job, job_grade, height_cm, weight_kg, relation, memo, source, attachments, updated_at), staff:profiles(id, name)'
+  'id, customer_id, staff_id, insurers, status, note, requested_at, processed_at, checked_at, customer:customers(id, name, phone, rrn, birth_date, address, medical_history, job, job_grade, height_cm, weight_kg, relation, memo, source, attachments, updated_at), staff:profiles(id, name)'
 
 function mapRow(r: Record<string, any>): CustomerRegistration {
   const cust = (r.customer as Record<string, any> | null) ?? null
@@ -121,6 +123,7 @@ function mapRow(r: Record<string, any>): CustomerRegistration {
     note: (r.note as string | null) ?? undefined,
     requestedAt: String(r.requested_at ?? ''),
     processedAt: (r.processed_at as string | null) ?? undefined,
+    checkedAt: (r.checked_at as string | null) ?? undefined,
     customer: cust
       ? {
           phone: (cust.phone as string | null) ?? undefined,
@@ -184,6 +187,30 @@ export async function createRegistration(customerId: string, insurers: string[])
     return { ok: true, id }
   } catch {
     return { ok: false, error: '요청 저장에 실패했습니다.' }
+  }
+}
+
+/**
+ * 총무 확인 표시: 대기 중인 요청을 '확인함(처리중)'으로 표시한다. 상태(대기)는 그대로.
+ * 요청한 FC·팀장 화면에 '총무 확인 · 처리중'으로 보이고 실시간 알림이 간다.
+ */
+export async function markRegistrationsChecked(ids: string[]): Promise<{ ok: boolean; error?: string }> {
+  if (ids.length === 0) return { ok: true }
+  const client = await getClient()
+  if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  const me = await uid(client)
+  if (!me) return { ok: false, error: '로그인 후 사용할 수 있습니다.' }
+  try {
+    const { error } = await client
+      .from('customer_registrations')
+      .update({ checked_at: new Date().toISOString(), checked_by: me })
+      .in('id', ids)
+      .eq('status', 'requested')
+      .is('checked_at', null)
+    if (error) return { ok: false, error: '확인 표시에 실패했습니다.' }
+    return { ok: true }
+  } catch {
+    return { ok: false, error: '확인 표시 중 오류가 발생했습니다.' }
   }
 }
 

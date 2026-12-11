@@ -6,6 +6,7 @@ import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import {
   listRegistrations,
   processRegistration,
+  markRegistrationsChecked,
   reopenRegistration,
   saveRegistrationNote,
   REGISTRATION_STATUS_LABEL,
@@ -97,6 +98,18 @@ export default function BackOfficeDeskPage(): JSX.Element {
   const pending = useMemo(() => items.filter((i) => i.status === 'requested'), [items])
   const processed = useMemo(() => items.filter((i) => i.status !== 'requested').slice(0, 30), [items])
 
+  const unchecked = useMemo(() => pending.filter((i) => !i.checkedAt), [pending])
+
+  // 총무 확인 표시 — 요청한 FC·팀장에게 '총무 확인 · 처리중'으로 보이게 한다.
+  const markChecked = async (ids: string[]): Promise<void> => {
+    if (ids.length === 0) return
+    setBusyId(ids.length === 1 ? ids[0] : 'all')
+    const res = await markRegistrationsChecked(ids)
+    setBusyId(null)
+    setError(res.ok ? undefined : res.error)
+    if (res.ok) void load()
+  }
+
   const reopen = async (reg: CustomerRegistration): Promise<void> => {
     setBusyId(reg.id)
     const res = await reopenRegistration(reg)
@@ -151,7 +164,11 @@ export default function BackOfficeDeskPage(): JSX.Element {
   return (
     <div className="space-y-4">
       <Card
-        title={canProcess ? `총무 상황판 · 대기 ${pending.length}건` : `내 고객등록 현황 · 대기 ${pending.length}건`}
+        title={
+          canProcess
+            ? `총무 상황판 · 대기 ${pending.length}건${unchecked.length ? ` (미확인 ${unchecked.length})` : ''}`
+            : `내 고객등록 현황 · 총무 확인 ${pending.length - unchecked.length}건 · 확인 전 ${unchecked.length}건`
+        }
         icon={<ClipboardCheck className="h-4 w-4 text-indigo-600" />}
         action={
           <button
@@ -214,6 +231,25 @@ export default function BackOfficeDeskPage(): JSX.Element {
           </div>
         ) : null}
 
+        {canProcess && unchecked.length > 0 ? (
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#bae6fd] bg-[#e0f2fe] px-3 py-2 text-[#075985]">
+            <span className="text-[12px] font-semibold">확인 표시 안 한 요청 {unchecked.length}건 — 확인하면 팀장·FC 화면에 "총무 확인 · 처리중"으로 보입니다.</span>
+            <button
+              type="button"
+              onClick={() => void markChecked(unchecked.map((u) => u.id))}
+              disabled={busyId === 'all'}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#0369a1] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-60"
+            >
+              {busyId === 'all' ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />} 모두 확인함
+            </button>
+          </div>
+        ) : null}
+        {!canProcess && pending.length > 0 ? (
+          <p className="mt-2 rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] px-3 py-2 text-[12px] text-[#334155]">
+            <b className="text-[#075985]">✓ 총무 확인 · 처리중</b>이 뜨면 총무가 요청을 본 것입니다. 따로 연락해서 확인하지 않으셔도 됩니다.
+          </p>
+        ) : null}
+
         {error ? (
           <div className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {error}
@@ -238,7 +274,13 @@ export default function BackOfficeDeskPage(): JSX.Element {
               return (
                 <div key={r.id} className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">대기</span>
+                    {r.checkedAt ? (
+                      <span title={`총무 확인 ${fmt(r.checkedAt)}`} className="rounded-full bg-[#e0f2fe] px-2 py-0.5 text-[10px] font-bold text-[#075985]">
+                        ✓ 총무 확인 · 처리중
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-bold text-[#92400e]">{canProcess ? '대기 · 미확인' : '총무 확인 전'}</span>
+                    )}
                     <span className="text-sm font-bold text-slate-100">{r.customerName || '(고객)'}</span>
                     {edited ? (
                       <span
@@ -297,6 +339,16 @@ export default function BackOfficeDeskPage(): JSX.Element {
                     </div>
                   ) : canProcess ? (
                     <div className="mt-2 flex flex-wrap justify-end gap-1.5">
+                      {!r.checkedAt ? (
+                        <button
+                          type="button"
+                          onClick={() => void markChecked([r.id])}
+                          disabled={busyId === r.id}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#7dd3fc] bg-white px-3 py-1.5 text-[11px] font-bold text-[#075985] disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="h-3 w-3" /> 확인함
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         onClick={() => {

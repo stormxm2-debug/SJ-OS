@@ -132,6 +132,14 @@ export default function NotificationCenter(): JSX.Element | null {
         // 총무 메모 → 요청한 FC 본인에게 (다시 연락 받으라는 알림)
         const memo = typeof row.note === 'string' ? row.note.trim() : ''
         if (status === 'requested') {
+          // 총무가 방금 '확인함'을 눌렀다 → 요청한 FC·팀장에게 (따로 확인 연락을 안 해도 되게)
+          const checkedMs = Date.parse(String(row.checked_at ?? ''))
+          if (!Number.isNaN(checkedMs) && Math.abs(Date.now() - checkedMs) < 20_000) {
+            void custName(client, row.customer_id).then((c) => {
+              if (active) push({ title: '총무 확인 ✅ 처리중', body: `${c} 고객등록 요청을 총무가 확인했습니다.`, target: 'backoffice-desk' })
+            })
+            return
+          }
           if (!memo) return
           void custName(client, row.customer_id).then((c) => {
             if (active) push({ title: '총무 메모 도착 📝', body: `${c} · ${memo}`, target: 'backoffice-desk' })
