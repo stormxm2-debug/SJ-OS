@@ -11,8 +11,14 @@ import {
   gridPremiumAfter,
   parseGridInput,
   parseWon,
+  buildSimpleRows,
+  simpleCounts,
+  fmtWonWords,
+  SIMPLE_GROUPS,
+  CHANGE_LABEL,
   rowGroup,
   type GridEdits,
+  type CoverageGrid,
   type GridRow,
   type GridValue
 } from '@renderer/services/commercial/coverageGrid'
@@ -142,6 +148,8 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
   const removeRow = (keys: string[]): void => update((e) => ({ ...e, removedRows: [...e.removedRows, ...keys] }))
   const renameRow = (key: string, label: string): void => update((e) => ({ ...e, labels: { ...e.labels, [key]: label.slice(0, 30) } }))
   const [showExtra, setShowExtra] = useState(false)
+  // 처음엔 고객용 '한눈에 보기', [회사별 보기]로 대표 양식 표(고치기)
+  const [view, setView] = useState<'simple' | 'company'>('simple')
   const resetAll = (): void => update(() => EMPTY_EDITS)
 
   const download = async (): Promise<void> => {
@@ -205,9 +213,16 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
     )
   }
 
+  if (view === 'simple') {
+    return <SimpleView g={g} customerName={customerName} onCompany={() => setView('company')} onDownload={() => void download()} busy={busy} err={err} />
+  }
+
   return (
     <div className="rounded-2xl border border-[#e2e8f0] bg-white p-3 text-[#0e1e3a] shadow-sm sm:p-4">
       <div className="mb-3 flex flex-wrap items-center justify-end gap-1.5">
+        <button type="button" onClick={() => setView('simple')} className="mr-2 inline-flex items-center gap-1 rounded-lg border-2 border-[#0e1e3a] bg-white px-2.5 py-1 text-[12px] font-extrabold text-[#0e1e3a]">
+          ← 한눈에 보기
+        </button>
         {edited ? (
           <button type="button" onClick={resetAll} className="mr-auto text-[11px] font-semibold text-[#64748b] underline-offset-2 hover:underline">
             고친 내용 모두 지우기
@@ -399,3 +414,114 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
 }
 
 const isVal = (v: GridValue): boolean => (typeof v === 'number' ? v > 0 : typeof v === 'string' ? v.trim() !== '' : false)
+
+/** 고객용 '한눈에 보기' — 대표 확정 시안 ④ (용어는 그대로, 보기만 쉽게). 숫자 고치기는 회사별 보기에서. */
+function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: CoverageGrid; customerName: string; onCompany: () => void; onDownload: () => void; busy: boolean; err?: string }): JSX.Element {
+  const rows = buildSimpleRows(g)
+  const after = gridPremiumAfter(g)
+  const diff = after - g.beforePremium
+  const cnt = simpleCounts(rows)
+  const span = new Map<string, number>()
+  rows.forEach((r) => span.set(r.group, (span.get(r.group) ?? 0) + 1))
+  const seen = new Set<string>()
+  const won = (n: number): string => `${n.toLocaleString('ko-KR')}원`
+  return (
+    <div className="rounded-2xl border border-[#e2e8f0] bg-white p-3 text-[#0e1e3a] shadow-sm sm:p-5">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h3 className="mr-auto text-[17px] font-black text-[#0e1e3a]">{customerName || '고객'} 고객님 보장분석</h3>
+        <button type="button" onClick={onCompany} className="rounded-xl border-2 border-[#1e3a8a] bg-white px-3.5 py-1.5 text-[13px] font-extrabold text-[#1e3a8a]">
+          회사별 보기 · 고치기
+        </button>
+        <button type="button" onClick={onDownload} disabled={busy} className="inline-flex items-center gap-1 rounded-xl bg-[#217346] px-3.5 py-1.5 text-[13px] font-extrabold text-white disabled:opacity-60">
+          <Download className="h-4 w-4" /> {busy ? '만드는 중…' : '엑셀 받기'}
+        </button>
+      </div>
+      {err ? <p className="mb-2 text-[12px] font-semibold text-[#be123c]">{err}</p> : null}
+
+      <div className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <div className="rounded-xl border-[1.5px] border-[#cbd5e1] bg-white px-3.5 py-2.5">
+          <div className="text-[12.5px] font-bold text-[#475569]">현재 월 보험료</div>
+          <div className="text-[21px] font-black text-[#475569]">{won(g.beforePremium)}</div>
+        </div>
+        <div className="rounded-xl border-[1.5px] border-[#10b981] bg-[#ecfdf5] px-3.5 py-2.5">
+          <div className="text-[12.5px] font-bold text-[#047857]">변경 후 월 보험료</div>
+          <div className="text-[21px] font-black text-[#065f46]">{won(after)}</div>
+        </div>
+        <div className={`rounded-xl px-3.5 py-2.5 text-white ${diff <= 0 ? 'bg-[#059669]' : 'bg-[#be123c]'}`}>
+          <div className="text-[12.5px] font-bold">{diff <= 0 ? '매달 절약' : '매달 증가'}</div>
+          <div className="text-[21px] font-black">{won(Math.abs(diff))}</div>
+        </div>
+        <div className="rounded-xl border-[1.5px] border-[#cbd5e1] bg-white px-3.5 py-2.5 text-[13.5px] font-extrabold leading-relaxed">
+          <div className="text-[#047857]">
+            ▲ 늘어남 {cnt.up} · ✨ 신규 {cnt.new}
+          </div>
+          <div className="text-[#be123c]">
+            ▼ 줄어듦 {cnt.down} · ✕ 없어짐 {cnt.gone}
+          </div>
+        </div>
+      </div>
+
+      <div className="-mx-1 overflow-x-auto px-1">
+        <table data-no-stack className="w-full min-w-[560px] border-collapse text-[#0e1e3a]">
+          <thead>
+            <tr className="text-[13.5px] text-white">
+              <th className="w-[104px] border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2">보장</th>
+              <th className="border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2">담보</th>
+              <th className="w-[22%] border border-[#e2e8f0] bg-[#475569] px-2 py-2">현재</th>
+              <th className="w-[22%] border border-[#e2e8f0] bg-[#047857] px-2 py-2">변경 후</th>
+              <th className="w-[124px] border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2">변화</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const gm = SIMPLE_GROUPS[r.group] ?? SIMPLE_GROUPS['기타']
+              const first = !seen.has(r.group)
+              seen.add(r.group)
+              const ch = CHANGE_LABEL[r.change.kind]
+              const hasB = isVal(r.before)
+              const hasA = isVal(r.after)
+              return (
+                <tr key={r.key} style={{ background: gm.bg, borderTop: first ? `2px solid ${gm.color}` : undefined }}>
+                  {first ? (
+                    <td rowSpan={span.get(r.group)} className="border border-[#e2e8f0] px-1 text-center text-[14px] font-black leading-tight" style={{ color: gm.color, borderLeft: `5px solid ${gm.color}`, background: gm.bg }}>
+                      <div className="text-[19px]">{gm.icon}</div>
+                      {gm.name}
+                    </td>
+                  ) : null}
+                  <td className="border border-[#e2e8f0] px-3 py-2 text-[14.5px] font-bold">{r.label}</td>
+                  <td className={`border border-[#e2e8f0] px-3 py-2 text-right text-[14.5px] font-bold ${hasB ? 'text-[#475569]' : 'font-medium text-[#94a3b8]'}`}>{hasB ? fmtWonWords(r.before) : '없음'}</td>
+                  <td className={`border border-[#e2e8f0] bg-[#f0fdf4] px-3 py-2 text-right text-[16px] font-black ${hasA || r.change.kind === 'keep' ? 'text-[#065f46]' : 'text-[#be123c]'}`}>
+                    {hasA ? fmtWonWords(r.after) : r.change.kind === 'keep' ? '기존 유지' : '없음'}
+                  </td>
+                  <td className="border border-[#e2e8f0] px-2 py-1.5">
+                    {ch.text ? (
+                      <span className="inline-block rounded-full px-2.5 py-1 text-[13px] font-extrabold" style={{ color: ch.color, background: ch.bg }}>
+                        {ch.text}
+                      </span>
+                    ) : null}
+                  </td>
+                </tr>
+              )
+            })}
+            <tr className="bg-[#0e1e3a] text-[14.5px] font-black text-white">
+              <td colSpan={2} className="border border-[#0e1e3a] px-3 py-2.5 text-center">
+                월 보험료
+              </td>
+              <td className="border border-[#0e1e3a] px-3 py-2.5 text-right">{won(g.beforePremium)}</td>
+              <td className="border border-[#0e1e3a] px-3 py-2.5 text-right text-[#6ee7b7]">{won(after)}</td>
+              <td className="border border-[#0e1e3a] px-2 py-2">
+                {diff ? (
+                  <span className={`inline-block rounded-full px-2.5 py-1 text-[13px] ${diff < 0 ? 'bg-[#10b981] text-white' : 'bg-[#ffe4e6] text-[#be123c]'}`}>
+                    {diff < 0 ? '−' : '+'}
+                    {won(Math.abs(diff))}
+                  </span>
+                ) : null}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-[11.5px] text-[#64748b]">숫자를 고치거나 증권을 넣고 빼려면 [회사별 보기 · 고치기]를 누르세요. 비어 있는 담보는 여기서 빠집니다.</p>
+    </div>
+  )
+}

@@ -223,7 +223,7 @@ export function buildGrid(cmp: Comparison): CoverageGrid {
       continue
     }
     const x = pick(t.from)
-    const row: GridRow = { key: t.id, category: '기타', group: t.group, label: t.label, before: combine(x.before, t.mode, x.names), plans: x.plans.map((v) => combine(v, t.mode, x.names)) }
+    const row: GridRow = { key: t.id, category: t.id === 'silson' ? '실손의료비' : '기타', group: t.group, label: t.label, before: combine(x.before, t.mode, x.names), plans: x.plans.map((v) => combine(v, t.mode, x.names)) }
     if (t.optional && !isSet(row.before) && !row.plans.some(isSet)) continue
     rows.push(row)
   }
@@ -356,6 +356,7 @@ const ARGB = (hex: string): string => `FF${hex.replace('#', '').toUpperCase()}`
 export async function buildGridWorkbook(g: CoverageGrid, meta: { customerName: string; staffName?: string; date?: string; includeExtra?: boolean }): Promise<import('exceljs').Workbook> {
   const ExcelJS = await loadExcelJs()
   const wb = new ExcelJS.Workbook()
+  addSimpleSheet(wb, g, meta)
   const ws = wb.addWorksheet('보장분석표', { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
   const P = g.plans.length
   // 칸: 1-2 기존 합계 · 3 보장범위 · 4 담보내용 · 5-6 이후 합계 · 7.. 증권마다 두 칸(질병|상해)
@@ -504,4 +505,161 @@ export async function exportGridXlsx(g: CoverageGrid, meta: { customerName: stri
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 2000)
+}
+
+// ── 한눈에 보기 (고객용 쉬운 표) ───────────────────────────────────────────────
+/** 보장 분야 표시 — 그림·이름·색 (대표 확정 시안 ④) */
+export const SIMPLE_GROUPS: Record<string, { icon: string; name: string; color: string; bg: string; daily?: boolean }> = {
+  사망: { icon: '🕊️', name: '사망', color: '#475569', bg: '#f8fafc' },
+  후유장해: { icon: '🦽', name: '후유장해', color: '#6d28d9', bg: '#faf5ff' },
+  '암 진단비': { icon: '🎗️', name: '암', color: '#be123c', bg: '#fff5f6' },
+  '뇌 진단비': { icon: '🧠', name: '뇌', color: '#0369a1', bg: '#f5faff' },
+  심장: { icon: '❤️', name: '심장', color: '#b91c1c', bg: '#fff7f7' },
+  입원비: { icon: '🏥', name: '입원 (1일)', color: '#0f766e', bg: '#f4fdfb', daily: true },
+  수술비: { icon: '🩺', name: '수술 (1~5종)', color: '#b45309', bg: '#fffaf0' },
+  화재사: { icon: '🩺', name: '수술', color: '#b45309', bg: '#fffaf0' },
+  '암 수술비': { icon: '🎗️', name: '암 수술', color: '#9f1239', bg: '#fff5f6' },
+  '암 입원비': { icon: '🎗️', name: '암 입원 (1일)', color: '#9f1239', bg: '#fff5f6', daily: true },
+  상해: { icon: '🩹', name: '골절·화상', color: '#c2410c', bg: '#fff7ed' },
+  실손의료: { icon: '💊', name: '실손', color: '#2563eb', bg: '#f5f8ff' },
+  일배책: { icon: '🤝', name: '일상배상', color: '#0d9488', bg: '#f0fdfa' },
+  운전자: { icon: '🚗', name: '운전자', color: '#1d4ed8', bg: '#f5f8ff' },
+  질병수술: { icon: '🩺', name: 'N대수술', color: '#b45309', bg: '#fffaf0' },
+  치아: { icon: '🦷', name: '치아', color: '#0891b2', bg: '#f0fbff' },
+  '적금+연': { icon: '💰', name: '적립·연금', color: '#a16207', bg: '#fffbeb' },
+  납입면제: { icon: '📄', name: '납입면제', color: '#64748b', bg: '#f8fafc' },
+  기타: { icon: '📋', name: '기타', color: '#64748b', bg: '#f8fafc' }
+}
+const SIMPLE_LABEL: Record<string, string> = {
+  '일반/재해': '일반/재해 사망',
+  질병사망: '질병 사망',
+  일반암: '일반암 진단',
+  유사암: '유사암 진단',
+  항암방사선치료: '항암방사선 치료',
+  항암약물치료: '항암약물 치료',
+  표적항암치료: '표적항암 치료',
+  뇌출혈진단비: '뇌출혈 진단',
+  '허혈성 진단': '허혈성심장 진단',
+  급성심근경색: '급성심근경색 진단',
+  간병인지원비: '간병인지원',
+  '상해 입원비': '상해 입원',
+  '질병 입원비': '질병 입원'
+}
+const simpleLabel = (l: string): string => {
+  const m = l.match(/^(상해|질병)3%후유장해$/)
+  if (m) return `${m[1]} 후유장해 (3%~)`
+  return SIMPLE_LABEL[l] || l
+}
+
+export interface SimpleRow {
+  key: string
+  group: string
+  label: string
+  before: GridValue
+  after: GridValue
+  change: Change
+}
+
+/** 한눈에 보기 줄 — 양쪽 다 비어 있는 줄은 뺀다. 수술비 1~5종은 '1종 수술 (질병)'처럼 나눠서. */
+export function buildSimpleRows(g: CoverageGrid): SimpleRow[] {
+  const out: SimpleRow[] = []
+  for (const r of g.rows) {
+    if (r.extra) continue
+    const after = afterValue(r)
+    if (!isSet(r.before) && !isSet(after)) continue
+    const label = r.pairId ? `${r.label.replace(' 수술비', '')} 수술 (${r.side ? '상해' : '질병'})` : simpleLabel(r.label)
+    out.push({ key: r.key, group: rowGroup(r), label, before: r.before, after, change: changeOf(r) })
+  }
+  return out
+}
+
+/** 쉬운 금액 — 5,000 → '5,000만원', 21000 → '2억 1,000만원'. 글자 값은 그대로. */
+export function fmtWonWords(v: GridValue): string {
+  if (v == null || v === '') return ''
+  if (typeof v === 'string') return v
+  if (v <= 0) return ''
+  const eok = Math.floor(v / 10000)
+  const rest = Math.round(v % 10000)
+  if (!eok) return `${rest.toLocaleString('ko-KR')}만원`
+  return rest ? `${eok}억 ${rest.toLocaleString('ko-KR')}만원` : `${eok}억원`
+}
+
+export const CHANGE_LABEL: Record<ChangeKind, { text: string; color: string; bg: string }> = {
+  up: { text: '▲ 늘어남', color: '#047857', bg: '#d1fae5' },
+  new: { text: '✨ 신규', color: '#047857', bg: '#d1fae5' },
+  down: { text: '▼ 줄어듦', color: '#be123c', bg: '#ffe4e6' },
+  gone: { text: '✕ 없어짐', color: '#be123c', bg: '#ffe4e6' },
+  same: { text: '= 동일', color: '#64748b', bg: '#f1f5f9' },
+  keep: { text: '= 유지', color: '#64748b', bg: '#f1f5f9' },
+  none: { text: '', color: '#64748b', bg: '#f1f5f9' }
+}
+
+export function simpleCounts(rows: SimpleRow[]): { up: number; new: number; down: number; gone: number } {
+  const c = { up: 0, new: 0, down: 0, gone: 0 }
+  for (const r of rows) if (r.change.kind in c) c[r.change.kind as keyof typeof c]++
+  return c
+}
+
+/** 엑셀 첫 시트 '한눈에 보기' — 화면의 쉬운 표와 같은 모양. */
+function addSimpleSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: { customerName: string; date?: string }): void {
+  const ws = wb.addWorksheet('한눈에 보기', { views: [{ state: 'frozen', ySplit: 5 }], pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
+  const rows = buildSimpleRows(g)
+  const after = gridPremiumAfter(g)
+  const diff = after - g.beforePremium
+  const cnt = simpleCounts(rows)
+  const thin = { style: 'thin' as const, color: { argb: ARGB('#cbd5e1') } }
+  const border = { top: thin, left: thin, bottom: thin, right: thin }
+  const fill = (hex: string): import('exceljs').Fill => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: ARGB(hex) } })
+  const put = (r: number, c: number, v: string, o: { bg?: string; color?: string; bold?: boolean; size?: number; align?: 'left' | 'right' | 'center' } = {}, c2?: number): void => {
+    if (c2 && c2 > c) ws.mergeCells(r, c, r, c2)
+    const cell = ws.getCell(r, c)
+    cell.value = v
+    if (o.bg) cell.fill = fill(o.bg)
+    cell.font = { name: '맑은 고딕', size: o.size ?? 11, bold: o.bold, color: { argb: ARGB(o.color ?? '#0e1e3a') } }
+    cell.alignment = { horizontal: o.align ?? 'left', vertical: 'middle', wrapText: true, indent: o.align === 'center' ? 0 : 1 }
+    for (let k = c; k <= (c2 ?? c); k++) ws.getCell(r, k).border = border
+  }
+  put(1, 1, `${meta.customerName || '고객'} 고객님 보장분석`, { bold: true, size: 15 }, 5)
+  ws.getRow(1).height = 28
+  put(2, 1, `현재 월 보험료\n${g.beforePremium.toLocaleString('ko-KR')}원`, { bold: true, color: '#475569', size: 12 }, 2)
+  put(2, 3, `변경 후 월 보험료\n${after.toLocaleString('ko-KR')}원`, { bold: true, color: '#065f46', bg: '#ecfdf5', size: 12 })
+  put(2, 4, diff <= 0 ? `매달 절약\n${Math.abs(diff).toLocaleString('ko-KR')}원` : `매달 증가\n${diff.toLocaleString('ko-KR')}원`, { bold: true, color: '#ffffff', bg: diff <= 0 ? '#059669' : '#be123c', size: 12 })
+  put(2, 5, `▲ 늘어남 ${cnt.up} · ✨ 신규 ${cnt.new}\n▼ 줄어듦 ${cnt.down} · ✕ 없어짐 ${cnt.gone}`, { bold: true, size: 10.5 })
+  ws.getRow(2).height = 52
+  ws.getRow(3).height = 8
+  const H = (c: number, v: string, bg: string, c2?: number): void => put(4, c, v, { bg, color: '#ffffff', bold: true, align: 'center' }, c2)
+  H(1, '보장', '#0e1e3a')
+  H(2, '담보', '#0e1e3a')
+  H(3, '현재', '#475569')
+  H(4, '변경 후', '#047857')
+  H(5, '변화', '#0e1e3a')
+  ws.getRow(4).height = 22
+  let r = 5
+  const starts: [string, number][] = []
+  for (const x of rows) {
+    const gm = SIMPLE_GROUPS[x.group] ?? SIMPLE_GROUPS['기타']
+    if (!starts.length || starts[starts.length - 1][0] !== x.group) starts.push([x.group, r])
+    const ch = CHANGE_LABEL[x.change.kind]
+    put(r, 1, `${gm.icon} ${gm.name}`, { bold: true, color: gm.color, bg: gm.bg, align: 'center' })
+    put(r, 2, x.label, { bold: true, bg: gm.bg })
+    put(r, 3, isSet(x.before) ? fmtWonWords(x.before) : '없음', { bold: true, align: 'right', color: isSet(x.before) ? '#475569' : '#94a3b8', bg: gm.bg })
+    put(r, 4, isSet(x.after) ? fmtWonWords(x.after) : x.change.kind === 'keep' ? '기존 유지' : '없음', { bold: true, align: 'right', color: isSet(x.after) || x.change.kind === 'keep' ? '#065f46' : '#be123c', bg: '#f0fdf4', size: 12 })
+    put(r, 5, ch.text, { bold: true, color: ch.color, bg: ch.bg, align: 'center' })
+    ws.getRow(r).height = 21
+    r++
+  }
+  starts.forEach(([, st], i) => {
+    const end = (starts[i + 1]?.[1] ?? r) - 1
+    if (end > st) ws.mergeCells(st, 1, end, 1)
+  })
+  put(r, 1, '월 보험료', { bold: true, color: '#ffffff', bg: '#0e1e3a', align: 'center' }, 2)
+  put(r, 3, `${g.beforePremium.toLocaleString('ko-KR')}원`, { bold: true, color: '#ffffff', bg: '#0e1e3a', align: 'right' })
+  put(r, 4, `${after.toLocaleString('ko-KR')}원`, { bold: true, color: '#6ee7b7', bg: '#0e1e3a', align: 'right' })
+  put(r, 5, diff ? `${diff < 0 ? '−' : '+'}${Math.abs(diff).toLocaleString('ko-KR')}원` : '—', { bold: true, color: '#ffffff', bg: diff < 0 ? '#059669' : '#0e1e3a', align: 'center' })
+  ws.getRow(r).height = 24
+  ws.getColumn(1).width = 16
+  ws.getColumn(2).width = 26
+  ws.getColumn(3).width = 18
+  ws.getColumn(4).width = 18
+  ws.getColumn(5).width = 24
 }

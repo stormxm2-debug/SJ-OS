@@ -149,3 +149,28 @@ test('운전자: 11급·14급·비용담보, 양식에 없는 담보는 기타�
   assert.equal(byLabel(grid, '비용담보').before, '가입')
   assert.ok(grid.rows.some((r) => r.extra))
 })
+
+test('한눈에 보기: 빈 줄은 빼고 쉬운 이름·금액·변화, 엑셀 첫 시트도 같은 표', async () => {
+  const grid = g.buildGrid(cmp)
+  const rows = g.buildSimpleRows(grid)
+  assert.ok(rows.every((r) => r.before || r.after))
+  const cancer = rows.find((r) => r.label === '일반암 진단')
+  assert.equal(cancer.change.kind, 'up')
+  assert.equal(g.fmtWonWords(21000), '2억 1,000만원')
+  assert.equal(g.fmtWonWords(5000), '5,000만원')
+  assert.equal(g.fmtWonWords(10000), '1억원')
+  assert.equal(g.CHANGE_LABEL.new.text, '✨ 신규')
+  const wb = await g.buildGridWorkbook(grid, { customerName: '홍길동' })
+  assert.equal(wb.worksheets[0].name, '한눈에 보기')
+  assert.equal(wb.worksheets[1].name, '보장분석표')
+  const ws = wb.getWorksheet('한눈에 보기')
+  assert.deepEqual([1, 2, 3, 4, 5].map((c) => ws.getCell(4, c).value), ['보장', '담보', '현재', '변경 후', '변화'])
+})
+
+test('실비: 지금 가입 · 바꾼 뒤 없으면 기존 유지', () => {
+  const c = { ...cmp, rows: [{ category: '실손의료비', before: [cell('실손의료비(4세대)', null, 'X', '가입')], plans: [[], []] }] }
+  const grid = g.buildGrid(c)
+  const sil = grid.rows.find((r) => r.label === '실비')
+  assert.equal(g.changeOf(sil).kind, 'keep')
+  assert.equal(g.buildSimpleRows(grid).find((r) => r.label === '실비').change.kind, 'keep')
+})
