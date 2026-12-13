@@ -126,3 +126,17 @@ test('이전·이후 특약 이름이 달라도 표준 이름으로 한 줄 (일
   assert.deepEqual(cancer[0].plans, [5000, null])
   assert.deepEqual(grid.rows.filter((r) => r.category === '수술비').map((r) => r.label), ['질병수술 1종', '질병수술 5종'])
 })
+
+test('입원 일당: 한 증권의 기간별 금액은 더하지 않고, 실손 의료비는 입원 일당에 섞이지 않음', () => {
+  const c3 = {
+    ...cmp,
+    rows: [
+      { category: '입원비', before: [cell('질병입원일당(1-3일)', 2, '삼성'), cell('질병입원일당(4-180일)', 3, '삼성'), cell('질병입원일당', 1, '현대'), cell('질병입원의료비(실손)', 5000, '현대')], plans: [[], []] }
+    ]
+  }
+  const grid = g.buildGrid(c3)
+  const daily = grid.rows.find((r) => r.label === '질병입원 일당')
+  assert.equal(daily.before, 4)
+  const sil = grid.rows.find((r) => r.category === '실손의료비')
+  assert.equal(sil.before, '가입')
+})

@@ -13,6 +13,7 @@ import {
   gridPremiumAfter,
   parseGridInput,
   parseWon,
+  rowGroup,
   type GridEdits,
   type GridValue
 } from '@renderer/services/commercial/coverageGrid'
@@ -159,7 +160,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
 
   // 분야별 줄 수 (분야 칸 합치기)
   const span = new Map<string, number>()
-  g.rows.forEach((r) => span.set(r.category, (span.get(r.category) ?? 0) + 1))
+  g.rows.forEach((r) => span.set(rowGroup(r), (span.get(rowGroup(r)) ?? 0) + 1))
   const seen = new Set<string>()
   const edited = Object.keys(edits.cells).length + Object.keys(edits.premiums).length + edits.addedRows.length + edits.removedRows.length + edits.extraPlans.length > 0
 
@@ -280,22 +281,22 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
               {g.rows.map((r, ri) => {
                 const ch = changeOf(r)
                 const av = afterValue(r)
-                const first = !seen.has(r.category)
-                seen.add(r.category)
+                const first = !seen.has(rowGroup(r))
+                seen.add(rowGroup(r))
                 const hasBefore = r.before != null && r.before !== '' && r.before !== 0
                 return (
                   <tr key={r.key} className="group">
                     {first ? (
-                      <td rowSpan={span.get(r.category)} className="break-keep border border-[#a3acb9] bg-[#f1f5f9] px-1 py-1 text-center text-[12px] font-extrabold leading-tight">
-                        {r.category}
+                      <td rowSpan={span.get(rowGroup(r))} className="break-keep border border-[#a3acb9] bg-[#f1f5f9] px-1 py-1 text-center text-[12px] font-extrabold leading-tight">
+                        {rowGroup(r)}
                       </td>
                     ) : null}
-                    <td className={`${TD} font-semibold`}>
+                    <td className="border border-[#a3acb9] px-1.5 py-1 text-[12px] font-semibold leading-tight">
                       <div className="flex items-center gap-1">
                         {r.manual ? (
                           <input value={r.label} size={10} onChange={(e) => renameRow(r.key, e.target.value)} className="w-[120px] border-b border-[#93c5fd] bg-transparent text-[12px] font-semibold text-[#0e1e3a] outline-none" aria-label="담보 이름" />
                         ) : (
-                          <span className="truncate" title={r.label}>{r.label}</span>
+                          <span className="break-keep" title={r.label}>{r.label}</span>
                         )}
                         <button type="button" onClick={() => removeRow(r.key)} className="ml-auto text-[#cbd5e1] opacity-0 transition hover:text-[#be123c] group-hover:opacity-100" aria-label={`${r.label} 줄 지우기`}>
                           <X className="h-3 w-3" />

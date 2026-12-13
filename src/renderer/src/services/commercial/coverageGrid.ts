@@ -28,6 +28,8 @@ export interface GridRow {
   before: GridValue
   plans: GridValue[]
   manual?: boolean
+  /** 분야 칸에 보일 이름 — 없으면 category (예: '납입면제') */
+  group?: string
 }
 export interface CoverageGrid {
   rows: GridRow[]
@@ -57,6 +59,20 @@ export function insurerKind(name: string | null | undefined): '생명' | '손해
   return ''
 }
 
+/** 입원 일당 — 한 증권 안의 기간별 금액(1~3일 / 4~180일 등)은 더하지 않고 큰 값, 증권끼리는 더한다. */
+function dailyValue(cells: CellItem[]): GridValue {
+  if (cells.length === 0) return null
+  const byIns = new Map<string, number>()
+  for (const c of cells) {
+    const n = c.amountManwon ?? 0
+    if (n <= 0) continue
+    const k = c.insurer ?? ''
+    byIns.set(k, Math.max(byIns.get(k) ?? 0, n))
+  }
+  const sum = [...byIns.values()].reduce((s, n) => s + n, 0)
+  return sum > 0 ? sum : cellsValue(cells)
+}
+
 function cellsValue(cells: CellItem[]): GridValue {
   if (cells.length === 0) return null
   const nums = cells.map((c) => c.amountManwon).filter((n): n is number => n != null && n > 0)
@@ -82,8 +98,19 @@ export function buildGrid(cmp: Comparison): CoverageGrid {
     r.plans.forEach((cells, i) => cells.forEach((c) => put(r.category, c, i)))
   }
   const rows: GridRow[] = [...bucket.entries()]
-    .sort(([, a], [, b]) => order.indexOf(a.canon.category) - order.indexOf(b.canon.category) || a.canon.order - b.canon.order || a.canon.name.localeCompare(b.canon.name, 'ko'))
-    .map(([key, b]) => ({ key, category: b.canon.category, label: b.canon.name, before: cellsValue(b.before), plans: b.plans.map(cellsValue) }))
+    .sort(
+      ([, a], [, b]) =>
+        Number(!!a.canon.bottom) - Number(!!b.canon.bottom) ||
+        order.indexOf(a.canon.category) - order.indexOf(b.canon.category) ||
+        a.canon.order - b.canon.order ||
+        a.canon.name.localeCompare(b.canon.name, 'ko')
+    )
+    .map(([key, b]) => {
+      // 실손은 한도 금액을 더하면 뜻이 없다 — 가입 여부만
+      const v = (cells: CellItem[]): GridValue =>
+        b.canon.category === '실손의료비' ? (cells.length ? '가입' : null) : b.canon.category === '입원비' ? dailyValue(cells) : cellsValue(cells)
+      return { key, category: b.canon.category, group: b.canon.group, label: b.canon.name, before: v(b.before), plans: b.plans.map(v) }
+    })
   return {
     rows,
     plans: cmp.plans.map((p) => ({ id: p.id, label: p.insurer?.trim() || p.label, kind: insurerKind(p.insurer ?? p.label), product: (p.product ?? '').replace(/무배당|\(무\)/g, '').trim().slice(0, 16), premium: p.premium })),
@@ -91,6 +118,9 @@ export function buildGrid(cmp: Comparison): CoverageGrid {
     beforeInsurers: cmp.beforeInsurers
   }
 }
+
+/** 분야 칸 이름 (같은 이름끼리 칸을 합친다) */
+export const rowGroup = (r: { category: string; group?: string }): string => r.group ?? r.category
 
 /** 고친 내용을 덮어쓴 최종 격자. */
 export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
@@ -105,8 +135,8 @@ export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
     .map((r) => ({ key: r.key, category: r.category, label: r.label, before: null, plans: plans.map(() => null), manual: true }))
   // 직접 추가한 줄은 같은 분야 끝에 붙인다
   const rows: GridRow[] = []
-  const cats = [...new Set([...base.map((r) => r.category), ...added.map((r) => r.category)])]
-  for (const c of cats) rows.push(...base.filter((r) => r.category === c), ...added.filter((r) => r.category === c))
+  const cats = [...new Set([...base.map(rowGroup), ...added.map(rowGroup)])]
+  for (const c of cats) rows.push(...base.filter((r) => rowGroup(r) === c), ...added.filter((r) => rowGroup(r) === c))
   return {
     ...grid,
     plans,
@@ -259,7 +289,7 @@ export async function buildGridWorkbook(g: CoverageGrid, meta: { customerName: s
   let r = 5
   const catStart = new Map<string, number>()
   for (const row of g.rows) {
-    if (!catStart.has(row.category)) catStart.set(row.category, r)
+    if (!catStart.has(rowGroup(row))) catStart.set(rowGroup(row), r)
     const ch = changeOf(row)
     const av = afterValue(row)
     const put = (c: number, v: string | number, o: { bg?: string; color?: string; bold?: boolean; align?: 'left' | 'right' | 'center' } = {}): void => {
@@ -270,7 +300,7 @@ export async function buildGridWorkbook(g: CoverageGrid, meta: { customerName: s
       cell.alignment = { horizontal: o.align ?? 'right', vertical: 'middle', indent: (o.align ?? 'right') === 'center' ? 0 : 1 }
       cell.border = border
     }
-    put(1, row.category, { bg: '#f1f5f9', bold: true, align: 'center' })
+    put(1, rowGroup(row), { bg: '#f1f5f9', bold: true, align: 'center' })
     put(2, row.label, { align: 'left', bold: true })
     put(3, has(row.before) ? fmtGrid(row.before) : '없음', { bg: '#f1f5f9', bold: true, color: has(row.before) ? '#334155' : '#be123c' })
     put(4, row.category === '실손의료비' && !has(av) && has(row.before) ? '기존 유지' : fmtGrid(av), { bg: '#dbeafe', bold: true })
@@ -308,7 +338,7 @@ export async function buildGridWorkbook(g: CoverageGrid, meta: { customerName: s
 
   // 칸 너비 — 담보는 가장 긴 이름에 맞춤, 기존·이후는 같은 너비
   const w = (s: string): number => [...s].reduce((n, ch) => n + (/[ㄱ-힣]/.test(ch) ? 2 : 1), 0)
-  ws.getColumn(1).width = Math.max(6, ...g.rows.map((x) => w(x.category))) + 2
+  ws.getColumn(1).width = Math.max(6, ...g.rows.map((x) => w(rowGroup(x)))) + 2
   ws.getColumn(2).width = Math.max(8, ...g.rows.map((x) => w(x.label))) + 2
   ws.getColumn(3).width = 12
   ws.getColumn(4).width = 12
