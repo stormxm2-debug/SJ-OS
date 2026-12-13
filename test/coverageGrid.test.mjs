@@ -109,3 +109,20 @@ test('엑셀: 화면과 같은 칸 순서·없음 표시·증권 수만큼 칸',
   const last = rows[rows.length - 1]
   assert.equal(last[0], '월 보험료')
 })
+
+test('이전·이후 특약 이름이 달라도 표준 이름으로 한 줄 (일반암 = [갱신형]암진단비…)', () => {
+  const c2 = {
+    ...cmp,
+    rows: [
+      { category: '암진단', before: [cell('일반암', 4500)], plans: [[cell('[갱신형]암진단비(유사암제외)(통합간편가입형)(갱신형_20년)', 5000)], []] },
+      { category: '수술비', before: [], plans: [[cell('질병1~5종수술비Ⅱ(매회지급)(간편가입)(갱신형)_5종', 1000), cell('질병1~5종수술비Ⅱ(매회지급)(간편가입)(갱신형)_1종', 20), cell('(1-30 )( )', 20)], []] }
+    ]
+  }
+  const grid = g.buildGrid(c2)
+  const cancer = grid.rows.filter((r) => r.category === '암진단')
+  assert.equal(cancer.length, 1)
+  assert.equal(cancer[0].label, '일반암 진단')
+  assert.equal(cancer[0].before, 4500)
+  assert.deepEqual(cancer[0].plans, [5000, null])
+  assert.deepEqual(grid.rows.filter((r) => r.category === '수술비').map((r) => r.label), ['질병수술 1종', '질병수술 5종'])
+})

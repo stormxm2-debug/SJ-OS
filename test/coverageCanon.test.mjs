@@ -1,0 +1,67 @@
+/**
+ * 담보 이름 표준화 — 회사마다 다른 특약 이름을 같은 담보로 묶는지.
+ * 실행: node --test test/coverageCanon.test.mjs
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { build } from 'esbuild'
+import { mkdir, writeFile, rm } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+
+const out = await build({ entryPoints: [resolve('src/renderer/src/services/commercial/coverageCanon.ts')], bundle: true, format: 'esm', write: false, platform: 'node', logLevel: 'silent' })
+const dir = resolve('node_modules/.cache/sj-test')
+await mkdir(dir, { recursive: true })
+const file = join(dir, `coverageCanon-${process.pid}.mjs`)
+await writeFile(file, out.outputFiles[0].text, 'utf8')
+const { canonCoverage, cleanCoverageLabel } = await import(file)
+await rm(file, { force: true })
+
+const name = (cat, label) => canonCoverage(cat, label)?.name ?? null
+
+test('갱신형·간편가입 꼬리말은 지우고 같은 담보로', () => {
+  assert.equal(name('암진단', '일반암'), '일반암 진단')
+  assert.equal(name('암진단', '[갱신형]암진단비(유사암제외)(통합간편가입형)(갱신형_20년)'), '일반암 진단')
+  assert.equal(name('유사암', '[갱신형]유사암진단비(통합간편가입형)(갱신형_20년)'), '유사암 진단')
+  assert.equal(name('유사암', '유사암'), '유사암 진단')
+  assert.equal(name('뇌혈관진단', '[갱신형]뇌혈관질환진단비Ⅱ(통합간편가입형)(갱신형_20년)'), '뇌혈관질환 진단')
+  assert.equal(name('뇌혈관진단', '뇌혈관질환'), '뇌혈관질환 진단')
+  assert.equal(name('사망', '일반상해사망(간편가입)(갱신형)'), '상해사망')
+  assert.equal(name('사망', '상해사망'), '상해사망')
+  assert.equal(cleanCoverageLabel('[갱신형]표적항암약물허가치료비Ⅱ(통합간편가입형)(갱신형_10년)'), '표적항암약물허가치료비')
+})
+
+test('후유장해: 3~100% / 고도(80%이상) / 교통 구분, 80%미만은 일반', () => {
+  assert.equal(name('후유장해', '상해후유장해(3-100%)'), '상해후유장해')
+  assert.equal(name('후유장해', '상해80%미만후유장해'), '상해후유장해')
+  assert.equal(name('후유장해', '일반상해80%이상후유장해(통합간편가입)'), '상해후유장해(고도)')
+  assert.equal(name('후유장해', '보통약관(상해80%이상후유장해)(간편)'), '상해후유장해(고도)')
+  assert.equal(name('후유장해', '교통상해50%이상후유장해(최초1회한)'), '교통상해후유장해')
+})
+
+test('입원비는 간병인·통합간호간병·상해·질병 넷만, 나머지는 숨김', () => {
+  assert.equal(name('입원비', '간병인사용일당(요양병원제외)'), '간병인사용 일당')
+  assert.equal(name('입원비', '통합간호간병서비스사용일당'), '통합간호간병')
+  assert.equal(name('입원비', '상해입원일당(1일이상)'), '상해입원 일당')
+  assert.equal(name('입원비', '질병입원일당(1-180일)'), '질병입원 일당')
+  assert.equal(name('입원비', '중환자실입원일당'), null)
+})
+
+test('수술비 1~5종은 종별로 1종이 위, 깨진 판독은 숨김', () => {
+  const c5 = canonCoverage('수술비', '질병1~5종수술비Ⅱ(매회지급)(간편가입)(갱신형)_5종')
+  const c1 = canonCoverage('수술비', '질병1~5종수술비Ⅱ(매회지급)(간편가입)(갱신형)_1종')
+  assert.equal(c5.name, '질병수술 5종')
+  assert.equal(c1.name, '질병수술 1종')
+  assert.ok(c1.order < c5.order)
+  assert.equal(name('수술비', '상해1~5종수술비(매회지급)(간편가입)(갱신형)_3종'), '상해수술 3종')
+  assert.equal(name('수술비', '(1-30 )( )'), null)
+  assert.equal(name('수술비', '(2-3 )(1-30 )( )'), null)
+  assert.equal(name('사망', '()'), null)
+})
+
+test('운전자: 벌금·교통사고처리지원금·변호사·자동차사고부상으로 묶기', () => {
+  assert.equal(name('운전자', '자동차사고벌금(대인)(2천만원한도)'), '벌금(대인)')
+  assert.equal(name('운전자', '운전자벌금(대물)'), '벌금(대물)')
+  assert.equal(name('운전자', '교통사고처리지원금(중상해포함)'), '교통사고처리지원금')
+  assert.equal(name('운전자', '자동차사고변호사선임비용'), '변호사선임비용')
+  assert.equal(name('운전자', '자동차사고부상치료비(1-14급)'), '자동차사고부상')
+})
