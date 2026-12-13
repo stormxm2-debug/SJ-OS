@@ -36,7 +36,18 @@ const TOOLS: { key: HubTool; label: string; icon: typeof FileSearch; view: View 
   { key: 'leads', label: 'DB배정', icon: ListChecks, view: { name: 'leads' } }
 ]
 
-export default function InsuranceHubBar({ current }: { current: HubTool }): JSX.Element {
+/**
+ * 보험 허브 바 표시 여부 — 대표 요청(2026-12-13)으로 숨김. 다시 보이게 하려면 true 로.
+ * (도구 간 "현재 작업 중 고객" 공유(insuranceHubStore)는 그대로 동작한다 — 바만 안 보인다.)
+ */
+export const INSURANCE_HUB_BAR_VISIBLE = false
+
+export default function InsuranceHubBar({ current }: { current: HubTool }): JSX.Element | null {
+  if (!INSURANCE_HUB_BAR_VISIBLE) return null
+  return <InsuranceHubBarInner current={current} />
+}
+
+function InsuranceHubBarInner({ current }: { current: HubTool }): JSX.Element {
   const { navigate } = useNavigation()
   const [customer, setCustomer] = useState<CustomerRecord | null>(() => getHubCustomer())
   const [pickerOpen, setPickerOpen] = useState(false)
