@@ -558,17 +558,28 @@ export interface SimpleRow {
   before: GridValue
   after: GridValue
   change: Change
+  /** 수술비 1~5종 — 한 줄에 질병 | 상해 나란히 ([질병, 상해]) */
+  pair?: { before: [GridValue, GridValue]; after: [GridValue, GridValue]; change: [Change, Change] }
 }
 
-/** 한눈에 보기 줄 — 양쪽 다 비어 있는 줄은 뺀다. 수술비 1~5종은 '1종 수술 (질병)'처럼 나눠서. */
+/** 한눈에 보기 줄 — 양쪽 다 비어 있는 줄은 뺀다. 수술비 1~5종은 한 줄에 질병 | 상해 가로로. */
 export function buildSimpleRows(g: CoverageGrid): SimpleRow[] {
   const out: SimpleRow[] = []
   for (const r of g.rows) {
     if (r.extra) continue
+    if (r.pairId) {
+      if (r.side === 1) continue
+      const o = g.rows.find((x) => x.pairId === r.pairId && x.side === 1)
+      const b: [GridValue, GridValue] = [r.before, o?.before ?? null]
+      const a: [GridValue, GridValue] = [afterValue(r), o ? afterValue(o) : null]
+      if (![...b, ...a].some(isSet)) continue
+      const none: Change = { kind: 'none', text: '', tag: '' }
+      out.push({ key: r.key, group: rowGroup(r), label: r.label, before: b[0], after: a[0], change: changeOf(r), pair: { before: b, after: a, change: [changeOf(r), o ? changeOf(o) : none] } })
+      continue
+    }
     const after = afterValue(r)
     if (!isSet(r.before) && !isSet(after)) continue
-    const label = r.pairId ? `${r.label.replace(' 수술비', '')} 수술 (${r.side ? '상해' : '질병'})` : simpleLabel(r.label)
-    out.push({ key: r.key, group: rowGroup(r), label, before: r.before, after, change: changeOf(r) })
+    out.push({ key: r.key, group: rowGroup(r), label: simpleLabel(r.label), before: r.before, after, change: changeOf(r) })
   }
   return out
 }
@@ -596,7 +607,13 @@ export const CHANGE_LABEL: Record<ChangeKind, { text: string; color: string; bg:
 
 export function simpleCounts(rows: SimpleRow[]): { up: number; new: number; down: number; gone: number } {
   const c = { up: 0, new: 0, down: 0, gone: 0 }
-  for (const r of rows) if (r.change.kind in c) c[r.change.kind as keyof typeof c]++
+  const add = (k: ChangeKind): void => {
+    if (k in c) c[k as keyof typeof c]++
+  }
+  for (const r of rows) {
+    if (r.pair) r.pair.change.forEach((x) => add(x.kind))
+    else add(r.change.kind)
+  }
   return c
 }
 
@@ -642,9 +659,16 @@ function addSimpleSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: {
     const ch = CHANGE_LABEL[x.change.kind]
     put(r, 1, `${gm.icon} ${gm.name}`, { bold: true, color: gm.color, bg: gm.bg, align: 'center' })
     put(r, 2, x.label, { bold: true, bg: gm.bg })
-    put(r, 3, isSet(x.before) ? fmtWonWords(x.before) : '없음', { bold: true, align: 'right', color: isSet(x.before) ? '#475569' : '#94a3b8', bg: gm.bg })
-    put(r, 4, isSet(x.after) ? fmtWonWords(x.after) : x.change.kind === 'keep' ? '기존 유지' : '없음', { bold: true, align: 'right', color: isSet(x.after) || x.change.kind === 'keep' ? '#065f46' : '#be123c', bg: '#f0fdf4', size: 12 })
-    put(r, 5, ch.text, { bold: true, color: ch.color, bg: ch.bg, align: 'center' })
+    if (x.pair) {
+      const two = (v: [GridValue, GridValue]): string => `질병 ${isSet(v[0]) ? fmtWonWords(v[0]) : '없음'}  |  상해 ${isSet(v[1]) ? fmtWonWords(v[1]) : '없음'}`
+      put(r, 3, two(x.pair.before), { bold: true, align: 'right', color: '#475569', bg: gm.bg, size: 10 })
+      put(r, 4, two(x.pair.after), { bold: true, align: 'right', color: '#065f46', bg: '#f0fdf4', size: 10.5 })
+      put(r, 5, x.pair.change.map((c, i) => `${i ? '상해' : '질병'} ${CHANGE_LABEL[c.kind].text.split(' ')[0] || '—'}`).join('  '), { bold: true, align: 'center', size: 10 })
+    } else {
+      put(r, 3, isSet(x.before) ? fmtWonWords(x.before) : '없음', { bold: true, align: 'right', color: isSet(x.before) ? '#475569' : '#94a3b8', bg: gm.bg })
+      put(r, 4, isSet(x.after) ? fmtWonWords(x.after) : x.change.kind === 'keep' ? '기존 유지' : '없음', { bold: true, align: 'right', color: isSet(x.after) || x.change.kind === 'keep' ? '#065f46' : '#be123c', bg: '#f0fdf4', size: 12 })
+      put(r, 5, ch.text, { bold: true, color: ch.color, bg: ch.bg, align: 'center' })
+    }
     ws.getRow(r).height = 21
     r++
   }
@@ -659,7 +683,7 @@ function addSimpleSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: {
   ws.getRow(r).height = 24
   ws.getColumn(1).width = 16
   ws.getColumn(2).width = 26
-  ws.getColumn(3).width = 18
-  ws.getColumn(4).width = 18
+  ws.getColumn(3).width = 26
+  ws.getColumn(4).width = 28
   ws.getColumn(5).width = 24
 }
