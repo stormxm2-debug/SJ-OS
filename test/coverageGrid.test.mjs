@@ -44,41 +44,57 @@ const cmp = {
   ]
 }
 
-test('같은 담보는 띄어쓰기·괄호를 무시하고 한 줄로 묶고, 기존은 합산', () => {
+const byLabel = (grid, label) => grid.rows.find((r) => r.label === label)
+
+test('대표 양식 줄 순서로 — 값이 없어도 기본 줄은 보이고, 같은 담보는 합산', () => {
   const grid = g.buildGrid(cmp)
-  const cancer = grid.rows.filter((r) => r.category === '암진단')
-  assert.equal(cancer.length, 1)
-  assert.equal(cancer[0].before, 3000)
-  assert.deepEqual(cancer[0].plans, [5000, null])
+  const labels = grid.rows.filter((r) => !r.extra && !r.pairId).map((r) => r.label)
+  for (const l of ['일반/재해', '상해3%후유장해', '질병3%후유장해', '일반암', '유사암', '항암방사선치료', '항암약물치료', '표적항암치료', '뇌혈관 진단', '뇌졸중 진단', '뇌출혈진단비', '허혈성 진단', '급성심근경색', '간병인지원비', '상해 입원비', '질병 입원비', '질병 수술비', '상해 수술비', '뇌+심질병수술비', '암 수술비', '암 입원비', '골절 수술비', '깁스 치료비', '골절 진단비', '화상 진단비', '실비', '일상배상책임', '11급', '14급', '비용담보', 'N대수술', '치아보장']) assert.ok(labels.includes(l), l)
+  assert.ok(labels.indexOf('일반/재해') < labels.indexOf('일반암'))
+  assert.ok(labels.indexOf('뇌혈관 진단') < labels.indexOf('뇌졸중 진단'))
+  const cancer = byLabel(grid, '일반암')
+  assert.equal(cancer.before, 3000)
+  assert.deepEqual(cancer.plans, [5000, null])
+  // 일반/재해 = 일반사망 + 상해사망, 질병사망은 값이 있을 때만 따로
+  assert.equal(byLabel(grid, '일반/재해').before, 5000)
+  assert.deepEqual(byLabel(grid, '질병사망').plans, [2000, null])
   assert.equal(grid.plans[0].kind, '손해')
   assert.equal(grid.plans[1].kind, '생명')
   assert.equal(grid.plans[0].product, '참좋은 건강')
 })
 
-test('변화: 늘어남(배/%) · 신규 · 빠짐 · 실손 유지 · 그대로', () => {
-  const grid = g.buildGrid(cmp)
-  const by = (label) => grid.rows.find((r) => r.label.startsWith(label))
-  assert.deepEqual(g.changeOf(by('일반암')), { kind: 'up', text: '2,000', tag: '+67%' })
-  assert.equal(g.changeOf(by('질병사망')).kind, 'new')
-  assert.equal(g.changeOf(by('뇌출혈')).kind, 'gone')
-  assert.equal(g.changeOf(by('실손')).kind, 'keep')
-  assert.equal(g.changeOf(by('일반사망')).kind, 'same')
+test('수술비 1~5종은 질병|상해 두 칸 줄, 1종이 위', () => {
+  const c = { ...cmp, rows: [{ category: '수술비', before: [cell('상해1~5종수술비_3종', 200)], plans: [[cell('질병1~5종수술비Ⅱ(갱신형)_1종', 20), cell('질병1~5종수술비Ⅱ(갱신형)_5종', 1000), cell('상해1~5종수술비(갱신형)_1종', 20)], []] }] }
+  const grid = g.buildGrid(c)
+  const pairs = grid.rows.filter((r) => r.pairId)
+  assert.equal(pairs.length, 10)
+  assert.equal(pairs[0].label, '1종 수술비')
+  assert.equal(pairs[0].side, 0)
+  assert.deepEqual(pairs[0].plans, [20, null])
+  assert.deepEqual(pairs[1].plans, [20, null])
+  const t3inj = grid.rows.find((r) => r.key === 'surg3:상해')
+  assert.equal(t3inj.before, 200)
+  assert.deepEqual(grid.rows.find((r) => r.key === 'surg5:질병').plans, [1000, null])
 })
 
-test('증권 칸을 고치면 이후 합계·변화가 바뀌고, 직접 넣은 증권·줄도 반영', () => {
+test('변화 계산: 늘어남(배/%) · 신규 · 빠짐 · 실손 유지 · 그대로', () => {
   const grid = g.buildGrid(cmp)
-  const cancerKey = grid.rows.find((r) => r.category === '암진단').key
-  const e = { ...g.EMPTY_EDITS, cells: { [`${cancerKey}|p1`]: 1500 }, premiums: { p2: 30000 }, extraPlans: [{ id: 'x1', label: '메리츠', kind: '손해' }], addedRows: [{ key: 'm1', category: '암진단', label: '표적항암' }] }
-  const out2 = g.applyEdits(grid, { ...e, cells: { ...e.cells, [`${cancerKey}|x1`]: 2000, ['m1|x1']: 1000 } })
-  const cancer = out2.rows.find((r) => r.key === cancerKey)
+  assert.deepEqual(g.changeOf(byLabel(grid, '일반암')), { kind: 'up', text: '2,000', tag: '+67%' })
+  assert.equal(g.changeOf(byLabel(grid, '질병사망')).kind, 'new')
+  assert.equal(g.changeOf(byLabel(grid, '뇌출혈진단비')).kind, 'gone')
+  assert.equal(g.changeOf(byLabel(grid, '일반/재해')).kind, 'same')
+})
+
+test('증권 칸을 고치면 이후 합계가 바뀌고, 직접 넣은 증권·줄도 반영', () => {
+  const grid = g.buildGrid(cmp)
+  const e = { ...g.EMPTY_EDITS, cells: { 'cancer|p1': 1500, 'cancer|x1': 2000, 'm1|x1': 1000 }, premiums: { p2: 30000 }, extraPlans: [{ id: 'x1', label: '메리츠', kind: '손해' }], addedRows: [{ key: 'm1', category: '기타', group: '암 진단비', label: '표적항암' }] }
+  const out2 = g.applyEdits(grid, e)
+  const cancer = out2.rows.find((r) => r.key === 'cancer')
   assert.equal(g.afterValue(cancer), 3500)
-  assert.equal(g.changeOf(cancer).text, '500')
   assert.equal(out2.plans.length, 3)
   assert.equal(g.gridPremiumAfter(out2), 71200 + 30000)
-  // 직접 넣은 줄은 같은 분야(암진단) 바로 뒤에
   const idx = out2.rows.findIndex((r) => r.key === 'm1')
-  assert.equal(out2.rows[idx - 1].key, cancerKey)
-  assert.equal(g.changeOf(out2.rows[idx]).kind, 'new')
+  assert.equal(g.rowGroup(out2.rows[idx - 1]), '암 진단비')
 })
 
 test('입력 해석: 1억 · 1억2천 · 5,000 · 3천만 · 가입 · 빈칸', () => {
@@ -92,51 +108,69 @@ test('입력 해석: 1억 · 1억2천 · 5,000 · 3천만 · 가입 · 빈칸', 
   assert.equal(g.fmtGrid(10000), '1억')
 })
 
-test('엑셀: 화면과 같은 칸 순서·없음 표시·증권 수만큼 칸', async () => {
+test('엑셀: 대표 양식 칸 순서(기존 합계·보장범위·담보내용·이후 합계·증권별 2칸)', async () => {
   const grid = g.buildGrid(cmp)
   const wb = await g.buildGridWorkbook(grid, { customerName: '홍길동', date: '2026-12-13' })
   const ws = wb.getWorksheet('보장분석표')
   assert.equal(ws.getCell(1, 1).value, '보 장 분 석 표')
-  assert.deepEqual([3, 4, 5].map((c) => ws.getCell(3, c).value), ['기존 보험\n합계', '이후 보험\n합계', '변화'])
-  assert.equal(ws.getCell(3, 6).value, '내가 넣은 증권 (2건)')
-  assert.match(String(ws.getCell(4, 7).value), /한화생명\n생명 정기보험/)
+  assert.deepEqual([1, 3, 4, 5].map((c) => ws.getCell(3, c).value), ['기존 합계', '보장범위', '담보내용', '이후 합계'])
+  assert.equal(ws.getCell(3, 7).value, 'DB손해보험')
+  assert.equal(ws.getCell(3, 9).value, '한화생명')
+  assert.equal(ws.getCell(4, 9).value, '생명 정기보험')
   const rows = []
   ws.eachRow((r, n) => n >= 5 && rows.push(r.values.slice(1)))
-  const sick = rows.find((v) => v[1] === '질병사망')
-  assert.equal(sick[2], '없음')
-  assert.match(String(sick[4]), /신규/)
-  assert.equal(ws.getColumn(3).width, ws.getColumn(4).width)
+  const sick = rows.find((v) => v[3] === '질병3%후유장해')
+  assert.equal(sick[0], '없음')
+  assert.ok(rows.some((v) => v[3] === '질병 / 상해'))
+  assert.equal(ws.getColumn(1).width, ws.getColumn(5).width)
   const last = rows[rows.length - 1]
-  assert.equal(last[0], '월 보험료')
+  assert.equal(last[3], '보험료 합계')
 })
 
-test('이전·이후 특약 이름이 달라도 표준 이름으로 한 줄 (일반암 = [갱신형]암진단비…)', () => {
-  const c2 = {
-    ...cmp,
-    rows: [
-      { category: '암진단', before: [cell('일반암', 4500)], plans: [[cell('[갱신형]암진단비(유사암제외)(통합간편가입형)(갱신형_20년)', 5000)], []] },
-      { category: '수술비', before: [], plans: [[cell('질병1~5종수술비Ⅱ(매회지급)(간편가입)(갱신형)_5종', 1000), cell('질병1~5종수술비Ⅱ(매회지급)(간편가입)(갱신형)_1종', 20), cell('(1-30 )( )', 20)], []] }
-    ]
-  }
-  const grid = g.buildGrid(c2)
-  const cancer = grid.rows.filter((r) => r.category === '암진단')
-  assert.equal(cancer.length, 1)
-  assert.equal(cancer[0].label, '일반암 진단')
-  assert.equal(cancer[0].before, 4500)
-  assert.deepEqual(cancer[0].plans, [5000, null])
-  assert.deepEqual(grid.rows.filter((r) => r.category === '수술비').map((r) => r.label), ['질병수술 1종', '질병수술 5종'])
+test('이전·이후 특약 이름이 달라도 한 줄 (일반암 = [갱신형]암진단비…)', () => {
+  const c2 = { ...cmp, rows: [{ category: '암진단', before: [cell('일반암', 4500)], plans: [[cell('[갱신형]암진단비(유사암제외)(통합간편가입형)(갱신형_20년)', 5000)], []] }] }
+  const r = byLabel(g.buildGrid(c2), '일반암')
+  assert.equal(r.before, 4500)
+  assert.deepEqual(r.plans, [5000, null])
 })
 
-test('입원 일당: 한 증권의 기간별 금액은 더하지 않고, 실손 의료비는 입원 일당에 섞이지 않음', () => {
-  const c3 = {
-    ...cmp,
-    rows: [
-      { category: '입원비', before: [cell('질병입원일당(1-3일)', 2, '삼성'), cell('질병입원일당(4-180일)', 3, '삼성'), cell('질병입원일당', 1, '현대'), cell('질병입원의료비(실손)', 5000, '현대')], plans: [[], []] }
-    ]
-  }
+test('입원 일당: 한 증권의 기간별 금액은 더하지 않고, 실손 의료비는 실비로', () => {
+  const c3 = { ...cmp, rows: [{ category: '입원비', before: [cell('질병입원일당(1-3일)', 2, '삼성'), cell('질병입원일당(4-180일)', 3, '삼성'), cell('질병입원일당', 1, '현대'), cell('질병입원의료비(실손 4세대)', 5000, '현대')], plans: [[], []] }] }
   const grid = g.buildGrid(c3)
-  const daily = grid.rows.find((r) => r.label === '질병입원 일당')
-  assert.equal(daily.before, 4)
-  const sil = grid.rows.find((r) => r.category === '실손의료비')
-  assert.equal(sil.before, '가입')
+  assert.equal(byLabel(grid, '질병 입원비').before, 4)
+  assert.equal(byLabel(grid, '실비').before, '4세대')
+})
+
+test('운전자: 11급·14급·비용담보, 양식에 없는 담보는 기타로', () => {
+  const c4 = { ...cmp, rows: [{ category: '운전자', before: [cell('자동차사고부상위로금(11급)', 60), cell('교통사고처리지원금', 20000)], plans: [[cell('자동차사고부상치료비(14급)', 30)], [cell('스쿨존사고위로금', 100)]] }] }
+  const grid = g.buildGrid(c4)
+  assert.equal(byLabel(grid, '11급').before, 60)
+  assert.deepEqual(byLabel(grid, '14급').plans, [30, null])
+  assert.equal(byLabel(grid, '비용담보').before, '가입')
+  assert.ok(grid.rows.some((r) => r.extra))
+})
+
+test('한눈에 보기: 빈 줄은 빼고 쉬운 이름·금액·변화, 엑셀 첫 시트도 같은 표', async () => {
+  const grid = g.buildGrid(cmp)
+  const rows = g.buildSimpleRows(grid)
+  assert.ok(rows.every((r) => r.before || r.after))
+  const cancer = rows.find((r) => r.label === '일반암 진단')
+  assert.equal(cancer.change.kind, 'up')
+  assert.equal(g.fmtWonWords(21000), '2억 1,000만원')
+  assert.equal(g.fmtWonWords(5000), '5,000만원')
+  assert.equal(g.fmtWonWords(10000), '1억원')
+  assert.equal(g.CHANGE_LABEL.new.text, '✨ 신규')
+  const wb = await g.buildGridWorkbook(grid, { customerName: '홍길동' })
+  assert.equal(wb.worksheets[0].name, '한눈에 보기')
+  assert.equal(wb.worksheets[1].name, '보장분석표')
+  const ws = wb.getWorksheet('한눈에 보기')
+  assert.deepEqual([1, 2, 3, 4, 5].map((c) => ws.getCell(4, c).value), ['보장', '담보', '현재', '변경 후', '변화'])
+})
+
+test('실비: 지금 가입 · 바꾼 뒤 없으면 기존 유지', () => {
+  const c = { ...cmp, rows: [{ category: '실손의료비', before: [cell('실손의료비(4세대)', null, 'X', '가입')], plans: [[], []] }] }
+  const grid = g.buildGrid(c)
+  const sil = grid.rows.find((r) => r.label === '실비')
+  assert.equal(g.changeOf(sil).kind, 'keep')
+  assert.equal(g.buildSimpleRows(grid).find((r) => r.label === '실비').change.kind, 'keep')
 })
