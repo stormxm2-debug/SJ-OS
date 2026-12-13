@@ -462,14 +462,14 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
       </div>
 
       <div className="-mx-1 overflow-x-auto px-1">
-        <table data-no-stack className="w-full min-w-[560px] border-collapse text-[#0e1e3a]">
+        <table data-no-stack className="w-full min-w-[600px] border-collapse text-[#0e1e3a]">
           <thead>
             <tr className="text-[13.5px] text-white">
-              <th className="w-[104px] border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2">보장</th>
+              <th className="w-[72px] border border-[#e2e8f0] bg-[#0e1e3a] px-1 py-2 sm:w-[104px]">보장</th>
               <th className="border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2">담보</th>
-              <th className="w-[22%] border border-[#e2e8f0] bg-[#475569] px-2 py-2">현재</th>
-              <th className="w-[22%] border border-[#e2e8f0] bg-[#047857] px-2 py-2">변경 후</th>
-              <th className="w-[124px] border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2">변화</th>
+              <th className="w-[120px] border border-[#e2e8f0] bg-[#475569] px-2 py-2 sm:w-[22%]">현재</th>
+              <th className="w-[130px] border border-[#e2e8f0] bg-[#047857] px-2 py-2 sm:w-[22%]">변경 후</th>
+              <th className="w-[104px] border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2 sm:w-[124px]">변화</th>
             </tr>
           </thead>
           <tbody>
@@ -488,7 +488,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
                       {gm.name}
                     </td>
                   ) : null}
-                  <td className="border border-[#e2e8f0] px-3 py-2 text-[14.5px] font-bold">{r.label}</td>
+                  <td className="break-keep border border-[#e2e8f0] px-3 py-2 text-[14px] font-bold sm:text-[14.5px]">{r.label}</td>
                   <td className={`border border-[#e2e8f0] px-3 py-2 text-right text-[14.5px] font-bold ${hasB ? 'text-[#475569]' : 'font-medium text-[#94a3b8]'}`}>{hasB ? fmtWonWords(r.before) : '없음'}</td>
                   <td className={`border border-[#e2e8f0] bg-[#f0fdf4] px-3 py-2 text-right text-[16px] font-black ${hasA || r.change.kind === 'keep' ? 'text-[#065f46]' : 'text-[#be123c]'}`}>
                     {hasA ? fmtWonWords(r.after) : r.change.kind === 'keep' ? '기존 유지' : '없음'}
