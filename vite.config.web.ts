@@ -51,7 +51,8 @@ function brandAssetsPlugin(): Plugin {
       swap('host-redirect.js', () => '/* 회사별 배포 — 주소 이동 없음 */\n')
       const src = resolve(__dirname, 'brands', id)
       if (existsSync(src)) {
-        cpSync(src, resolve(dist, 'brand'), { recursive: true })
+        // 이미지 등 공개 파일만 복사한다 (설정 파일 brand.env 는 올리지 않는다)
+        cpSync(src, resolve(dist, 'brand'), { recursive: true, filter: (f) => !f.endsWith('.env') })
         const icon = resolve(src, 'icon-512.png')
         if (existsSync(icon)) cpSync(icon, resolve(dist, 'sj-icon-512.png'))
       }
