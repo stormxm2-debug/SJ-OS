@@ -50,7 +50,9 @@ function saveEdits(key: string, e: GridEdits): void {
 }
 
 const KIND_CHIP: Record<string, string> = { 생명: 'bg-[#ede9fe] text-[#5b21b6]', 손해: 'bg-[#e0f2fe] text-[#075985]' }
-const TD = 'border border-[#a3acb9] px-2 py-1 text-[12px] whitespace-nowrap'
+/** 칸이 좁으니 회사 이름은 짧게 — 'DB손해보험'→'DB', '메리츠화재'→'메리츠' (생명/손해는 아래 칩으로) */
+const shortInsurer = (name: string): string => name.replace(/손해보험|화재해상보험|화재해상|화재보험|화재|해상보험|해상|손보/g, '').replace(/생명보험/g, '생명').trim() || name
+const TD = 'border border-[#a3acb9] px-1.5 py-1 text-[12px] whitespace-nowrap overflow-hidden text-ellipsis'
 
 /** 칸 하나 — 엑셀처럼 눌러서 바로 입력. 엔터/↓ 아래 칸, ↑ 위 칸. */
 function EditCell({ value, onCommit, col, row, money }: { value: GridValue | number; onCommit: (raw: string) => void; col: string; row: number; money?: boolean }): JSX.Element {
@@ -91,7 +93,7 @@ function EditCell({ value, onCommit, col, row, money }: { value: GridValue | num
       }}
       inputMode={money ? 'numeric' : 'text'}
       size={7}
-      className="w-full min-w-[78px] bg-transparent px-1 py-0.5 text-right text-[12px] text-[#1e293b] outline-none focus:bg-white focus:outline focus:outline-2 focus:outline-[#217346]"
+      className="w-full min-w-0 bg-transparent px-1 py-0.5 text-right text-[12px] text-[#1e293b] outline-none focus:bg-white focus:outline focus:outline-2 focus:outline-[#217346]"
     />
   )
 }
@@ -193,7 +195,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
       {err ? <p className="mb-2 text-[12px] font-semibold text-[#be123c]">{err}</p> : null}
 
       <div className="-mx-1 overflow-x-auto px-1 pb-1">
-        <div className="inline-block min-w-0 align-top">
+        <div className="min-w-[720px]">
           <div className="border-2 border-[#0e1e3a] py-2 text-center text-[15px] font-extrabold tracking-[0.4em] text-[#0e1e3a]">보장분석표</div>
           <div className="-mb-px border border-t-0 border-[#a3acb9] px-2 py-1 text-[11px] text-[#334155]">
             고객 {customerName || '고객'} · 단위 만원 · 월 보험료 <s className="text-[#64748b]">{g.beforePremium.toLocaleString('ko-KR')}</s> → <b className="text-[#0e1e3a]">{after.toLocaleString('ko-KR')}원</b>{' '}
@@ -203,17 +205,29 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
               </span>
             ) : null}
           </div>
-          <table data-no-stack className="border-collapse text-[#0e1e3a]">
+          <table data-no-stack className="w-full table-fixed border-collapse text-[#0e1e3a]">
+            {/* 한 화면에 가로로 다 보이게 — 고정 칸 폭 + 나머지는 담보·증권 칸이 나눠 씀 */}
+            <colgroup>
+              <col style={{ width: 78 }} />
+              <col style={{ width: g.plans.length >= 5 ? 140 : '20%' }} />
+              <col style={{ width: 80 }} />
+              <col style={{ width: 80 }} />
+              <col style={{ width: 108 }} />
+              {g.plans.map((p) => (
+                <col key={p.id} />
+              ))}
+              <col style={{ width: 40 }} />
+            </colgroup>
             <thead>
               <tr>
                 <th rowSpan={2} className={`${TD} bg-[#e2e8f0] font-bold`}>분야</th>
                 <th rowSpan={2} className={`${TD} bg-[#e2e8f0] font-bold`}>담보</th>
-                <th rowSpan={2} className={`${TD} w-[92px] min-w-[92px] bg-[#475569] font-bold text-white`}>
+                <th rowSpan={2} className={`${TD} bg-[#475569] font-bold text-white`}>
                   기존 보험
                   <br />
                   합계
                 </th>
-                <th rowSpan={2} className={`${TD} w-[92px] min-w-[92px] bg-[#1e3a8a] font-bold text-white`}>
+                <th rowSpan={2} className={`${TD} bg-[#1e3a8a] font-bold text-white`}>
                   이후 보험
                   <br />
                   합계
@@ -224,7 +238,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
                     내가 넣은 증권 ({g.plans.length}건)
                   </th>
                 ) : null}
-                <th rowSpan={2} className="min-w-[48px] border border-dashed border-[#93c5fd] bg-[#f8fafc] px-1.5">
+                <th rowSpan={2} className="border border-dashed border-[#93c5fd] bg-[#f8fafc] px-0.5">
                   <button type="button" onClick={addPlan} className="flex flex-col items-center text-[11px] font-bold leading-tight text-[#1e3a8a]">
                     <Plus className="h-3.5 w-3.5" />
                     증권
@@ -235,18 +249,18 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
               </tr>
               <tr>
                 {g.plans.map((p) => (
-                  <th key={p.id} className={`${TD} bg-[#eff6ff] text-[11px] font-bold text-[#1e3a8a]`}>
-                    <div className="flex items-center justify-center gap-1">
+                  <th key={p.id} className="relative overflow-hidden border border-[#a3acb9] bg-[#eff6ff] px-1 pb-1 pt-1.5 text-[11px] font-bold leading-tight text-[#1e3a8a]">
+                    <div className="break-keep px-2">
                       {p.manual ? (
                         <input value={p.label} size={8} onChange={(e) => renamePlan(p.id, e.target.value)} className="w-[84px] border-b border-[#93c5fd] bg-transparent text-center text-[11px] font-bold text-[#1e3a8a] outline-none" aria-label="증권 이름" />
                       ) : (
-                        <span>{p.label}</span>
+                        <span title={p.label}>{g.plans.length >= 4 ? shortInsurer(p.label) : p.label}</span>
                       )}
-                      <button type="button" onClick={() => removePlan(p.id, p.manual)} className="text-[#94a3b8] hover:text-[#be123c]" aria-label={`${p.label} 빼기`}>
+                      <button type="button" onClick={() => removePlan(p.id, p.manual)} className="absolute right-0.5 top-0.5 text-[#94a3b8] hover:text-[#be123c]" aria-label={`${p.label} 빼기`}>
                         <X className="h-3 w-3" />
                       </button>
                     </div>
-                    <div className="mt-0.5 flex items-center justify-center gap-1 font-normal text-[#475569]">
+                    <div className="mt-0.5 flex min-w-0 items-center justify-center gap-1 font-normal text-[#475569]">
                       {p.manual ? (
                         <select value={p.kind} onChange={(e) => setPlanKind(p.id, e.target.value as '생명' | '손해' | '')} className="bg-transparent text-[10px] text-[#475569] outline-none" aria-label="생명/손해">
                           <option value="">구분</option>
@@ -254,9 +268,9 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
                           <option value="손해">손해</option>
                         </select>
                       ) : p.kind ? (
-                        <span className={`rounded px-1 text-[10px] font-bold ${KIND_CHIP[p.kind]}`}>{p.kind}</span>
+                        <span className={`shrink-0 whitespace-nowrap rounded px-1 text-[10px] font-bold ${KIND_CHIP[p.kind]}`}>{p.kind}</span>
                       ) : null}
-                      {p.product ? <span className="max-w-[110px] truncate">{p.product}</span> : null}
+                      {p.product ? <span className="min-w-0 truncate whitespace-nowrap" title={p.product}>{p.product}</span> : null}
                     </div>
                   </th>
                 ))}
@@ -272,7 +286,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
                 return (
                   <tr key={r.key} className="group">
                     {first ? (
-                      <td rowSpan={span.get(r.category)} className={`${TD} bg-[#f1f5f9] text-center font-extrabold`}>
+                      <td rowSpan={span.get(r.category)} className="break-keep border border-[#a3acb9] bg-[#f1f5f9] px-1 py-1 text-center text-[12px] font-extrabold leading-tight">
                         {r.category}
                       </td>
                     ) : null}
@@ -281,7 +295,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
                         {r.manual ? (
                           <input value={r.label} size={10} onChange={(e) => renameRow(r.key, e.target.value)} className="w-[120px] border-b border-[#93c5fd] bg-transparent text-[12px] font-semibold text-[#0e1e3a] outline-none" aria-label="담보 이름" />
                         ) : (
-                          <span>{r.label}</span>
+                          <span className="truncate" title={r.label}>{r.label}</span>
                         )}
                         <button type="button" onClick={() => removeRow(r.key)} className="ml-auto text-[#cbd5e1] opacity-0 transition hover:text-[#be123c] group-hover:opacity-100" aria-label={`${r.label} 줄 지우기`}>
                           <X className="h-3 w-3" />

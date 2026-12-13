@@ -1,4 +1,5 @@
-import type { CellItem, Comparison, CoverageCategory } from './beforeAfterCoverageService'
+import { COVERAGE_CATEGORIES, type CellItem, type Comparison, type CoverageCategory } from './beforeAfterCoverageService'
+import { canonCoverage, type Canon } from './coverageCanon'
 
 /**
  * 보장분석표 (이전·이후 격자) — 엑셀과 똑같은 모양의 표.
@@ -56,15 +57,6 @@ export function insurerKind(name: string | null | undefined): '생명' | '손해
   return ''
 }
 
-/** 같은 담보를 한 줄로 모으는 열쇠 — 띄어쓰기·괄호 설명·'담보/특약/보장' 꼬리말은 무시. */
-export function labelKey(label: string): string {
-  return label
-    .replace(/\([^)]*\)|\[[^\]]*\]/g, '')
-    .replace(/\s+/g, '')
-    .replace(/(특약|담보|보장)$/g, '')
-    .trim()
-}
-
 function cellsValue(cells: CellItem[]): GridValue {
   if (cells.length === 0) return null
   const nums = cells.map((c) => c.amountManwon).filter((n): n is number => n != null && n > 0)
@@ -72,31 +64,26 @@ function cellsValue(cells: CellItem[]): GridValue {
   return (cells[0].amountText || '가입').slice(0, 10)
 }
 
-/** 회사별 비교(Comparison)를 담보 한 줄씩의 격자로 만든다. */
+/** 회사별 비교(Comparison)를 담보 한 줄씩의 격자로 만든다 — 담보 이름은 표준 이름으로 묶는다. */
 export function buildGrid(cmp: Comparison): CoverageGrid {
-  const rows: GridRow[] = []
-  for (const r of cmp.rows) {
-    const order: string[] = []
-    const names = new Map<string, string>()
-    const bucket = new Map<string, { before: CellItem[]; plans: CellItem[][] }>()
-    const put = (c: CellItem, side: number): void => {
-      const k = labelKey(c.label) || c.label
-      if (!bucket.has(k)) {
-        bucket.set(k, { before: [], plans: cmp.plans.map(() => []) })
-        order.push(k)
-        names.set(k, c.label.trim())
-      }
-      const b = bucket.get(k)!
-      if (side < 0) b.before.push(c)
-      else b.plans[side].push(c)
-    }
-    r.before.forEach((c) => put(c, -1))
-    r.plans.forEach((cells, i) => cells.forEach((c) => put(c, i)))
-    for (const k of order) {
-      const b = bucket.get(k)!
-      rows.push({ key: `${r.category}:${k}`, category: r.category, label: names.get(k) ?? k, before: cellsValue(b.before), plans: b.plans.map(cellsValue) })
-    }
+  const order = COVERAGE_CATEGORIES as readonly string[]
+  const bucket = new Map<string, { canon: Canon; before: CellItem[]; plans: CellItem[][] }>()
+  const put = (category: CoverageCategory, c: CellItem, side: number): void => {
+    const canon = canonCoverage(category, c.label)
+    if (!canon) return
+    const k = `${canon.category}:${canon.name}`
+    if (!bucket.has(k)) bucket.set(k, { canon, before: [], plans: cmp.plans.map(() => []) })
+    const b = bucket.get(k)!
+    if (side < 0) b.before.push(c)
+    else b.plans[side].push(c)
   }
+  for (const r of cmp.rows) {
+    r.before.forEach((c) => put(r.category, c, -1))
+    r.plans.forEach((cells, i) => cells.forEach((c) => put(r.category, c, i)))
+  }
+  const rows: GridRow[] = [...bucket.entries()]
+    .sort(([, a], [, b]) => order.indexOf(a.canon.category) - order.indexOf(b.canon.category) || a.canon.order - b.canon.order || a.canon.name.localeCompare(b.canon.name, 'ko'))
+    .map(([key, b]) => ({ key, category: b.canon.category, label: b.canon.name, before: cellsValue(b.before), plans: b.plans.map(cellsValue) }))
   return {
     rows,
     plans: cmp.plans.map((p) => ({ id: p.id, label: p.insurer?.trim() || p.label, kind: insurerKind(p.insurer ?? p.label), product: (p.product ?? '').replace(/무배당|\(무\)/g, '').trim().slice(0, 16), premium: p.premium })),
