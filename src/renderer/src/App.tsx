@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { NavigationProvider } from './navigation/NavigationContext'
 import { AppModeProvider } from './navigation/AppModeContext'
 import { SessionProvider, useSession } from './navigation/SessionContext'
@@ -6,9 +6,28 @@ import { useIsMobile } from './navigation/appTarget'
 import AppShell from './components/layout/AppShell'
 import MobileShell from './components/layout/MobileShell'
 import LoginScreen from './components/layout/LoginScreen'
+import BrandSplash from './components/brand/BrandSplash'
+import { BRAND } from './brand/brand'
+import { getAutoLogin } from './services/commercial/autoLoginStore'
 import CallerLookupOverlay from './components/caller/CallerLookupOverlay'
 import PublicApplyPage from './pages/PublicApplyPage'
 import HealthInputPage from './pages/HealthInputPage'
+
+const SPLASH_KEY = 'sj-os:brand-splash-seen'
+function readSplashSeen(): boolean {
+  try {
+    return sessionStorage.getItem(SPLASH_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+function writeSplashSeen(): void {
+  try {
+    sessionStorage.setItem(SPLASH_KEY, '1')
+  } catch {
+    /* 저장이 막혀도 이번 화면에서는 넘어간다 */
+  }
+}
 
 /**
  * Gates login, then picks the shell by viewport: mobile-width → MobileShell
@@ -17,7 +36,22 @@ import HealthInputPage from './pages/HealthInputPage'
 function AppGate(): JSX.Element {
   const { authState } = useSession()
   const isMobile = useIsMobile()
-  if (authState !== 'logged-in') return <LoginScreen />
+  // 회사별 배포: 로그인 전에 시작 화면을 한 번 보여 준다(이 창을 연 동안 한 번).
+  // 자동 로그인이 저장돼 있으면 건너뛴다 — 로그인 화면이 떠야 자동 로그인이 돈다.
+  const [splashSeen, setSplashSeen] = useState<boolean>(() => !BRAND.slogan || Boolean(getAutoLogin()) || readSplashSeen())
+  if (authState !== 'logged-in') {
+    if (!splashSeen) {
+      return (
+        <BrandSplash
+          onStart={() => {
+            writeSplashSeen()
+            setSplashSeen(true)
+          }}
+        />
+      )
+    }
+    return <LoginScreen />
+  }
   return (
     <>
       {isMobile ? <MobileShell /> : <AppShell />}
