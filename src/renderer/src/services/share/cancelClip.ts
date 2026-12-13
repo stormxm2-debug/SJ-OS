@@ -8,6 +8,8 @@
  * - 전부 기기 안에서 처리 — 서버로 아무것도 올라가지 않는다.
  */
 
+import { BRAND } from '@renderer/brand/brand'
+
 export interface ClipSlide {
   /** 상단 소제목 (예: "STEP 2", "전화 경로", "준비물") */
   badge: string
@@ -54,7 +56,7 @@ function drawSlide(ctx: CanvasRenderingContext2D, s: ClipSlide, t: number): void
 
   ctx.fillStyle = '#e6c877'
   ctx.font = 'bold 30px sans-serif'
-  ctx.fillText('SJ INVEST', cx, 96)
+  ctx.fillText(BRAND.name, cx, 96)
 
   ctx.fillStyle = '#c6982f'
   ctx.font = 'bold 34px sans-serif'
@@ -160,7 +162,7 @@ export async function renderSlidePoster(slides: ClipSlide[]): Promise<Blob | nul
   ctx.textAlign = 'left'
   ctx.fillStyle = '#e6c877'
   ctx.font = 'bold 34px sans-serif'
-  ctx.fillText('SJ INVEST · 보험 해지 안내', 56, 96)
+  ctx.fillText(`${BRAND.name} · 보험 해지 안내`, 56, 96)
   let y = 176
   for (const s of slides) {
     if (y > H - 90) break

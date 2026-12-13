@@ -12,6 +12,8 @@
  * 통계·금액은 '예시'로 표기한다(과장 광고 방지). 사은품·수익 보장 표현은 넣지 않는다.
  */
 
+import { BRAND } from '@renderer/brand/brand'
+
 export interface PolicyCoverInput {
   customerName: string
   insurer?: string
@@ -117,14 +119,14 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     .slice(0, 5)
   const totalPages = talks.length ? 9 : 8
   const pageFoot = (n: number): string =>
-    `<footer class="pf"><span>SJ INVEST · ${who}님께 드리는 편지</span><span>${n} <i>/</i> ${totalPages}</span></footer>`
-  const pageHead = `<header class="ph"><span class="brand2">SJ INVEST</span><span class="phr">든든한 내일을 위한 약속</span></header>`
+    `<footer class="pf"><span>${BRAND.name} · ${who}님께 드리는 편지</span><span>${n} <i>/</i> ${totalPages}</span></footer>`
+  const pageHead = `<header class="ph"><span class="brand2">${BRAND.name}</span><span class="phr">든든한 내일을 위한 약속</span></header>`
   const weave = (t: string): string => `<div class="weave">✎ ${t}</div>`
 
   // ── 1. 표지 ──
   const page1 = `<div class="page cover">
     <div class="cover-grain"></div>
-    <div class="cover-top"><span class="brand2">SJ INVEST</span><span class="phr">WEALTH · INSURANCE · FUTURE</span></div>
+    <div class="cover-top"><span class="brand2">${BRAND.name}</span><span class="phr">${BRAND.tagline}</span></div>
     <div class="cover-mid">
       <div class="eyebrow">보장 안내서 · 그리고 한 통의 편지</div>
       <h1><em>${who}</em>님께<br/>드리는 약속</h1>
@@ -149,7 +151,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <p>${who}님께서 보험을 사용해야 하는 순간, 제대로 활용하실 수 있도록 끝까지 함께하겠습니다.</p>
         <p class="ceo-highlight">보험의 시작은 가입이지만,<br/>보험의 가치는 필요한 순간에 증명됩니다.</p>
       </div>
-      <div class="ceo-sign"><span>SJ INVEST 총괄대표</span><b class="hand">김세종</b></div>
+      <div class="ceo-sign"><span>${BRAND.name} ${BRAND.ceoTitle}</span><b class="hand">${BRAND.ceoName}</b></div>
     </div>
     ${pageFoot(2)}
   </div>`
@@ -368,7 +370,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         ${input.referralQr ? `<div class="qr"><img src="${input.referralQr}" alt="소개 신청 QR"/><small>휴대폰 카메라로 찍으면<br/>바로 소개 신청</small></div>` : ''}
       </div>
       <div class="fc">
-        <div class="who">${seal}<div class="who-t"><b>${fcName}</b><span>${fcTitle} · SJ INVEST</span>${fcPhone ? `<div class="tel">☎ ${fcPhone}</div>` : ''}</div></div>
+        <div class="who">${seal}<div class="who-t"><b>${fcName}</b><span>${fcTitle} · ${BRAND.name}</span>${fcPhone ? `<div class="tel">☎ ${fcPhone}</div>` : ''}</div></div>
         <div class="sign"><span>${issued}</span><b class="hand">${fcName} 드림</b></div>
       </div>
     </div>

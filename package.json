@@ -13,6 +13,7 @@
     "start": "electron-vite preview",
     "dev:web": "vite --config vite.config.web.ts",
     "build:web": "vite build --config vite.config.web.ts",
+    "build:web:brand": "node scripts/build-web-brand.mjs",
     "preview:web": "vite preview --config vite.config.web.ts",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json",

@@ -6,7 +6,11 @@
  * (base '/') and the Electron build (base './').
  */
 
-const SJ_MARK = new URL('../../assets/sj-mark.png', import.meta.url).href
+import { BRAND } from '@renderer/brand/brand'
+
+const DEFAULT_MARK = new URL('../../assets/sj-mark.png', import.meta.url).href
+// 회사별 배포는 VITE_BRAND_MARK 로 자기 마크를 준다. 없으면 SJ 마크.
+const MARK = BRAND.markUrl || DEFAULT_MARK
 const GOLD_TEXT = 'linear-gradient(180deg,#f0da91 0%,#d9b23f 42%,#b3861f 78%,#9a6f16 100%)'
 
 export default function BrandLogo({
@@ -33,8 +37,8 @@ export default function BrandLogo({
     <>
       {showMark ? (
         <img
-          src={SJ_MARK}
-          alt="SJ INVEST"
+          src={MARK}
+          alt={BRAND.name}
           draggable={false}
           className={[markClassName, 'w-auto shrink-0 select-none object-contain'].join(' ')}
         />
@@ -45,11 +49,11 @@ export default function BrandLogo({
             className={['font-serif font-bold tracking-wide', wordmarkClassName].join(' ')}
             style={{ backgroundImage: GOLD_TEXT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' }}
           >
-            SJ INVEST
+            {BRAND.name}
           </div>
-          {showTagline ? (
+          {showTagline && BRAND.tagline ? (
             <div className="mt-1 text-[8.5px] font-semibold uppercase tracking-[0.22em] text-[#b0862a]">
-              WEALTH · INSURANCE · FUTURE
+              {BRAND.tagline}
             </div>
           ) : null}
         </div>

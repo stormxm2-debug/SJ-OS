@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import type { CompanyContact } from './companyContactsService'
 
 /**
@@ -37,7 +38,7 @@ function vcardOf(c: CompanyContact): string {
   ]
   if (c.officePhone) lines.push(`TEL;TYPE=WORK,VOICE:${esc(c.officePhone)}`)
   if (c.email) lines.push(`EMAIL;TYPE=INTERNET:${esc(c.email)}`)
-  lines.push(`NOTE:${esc([c.memo, 'SJ INVEST 매니저 연락처부'].filter(Boolean).join(' — '))}`)
+  lines.push(`NOTE:${esc([c.memo, `${BRAND.name} 매니저 연락처부`].filter(Boolean).join(' — '))}`)
   if (c.updatedAt) lines.push(`REV:${c.updatedAt}`)
   lines.push('END:VCARD')
   return lines.join('\r\n')

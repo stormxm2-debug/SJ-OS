@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import type { CustomerRecord } from '@shared/commercial/models'
 import type { ScheduleWithCustomer } from './supabaseScheduleAdapter'
 import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
@@ -560,7 +561,7 @@ export function buildCompanyApplyLink(): string {
 /** 지인에게 보내는 신청 링크 안내 문안 (카톡 공유용). */
 export function buildApplyShareMessage(link: string, staffName?: string): string {
   return [
-    `안녕하세요, SJ INVEST${staffName ? ` ${staffName}` : ''}입니다.`,
+    `안녕하세요, ${BRAND.name}${staffName ? ` ${staffName}` : ''}입니다.`,
     '',
     '지금 갖고 계신 보험이 잘 되어 있는지, 가입 권유 없이 무료로 꼼꼼히 점검해 드립니다.',
     '아래 링크로 편하게 신청해 주세요. (1분이면 끝나요)',
@@ -576,7 +577,7 @@ export function buildApplyShareMessage(link: string, staffName?: string): string
 /** 고객에게 보내도 되는 정중한 소개 요청 문안 (부담 없는 톤). */
 export function buildReferralAskMessage(customerName: string, staffName?: string): string {
   return [
-    `${customerName}님, 안녕하세요. SJ INVEST${staffName ? ` ${staffName}` : ''}입니다.`,
+    `${customerName}님, 안녕하세요. ${BRAND.name}${staffName ? ` ${staffName}` : ''}입니다.`,
     '',
     '늘 믿고 맡겨 주셔서 진심으로 감사드립니다.',
     '',

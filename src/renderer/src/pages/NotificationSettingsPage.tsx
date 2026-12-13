@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useState } from 'react'
 import { Bell, BellRing, CheckCircle2, AlertTriangle, Loader2, Monitor, Smartphone, Send, Timer } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
@@ -257,7 +258,7 @@ export default function NotificationSettingsPage(): JSX.Element {
           ]}
         />
         <Guide
-          title="② SJ INVEST PC 앱을 쓸 때"
+          title={`② ${BRAND.name} PC 앱을 쓸 때`}
           steps={[
             'PC 앱은 켜져 있는 동안 알림이 뜹니다 (작업 표시줄에 최소화해 둬도 됩니다).',
             '[알림 테스트]를 눌러 화면 오른쪽 아래에 알림이 뜨는지 확인합니다.',
@@ -269,7 +270,7 @@ export default function NotificationSettingsPage(): JSX.Element {
           steps={[
             '시작 → 설정 → 시스템 → 알림 으로 들어갑니다.',
             '맨 위 "알림"을 [켬]으로 둡니다.',
-            '아래 앱 목록에서 Google Chrome / Microsoft Edge / SJ INVEST 를 [켬]으로 둡니다.',
+            `아래 앱 목록에서 Google Chrome / Microsoft Edge / ${BRAND.name} 를 [켬]으로 둡니다.`,
             '"방해 금지"(윈도우 10은 "집중 지원")가 켜져 있으면 끕니다.'
           ]}
         />

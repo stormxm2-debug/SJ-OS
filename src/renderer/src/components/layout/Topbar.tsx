@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { Sparkles } from 'lucide-react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -25,7 +26,7 @@ function titleFor(route: View): { title: string; subtitle: string } {
     case 'sj-marketing':
       return { title: 'SJ마케팅', subtitle: '가상 회사를 만들고 팀 회의로 결과물을 만듭니다.' }
     default:
-      return { title: 'SJ AI 컴퍼니', subtitle: '' }
+      return { title: BRAND.isDefault ? 'SJ AI 컴퍼니' : BRAND.name, subtitle: '' }
   }
 }
 

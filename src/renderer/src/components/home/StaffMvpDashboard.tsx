@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useState } from 'react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import { Clock, Users, CalendarDays, UserRound, Bot, Sparkles, PhoneCall, ChevronRight } from 'lucide-react'
@@ -127,7 +128,7 @@ export default function StaffMvpDashboard(): JSX.Element {
               </span>
             </div>
             <p className="mt-1 text-sm text-white/70">
-              SJ INVEST · 보험 업무 플랫폼{session.teamName ? ` · ${session.teamName}` : ''}
+              {BRAND.name} · 보험 업무 플랫폼{session.teamName ? ` · ${session.teamName}` : ''}
             </p>
           </div>
           <span className="rounded-full bg-[#c6982f] px-2.5 py-0.5 text-[10px] font-bold text-[#201603]">실시간 현황</span>

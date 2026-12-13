@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import {
   Building2,
   Bell,
@@ -666,7 +667,7 @@ export default function Sidebar(): JSX.Element {
             </div>
           </div>
         ) : null}
-        <div className="mt-2 px-1 text-[10px] text-slate-600">SJ INVEST · 보험 업무 플랫폼</div>
+        <div className="mt-2 px-1 text-[10px] text-slate-600">{BRAND.name} · 보험 업무 플랫폼</div>
       </div>
     </aside>
   )

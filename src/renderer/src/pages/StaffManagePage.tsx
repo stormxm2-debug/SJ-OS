@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   Users,
@@ -456,7 +457,7 @@ function SetPasswordDialog({
 function PasswordDoneBox({ name, password, onClose }: { name: string; password: string; onClose: () => void }): JSX.Element {
   const [copied, setCopied] = useState(false)
   const guide = [
-    `[SJ INVEST] ${name}님 로그인 안내`,
+    `[${BRAND.name}] ${name}님 로그인 안내`,
     '',
     `1) 접속: ${typeof window !== 'undefined' ? window.location.origin : ''}`,
     '2) 본인 휴대폰 번호 + 아래 비밀번호로 로그인',
@@ -516,7 +517,7 @@ function StatusToggle({ active, busy, onToggle }: { active: boolean; busy: boole
 function InviteBox({ name, code, onClose }: { name: string; code: string; onClose: () => void }): JSX.Element {
   const [copied, setCopied] = useState(false)
   const guide = [
-    `[SJ INVEST] ${name}님, 합류를 환영합니다!`,
+    `[${BRAND.name}] ${name}님, 합류를 환영합니다!`,
     '',
     `1) 폰 브라우저로 접속: ${typeof window !== 'undefined' ? window.location.origin : ''}`,
     '2) 로그인 화면에서 "비밀번호 설정 / 처음 오셨나요"',

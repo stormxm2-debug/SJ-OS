@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import type { ScheduleWithCustomer } from '@renderer/services/commercial/supabaseScheduleAdapter'
 import { copyText } from './clipboard'
 
@@ -35,9 +36,9 @@ export function formatMeetingDateTime(iso: string): string {
 
 /** 고객에게 보내도 되는 정중한 미팅 안내 문안. */
 export function buildMeetingMessage(event: ScheduleWithCustomer, staffName?: string): string {
-  const lines: string[] = ['[SJ INVEST] 미팅 안내', '']
+  const lines: string[] = [`[${BRAND.name}] 미팅 안내`, '']
   if (event.customerName) {
-    lines.push(`안녕하세요 ${event.customerName}님, SJ INVEST${staffName ? ` ${staffName}` : ''}입니다.`, '')
+    lines.push(`안녕하세요 ${event.customerName}님, ${BRAND.name}${staffName ? ` ${staffName}` : ''}입니다.`, '')
   }
   lines.push(`■ 일시: ${formatMeetingDateTime(event.startsAt)}`)
   if (event.location) lines.push(`■ 장소: ${event.location}`)

@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useRef, useState } from 'react'
 import { Camera, X, MapPin, Loader2 } from 'lucide-react'
 import { feeLabel, lateFeeFor } from '@renderer/services/commercial/attendanceLate'
@@ -247,7 +248,7 @@ export default function AttendanceCamera({
       try {
         ctx.textBaseline = 'top'
         ctx.font = `bold ${Math.round(34 * scale)}px sans-serif`
-        const brand = 'SJ INVEST'
+        const brand = BRAND.name
         const bw = ctx.measureText(brand).width + Math.round(36 * scale)
         const bh = Math.round(56 * scale)
         ctx.shadowBlur = 0

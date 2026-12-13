@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ShieldCheck, Send, RefreshCw, Loader2, Smartphone, AlertTriangle, Eye, EyeOff, ChevronDown, Link2, Copy, Check, Share2 } from 'lucide-react'
 import {
@@ -622,7 +623,7 @@ export default function HealthRecordPage(): JSX.Element {
   }
   const shareInvite = (): void => {
     if (!invite) return
-    void shareMeetingText(`[SJ INVEST] ${name.trim() || '고객'}님, 건강보험 조회를 위해 아래 링크에서 본인확인(주민번호+간편인증)을 진행해 주세요.\n${invite.url}\n(30분 이내 1회용)`)
+    void shareMeetingText(`[${BRAND.name}] ${name.trim() || '고객'}님, 건강보험 조회를 위해 아래 링크에서 본인확인(주민번호+간편인증)을 진행해 주세요.\n${invite.url}\n(30분 이내 1회용)`)
   }
 
   // 고객 입력/인증 대기 건이 있으면 결과가 자동 반영되게 가볍게 폴링.

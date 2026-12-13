@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { useMemo, useState } from 'react'
 import { CalendarPlus, Loader2, X, MessageCircle } from 'lucide-react'
 import type { Lead } from '@renderer/services/commercial/leadService'
@@ -69,7 +70,7 @@ export default function LeadBookingSheet({
   }, [dayKind])
   const times = half === 'am' ? AM_TIMES : half === 'pm' ? PM_TIMES : []
 
-  const script = `안녕하세요, ${lead.name} 고객님. 저는 SJ INVEST ${myName}입니다. 신청해 주신 보험 점검 관련해서 연락드렸습니다.`
+  const script = `안녕하세요, ${lead.name} 고객님. 저는 ${BRAND.name} ${myName}입니다. 신청해 주신 보험 점검 관련해서 연락드렸습니다.`
 
   const save = async (): Promise<void> => {
     if (!date || !time) {
