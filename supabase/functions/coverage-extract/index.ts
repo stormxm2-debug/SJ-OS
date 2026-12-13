@@ -54,7 +54,7 @@ const SYSTEM = [
   '응답의 첫 글자는 반드시 { 여야 하며, 인사말·설명·코드펜스는 절대 금지합니다.',
   '고객이 본인 보험 관리를 위해 제출한 서류이며 판독을 허가받았습니다. 거부하지 마세요.',
   '',
-  '{"insurer":"보험사명(예: DB손해보험)","product":"상품명 또는 null","monthlyPremium":월보험료원숫자 또는 null,',
+  '{"insurer":"보험사명(예: DB손해보험)","product":"상품명 또는 null","monthlyPremium":월보험료원숫자 또는 null,"contractDate":"계약일(가입일·청약일) YYYY-MM-DD 또는 null",',
   '"items":[{"category":"아래 카테고리 중 하나","label":"담보명(문서 표기 그대로, 40자 이내)","amountText":"가입금액 원문(예: 1천만원)","amountManwon":만원단위숫자 또는 null,"premium":해당담보 월보험료원숫자 또는 null}]}',
   '',
   `카테고리는 반드시 다음 중 하나: ${CATEGORIES.join(', ')}`,
@@ -68,7 +68,10 @@ const SYSTEM = [
   '6) category 분류: 상해/질병 사망→사망, 후유장해(상해/질병 장해)→후유장해, 일반암·고액암 진단→암진단, 유사암·소액암(갑상선·제자리·경계성·기타피부암)→유사암, 항암 방사선/약물/표적/호르몬 치료→항암치료, 뇌혈관·뇌졸중·뇌출혈·뇌경색 진단→뇌혈관진단, 허혈성·급성심근경색·심장질환 진단→심장진단, 입원일당·종합병원입원·간병인·요양→입원비, 종수술(1~5종)·상해수술·질병수술→수술비, 암수술·암직접치료입원→암수술입원, 골절·깁스·화상·골절진단·외상→상해골절, 실손의료비→실손의료비, 일상생활/가족일상생활배상책임→배상책임, 운전자(벌금·교통사고처리지원금·변호사선임·자동차부상치료·면허정지/취소위로금)→운전자, 치아·임플란트·보철·충전→치아, 적립금·연금·환급·만기환급→적립연금, 분류 애매하거나 보험료납입면제 등→기타.',
   '7) 숫자(amountManwon·premium·monthlyPremium)는 콤마 없는 정수. monthlyPremium=문서의 합계/월납입보험료(원). 여러 보험이 섞여 있으면 대표 1건. 없으면 null.',
   '8) 완전히 동일한 담보명+금액이 중복되면 1회만. 담보가 전혀 없으면 items 는 빈 배열.',
-  '9) 모두 한국어. JSON 외 아무 것도 출력하지 마세요.'
+  '9) 모두 한국어. JSON 외 아무 것도 출력하지 마세요.',
+  '10) contractDate = 증권의 계약일/가입일(없으면 청약일). "2019.03.15"→"2019-03-15", 연월만 있으면 "2019-03". 가입제안서처럼 날짜가 없으면 null.',
+  '11) 자동차사고부상(치료비·위로금·지원금)이 등급별(1급~14급) 금액표로 나오면 amountManwon 에는 "14급" 금액을 넣고 amountText 에 "14급 ○만원(1급 ○만원)"처럼 적는다. 14급 금액이 없으면 가입금액 그대로.',
+  '12) 실손의료비에 세대(1~4세대) 표기나 "착한실손/표준화실손" 같은 말이 있으면 label 에 그대로 남긴다.'
 ].join('\n')
 
 async function callClaude(apiKey: string, content: unknown[], opts?: { model?: string; effort?: string; timeoutMs?: number }): Promise<{ ok: boolean; text?: string; error?: string }> {
@@ -193,6 +196,7 @@ Deno.serve(async (req) => {
       insurer: parsed.insurer ? String(parsed.insurer).slice(0, 40) : null,
       product: parsed.product ? String(parsed.product).slice(0, 80) : null,
       monthlyPremium: num(parsed.monthlyPremium),
+      contractDate: typeof parsed.contractDate === 'string' && /^\d{4}-\d{2}(-\d{2})?$/.test(parsed.contractDate.trim()) ? parsed.contractDate.trim() : null,
       items
     }
   })
