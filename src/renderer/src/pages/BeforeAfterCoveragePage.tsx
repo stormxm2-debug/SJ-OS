@@ -1,6 +1,7 @@
 import { buildCoverageOverview } from '@renderer/services/commercial/coverageOverview'
 import { buildSurgeryRows, buildSplitRows, type SplitRow } from '@renderer/services/commercial/surgeryBenefit'
 import { classifyFracture } from '@renderer/services/commercial/fractureBenefit'
+import { buildDiagnosisRows, DIAGNOSIS_CATEGORIES, DIAGNOSIS_GROUP_LABEL, type DiagnosisCategory } from '@renderer/services/commercial/diagnosisBenefit'
 import DraftNotice from '@renderer/components/system/DraftNotice'
 import { useDraft } from '@renderer/services/draft/draftStore'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -68,6 +69,18 @@ function shortInsurer(label: string): string {
   return prod ? `${base} ${prod.slice(0, 4)}` : base
 }
 
+/** 종류별 탭으로 따로 보여주는 카테고리 — 합계를 내지 않고 해당 탭을 안내한다. */
+const SPLIT_TAB_NOTE: Record<string, string> = {
+  입원비: '‘입원비’ 탭에서 병원별 금액 확인 (합산 안 함)',
+  수술비: '‘수술비’ 탭에서 종류별 금액 확인 (합산 안 함)',
+  상해골절: '‘골절·화상’ 탭에서 종류별 금액 확인 (합산 안 함)',
+  암진단: '‘진단비’ 탭에서 종류별 금액 확인 (합산 안 함)',
+  유사암: '‘진단비’ 탭에서 종류별 금액 확인 (합산 안 함)',
+  뇌혈관진단: '‘진단비’ 탭에서 종류별 금액 확인 (합산 안 함)',
+  심장진단: '‘진단비’ 탭에서 종류별 금액 확인 (합산 안 함)',
+  항암치료: '‘진단비’ 탭에서 종류별 금액 확인 (합산 안 함)'
+}
+
 /** 회사별 안 색(이전은 회색 고정). */
 const PLAN_COLORS = ['#4f46e5', '#0891b2', '#d97706', '#be185d', '#059669', '#7c3aed', '#b45309', '#0f766e']
 
@@ -94,7 +107,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const isMobile = useIsMobile()
   const [dailyCause, setDailyCause] = useState<DailyCause>('질병')
   const [dailyCare, setDailyCare] = useState<'none' | 'caregiver' | 'integrated'>('none')
-  const [resultTab, setResultTab] = useState<'summary' | 'overview' | 'daily' | 'surgery' | 'fracture' | 'detail'>('summary')
+  const [resultTab, setResultTab] = useState<'summary' | 'overview' | 'daily' | 'surgery' | 'fracture' | 'diagnosis' | 'detail'>('summary')
   // 비교에서 뺀 회사안(체크 해제) — 저장에는 영향 없음
   const [excluded, setExcluded] = useState<string[]>([])
   const restoredVerdict = useRef<{ key: string; verdict?: CompareVerdict } | undefined>()
@@ -304,7 +317,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const pendingCount = items.filter((it) => it.status === 'pending' || it.status === 'error').length
 
   // 막대그래프·변화강조용 파생값
-  const rowsVis = useMemo(() => ba.rows.filter((r) => r.category !== '입원비' && r.category !== '수술비' && r.category !== '상해골절').map((r) => ({ row: r, beforeSum: rowSums(r).before, afterSum: rowSums(r).after })), [ba])
+  const rowsVis = useMemo(() => ba.rows.filter((r) => !SPLIT_TAB_NOTE[r.category]).map((r) => ({ row: r, beforeSum: rowSums(r).before, afterSum: rowSums(r).after })), [ba])
   const maxSum = useMemo(() => Math.max(1, ...rowsVis.flatMap((v) => [v.beforeSum, v.afterSum])), [rowsVis])
   const added = ba.rows.filter((r) => r.before.length === 0 && r.after.length > 0)
   const removed = ba.rows.filter((r) => r.before.length > 0 && r.after.length === 0)
@@ -688,6 +701,27 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     '같은 종류끼리만 한 줄로 비교합니다(골절진단비·골절수술비·깁스·화상진단비처럼 서로 다른 상황에 나오는 금액은 더하지 않습니다). ‘합계’ 열은 체크한 회사를 모두 함께 가입했을 때입니다. 치아파절 포함 여부·지급 횟수 등은 약관으로 확인하세요.'
   )
 
+  // 진단비·항암치료 — 암/유사암/뇌혈관/심장/항암 종류별로 나눠 본다. 한꺼번에 더하지 않는다.
+  const diagCols: SplitCol[] = [
+    ...(cmp.hasBefore ? [{ id: 'before', label: '이전(기존)', color: '#475569', kind: 'before' as const, items: [] }] : []),
+    ...cmp.plans.map((p, i) => ({ id: p.id, label: p.label, color: planColor(i), kind: 'plan' as const, items: [] }))
+  ]
+  const diagItemsFor = (pick: (r: (typeof cmp.rows)[number]) => CellItem[]): { label: string; amountManwon: number | null; category: DiagnosisCategory }[] =>
+    DIAGNOSIS_CATEGORIES.flatMap((category) => {
+      const r = cmp.rows.find((x) => x.category === category)
+      return r ? pick(r).map((c) => ({ label: c.label, amountManwon: c.amountManwon, category })) : []
+    })
+  const diagRows = buildDiagnosisRows([...(cmp.hasBefore ? [diagItemsFor((r) => r.before)] : []), ...cmp.plans.map((_, i) => diagItemsFor((r) => r.plans[i] ?? []))])
+  const showDiagnosis = diagRows.length > 0
+  const diagnosisCard = splitCard(
+    '진단비·항암치료 — 종류별로 얼마 받나',
+    '보장 종류',
+    diagCols,
+    diagRows,
+    DIAGNOSIS_GROUP_LABEL,
+    '같은 종류끼리만 한 줄로 비교합니다(뇌혈관질환진단비와 뇌출혈진단비, 암진단비와 고액암진단비, 표적항암약물과 항암방사선처럼 보장 범위가 다른 금액은 더하지 않습니다). 조건이 붙은 담보(특정·재진단·부위 한정 등)는 담보명 그대로 한 줄씩 나옵니다. ‘합계’ 열은 체크한 회사를 모두 함께 가입했을 때입니다. 감액 기간·지급 횟수는 약관으로 확인하세요.'
+  )
+
   // 보장 종합 — 종합 제안서를 회사별로 한눈에 (한 칸에 숫자 하나, 누르면 담보 목록)
   const overview = useMemo(() => buildCoverageOverview(cmp), [cmp])
   const [openCat, setOpenCat] = useState<string | null>(null)
@@ -827,10 +861,10 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     </Card>
   )
 
-  const tab = (resultTab === 'daily' && !showDaily) || (resultTab === 'surgery' && !showSurgery) || (resultTab === 'fracture' && !showFracture) ? 'summary' : resultTab
+  const tab = (resultTab === 'daily' && !showDaily) || (resultTab === 'surgery' && !showSurgery) || (resultTab === 'fracture' && !showFracture) || (resultTab === 'diagnosis' && !showDiagnosis) ? 'summary' : resultTab
   const tabBar = (
     <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#e2e8f0] bg-white p-1.5 text-[#0e1e3a]">
-      {([['summary', '요약 · 보험료 · AI 총평'], ['overview', '보장 종합'], ...(showDaily ? [['daily', '입원비']] : []), ...(showSurgery ? [['surgery', '수술비']] : []), ...(showFracture ? [['fracture', '골절·화상']] : []), ['detail', '담보 상세']] as [typeof resultTab, string][]).map(([k, label]) => (
+      {([['summary', '요약 · 보험료 · AI 총평'], ['overview', '보장 종합'], ...(showDiagnosis ? [['diagnosis', '진단비']] : []), ...(showDaily ? [['daily', '입원비']] : []), ...(showSurgery ? [['surgery', '수술비']] : []), ...(showFracture ? [['fracture', '골절·화상']] : []), ['detail', '담보 상세']] as [typeof resultTab, string][]).map(([k, label]) => (
         <button
           key={k}
           type="button"
@@ -899,6 +933,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       </>
       ) : null}
 
+      {tab === 'diagnosis' ? diagnosisCard : null}
+
       {tab === 'daily' ? dailyCard : null}
 
       {tab === 'surgery' ? surgeryCard : null}
@@ -917,7 +953,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               const sums = row.plans.map(cellsSum)
               const rowMax = Math.max(1, cellsSum(row.before), ...sums)
               const top = Math.max(...sums)
-              const noSumNote = row.category === '입원비' ? '‘입원비’ 탭에서 병원별 금액 확인 (합산 안 함)' : row.category === '수술비' ? '‘수술비’ 탭에서 종류별 금액 확인 (합산 안 함)' : row.category === '상해골절' ? '‘골절·화상’ 탭에서 종류별 금액 확인 (합산 안 함)' : ''
+              const noSumNote = SPLIT_TAB_NOTE[row.category] ?? ''
               const noSum = noSumNote !== ''
               const showBest = !noSum && top > 0 && sums.some((n) => n !== top)
               return (
@@ -956,7 +992,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               const rowMax = Math.max(1, cellsSum(row.before), ...sums)
               const top = Math.max(...sums)
               // 안끼리 금액이 실제로 갈릴 때만 '최고' 표시
-              const noSumNote = row.category === '입원비' ? '‘입원비’ 탭에서 병원별 금액 확인 (합산 안 함)' : row.category === '수술비' ? '‘수술비’ 탭에서 종류별 금액 확인 (합산 안 함)' : row.category === '상해골절' ? '‘골절·화상’ 탭에서 종류별 금액 확인 (합산 안 함)' : ''
+              const noSumNote = SPLIT_TAB_NOTE[row.category] ?? ''
               const noSum = noSumNote !== ''
               const showBest = !noSum && top > 0 && sums.some((s) => s !== top)
               return (
@@ -1265,6 +1301,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           {/* 담보 보장금액 막대 그래프 */}
           <Card title="담보 보장금액 이전 → 이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
             <div className="space-y-2.5 p-1">
+              {rowsVis.length === 0 ? <p className="text-[12px] font-semibold text-[#64748b]">진단비·입원비·수술비·골절은 금액을 더하지 않고 각 탭에서 종류별로 보여줍니다.</p> : null}
               {rowsVis.map((v) => (
                 <div key={v.row.category}>
                   <div className="mb-1 flex items-center justify-between text-[12px]">
@@ -1297,6 +1334,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
           </>
           ) : null}
+
+          {tab === 'diagnosis' ? diagnosisCard : null}
 
           {tab === 'daily' ? dailyCard : null}
 
