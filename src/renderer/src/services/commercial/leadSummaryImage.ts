@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { SUMMARY_LAYOUT, SUMMARY_WIDTH, summaryHeight, type LeadSummary } from './leadSummary'
 
 /**
@@ -95,7 +96,7 @@ export function renderSummaryCanvas(s: LeadSummary): HTMLCanvasElement {
   // 바닥
   ctx.fillStyle = MUTED
   ctx.font = `400 22px ${FONT}`
-  ctx.fillText('SJ INVEST · 고객 개인정보는 포함되지 않습니다', PAD, H - 34)
+  ctx.fillText(`${BRAND.name} · 고객 개인정보는 포함되지 않습니다`, PAD, H - 34)
   return canvas
 }
 

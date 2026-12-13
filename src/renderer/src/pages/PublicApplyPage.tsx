@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { useMemo, useState } from 'react'
 import { ShieldCheck, Check, PhoneCall, Sparkles } from 'lucide-react'
 import { getFunctionsBaseUrl, getSupabaseAnonKey } from '@renderer/services/commercial/supabaseClient'
@@ -71,7 +72,7 @@ export default function PublicApplyPage(): JSX.Element {
       <div className="mx-auto flex min-h-screen max-w-md flex-col px-5 py-8">
         {/* 브랜드 헤더 */}
         <div className="text-center text-white">
-          <p className="text-[11px] font-bold tracking-[0.3em] text-[#e6c877]">SJ INVEST</p>
+          <p className="text-[11px] font-bold tracking-[0.3em] text-[#e6c877]">{BRAND.name}</p>
           <h1 className="mt-2 text-2xl font-black leading-snug">
             무료 보험 보장분석
             <br />
@@ -174,7 +175,7 @@ export default function PublicApplyPage(): JSX.Element {
         </div>
 
         <p className="mt-6 flex items-center justify-center gap-1 text-center text-[11px] text-white/40">
-          <Sparkles className="h-3 w-3" /> SJ INVEST — 고객의 보장을 먼저 생각합니다.
+          <Sparkles className="h-3 w-3" /> {BRAND.name} — 고객의 보장을 먼저 생각합니다.
         </p>
       </div>
     </div>

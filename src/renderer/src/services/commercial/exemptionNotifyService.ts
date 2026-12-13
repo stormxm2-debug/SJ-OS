@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import {
   getFunctionsBaseUrl,
   getSupabaseAnonKey,
@@ -81,7 +82,7 @@ export function buildExemptionShareText(e: PolicyExemption): string {
   end.setHours(0, 0, 0, 0)
   const started = end.getTime() <= today.getTime()
   return [
-    `[SJ INVEST] 보장 개시 안내`,
+    `[${BRAND.name}] 보장 개시 안내`,
     ``,
     `${e.customerName || '고객'}님, 안녕하세요.`,
     started

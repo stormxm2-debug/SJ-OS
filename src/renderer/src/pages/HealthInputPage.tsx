@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useRef, useState } from 'react'
 import { ShieldCheck, Loader2, Eye, EyeOff, CheckCircle2, AlertTriangle, Smartphone } from 'lucide-react'
 import { publicHrInfo, publicHrStart, publicHrConfirm } from '@renderer/services/commercial/healthRecordService'
@@ -135,7 +136,7 @@ export default function HealthInputPage(): JSX.Element {
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0e1e3a] text-white"><ShieldCheck className="h-5 w-5 text-[#e6c877]" /></span>
           <div>
             <div className="text-[15px] font-extrabold text-[#0e1e3a]">건강보험 조회 본인확인</div>
-            <div className="text-[11px] text-[#64748b]">SJ INVEST · 담당 설계사 요청</div>
+            <div className="text-[11px] text-[#64748b]">{BRAND.name} · 담당 설계사 요청</div>
           </div>
         </div>
 
@@ -222,7 +223,7 @@ export default function HealthInputPage(): JSX.Element {
           )}
         </div>
 
-        <div className="mt-3 text-center text-[10px] text-[#94a3b8]">문의: 담당 설계사 · SJ INVEST</div>
+        <div className="mt-3 text-center text-[10px] text-[#94a3b8]">문의: 담당 설계사 · {BRAND.name}</div>
       </div>
     </div>
   )

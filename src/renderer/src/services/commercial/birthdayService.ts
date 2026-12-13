@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { parseRrn } from './customerValidation'
 
@@ -86,7 +87,7 @@ export function buildBirthdayMessage(customerName: string, staffName?: string): 
   return [
     `${customerName}님, 생일 진심으로 축하드립니다! 🎂`,
     '',
-    `안녕하세요, SJ INVEST${staffName ? ` ${staffName}` : ''}입니다.`,
+    `안녕하세요, ${BRAND.name}${staffName ? ` ${staffName}` : ''}입니다.`,
     '소중한 하루, 좋은 사람들과 행복하게 보내시길 바랍니다.',
     '늘 건강과 행운이 함께하시길 기원합니다.',
     '',

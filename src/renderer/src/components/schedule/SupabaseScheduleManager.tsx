@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useMemo, useState } from 'react'
 import {
   CalendarDays,
@@ -239,7 +240,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
         {
           year: monthAnchor.year,
           monthIndex0: monthAnchor.monthIndex0,
-          title: 'SJ INVEST 월간 일정',
+          title: `${BRAND.name} 월간 일정`,
           scopeLabel: `개인 · ${session.name ?? ''}`.trim(),
           includeNotices: true,
           events: myEvents.map((ev) => ({ id: ev.id, startsAt: ev.startsAt, title: ev.title })),

@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useRef, useState } from 'react'
 import {
   UserRound,
@@ -416,7 +417,7 @@ function MmsCompose({ customer, onClose }: { customer: CustomerRecord; onClose: 
     }
     setSending(true)
     setMsg(null)
-    const r = await sendCustomerMms({ customerId: customer.id, text, imageFile: file, subject: 'SJ INVEST' })
+    const r = await sendCustomerMms({ customerId: customer.id, text, imageFile: file, subject: BRAND.name })
     setSending(false)
     if (r.code === 'NOT_CONFIGURED') {
       setMsg({ ok: false, text: '사진 문자(MMS)가 아직 설정되지 않았습니다. 관리자에게 문의하세요.' })

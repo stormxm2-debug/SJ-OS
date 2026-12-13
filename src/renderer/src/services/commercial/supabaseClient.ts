@@ -1,3 +1,4 @@
+import { BRAND } from '../../brand/brand'
 import type { ConnectionStatus } from '@shared/commercial/apiContract'
 
 /**
@@ -26,9 +27,13 @@ function env(): Record<string, string | undefined> {
  * 장애를 막기 위해 코드에 기본값으로 내장한다. 강제 적용은 웹 빌드에서만(vite.config.web.ts
  * 의 __SJ_WEB_BUILD__); 데스크톱/개발 빌드는 기존 env 기반 동작(env 없으면 데모 모드)을 유지한다.
  */
-const FALLBACK_SUPABASE_URL = 'https://kmjnluubjgyxkppxxjel.supabase.co'
+// 다른 회사용 빌드(__SJ_OTHER_BRAND_BUILD__ === true)에서는 SJ 서버 주소·키가 번들에 아예 들어가지 않게 빈 값으로 접힌다.
+declare const __SJ_OTHER_BRAND_BUILD__: boolean | undefined
+const FALLBACK_SUPABASE_URL = typeof __SJ_OTHER_BRAND_BUILD__ !== 'undefined' && __SJ_OTHER_BRAND_BUILD__ === true ? '' : 'https://kmjnluubjgyxkppxxjel.supabase.co'
 const FALLBACK_SUPABASE_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imttam5sdXViamd5eGtwcHh4amVsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxNzQ1MjMsImV4cCI6MjA5ODc1MDUyM30.7bCGFTRIx-GwZg7h4V015O1QZnKGKXumeFgqEcvbHPw'
+  typeof __SJ_OTHER_BRAND_BUILD__ !== 'undefined' && __SJ_OTHER_BRAND_BUILD__ === true
+    ? ''
+    : 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imttam5sdXViamd5eGtwcHh4amVsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxNzQ1MjMsImV4cCI6MjA5ODc1MDUyM30.7bCGFTRIx-GwZg7h4V015O1QZnKGKXumeFgqEcvbHPw'
 
 declare const __SJ_WEB_BUILD__: boolean | undefined
 
@@ -43,12 +48,17 @@ function isWebBuild(): boolean {
 
 /** 실제 사용할 서버 URL. 웹 빌드는 항상 SJ 프로젝트(배포 설정 실수 방지). */
 function resolvedSupabaseUrl(): string | undefined {
+  // 회사별 배포(VITE_BRAND_SUPABASE_URL)는 그 회사 전용 서버로만 붙는다 — SJ 서버로 넘어가지 않는다.
+  if (BRAND.supabaseUrl) return BRAND.supabaseUrl
+  if (!BRAND.isDefault) return undefined
   if (isWebBuild()) return FALLBACK_SUPABASE_URL
   return env().VITE_SUPABASE_URL?.trim() || undefined
 }
 
 /** 실제 사용할 anon 키(공개). 웹 빌드는 항상 내장 기본값. */
 function resolvedSupabaseAnonKey(): string | undefined {
+  if (BRAND.supabaseAnonKey) return BRAND.supabaseAnonKey
+  if (!BRAND.isDefault) return undefined
   if (isWebBuild()) return FALLBACK_SUPABASE_ANON_KEY
   return env().VITE_SUPABASE_ANON_KEY?.trim() || undefined
 }

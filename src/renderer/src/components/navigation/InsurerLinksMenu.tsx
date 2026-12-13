@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useRef, useState } from 'react'
 import { Building2, ChevronDown, ExternalLink, Phone, X, FileText, ClipboardList, AlertTriangle, ChevronRight, Check, Loader2, Video, Share2 } from 'lucide-react'
 import {
@@ -279,7 +280,7 @@ function CancelGuideScreen({
       ...picked.map((s, i) => ({ badge: `STEP ${i + 1}`, title: s })),
       { badge: '미리 준비할 것', title: '준비물', body: docs },
       { badge: '꼭 확인', title: '해지 전 유의사항', body: [note] },
-      { badge: '문의', title: '궁금하면 담당 설계사에게', body: ['SJ INVEST'] }
+      { badge: '문의', title: '궁금하면 담당 설계사에게', body: [BRAND.name] }
     ]
   }
 

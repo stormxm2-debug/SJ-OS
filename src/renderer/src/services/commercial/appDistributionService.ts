@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
 
 /**
@@ -26,7 +27,7 @@ export function webAppUrl(): string {
 /** 직원 초대 문안 — 카톡에 그대로 보낼 수 있는 형태. */
 export function buildInviteText(url: string): string {
   return [
-    '[SJ INVEST] 업무앱 안내',
+    `[${BRAND.name}] 업무앱 안내`,
     '',
     `아래 링크를 열어 로그인하세요.`,
     url,

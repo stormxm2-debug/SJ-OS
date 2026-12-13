@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import CommandParser from './CommandParser'
 import IntentRouter from './IntentRouter'
 import ToolExecutor from './ToolExecutor'
@@ -708,7 +709,7 @@ export class JarvisService {
     // 자기소개 / 정체
     if (has(['누구야', '누구니', '누구세요', '네가누구', '너뭐야', '넌뭐', '정체', '자기소개', '이름이뭐', 'whoareyou', '뭐하는'])) {
       return this.smalltalk(
-        `저는 SJ INVEST의 AI 업무 어시스턴트 "자비스"입니다. ${addr ? addr + '의 ' : ''}일정·실적·고객 조회, 보험 실무 상담, 화면 이동, 개발 요청까지 도와드립니다. 편하게 말씀만 하세요.`,
+        `저는 ${BRAND.name}의 AI 업무 어시스턴트 "자비스"입니다. ${addr ? addr + '의 ' : ''}일정·실적·고객 조회, 보험 실무 상담, 화면 이동, 개발 요청까지 도와드립니다. 편하게 말씀만 하세요.`,
         sugg
       )
     }
