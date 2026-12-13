@@ -74,6 +74,7 @@ function EditCell({ value, onCommit, col, row, money }: { value: GridValue | num
       data-gcol={col}
       data-grow={row}
       value={draft ?? shown}
+      title={shown || undefined}
       onFocus={(e) => {
         setDraft(shown)
         e.currentTarget.select()

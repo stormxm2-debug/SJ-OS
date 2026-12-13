@@ -49,7 +49,7 @@ const byLabel = (grid, label) => grid.rows.find((r) => r.label === label)
 test('대표 양식 줄 순서로 — 값이 없어도 기본 줄은 보이고, 같은 담보는 합산', () => {
   const grid = g.buildGrid(cmp)
   const labels = grid.rows.filter((r) => !r.extra && !r.pairId).map((r) => r.label)
-  for (const l of ['일반/재해', '상해3%후유장해', '질병3%후유장해', '일반암', '유사암', '항암방사선치료', '항암약물치료', '표적항암치료', '뇌혈관 진단', '뇌졸중 진단', '뇌출혈진단비', '허혈성 진단', '급성심근경색', '간병인지원비', '상해 입원비', '질병 입원비', '질병 수술비', '상해 수술비', '뇌+심질병수술비', '암 수술비', '암 입원비', '골절 수술비', '깁스 치료비', '골절 진단비', '화상 진단비', '실비', '일상배상책임', '11급', '14급', '비용담보', 'N대수술', '치아보장']) assert.ok(labels.includes(l), l)
+  for (const l of ['일반/재해', '상해3%후유장해', '질병3%후유장해', '일반암', '유사암', '항암방사선치료', '항암약물치료', '표적항암치료', '뇌혈관 진단', '뇌졸중 진단', '뇌출혈진단비', '허혈성 진단', '급성심근경색', '간병인지원비', '상해 입원비', '질병 입원비', '질병 수술비', '상해 수술비', '뇌+심질병수술비', '암 수술비', '암 입원비', '골절 수술비', '깁스 치료비', '골절 진단비', '화상 진단비', '실비', '일상배상책임', '자동차사고부상(14급)', '비용담보', 'N대수술', '치아보장']) assert.ok(labels.includes(l), l)
   assert.ok(labels.indexOf('일반/재해') < labels.indexOf('일반암'))
   assert.ok(labels.indexOf('뇌혈관 진단') < labels.indexOf('뇌졸중 진단'))
   const cancer = byLabel(grid, '일반암')
@@ -138,14 +138,14 @@ test('입원 일당: 한 증권의 기간별 금액은 더하지 않고, 실손 
   const c3 = { ...cmp, rows: [{ category: '입원비', before: [cell('질병입원일당(1-3일)', 2, '삼성'), cell('질병입원일당(4-180일)', 3, '삼성'), cell('질병입원일당', 1, '현대'), cell('질병입원의료비(실손 4세대)', 5000, '현대')], plans: [[], []] }] }
   const grid = g.buildGrid(c3)
   assert.equal(byLabel(grid, '질병 입원비').before, 4)
-  assert.equal(byLabel(grid, '실비').before, '4세대')
+  assert.equal(byLabel(grid, '실비').before, '4세대 · 입원 5,000만')
 })
 
-test('운전자: 11급·14급·비용담보, 양식에 없는 담보는 기타로', () => {
-  const c4 = { ...cmp, rows: [{ category: '운전자', before: [cell('자동차사고부상위로금(11급)', 60), cell('교통사고처리지원금', 20000)], plans: [[cell('자동차사고부상치료비(14급)', 30)], [cell('스쿨존사고위로금', 100)]] }] }
+test('운전자: 자동차사고부상은 14급 기준 · 비용담보, 양식에 없는 담보는 기타로', () => {
+  const c4 = { ...cmp, rows: [{ category: '운전자', before: [cell('자동차사고부상치료비(1-14급)', 3000, 'X', '14급 30만원(1급 3,000만원)'), cell('교통사고처리지원금', 20000)], plans: [[cell('자동차사고부상치료비(14급)', 20)], [cell('스쿨존사고위로금', 100)]] }] }
   const grid = g.buildGrid(c4)
-  assert.equal(byLabel(grid, '11급').before, 60)
-  assert.deepEqual(byLabel(grid, '14급').plans, [30, null])
+  assert.equal(byLabel(grid, '자동차사고부상(14급)').before, 30)
+  assert.deepEqual(byLabel(grid, '자동차사고부상(14급)').plans, [20, null])
   assert.equal(byLabel(grid, '비용담보').before, '가입')
   assert.ok(grid.rows.some((r) => r.extra))
 })
@@ -184,4 +184,18 @@ test('한눈에 보기: 수술비 1~5종은 한 줄에 질병 | 상해', () => {
   assert.deepEqual(s1[0].pair.after, [20, 20])
   assert.deepEqual(s1[0].pair.change.map((x) => x.kind), ['new', 'up'])
   assert.ok(!rows.some((r) => r.label === '2종 수술비'))
+})
+
+test('실비: 세대(문서 표기 우선, 없으면 계약일) · 가입년도 · 입원/통원 보장금액', () => {
+  assert.equal(g.silsonGeneration('', '2008-05-01'), 1)
+  assert.equal(g.silsonGeneration('', '2015-01'), 2)
+  assert.equal(g.silsonGeneration('', '2019-03-15'), 3)
+  assert.equal(g.silsonGeneration('', '2022-02-01'), 4)
+  assert.equal(g.silsonGeneration('착한실손 3세대', '2022-02-01'), 3)
+  const cells = [
+    { label: '질병입원의료비(실손)', amountText: '5천만원', amountManwon: 5000, insurer: 'A', contractDate: '2019-03-15' },
+    { label: '질병통원의료비', amountText: '30만원', amountManwon: 30, insurer: 'A', contractDate: '2019-03-15' }
+  ]
+  assert.equal(g.silsonValue(cells), '3세대 · 2019년 가입 · 입원 5,000만 · 통원 30만')
+  assert.equal(g.silsonValue([{ label: '실손의료비', amountText: '가입', amountManwon: null, insurer: 'A' }]), '가입')
 })

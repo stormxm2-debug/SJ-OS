@@ -39,6 +39,8 @@ export interface ExtractedDoc {
   insurer: string | null
   product: string | null
   monthlyPremium: number | null
+  /** 계약일(가입일) 'YYYY-MM-DD' 또는 'YYYY-MM' — 실손 세대 판단용, 모르면 없음 */
+  contractDate?: string | null
   items: CoverageItem[]
 }
 /** 화면에서 다루는 문서(추출 결과 + 이전/이후 구분). */
@@ -53,6 +55,8 @@ export interface CellItem {
   amountText: string
   amountManwon: number | null
   insurer: string | null
+  /** 이 담보가 들어 있던 증권의 계약일 (실손 세대·가입년도 표시용) */
+  contractDate?: string | null
 }
 export interface CategoryRow {
   category: CoverageCategory
@@ -186,6 +190,7 @@ export async function extractCoverage(file: File): Promise<{ ok: boolean; doc?: 
         insurer: raw.insurer ? String(raw.insurer).trim().slice(0, 40) : null,
         product: raw.product ? String(raw.product).trim().slice(0, 80) : null,
         monthlyPremium: num(raw.monthlyPremium),
+        contractDate: typeof raw.contractDate === 'string' && /^\d{4}(-\d{2})?(-\d{2})?$/.test(raw.contractDate.trim()) ? raw.contractDate.trim() : null,
         items
       }
     }
@@ -261,7 +266,7 @@ export function buildComparison(docs: AnalysisDoc[]): Comparison {
   const before = docs.filter((d) => d.kind === 'before')
   const after = docs.filter((d) => d.kind === 'after')
   const toCells = (d: AnalysisDoc, category: CoverageCategory): CellItem[] =>
-    d.items.filter((it) => it.category === category).map((it) => ({ label: it.label, amountText: it.amountText, amountManwon: it.amountManwon, insurer: d.insurer }))
+    d.items.filter((it) => it.category === category).map((it) => ({ label: it.label, amountText: it.amountText, amountManwon: it.amountManwon, insurer: d.insurer, contractDate: d.contractDate ?? null }))
 
   // 같은 보험사 설계안이 여러 개면 상품명을 붙여 구분한다 (예: 'DB손해보험 · 참좋은운전자상해').
   const insurerCount = new Map<string, number>()

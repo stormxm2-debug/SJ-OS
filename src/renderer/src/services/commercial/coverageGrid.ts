@@ -64,6 +64,50 @@ export function insurerKind(name: string | null | undefined): '생명' | '손해
   return ''
 }
 
+/**
+ * 실손 세대 — 문서에 적힌 세대가 우선, 없으면 계약일로 판단.
+ * 1세대 ~2009.09 · 2세대 2009.10~2017.03 · 3세대 2017.04~2021.06 · 4세대 2021.07~
+ */
+export function silsonGeneration(labelText: string, contractDate?: string | null): number | null {
+  const m = labelText.match(/([1-5])\s*세대/)
+  if (m) return Number(m[1])
+  if (!contractDate) return null
+  const [y, mo = '01'] = contractDate.split('-')
+  const ym = Number(y) * 100 + Number(mo)
+  if (!Number.isFinite(ym)) return null
+  if (ym < 200910) return 1
+  if (ym < 201704) return 2
+  if (ym < 202107) return 3
+  return 4
+}
+
+/** 실손 칸 — '4세대 · 2022년 가입 · 입원 5,000만 · 통원 30만' (모르는 부분은 뺌, 아무것도 모르면 '가입') */
+export function silsonValue(cells: CellItem[]): GridValue {
+  if (!cells.length) return null
+  const text = cells.map((c) => `${c.label} ${c.amountText}`).join(' ')
+  const date = cells.map((c) => c.contractDate).find((d): d is string => !!d) ?? null
+  const gen = silsonGeneration(text, date)
+  const max = (re: RegExp): number => Math.max(0, ...cells.filter((c) => re.test(c.label)).map((c) => c.amountManwon ?? 0))
+  const inpat = max(/입원/)
+  const outpat = max(/통원|외래|처방/)
+  const parts = [gen ? `${gen}세대` : '', date ? `${date.slice(0, 4)}년 가입` : '', inpat ? `입원 ${fmtGrid(inpat)}만` : '', outpat ? `통원 ${fmtGrid(outpat)}만` : ''].filter(Boolean)
+  return parts.length ? parts.join(' · ') : '가입'
+}
+
+/** 자동차사고부상 — 14급 금액 기준. 원문에 '14급 ○만원'이 있으면 그 금액, 없으면 판독 금액. */
+export function car14Value(cells: CellItem[]): GridValue {
+  if (!cells.length) return null
+  let sum = 0
+  for (const c of cells) {
+    const m = `${c.amountText} ${c.label}`.match(/14\s*급[^0-9]{0,6}([\d,.]+)\s*(억|만|원)?/)
+    if (m) {
+      const n = Number(m[1].replace(/,/g, ''))
+      sum += m[2] === '원' ? Math.round(n / 10000) : m[2] === '억' ? n * 10000 : n
+    } else sum += c.amountManwon ?? 0
+  }
+  return sum > 0 ? sum : cellsValue(cells)
+}
+
 /** 입원 일당 — 한 증권 안의 기간별 금액(1~3일 / 4~180일 등)은 더하지 않고 큰 값, 증권끼리는 더한다. */
 function dailyValue(cells: CellItem[]): GridValue {
   if (cells.length === 0) return null
@@ -111,14 +155,14 @@ export function buildCanonRows(cmp: Comparison): GridRow[] {
         a.canon.name.localeCompare(b.canon.name, 'ko')
     )
     .map(([key, b]) => {
-      // 실손은 한도 금액을 더하면 뜻이 없다 — 세대(있으면) 또는 가입 여부만
-      const silson = (cells: CellItem[]): GridValue => {
-        if (!cells.length) return null
-        const gen = cells.map((c) => `${c.label} ${c.amountText}`.match(/([1-5])\s*세대/)?.[1]).find(Boolean)
-        return gen ? `${gen}세대` : '가입'
-      }
       const v = (cells: CellItem[]): GridValue =>
-        b.canon.category === '실손의료비' ? silson(cells) : b.canon.category === '입원비' ? dailyValue(cells) : cellsValue(cells)
+        b.canon.category === '실손의료비'
+          ? silsonValue(cells)
+          : b.canon.name.startsWith('자동차사고부상')
+            ? car14Value(cells)
+            : b.canon.category === '입원비'
+              ? dailyValue(cells)
+              : cellsValue(cells)
       return { key, category: b.canon.category, group: b.canon.group, label: b.canon.name, before: v(b.before), plans: b.plans.map(v) }
     })
   return rows
@@ -174,9 +218,7 @@ export const GRID_TEMPLATE: TplRow[] = [
   { id: 'burnSurg', group: '상해', label: '화상 수술비', from: ['화상 수술비'], optional: true },
   { id: 'silson', group: '실손의료', label: '실비', from: ['실손의료비'] },
   { id: 'liability', group: '일배책', label: '일상배상책임', from: ['일상배상책임'] },
-  { id: 'car11', group: '운전자', label: '11급', from: ['자동차사고부상 11급'] },
-  { id: 'car14', group: '운전자', label: '14급', from: ['자동차사고부상 14급'] },
-  { id: 'carInj', group: '운전자', label: '자동차사고부상', from: ['자동차사고부상'], optional: true },
+  { id: 'car14', group: '운전자', label: '자동차사고부상(14급)', from: ['자동차사고부상 14급', '자동차사고부상'] },
   { id: 'carCost', group: '운전자', label: '비용담보', from: ['벌금(대인)', '벌금(대물)', '교통사고처리지원금', '변호사선임비용'], mode: 'cost' },
   { id: 'nSurg', group: '질병수술', label: 'N대수술', from: ['N대수술'] },
   { id: 'tooth', group: '치아', label: '치아보장', from: ['치아보장'] },
