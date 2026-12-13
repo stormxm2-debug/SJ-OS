@@ -174,3 +174,14 @@ test('실비: 지금 가입 · 바꾼 뒤 없으면 기존 유지', () => {
   assert.equal(g.changeOf(sil).kind, 'keep')
   assert.equal(g.buildSimpleRows(grid).find((r) => r.label === '실비').change.kind, 'keep')
 })
+
+test('한눈에 보기: 수술비 1~5종은 한 줄에 질병 | 상해', () => {
+  const c = { ...cmp, rows: [{ category: '수술비', before: [cell('상해1~5종수술비_1종', 10)], plans: [[cell('질병1~5종수술비_1종', 20), cell('상해1~5종수술비_1종', 20)], []] }] }
+  const rows = g.buildSimpleRows(g.buildGrid(c))
+  const s1 = rows.filter((r) => r.label === '1종 수술비')
+  assert.equal(s1.length, 1)
+  assert.deepEqual(s1[0].pair.before, [null, 10])
+  assert.deepEqual(s1[0].pair.after, [20, 20])
+  assert.deepEqual(s1[0].pair.change.map((x) => x.kind), ['new', 'up'])
+  assert.ok(!rows.some((r) => r.label === '2종 수술비'))
+})

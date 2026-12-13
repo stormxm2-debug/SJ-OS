@@ -462,14 +462,14 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
       </div>
 
       <div className="-mx-1 overflow-x-auto px-1">
-        <table data-no-stack className="w-full min-w-[600px] border-collapse text-[#0e1e3a]">
+        <table data-no-stack className="mx-auto w-[820px] max-w-full table-fixed border-collapse text-[#0e1e3a] max-sm:w-[640px] max-sm:max-w-none">
           <thead>
             <tr className="text-[13.5px] text-white">
-              <th className="w-[72px] border border-[#e2e8f0] bg-[#0e1e3a] px-1 py-2 sm:w-[104px]">보장</th>
-              <th className="border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2">담보</th>
-              <th className="w-[120px] border border-[#e2e8f0] bg-[#475569] px-2 py-2 sm:w-[22%]">현재</th>
-              <th className="w-[130px] border border-[#e2e8f0] bg-[#047857] px-2 py-2 sm:w-[22%]">변경 후</th>
-              <th className="w-[104px] border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2 sm:w-[124px]">변화</th>
+              <th className="w-[84px] border border-[#e2e8f0] bg-[#0e1e3a] px-1 py-2 sm:w-[100px]">보장</th>
+              <th className="w-[190px] border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2 sm:w-[210px]">담보</th>
+              <th className="border border-[#e2e8f0] bg-[#475569] px-2 py-2">현재</th>
+              <th className="border border-[#e2e8f0] bg-[#047857] px-2 py-2">변경 후</th>
+              <th className="w-[120px] border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2 sm:w-[132px]">변화</th>
             </tr>
           </thead>
           <tbody>
@@ -489,17 +489,42 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
                     </td>
                   ) : null}
                   <td className="break-keep border border-[#e2e8f0] px-3 py-2 text-[14px] font-bold sm:text-[14.5px]">{r.label}</td>
-                  <td className={`border border-[#e2e8f0] px-3 py-2 text-right text-[14.5px] font-bold ${hasB ? 'text-[#475569]' : 'font-medium text-[#94a3b8]'}`}>{hasB ? fmtWonWords(r.before) : '없음'}</td>
-                  <td className={`border border-[#e2e8f0] bg-[#f0fdf4] px-3 py-2 text-right text-[16px] font-black ${hasA || r.change.kind === 'keep' ? 'text-[#065f46]' : 'text-[#be123c]'}`}>
-                    {hasA ? fmtWonWords(r.after) : r.change.kind === 'keep' ? '기존 유지' : '없음'}
-                  </td>
-                  <td className="border border-[#e2e8f0] px-2 py-1.5">
-                    {ch.text ? (
-                      <span className="inline-block rounded-full px-2.5 py-1 text-[13px] font-extrabold" style={{ color: ch.color, background: ch.bg }}>
-                        {ch.text}
-                      </span>
-                    ) : null}
-                  </td>
+                  {r.pair ? (
+                    <>
+                      <td className="border border-[#e2e8f0] px-1.5 py-1.5">
+                        <PairCells v={r.pair.before} tone="before" />
+                      </td>
+                      <td className="border border-[#e2e8f0] bg-[#f0fdf4] px-1.5 py-1.5">
+                        <PairCells v={r.pair.after} tone="after" />
+                      </td>
+                      <td className="border border-[#e2e8f0] px-1.5 py-1.5">
+                        <div className="grid grid-cols-2 gap-1 text-center">
+                          {r.pair.change.map((c, i) => {
+                            const cl = CHANGE_LABEL[c.kind]
+                            return (
+                              <span key={i} className="rounded-full px-1 py-0.5 text-[11.5px] font-extrabold" style={{ color: cl.color, background: cl.bg }}>
+                                {cl.text ? cl.text.split(' ')[0] : '—'} {i ? '상해' : '질병'}
+                              </span>
+                            )
+                          })}
+                        </div>
+                      </td>
+                    </>
+                  ) : (
+                    <>
+                      <td className={`border border-[#e2e8f0] px-3 py-2 text-center text-[14.5px] font-bold ${hasB ? 'text-[#475569]' : 'font-medium text-[#94a3b8]'}`}>{hasB ? fmtWonWords(r.before) : '없음'}</td>
+                      <td className={`border border-[#e2e8f0] bg-[#f0fdf4] px-3 py-2 text-center text-[16px] font-black ${hasA || r.change.kind === 'keep' ? 'text-[#065f46]' : 'text-[#be123c]'}`}>
+                        {hasA ? fmtWonWords(r.after) : r.change.kind === 'keep' ? '기존 유지' : '없음'}
+                      </td>
+                      <td className="border border-[#e2e8f0] px-2 py-1.5 text-center">
+                        {ch.text ? (
+                          <span className="inline-block rounded-full px-2.5 py-1 text-[13px] font-extrabold" style={{ color: ch.color, background: ch.bg }}>
+                            {ch.text}
+                          </span>
+                        ) : null}
+                      </td>
+                    </>
+                  )}
                 </tr>
               )
             })}
@@ -507,8 +532,8 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
               <td colSpan={2} className="border border-[#0e1e3a] px-3 py-2.5 text-center">
                 월 보험료
               </td>
-              <td className="border border-[#0e1e3a] px-3 py-2.5 text-right">{won(g.beforePremium)}</td>
-              <td className="border border-[#0e1e3a] px-3 py-2.5 text-right text-[#6ee7b7]">{won(after)}</td>
+              <td className="border border-[#0e1e3a] px-3 py-2.5 text-center">{won(g.beforePremium)}</td>
+              <td className="border border-[#0e1e3a] px-3 py-2.5 text-center text-[#6ee7b7]">{won(after)}</td>
               <td className="border border-[#0e1e3a] px-2 py-2">
                 {diff ? (
                   <span className={`inline-block rounded-full px-2.5 py-1 text-[13px] ${diff < 0 ? 'bg-[#10b981] text-white' : 'bg-[#ffe4e6] text-[#be123c]'}`}>
@@ -522,6 +547,20 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
         </table>
       </div>
       <p className="mt-2 text-[11.5px] text-[#64748b]">숫자를 고치거나 증권을 넣고 빼려면 [회사별 보기 · 고치기]를 누르세요. 비어 있는 담보는 여기서 빠집니다.</p>
+    </div>
+  )
+}
+
+/** 수술비 1~5종 — 한 칸 안에 질병 | 상해 가로로 */
+function PairCells({ v, tone }: { v: [GridValue, GridValue]; tone: 'before' | 'after' }): JSX.Element {
+  return (
+    <div className="grid grid-cols-2 divide-x divide-[#e2e8f0] text-center">
+      {v.map((x, i) => (
+        <div key={i} className="px-1">
+          <div className="text-[10.5px] font-bold text-[#64748b]">{i ? '상해' : '질병'}</div>
+          <div className={`text-[13.5px] ${isVal(x) ? (tone === 'after' ? 'font-black text-[#065f46]' : 'font-bold text-[#475569]') : 'font-medium text-[#94a3b8]'}`}>{isVal(x) ? fmtWonWords(x) : '없음'}</div>
+        </div>
+      ))}
     </div>
   )
 }
