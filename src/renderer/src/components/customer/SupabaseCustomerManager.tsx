@@ -174,7 +174,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
 
   const load = async (): Promise<void> => {
     // 직원 모드/FC는 내 고객만 (대표가 직원 모드로 보면 FC처럼 본인 고객만 보이게).
-    const res = await listCustomers(elevated ? undefined : { mineOnly: true })
+    const res = await listCustomers({ mineOnly: !elevated })
     setCustomers(res.customers)
     setError(res.ok ? undefined : res.error)
     setLoading(false)

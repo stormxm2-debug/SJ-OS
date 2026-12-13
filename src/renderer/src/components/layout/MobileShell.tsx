@@ -1,3 +1,4 @@
+import { setCustomerOwnOnlyDefault } from '@renderer/services/commercial/customerScope'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { stackWideTables } from '@renderer/components/mobile/stackWideTables'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
@@ -112,6 +113,8 @@ export default function MobileShell(): JSX.Element {
   const { mode, setMode } = useAppMode()
   // 대표·관리자만: 상단바에서 바로 대표↔직원 모드 전환 (기존엔 전체메뉴 안에만 있었음)
   const canSwitchMode = isAdminRole(session.role)
+  // 대표·관리자의 직원 모드 = FC와 같은 화면 → 고객 검색·선택 목록은 내 고객만 (렌더마다 맞춘다)
+  setCustomerOwnOnlyDefault(isAdminRole(session.role) && mode === 'staff')
   const [moreOpen, setMoreOpen] = useState(false)
   // 화면 배율(축소·확대) — 폰에서 넓은 표를 한눈에 보거나 글자를 키울 때. 기기에 저장.
   const [zoomPct, setZoomPct] = useState<number>(() => {
@@ -264,6 +267,7 @@ export default function MobileShell(): JSX.Element {
         {/* 작업 화면(보장분석·청구서 등)은 다른 메뉴를 보고 와도 그대로 유지한다. 그 외는 새로고침 시 다시 불러온다. */}
         <div style={{ zoom: zoomPct / 100 }}>
           <KeepAliveHost
+            key={mode}
             wakeKey={wakeKey}
             render={(r) => (
               // 한 화면이 렌더 중 죽어도 앱 전체가 백화면이 되지 않게 막는다
