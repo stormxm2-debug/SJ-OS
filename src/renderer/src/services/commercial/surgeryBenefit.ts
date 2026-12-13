@@ -15,6 +15,18 @@ export interface SurgeryItemInput {
   amountManwon: number | null
 }
 
+/** 종류별 표의 한 줄 분류(수술비·상해골절 공통). cause 는 묶음 이름(질병/상해/골절/화상 …). */
+export interface SplitClass {
+  key: string
+  label: string
+  cause: string
+  order: number
+}
+export interface SplitRow extends SplitClass {
+  /** 열(회사)별 금액 합계(만원). 해당 담보가 없으면 0. */
+  values: number[]
+}
+
 export interface SurgeryClass {
   /** 같은 줄로 묶는 키. */
   key: string
@@ -81,10 +93,15 @@ export interface SurgeryRow extends SurgeryClass {
 
 /** 열(이전·회사별)마다의 수술비 담보 목록 → 종류별 줄. */
 export function buildSurgeryRows(columns: SurgeryItemInput[][]): SurgeryRow[] {
-  const map = new Map<string, SurgeryRow>()
+  return buildSplitRows(columns, classifySurgery) as SurgeryRow[]
+}
+
+/** 분류 함수로 열별 담보를 종류별 줄로 묶는다(같은 key 끼리만 더한다). */
+export function buildSplitRows(columns: SurgeryItemInput[][], classify: (label: string) => SplitClass): SplitRow[] {
+  const map = new Map<string, SplitRow>()
   columns.forEach((items, col) => {
     for (const it of items) {
-      const c = classifySurgery(it.label)
+      const c = classify(it.label)
       let row = map.get(c.key)
       if (!row) {
         row = { ...c, values: columns.map(() => 0) }
