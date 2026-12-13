@@ -1,4 +1,4 @@
-import { BRAND } from '@renderer/brand/brand'
+import { BRAND, brandSiteUrl } from '@renderer/brand/brand'
 import type { CustomerRecord } from '@shared/commercial/models'
 import type { ScheduleWithCustomer } from './supabaseScheduleAdapter'
 import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
@@ -544,18 +544,18 @@ export function monthlyCounts(rows: Referral[], now: Date = new Date()): { recei
 
 /* ---------- 셀프 유입 퍼널 링크 (자체생산 3단계) ---------- */
 
-/** 운영 웹 도메인 (Cloudflare Pages) — 공개 랜딩은 웹에서만 열린다. */
-export const PUBLIC_WEB_ORIGIN = 'https://sj-invest.pages.dev'
+/** 운영 웹 도메인 — 공개 랜딩은 웹에서만 열린다. 회사(브랜드)별 사이트 주소를 쓴다. */
+const publicWebOrigin = (): string => brandSiteUrl()
 
 /** FC 개인 신청 링크 — 명함·카톡 프로필·SNS에 붙이는 셀프 유입 퍼널 입구. */
 export function buildApplyLink(fcId: string, fcName: string): string {
   const p = new URLSearchParams({ apply: '1', fc: fcId, fcn: fcName })
-  return `${PUBLIC_WEB_ORIGIN}/?${p.toString()}`
+  return `${publicWebOrigin()}/?${p.toString()}`
 }
 
 /** 회사 공용 신청 링크 — FC 미지정, 접수 시 최소부하 자동배정. */
 export function buildCompanyApplyLink(): string {
-  return `${PUBLIC_WEB_ORIGIN}/?apply=1`
+  return `${publicWebOrigin()}/?apply=1`
 }
 
 /** 지인에게 보내는 신청 링크 안내 문안 (카톡 공유용). */

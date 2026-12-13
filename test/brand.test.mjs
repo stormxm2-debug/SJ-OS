@@ -40,3 +40,15 @@ test('시작 화면 문구를 주면 그대로 들어간다', () => {
   assert.equal(b.slogan, '한 줄 소개')
   assert.equal(b.footer, '아래 글씨')
 })
+
+test('사이트 주소 — SJ 는 SJ 주소, 다른 회사는 자기 주소(없으면 지금 열린 주소)이고 SJ 주소로 새지 않는다', () => {
+  const sj = mod.resolveBrand({})
+  assert.equal(sj.siteUrl, 'https://sj-invest.pages.dev')
+  assert.equal(mod.brandSiteUrl(sj, 'file://'), 'https://sj-invest.pages.dev')
+  const other = mod.resolveBrand({ VITE_BRAND_ID: 'acme' })
+  assert.equal(other.siteUrl, '')
+  assert.equal(mod.brandSiteUrl(other, 'https://acme.example'), 'https://acme.example')
+  assert.equal(mod.brandSiteUrl(other, ''), '', '주소를 모르면 비운다 — SJ 주소를 쓰지 않는다')
+  const fixed = mod.resolveBrand({ VITE_BRAND_ID: 'acme', VITE_BRAND_SITE_URL: 'https://app.acme.example/' })
+  assert.equal(mod.brandSiteUrl(fixed, 'https://other.example'), 'https://app.acme.example')
+})

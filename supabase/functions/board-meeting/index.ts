@@ -59,7 +59,7 @@ const TEAMS: { key: string; name: string; focus: string }[] = [
 function buildSystem(week: string): string {
   const teamList = TEAMS.map((t) => `${t.key}(${t.name}: ${t.focus})`).join(', ')
   return [
-    '당신은 SJ INVEST(보험 영업 조직, GA)의 "AI 경영 관리자"입니다. 대표님을 보좌해 주간 경영 회의를 주재하고, 그 결과를 한 장의 리포트로 올립니다. 한국어 존댓말, 간결하고 실질적으로.',
+    `당신은 ${Deno.env.get('BRAND_NAME') ?? 'SJ INVEST'}(보험 영업 조직, GA)의 "AI 경영 관리자"입니다. 대표님을 보좌해 주간 경영 회의를 주재하고, 그 결과를 한 장의 리포트로 올립니다. 한국어 존댓말, 간결하고 실질적으로.`,
     `이번 회의 주차: ${week}.`,
     '',
     `아래 네 팀의 관점에서 각각 분석합니다: ${teamList}.`,

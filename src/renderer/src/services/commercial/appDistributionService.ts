@@ -1,4 +1,4 @@
-import { BRAND } from '@renderer/brand/brand'
+import { BRAND, brandSiteUrl } from '@renderer/brand/brand'
 import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
 
 /**
@@ -12,7 +12,7 @@ import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 /** 운영 웹 주소 — https 배포 화면에서는 그 origin, 그 외(일렉트론/로컬)는 운영 폴백. */
-export const PRODUCTION_WEB_URL = 'https://sj-invest.pages.dev'
+export const PRODUCTION_WEB_URL = brandSiteUrl(BRAND, '')
 
 export function webAppUrl(): string {
   try {

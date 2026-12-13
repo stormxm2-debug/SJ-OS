@@ -54,7 +54,7 @@ async function sendMms(auth: string, from: string, to: string, text: string, ima
   const res = await fetch('https://api.solapi.com/messages/v4/send', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: auth },
-    body: JSON.stringify({ message: { to, from, type: 'MMS', text, imageId, subject: subject || 'SJ INVEST' } })
+    body: JSON.stringify({ message: { to, from, type: 'MMS', text, imageId, subject: subject || (Deno.env.get('BRAND_NAME') ?? 'SJ INVEST') } })
   })
   const data = (await res.json().catch(() => ({}))) as { groupId?: string; messageId?: string; errorMessage?: string; message?: string }
   if (!res.ok) return { ok: false, error: data.errorMessage || data.message || `솔라피 MMS 오류 (HTTP ${res.status})` }

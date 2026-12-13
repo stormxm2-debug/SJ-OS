@@ -233,7 +233,7 @@ export default function SalesRecruitingListPage(): JSX.Element {
 
       {!supa ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
-          전산(서버) 연동 환경에서만 동작합니다. 웹앱(sj-invest)에서 로그인 후 이용하세요.
+          전산(서버) 연동 환경에서만 동작합니다. 웹앱에서 로그인 후 이용하세요.
         </div>
       ) : null}
       {err ? (
