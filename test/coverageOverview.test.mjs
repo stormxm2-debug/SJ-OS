@@ -29,18 +29,34 @@ const comparison = (docs) => ({
   plans: docs.map((d) => ({ id: d.id, label: d.insurer, insurer: d.insurer, product: null, premium: 50000 }))
 })
 
-test('종합 제안서: 진단비·수술비는 회사별 합계, 가장 큰 안에 최고 표시', () => {
+test('종합 제안서: 사망·후유장해처럼 더할 수 있는 담보만 회사별 합계, 가장 큰 안에 최고 표시', () => {
   const cmp = comparison([
-    doc('a', '가상화재', [it('암진단', '일반암', 3000), it('암진단', '고액암', 2000), it('뇌혈관진단', '뇌혈관', 1000), it('수술비', '질병수술', 50)]),
-    doc('b', '가상손보', [it('암진단', '일반암', 3000), it('뇌혈관진단', '뇌혈관', 2000), it('수술비', '질병수술', 50)])
+    doc('a', '가상화재', [it('사망', '상해사망', 3000), it('사망', '질병사망', 2000), it('후유장해', '상해후유장해', 1000), it('치아', '임플란트', 50)]),
+    doc('b', '가상손보', [it('사망', '상해사망', 3000), it('후유장해', '상해후유장해', 2000), it('치아', '임플란트', 50)])
   ])
   const o = mod.buildCoverageOverview(cmp)
   const row = (c) => o.rows.find((r) => r.category === c)
-  assert.deepEqual(row('암진단').plans.map((p) => p.sum), [5000, 3000])
-  assert.deepEqual(row('암진단').best, [0])
-  assert.deepEqual(row('뇌혈관진단').best, [1])
-  assert.deepEqual(row('수술비').best, [], '금액이 같으면 최고 표시 없음')
+  assert.deepEqual(row('사망').plans.map((p) => p.sum), [5000, 3000])
+  assert.deepEqual(row('사망').best, [0])
+  assert.deepEqual(row('후유장해').best, [1])
+  assert.deepEqual(row('치아').best, [], '금액이 같으면 최고 표시 없음')
   assert.deepEqual(o.plans.map((p) => p.bestCount), [1, 1])
+})
+
+test('진단비·항암치료·수술비·골절은 합계를 내지 않고 개수만 센다 (종류별 탭에서 금액 확인)', () => {
+  const cmp = comparison([
+    doc('a', '가상화재', [it('암진단', '일반암', 3000), it('암진단', '고액암', 2000), it('뇌혈관진단', '뇌혈관', 1000), it('수술비', '질병수술', 50), it('항암치료', '표적항암', 3000)]),
+    doc('b', '가상손보', [it('암진단', '일반암', 3000), it('뇌혈관진단', '뇌혈관', 2000), it('심장진단', '허혈성', 1000), it('유사암', '유사암', 500), it('상해골절', '골절진단', 50)])
+  ])
+  const o = mod.buildCoverageOverview(cmp)
+  const row = (c) => o.rows.find((r) => r.category === c)
+  for (const c of ['암진단', '유사암', '항암치료', '뇌혈관진단', '심장진단', '수술비', '상해골절']) {
+    assert.equal(row(c).mode, 'count', c)
+    assert.deepEqual(row(c).best, [], c)
+    assert.ok(row(c).plans.every((p) => p.sum === 0), c)
+  }
+  assert.deepEqual(row('암진단').plans.map((p) => p.count), [2, 1])
+  assert.deepEqual(row('심장진단').missing, [0], '없는 보장은 그대로 잡힌다')
 })
 
 test('한 회사에만 없는 보장은 그 회사의 빠진 보장으로 잡힌다', () => {
