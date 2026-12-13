@@ -9,6 +9,8 @@
  *   VITE_BRAND_TAGLINE       로고 아래 한 줄 (없으면 숨김)
  *   VITE_BRAND_CEO_TITLE     증권 표지 서명 직함 (예: 총괄대표)
  *   VITE_BRAND_CEO_NAME      증권 표지 서명 이름
+ *   VITE_BRAND_SLOGAN         시작 화면 한 줄 (있으면 로그인 전에 시작 화면을 보여 준다)
+ *   VITE_BRAND_FOOTER         시작 화면 맨 아래 작은 글씨
  *   VITE_BRAND_MARK          마크 이미지 주소 (예: /brand/mark.png). 없으면 SJ 마크
  *   VITE_BRAND_SUPABASE_URL / VITE_BRAND_SUPABASE_ANON_KEY   이 회사 전용 서버 (공개 anon 키)
  */
@@ -19,6 +21,10 @@ export interface BrandConfig {
   tagline: string
   ceoTitle: string
   ceoName: string
+  /** 시작 화면 한 줄 — 비어 있으면 시작 화면 없이 바로 로그인 화면 */
+  slogan: string
+  /** 시작 화면 맨 아래 작은 글씨 */
+  footer: string
   /** 마크 이미지 주소 — 비어 있으면 기본(SJ) 마크를 쓴다. */
   markUrl: string
   supabaseUrl: string
@@ -48,6 +54,8 @@ export function resolveBrand(env: Record<string, string | undefined>): BrandConf
     tagline: v('VITE_BRAND_TAGLINE') || (isDefault ? DEFAULT_BRAND.tagline : ''),
     ceoTitle: v('VITE_BRAND_CEO_TITLE') || (isDefault ? DEFAULT_BRAND.ceoTitle : '대표'),
     ceoName: v('VITE_BRAND_CEO_NAME') || (isDefault ? DEFAULT_BRAND.ceoName : ''),
+    slogan: v('VITE_BRAND_SLOGAN'),
+    footer: v('VITE_BRAND_FOOTER'),
     markUrl: v('VITE_BRAND_MARK'),
     supabaseUrl: v('VITE_BRAND_SUPABASE_URL'),
     supabaseAnonKey: v('VITE_BRAND_SUPABASE_ANON_KEY'),
