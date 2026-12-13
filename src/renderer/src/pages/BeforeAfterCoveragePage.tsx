@@ -4,6 +4,7 @@ import { classifyFracture } from '@renderer/services/commercial/fractureBenefit'
 import { buildDiagnosisRows, DIAGNOSIS_CATEGORIES, DIAGNOSIS_GROUP_LABEL, type DiagnosisCategory } from '@renderer/services/commercial/diagnosisBenefit'
 import DraftNotice from '@renderer/components/system/DraftNotice'
 import { useDraft } from '@renderer/services/draft/draftStore'
+import CoverageGridTable from '@renderer/components/coverage/CoverageGridTable'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp, Save, UserRound, FolderOpen, Trash2 } from 'lucide-react'
@@ -107,7 +108,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const isMobile = useIsMobile()
   const [dailyCause, setDailyCause] = useState<DailyCause>('질병')
   const [dailyCare, setDailyCare] = useState<'none' | 'caregiver' | 'integrated'>('none')
-  const [resultTab, setResultTab] = useState<'summary' | 'overview' | 'daily' | 'surgery' | 'fracture' | 'diagnosis' | 'detail'>('summary')
+  const [resultTab, setResultTab] = useState<'grid' | 'summary' | 'overview' | 'daily' | 'surgery' | 'fracture' | 'diagnosis' | 'detail'>('grid')
   // 비교에서 뺀 회사안(체크 해제) — 저장에는 영향 없음
   const [excluded, setExcluded] = useState<string[]>([])
   const restoredVerdict = useRef<{ key: string; verdict?: CompareVerdict } | undefined>()
@@ -864,7 +865,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const tab = (resultTab === 'daily' && !showDaily) || (resultTab === 'surgery' && !showSurgery) || (resultTab === 'fracture' && !showFracture) || (resultTab === 'diagnosis' && !showDiagnosis) ? 'summary' : resultTab
   const tabBar = (
     <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#e2e8f0] bg-white p-1.5 text-[#0e1e3a]">
-      {([['summary', '요약 · 보험료 · AI 총평'], ['overview', '보장 종합'], ...(showDiagnosis ? [['diagnosis', '진단비']] : []), ...(showDaily ? [['daily', '입원비']] : []), ...(showSurgery ? [['surgery', '수술비']] : []), ...(showFracture ? [['fracture', '골절·화상']] : []), ['detail', '담보 상세']] as [typeof resultTab, string][]).map(([k, label]) => (
+      {([['grid', '보장분석표'], ['summary', '요약 · 보험료 · AI 총평'], ['overview', '보장 종합'], ...(showDiagnosis ? [['diagnosis', '진단비']] : []), ...(showDaily ? [['daily', '입원비']] : []), ...(showSurgery ? [['surgery', '수술비']] : []), ...(showFracture ? [['fracture', '골절·화상']] : []), ['detail', '담보 상세']] as [typeof resultTab, string][]).map(([k, label]) => (
         <button
           key={k}
           type="button"
@@ -877,8 +878,13 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     </div>
   )
 
+  // 보장분석표(엑셀 모양 격자) — 고친 내용은 올린 문서 묶음별로 저장 (회사안을 빼도 유지)
+  const gridKey = analysisDocs.map((d) => d.id).sort().join('|')
+  const gridCard = <CoverageGridTable cmp={cmp} customerName={customerName} docsKey={gridKey} onRemovePlan={togglePlan} />
+
   const multiView = (
     <>
+      {tab === 'grid' ? gridCard : null}
       {tab === 'summary' ? (
       <>
       {/* 월 보험료 — 회사별 */}
@@ -1238,6 +1244,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
       {hasResult && !multi ? (
         <>
+          {tab === 'grid' ? gridCard : null}
           {tab === 'summary' ? (
           <>
           {/* 히어로 — 보험료 절감/증가 */}
