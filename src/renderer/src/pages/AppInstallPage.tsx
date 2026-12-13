@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Smartphone, Monitor, QrCode, Copy, Check, Share2, Download, Link2, Loader2, Save, Globe } from 'lucide-react'
 import QRCode from 'qrcode'
+import { BRAND } from '@renderer/brand/brand'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
 import {
@@ -232,7 +233,7 @@ export default function AppInstallPage(): JSX.Element {
                 <img src={qr} alt="웹 주소 QR" className="h-40 w-40 rounded-xl border border-slate-800 bg-white p-2" />
                 <a
                   href={qr}
-                  download="sj-invest-qr.png"
+                  download={`${BRAND.isDefault ? 'sj-invest' : BRAND.id}-qr.png`}
                   className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#b0821f] hover:underline"
                 >
                   <Download className="h-3 w-3" /> QR 이미지 저장

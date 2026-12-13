@@ -227,7 +227,7 @@ async function trySendOne(
 
   const variables: Record<string, string> = {
     '#{고객명}': customer.name,
-    '#{담당자명}': staffName || 'SJ INVEST',
+    '#{담당자명}': staffName || (Deno.env.get('BRAND_NAME') ?? 'SJ INVEST'),
     '#{일시}': formatKst(schedule.starts_at),
     '#{장소}': schedule.location ?? '추후 안내',
     '#{미팅유형}': TYPE_LABEL[schedule.type] ?? '미팅'

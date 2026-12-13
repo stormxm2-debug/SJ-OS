@@ -88,3 +88,60 @@ jobs:
           echo "빌드 버전: \`$(cat dist/version.json)\`" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "직원 폰의 앱은 다음에 열 때 자동으로 새 버전으로 바뀝니다." >> $GITHUB_STEP_SUMMARY
+
+  # ── 다른 회사(브랜드) 사이트 ─────────────────────────────────────────────
+  # 같은 코드를 회사 설정(brands/<id>/brand.env)으로 다시 빌드해 그 회사 사이트에 올린다.
+  # SJ 배포가 성공한 뒤에만 돈다 — 검사는 위에서 이미 통과했으므로 다시 하지 않는다.
+  # 여기서 실패해도 SJ 사이트 배포에는 영향이 없다.
+  deploy-jhflow:
+    name: JH FLOW 빌드 · 배포
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: 코드 받기
+        uses: actions/checkout@v4
+
+      - name: Node 준비
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: 의존성 설치
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm ci
+
+      - name: 웹 빌드 (JH FLOW)
+        run: npm run build:web:brand -- jhflow
+
+      - name: 빌드 결과 확인
+        # SJ 이름이나 SJ 서버 주소가 섞여 나가면 안 된다.
+        run: |
+          test -f dist/index.html || { echo "::error::dist/index.html 이 없습니다 — 빌드 실패"; exit 1; }
+          test -f dist/version.json || { echo "::error::dist/version.json 이 없습니다"; exit 1; }
+          if grep -rl "kmjnluubjgyxkppxxjel" dist >/dev/null; then echo "::error::JH FLOW 빌드에 SJ 서버 주소가 들어 있습니다"; exit 1; fi
+          grep -rq "fzcicfvaupqmukaudjwl" dist || { echo "::error::JH FLOW 서버 주소가 빌드에 없습니다"; exit 1; }
+
+      - name: Cloudflare Pages 프로젝트 준비 (처음 한 번만 만들어진다)
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create jh-flow --production-branch=main
+
+      - name: Cloudflare Pages 배포
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=jh-flow --branch=main
+
+      - name: 배포 결과
+        run: |
+          echo "### JH FLOW 웹 배포 완료" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "빌드 버전: \`$(cat dist/version.json)\`" >> $GITHUB_STEP_SUMMARY

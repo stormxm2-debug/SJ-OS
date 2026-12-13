@@ -142,7 +142,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   // 문자 발송(설정 있을 때만)
   const from = digits(Deno.env.get('SOLAPI_SENDER_PHONE') ?? '')
-  const smsText = `[SJ INVEST] ${customerName}님, 건강보험 조회를 위해 아래 링크에서 본인확인(주민번호+간편인증)을 진행해 주세요.\n${url}\n(30분 이내 1회용 링크)`
+  const smsText = `[${Deno.env.get('BRAND_NAME') ?? 'SJ INVEST'}] ${customerName}님, 건강보험 조회를 위해 아래 링크에서 본인확인(주민번호+간편인증)을 진행해 주세요.\n${url}\n(30분 이내 1회용 링크)`
   let smsSent = false
   let smsError: string | undefined
   if (from) {
