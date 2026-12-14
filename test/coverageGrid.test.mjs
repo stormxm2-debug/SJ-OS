@@ -245,3 +245,8 @@ test('간병인 일당 — 상해·질병은 더하지 않는다(같으면 한 �
   grid = g.buildGrid(mk([cell('상해간병인사용일당', 15, '삼성')], []))
   assert.equal(byLabel(grid, '간병인지원비').before, 15)
 })
+
+test('간병인지원비 줄에 요양병원용 일당이 합쳐지지 않는다', () => {
+  const c = { ...cmp, rows: [{ category: '입원비', before: [cell('간병인사용일당(요양병원제외)', 15, '삼성'), cell('질병 요양병원 간병인사용일당', 5, '삼성'), cell('간병인사용일당(요양병원)', 5, '현대')], plans: [[], []] }] }
+  assert.equal(byLabel(g.buildGrid(c), '간병인지원비').before, 15)
+})

@@ -141,6 +141,16 @@ export function canonCoverage(category: CoverageCategory, label: string): Canon 
     const t = sm.replace(/\d+\s*[~\-]\s*\d+급/g, '').match(/(\d{1,2})급/)
     return { name: t ? `자동차사고부상 ${Number(t[1])}급` : '자동차사고부상', category: '운전자', order: 500 + (t ? Number(t[1]) : 0) }
   }
+  // 간병인 사용일당은 일반 병원 기준 금액만 본다 — 요양병원용 일당(금액이 따로 작다)은 합치지 않고 숨긴다.
+  // '요양병원 제외' 라고 적힌 것은 일반 일당이므로 그대로 둔다. 간호·간병통합서비스용은 통합간호간병 줄로.
+  // (괄호 안 조건은 위 정리 단계에서 지워질 수 있어 원래 담보명으로 본다)
+  const raw = label.replace(/\s+/g, '')
+  if (/간병인/.test(raw)) {
+    if (/요양/.test(raw) && !/요양[^)]*제외/.test(raw)) return null
+    if (/간호.?간병|통합간호/.test(raw) && !/(간호.?간병|통합간호)[^)]*제외/.test(raw)) {
+      return { name: '통합간호간병', category: '입원비', order: NAME_ORDER.indexOf('통합간호간병') }
+    }
+  }
   // 납입면제·보험료 납입지원은 맨 아래 '납입면제'로
   if (/납입면제|납면|납입지원/.test(sm)) return { name: cleaned.replace(/^보험료/, '').trim() || cleaned, category: '기타', order: 0, group: '납입면제', bottom: true }
   for (let i = 0; i < RULES.length; i++) {
