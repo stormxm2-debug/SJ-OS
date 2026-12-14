@@ -115,7 +115,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
   useEffect(() => {
     void (async () => {
-      const r = await listCustomers()
+      // 내 담당 고객만 — 대표·총무처럼 전체를 볼 수 있는 계정에서도 다른 직원의 고객이 검색칸에 섞이지 않게 한다.
+      const r = await listCustomers({ mineOnly: true })
       if (r.ok) setCustomers(r.customers)
       const s = await listBAAnalyses()
       if (s.ok) setSaved(s.items)
