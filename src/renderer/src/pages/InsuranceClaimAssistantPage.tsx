@@ -45,6 +45,7 @@ import {
   type ClaimJob
 } from '@renderer/services/insurance-claim/claimJobManager'
 import { listCustomers } from '@renderer/services/commercial/customerService'
+import { useSession } from '@renderer/navigation/SessionContext'
 import {
   deletePolicyTerm,
   restructurePolicyTerm,
@@ -85,6 +86,7 @@ const DOC_TYPE_STYLE: Record<string, string> = {
 }
 
 export default function InsuranceClaimAssistantPage(): JSX.Element {
+  const { session } = useSession()
   const [phase, setPhase] = useState<Phase>('upload')
   const [files, setFiles] = useState<File[]>([])
   const [dragOver, setDragOver] = useState(false)
@@ -211,9 +213,11 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
   const filteredCustomers = useMemo(() => {
     const q = customerQuery.trim().toLowerCase()
-    if (!q) return customers.slice(0, 8)
-    return customers.filter((c) => c.name.toLowerCase().includes(q) || (c.phone ?? '').includes(q)).slice(0, 8)
-  }, [customers, customerQuery])
+    // 검색칸에는 내 담당 고객만 — 전체 목록(customers)은 지난 청구 건의 고객 이름 조회에 그대로 쓴다.
+    const mine = customers.filter((c) => c.ownerStaffId === session.id)
+    if (!q) return mine.slice(0, 8)
+    return mine.filter((c) => c.name.toLowerCase().includes(q) || (c.phone ?? '').includes(q)).slice(0, 8)
+  }, [customers, customerQuery, session.id])
 
   const supported = (f: File): boolean => f.type === 'application/pdf' || f.type.startsWith('image/')
 
