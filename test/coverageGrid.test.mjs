@@ -199,3 +199,31 @@ test('실비: 세대(문서 표기 우선, 없으면 계약일) · 가입년도 
   assert.equal(g.silsonValue(cells), '3세대 · 2019년 가입 · 입원 5,000만 · 통원 30만')
   assert.equal(g.silsonValue([{ label: '실손의료비', amountText: '가입', amountManwon: null, insurer: 'A' }]), '가입')
 })
+
+test('넓은 담보는 좁은 병에도 금액이 들어간다 — 뇌혈관→뇌졸중·뇌출혈, 허혈성→급성심근경색', () => {
+  const c = {
+    ...cmp,
+    rows: [
+      { category: '뇌혈관진단', before: [cell('뇌출혈진단비', 2000)], plans: [[cell('뇌혈관질환진단비', 1000)], [cell('뇌졸중진단비', 500)]] },
+      { category: '심장진단', before: [cell('급성심근경색진단비', 3000)], plans: [[cell('허혈성심장질환진단비', 1000)], []] }
+    ]
+  }
+  const grid = g.buildGrid(c)
+  // 현재: 뇌출혈만 가입 → 넓은 줄에는 안 들어간다
+  assert.equal(byLabel(grid, '뇌혈관 진단').before, null)
+  assert.equal(byLabel(grid, '뇌졸중 진단').before, null)
+  assert.equal(byLabel(grid, '뇌출혈진단비').before, 2000)
+  // 1번 회사: 뇌혈관 1000 → 뇌졸중·뇌출혈에도 1000
+  assert.equal(byLabel(grid, '뇌혈관 진단').plans[0], 1000)
+  assert.equal(byLabel(grid, '뇌졸중 진단').plans[0], 1000)
+  assert.equal(byLabel(grid, '뇌출혈진단비').plans[0], 1000)
+  // 2번 회사: 뇌졸중 500 → 뇌출혈에도 500, 뇌혈관에는 없음
+  assert.equal(byLabel(grid, '뇌혈관 진단').plans[1], null)
+  assert.equal(byLabel(grid, '뇌졸중 진단').plans[1], 500)
+  assert.equal(byLabel(grid, '뇌출혈진단비').plans[1], 500)
+  // 허혈성 1000 → 급성심근경색에도 1000, 반대로는 안 들어간다
+  assert.equal(byLabel(grid, '허혈성 진단').before, null)
+  assert.equal(byLabel(grid, '급성심근경색').before, 3000)
+  assert.equal(byLabel(grid, '허혈성 진단').plans[0], 1000)
+  assert.equal(byLabel(grid, '급성심근경색').plans[0], 1000)
+})

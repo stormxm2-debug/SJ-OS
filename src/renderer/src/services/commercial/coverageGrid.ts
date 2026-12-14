@@ -194,10 +194,12 @@ export const GRID_TEMPLATE: TplRow[] = [
   { id: 'cancerTarget', group: '암 진단비', label: '표적항암치료', from: ['표적·면역 항암치료'] },
   { id: 'cancerProton', group: '암 진단비', label: '중입자·양성자', from: ['중입자·양성자 치료'], optional: true },
   { id: 'brain', group: '뇌 진단비', label: '뇌혈관 진단', from: ['뇌혈관질환 진단'] },
-  { id: 'stroke', group: '뇌 진단비', label: '뇌졸중 진단', from: ['뇌졸중 진단'] },
-  { id: 'bleed', group: '뇌 진단비', label: '뇌출혈진단비', from: ['뇌출혈 진단'] },
+  // 넓은 담보는 좁은 병도 보장한다 — 뇌혈관 ⊃ 뇌졸중 ⊃ 뇌출혈, 허혈성 ⊃ 급성심근경색.
+  // 그래서 좁은 줄에는 넓은 담보 금액까지 더해 "그 병에 걸리면 받는 돈"을 보여 준다.
+  { id: 'stroke', group: '뇌 진단비', label: '뇌졸중 진단', from: ['뇌졸중 진단', '뇌혈관질환 진단'] },
+  { id: 'bleed', group: '뇌 진단비', label: '뇌출혈진단비', from: ['뇌출혈 진단', '뇌졸중 진단', '뇌혈관질환 진단'] },
   { id: 'heart', group: '심장', label: '허혈성 진단', from: ['허혈성심장질환 진단'] },
-  { id: 'ami', group: '심장', label: '급성심근경색', from: ['급성심근경색 진단'] },
+  { id: 'ami', group: '심장', label: '급성심근경색', from: ['급성심근경색 진단', '허혈성심장질환 진단'] },
   { id: 'arrhythmia', group: '심장', label: '부정맥 진단', from: ['부정맥 진단'], optional: true },
   { id: 'cardio', group: '심장', label: '심혈관질환 진단', from: ['심혈관질환 진단'], optional: true },
   { id: 'carer', group: '입원비', label: '간병인지원비', from: ['간병인사용 일당(상해)', '간병인사용 일당(질병)', '간병인사용 일당'] },
