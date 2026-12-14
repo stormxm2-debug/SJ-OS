@@ -227,3 +227,21 @@ test('넓은 담보는 좁은 병에도 금액이 들어간다 — 뇌혈관→�
   assert.equal(byLabel(grid, '허혈성 진단').plans[0], 1000)
   assert.equal(byLabel(grid, '급성심근경색').plans[0], 1000)
 })
+
+test('간병인 일당 — 상해·질병은 더하지 않는다(같으면 한 금액, 다르면 따로), 구분 없는 담보는 양쪽에 더한다', () => {
+  const mk = (before, plan) => ({ ...cmp, rows: [{ category: '입원비', before, plans: [plan, []] }] })
+  // 예전 증권: 상해 15 + 질병 15 → 30 이 아니라 15. 새 증권: 구분 없이 15
+  let grid = g.buildGrid(mk([cell('상해간병인사용일당', 15, '삼성'), cell('질병간병인사용일당', 15, '삼성')], [cell('간병인사용일당(요양병원제외)', 15, '현대')]))
+  assert.equal(byLabel(grid, '간병인지원비').before, 15)
+  assert.equal(byLabel(grid, '간병인지원비').plans[0], 15)
+  assert.equal(g.changeOf(byLabel(grid, '간병인지원비')).kind, 'same')
+  // 상해·질병 금액이 다르면 따로 보여 준다
+  grid = g.buildGrid(mk([cell('상해간병인사용일당', 15, '삼성'), cell('질병간병인사용일당', 10, '삼성')], []))
+  assert.equal(byLabel(grid, '간병인지원비').before, '상해15 질병10')
+  // 구분 없는 담보 7 + 질병만 10 → 17
+  grid = g.buildGrid(mk([cell('간병인사용일당', 7, '현대'), cell('질병간병인사용일당', 10, '삼성')], []))
+  assert.equal(byLabel(grid, '간병인지원비').before, 17)
+  // 한 가지만 있으면 그대로
+  grid = g.buildGrid(mk([cell('상해간병인사용일당', 15, '삼성')], []))
+  assert.equal(byLabel(grid, '간병인지원비').before, 15)
+})
