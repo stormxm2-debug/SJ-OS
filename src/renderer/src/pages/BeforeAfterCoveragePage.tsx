@@ -469,7 +469,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     if (has23) rooms.push({ room: 'room23', label: '2~3인실' })
     if (has1) rooms.push({ room: 'room1', label: '1인실' })
     if (cells.some((c) => c.icu > 0)) rooms.push({ room: 'icu', label: '중환자실' })
-    if (cells.some((c) => c.late > 0)) rooms.push({ room: 'late', label: '181일 이후' })
+    // 181일 이후에만 나오는 담보는 표에 넣지 않는다(대표 요청)
     return rooms.map((r, idx) => ({ h, ...r, first: idx === 0 }))
   })
   const dailyCard = showDaily ? (
@@ -571,7 +571,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           </div>
         ) : null}
         <p className="text-[11px] leading-relaxed text-[#94a3b8]">
-          {isMobile ? '초록 칸 = 회사안 중 가장 큰 금액. ' : ''}각 칸 = 그 병원·병실에 입원했을 때 하루에 받는 총액(기본 입원일당 + 해당 병실 일당 + 위에서 고른 간병 방식). 중환자실·181일 이후 줄은 간병 방식과 무관합니다. ‘합계’ 열은 체크한 회사를 모두 함께 가입했을 때입니다. 상급종합병원은 종합병원 담보도 함께 받는 것으로 계산했고, 지급 한도일수(30일·180일 등)는 약관으로 확인하세요.
+          {isMobile ? '초록 칸 = 회사안 중 가장 큰 금액. ' : ''}각 칸 = 그 병원·병실에 입원했을 때 하루에 받는 총액(기본 입원일당 + 해당 병실 일당 + 위에서 고른 간병 방식). 중환자실 줄은 간병 방식과 무관합니다. 181일 이후에만 나오는 담보는 넣지 않았습니다. ‘합계’ 열은 체크한 회사를 모두 함께 가입했을 때입니다. 상급종합병원은 종합병원 담보도 함께 받는 것으로 계산했고, 지급 한도일수(30일·180일 등)는 약관으로 확인하세요.
         </p>
       </div>
     </Card>
@@ -679,7 +679,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     )
   }
 
-  // 간병인 — 간병인사용 일당·간호간병통합 일당만 따로, 병원·기간별로 본다.
+  // 간병인 — 간병인사용 일당·간호간병통합 일당만 따로, 병원별로 본다. (181일 이후 담보는 무시)
   const careSrc = dailyCols.filter((c) => c.kind !== 'sum')
   const careCols: SplitCol[] = careSrc.map((c) => ({ id: c.id, label: c.label, color: c.color, kind: c.kind === 'before' ? ('before' as const) : ('plan' as const), items: [] }))
   const careRows = buildCareRows(careSrc.map((c) => c.table), dailyCause)
@@ -701,10 +701,10 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     </div>
   )
   const careNote =
-    '하루에 받는 금액입니다(간병인 사용 일당과 간호·간병통합서비스 일당은 같은 날 함께 받을 수 없어 따로 봅니다). 금액이 같은 병원은 한 줄로 묶었습니다. ‘합계’ 열은 체크한 회사를 모두 함께 가입했을 때입니다. 하루 사용시간 조건(6시간·8시간 이상)과 지급 한도일수는 약관으로 확인하세요.'
+    '하루에 받는 금액입니다(간병인 사용 일당과 간호·간병통합서비스 일당은 같은 날 함께 받을 수 없어 따로 봅니다). 금액이 같은 병원은 한 줄로 묶었습니다. 181일 이후에만 나오는 담보는 넣지 않았습니다. ‘합계’ 열은 체크한 회사를 모두 함께 가입했을 때입니다. 하루 사용시간 조건(6시간·8시간 이상)과 지급 한도일수는 약관으로 확인하세요.'
   const careCard = showCare ? (
     careRows.length > 0 ? (
-      splitCard('간병인 — 병원·기간별 하루 얼마 받나', '병원 · 기간', careCols, careRows, { caregiver: '간병인 사용 일당', integrated: '간호·간병통합서비스 일당' }, careNote, {
+      splitCard('간병인 — 병원별 하루 얼마 받나', '병원', careCols, careRows, { caregiver: '간병인 사용 일당', integrated: '간호·간병통합서비스 일당' }, careNote, {
         top: careCauseToggle,
         bottom:
           careExcluded.length > 0 ? (
@@ -719,7 +719,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           ) : null
       })
     ) : (
-      <Card title="간병인 — 병원·기간별 하루 얼마 받나" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+      <Card title="간병인 — 병원별 하루 얼마 받나" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
         <div className="space-y-2 p-1 text-[#0e1e3a]">
           {careCauseToggle}
           <p className="text-[12px] font-semibold text-[#64748b]">{dailyCause}으로 입원했을 때 받는 간병인 사용 일당·간호간병통합 일당이 없습니다.</p>

@@ -106,7 +106,7 @@ test('간병인은 "간병인사용 일당"만 인식한다 (메리츠·롯데 �
   assert.equal(t['질병']['요양병원'].caregiver, 5)
 })
 
-test('간병인만 따로 보는 표 — 병원·기간별 줄, 같은 금액 병원은 한 줄로', () => {
+test('간병인만 따로 보는 표 — 병원별 줄, 같은 금액 병원은 한 줄로, 181일 이후는 무시', () => {
   const d = (label, n) => ({ label, amountManwon: n, amountText: `${n}만원/일` })
   // 메리츠 실제 담보명
   const meritz = m.buildDailyTable([
@@ -120,19 +120,17 @@ test('간병인만 따로 보는 표 — 병원·기간별 줄, 같은 금액 �
   const kb = m.buildDailyTable([d('간병인사용 질병입원일당Ⅱ(요양병원 제외, 1-180일)(맞춤고지)', 10), d('간병인사용질병입원일당(1일이상)(요양병원)(맞춤고지)', 5)])
   const rows = m.buildCareRows([meritz, kb], '질병')
   const by = Object.fromEntries(rows.map((r) => [`${r.cause}|${r.label}`, r.values]))
-  assert.deepEqual(by['caregiver|일반·종합·상급종합 병원 · 1~180일'], [15, 10])
-  assert.deepEqual(by['caregiver|일반·종합·상급종합 병원 · 181일 이후'], [15, 0])
-  assert.deepEqual(by['caregiver|요양병원 · 1~180일'], [5, 5])
-  assert.deepEqual(by['caregiver|한방병원 · 1~180일'], [15, 10])
-  assert.deepEqual(by['integrated|일반·종합·상급종합 병원 · 1~180일'], [7, 0])
-  assert.deepEqual(by['integrated|일반·종합·상급종합 병원 · 181일 이후'], [7, 0])
-  assert.deepEqual(by['integrated|요양·한방 병원 · 1~180일'], [7, 0])
+  assert.deepEqual(by['caregiver|일반·종합·상급종합·한방 병원'], [15, 10])
+  assert.deepEqual(by['caregiver|요양병원'], [5, 5])
+  assert.deepEqual(by['integrated|모든 병원'], [7, 0])
+  // 181일 이후 줄은 만들지 않는다
+  assert.ok(rows.every((r) => !r.label.includes('181일')))
   // 일시금 간병인비용지원(100만원)은 어디에도 들어가지 않는다
   assert.ok(rows.every((r) => r.values.every((n) => n < 100)))
   // 상해에는 간병 담보가 없다
   assert.equal(m.buildCareRows([meritz, kb], '상해').length, 0)
-  // 181일 이후 담보가 없으면 기간 표시를 붙이지 않는다
-  assert.deepEqual(m.buildCareRows([kb], '질병').map((r) => r.label), ['일반·종합·상급종합·한방 병원', '요양병원'])
+  // 필요하면 기간별 줄도 만들 수 있다
+  assert.ok(m.buildCareRows([meritz, kb], '질병', true).some((r) => r.label.includes('181일 이후')))
 })
 
 test('365일 한도 담보는 181일 이후 구간에도 들어간다', () => {

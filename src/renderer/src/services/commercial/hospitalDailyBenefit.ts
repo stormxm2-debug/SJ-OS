@@ -227,10 +227,11 @@ export interface CareRow {
 const SHORT_HOSPITAL: Record<HospitalType, string> = { '일반 병·의원': '일반', 종합병원: '종합', 상급종합병원: '상급종합', 요양병원: '요양', 한방병원: '한방' }
 
 /**
- * 간병인사용 일당·간호간병통합 일당만 뽑아 병원 × 기간(1~180일 / 181일 이후)별 줄로 만든다.
+ * 간병인사용 일당·간호간병통합 일당만 뽑아 병원별 줄로 만든다.
+ * 181일 이후에만 나오는 담보는 무시한다(대표 요청) — includeLate 를 켜면 기간별 줄도 만든다.
  * 금액이 모든 열에서 똑같은 병원들은 한 줄로 합쳐 보여 준다(예: '일반·종합·상급종합').
  */
-export function buildCareRows(tables: DailyTable[], cause: DailyCause): CareRow[] {
+export function buildCareRows(tables: DailyTable[], cause: DailyCause, includeLate = false): CareRow[] {
   const rows: CareRow[] = []
   const kinds: { key: 'caregiver' | 'integrated'; early: (c: DailyCell) => number; late: (c: DailyCell) => number; order: number }[] = [
     { key: 'caregiver', early: (c) => c.caregiver, late: (c) => c.lateCaregiver, order: 100 },
@@ -238,7 +239,7 @@ export function buildCareRows(tables: DailyTable[], cause: DailyCause): CareRow[
   ]
   for (const k of kinds) {
     // 병원별 [1~180일 값들, 181일 이후 값들]
-    const per = HOSPITAL_TYPES.map((h) => ({ h, early: tables.map((t) => k.early(t[cause][h])), late: tables.map((t) => k.late(t[cause][h])) }))
+    const per = HOSPITAL_TYPES.map((h) => ({ h, early: tables.map((t) => k.early(t[cause][h])), late: tables.map((t) => (includeLate ? k.late(t[cause][h]) : 0)) }))
     const anyLate = per.some((x) => x.late.some((n) => n > 0))
     // 값이 완전히 같은 병원끼리 묶는다 (처음 나온 순서 유지)
     const groups: { hs: HospitalType[]; early: number[]; late: number[] }[] = []
