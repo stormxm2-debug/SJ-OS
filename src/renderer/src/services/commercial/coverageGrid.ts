@@ -176,8 +176,8 @@ interface TplRow {
   from: string[]
   /** 값이 있을 때만 보이는 줄 */
   optional?: boolean
-  /** cost: 비용담보(가입) · brainHeart: '뇌500 심500' */
-  mode?: 'cost' | 'brainHeart'
+  /** cost: 비용담보(가입) · brainHeart: '뇌500 심500' · carer: 간병인 일당(상해·질병은 더하지 않는다) */
+  mode?: 'cost' | 'brainHeart' | 'carer'
   /** 질병|상해 두 칸 (수술비 1~5종) */
   pair?: [string[], string[]]
 }
@@ -202,7 +202,7 @@ export const GRID_TEMPLATE: TplRow[] = [
   { id: 'ami', group: '심장', label: '급성심근경색', from: ['급성심근경색 진단', '허혈성심장질환 진단'] },
   { id: 'arrhythmia', group: '심장', label: '부정맥 진단', from: ['부정맥 진단'], optional: true },
   { id: 'cardio', group: '심장', label: '심혈관질환 진단', from: ['심혈관질환 진단'], optional: true },
-  { id: 'carer', group: '입원비', label: '간병인지원비', from: ['간병인사용 일당(상해)', '간병인사용 일당(질병)', '간병인사용 일당'] },
+  { id: 'carer', group: '입원비', label: '간병인지원비', from: ['간병인사용 일당(상해)', '간병인사용 일당(질병)', '간병인사용 일당'], mode: 'carer' },
   { id: 'nursing', group: '입원비', label: '통합간호간병', from: ['통합간호간병'], optional: true },
   { id: 'hospInj', group: '입원비', label: '상해 입원비', from: ['상해입원 일당'] },
   { id: 'hospSick', group: '입원비', label: '질병 입원비', from: ['질병입원 일당'] },
@@ -240,6 +240,19 @@ function combine(vals: GridValue[], mode?: TplRow['mode'], names?: string[]): Gr
     }
     const both = [part(/뇌/, '뇌'), part(/심장/, '심')].filter(Boolean)
     if (both.length === 2) return both.join(' ')
+  }
+  if (mode === 'carer') {
+    // 상해 일당과 질병 일당은 같은 날 둘 다 받는 돈이 아니다 — 더하면 하루 금액이 두 배로 보인다.
+    // 상해·질병 구분 없는 담보(공통)는 어느 쪽이든 받으므로 양쪽에 더한다.
+    const num = (re: RegExp, not?: RegExp): number =>
+      set.filter((x) => typeof x.v === 'number' && re.test(x.n) && !(not && not.test(x.n))).reduce((a, x) => a + (x.v as number), 0)
+    const inj = num(/\(상해\)/)
+    const sick = num(/\(질병\)/)
+    const common = num(/./, /\((상해|질병)\)/)
+    if (inj + sick + common > 0) {
+      if (inj > 0 && sick > 0 && inj !== sick) return `상해${fmtGrid(common + inj)} 질병${fmtGrid(common + sick)}`
+      return common + Math.max(inj, sick)
+    }
   }
   const nums = set.filter((x) => typeof x.v === 'number').map((x) => x.v as number)
   if (nums.length) return nums.reduce((a, n) => a + n, 0)
