@@ -237,7 +237,7 @@ test('간병인 일당 — 상해·질병은 더하지 않는다(같으면 한 �
   assert.equal(g.changeOf(byLabel(grid, '간병인지원비')).kind, 'same')
   // 상해·질병 금액이 다르면 따로 보여 준다
   grid = g.buildGrid(mk([cell('상해간병인사용일당', 15, '삼성'), cell('질병간병인사용일당', 10, '삼성')], []))
-  assert.equal(byLabel(grid, '간병인지원비').before, '상해15 질병10')
+  assert.equal(byLabel(grid, '간병인지원비').before, '상이(상해15·질병10)')
   // 구분 없는 담보 7 + 질병만 10 → 17
   grid = g.buildGrid(mk([cell('간병인사용일당', 7, '현대'), cell('질병간병인사용일당', 10, '삼성')], []))
   assert.equal(byLabel(grid, '간병인지원비').before, 17)

@@ -250,7 +250,7 @@ function combine(vals: GridValue[], mode?: TplRow['mode'], names?: string[]): Gr
     const sick = num(/\(질병\)/)
     const common = num(/./, /\((상해|질병)\)/)
     if (inj + sick + common > 0) {
-      if (inj > 0 && sick > 0 && inj !== sick) return `상해${fmtGrid(common + inj)} 질병${fmtGrid(common + sick)}`
+      if (inj > 0 && sick > 0 && inj !== sick) return `상이(상해${fmtGrid(common + inj)}·질병${fmtGrid(common + sick)})`
       return common + Math.max(inj, sick)
     }
   }
