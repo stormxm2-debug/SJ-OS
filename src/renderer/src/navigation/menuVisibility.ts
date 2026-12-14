@@ -1,3 +1,5 @@
+import { BRAND } from '../brand/brand'
+
 /**
  * 메뉴에 보이는 항목 목록 (단일 기준).
  * 화면(route)은 그대로 두고, 메뉴에서만 이 목록의 항목을 요청한 순서대로 보여 준다.
@@ -22,7 +24,17 @@ export const VISIBLE_MENU_KEYS: string[] = [
  * 메뉴 어디에도(메뉴·전체 메뉴, 데스크톱·모바일) 보이지 않게 할 항목 (대표 지시).
  * 화면(route) 자체는 남겨 둔다 — 다시 보이게 하려면 여기서 키만 빼면 된다.
  */
+/**
+ * 다른 회사 배포에서만 숨기는 항목 — SJ 제휴처 링크와 SJ 앱 자체를 개발·배포하는 도구.
+ * (SJ 배포에는 영향 없음. 그 회사가 쓰게 되면 여기서 키만 빼면 된다.)
+ */
+export const OTHER_BRAND_HIDDEN_MENU_KEYS: string[] = [
+  'bojang114', // 한장보험료 비교 (SJ 제휴처 주소)
+  'remote-runner', 'release', 'devops', 'devos', 'devprompt', 'app-builder', 'autopilot', 'backlog', 'cto', 'pm', 'qa', 'projects', 'workers', 'ai-team-guide', 'dev-requests', 'sj-marketing'
+]
+
 export const REMOVED_MENU_KEYS: string[] = [
+  ...(BRAND.isDefault ? [] : OTHER_BRAND_HIDDEN_MENU_KEYS),
   'salary', // 급여 계산기
   'sales-activity', // 영업활동
   'stats-report', // 통계 리포트

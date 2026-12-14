@@ -7,6 +7,11 @@ import {
   remoteSubscribe
 } from './managerContactsAdapter'
 
+// 기본 연락처는 SJ 담당 매니저 명단이다 — 다른 회사용 빌드에는 번들에 아예 싣지 않고 빈 목록에서 시작한다.
+declare const __SJ_OTHER_BRAND_BUILD__: boolean | undefined
+const INITIAL_CONTACTS: ContactsData =
+  typeof __SJ_OTHER_BRAND_BUILD__ !== 'undefined' && __SJ_OTHER_BRAND_BUILD__ === true ? ({ sonbo: [], saengbo: [] } as ContactsData) : MANAGER_CONTACTS_SEED
+
 /**
  * 매니저 연락처 — 보험사 설계매니저·부지점장·지점장 연락망.
  *
@@ -77,7 +82,7 @@ export function loadContacts(): ContactsData {
   } catch {
     /* ignore */
   }
-  const seed = normalizeData(MANAGER_CONTACTS_SEED)
+  const seed = normalizeData(INITIAL_CONTACTS)
   saveContacts(seed)
   return seed
 }

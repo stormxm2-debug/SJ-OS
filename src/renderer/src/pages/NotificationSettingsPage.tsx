@@ -1,4 +1,4 @@
-import { BRAND } from '@renderer/brand/brand'
+import { BRAND, BRAND_SHORT } from '@renderer/brand/brand'
 import { useEffect, useState } from 'react'
 import { Bell, BellRing, CheckCircle2, AlertTriangle, Loader2, Monitor, Smartphone, Send, Timer } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
@@ -40,7 +40,7 @@ function isStandalone(): boolean {
 
 /** 이 기기에서 바로 OS 알림을 띄운다 (안드로이드 크롬은 서비스워커로만 띄울 수 있다). */
 async function showLocalTest(): Promise<boolean> {
-  const title = 'SJ 알림 테스트 (이 기기)'
+  const title = `${BRAND_SHORT} 알림 테스트 (이 기기)`
   const body = '이 알림이 보이면 이 기기에서 알림이 정상입니다.'
   try {
     if ('serviceWorker' in navigator) {
@@ -149,7 +149,7 @@ export default function NotificationSettingsPage(): JSX.Element {
       }
       setMsg({
         ok: true,
-        text: `이 기기에 바로 1개, 서버를 거쳐 내 기기 ${r.devices}대 중 ${r.sent}대로 시험 알림을 보냈습니다. 몇 초 안에 "SJ 알림 테스트 🔔"가 오면 정상입니다.`
+        text: `이 기기에 바로 1개, 서버를 거쳐 내 기기 ${r.devices}대 중 ${r.sent}대로 시험 알림을 보냈습니다. 몇 초 안에 "${BRAND_SHORT} 알림 테스트 🔔"가 오면 정상입니다.`
       })
     } finally {
       setBusy(null)
@@ -181,7 +181,7 @@ export default function NotificationSettingsPage(): JSX.Element {
         {electron ? (
           <p className="mt-3 flex items-start gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-[12px] text-indigo-800">
             <Monitor className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            PC 앱은 켜져 있는 동안 알림이 뜹니다. 앱을 꺼 두어도 알림을 받으려면 크롬이나 엣지에서 SJ 사이트를 열고 거기서 알림을 켜 주세요.
+            PC 앱은 켜져 있는 동안 알림이 뜹니다. 앱을 꺼 두어도 알림을 받으려면 크롬이나 엣지에서 {BRAND_SHORT} 사이트를 열고 거기서 알림을 켜 주세요.
           </p>
         ) : null}
 
@@ -248,9 +248,9 @@ export default function NotificationSettingsPage(): JSX.Element {
 
       <Card title="컴퓨터(PC) 알림 켜는 방법" icon={<Monitor className="h-4 w-4 text-indigo-600" />}>
         <Guide
-          title="① 크롬·엣지에서 SJ 사이트를 쓸 때 (앱을 닫아도 알림 받기)"
+          title={`① 크롬·엣지에서 ${BRAND_SHORT} 사이트를 쓸 때 (앱을 닫아도 알림 받기)`}
           steps={[
-            '크롬 또는 엣지로 SJ 사이트에 로그인합니다.',
+            `크롬 또는 엣지로 ${BRAND_SHORT} 사이트에 로그인합니다.`,
             '이 화면의 [알림 켜기]를 누르고, 주소창 아래 뜨는 창에서 [허용]을 누릅니다.',
             '차단했었다면: 주소창 왼쪽 자물쇠(또는 설정) 아이콘 → 사이트 설정 → 알림 → [허용]으로 바꾸고 새로고침합니다.',
             '브라우저를 닫아도 받으려면: 크롬 설정 → 시스템 → "Google Chrome이 종료되어도 백그라운드 앱 계속 실행" 켜기 (엣지: 설정 → 시스템 및 성능 → "Microsoft Edge가 닫힌 후에도 백그라운드 확장 및 앱 계속 실행" 켜기).',
@@ -284,7 +284,7 @@ export default function NotificationSettingsPage(): JSX.Element {
         <Guide
           title="안드로이드(갤럭시 등)"
           steps={[
-            '크롬으로 SJ 사이트에 로그인합니다 (홈 화면에 추가해 앱처럼 써도 됩니다).',
+            `크롬으로 ${BRAND_SHORT} 사이트에 로그인합니다 (홈 화면에 추가해 앱처럼 써도 됩니다).`,
             '[알림 켜기] → [허용]을 누릅니다.',
             '차단했었다면: 폰 설정 → 애플리케이션 → Chrome → 알림 → 허용, 그리고 크롬 주소창 자물쇠 → 권한 → 알림 허용.',
             '[알림 테스트]로 확인합니다.'
@@ -293,11 +293,11 @@ export default function NotificationSettingsPage(): JSX.Element {
         <Guide
           title="아이폰"
           steps={[
-            '사파리로 SJ 사이트를 엽니다.',
+            `사파리로 ${BRAND_SHORT} 사이트를 엽니다.`,
             '아래 가운데 [공유] 버튼 → [홈 화면에 추가]를 누릅니다.',
-            '홈 화면에 생긴 SJ 아이콘으로 앱을 열고 로그인합니다 (사파리 창에서는 알림이 안 옵니다).',
+            `홈 화면에 생긴 ${BRAND_SHORT} 아이콘으로 앱을 열고 로그인합니다 (사파리 창에서는 알림이 안 옵니다).`,
             '[알림 켜기] → [허용] 후 [알림 테스트]로 확인합니다.',
-            '안 오면: 아이폰 설정 → 알림 → SJ → 알림 허용 켜기.'
+            `안 오면: 아이폰 설정 → 알림 → ${BRAND_SHORT} → 알림 허용 켜기.`
           ]}
         />
       </Card>

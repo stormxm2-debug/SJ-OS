@@ -1,4 +1,4 @@
-import { BRAND } from '@renderer/brand/brand'
+import { BRAND, BRAND_SHORT } from '@renderer/brand/brand'
 import { useEffect, useMemo, useState } from 'react'
 import {
   CalendarDays,
@@ -252,7 +252,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
-      a.download = `SJ-월간일정-${monthAnchor.year}-${String(monthAnchor.monthIndex0 + 1).padStart(2, '0')}.pdf`
+      a.download = `${BRAND_SHORT}-월간일정-${monthAnchor.year}-${String(monthAnchor.monthIndex0 + 1).padStart(2, '0')}.pdf`
       document.body.appendChild(a)
       a.click()
       a.remove()

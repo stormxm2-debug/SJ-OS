@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import { setCustomerOwnOnlyDefault } from '@renderer/services/commercial/customerScope'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { stackWideTables } from '@renderer/components/mobile/stackWideTables'
@@ -211,6 +212,7 @@ export default function MobileShell(): JSX.Element {
               {mode === 'ceo' ? '대표' : '직원'}
             </button>
           ) : null}
+          {BRAND.isDefault ? (
           <a
             href="https://www.ssfirefs.com/login"
             target="_blank"
@@ -221,6 +223,7 @@ export default function MobileShell(): JSX.Element {
             <span className="flex h-3.5 w-3.5 items-center justify-center rounded bg-white/25 text-[8px] font-black leading-none">B</span>
             블루넷
           </a>
+          ) : null}
           <div className="shrink-0">
             <InsurerLinksMenu compact />
           </div>

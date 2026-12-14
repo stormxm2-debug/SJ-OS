@@ -1,4 +1,5 @@
 import type { ViewName } from './types'
+import { BRAND, demoOwnerName } from '../brand/brand'
 
 /**
  * Role-based access foundation for the staff commercial MVP.
@@ -182,9 +183,9 @@ export interface DemoUser {
 
 /** Local demo accounts for the MVP login shell (no real authentication yet). */
 export const DEMO_USERS: DemoUser[] = [
-  { id: 'u-kim', name: '김세종', role: 'owner', position: '대표' },
-  { id: 'u-oh', name: '오창연', role: 'team-leader', teamName: '1팀', position: '팀장' },
-  { id: 'u-park', name: '박상원', role: 'team-leader', teamName: '2팀', position: '팀장' },
+  { id: 'u-kim', name: demoOwnerName(), role: 'owner', position: '대표' },
+  { id: 'u-oh', name: BRAND.isDefault ? '오창연' : '1팀장', role: 'team-leader', teamName: '1팀', position: '팀장' },
+  { id: 'u-park', name: BRAND.isDefault ? '박상원' : '2팀장', role: 'team-leader', teamName: '2팀', position: '팀장' },
   { id: 'u-fc', name: '일반 FC', role: 'fc', teamName: '1팀', position: 'FC' },
   { id: 'u-admin', name: '관리자', role: 'admin', position: '관리자' },
   { id: 'u-backoffice', name: '총무비서', role: 'back-office', position: '총무' }

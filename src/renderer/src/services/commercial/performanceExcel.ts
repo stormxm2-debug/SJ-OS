@@ -1,3 +1,4 @@
+import { BRAND_SHORT } from '@renderer/brand/brand'
 import * as XLSX from 'xlsx'
 import { normalizeKoreanPhoneNumber } from '@shared/phone'
 import type { ExcelApplyRow, PerformanceInput, StaffDirectoryEntry } from './performanceRecordsService'
@@ -320,5 +321,5 @@ export function downloadTemplate(directory: StaffDirectoryEntry[], month: string
   ws['!cols'] = [{ wch: 10 }, { wch: 15 }, { wch: 10 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 10 }]
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, '실적')
-  XLSX.writeFile(wb, `SJ실적양식_${month}.xlsx`)
+  XLSX.writeFile(wb, `${BRAND_SHORT}실적양식_${month}.xlsx`)
 }

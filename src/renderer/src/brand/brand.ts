@@ -96,3 +96,11 @@ export function brandSiteUrl(brand: BrandConfig = BRAND, origin?: string): strin
   if (here && /^https:\/\//.test(here)) return here
   return brand.isDefault ? DEFAULT_BRAND.siteUrl : ''
 }
+
+/** 문구에 넣는 짧은 회사 이름 — SJ 는 'SJ', 다른 회사는 회사 이름. (예: "SJ 사이트" → "JH FLOW 사이트") */
+export const BRAND_SHORT: string = BRAND.isDefault ? 'SJ' : BRAND.name
+
+/** 체험(데모) 화면에 쓰는 대표 이름 — 다른 회사 배포에 SJ 사람 이름이 나오지 않게 한다. */
+export function demoOwnerName(brand: BrandConfig = BRAND): string {
+  return brand.isDefault ? DEFAULT_BRAND.ceoName : brand.ceoName || '대표'
+}

@@ -42,6 +42,7 @@ export default function Topbar(): JSX.Element {
       </div>
 
       <div className="flex items-center gap-4">
+        {BRAND.isDefault ? (
         <a
           href="https://www.ssfirefs.com/login"
           target="_blank"
@@ -52,6 +53,7 @@ export default function Topbar(): JSX.Element {
           <span className="flex h-5 w-5 items-center justify-center rounded-md bg-white/25 text-[11px] font-black leading-none">B</span>
           블루넷
         </a>
+        ) : null}
 
         <InsurerLinksMenu />
 
