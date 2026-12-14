@@ -13,7 +13,7 @@ import FileDropZone from '@renderer/components/ui/FileDropZone'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useIsMobile } from '@renderer/navigation/appTarget'
-import { buildDailyTable, hasDailyData, sumDailyTables, unparsedDailyItems, HOSPITAL_TYPES, type DailyCause, type DailyCell } from '@renderer/services/commercial/hospitalDailyBenefit'
+import { buildDailyTable, hasDailyData, sumDailyTables, unparsedDailyItems, HOSPITAL_TYPES, type DailyCause, type DailyCell, buildCareRows } from '@renderer/services/commercial/hospitalDailyBenefit'
 import {
   extractCoverage,
   buildBeforeAfter,
@@ -108,7 +108,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const isMobile = useIsMobile()
   const [dailyCause, setDailyCause] = useState<DailyCause>('질병')
   const [dailyCare, setDailyCare] = useState<'none' | 'caregiver' | 'integrated'>('none')
-  const [resultTab, setResultTab] = useState<'grid' | 'summary' | 'overview' | 'daily' | 'surgery' | 'fracture' | 'diagnosis' | 'detail'>('grid')
+  const [resultTab, setResultTab] = useState<'grid' | 'summary' | 'overview' | 'daily' | 'care' | 'surgery' | 'fracture' | 'diagnosis' | 'detail'>('grid')
   // 비교에서 뺀 회사안(체크 해제) — 저장에는 영향 없음
   const [excluded, setExcluded] = useState<string[]>([])
   const restoredVerdict = useRef<{ key: string; verdict?: CompareVerdict } | undefined>()
@@ -590,7 +590,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     ]
   }
   const splitAmount = (n: number): string => (isMobile ? fmtManwon(n).replace(/원$/, '') : fmtManwon(n))
-  const splitCard = (title: string, firstCol: string, cols: SplitCol[], rows: SplitRow[], groups: Record<string, string>, note: string): JSX.Element | null => {
+  const splitCard = (title: string, firstCol: string, cols: SplitCol[], rows: SplitRow[], groups: Record<string, string>, note: string, extra?: { top?: JSX.Element; bottom?: JSX.Element | null }): JSX.Element | null => {
     if (rows.length === 0) return null
     const planIdx = cols.flatMap((c, i) => (c.kind === 'plan' ? [i] : []))
     const showSum = planIdx.length >= 2
@@ -602,6 +602,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     return (
     <Card title={title} icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
       <div className="space-y-2 p-1 text-[#0e1e3a]">
+        {extra?.top ?? null}
         <div className={isMobile ? '' : 'overflow-x-auto'}>
           <div className={[isMobile ? 'w-full' : 'min-w-max', 'overflow-hidden rounded-xl border border-[#e2e8f0] bg-white'].join(' ')}>
             <div className={['grid bg-[#f8fafc] font-bold', isMobile ? 'text-[10px]' : 'text-[12px]'].join(' ')} style={grid}>
@@ -669,6 +670,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             })}
           </div>
         </div>
+        {extra?.bottom ?? null}
         <p className="text-[11px] leading-relaxed text-[#94a3b8]">
           {isMobile ? '초록 칸 = 회사안 중 가장 큰 금액. ' : ''}{note}
         </p>
@@ -676,6 +678,55 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     </Card>
     )
   }
+
+  // 간병인 — 간병인사용 일당·간호간병통합 일당만 따로, 병원·기간별로 본다.
+  const careSrc = dailyCols.filter((c) => c.kind !== 'sum')
+  const careCols: SplitCol[] = careSrc.map((c) => ({ id: c.id, label: c.label, color: c.color, kind: c.kind === 'before' ? ('before' as const) : ('plan' as const), items: [] }))
+  const careRows = buildCareRows(careSrc.map((c) => c.table), dailyCause)
+  // 질병·상해 어느 쪽이든 간병 담보가 있으면 탭을 보여 준다
+  const showCare = careSrc.length > 0 && (['질병', '상해'] as DailyCause[]).some((cause) => buildCareRows(careSrc.map((c) => c.table), cause).length > 0)
+  const careExcluded = careSrc.map((c) => ({ id: c.id, label: c.label, items: c.unparsed.filter((u) => /간병/.test(u.label)) })).filter((c) => c.items.length > 0)
+  const careCauseToggle = (
+    <div className="inline-flex overflow-hidden rounded-lg border border-[#cbd5e1]">
+      {(['질병', '상해'] as DailyCause[]).map((c) => (
+        <button
+          key={c}
+          type="button"
+          onClick={() => setDailyCause(c)}
+          className={['px-3 py-1 text-[12px] font-bold transition', dailyCause === c ? 'bg-[#4f46e5] text-white' : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'].join(' ')}
+        >
+          {c}으로 입원
+        </button>
+      ))}
+    </div>
+  )
+  const careNote =
+    '하루에 받는 금액입니다(간병인 사용 일당과 간호·간병통합서비스 일당은 같은 날 함께 받을 수 없어 따로 봅니다). 금액이 같은 병원은 한 줄로 묶었습니다. ‘합계’ 열은 체크한 회사를 모두 함께 가입했을 때입니다. 하루 사용시간 조건(6시간·8시간 이상)과 지급 한도일수는 약관으로 확인하세요.'
+  const careCard = showCare ? (
+    careRows.length > 0 ? (
+      splitCard('간병인 — 병원·기간별 하루 얼마 받나', '병원 · 기간', careCols, careRows, { caregiver: '간병인 사용 일당', integrated: '간호·간병통합서비스 일당' }, careNote, {
+        top: careCauseToggle,
+        bottom:
+          careExcluded.length > 0 ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-relaxed text-[#92400e]">
+              <div className="font-extrabold">표에 넣지 않은 간병 담보 (간병인사용 일당이 아닌 간병인지원·비용지원 등)</div>
+              {careExcluded.map((c) => (
+                <div key={c.id}>
+                  · {c.label}: {c.items.map((u) => `${u.label} ${u.amountManwon ? fmtManwon(u.amountManwon) : u.amountText || '금액 미확인'}`).join(' / ')}
+                </div>
+              ))}
+            </div>
+          ) : null
+      })
+    ) : (
+      <Card title="간병인 — 병원·기간별 하루 얼마 받나" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+        <div className="space-y-2 p-1 text-[#0e1e3a]">
+          {careCauseToggle}
+          <p className="text-[12px] font-semibold text-[#64748b]">{dailyCause}으로 입원했을 때 받는 간병인 사용 일당·간호간병통합 일당이 없습니다.</p>
+        </div>
+      </Card>
+    )
+  ) : null
 
   // 수술비 — 종류별(질병/상해 × 일반·1~5종·N대)로 나눠 본다. 한꺼번에 더하지 않는다.
   const surgCols = splitColsFor('수술비')
@@ -863,10 +914,10 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     </Card>
   )
 
-  const tab = (resultTab === 'daily' && !showDaily) || (resultTab === 'surgery' && !showSurgery) || (resultTab === 'fracture' && !showFracture) || (resultTab === 'diagnosis' && !showDiagnosis) ? 'summary' : resultTab
+  const tab = (resultTab === 'daily' && !showDaily) || (resultTab === 'care' && !showCare) || (resultTab === 'surgery' && !showSurgery) || (resultTab === 'fracture' && !showFracture) || (resultTab === 'diagnosis' && !showDiagnosis) ? 'summary' : resultTab
   const tabBar = (
     <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#e2e8f0] bg-white p-1.5 text-[#0e1e3a]">
-      {([['grid', '보장분석표'], ['summary', '요약 · 보험료 · AI 총평'], ['overview', '보장 종합'], ...(showDiagnosis ? [['diagnosis', '진단비']] : []), ...(showDaily ? [['daily', '입원비']] : []), ...(showSurgery ? [['surgery', '수술비']] : []), ...(showFracture ? [['fracture', '골절·화상']] : []), ['detail', '담보 상세']] as [typeof resultTab, string][]).map(([k, label]) => (
+      {([['grid', '보장분석표'], ['summary', '요약 · 보험료 · AI 총평'], ['overview', '보장 종합'], ...(showDiagnosis ? [['diagnosis', '진단비']] : []), ...(showDaily ? [['daily', '입원비']] : []), ...(showCare ? [['care', '간병인']] : []), ...(showSurgery ? [['surgery', '수술비']] : []), ...(showFracture ? [['fracture', '골절·화상']] : []), ['detail', '담보 상세']] as [typeof resultTab, string][]).map(([k, label]) => (
         <button
           key={k}
           type="button"
@@ -943,6 +994,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       {tab === 'diagnosis' ? diagnosisCard : null}
 
       {tab === 'daily' ? dailyCard : null}
+
+      {tab === 'care' ? careCard : null}
 
       {tab === 'surgery' ? surgeryCard : null}
 
@@ -1346,6 +1399,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           {tab === 'diagnosis' ? diagnosisCard : null}
 
           {tab === 'daily' ? dailyCard : null}
+
+          {tab === 'care' ? careCard : null}
 
           {tab === 'surgery' ? surgeryCard : null}
 

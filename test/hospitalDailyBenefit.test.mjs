@@ -105,3 +105,45 @@ test('간병인은 "간병인사용 일당"만 인식한다 (메리츠·롯데 �
   assert.equal(t['질병']['일반 병·의원'].base, 2); assert.equal(t['질병']['일반 병·의원'].caregiver, 15)
   assert.equal(t['질병']['요양병원'].caregiver, 5)
 })
+
+test('간병인만 따로 보는 표 — 병원·기간별 줄, 같은 금액 병원은 한 줄로', () => {
+  const d = (label, n) => ({ label, amountManwon: n, amountText: `${n}만원/일` })
+  // 메리츠 실제 담보명
+  const meritz = m.buildDailyTable([
+    d('간병인사용질병입원일당(plus)(1일이상180일한도)(요양병원제외)', 15),
+    d('간병인사용질병입원일당(1일이상180일한도)(요양병원)', 5),
+    d('간병인사용질병입원일당(plus)(181일이상)(요양,정신,한방병원제외)', 15),
+    d('간호·간병통합서비스사용질병입원일당(1일이상180일한도)', 7),
+    d('간호·간병통합서비스사용질병입원일당(181일이상)(요양,정신,한방병원제외)', 7),
+    d('질병입원간병인비용지원(간병인비용200만원이상)(요양병원제외)', 100)
+  ])
+  const kb = m.buildDailyTable([d('간병인사용 질병입원일당Ⅱ(요양병원 제외, 1-180일)(맞춤고지)', 10), d('간병인사용질병입원일당(1일이상)(요양병원)(맞춤고지)', 5)])
+  const rows = m.buildCareRows([meritz, kb], '질병')
+  const by = Object.fromEntries(rows.map((r) => [`${r.cause}|${r.label}`, r.values]))
+  assert.deepEqual(by['caregiver|일반·종합·상급종합 병원 · 1~180일'], [15, 10])
+  assert.deepEqual(by['caregiver|일반·종합·상급종합 병원 · 181일 이후'], [15, 0])
+  assert.deepEqual(by['caregiver|요양병원 · 1~180일'], [5, 5])
+  assert.deepEqual(by['caregiver|한방병원 · 1~180일'], [15, 10])
+  assert.deepEqual(by['integrated|일반·종합·상급종합 병원 · 1~180일'], [7, 0])
+  assert.deepEqual(by['integrated|일반·종합·상급종합 병원 · 181일 이후'], [7, 0])
+  assert.deepEqual(by['integrated|요양·한방 병원 · 1~180일'], [7, 0])
+  // 일시금 간병인비용지원(100만원)은 어디에도 들어가지 않는다
+  assert.ok(rows.every((r) => r.values.every((n) => n < 100)))
+  // 상해에는 간병 담보가 없다
+  assert.equal(m.buildCareRows([meritz, kb], '상해').length, 0)
+  // 181일 이후 담보가 없으면 기간 표시를 붙이지 않는다
+  assert.deepEqual(m.buildCareRows([kb], '질병').map((r) => r.label), ['일반·종합·상급종합·한방 병원', '요양병원'])
+})
+
+test('365일 한도 담보는 181일 이후 구간에도 들어간다', () => {
+  const d = (label, n) => ({ label, amountManwon: n, amountText: `${n}만원/일` })
+  const kb = m.buildDailyTable([
+    d('간병인사용 질병입원일당Ⅱ(요양병원 제외, 1-180일)(맞춤고지)', 10),
+    d('간병인사용 질병입원일당Ⅲ(요양/정신/한방병원제외, 1일이상365일한도, 6시간이상)(맞춤고지)', 10)
+  ])
+  const c = kb['질병']['종합병원']
+  assert.equal(c.caregiver, 20); assert.equal(c.lateCaregiver, 10); assert.equal(c.late, 10)
+  assert.equal(kb['질병']['한방병원'].caregiver, 10); assert.equal(kb['질병']['한방병원'].lateCaregiver, 0)
+  // 180일 한도는 181일 이후에 넣지 않는다
+  assert.equal(m.buildDailyTable([d('질병입원일당(1일이상180일한도)', 2)])['질병']['종합병원'].late, 0)
+})
