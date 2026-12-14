@@ -52,3 +52,9 @@ test('사이트 주소 — SJ 는 SJ 주소, 다른 회사는 자기 주소(없�
   const fixed = mod.resolveBrand({ VITE_BRAND_ID: 'acme', VITE_BRAND_SITE_URL: 'https://app.acme.example/' })
   assert.equal(mod.brandSiteUrl(fixed, 'https://other.example'), 'https://app.acme.example')
 })
+
+test('체험 화면 대표 이름 — 다른 회사 배포에는 SJ 사람 이름이 나오지 않는다', () => {
+  assert.equal(mod.demoOwnerName(mod.resolveBrand({})), '김세종')
+  assert.equal(mod.demoOwnerName(mod.resolveBrand({ VITE_BRAND_ID: 'acme', VITE_BRAND_CEO_NAME: '홍길동' })), '홍길동')
+  assert.equal(mod.demoOwnerName(mod.resolveBrand({ VITE_BRAND_ID: 'acme' })), '대표')
+})

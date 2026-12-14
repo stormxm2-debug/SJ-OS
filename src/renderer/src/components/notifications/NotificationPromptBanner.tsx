@@ -1,3 +1,4 @@
+import { BRAND_SHORT } from '@renderer/brand/brand'
 import { useEffect, useState } from 'react'
 import { BellRing, X, Loader2 } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -103,7 +104,7 @@ export default function NotificationPromptBanner(): JSX.Element | null {
       <BellRing className="h-4 w-4 shrink-0 text-[#b0821f]" />
       <span className="min-w-0 flex-1 text-[12px] font-semibold text-[#6b5216]">
         {iosBrowser
-          ? '아이폰은 홈 화면에 추가한 SJ 앱에서만 알림을 받을 수 있어요.'
+          ? `아이폰은 홈 화면에 추가한 ${BRAND_SHORT} 앱에서만 알림을 받을 수 있어요.`
           : denied
             ? '이 기기에서 알림이 차단돼 있어요. 고객등록 요청·메모를 바로 받으려면 차단을 풀어 주세요.'
             : '알림이 꺼져 있어요. 고객등록 요청·총무 메모를 바로 받으려면 알림을 켜 주세요.'}

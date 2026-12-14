@@ -1,3 +1,4 @@
+import { demoOwnerName } from '@renderer/brand/brand'
 import type { CustomerRecord, CustomerStatus } from '@shared/commercial/models'
 
 /**
@@ -25,7 +26,7 @@ type Seed = {
 
 const OWNERS = {
   fc: { id: 'u-fc', name: '일반 FC' },
-  kim: { id: 'u-kim', name: '김세종' }
+  kim: { id: 'u-kim', name: demoOwnerName() }
 } as const
 
 const SEEDS: Seed[] = [

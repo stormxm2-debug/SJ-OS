@@ -1,3 +1,4 @@
+import { BRAND } from '@renderer/brand/brand'
 import type {
   Worker,
   WorkerRole,
@@ -67,7 +68,7 @@ export const providers: ProviderOption[] = [
 ]
 
 export const companySettings: CompanySettings = {
-  companyName: 'SJ AI Company',
+  companyName: BRAND.isDefault ? 'SJ AI Company' : BRAND.name,
   autonomyLevel: 'supervised',
   providers,
   roleProviders: {

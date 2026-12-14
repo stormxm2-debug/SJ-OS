@@ -1,3 +1,4 @@
+import { BRAND_SHORT } from '@renderer/brand/brand'
 import { useEffect, useRef, useState } from 'react'
 import { KeyRound, Smartphone, Copy, Check, RefreshCw, Loader2, ShieldCheck, Inbox, Send } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -244,7 +245,7 @@ function DeviceConnect(): JSX.Element {
         <Smartphone className="h-4 w-4 text-[#c6982f]" /> 내 폰 연결
       </div>
       <p className="mb-3 text-[12px] leading-5 text-slate-500">
-        폰에 설치한 <b className="text-slate-300">SJ 인증번호 앱</b>에 아래 두 값을 한 번만 입력하면, 이후 보험사 인증문자가 자동으로 총무에게 전달됩니다.
+        폰에 설치한 <b className="text-slate-300">{BRAND_SHORT} 인증번호 앱</b>에 아래 두 값을 한 번만 입력하면, 이후 보험사 인증문자가 자동으로 총무에게 전달됩니다.
       </p>
 
       {loading ? (

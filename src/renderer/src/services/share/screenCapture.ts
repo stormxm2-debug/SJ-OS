@@ -1,3 +1,4 @@
+import { BRAND_SHORT } from '@renderer/brand/brand'
 /**
  * 화면 캡처 → 카톡 전송 (대표 지시: "앱 화면 캡처해서 그대로 고객에게 카톡으로").
  *
@@ -19,7 +20,7 @@ function stamp(): string {
   return `${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`
 }
 
-export async function captureAndShareElement(el: HTMLElement, baseName = 'SJ화면'): Promise<CaptureResult> {
+export async function captureAndShareElement(el: HTMLElement, baseName = `${BRAND_SHORT}화면`): Promise<CaptureResult> {
   let blob: Blob | null = null
   try {
     const { toBlob } = await import('html-to-image')
