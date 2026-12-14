@@ -61,7 +61,7 @@ function InsuranceHubBarInner({ current }: { current: HubTool }): JSX.Element {
     setPickerOpen(true)
     if (!loadedRef.current) {
       loadedRef.current = true
-      void listCustomers().then((r) => {
+      void listCustomers({ mineOnly: true }).then((r) => {
         if (r.ok) setCustomers(r.customers)
       })
     }

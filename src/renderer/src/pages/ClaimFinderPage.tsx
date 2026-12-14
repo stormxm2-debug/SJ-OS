@@ -211,7 +211,8 @@ export default function ClaimFinderPage(): JSX.Element {
 
   useEffect(() => {
     void (async () => {
-      const c = await listCustomers()
+      // 내 담당 고객만 — 전체를 볼 수 있는 계정(대표·총무)에서도 다른 직원의 고객이 검색칸에 섞이지 않게 한다.
+      const c = await listCustomers({ mineOnly: true })
       if (c.ok) setCustomers(c.customers)
       setAnalyses(await syncAnalyses())
       const t = await listPolicyTerms()

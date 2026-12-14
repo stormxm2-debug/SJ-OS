@@ -221,7 +221,8 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
   const [doneMsg, setDoneMsg] = useState('')
 
   useEffect(() => {
-    void listCustomers().then((r) => {
+    // 내 담당 고객만 — 전체를 볼 수 있는 계정(대표·총무)에서도 다른 직원의 고객이 검색칸에 섞이지 않게 한다.
+    void listCustomers({ mineOnly: true }).then((r) => {
       if (r.ok) setCustomers(r.customers)
       // 실패 무통보 방지 — 목록이 비면 고객 연결 없이 저장돼 결과가 유실된다.
       setCustLoadErr(!r.ok)
@@ -447,7 +448,8 @@ function ExemptionForm({ onSaved }: { onSaved: () => void }): JSX.Element {
   const [err, setErr] = useState('')
 
   useEffect(() => {
-    void listCustomers().then((r) => {
+    // 내 담당 고객만 — 전체를 볼 수 있는 계정(대표·총무)에서도 다른 직원의 고객이 검색칸에 섞이지 않게 한다.
+    void listCustomers({ mineOnly: true }).then((r) => {
       if (r.ok) setCustomers(r.customers)
       // 실패 무통보 방지 — 목록이 비면 고객 연결 없이 저장돼 결과가 유실된다.
       setCustLoadErr(!r.ok)
