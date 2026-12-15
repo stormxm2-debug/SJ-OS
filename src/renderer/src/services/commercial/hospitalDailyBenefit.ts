@@ -28,6 +28,8 @@ export interface ParsedDaily {
   hospitals: HospitalType[]
   /** 181일 이후에만 지급되는 담보. */
   late: boolean
+  /** 1일부터 181일 이후까지 이어서 지급되는 담보(예: 1일이상365일한도) — 두 구간 모두에 넣는다. */
+  beyond180: boolean
 }
 
 type Internal = HospitalType | '정신병원'
@@ -65,6 +67,8 @@ export function parseDailyItem(it: DailyItemInput): ParsedDaily | null {
 
   // 기간 — "181일이상" 은 장기 입원 이후 구간
   const late = /18[01]일(이상|이후|초과|부터)/.test(l)
+  const limit = l.match(/(\d{3,4})일한도/)
+  const beyond180 = !late && !!limit && Number(limit[1]) > 180
 
   // 제외 병원: "(요양/정신/한방병원제외" · "요양병원제외" · "요양,정신및한방병원제외"
   const excluded = new Set<Internal>()
@@ -106,7 +110,8 @@ export function parseDailyItem(it: DailyItemInput): ParsedDaily | null {
     causes,
     kind,
     hospitals: hospitals.filter((h): h is HospitalType => h !== '정신병원'),
-    late
+    late,
+    beyond180
   }
 }
 
@@ -119,6 +124,9 @@ export interface DailyCell {
   integrated: number
   icu: number
   /** 181일 이후 구간 합계(간병인/통합 중 큰 쪽 기준). */
+  /** 181일 이후 구간의 간병인사용 일당 / 간호간병통합 일당 (각각). */
+  lateCaregiver: number
+  lateIntegrated: number
   late: number
   /** 기본 + (1인실·2~3인실 중 큰 쪽) + (간병인·간호간병통합 중 큰 쪽). */
   max: number
@@ -127,7 +135,7 @@ export interface DailyCell {
 
 export type DailyTable = Record<DailyCause, Record<HospitalType, DailyCell>>
 
-const emptyCell = (): DailyCell => ({ base: 0, room1: 0, room23: 0, caregiver: 0, integrated: 0, icu: 0, late: 0, max: 0, items: [] })
+const emptyCell = (): DailyCell => ({ base: 0, room1: 0, room23: 0, caregiver: 0, integrated: 0, icu: 0, late: 0, lateCaregiver: 0, lateIntegrated: 0, max: 0, items: [] })
 
 /** 입원일당 담보 목록 → 원인(질병/상해) × 병원 종류별 하루 금액표. */
 export function buildDailyTable(items: DailyItemInput[]): DailyTable {
@@ -151,6 +159,13 @@ export function buildDailyTable(items: DailyItemInput[]): DailyTable {
           continue
         }
         cell[p.kind] += p.amount
+        // 365일 한도처럼 181일 이후까지 이어지는 담보는 '181일 이후' 구간에도 넣는다
+        if (p.beyond180) {
+          const ls = (lateSplit[cause][h] ??= { caregiver: 0, integrated: 0, other: 0 })
+          if (p.kind === 'caregiver') ls.caregiver += p.amount
+          else if (p.kind === 'integrated') ls.integrated += p.amount
+          else if (p.kind === 'base') ls.other += p.amount
+        }
       }
     }
   }
@@ -159,6 +174,8 @@ export function buildDailyTable(items: DailyItemInput[]): DailyTable {
       const cell = table[cause][h]
       const ls = lateSplit[cause][h]
       cell.late = ls ? ls.other + Math.max(ls.caregiver, ls.integrated) : 0
+      cell.lateCaregiver = ls?.caregiver ?? 0
+      cell.lateIntegrated = ls?.integrated ?? 0
       cell.max = cell.base + Math.max(cell.room1, cell.room23) + Math.max(cell.caregiver, cell.integrated)
     }
   }
@@ -185,6 +202,8 @@ export function sumDailyTables(tables: DailyTable[]): DailyTable {
         cell.integrated += c.integrated
         cell.icu += c.icu
         cell.late += c.late
+        cell.lateCaregiver += c.lateCaregiver
+        cell.lateIntegrated += c.lateIntegrated
         cell.items.push(...c.items)
       }
       cell.max = cell.base + Math.max(cell.room1, cell.room23) + Math.max(cell.caregiver, cell.integrated)
@@ -192,4 +211,48 @@ export function sumDailyTables(tables: DailyTable[]): DailyTable {
     }
   }
   return out
+}
+
+// ── 간병인만 따로 보는 표 ───────────────────────────────────────────────────
+export interface CareRow {
+  key: string
+  label: string
+  /** 묶음: 'caregiver'(간병인 사용 일당) | 'integrated'(간호·간병통합서비스 일당) */
+  cause: string
+  order: number
+  /** 열(이전·회사별)별 하루 금액(만원). 없으면 0. */
+  values: number[]
+}
+
+const SHORT_HOSPITAL: Record<HospitalType, string> = { '일반 병·의원': '일반', 종합병원: '종합', 상급종합병원: '상급종합', 요양병원: '요양', 한방병원: '한방' }
+
+/**
+ * 간병인사용 일당·간호간병통합 일당만 뽑아 병원별 줄로 만든다.
+ * 181일 이후에만 나오는 담보는 무시한다(대표 요청) — includeLate 를 켜면 기간별 줄도 만든다.
+ * 금액이 모든 열에서 똑같은 병원들은 한 줄로 합쳐 보여 준다(예: '일반·종합·상급종합').
+ */
+export function buildCareRows(tables: DailyTable[], cause: DailyCause, includeLate = false): CareRow[] {
+  const rows: CareRow[] = []
+  const kinds: { key: 'caregiver' | 'integrated'; early: (c: DailyCell) => number; late: (c: DailyCell) => number; order: number }[] = [
+    { key: 'caregiver', early: (c) => c.caregiver, late: (c) => c.lateCaregiver, order: 100 },
+    { key: 'integrated', early: (c) => c.integrated, late: (c) => c.lateIntegrated, order: 200 }
+  ]
+  for (const k of kinds) {
+    // 병원별 [1~180일 값들, 181일 이후 값들]
+    const per = HOSPITAL_TYPES.map((h) => ({ h, early: tables.map((t) => k.early(t[cause][h])), late: tables.map((t) => (includeLate ? k.late(t[cause][h]) : 0)) }))
+    const anyLate = per.some((x) => x.late.some((n) => n > 0))
+    // 값이 완전히 같은 병원끼리 묶는다 (처음 나온 순서 유지)
+    const groups: { hs: HospitalType[]; early: number[]; late: number[] }[] = []
+    for (const x of per) {
+      const g = groups.find((y) => JSON.stringify([y.early, y.late]) === JSON.stringify([x.early, x.late]))
+      if (g) g.hs.push(x.h)
+      else groups.push({ hs: [x.h], early: x.early, late: x.late })
+    }
+    groups.forEach((g, gi) => {
+      const name = g.hs.length === HOSPITAL_TYPES.length ? '모든 병원' : g.hs.length === 1 ? g.hs[0] : g.hs.map((h) => SHORT_HOSPITAL[h]).join('·') + ' 병원'
+      if (g.early.some((n) => n > 0)) rows.push({ key: `${k.key}|${g.hs.join(',')}|early`, label: anyLate ? `${name} · 1~180일` : name, cause: k.key, order: k.order + gi * 2, values: g.early })
+      if (g.late.some((n) => n > 0)) rows.push({ key: `${k.key}|${g.hs.join(',')}|late`, label: `${name} · 181일 이후`, cause: k.key, order: k.order + gi * 2 + 1, values: g.late })
+    })
+  }
+  return rows.sort((a, b) => a.order - b.order)
 }
