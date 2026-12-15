@@ -3,6 +3,7 @@ import { FileUp, Loader2, Trash2, ChevronDown, ChevronRight, FileText, ExternalL
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
+import { extractUpload } from '@renderer/services/health-record/healthUploadAiService'
 import {
   UPLOAD_KINDS,
   deleteHealthUpload,
@@ -42,7 +43,7 @@ const playSearch = (q: string): string => `https://play.google.com/store/search?
 
 const inputCls = 'w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2e4a74]'
 
-export default function HealthUploadPanel({ customers }: { customers: CustomerRecord[] }): JSX.Element {
+export default function HealthUploadPanel({ customers, onAnalyzed }: { customers: CustomerRecord[]; onAnalyzed?: (uploadId: string) => void }): JSX.Element {
   const { session } = useSession()
   const [open, setOpen] = useState(false)
   const [customerId, setCustomerId] = useState('')
@@ -55,6 +56,7 @@ export default function HealthUploadPanel({ customers }: { customers: CustomerRe
   const [items, setItems] = useState<HealthUpload[]>([])
   const [urls, setUrls] = useState<Map<string, string>>(new Map())
   const [viewId, setViewId] = useState<string | null>(null)
+  const [analyzingId, setAnalyzingId] = useState<string | null>(null)
 
   const reload = async (): Promise<void> => setItems(await listHealthUploads())
   useEffect(() => {
@@ -97,12 +99,25 @@ export default function HealthUploadPanel({ customers }: { customers: CustomerRe
 
   const kindLabel = (k: UploadKind): string => UPLOAD_KINDS.find((x) => x.v === k)?.label ?? '기타'
 
+  /** 올린 자료를 AI로 읽어 조회 결과와 같은 표로 만든다 — 성공하면 결과 화면을 바로 연다. */
+  const analyze = async (u: HealthUpload): Promise<void> => {
+    if (analyzingId) return
+    setAnalyzingId(u.id)
+    setMsg(null)
+    const res = await extractUpload({ id: u.id, kindLabel: kindLabel(u.kind), createdAt: u.createdAt, files: u.files })
+    setAnalyzingId(null)
+    if (!res.ok) return setMsg({ ok: false, text: res.error ?? 'AI 분석에 실패했습니다.' })
+    setMsg({ ok: true, text: `${u.customerName}님 자료에서 진료 ${res.rows ?? 0}건을 읽었습니다. 아래 조회 결과에서 API 조회와 똑같이 분석할 수 있습니다.` })
+    await reload()
+    onAnalyzed?.(u.id)
+  }
+
   return (
     <div className="rounded-2xl border border-[#c6982f]/40 bg-[#fdf7ea] p-4">
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-2 text-left">
         <FileUp className="h-4 w-4 text-[#b0821f]" />
         <span className="text-[14px] font-bold text-[#6b5216]">자료 직접 올리기</span>
-        <span className="text-[11px] text-[#8a6a1e]">조회가 안 될 때 — 고객이 받은 PDF·캡처를 올려 확인</span>
+        <span className="text-[11px] text-[#8a6a1e]">고객이 받은 PDF·캡처를 올리면 AI가 읽어 조회 결과처럼 분석</span>
         <span className="ml-auto text-[#8a6a1e]">{open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</span>
       </button>
 
@@ -211,6 +226,25 @@ export default function HealthUploadPanel({ customers }: { customers: CustomerRe
                       </button>
                       <span className="rounded-full bg-[#f4ecd6] px-2 py-0.5 text-[10px] font-bold text-[#8a6a1e]">{kindLabel(u.kind)}</span>
                       <span className="text-slate-500">파일 {u.files.length}개</span>
+                      {u.analyzed ? (
+                        <button
+                          type="button"
+                          onClick={() => onAnalyzed?.(u.id)}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#d1fae5] px-2 py-0.5 text-[10px] font-bold text-[#065f46] hover:brightness-95"
+                          title="분석 결과 열기"
+                        >
+                          AI 분석 완료 · 결과 열기
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void analyze(u)}
+                          disabled={analyzingId !== null}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#0e1e3a] px-2.5 py-1 text-[11px] font-bold text-white hover:brightness-125 disabled:opacity-50"
+                        >
+                          {analyzingId === u.id ? 'AI가 읽는 중… (1분 안팎)' : 'AI로 분석'}
+                        </button>
+                      )}
                       {u.memo ? <span className="text-slate-500">· {u.memo}</span> : null}
                       <span className="ml-auto text-[11px] text-slate-500">
                         {new Date(u.createdAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}

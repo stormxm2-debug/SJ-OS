@@ -744,7 +744,17 @@ export default function HealthRecordPage(): JSX.Element {
       </div>
 
       {/* API 조회가 안 될 때 — 고객이 받은 PDF·캡처를 직접 올려 확인 */}
-      <HealthUploadPanel customers={customers} />
+      <HealthUploadPanel
+        customers={customers}
+        onAnalyzed={(uploadId) => {
+          // 올린 자료를 AI가 읽은 결과 — 최근 요청 목록을 새로 고치고 그 결과를 바로 연다
+          void refresh()
+          void listHealthRecords().then((r) => {
+            const hit = r.items.find((i) => i.id === uploadId)
+            if (hit) viewSaved(hit)
+          })
+        }}
+      />
 
       {configNote ? (
         <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
@@ -1062,7 +1072,10 @@ export default function HealthRecordPage(): JSX.Element {
                       <span className="truncate text-[14px] font-semibold text-slate-200">{h.customerName || '고객 미지정'}</span>
                       <StatusBadge status={h.status} />
                     </div>
-                    <div className="text-[12px] text-slate-500">{new Date(h.createdAt).toLocaleString('ko-KR')}</div>
+                    <div className="text-[12px] text-slate-500">
+                      {new Date(h.createdAt).toLocaleString('ko-KR')}
+                      {h.product.startsWith('upload') ? <span className="ml-1.5 rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-bold text-[#92400e]">올린 자료 · AI 판독</span> : null}
+                    </div>
                     <div className={`text-[13px] ${act.tone === 'error' ? 'text-rose-800' : act.tone === 'open' ? 'text-emerald-800' : act.tone === 'wait' ? 'text-[#6b5216]' : 'text-slate-400'}`}>{act.text}</div>
                     {h.status === 'failed' && h.error && h.error.length > 60 ? (
                       <details className="text-[12px] text-slate-400"><summary className="min-h-[28px] cursor-pointer">오류 원문</summary><p className="break-words">{h.error}</p></details>
