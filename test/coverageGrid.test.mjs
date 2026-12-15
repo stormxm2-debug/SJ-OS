@@ -245,3 +245,19 @@ test('간병인 일당 — 상해·질병은 더하지 않는다(같으면 한 �
   grid = g.buildGrid(mk([cell('상해간병인사용일당', 15, '삼성')], []))
   assert.equal(byLabel(grid, '간병인지원비').before, 15)
 })
+
+test('간병인지원비 줄에 요양병원용 일당이 합쳐지지 않는다', () => {
+  const c = { ...cmp, rows: [{ category: '입원비', before: [cell('간병인사용일당(요양병원제외)', 15, '삼성'), cell('질병 요양병원 간병인사용일당', 5, '삼성'), cell('간병인사용일당(요양병원)', 5, '현대')], plans: [[], []] }] }
+  assert.equal(byLabel(g.buildGrid(c), '간병인지원비').before, 15)
+})
+
+test('질병 입원비 줄에 1인실 일당이 합쳐지지 않고, 1인실은 기타에 따로 보인다', () => {
+  const c = { ...cmp, rows: [{ category: '입원비', before: [cell('질병입원일당(1-180일)', 3, '삼성'), cell('질병 1인실 입원일당', 10, '삼성')], plans: [[cell('질병 1인실 입원일당', 20, '현대')], []] }] }
+  const grid = g.buildGrid(c)
+  assert.equal(byLabel(grid, '질병 입원비').before, 3)
+  const one = byLabel(grid, '1인실 입원일당')
+  assert.ok(one, '1인실은 따로 한 줄')
+  assert.equal(one.before, 10)
+  assert.equal(one.plans[0], 20)
+  assert.equal(one.extra, true)
+})
