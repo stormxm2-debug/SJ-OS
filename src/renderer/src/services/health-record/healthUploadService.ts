@@ -30,6 +30,8 @@ export interface HealthUpload {
   files: CustomerAttachment[]
   createdAt: string
   staffId: string
+  /** AI로 읽어 분석 결과가 저장돼 있는지 (조회 결과 목록에서 열 수 있다). */
+  analyzed: boolean
 }
 
 async function client(): Promise<any | null> {
@@ -43,7 +45,7 @@ export async function listHealthUploads(): Promise<HealthUpload[]> {
   try {
     const { data } = await c
       .from('health_record_requests')
-      .select('id, staff_id, customer_id, customer_name, request_meta, created_at, status')
+      .select('id, staff_id, customer_id, customer_name, request_meta, created_at, status, analyzed_at:result->>extractedAt')
       .eq('provider', 'upload')
       .neq('status', 'expired')
       .order('created_at', { ascending: false })
@@ -56,7 +58,8 @@ export async function listHealthUploads(): Promise<HealthUpload[]> {
       kind: (r.request_meta?.kind ?? 'etc') as UploadKind,
       memo: r.request_meta?.memo ?? undefined,
       files: Array.isArray(r.request_meta?.files) ? (r.request_meta.files as CustomerAttachment[]) : [],
-      createdAt: String(r.created_at ?? '')
+      createdAt: String(r.created_at ?? ''),
+      analyzed: Boolean(r.analyzed_at)
     }))
   } catch {
     return []
