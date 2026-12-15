@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { SilsonTermsModal, type SilsonEntry } from '@renderer/components/coverage/SilsonTermsModal'
+import { isSilsonGen } from '@renderer/services/commercial/silsonTerms'
 import { Download, Plus, Undo2, X } from 'lucide-react'
 import type { Comparison } from '@renderer/services/commercial/beforeAfterCoverageService'
 import {
@@ -59,6 +61,14 @@ function saveEdits(key: string, e: GridEdits): void {
 const shortInsurer = (name: string): string => name.replace(/손해보험|화재해상보험|화재해상|화재보험|화재|해상보험|해상|손보/g, '').replace(/생명보험/g, '생명').trim() || name
 
 /** 칸 하나 — 엑셀처럼 눌러서 바로 입력. 엔터/↓ 아래 칸, ↑ 위 칸. */
+/** 실비 칸에 적힌 '4세대 · 2022년 가입 · 입원 5,000만 …' 에서 세대·가입년도를 읽어 약관 상세 창용 항목으로. */
+function silsonEntryFromText(title: string, v: GridValue): SilsonEntry | null {
+  if (!isVal(v)) return null
+  const text = String(v)
+  const gen = Number(text.match(/([1-5])\s*세대/)?.[1] ?? 0)
+  return { title, gen: isSilsonGen(gen) ? gen : null, contractDate: text.match(/(\d{4})년/)?.[1] ?? null, items: [{ label: '표에 적힌 내용', amount: text }] }
+}
+
 function EditCell({ value, onCommit, col, row, money }: { value: GridValue | number; onCommit: (raw: string) => void; col: string; row: number; money?: boolean }): JSX.Element {
   const shown = money ? (typeof value === 'number' && value > 0 ? value.toLocaleString('ko-KR') : '') : fmtGrid(value as GridValue)
   const [draft, setDraft] = useState<string | null>(null)
@@ -149,6 +159,8 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
   const removeRow = (keys: string[]): void => update((e) => ({ ...e, removedRows: [...e.removedRows, ...keys] }))
   const renameRow = (key: string, label: string): void => update((e) => ({ ...e, labels: { ...e.labels, [key]: label.slice(0, 30) } }))
   const [showExtra, setShowExtra] = useState(false)
+  // 실비 칸을 누르면 뜨는 약관 상세 창
+  const [silsonModal, setSilsonModal] = useState<{ entries: SilsonEntry[]; initial: number } | null>(null)
   // 처음엔 고객용 '한눈에 보기', [회사별 보기]로 대표 양식 표(고치기)
   const [view, setView] = useState<'simple' | 'company'>('simple')
   const resetAll = (): void => update(() => EMPTY_EDITS)
@@ -191,9 +203,27 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
   const PINK = 'bg-[#f4cccc]'
   const GREEN = 'bg-[#d9ead3]'
   const C = 'border border-[#7f7f7f] px-1 py-[3px] text-[12px] whitespace-nowrap overflow-hidden text-ellipsis'
-  const beforeTd = (v: GridValue, colSpan?: number, key?: string): JSX.Element => (
+  // 실비 줄: 칸에 적힌 '4세대 · 2022년 가입 …' 에서 세대·가입년도를 읽어 약관 상세 창을 연다
+  const openSilson = (r: GridRow, which: number): void => {
+    const entries: SilsonEntry[] = []
+    let initial = 0
+    const push = (title: string, v: GridValue, me: number): void => {
+      const e = silsonEntryFromText(title, v)
+      if (!e) return
+      if (me === which) initial = entries.length
+      entries.push(e)
+    }
+    push('현재(이전)', r.before, -1)
+    g.plans.forEach((p, i) => push(p.label || `${i + 1}안`, r.plans[i], i))
+    if (entries.length) setSilsonModal({ entries, initial })
+  }
+  const beforeTd = (v: GridValue, colSpan?: number, key?: string, onDetail?: () => void): JSX.Element => (
     <td key={key} colSpan={colSpan} className={`${C} ${PINK} text-right font-bold ${isVal(v) ? 'text-[#0e1e3a]' : 'text-[#c00000]'}`}>
-      {isVal(v) ? fmtGrid(v) : '없음'}
+      {onDetail && isVal(v) ? (
+        <button type="button" onClick={onDetail} title="눌러서 가입 당시 약관(보장·면책) 보기" className="w-full overflow-hidden text-ellipsis text-right font-bold text-[#0e1e3a] underline decoration-dotted underline-offset-2">
+          {fmtGrid(v)}
+        </button>
+      ) : isVal(v) ? fmtGrid(v) : '없음'}
     </td>
   )
   const afterTd = (r: GridRow | undefined, colSpan?: number, key?: string): JSX.Element => {
@@ -220,6 +250,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
 
   return (
     <div className="rounded-2xl border border-[#e2e8f0] bg-white p-3 text-[#0e1e3a] shadow-sm sm:p-4">
+      {silsonModal ? <SilsonTermsModal entries={silsonModal.entries} initial={silsonModal.initial} onClose={() => setSilsonModal(null)} /> : null}
       <div className="mb-3 flex flex-wrap items-center justify-end gap-1.5">
         <button type="button" onClick={() => setView('simple')} className="mr-2 inline-flex items-center gap-1 rounded-lg border-2 border-[#0e1e3a] bg-white px-2.5 py-1 text-[12px] font-extrabold text-[#0e1e3a]">
           ← 한눈에 보기
@@ -349,9 +380,15 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
                       {main.manual ? (
                         <input value={main.label} size={8} onChange={(e) => renameRow(main.key, e.target.value)} className="w-full border-b border-[#93c5fd] bg-transparent text-center text-[12px] font-semibold text-[#0e1e3a] outline-none" aria-label="담보 이름" />
                       ) : (
-                        <span className="break-keep" title={main.label}>
-                          {main.label}
-                        </span>
+                        main.key === 'silson' ? (
+                          <button type="button" onClick={() => openSilson(main, -1)} title="눌러서 가입 당시 약관(보장·면책) 보기" className="break-keep font-semibold text-[#1e3a8a] underline decoration-dotted underline-offset-2">
+                            {main.label} ⓘ
+                          </button>
+                        ) : (
+                          <span className="break-keep" title={main.label}>
+                            {main.label}
+                          </span>
+                        )
                       )}
                       <button
                         type="button"
@@ -379,7 +416,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
                 }
                 return (
                   <tr key={main.key}>
-                    {beforeTd(main.before, 2)}
+                    {beforeTd(main.before, 2, undefined, main.key === 'silson' ? () => openSilson(main, -1) : undefined)}
                     {groupTd}
                     {labelTd}
                     {afterTd(main, 2)}
@@ -426,8 +463,17 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
   rows.forEach((r) => span.set(r.group, (span.get(r.group) ?? 0) + 1))
   const seen = new Set<string>()
   const won = (n: number): string => `${n.toLocaleString('ko-KR')}원`
+  // 실비 칸을 누르면 뜨는 약관 상세 창
+  const [silsonModal, setSilsonModal] = useState<{ entries: SilsonEntry[]; initial: number } | null>(null)
+  const openSilson = (before: GridValue, afterV: GridValue, which: 0 | 1): void => {
+    const b = silsonEntryFromText('현재', before)
+    const a = silsonEntryFromText('변경 후', afterV)
+    const entries = [b, a].filter((e): e is SilsonEntry => !!e)
+    if (entries.length) setSilsonModal({ entries, initial: which === 1 && b && a ? 1 : 0 })
+  }
   return (
     <div className="rounded-2xl border border-[#e2e8f0] bg-white p-3 text-[#0e1e3a] shadow-sm sm:p-5">
+      {silsonModal ? <SilsonTermsModal entries={silsonModal.entries} initial={silsonModal.initial} onClose={() => setSilsonModal(null)} /> : null}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h3 className="mr-auto text-[17px] font-black text-[#0e1e3a]">{customerName || '고객'} 고객님 보장분석</h3>
         <button type="button" onClick={onCompany} className="rounded-xl border-2 border-[#1e3a8a] bg-white px-3.5 py-1.5 text-[13px] font-extrabold text-[#1e3a8a]">
@@ -513,9 +559,17 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
                     </>
                   ) : (
                     <>
-                      <td className={`border border-[#e2e8f0] px-3 py-2 text-center text-[14.5px] font-bold ${hasB ? 'text-[#475569]' : 'font-medium text-[#94a3b8]'}`}>{hasB ? fmtWonWords(r.before) : '없음'}</td>
+                      <td className={`border border-[#e2e8f0] px-3 py-2 text-center text-[14.5px] font-bold ${hasB ? 'text-[#475569]' : 'font-medium text-[#94a3b8]'}`}>{hasB && r.key === 'silson' ? (
+                          <button type="button" onClick={() => openSilson(r.before, r.after, 0)} title="눌러서 가입 당시 약관(보장·면책) 보기" className="font-bold text-[#475569] underline decoration-dotted underline-offset-2">
+                            {fmtWonWords(r.before)} ⓘ
+                          </button>
+                        ) : hasB ? fmtWonWords(r.before) : '없음'}</td>
                       <td className={`border border-[#e2e8f0] bg-[#f0fdf4] px-3 py-2 text-center text-[16px] font-black ${hasA || r.change.kind === 'keep' ? 'text-[#065f46]' : 'text-[#be123c]'}`}>
-                        {hasA ? fmtWonWords(r.after) : r.change.kind === 'keep' ? '기존 유지' : '없음'}
+                        {hasA && r.key === 'silson' ? (
+                          <button type="button" onClick={() => openSilson(r.before, r.after, 1)} title="눌러서 가입 당시 약관(보장·면책) 보기" className="font-black text-[#065f46] underline decoration-dotted underline-offset-2">
+                            {fmtWonWords(r.after)} ⓘ
+                          </button>
+                        ) : hasA ? fmtWonWords(r.after) : r.change.kind === 'keep' ? '기존 유지' : '없음'}
                       </td>
                       <td className="border border-[#e2e8f0] px-2 py-1.5 text-center">
                         {ch.text ? (
