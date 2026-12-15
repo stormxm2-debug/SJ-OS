@@ -141,7 +141,8 @@ async function bearer(): Promise<string | undefined> {
 }
 
 /** PDF/사진 한 장에서 담보·가입금액 추출. 1분 내외 소요. */
-export async function extractCoverage(file: File): Promise<{ ok: boolean; doc?: ExtractedDoc; error?: string; disabled?: boolean }> {
+/** cancel 신호를 주면 판독 도중에 멈출 수 있다(잘못 올린 파일). 멈추면 { ok:false, cancelled:true }. */
+export async function extractCoverage(file: File, cancel?: AbortSignal): Promise<{ ok: boolean; doc?: ExtractedDoc; error?: string; disabled?: boolean; cancelled?: boolean }> {
   const base = getFunctionsBaseUrl()
   const anon = getSupabaseAnonKey()
   if (!base || !anon) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
@@ -159,8 +160,11 @@ export async function extractCoverage(file: File): Promise<{ ok: boolean; doc?: 
   if (!data) return { ok: false, error: `"${file.name}" 파일이 비어 있습니다.` }
   const mediaType = isPdf ? 'application/pdf' : file.type
 
+  if (cancel?.aborted) return { ok: false, cancelled: true, error: '취소했습니다.' }
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), 170000)
+  const onCancel = (): void => controller.abort()
+  cancel?.addEventListener('abort', onCancel)
   try {
     const token = (await bearer()) ?? anon
     const res = await fetch(`${base}/coverage-extract`, {
@@ -196,8 +200,10 @@ export async function extractCoverage(file: File): Promise<{ ok: boolean; doc?: 
     }
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'
+    if (aborted && cancel?.aborted) return { ok: false, cancelled: true, error: '취소했습니다.' }
     return { ok: false, error: aborted ? '추출 시간이 초과되었습니다. 다시 시도해 주세요.' : '추출 중 오류가 발생했습니다.' }
   } finally {
+    cancel?.removeEventListener('abort', onCancel)
     window.clearTimeout(timer)
   }
 }

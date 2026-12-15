@@ -179,7 +179,19 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     setItems((prev) => [...prev, ...ok.map((file) => ({ id: rid(), file, kind: 'after' as Kind, status: 'pending' as const }))])
   }
   const setKind = (id: string, kind: Kind): void => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, kind } : it)))
-  const removeItem = (id: string): void => setItems((prev) => prev.filter((it) => it.id !== id))
+  // 판독 도중 취소 — 지금 읽는 파일의 요청을 끊는다(잘못 올린 파일). 지운 파일은 순서에서 건너뛴다.
+  const runAbort = useRef<{ id: string; ctrl: AbortController } | null>(null)
+  const stopAll = useRef(false)
+  const removedIds = useRef(new Set<string>())
+  const removeItem = (id: string): void => {
+    removedIds.current.add(id)
+    if (runAbort.current?.id === id) runAbort.current.ctrl.abort()
+    setItems((prev) => prev.filter((it) => it.id !== id))
+  }
+  const cancelAnalyze = (): void => {
+    stopAll.current = true
+    runAbort.current?.ctrl.abort()
+  }
   const patch = (id: string, p: Partial<Item>): void => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...p } : it)))
 
   /** AI 추출 — 동시 호출 시 과부하로 실패하므로 한 건씩 순서대로 처리. */
@@ -188,9 +200,22 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     if (todo.length === 0 || analyzing) return
     setAnalyzing(true)
     setNote(undefined)
+    stopAll.current = false
+    removedIds.current.clear()
     for (const it of todo) {
+      if (stopAll.current) break
+      if (removedIds.current.has(it.id)) continue
       patch(it.id, { status: 'running', error: undefined })
-      const res = await extractCoverage(it.file)
+      const ctrl = new AbortController()
+      runAbort.current = { id: it.id, ctrl }
+      const res = await extractCoverage(it.file, ctrl.signal)
+      runAbort.current = null
+      if (res.cancelled) {
+        // 지운 파일은 이미 목록에서 빠졌고, '분석 취소'면 대기로 되돌린다
+        if (!removedIds.current.has(it.id)) patch(it.id, { status: 'pending', error: undefined })
+        continue
+      }
+      if (removedIds.current.has(it.id)) continue
       if (res.ok && res.doc && res.doc.items.length === 0) patch(it.id, { status: 'error', error: '담보를 읽지 못했습니다 — 가입제안서·증권이 맞는지 확인해 주세요.' })
       else if (res.ok && res.doc) patch(it.id, { status: 'done', doc: res.doc })
       else {
@@ -201,6 +226,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
         }
       }
     }
+    runAbort.current = null
+    if (stopAll.current) setNote('판독을 취소했습니다. 남은 파일은 대기 상태로 두었어요.')
     setAnalyzing(false)
   }
 
@@ -1188,7 +1215,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                       <span className="text-[#94a3b8]">대기</span>
                     )}
                   </span>
-                  <button type="button" onClick={() => removeItem(it.id)} disabled={analyzing} aria-label="제거" className="shrink-0 rounded-lg p-1 text-[#94a3b8] hover:text-rose-600 disabled:opacity-40">
+                  <button type="button" onClick={() => removeItem(it.id)} aria-label={it.status === 'running' ? '판독 취소하고 빼기' : '제거'} title={it.status === 'running' ? '판독 취소하고 빼기' : '빼기'} className="shrink-0 rounded-lg p-1 text-[#64748b] hover:text-rose-600">
                     <X className="h-4 w-4" />
                   </button>
                 </div>
@@ -1205,6 +1232,11 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             >
               {analyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {analyzing ? '판독 중…' : `AI 보장분석 (${pendingCount}건)`}
             </button>
+            {analyzing ? (
+              <button type="button" onClick={cancelAnalyze} className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#be123c] bg-white px-4 py-2 text-[14px] font-extrabold text-[#be123c] hover:bg-[#fff1f2]">
+                <X className="h-4 w-4" /> 판독 취소
+              </button>
+            ) : null}
             {hasResult ? (
               <>
                 <button
