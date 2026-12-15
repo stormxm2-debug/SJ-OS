@@ -35,7 +35,7 @@ function isSupabase(): boolean {
 async function localWithNames(records: ScheduleEvent[]): Promise<ScheduleWithCustomer[]> {
   const customers = await customerRepository.list()
   const nameById = new Map(customers.map((c) => [c.id, c.name]))
-  return records.map((r) => ({ ...r, customerName: r.customerId ? nameById.get(r.customerId) : undefined }))
+  return records.map((r) => ({ ...r, customerName: (r.customerId ? nameById.get(r.customerId) : undefined) ?? r.manualCustomerName }))
 }
 
 export async function listScheduleEvents(): Promise<ScheduleListResult> {
@@ -64,7 +64,14 @@ export async function createScheduleEvent(input: ScheduleInput): Promise<Schedul
     startsAt: input.startsAt,
     endsAt: input.endsAt?.trim() || undefined,
     status: input.status,
-    memo: input.memo?.trim() || undefined
+    memo: input.memo?.trim() || undefined,
+    leadId: input.leadId,
+    location: input.location?.trim() || undefined,
+    manualCustomerName: input.manualCustomerName?.trim() || undefined,
+    resultNote: input.resultNote?.trim() || undefined,
+    nextAction: input.nextAction?.trim() || undefined,
+    reaction: input.reaction ?? undefined,
+    aiBrief: input.aiBrief ?? undefined
   }
   const saved = await scheduleRepository.create(record)
   const [withName] = await localWithNames([saved])
@@ -85,6 +92,11 @@ export async function updateScheduleEvent(id: string, input: Partial<ScheduleInp
   if (input.endsAt !== undefined) patch.endsAt = input.endsAt?.trim() || undefined
   if (input.status !== undefined) patch.status = input.status
   if (input.memo !== undefined) patch.memo = input.memo?.trim() || undefined
+  if (input.location !== undefined) patch.location = input.location?.trim() || undefined
+  if (input.resultNote !== undefined) patch.resultNote = input.resultNote?.trim() || undefined
+  if (input.nextAction !== undefined) patch.nextAction = input.nextAction?.trim() || undefined
+  if (input.reaction !== undefined) patch.reaction = input.reaction ?? undefined
+  if (input.aiBrief !== undefined) patch.aiBrief = input.aiBrief ?? undefined
   const saved = await scheduleRepository.update(id, patch)
   if (!saved) return { ok: false, mode: 'local-mock', error: '일정 저장에 실패했습니다.' }
   const [withName] = await localWithNames([saved])

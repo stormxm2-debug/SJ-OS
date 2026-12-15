@@ -37,6 +37,9 @@ import MonthView, { type MonthEvent } from '@renderer/components/schedule/MonthV
 import { typeStyle } from '@renderer/services/schedule/typeColors'
 import { listScheduleEvents } from '@renderer/services/commercial/scheduleService'
 import type { ScheduleWithCustomer } from '@renderer/services/commercial/supabaseScheduleAdapter'
+import MeetingRecordSheet from '@renderer/components/schedule/MeetingRecordSheet'
+import MeetingRecordList, { MeetingRecordBody } from '@renderer/components/schedule/MeetingRecordList'
+import { isMeeting, leadTimeline, monthSummary, nextMeetingType, recordNoteOf, unrecorded, type MeetingType } from '@renderer/services/meeting/meetingRecord'
 
 /** DB 메모(주소·지역 열)에서 길찾기용 주소를 뽑는다(가장 상세한 세그먼트). */
 /** 길찾기·상담 장소용 주소 — FC가 고친 주소 > 만든 주소 칸 > 메모에서 추정 */
@@ -95,6 +98,7 @@ import {
   MAX_CALL_ATTEMPTS,
   reassignLead,
   updateLeadStatus,
+  linkLeadCustomer,
   isOverdue,
   callDeadlineRemainingMs,
   listDbTypes,
@@ -334,24 +338,37 @@ export default function LeadDistributionPage(): JSX.Element {
   // 월간 일정 블록을 눌렀을 때 상세를 보여주기 위해 원본 일정도 보관한다.
   const [schedRaw, setSchedRaw] = useState<ScheduleWithCustomer[]>([])
   const [schedDetail, setSchedDetail] = useState<ScheduleWithCustomer | null>(null)
+  // 만남 기록 — DB 카드의 기록 목록에 쓰는 일정 전체(관리자는 FC 것도 보인다)와, 지금 열려 있는 기록 창.
+  const [schedAll, setSchedAll] = useState<ScheduleWithCustomer[]>([])
+  const [recordTarget, setRecordTarget] = useState<{ event?: ScheduleWithCustomer; leadId?: string; customerName?: string; defaultType?: MeetingType } | null>(null)
+  const [recordWarn, setRecordWarn] = useState('')
   const loadSched = async (): Promise<void> => {
     const r = await listScheduleEvents()
-    const mine = (r.events ?? []).filter((ev) => ev.staffId === session.id)
+    const all = r.events ?? []
+    setSchedAll(all)
+    const mine = all.filter((ev) => ev.staffId === session.id)
     setSchedRaw(mine)
     // 칸 표시 순서: 1.시간(MonthView 가 앞에 자동 표기) 2.군(지역) 3.이름
     setSchedEvents(
       mine.map((ev) => {
         const gun = (ev.location ?? '').trim()
         const who = (ev.customerName ?? '').trim()
-        const label = [gun, who].filter(Boolean).join(' · ') || ev.title
+        // 만남 기록을 쓴 일정은 앞에 ✓ 를 붙여 한눈에 구분한다.
+        const label = `${recordNoteOf(ev) ? '✓ ' : ''}${[gun, who].filter(Boolean).join(' · ') || ev.title}`
         return { id: ev.id, startsAt: ev.startsAt, title: ev.title, type: ev.type, label }
       })
     )
   }
   useEffect(() => {
-    if (focus) void loadSched()
+    void loadSched()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus])
+  // 이번 달 만남 요약 + 기록을 아직 안 쓴 만남(최근 60일)
+  const schedSummary = useMemo(() => {
+    const d = new Date()
+    return monthSummary(schedRaw, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`)
+  }, [schedRaw])
+  const schedUnrecorded = useMemo(() => unrecorded(schedRaw, Date.now()), [schedRaw])
 
   // 관리자 입력
   const [paste, setPaste] = useState('')
@@ -843,6 +860,7 @@ export default function LeadDistributionPage(): JSX.Element {
         setConverted((m) => ({ ...m, [lead.id]: dup }))
         setHubCustomer(dup)
         setConvertBusyId(null)
+        void linkLeadCustomer(lead.id, dup.id).then(() => loadSched())
         return
       }
     }
@@ -866,6 +884,8 @@ export default function LeadDistributionPage(): JSX.Element {
     const c = res.customer
     setConverted((m) => ({ ...m, [lead.id]: c }))
     setHubCustomer(c)
+    // 이 DB로 쌓인 일정·만남 기록을 새 고객에게 이어 붙인다.
+    void linkLeadCustomer(lead.id, c.id).then(() => loadSched())
   }
 
   /** 전환된 고객을 보험 허브에 태워 AI 도구로 바로 이동. */
@@ -2150,6 +2170,32 @@ export default function LeadDistributionPage(): JSX.Element {
                     )
                   })()}
 
+                  {/* 만남 기록 — 이 DB 고객과 만난 내역(AP·1차·2차…)과 기록 쓰기 */}
+                  {(() => {
+                    const tl = leadTimeline(schedAll, l.id)
+                    const isMine = l.assignedFcId === session.id
+                    const met = l.status === 'appointment' || l.status === 'consulting' || l.status === 'contracted'
+                    if (tl.length === 0 && !(isMine && met)) return null
+                    return (
+                      <div className="mt-2">
+                        <MeetingRecordList
+                          events={tl}
+                          onOpen={(ev) => setRecordTarget({ event: ev })}
+                          onAdd={
+                            isMine
+                              ? () =>
+                                  setRecordTarget({
+                                    leadId: l.id,
+                                    customerName: l.name,
+                                    defaultType: tl.length === 0 ? 'meeting-1' : nextMeetingType(tl[0].type)
+                                  })
+                              : undefined
+                          }
+                        />
+                      </div>
+                    )
+                  })()}
+
                   {/* 통화 성사 후 고객 전환 → 보험 도구. 내 리드(본인) 또는 총무/대표(담당 FC 고객으로). */}
                   {CONVERTIBLE.has(l.status) && (l.assignedFcId === session.id || (canConvertForFc && !!l.assignedFcId)) ? (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -2289,6 +2335,26 @@ export default function LeadDistributionPage(): JSX.Element {
           <div className="fixed right-0 bottom-0 top-12 z-40 w-[78%] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
             <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-[#0e1e3a]">
               <CalendarDays className="h-4 w-4 text-[#4f46e5]" /> 내 월간 일정
+            </div>
+            <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-[12.5px] text-[#334155]">
+              <b className="text-[#0e1e3a]">이번 달 만남</b>
+              {schedSummary.byType.filter((t) => t.count > 0).map((t) => (
+                <span key={t.type} className="rounded-full bg-white px-2 py-0.5 font-bold text-[#0e1e3a] ring-1 ring-[#e2e8f0]">
+                  {t.label} {t.count}건
+                </span>
+              ))}
+              {schedSummary.total === 0 ? <span className="text-[#64748b]">아직 없음</span> : null}
+              {schedUnrecorded.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setRecordTarget({ event: schedUnrecorded[0] })}
+                  className="ml-auto rounded-full bg-[#ffe4e6] px-2.5 py-0.5 font-extrabold text-[#be123c] hover:brightness-95"
+                >
+                  기록 안 쓴 만남 {schedUnrecorded.length}건 · 눌러서 쓰기
+                </button>
+              ) : schedSummary.total > 0 ? (
+                <span className="ml-auto rounded-full bg-[#d1fae5] px-2.5 py-0.5 font-bold text-[#065f46]">만남 기록 모두 작성</span>
+              ) : null}
             </div>
             <MonthView
               events={schedEvents}
@@ -2465,8 +2531,21 @@ export default function LeadDistributionPage(): JSX.Element {
                         <div className="whitespace-pre-wrap break-words text-[13px] leading-6 text-[#334155]">{ev.memo}</div>
                       </div>
                     ) : null}
+                    <MeetingRecordBody event={ev} />
                   </div>
-                  <div className="border-t border-[#e2e8f0] px-4 py-3">
+                  <div className="space-y-2 border-t border-[#e2e8f0] px-4 py-3">
+                    {isMeeting(ev) && ev.status !== 'cancelled' ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSchedDetail(null)
+                          setRecordTarget({ event: ev })
+                        }}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0e1e3a] py-2.5 text-[14px] font-extrabold text-[#e6c877] hover:brightness-125"
+                      >
+                        <StickyNote className="h-4 w-4" /> {recordNoteOf(ev) ? '만남 기록 고치기' : '만남 기록 쓰기'}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => setSchedDetail(null)}
@@ -2480,6 +2559,30 @@ export default function LeadDistributionPage(): JSX.Element {
             )
           })()
         : null}
+
+      {recordTarget ? (
+        <MeetingRecordSheet
+          event={recordTarget.event}
+          leadId={recordTarget.leadId}
+          customerName={recordTarget.customerName}
+          defaultType={recordTarget.defaultType}
+          onClose={() => setRecordTarget(null)}
+          onSaved={(info) => {
+            setRecordTarget(null)
+            setRecordWarn(info.warning ?? '')
+            void loadSched()
+            void load() // DB 상태(상담중·계약 등)가 같이 바뀌었을 수 있다
+          }}
+        />
+      ) : null}
+      {recordWarn ? (
+        <div className="fixed inset-x-0 bottom-4 z-[80] mx-auto w-fit max-w-[92vw] rounded-xl bg-[#fef3c7] px-4 py-2.5 text-[13px] font-bold text-[#92400e] shadow-lg">
+          {recordWarn}
+          <button type="button" onClick={() => setRecordWarn('')} className="ml-3 underline">
+            닫기
+          </button>
+        </div>
+      ) : null}
 
       {bookingLead ? (
         <LeadBookingSheet

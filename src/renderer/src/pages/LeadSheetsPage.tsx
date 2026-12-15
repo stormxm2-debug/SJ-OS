@@ -17,6 +17,9 @@ import {
 } from '@renderer/services/commercial/leadService'
 import { NO_FC, bucketOf, fcRows, summarize, vendorOf, vendorTabs, type StatusBucket } from '@renderer/services/commercial/leadSheets'
 import { downloadLeadList, downloadVendorWorkbook } from '@renderer/services/commercial/leadSheetsExport'
+import { listScheduleEvents } from '@renderer/services/commercial/scheduleService'
+import type { ScheduleWithCustomer } from '@renderer/services/commercial/supabaseScheduleAdapter'
+import { MEETING_TYPE_LABEL, latestRecordByLead, recordNoteOf, toMeetingType } from '@renderer/services/meeting/meetingRecord'
 import { addPurchase, deletePurchase, listPurchases, purchaseBalances, thisMonth, type LeadPurchase } from '@renderer/services/commercial/leadPurchaseService'
 
 /**
@@ -84,8 +87,20 @@ export default function LeadSheetsPage(): JSX.Element {
     setError(res.ok ? '' : res.error ?? '불러오지 못했습니다.')
     setLoading(false)
   }
+  // 최근 만남 기록 — FC가 고객을 만나고 쓴 기록 중 가장 최근 것을 DB별로 보여 준다.
+  const [records, setRecords] = useState<Map<string, ScheduleWithCustomer>>(new Map())
+  const loadRecords = (): void => {
+    void listScheduleEvents().then((r) => setRecords(latestRecordByLead(r.events ?? [])))
+  }
+  const recordLine = (leadId: string): string => {
+    const ev = records.get(leadId)
+    if (!ev) return ''
+    const d = new Date(ev.startsAt)
+    return `${d.getMonth() + 1}/${d.getDate()} ${MEETING_TYPE_LABEL[toMeetingType(ev.type)]} · ${recordNoteOf(ev).replace(/\s+/g, ' ')}`
+  }
   useEffect(() => {
     void load()
+    loadRecords()
   }, [])
   useEffect(() => {
     void loadPurchases(month)
@@ -654,6 +669,7 @@ export default function LeadSheetsPage(): JSX.Element {
                     <span>· {fmt(l.assignedAt)}</span>
                   </div>
                   {l.memo ? <div className="mt-1 line-clamp-2 text-[11px] text-[#64748b]">{l.memo}</div> : null}
+                  {recordLine(l.id) ? <div className="mt-1 line-clamp-2 rounded-md bg-[#d1fae5] px-1.5 py-0.5 text-[11px] font-semibold text-[#065f46]">만남 {recordLine(l.id)}</div> : null}
                   <button
                     type="button"
                     onClick={() => setEditing({ id: l.id, name: l.name, phone: l.phone ?? '', memo: l.memo ?? '', vendor: l.vendor ?? '', dbType: l.dbType ?? '' })}
@@ -680,6 +696,7 @@ export default function LeadSheetsPage(): JSX.Element {
                     <th className="px-2 py-1.5">담당 FC</th>
                     <th className="px-2 py-1.5">상태</th>
                     <th className="px-2 py-1.5">배정</th>
+                    <th className="px-2 py-1.5">최근 만남 기록</th>
                     <th className="px-2 py-1.5">메모</th>
                     <th className="px-2 py-1.5"></th>
                   </tr>
@@ -697,7 +714,10 @@ export default function LeadSheetsPage(): JSX.Element {
                       <td className="px-2 py-1.5 text-slate-300">{l.assignedFcName ?? NO_FC}</td>
                       <td className="px-2 py-1.5 text-slate-300">{LEAD_STATUS_LABEL[l.status] ?? l.status}</td>
                       <td className="px-2 py-1.5 text-slate-500">{fmt(l.assignedAt)}</td>
-                      <td className="max-w-[260px] truncate px-2 py-1.5 text-slate-500">{l.memo ?? ''}</td>
+                      <td className="max-w-[240px] truncate px-2 py-1.5 font-semibold text-[#065f46]" title={recordLine(l.id)}>
+                        {recordLine(l.id)}
+                      </td>
+                      <td className="max-w-[220px] truncate px-2 py-1.5 text-slate-500">{l.memo ?? ''}</td>
                       <td className="px-2 py-1.5">
                         <button
                           type="button"
@@ -711,7 +731,7 @@ export default function LeadSheetsPage(): JSX.Element {
                   ))}
                   {filtered.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="px-2 py-8 text-center text-slate-500">
+                      <td colSpan={11} className="px-2 py-8 text-center text-slate-500">
                         조건에 맞는 DB가 없습니다.
                       </td>
                     </tr>

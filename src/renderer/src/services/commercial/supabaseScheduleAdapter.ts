@@ -14,7 +14,7 @@ import { fetchAllPages } from './pagedFetch'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const SELECT_COLS =
-  'id, staff_id, customer_id, lead_id, title, type, starts_at, ends_at, status, memo, location, manual_customer_name, ai_brief, created_at, updated_at, customer:customers(id, name, status, owner_staff_id, team_id)'
+  'id, staff_id, customer_id, lead_id, title, type, starts_at, ends_at, status, memo, location, manual_customer_name, ai_brief, result_note, next_action, reaction, created_at, updated_at, customer:customers(id, name, status, owner_staff_id, team_id)'
 
 export type AdapterReason = 'not-configured' | 'no-session' | 'error'
 export interface AdapterOk<T> {
@@ -66,6 +66,9 @@ function mapRow(row: Record<string, unknown>): ScheduleWithCustomer {
     location: (row.location as string | null) ?? undefined,
     manualCustomerName: (row.manual_customer_name as string | null) ?? undefined,
     aiBrief: (row.ai_brief as ScheduleAiBrief | null) ?? undefined,
+    resultNote: (row.result_note as string | null) ?? undefined,
+    nextAction: (row.next_action as string | null) ?? undefined,
+    reaction: (row.reaction as ScheduleEvent['reaction'] | null) ?? undefined,
     // 표시용 고객명: 고객관리 연결 이름 → 없으면 직접 입력 이름
     customerName: cust ? String(cust.name ?? '') : ((row.manual_customer_name as string | null) ?? undefined)
   }
@@ -83,7 +86,11 @@ function buildInsert(input: ScheduleInput, staffId: string): Record<string, unkn
     status: input.status,
     memo: input.memo?.trim() || null,
     location: input.location?.trim() || null,
-    ...(input.leadId ? { lead_id: input.leadId } : {})
+    ...(input.leadId ? { lead_id: input.leadId } : {}),
+    ...(input.resultNote?.trim() ? { result_note: input.resultNote.trim().slice(0, 4000) } : {}),
+    ...(input.nextAction?.trim() ? { next_action: input.nextAction.trim().slice(0, 500) } : {}),
+    ...(input.reaction ? { reaction: input.reaction } : {}),
+    ...(input.aiBrief ? { ai_brief: input.aiBrief } : {})
   }
 }
 
@@ -139,6 +146,11 @@ export const supabaseScheduleAdapter = {
     if (input.status !== undefined) patch.status = input.status
     if (input.memo !== undefined) patch.memo = input.memo?.trim() || null
     if (input.location !== undefined) patch.location = input.location?.trim() || null
+    if (input.resultNote !== undefined) patch.result_note = input.resultNote?.trim().slice(0, 4000) || null
+    if (input.nextAction !== undefined) patch.next_action = input.nextAction?.trim().slice(0, 500) || null
+    if (input.reaction !== undefined) patch.reaction = input.reaction || null
+    if (input.aiBrief !== undefined) patch.ai_brief = input.aiBrief ?? null
+    if (input.leadId !== undefined) patch.lead_id = input.leadId || null
     const { data, error } = await client.from('schedule_events').update(patch).eq('id', id).select(SELECT_COLS).single()
     if (error) return err('error', '일정 저장에 실패했습니다.')
     return { ok: true, data: mapRow(data) }

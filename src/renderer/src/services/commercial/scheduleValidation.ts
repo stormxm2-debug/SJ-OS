@@ -74,6 +74,12 @@ export interface ScheduleInput {
   location?: string
   /** DB(리드)에서 상담 잡기로 만든 일정이면 그 리드 id */
   leadId?: string
+  /** 만남 기록(어떤 상담을 했는지) · 다음 할 일 · 고객 반응 */
+  resultNote?: string
+  nextAction?: string
+  reaction?: 'high' | 'mid' | 'low' | null
+  /** 만남 기록 저장 때 받은 AI 요약 */
+  aiBrief?: ScheduleEvent['aiBrief'] | null
 }
 
 export interface ValidationResult {
