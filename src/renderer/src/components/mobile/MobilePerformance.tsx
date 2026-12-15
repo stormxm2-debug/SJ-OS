@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
-import { BarChart3, ChevronLeft, ChevronRight, Plus, Trash2, Loader2, Crown, X, AlertTriangle } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { BarChart3, ChevronLeft, ChevronRight, Plus, Trash2, Pencil, Loader2, Crown, X, AlertTriangle } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useAppMode } from '@renderer/navigation/AppModeContext'
 import { getCompanyRevenueOverride } from '@renderer/services/commercial/displayOverrideService'
 import {
   addEntry,
+  updateEntry,
   deleteEntry,
   listEntriesMonth,
   listExcelMonth,
@@ -87,6 +88,9 @@ export default function MobilePerformance(): JSX.Element {
   const [amount, setAmount] = useState('')
   const [memo, setMemo] = useState('')
   const [busy, setBusy] = useState(false)
+  // 수정 중인 계약 건 (null 이면 새로 등록)
+  const [editId, setEditId] = useState<string | null>(null)
+  const formRef = useRef<HTMLDivElement | null>(null)
 
   const load = async (m: string = month): Promise<void> => {
     setLoading(true)
@@ -134,7 +138,8 @@ export default function MobilePerformance(): JSX.Element {
       return
     }
     setBusy(true)
-    const r = await addEntry({ entryDate: date, category, channel, amount: amt, memo: memo.trim() || undefined })
+    const input = { entryDate: date, category, channel, amount: amt, memo: memo.trim() || undefined }
+    const r = editId ? await updateEntry(editId, input) : await addEntry(input)
     setBusy(false)
     if (!r.ok) {
       setError(r.message)
@@ -144,10 +149,36 @@ export default function MobilePerformance(): JSX.Element {
     setChannel('') // 다음 건도 의식적으로 선택하도록 초기화
     setAmount('')
     setMemo('')
+    setEditId(null)
     setFormOpen(false)
     const m = monthOfDate(date)
     if (m !== month) setMonth(m)
     else void load()
+  }
+
+  // 목록의 연필 버튼 — 등록 칸에 그 건의 내용을 채워 수정한다
+  const startEdit = (e: ContractEntry): void => {
+    setEditId(e.id)
+    setDate(e.entryDate)
+    setCategory(e.category)
+    setChannel(e.channel ?? '')
+    setAmount(comma(e.amount))
+    setMemo(e.memo ?? '')
+    setError(null)
+    setFormOpen(true)
+    window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
+  const closeForm = (): void => {
+    setFormOpen(false)
+    if (editId) {
+      // 수정하다 닫으면 채워 둔 내용을 비운다 (다음 새 등록에 섞이지 않게)
+      setEditId(null)
+      setDate(todayDate())
+      setChannel('')
+      setAmount('')
+      setMemo('')
+    }
+    setError(null)
   }
 
   const del = async (e: ContractEntry): Promise<void> => {
@@ -157,6 +188,7 @@ export default function MobilePerformance(): JSX.Element {
       setError(r.message)
       return
     }
+    if (editId === e.id) closeForm()
     void load()
   }
 
@@ -295,10 +327,10 @@ export default function MobilePerformance(): JSX.Element {
           <Plus className="h-4 w-4" /> 계약 실적 등록
         </button>
       ) : (
-        <div className="rounded-2xl border border-indigo-200 bg-white p-3 shadow-sm">
+        <div ref={formRef} className={['scroll-mt-3 rounded-2xl border bg-white p-3 shadow-sm', editId ? 'border-[#f59e0b] ring-2 ring-[#fde68a]' : 'border-indigo-200'].join(' ')}>
           <div className="mb-2 flex items-center justify-between">
-            <div className="text-[13px] font-bold text-slate-100">계약 실적 등록</div>
-            <button type="button" onClick={() => setFormOpen(false)} aria-label="닫기" className="text-slate-400">
+            <div className="text-[13px] font-bold text-[#0e1e3a]">{editId ? '계약 실적 수정' : '계약 실적 등록'}</div>
+            <button type="button" onClick={closeForm} aria-label="닫기" className="text-slate-400">
               <X className="h-4 w-4" />
             </button>
           </div>
@@ -370,7 +402,7 @@ export default function MobilePerformance(): JSX.Element {
             disabled={busy}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white active:brightness-110 disabled:opacity-60"
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} 등록
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : editId ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {editId ? '수정 저장' : '등록'}
           </button>
         </div>
       )}
@@ -406,7 +438,7 @@ export default function MobilePerformance(): JSX.Element {
         ) : (
           <div className="space-y-1">
             {myEntries.map((e) => (
-              <div key={e.id} className="flex items-center gap-2 rounded-lg bg-slate-950 px-2.5 py-2 text-[12px]">
+              <div key={e.id} className={['flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12px]', editId === e.id ? 'bg-[#fef3c7] ring-1 ring-[#f59e0b]' : 'bg-slate-950'].join(' ')}>
                 <span className="w-12 shrink-0 tabular-nums text-slate-500">{e.entryDate.slice(5).replace('-', '/')}</span>
                 <span className={['shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold', CATEGORY_CHIP[e.category]].join(' ')}>
                   {CATEGORY_LABEL[e.category]}
@@ -422,6 +454,9 @@ export default function MobilePerformance(): JSX.Element {
                   <span className="block truncate font-bold tabular-nums text-slate-100">{comma(e.amount)}원</span>
                   {e.memo ? <span className="block truncate text-[10px] text-slate-500">{e.memo}</span> : null}
                 </span>
+                <button type="button" onClick={() => startEdit(e)} aria-label="수정" className="shrink-0 rounded-lg p-1.5 text-[#64748b] active:text-[#4338ca]">
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
                 <button type="button" onClick={() => void del(e)} aria-label="삭제" className="shrink-0 rounded-lg p-1.5 text-slate-400 active:text-rose-600">
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
