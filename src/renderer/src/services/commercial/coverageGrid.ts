@@ -66,19 +66,32 @@ export function insurerKind(name: string | null | undefined): '생명' | '손해
 
 /**
  * 실손 세대 — 문서에 적힌 세대가 우선, 없으면 계약일로 판단.
- * 1세대 ~2009.09 · 2세대 2009.10~2017.03 · 3세대 2017.04~2021.06 · 4세대 2021.07~
+ * 1세대 ~2009.09 · 2세대 2009.10~2017.03 · 3세대 2017.04~2021.06 · 4세대 2021.07~2026.05.05 · 5세대 2026.05.06~
  */
 export function silsonGeneration(labelText: string, contractDate?: string | null): number | null {
   const m = labelText.match(/([1-5])\s*세대/)
   if (m) return Number(m[1])
   if (!contractDate) return null
-  const [y, mo = '01'] = contractDate.split('-')
+  const [y, mo = '01', d] = contractDate.split('-')
   const ym = Number(y) * 100 + Number(mo)
   if (!Number.isFinite(ym)) return null
   if (ym < 200910) return 1
   if (ym < 201704) return 2
   if (ym < 202107) return 3
-  return 4
+  // 5세대는 2026-05-06 출시 (날짜를 모르는 2026-05 는 5세대로 본다)
+  if (ym < 202605 || (ym === 202605 && d !== undefined && Number(d) < 6)) return 4
+  return 5
+}
+
+/** 실비 칸을 눌렀을 때 띄우는 상세 창용 정보 — 세대·계약일·이 증권의 실손 담보. */
+export function silsonDetail(cells: CellItem[]): { gen: number | null; contractDate: string | null; items: { label: string; amount: string }[] } {
+  const text = cells.map((c) => `${c.label} ${c.amountText}`).join(' ')
+  const contractDate = cells.map((c) => c.contractDate).find((d): d is string => !!d) ?? null
+  return {
+    gen: silsonGeneration(text, contractDate),
+    contractDate,
+    items: cells.map((c) => ({ label: c.label, amount: c.amountManwon ? `${fmtGrid(c.amountManwon)}만원` : c.amountText || '가입' }))
+  }
 }
 
 /** 실손 칸 — '4세대 · 2022년 가입 · 입원 5,000만 · 통원 30만' (모르는 부분은 뺌, 아무것도 모르면 '가입') */

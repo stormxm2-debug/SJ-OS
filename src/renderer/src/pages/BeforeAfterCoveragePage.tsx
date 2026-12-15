@@ -5,6 +5,9 @@ import { buildDiagnosisRows, DIAGNOSIS_CATEGORIES, DIAGNOSIS_GROUP_LABEL, type D
 import DraftNotice from '@renderer/components/system/DraftNotice'
 import { useDraft } from '@renderer/services/draft/draftStore'
 import CoverageGridTable from '@renderer/components/coverage/CoverageGridTable'
+import { SilsonTermsModal, type SilsonEntry } from '@renderer/components/coverage/SilsonTermsModal'
+import { silsonDetail, silsonValue } from '@renderer/services/commercial/coverageGrid'
+import { isSilsonGen } from '@renderer/services/commercial/silsonTerms'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp, Save, UserRound, FolderOpen, Trash2 } from 'lucide-react'
@@ -88,6 +91,8 @@ const PLAN_COLORS = ['#4f46e5', '#0891b2', '#d97706', '#be185d', '#059669', '#7c
 const rid = (): string => `d-${Date.now()}-${Math.floor(Math.random() * 1e6)}`
 export default function BeforeAfterCoveragePage(): JSX.Element {
   const [items, setItems] = useState<Item[]>([])
+  // 실비 칸을 누르면 뜨는 약관 상세 창
+  const [silsonModal, setSilsonModal] = useState<{ entries: SilsonEntry[]; initial: number } | null>(null)
   const [customerName, setCustomerName] = useState('')
   const [analyzing, setAnalyzing] = useState(false)
   const [note, setNote] = useState<string | undefined>()
@@ -420,13 +425,34 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     </Card>
   )
 
+  // 실비 줄 — 누른 칸(이전=-1, 회사안=index)의 가입 당시 약관을 보여 준다
+  const openSilson = (row: { before: CellItem[]; plans: CellItem[][] }, which: number): void => {
+    const entries: SilsonEntry[] = []
+    let initial = 0
+    const push = (title: string, cells: CellItem[], me: number): void => {
+      if (!cells.length) return
+      const d = silsonDetail(cells)
+      if (me === which) initial = entries.length
+      entries.push({ title, gen: isSilsonGen(d.gen) ? d.gen : null, contractDate: d.contractDate, items: d.items })
+    }
+    push('이전(기존)', row.before, -1)
+    row.plans.forEach((cells, i) => push(cmp.plans[i]?.label || `${i + 1}안`, cells, i))
+    if (entries.length) setSilsonModal({ entries, initial })
+  }
+
   // 비교표 한 칸 — 합계(굵게) + 막대 + 담보 목록
-  const compareCell = (cells: CellItem[], color: string, rowMax: number, best: boolean, missing: boolean, noSumNote = ''): JSX.Element => {
+  const compareCell = (cells: CellItem[], color: string, rowMax: number, best: boolean, missing: boolean, noSumNote = '', category?: string, onSilson?: () => void): JSX.Element => {
     const noSum = noSumNote !== ''
     if (cells.length === 0) return missing ? <span className="text-[12px] font-bold text-[#be123c]">없음 (빠짐)</span> : <span className="text-[12px] text-[#94a3b8]">—</span>
-    const sum = noSum ? 0 : cellsSum(cells)
+    const sum = noSum ? 0 : cellsSum(cells, category)
     return (
       <div className="space-y-1">
+        {onSilson ? (
+          <button type="button" onClick={onSilson} className="block w-full rounded-lg border border-[#c7d2fe] bg-[#eef2ff] px-2 py-1 text-left text-[11px] font-bold text-[#3730a3] hover:bg-[#e0e7ff]">
+            {String(silsonValue(cells) ?? '가입')}
+            <span className="ml-1 underline underline-offset-2">약관 상세 ›</span>
+          </button>
+        ) : null}
         {noSum ? <div className="text-[11px] font-bold text-[#4338ca]">{noSumNote}</div> : null}
         {sum > 0 ? (
           <>
@@ -1037,8 +1063,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           // 폰: 가로로 늘어놓지 않고 카테고리마다 회사를 아래로 쌓는다
           <div className="space-y-2 p-1 text-[#0e1e3a]">
             {cmp.rows.map((row) => {
-              const sums = row.plans.map(cellsSum)
-              const rowMax = Math.max(1, cellsSum(row.before), ...sums)
+              const sums = row.plans.map((c) => cellsSum(c, row.category))
+              const rowMax = Math.max(1, cellsSum(row.before, row.category), ...sums)
+              const silson = row.category === '실손의료비'
               const top = Math.max(...sums)
               const noSumNote = SPLIT_TAB_NOTE[row.category] ?? ''
               const noSum = noSumNote !== ''
@@ -1049,13 +1076,13 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                   {cmp.hasBefore ? (
                     <div className="border-t border-[#e2e8f0] px-2.5 py-2">
                       <div className="mb-1 text-[11px] font-extrabold text-[#475569]">이전(기존)</div>
-                      {compareCell(row.before, '#475569', rowMax, false, false, noSumNote)}
+                      {compareCell(row.before, '#475569', rowMax, false, false, noSumNote, row.category, silson ? () => openSilson(row, -1) : undefined)}
                     </div>
                   ) : null}
                   {row.plans.map((cells, i) => (
                     <div key={cmp.plans[i].id} className="border-t border-[#e2e8f0] px-2.5 py-2">
                       <div className="mb-1 text-[11px] font-extrabold" style={{ color: planColor(i) }}>{cmp.plans[i].label}</div>
-                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSumNote)}
+                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSumNote, row.category, silson ? () => openSilson(row, i) : undefined)}
                     </div>
                   ))}
                 </div>
@@ -1075,8 +1102,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               ))}
             </div>
             {cmp.rows.map((row) => {
-              const sums = row.plans.map(cellsSum)
-              const rowMax = Math.max(1, cellsSum(row.before), ...sums)
+              const sums = row.plans.map((c) => cellsSum(c, row.category))
+              const rowMax = Math.max(1, cellsSum(row.before, row.category), ...sums)
+              const silson = row.category === '실손의료비'
               const top = Math.max(...sums)
               // 안끼리 금액이 실제로 갈릴 때만 '최고' 표시
               const noSumNote = SPLIT_TAB_NOTE[row.category] ?? ''
@@ -1085,10 +1113,10 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               return (
                 <div key={row.category} className="grid border-b border-[#e2e8f0] last:border-b-0" style={gridCols}>
                   <div className="border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">{row.category}</div>
-                  {cmp.hasBefore ? <div className="border-r border-[#e2e8f0] px-2 py-2">{compareCell(row.before, '#475569', rowMax, false, false, noSumNote)}</div> : null}
+                  {cmp.hasBefore ? <div className="border-r border-[#e2e8f0] px-2 py-2">{compareCell(row.before, '#475569', rowMax, false, false, noSumNote, row.category, silson ? () => openSilson(row, -1) : undefined)}</div> : null}
                   {row.plans.map((cells, i) => (
                     <div key={cmp.plans[i].id} className="border-r border-[#e2e8f0] px-2 py-2 last:border-r-0">
-                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSumNote)}
+                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSumNote, row.category, silson ? () => openSilson(row, i) : undefined)}
                     </div>
                   ))}
                 </div>
@@ -1107,6 +1135,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   return (
     <div className="space-y-4">
       {fromDraft ? <DraftNotice onReset={resetAll} onClose={() => setFromDraft(false)} /> : null}
+      {silsonModal ? <SilsonTermsModal entries={silsonModal.entries} initial={silsonModal.initial} onClose={() => setSilsonModal(null)} /> : null}
       <Card title="보장분석 이전이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
         <div className="space-y-3 p-1">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">

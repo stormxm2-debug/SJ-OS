@@ -261,3 +261,18 @@ test('질병 입원비 줄에 1인실 일당이 합쳐지지 않고, 1인실은 
   assert.equal(one.plans[0], 20)
   assert.equal(one.extra, true)
 })
+
+test('실손 세대 — 2026-05-06 부터 5세대', () => {
+  assert.equal(g.silsonGeneration('', '2026-05-05'), 4)
+  assert.equal(g.silsonGeneration('', '2026-05-06'), 5)
+  assert.equal(g.silsonGeneration('', '2026-12'), 5)
+  assert.equal(g.silsonGeneration('', '2021-07-01'), 4)
+  assert.equal(g.silsonGeneration('실손의료비(2세대)', '2026-12-01'), 2, '문서에 적힌 세대가 우선')
+})
+
+test('실비 상세 창 정보 — 세대·계약일·담보 목록', () => {
+  const d = g.silsonDetail([{ label: '질병입원의료비', amountText: '', amountManwon: 5000, insurer: 'X', contractDate: '2012-03-02' }, { label: '질병통원의료비', amountText: '', amountManwon: 30, insurer: 'X' }])
+  assert.equal(d.gen, 2)
+  assert.equal(d.contractDate, '2012-03-02')
+  assert.deepEqual(d.items.map((i) => i.amount), ['5,000만원', '30만원'])
+})

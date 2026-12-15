@@ -1,3 +1,4 @@
+import { categoryAmount } from './silsonTerms'
 import * as XLSX from 'xlsx'
 import { getFunctionsBaseUrl, getSupabaseAnonKey, getSupabaseClient, initSupabaseClient } from './supabaseClient'
 
@@ -97,9 +98,10 @@ export function cellAmountLabel(c: { amountManwon: number | null; amountText: st
   return fmtManwon(c.amountManwon) || c.amountText || '—'
 }
 /** 카테고리 행의 이전/이후 합계(만원). amountManwon 없는 항목은 0으로 본다. */
+export { categoryAmount }
+
 export function rowSums(row: CategoryRow): { before: number; after: number } {
-  const sum = (cells: CellItem[]): number => cells.reduce((s, c) => s + (c.amountManwon ?? 0), 0)
-  return { before: sum(row.before), after: sum(row.after) }
+  return { before: categoryAmount(row.category, row.before), after: categoryAmount(row.category, row.after) }
 }
 
 const MAX_MB = 15
@@ -263,8 +265,8 @@ export interface Comparison {
   plans: PlanCol[]
 }
 
-export function cellsSum(cells: CellItem[]): number {
-  return cells.reduce((s, c) => s + (c.amountManwon ?? 0), 0)
+export function cellsSum(cells: CellItem[], category?: string): number {
+  return categoryAmount(category, cells)
 }
 
 /** 이전(기존 보험)은 합산, 이후는 파일마다 별도 안으로 나눠 카테고리별 비교표를 만든다. */
@@ -374,11 +376,12 @@ export async function comparePlans(docs: AnalysisDoc[]): Promise<{ ok: boolean; 
 
 /** 회사별 비교표를 엑셀로 — 열: 카테고리 | 이전 | 안1 | 안2 … (칸마다 합계 + 담보 목록). */
 export function exportComparisonXlsx(cmp: Comparison, customerName: string): void {
-  const cellText = (cells: CellItem[]): string => {
+  const cellText = (cells: CellItem[], category?: string): string => {
     if (cells.length === 0) return ''
     const lines = cells.map((c) => `${c.label} ${cellAmountLabel(c)}`)
-    const sum = cellsSum(cells)
-    return cells.length > 1 && sum > 0 ? [`합계 ${fmtManwon(sum)}`, ...lines].join('\n') : lines.join('\n')
+    const sum = cellsSum(cells, category)
+    // 실손은 한도를 더하지 않으므로 '합계' 줄을 넣지 않는다
+    return cells.length > 1 && sum > 0 && category !== '실손의료비' ? [`합계 ${fmtManwon(sum)}`, ...lines].join('\n') : lines.join('\n')
   }
   const aoa: (string | number)[][] = []
   aoa.push([`${customerName || '고객'} 보장분석 (회사별 비교)`])
@@ -386,7 +389,7 @@ export function exportComparisonXlsx(cmp: Comparison, customerName: string): voi
   aoa.push(['구분', ...(cmp.hasBefore ? ['이전(기존)'] : []), ...cmp.plans.map((p) => p.label)])
   aoa.push(['월 보험료', ...(cmp.hasBefore ? [fmtWon(cmp.beforePremium)] : []), ...cmp.plans.map((p) => (p.premium ? fmtWon(p.premium) : '—'))])
   aoa.push(['상품', ...(cmp.hasBefore ? [cmp.beforeInsurers.join(', ')] : []), ...cmp.plans.map((p) => p.product ?? '')])
-  for (const row of cmp.rows) aoa.push([row.category, ...(cmp.hasBefore ? [cellText(row.before)] : []), ...row.plans.map(cellText)])
+  for (const row of cmp.rows) aoa.push([row.category, ...(cmp.hasBefore ? [cellText(row.before, row.category)] : []), ...row.plans.map((c) => cellText(c, row.category))])
   const ws = XLSX.utils.aoa_to_sheet(aoa)
   ws['!cols'] = [{ wch: 12 }, ...(cmp.hasBefore ? [{ wch: 34 }] : []), ...cmp.plans.map(() => ({ wch: 34 }))]
   const wb = XLSX.utils.book_new()
