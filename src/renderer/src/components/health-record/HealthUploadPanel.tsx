@@ -22,20 +22,22 @@ import {
  * 자료 받는 곳 — 공식 기관 홈페이지 첫 화면으로 연결한다(하위 메뉴 주소는 기관 개편 때 자주 바뀌어
  * 깨질 수 있으므로). 들어가서 누를 메뉴 경로를 함께 보여준다.
  */
-const SOURCES: { title: string; what: string; url: string; path: string; app?: string }[] = [
-  {
-    title: '국민건강보험공단',
-    what: '진료받은 내용 · 건강검진 결과',
-    url: 'https://www.nhis.or.kr',
-    path: '로그인(간편인증) → 건강iN → 진료 및 건강검진 → 진료받은 내용 / 건강검진결과 → PDF 저장·출력',
-    app: 'The건강보험'
-  },
+const SOURCES: { title: string; short: string; what: string; url: string; path: string; app?: string }[] = [
   {
     title: '건강보험심사평가원',
+    short: '심평원',
     what: '내가 먹는 약 · 내 진료정보 열람',
     url: 'https://www.hira.or.kr',
     path: '로그인(간편인증) → 내가 먹는 약 한눈에 / 내 진료정보 열람 → 조회 → PDF 저장·화면 캡처',
     app: '건강e음'
+  },
+  {
+    title: '국민건강보험공단',
+    short: '건강보험공단',
+    what: '진료받은 내용 · 건강검진 결과',
+    url: 'https://www.nhis.or.kr',
+    path: '로그인(간편인증) → 건강iN → 진료 및 건강검진 → 진료받은 내용 / 건강검진결과 → PDF 저장·출력',
+    app: 'The건강보험'
   }
 ]
 
@@ -120,6 +122,24 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
         <span className="text-[11px] text-[#8a6a1e]">고객이 받은 PDF·캡처를 올리면 AI가 읽어 조회 결과처럼 분석</span>
         <span className="ml-auto text-[#8a6a1e]">{open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</span>
       </button>
+
+      {/* 자료 떼는 곳 — 접혀 있어도 항상 보이는 바로가기 (새 창) */}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-bold text-[#6b5216]">자료 떼는 곳</span>
+        {SOURCES.map((src) => (
+          <a
+            key={src.url}
+            href={src.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={src.path}
+            className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-2.5 py-1.5 text-[11px] font-bold text-white hover:brightness-125"
+          >
+            <ExternalLink className="h-3.5 w-3.5" /> {src.short} 열기
+            <span className="font-medium text-[#e6c877]">· {src.what}</span>
+          </a>
+        ))}
+      </div>
 
       {open ? (
         <div className="mt-3 space-y-3">
