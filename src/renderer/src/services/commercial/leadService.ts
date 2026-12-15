@@ -669,6 +669,25 @@ export async function updateLeadStatus(
 }
 
 /**
+ * DB(리드)를 고객으로 넘길 때 둘을 이어 준다 — 리드에 고객을 적고,
+ * 그 DB로 잡았던 일정·만남 기록도 그 고객 것으로 붙인다(고객 화면에서 이어 보이게).
+ * 실패해도 고객 전환 자체는 막지 않는다.
+ */
+export async function linkLeadCustomer(leadId: string, customerId: string): Promise<{ ok: boolean; error?: string }> {
+  const client = await getClient()
+  if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  try {
+    const a = await client.from('leads').update({ customer_id: customerId }).eq('id', leadId)
+    if (a.error) return { ok: false, error: a.error.message }
+    const b = await client.from('schedule_events').update({ customer_id: customerId }).eq('lead_id', leadId).is('customer_id', null)
+    if (b.error) return { ok: false, error: b.error.message }
+    return { ok: true }
+  } catch {
+    return { ok: false, error: '처리 중 오류가 발생했습니다.' }
+  }
+}
+
+/**
  * 관리자: 선택한 직원에게 직접 배정 — 업로드/붙여넣기 리드를 대표가 고른
  * 직원 한 명에게 몰아서 배정한다 (자동 최소부하와 별개 경로).
  */

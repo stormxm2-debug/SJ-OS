@@ -30,6 +30,11 @@ import { listPolicies, type PolicyDoc } from '@renderer/services/commercial/poli
 import { loadCustomerConsultations, loadCustomerHealth, type CustomerHealthItem } from '@renderer/services/commercial/customerTimelineService'
 import type { ConsultationWithCustomer } from '@renderer/services/commercial/supabaseConsultationAdapter'
 import { ConsultationPanel, HealthPanel } from './CustomerRecordPanels'
+import MeetingRecordList from '@renderer/components/schedule/MeetingRecordList'
+import MeetingRecordSheet from '@renderer/components/schedule/MeetingRecordSheet'
+import { listScheduleEvents } from '@renderer/services/commercial/scheduleService'
+import type { ScheduleWithCustomer } from '@renderer/services/commercial/supabaseScheduleAdapter'
+import { customerTimeline, nextMeetingType } from '@renderer/services/meeting/meetingRecord'
 
 type DetailTab = 'info' | 'consult' | 'policy' | 'health'
 
@@ -59,6 +64,16 @@ export default function CustomerDetailModal({
   const [consults, setConsults] = useState<ConsultationWithCustomer[] | null>(null)
   const [policies, setPolicies] = useState<PolicyDoc[] | null>(null)
   const [health, setHealth] = useState<CustomerHealthItem[] | null>(null)
+  // 만남 기록(AP·1차·2차…) — DB 때 쓴 기록도 고객 전환 뒤 여기에 이어서 보인다.
+  const [meetings, setMeetings] = useState<ScheduleWithCustomer[]>([])
+  const [recordTarget, setRecordTarget] = useState<{ event?: ScheduleWithCustomer } | null>(null)
+  const loadMeetings = (): void => {
+    void listScheduleEvents().then((r) => setMeetings(customerTimeline(r.events ?? [], customer.id)))
+  }
+  useEffect(() => {
+    loadMeetings()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customer.id])
   useEffect(() => {
     let alive = true
     void loadCustomerConsultations(customer.id).then((r) => alive && setConsults(r))
@@ -77,7 +92,7 @@ export default function CustomerDetailModal({
   }
   const tabs: { key: DetailTab; label: string; count?: number | null }[] = [
     { key: 'info', label: '기본정보' },
-    { key: 'consult', label: '상담', count: consults ? consults.length : null },
+    { key: 'consult', label: '상담', count: consults ? consults.length + meetings.length : null },
     { key: 'policy', label: '증권', count: policies ? policies.length : null },
     ...(showHealth ? [{ key: 'health' as const, label: '건강기록', count: health ? health.length : null }] : [])
   ]
@@ -196,7 +211,27 @@ export default function CustomerDetailModal({
         </div>
 
         {tab === 'consult' ? (
-          <div className="mt-3">{consults ? <ConsultationPanel items={consults} onGo={() => go({ name: 'consultation' })} /> : <TabLoading />}</div>
+          <div className="mt-3 space-y-3">
+            <MeetingRecordList
+              events={meetings}
+              onOpen={(ev) => setRecordTarget({ event: ev })}
+              onAdd={customer.ownerStaffId === session.id ? () => setRecordTarget({}) : undefined}
+            />
+            {consults ? <ConsultationPanel items={consults} onGo={() => go({ name: 'consultation' })} /> : <TabLoading />}
+          </div>
+        ) : null}
+        {recordTarget ? (
+          <MeetingRecordSheet
+            event={recordTarget.event}
+            customerId={recordTarget.event ? undefined : customer.id}
+            customerName={customer.name}
+            defaultType={meetings.length === 0 ? 'meeting-1' : nextMeetingType(meetings[0].type)}
+            onClose={() => setRecordTarget(null)}
+            onSaved={() => {
+              setRecordTarget(null)
+              loadMeetings()
+            }}
+          />
         ) : null}
         {tab === 'policy' ? (
           <div className="mt-1">

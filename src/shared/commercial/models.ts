@@ -156,6 +156,12 @@ export interface ScheduleEvent {
   manualCustomerName?: string
   /** 메모 저장 시 AI 비서 분석(요약·할일·다음 일정 제안). */
   aiBrief?: ScheduleAiBrief
+  /** 만남 기록 — 어떤 상담을 했는지 (약속 메모 memo 와 따로 저장) */
+  resultNote?: string
+  /** 다음 할 일 */
+  nextAction?: string
+  /** 고객 반응 */
+  reaction?: 'high' | 'mid' | 'low'
 }
 
 /** 미팅 메모 AI 분석 결과 (meeting-brief edge function 응답). */

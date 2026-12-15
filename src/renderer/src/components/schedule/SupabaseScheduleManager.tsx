@@ -26,9 +26,7 @@ import type { CustomerRecord, ScheduleAiBrief } from '@shared/commercial/models'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import {
   createScheduleEvent,
-  finishMeeting,
   listScheduleEvents,
-  requestMeetingBrief,
   requestScheduleParse,
   updateScheduleEvent,
   updateScheduleStatus,
@@ -59,6 +57,9 @@ import { buildMonthPdf, loadKoreanFontBytes } from '@renderer/services/schedule/
 import koreanFontUrl from '@renderer/assets/fonts/NanumGothic-Regular.ttf?url'
 import { kstDayKey } from '@renderer/services/schedule/calendarMonth'
 import ScheduleLeadInfo from './ScheduleLeadInfo'
+import MeetingRecordSheet from './MeetingRecordSheet'
+import { MeetingRecordBody } from './MeetingRecordList'
+import { isMeeting, recordNoteOf } from '@renderer/services/meeting/meetingRecord'
 
 /**
  * 일정관리 v3 — 주간 중심 + AI 한줄 등록.
@@ -1396,10 +1397,8 @@ function EventCard({
   onRegisterNext: (type: ScheduleType, customerId?: string, hint?: string) => void
 }): JSX.Element {
   const { session } = useSession()
-  const [memo, setMemo] = useState(event.memo ?? '')
-  // 메모가 없으면 접어 두고, [미팅 메모 쓰기]를 눌러야 입력칸이 열린다
-  const [memoOpen, setMemoOpen] = useState(Boolean(event.memo?.trim()))
-  const [finishing, setFinishing] = useState(false)
+  // 만남 기록 창 (어떤 상담을 했는지) — 저장하면 완료 처리
+  const [recordOpen, setRecordOpen] = useState(false)
   const [analysisNote, setAnalysisNote] = useState<string | undefined>()
 
   // 카톡 공유 / 알림톡 발송
@@ -1422,20 +1421,9 @@ function EventCard({
   // DB(리드)에서 상담 잡기로 넘어온 일정 — 메모가 'DB 상담 약속…'으로 생성된다.
   const isDbLead = !!event.leadId || (event.memo ?? '').includes('DB 상담 약속')
 
-  const finish = async (): Promise<void> => {
-    if (!memo.trim()) {
-      setAnalysisNote('미팅 내용을 먼저 적어주세요.')
-      return
-    }
-    setFinishing(true)
-    setAnalysisNote('AI 비서가 메모를 분석하는 중…')
-    const brief = await requestMeetingBrief({
-      memo,
-      typeLabel: typeLabel(event.type),
-      customerName: event.customerName
-    })
-    const res = await finishMeeting(event.id, memo, brief)
-    setFinishing(false)
+  /** 개인일정처럼 만남이 아닌 일정은 기록 없이 완료만 */
+  const markDone = async (): Promise<void> => {
+    const res = await updateScheduleStatus(event.id, 'done')
     setAnalysisNote(res.ok ? undefined : res.error)
     if (res.ok) onChanged()
   }
@@ -1591,57 +1579,32 @@ function EventCard({
         </div>
       ) : null}
 
-      {/* 진행중/당일: 미팅 메모 → 저장=종료 (메모 없으면 접힘) */}
-      {isActive && !memoOpen ? (
+      {/* 진행중/당일: 만남 기록 쓰기 → 저장하면 완료 (약속 메모는 그대로 남는다) */}
+      {isActive ? (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <button type="button" onClick={() => void cancel()} className="text-[11px] text-slate-500 hover:text-rose-600">
             일정 취소
           </button>
-          <button
-            type="button"
-            onClick={() => setMemoOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-[12px] font-bold text-emerald-700 transition hover:bg-emerald-50"
-          >
-            <NotebookPen className="h-3.5 w-3.5" /> 미팅 메모 쓰기
-          </button>
-        </div>
-      ) : null}
-      {isActive && memoOpen ? (
-        <div className="mt-3">
-          <div className="mb-1 flex items-center justify-between gap-1.5 text-[11px] font-semibold text-slate-300">
-            <span className="inline-flex items-center gap-1.5">
-              <NotebookPen className="h-3.5 w-3.5 text-emerald-600" /> 미팅 메모 — 저장하면 이 시각으로 종료됩니다
-            </span>
-            {!memo.trim() ? (
-              <button type="button" onClick={() => setMemoOpen(false)} className="text-[11px] font-medium text-slate-500 hover:text-slate-300">
-                접기
-              </button>
-            ) : null}
-          </div>
-          <textarea
-            value={memo}
-            autoFocus={!event.memo}
-            onChange={(e) => setMemo(e.target.value)}
-            placeholder="미팅 내용을 적어주세요. 고객 니즈·금액·다음 약속(예: 다음 주 화요일 저녁)을 적으면 AI 비서가 정리해 드립니다."
-            className="h-24 w-full rounded-xl border border-slate-800 bg-white px-3 py-2 text-[13px] leading-6 text-slate-100 focus:outline-none"
-          />
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <button type="button" onClick={() => void cancel()} className="text-[11px] text-slate-500 hover:text-rose-600">
-              일정 취소
-            </button>
+          {isMeeting(event) ? (
             <button
               type="button"
-              onClick={() => void finish()}
-              disabled={finishing}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2 text-[13px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
+              onClick={() => setRecordOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-3.5 py-2 text-[13px] font-extrabold text-[#e6c877] transition hover:brightness-110"
             >
-              {finishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              메모 저장하고 종료
+              <NotebookPen className="h-4 w-4" /> 만남 기록 쓰기
             </button>
-          </div>
-          {analysisNote ? <p className="mt-1.5 text-[11px] text-slate-500">{analysisNote}</p> : null}
+          ) : (
+            <button
+              type="button"
+              onClick={() => void markDone()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-[12px] font-bold text-emerald-700 transition hover:bg-emerald-50"
+            >
+              <CheckCircle2 className="h-3.5 w-3.5" /> 완료
+            </button>
+          )}
         </div>
       ) : null}
+      {analysisNote ? <p className="mt-1.5 text-[11px] font-semibold text-[#be123c]">{analysisNote}</p> : null}
 
       {/* 완료: 메모·주소 수정 (승인 범위: 이 둘만) */}
       {isDone && editDone ? (
@@ -1675,8 +1638,29 @@ function EventCard({
       ) : null}
 
       {/* 완료: 메모 + AI 비서 분석 */}
-      {isDone && !editDone && event.memo ? (
-        <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-[12px] leading-6 text-slate-300">{event.memo}</div>
+      {isDone && !editDone && event.memo && event.memo.trim() !== recordNoteOf(event) ? (
+        <div className="mt-3 whitespace-pre-wrap rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-[12px] leading-6 text-slate-300">{event.memo}</div>
+      ) : null}
+      {isDone && !editDone ? (
+        <div className="mt-2 space-y-1.5">
+          <MeetingRecordBody event={event} />
+          {isMeeting(event) ? (
+            <button type="button" onClick={() => setRecordOpen(true)} className="inline-flex items-center gap-1 text-[12px] font-bold text-[#0e1e3a] underline-offset-2 hover:underline">
+              <NotebookPen className="h-3.5 w-3.5" /> {recordNoteOf(event) ? '만남 기록 고치기' : '만남 기록 쓰기'}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {recordOpen ? (
+        <MeetingRecordSheet
+          event={event}
+          onClose={() => setRecordOpen(false)}
+          onSaved={(info) => {
+            setRecordOpen(false)
+            setAnalysisNote(info.warning)
+            onChanged()
+          }}
+        />
       ) : null}
       {isDone && !editDone && event.aiBrief ? <AiBriefBox brief={event.aiBrief} customerId={event.customerId} onRegisterNext={onRegisterNext} /> : null}
     </div>

@@ -8,7 +8,7 @@ import { supabaseScheduleAdapter } from '@renderer/services/commercial/supabaseS
 /**
  * 상담 잡기 — 통화 중 순서대로 묻고 바로 내 일정표에 등록한다.
  *  ① 자기소개 → ② 평일/주말? → ③ 오전/오후? → ④ 날짜·시간(예: 토요일 3시)
- * 저장하면: 일정표에 '1차만남 · 고객명'(장소·연락처·DB 정보 메모) 추가,
+ * 저장하면: 일정표에 'AP 또는 1차만남 · 고객명'(장소·연락처·DB 정보 메모) 추가,
  * DB 상태는 '약속잡힘', FC 메모 맨 위에 "상담 약속: 12/6(토) 오후 3:00" 기록.
  */
 
@@ -47,6 +47,8 @@ export default function LeadBookingSheet({
   onClose: () => void
   onBooked: (info: { note: string }) => void
 }): JSX.Element {
+  // 어떤 만남으로 잡을지 — AP(첫 인사·증권 수령) 또는 1차만남(보장분석 설명)
+  const [kind, setKind] = useState<'ap' | 'meeting-1'>('meeting-1')
   const [dayKind, setDayKind] = useState<DayKind | null>(null)
   const [half, setHalf] = useState<Half | null>(null)
   const [date, setDate] = useState('')
@@ -83,8 +85,8 @@ export default function LeadBookingSheet({
     const ends = new Date(starts.getTime() + 60 * 60 * 1000)
     const when = `${starts.getMonth() + 1}/${starts.getDate()}(${WD[starts.getDay()]}) ${timeLabel(time)}`
     const res = await supabaseScheduleAdapter.createScheduleEvent({
-      title: `1차만남 · ${lead.name}`,
-      type: 'meeting-1',
+      title: `${kind === 'ap' ? 'AP' : '1차만남'} · ${lead.name}`,
+      type: kind,
       status: 'planned',
       manualCustomerName: lead.name,
       leadId: lead.id,
@@ -113,7 +115,7 @@ export default function LeadBookingSheet({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
-      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-4 shadow-xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+      <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-4 text-[#0e1e3a] shadow-xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
           <h3 className="flex items-center gap-1.5 text-[16px] font-extrabold text-[#0e1e3a]">
             <CalendarPlus className="h-5 w-5 text-[#b0821f]" /> {lead.name}님 상담 잡기
@@ -129,6 +131,17 @@ export default function LeadBookingSheet({
             <MessageCircle className="h-3.5 w-3.5" /> ① 자기소개
           </div>
           <p className="mt-1 text-[14px] leading-6 text-[#0e1e3a]">{script}</p>
+        </div>
+
+        {/* 만남 종류 */}
+        <div className="mt-3 text-[13px] font-bold text-[#0e1e3a]">어떤 만남으로 잡을까요?</div>
+        <div className="mt-1.5 grid grid-cols-2 gap-2">
+          <button type="button" className={chip(kind === 'ap')} onClick={() => setKind('ap')}>
+            AP <span className="block text-[11px] font-semibold opacity-80">첫 인사·증권 받기</span>
+          </button>
+          <button type="button" className={chip(kind === 'meeting-1')} onClick={() => setKind('meeting-1')}>
+            1차만남 <span className="block text-[11px] font-semibold opacity-80">보장분석 설명</span>
+          </button>
         </div>
 
         {/* ② 평일/주말 */}
@@ -214,7 +227,7 @@ export default function LeadBookingSheet({
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4" />}
           {date && time ? `${date.slice(5).replace('-', '/')} ${timeLabel(time)} 내 일정에 등록` : '날짜·시간을 고르면 등록'}
         </button>
-        <p className="mt-1.5 text-center text-[11px] text-[#64748b]">일정표에 '1차만남'으로 들어가고, DB는 '약속잡힘'으로 바뀝니다.</p>
+        <p className="mt-1.5 text-center text-[11px] text-[#64748b]">일정표에 '{kind === 'ap' ? 'AP' : '1차만남'}'(으)로 들어가고, DB는 '약속잡힘'으로 바뀝니다.</p>
       </div>
     </div>
   )
