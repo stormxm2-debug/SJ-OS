@@ -432,7 +432,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
     const canEdit = admin || picked.staffId === session.id
     return (
       <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/30 p-0 sm:items-center sm:p-4" onClick={() => setPickedEventId(null)}>
-        <div className="w-full max-w-sm rounded-t-2xl border border-[#cbd5e1] bg-white p-4 shadow-xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#cbd5e1] bg-white p-4 text-[#0e1e3a] shadow-xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
           <div className="flex items-start gap-2">
             <span className="mt-1 inline-block h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: typeStyle(picked.type).bg, border: `1px solid ${typeStyle(picked.type).border}` }} />
             <div className="min-w-0 flex-1">
@@ -470,6 +470,8 @@ export default function SupabaseScheduleManager(): JSX.Element {
               ) : null}
             </div>
           </div>
+          {/* DB(리드) 상담 일정 — 아래 일정 카드와 같은 'DB 고객 정보' 칸을 여기서도 바로 보여 준다 */}
+          {picked.leadId || (picked.memo ?? '').includes('DB 상담 약속') ? <ScheduleLeadInfo leadId={picked.leadId} name={picked.customerName} /> : null}
           <div className="mt-4 flex items-center justify-end gap-2">
             {canEdit ? (
               <button
