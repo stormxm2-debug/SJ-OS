@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FileUp, Loader2, Trash2, ChevronDown, ChevronRight, FileText, ExternalLink } from 'lucide-react'
+import { FileUp, Loader2, Trash2, ChevronDown, ChevronRight, FileText, ExternalLink, UploadCloud, X } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
@@ -59,6 +59,22 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
   const [urls, setUrls] = useState<Map<string, string>>(new Map())
   const [viewId, setViewId] = useState<string | null>(null)
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
+
+  const [dragging, setDragging] = useState(false)
+
+  /** 고른(끌어다 놓은) 파일을 목록에 더한다 — 여러 번 골라도 쌓이고, 같은 파일은 한 번만. PDF·사진만 받는다. */
+  const addFiles = (list: FileList | File[] | null): void => {
+    const picked = Array.from(list ?? [])
+    if (picked.length === 0) return
+    const ok = picked.filter((f) => f.type === 'application/pdf' || f.type.startsWith('image/') || /\.(pdf|jpe?g|png|gif|webp|heic)$/i.test(f.name))
+    const rejected = picked.length - ok.length
+    setFiles((prev) => {
+      const seen = new Set(prev.map((f) => `${f.name}|${f.size}|${f.lastModified}`))
+      return [...prev, ...ok.filter((f) => !seen.has(`${f.name}|${f.size}|${f.lastModified}`))]
+    })
+    setMsg(rejected > 0 ? { ok: false, text: `PDF·사진만 올릴 수 있어 ${rejected}개는 뺐습니다.` } : null)
+    if (ok.length > 0) setOpen(true) // 고객 이름·종류 칸이 바로 보이게 펼친다
+  }
 
   const reload = async (): Promise<void> => setItems(await listHealthUploads())
   useEffect(() => {
@@ -141,8 +157,105 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
         ))}
       </div>
 
+      {/* 파일 올리기 — 접혀 있어도 항상 보인다. 누르거나 끌어다 놓기, 여러 개 가능 */}
+      <label
+        onDragOver={(e) => {
+          e.preventDefault()
+          setDragging(true)
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragging(false)
+          addFiles(e.dataTransfer.files)
+        }}
+        className={[
+          'mt-3 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-3 py-4 text-center transition',
+          dragging ? 'border-[#0e1e3a] bg-[#f4ecd6]' : 'border-[#c6982f] bg-white hover:bg-[#fffaf0]'
+        ].join(' ')}
+      >
+        <UploadCloud className="h-6 w-6 text-[#b0821f]" />
+        <span className="text-[14px] font-extrabold text-[#0e1e3a]">파일 올리기</span>
+        <span className="text-[11px] text-[#6b5216]">눌러서 고르거나 여기로 끌어다 놓으세요 · PDF·사진 · 여러 개 가능</span>
+        <input
+          id="health-upload-files"
+          type="file"
+          multiple
+          accept="application/pdf,image/*"
+          className="hidden"
+          onChange={(e) => {
+            addFiles(e.target.files)
+            e.target.value = ''
+          }}
+        />
+      </label>
+      {files.length > 0 ? (
+        <div className="mt-2 rounded-xl border border-[#e6c877] bg-white p-2.5">
+          <div className="mb-1.5 flex items-center justify-between text-[12px] font-bold text-[#0e1e3a]">
+            <span>올릴 파일 {files.length}개</span>
+            <button type="button" onClick={() => setFiles([])} className="text-[11px] font-semibold text-[#64748b] underline underline-offset-2">
+              모두 빼기
+            </button>
+          </div>
+          <ul className="space-y-1">
+            {files.map((f, i) => (
+              <li key={`${f.name}|${f.size}|${f.lastModified}`} className="flex items-center gap-2 rounded-lg bg-[#f8fafc] px-2 py-1.5 text-[12px] text-[#0e1e3a]">
+                <FileText className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
+                <span className="min-w-0 flex-1 truncate">{f.name || '이름 없는 파일'}</span>
+                <span className="shrink-0 tabular-nums text-[11px] text-[#64748b]">{f.size >= 1048576 ? `${(f.size / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(f.size / 1024))}KB`}</span>
+                <button type="button" onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))} aria-label={`${f.name} 빼기`} className="shrink-0 rounded p-0.5 text-[#94a3b8] hover:text-[#be123c]">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-[11px] text-[#6b5216]">아래에서 고객을 고르고 [올리기]를 누르면 저장됩니다.</p>
+        </div>
+      ) : null}
+
       {open ? (
         <div className="mt-3 space-y-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <select
+              value={customerId}
+              onChange={(e) => {
+                setCustomerId(e.target.value)
+                const c = customers.find((x) => x.id === e.target.value)
+                if (c) setCustomerName(c.name)
+              }}
+              className={inputCls}
+            >
+              <option value="">— 고객 선택 (내 고객) —</option>
+              {sorted.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                  {c.phone ? ` · ${c.phone}` : ''}
+                </option>
+              ))}
+            </select>
+            <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="고객 이름" className={inputCls} />
+            <select value={kind} onChange={(e) => setKind(e.target.value as UploadKind)} className={inputCls}>
+              {UPLOAD_KINDS.map((k) => (
+                <option key={k.v} value={k.v}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+            <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="메모 (선택) 예: 최근 1년 진료" className={inputCls} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] font-semibold text-[#6b5216]">{files.length ? `올릴 파일 ${files.length}개 준비됨` : '위 [파일 올리기]에서 파일을 먼저 골라 주세요'}</span>
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={busy}
+              className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-4 py-2 text-[12px] font-bold text-white hover:brightness-125 disabled:opacity-50"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 올리기
+            </button>
+          </div>
+          {msg ? <p className={['text-[12px] font-medium', msg.ok ? 'text-emerald-700' : 'text-rose-600'].join(' ')}>{msg.text}</p> : null}
+
           <p className="text-[11px] leading-5 text-[#8a6a1e]">
             고객 휴대폰의 <b>The건강보험 앱 → 진료받은 내용</b> 또는 <b>건강e음/심평원 → 내가 먹는 약</b> 화면을 PDF·캡처로 받아 올리세요.
             파일은 보안 저장소에 보관되고, 올린 본인과 관리자만 열 수 있으며 30일 뒤 목록에서 만료됩니다.
@@ -178,60 +291,6 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <select
-              value={customerId}
-              onChange={(e) => {
-                setCustomerId(e.target.value)
-                const c = customers.find((x) => x.id === e.target.value)
-                if (c) setCustomerName(c.name)
-              }}
-              className={inputCls}
-            >
-              <option value="">— 고객 선택 (내 고객) —</option>
-              {sorted.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                  {c.phone ? ` · ${c.phone}` : ''}
-                </option>
-              ))}
-            </select>
-            <input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="고객 이름" className={inputCls} />
-            <select value={kind} onChange={(e) => setKind(e.target.value as UploadKind)} className={inputCls}>
-              {UPLOAD_KINDS.map((k) => (
-                <option key={k.v} value={k.v}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
-            <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="메모 (선택) 예: 최근 1년 진료" className={inputCls} />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#c6982f]/50 bg-white px-3 py-2 text-[12px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]">
-              <FileUp className="h-4 w-4" /> 파일 고르기 (PDF·사진, 여러 개)
-              <input
-                type="file"
-                multiple
-                accept="application/pdf,image/*"
-                className="hidden"
-                onChange={(e) => {
-                  setFiles(Array.from(e.target.files ?? []))
-                  e.target.value = ''
-                }}
-              />
-            </label>
-            <span className="text-[12px] text-[#6b5216]">{files.length ? files.map((f) => f.name).join(', ') : '선택된 파일 없음'}</span>
-            <button
-              type="button"
-              onClick={() => void save()}
-              disabled={busy}
-              className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-4 py-2 text-[12px] font-bold text-white hover:brightness-125 disabled:opacity-50"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 올리기
-            </button>
-          </div>
-          {msg ? <p className={['text-[12px] font-medium', msg.ok ? 'text-emerald-700' : 'text-rose-600'].join(' ')}>{msg.text}</p> : null}
-
           <div className="rounded-xl border border-[#e6c877] bg-white">
             <div className="border-b border-[#f4ecd6] px-3 py-2 text-[12px] font-bold text-[#6b5216]">올린 자료 {items.length}건</div>
             {items.length === 0 ? (
