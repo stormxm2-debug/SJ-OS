@@ -11,7 +11,9 @@
 // 입력 needTitle(plan 전용): true 면 방 이름(title)도 지어 돌려준다.
 // 출력 { success, text, steps?:[{agent, instruction}], searched?, title? }
 // 대표·관리자만 호출 가능(profiles.role). 하루 호출 한도 있음. 시크릿: ANTHROPIC_API_KEY.
-// 지금은 팀원 전원을 Claude 가 역할만 달리해 맡는다 — 다른 AI 를 붙일 때 AGENTS 의 담당만 바꾼다.
+//  mode 'team'  : 지금 각 팀원을 어떤 AI 가 맡는지 돌려준다(AI 호출 없음).
+// 팀원별 AI: 조사=퍼플렉시티(PERPLEXITY_API_KEY), 분석=제미나이(GEMINI_API_KEY), 검토=GPT(OPENAI_API_KEY).
+// 키가 없거나 호출이 실패하면 Claude 가 맡는다. 모델은 PERPLEXITY_MODEL / GEMINI_MODEL / OPENAI_MODEL 로 바꿀 수 있다.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -29,24 +31,52 @@ const MAX_STEPS = 4
 
 const MODEL = Deno.env.get('AI_ROOM_MODEL') || 'claude-sonnet-5-5'
 
-/** 팀이 자기 구성을 알고 답하게 하는 사실 정보 — 다른 AI 를 붙이면 여기도 같이 고친다. */
-const TEAM_FACTS = [
-  '— 이 팀의 구성(대표가 물으면 이대로 정확히 답합니다) —',
-  `· 이 방은 SJ OS 앱의 "AI 협업방"입니다. 팀원은 팀장·조사 담당·분석 담당·작성 담당·검토 담당 5명이고, 지금은 5명 모두 Anthropic 의 Claude(모델 ${MODEL})가 역할 지시만 달리해 맡고 있습니다.`,
-  '· 조사 담당만 웹 검색을 쓸 수 있습니다. 퍼플렉시티·제미나이·GPT·클로바 같은 다른 AI 는 아직 연결되어 있지 않고, 대표가 API 키를 마련하면 팀원 단위로 교체할 수 있습니다.',
-  '· 할 수 있는 것: 조사, 비교·분석, 고객 안내문·문자·스크립트·기획서·공지 초안, 검토. 한 명령을 팀장이 나누고 팀원이 차례로 작업한 뒤 팀장이 정리합니다.',
-  '· 할 수 없는 것: 앱 화면·코드 수정, 문자·팩스·메일 발송, 결제·예약, 앱에 저장된 고객·계약 자료 조회(이 방에 적어 준 내용만 봅니다). 앱 수정은 개발 담당(Claude Code)에게 따로 요청해야 합니다.',
-  '· 이 방의 대화는 저장되어 같은 방에서 이어집니다. 하루 사용 한도가 있습니다.'
-].join('\n')
+type ProviderId = 'claude' | 'perplexity' | 'openai' | 'gemini'
+const PROVIDER_LABEL: Record<ProviderId, string> = { claude: 'Claude', perplexity: '퍼플렉시티', openai: 'GPT', gemini: '제미나이' }
 
-const COMMON = [
-  '당신은 SJ INVEST(보험 대리점)의 대표를 돕는 AI 팀의 일원입니다. 대표는 보험 영업·조직 운영을 하며, 사내 앱(SJ OS)을 직접 기획합니다.',
-  '모든 답은 한국어로, 바로 쓸 수 있게 구체적으로 씁니다. 모르는 것·확인하지 못한 것은 지어내지 말고 "확인 필요"라고 적습니다.',
-  '보험 약관·지급 여부·법규처럼 틀리면 손해가 나는 내용은 단정하지 말고 근거와 확인할 곳을 함께 적습니다.',
-  '인사말·맺음말 없이 본론만 씁니다. 자기소개는 대표가 물었을 때만 합니다.',
-  '',
-  TEAM_FACTS
-].join('\n')
+/**
+ * 팀원별 외부 AI 배정 — 해당 시크릿(API 키)이 등록돼 있을 때만 그 AI 가 맡고, 없으면 Claude 가 맡는다.
+ * 외부 AI 호출이 실패하면 그 차례는 Claude 가 대신 답하고, 실패 사유를 화면에 알려 준다.
+ * 팀장·작성 담당은 Claude 고정.
+ */
+const ASSIGN: Record<string, { id: ProviderId; secret: string }> = {
+  research: { id: 'perplexity', secret: 'PERPLEXITY_API_KEY' },
+  analyst: { id: 'gemini', secret: 'GEMINI_API_KEY' },
+  reviewer: { id: 'openai', secret: 'OPENAI_API_KEY' }
+}
+function providerOf(agentKey: string): ProviderId {
+  const a = ASSIGN[agentKey]
+  return a && Deno.env.get(a.secret) ? a.id : 'claude'
+}
+const AGENT_NAMES: Record<string, string> = { lead: '팀장', research: '조사 담당', analyst: '분석 담당', writer: '작성 담당', reviewer: '검토 담당' }
+
+/** 팀이 자기 구성을 알고 답하게 하는 사실 정보 — 지금 실제 배정(등록된 키) 기준으로 만든다. */
+function teamFacts(): string {
+  const members = Object.keys(AGENT_NAMES).map((k) => `${AGENT_NAMES[k]}=${PROVIDER_LABEL[providerOf(k)]}`).join(', ')
+  const waiting = Object.entries(ASSIGN).filter(([k]) => providerOf(k) === 'claude').map(([k, a]) => `${AGENT_NAMES[k]}→${PROVIDER_LABEL[a.id]}`)
+  return [
+    '— 이 팀의 구성(대표가 물으면 이대로 정확히 답합니다) —',
+    `· 이 방은 SJ OS 앱의 "AI 협업방"입니다. 팀원 5명과 지금 각자를 맡은 AI: ${members}. (Claude 는 Anthropic 의 모델 ${MODEL})`,
+    waiting.length
+      ? `· 아직 연결되지 않아 Claude 가 대신 맡고 있는 자리: ${waiting.join(', ')}. 대표가 해당 API 키를 서버에 등록하면 자동으로 그 AI 가 맡습니다. 클로바는 연결 계획에 없습니다.`
+      : '· 계획한 외부 AI(퍼플렉시티·제미나이·GPT)가 모두 연결되어 있습니다.',
+    '· 조사 담당은 웹 검색으로 최신 정보를 찾습니다. 외부 AI 호출이 실패하면 그 차례만 Claude 가 대신 답합니다.',
+    '· 할 수 있는 것: 조사, 비교·분석, 고객 안내문·문자·스크립트·기획서·공지 초안, 검토. 한 명령을 팀장이 나누고 팀원이 차례로 작업한 뒤 팀장이 정리합니다.',
+    '· 할 수 없는 것: 앱 화면·코드 수정, 문자·팩스·메일 발송, 결제·예약, 앱에 저장된 고객·계약 자료 조회(이 방에 적어 준 내용만 봅니다). 앱 수정은 개발 담당(Claude Code)에게 따로 요청해야 합니다.',
+    '· 이 방의 대화는 저장되어 같은 방에서 이어집니다. 하루 사용 한도가 있습니다.'
+  ].join('\n')
+}
+
+function common(): string {
+  return [
+    '당신은 SJ INVEST(보험 대리점)의 대표를 돕는 AI 팀의 일원입니다. 대표는 보험 영업·조직 운영을 하며, 사내 앱(SJ OS)을 직접 기획합니다.',
+    '모든 답은 한국어로, 바로 쓸 수 있게 구체적으로 씁니다. 모르는 것·확인하지 못한 것은 지어내지 말고 "확인 필요"라고 적습니다.',
+    '보험 약관·지급 여부·법규처럼 틀리면 손해가 나는 내용은 단정하지 말고 근거와 확인할 곳을 함께 적습니다.',
+    '인사말·맺음말 없이 본론만 씁니다. 자기소개는 대표가 물었을 때만 합니다.',
+    '',
+    teamFacts()
+  ].join('\n')
+}
 
 const AGENTS: Record<string, { name: string; system: string; search?: boolean }> = {
   lead: {
@@ -114,6 +144,68 @@ async function callClaude(apiKey: string, system: string, user: string, opts: { 
   }
 }
 
+/** 외부 AI(퍼플렉시티·GPT·제미나이) 한 번 호출. 실패하면 사유를 돌려주고, 호출한 쪽이 Claude 로 대신한다. */
+async function callExternal(id: ProviderId, system: string, user: string): Promise<{ ok: boolean; text?: string; error?: string }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 50000)
+  const fail = (data: unknown, status: number): { ok: false; error: string } => {
+    const d = data as { error?: { message?: string } | string; message?: string } | null
+    const msg = typeof d?.error === 'string' ? d.error : d?.error?.message || d?.message || ''
+    return { ok: false, error: `HTTP ${status}${msg ? ` · ${String(msg).slice(0, 160)}` : ''}` }
+  }
+  try {
+    if (id === 'perplexity') {
+      const r = await fetch('https://api.perplexity.ai/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('PERPLEXITY_API_KEY')}` },
+        body: JSON.stringify({ model: Deno.env.get('PERPLEXITY_MODEL') || 'sonar-pro', max_tokens: 3000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+        signal: controller.signal
+      })
+      const data = await r.json().catch(() => null)
+      if (!r.ok) return fail(data, r.status)
+      const text = String(data?.choices?.[0]?.message?.content ?? '').trim()
+      if (!text) return { ok: false, error: '빈 답' }
+      // 출처 목록을 답 끝에 붙인다(본문의 [1] 같은 번호가 가리키는 곳).
+      const results = Array.isArray(data?.search_results) ? (data.search_results as { title?: string; url?: string }[]) : []
+      const urls = results.length ? results.map((x) => `${x.title ? `${x.title} — ` : ''}${x.url ?? ''}`) : Array.isArray(data?.citations) ? (data.citations as string[]) : []
+      const sources = urls.filter(Boolean).slice(0, 8).map((u, i) => `${i + 1}. ${u}`).join('\n')
+      return { ok: true, text: sources ? `${text}\n\n### 출처\n${sources}` : text }
+    }
+    if (id === 'openai') {
+      const r = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('OPENAI_API_KEY')}` },
+        body: JSON.stringify({ model: Deno.env.get('OPENAI_MODEL') || 'gpt-6.2-sol', max_completion_tokens: 4000, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+        signal: controller.signal
+      })
+      const data = await r.json().catch(() => null)
+      if (!r.ok) return fail(data, r.status)
+      const text = String(data?.choices?.[0]?.message?.content ?? '').trim()
+      return text ? { ok: true, text } : { ok: false, error: '빈 답' }
+    }
+    if (id === 'gemini') {
+      const model = Deno.env.get('GEMINI_MODEL') || 'gemini-3.8-flash'
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': Deno.env.get('GEMINI_API_KEY') ?? '' },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { maxOutputTokens: 6000 } }),
+        signal: controller.signal
+      })
+      const data = await r.json().catch(() => null)
+      if (!r.ok) return fail(data, r.status)
+      const parts = (data?.candidates?.[0]?.content?.parts ?? []) as { text?: string; thought?: boolean }[]
+      const text = parts.filter((x) => !x.thought).map((x) => x.text ?? '').join('').trim()
+      return text ? { ok: true, text } : { ok: false, error: '빈 답' }
+    }
+    return { ok: false, error: '알 수 없는 AI' }
+  } catch (e) {
+    const aborted = e instanceof DOMException && e.name === 'AbortError'
+    return { ok: false, error: aborted ? '응답 시간 초과' : '연결 오류' }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ success: false, error: 'POST only' }, 405)
@@ -129,6 +221,18 @@ Deno.serve(async (req) => {
   const role = String((prof as { role?: string } | null)?.role ?? '')
   if (role !== 'owner' && role !== 'admin') return json({ success: false, error: '대표·관리자만 사용할 수 있습니다.' }, 403)
 
+  let body: { mode?: string; agent?: string; command?: string; instruction?: string; transcript?: unknown; needTitle?: boolean }
+  try {
+    body = await req.json()
+  } catch {
+    return json({ success: false, error: '잘못된 요청입니다.' }, 400)
+  }
+  const mode = String(body.mode ?? '')
+  // 팀 구성 조회 — 지금 각 팀원을 어떤 AI 가 맡는지(AI 호출 없음)
+  if (mode === 'team') return json({ success: true, team: Object.fromEntries(Object.keys(AGENT_NAMES).map((k) => [k, PROVIDER_LABEL[providerOf(k)]])) })
+  const command = String(body.command ?? '').trim().slice(0, 6000)
+  if (!command) return json({ success: false, error: '명령이 비어 있습니다.' }, 400)
+
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!apiKey) return json({ success: false, code: 'ANTHROPIC_API_KEY_MISSING', error: 'ANTHROPIC_API_KEY 시크릿이 설정되지 않았습니다.' }, 503)
 
@@ -138,15 +242,6 @@ Deno.serve(async (req) => {
   const { count } = await caller.from('ai_room_messages').select('id', { count: 'exact', head: true }).eq('owner_id', uid).neq('author', 'user').gte('created_at', dayStart.toISOString())
   if ((count ?? 0) >= DAILY_LIMIT) return json({ success: false, error: `하루 한도(${DAILY_LIMIT}회)를 넘었습니다. 내일 다시 시도해 주세요.` }, 429)
 
-  let body: { mode?: string; agent?: string; command?: string; instruction?: string; transcript?: unknown; needTitle?: boolean }
-  try {
-    body = await req.json()
-  } catch {
-    return json({ success: false, error: '잘못된 요청입니다.' }, 400)
-  }
-  const mode = String(body.mode ?? '')
-  const command = String(body.command ?? '').trim().slice(0, 6000)
-  if (!command) return json({ success: false, error: '명령이 비어 있습니다.' }, 400)
   const transcript = (Array.isArray(body.transcript) ? (body.transcript as Record<string, unknown>[]) : [])
     .slice(-16)
     .map((m) => `[${String(m.name ?? '').slice(0, 20)}]\n${String(m.content ?? '').slice(0, 5000)}`)
@@ -160,7 +255,7 @@ Deno.serve(async (req) => {
       .map(([k, a]) => `- ${k}: ${a.name} — ${a.system.replace(/^역할: [^.]+\.\s*/, '')}`)
       .join('\n')
     const system = [
-      COMMON,
+      common(),
       AGENTS.lead.system,
       '',
       '지금은 "계획" 단계입니다. 대표의 명령을 읽고 아래 JSON 으로만 답하세요. 첫 글자는 반드시 { 입니다.',
@@ -193,23 +288,32 @@ Deno.serve(async (req) => {
   }
 
   if (mode === 'work') {
-    const agent = AGENTS[String(body.agent ?? '')]
+    const agentKey = String(body.agent ?? '')
+    const agent = AGENTS[agentKey]
     const instruction = String(body.instruction ?? '').trim().slice(0, 1500)
     if (!agent || !instruction) return json({ success: false, error: '팀원 또는 지시가 올바르지 않습니다.' }, 400)
-    const system = [COMMON, agent.system, '', '지금은 "작업" 단계입니다. 팀장이 맡긴 일만 수행해 결과를 씁니다. 다른 팀원의 일을 대신하지 않습니다. 마크다운 제목·목록을 써도 됩니다.'].join('\n')
+    const system = [common(), agent.system, '', '지금은 "작업" 단계입니다. 팀장이 맡긴 일만 수행해 결과를 씁니다. 다른 팀원의 일을 대신하지 않습니다. 마크다운 제목·목록을 써도 됩니다.'].join('\n')
     const user = `대표의 명령:\n${command}\n\n팀장이 나에게 맡긴 일:\n${instruction}${context}`
+    // 외부 AI 가 배정된 팀원이면 먼저 그 AI 로. 실패하면 아래 Claude 경로로 대신하고 사유를 알린다.
+    const pid = providerOf(agentKey)
+    let fallback = ''
+    if (pid !== 'claude') {
+      const ext = await callExternal(pid, system, user)
+      if (ext.ok) return json({ success: true, text: ext.text, searched: pid === 'perplexity', provider: PROVIDER_LABEL[pid] })
+      fallback = `${PROVIDER_LABEL[pid]} 호출 실패(${ext.error}) — 이번 차례는 Claude 가 대신 답했습니다.`
+    }
     let searched = false
     let res = agent.search ? await callClaude(apiKey, system, user, { search: true }) : await callClaude(apiKey, system, user, {})
     if (agent.search && res.ok) searched = true
     // 웹 검색 도구를 쓸 수 없는 환경이면 검색 없이 한 번 더
     if (agent.search && !res.ok) res = await callClaude(apiKey, `${system}\n(지금은 웹 검색을 쓸 수 없습니다. 알고 있는 범위에서 답하고, 최신 여부를 확인하지 못했다고 밝히세요.)`, user, {})
     if (!res.ok) return json({ success: false, error: res.error }, 502)
-    return json({ success: true, text: res.text, searched })
+    return json({ success: true, text: res.text, searched, provider: 'Claude', ...(fallback ? { fallback } : {}) })
   }
 
   if (mode === 'final') {
     const system = [
-      COMMON,
+      common(),
       AGENTS.lead.system,
       '',
       '지금은 "정리" 단계입니다. 팀원 결과를 모아 대표가 바로 쓸 최종 답을 씁니다.',

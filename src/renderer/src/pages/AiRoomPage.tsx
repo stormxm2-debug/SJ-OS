@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bot, Loader2, Plus, Send, Trash2, UsersRound, AlertTriangle, Search, Copy, Check } from 'lucide-react'
 import { useIsMobile } from '@renderer/navigation/appTarget'
-import { AGENTS, agentOf, createRoom, deleteRoom, listMessages, listRooms, runCommand, type AgentKey, type AiRoom, type AiRoomMessage } from '@renderer/services/ai-room/aiRoomService'
+import { AGENTS, agentOf, createRoom, deleteRoom, fetchTeam, listMessages, listRooms, runCommand, type AgentKey, type AiRoom, type AiRoomMessage } from '@renderer/services/ai-room/aiRoomService'
 
 /**
  * AI 협업방 — 명령을 넣으면 AI 팀이 역할을 나눠 차례로 처리하고, 대화가 방마다 남는다. (대표 전용)
@@ -68,6 +68,8 @@ export default function AiRoomPage(): JSX.Element {
   const [busy, setBusy] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const endRef = useRef<HTMLDivElement | null>(null)
+  /** 팀원별 담당 AI(서버 기준). 비어 있으면 Claude 로 표시. */
+  const [team, setTeam] = useState<Record<string, string>>({})
 
   const reloadRooms = async (pick?: string): Promise<void> => {
     const r = await listRooms()
@@ -79,6 +81,7 @@ export default function AiRoomPage(): JSX.Element {
   }
   useEffect(() => {
     void reloadRooms()
+    void fetchTeam().then(setTeam)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -190,13 +193,16 @@ export default function AiRoomPage(): JSX.Element {
               <div className="flex items-center gap-1.5">
                 <span className="rounded-full px-2 py-0.5 text-[11px] font-extrabold" style={{ backgroundColor: a.bg, color: a.color }}>{a.name}</span>
                 <span className={['rounded-full px-1.5 py-0.5 text-[10px] font-bold', st.cls].join(' ')}>{st.text}</span>
+                <span className={['whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-bold', (team[a.key] ?? 'Claude') === 'Claude' ? 'bg-[#f1f5f9] text-[#475569]' : 'bg-[#0e1e3a] text-[#e6c877]'].join(' ')}>{team[a.key] ?? 'Claude'}</span>
               </div>
               {!isMobile ? <div className="mt-1 text-[11px] font-medium text-[#64748b]">{a.role}</div> : null}
             </div>
           )
         })}
       </div>
-      <p className="mt-2 text-[11px] leading-relaxed text-[#64748b]">지금은 팀원 모두 Claude가 역할만 달리해 맡습니다. 다른 AI를 연결하면 팀원을 하나씩 교체할 수 있습니다.</p>
+      <p className="mt-2 text-[11px] leading-relaxed text-[#64748b]">
+        키를 등록하면 조사는 퍼플렉시티, 분석은 제미나이, 검토는 GPT가 맡습니다. 등록 전이거나 호출이 실패하면 Claude가 대신합니다.
+      </p>
     </div>
   )
 
@@ -290,6 +296,9 @@ export default function AiRoomPage(): JSX.Element {
                     <span className="rounded-full px-2 py-0.5 text-[11px] font-extrabold" style={{ backgroundColor: a?.bg ?? '#f1f5f9', color: a?.color ?? '#334155' }}>{a?.name ?? m.author}</span>
                     {kind === 'final' ? <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[10px] font-extrabold text-[#e6c877]">최종 정리</span> : null}
                     {kind === 'plan' ? <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-bold text-[#475569]">진행 계획</span> : null}
+                    {typeof m.meta?.provider === 'string' && m.meta.provider !== 'Claude' ? (
+                      <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[10px] font-extrabold text-[#e6c877]">{m.meta.provider}</span>
+                    ) : null}
                     {m.meta?.searched ? (
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-[#e0f2fe] px-2 py-0.5 text-[10px] font-bold text-[#075985]">
                         <Search className="h-3 w-3" /> 웹 검색 사용
@@ -300,6 +309,9 @@ export default function AiRoomPage(): JSX.Element {
                     </button>
                   </div>
                   <MessageBody text={m.content} />
+                  {typeof m.meta?.fallback === 'string' && m.meta.fallback ? (
+                    <div className="mt-2 rounded-lg border border-[#fcd34d] bg-[#fef3c7] px-2 py-1 text-[11px] font-semibold text-[#92400e]">{m.meta.fallback}</div>
+                  ) : null}
                   {steps.length > 0 ? (
                     <div className="mt-2 space-y-1 rounded-xl bg-[#f8fafc] p-2">
                       {steps.map((s, i) => (
