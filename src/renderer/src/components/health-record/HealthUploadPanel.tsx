@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FileUp, Loader2, Trash2, ChevronDown, ChevronRight, FileText, ExternalLink, UploadCloud, X } from 'lucide-react'
+import { FileUp, Loader2, Trash2, ChevronDown, ChevronRight, FileText, ExternalLink, UploadCloud, X, Lock } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
+import { pdfLockState, unlockPdf, UNLOCK_MAX_PAGES } from '@renderer/services/files/pdfUnlock'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
 import { extractUpload } from '@renderer/services/health-record/healthUploadAiService'
 import {
@@ -61,6 +62,44 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
 
   const [dragging, setDragging] = useState(false)
+  // 비밀번호 걸린 PDF — 풀기 전에는 AI가 읽지 못하므로 올리기 전에 이 기기에서 푼다
+  const fileKey = (f: File): string => `${f.name}|${f.size}|${f.lastModified}`
+  const [locked, setLocked] = useState<Set<string>>(new Set())
+  const [pw, setPw] = useState<Record<string, string>>({})
+  const [unlocking, setUnlocking] = useState<string | null>(null)
+
+  const checkLocks = (list: File[]): void => {
+    for (const f of list) {
+      if (!(f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) continue
+      void pdfLockState(f).then((st) => {
+        if (st === 'locked') setLocked((prev) => new Set(prev).add(fileKey(f)))
+      })
+    }
+  }
+
+  const unlock = async (f: File): Promise<void> => {
+    const key = fileKey(f)
+    const password = (pw[key] ?? '').trim()
+    if (!password) return setMsg({ ok: false, text: 'PDF 비밀번호를 입력해 주세요. (보통 고객 생년월일입니다)' })
+    setUnlocking(key)
+    const res = await unlockPdf(f, password)
+    setUnlocking(null)
+    if (!res.ok) {
+      return setMsg({ ok: false, text: res.reason === 'wrong-password' ? '비밀번호가 맞지 않습니다. 고객 생년월일(6자리 또는 8자리)을 다시 확인해 주세요.' : '이 PDF를 열지 못했습니다. 화면 캡처(사진)로 올려 주세요.' })
+    }
+    setFiles((prev) => prev.map((x) => (fileKey(x) === key ? res.file : x)))
+    setLocked((prev) => {
+      const next = new Set(prev)
+      next.delete(key)
+      return next
+    })
+    setPw((prev) => {
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
+    setMsg({ ok: true, text: `${f.name} 잠금을 풀었습니다.${res.totalPages > res.pages ? ` (앞 ${UNLOCK_MAX_PAGES}쪽만 담았습니다)` : ''}` })
+  }
 
   /** 고른(끌어다 놓은) 파일을 목록에 더한다 — 여러 번 골라도 쌓이고, 같은 파일은 한 번만. PDF·사진만 받는다. */
   const addFiles = (list: FileList | File[] | null): void => {
@@ -74,6 +113,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
     })
     setMsg(rejected > 0 ? { ok: false, text: `PDF·사진만 올릴 수 있어 ${rejected}개는 뺐습니다.` } : null)
     if (ok.length > 0) setOpen(true) // 고객 이름·종류 칸이 바로 보이게 펼친다
+    checkLocks(ok)
   }
 
   const reload = async (): Promise<void> => setItems(await listHealthUploads())
@@ -96,6 +136,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
   const save = async (): Promise<void> => {
     if (!customerName.trim()) return setMsg({ ok: false, text: '고객을 고르거나 이름을 입력해 주세요.' })
     if (files.length === 0) return setMsg({ ok: false, text: '올릴 파일(PDF·사진)을 골라 주세요.' })
+    if (files.some((f) => locked.has(fileKey(f)))) return setMsg({ ok: false, text: '비밀번호 걸린 PDF가 있습니다. 파일 옆에 비밀번호를 넣고 [잠금 풀기]를 누른 뒤 올려 주세요.' })
     setBusy(true)
     setMsg(null)
     const res = await saveHealthUpload({ customerId: customerId || undefined, customerName, kind, memo, files })
@@ -124,7 +165,12 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
     setMsg(null)
     const res = await extractUpload({ id: u.id, kindLabel: kindLabel(u.kind), createdAt: u.createdAt, files: u.files })
     setAnalyzingId(null)
-    if (!res.ok) return setMsg({ ok: false, text: res.error ?? 'AI 분석에 실패했습니다.' })
+    if (!res.ok) {
+      const raw = res.error ?? ''
+      // 비밀번호 걸린 PDF는 AI가 열지 못한다 — 영어 오류 대신 해결 방법을 안내
+      if (/password protected/i.test(raw)) return setMsg({ ok: false, text: '이 자료의 PDF에 비밀번호가 걸려 있어 AI가 읽지 못했습니다. 이 자료를 지우고, 위 [파일 올리기]에서 다시 골라 비밀번호(보통 고객 생년월일)로 잠금을 푼 뒤 올려 주세요.' })
+      return setMsg({ ok: false, text: raw || 'AI 분석에 실패했습니다.' })
+    }
     setMsg({ ok: true, text: `${u.customerName}님 자료에서 진료 ${res.rows ?? 0}건을 읽었습니다. 아래 조회 결과에서 API 조회와 똑같이 분석할 수 있습니다.` })
     await reload()
     onAnalyzed?.(u.id)
@@ -199,13 +245,38 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
           </div>
           <ul className="space-y-1">
             {files.map((f, i) => (
-              <li key={`${f.name}|${f.size}|${f.lastModified}`} className="flex items-center gap-2 rounded-lg bg-[#f8fafc] px-2 py-1.5 text-[12px] text-[#0e1e3a]">
-                <FileText className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
-                <span className="min-w-0 flex-1 truncate">{f.name || '이름 없는 파일'}</span>
-                <span className="shrink-0 tabular-nums text-[11px] text-[#64748b]">{f.size >= 1048576 ? `${(f.size / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(f.size / 1024))}KB`}</span>
-                <button type="button" onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))} aria-label={`${f.name} 빼기`} className="shrink-0 rounded p-0.5 text-[#94a3b8] hover:text-[#be123c]">
-                  <X className="h-3.5 w-3.5" />
-                </button>
+              <li key={fileKey(f)} className={['rounded-lg px-2 py-1.5 text-[12px] text-[#0e1e3a]', locked.has(fileKey(f)) ? 'border border-[#f1d48a] bg-[#fff6e0]' : 'bg-[#f8fafc]'].join(' ')}>
+                <div className="flex items-center gap-2">
+                  {locked.has(fileKey(f)) ? <Lock className="h-3.5 w-3.5 shrink-0 text-[#b45309]" /> : <FileText className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />}
+                  <span className="min-w-0 flex-1 truncate">{f.name || '이름 없는 파일'}</span>
+                  <span className="shrink-0 tabular-nums text-[11px] text-[#64748b]">{f.size >= 1048576 ? `${(f.size / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(f.size / 1024))}KB`}</span>
+                  <button type="button" onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))} aria-label={`${f.name} 빼기`} className="shrink-0 rounded p-0.5 text-[#94a3b8] hover:text-[#be123c]">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {locked.has(fileKey(f)) ? (
+                  <div className="mt-1.5">
+                    <p className="text-[11px] font-semibold text-[#92400e]">비밀번호가 걸린 PDF입니다. 풀어야 AI가 읽을 수 있습니다. (심평원·건강보험 PDF는 보통 고객 생년월일)</p>
+                    <div className="mt-1 flex items-center gap-1.5">
+                      <input
+                        id={`health-upload-pw-${i}`}
+                        type="password"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        value={pw[fileKey(f)] ?? ''}
+                        onChange={(e) => setPw((prev) => ({ ...prev, [fileKey(f)]: e.target.value }))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void unlock(f)
+                        }}
+                        placeholder="PDF 비밀번호 (예: 850315)"
+                        className="min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] text-[#0e1e3a] placeholder:text-[#94a3b8] outline-none focus:border-[#b45309]"
+                      />
+                      <button type="button" onClick={() => void unlock(f)} disabled={unlocking === fileKey(f)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60">
+                        {unlocking === fileKey(f) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} 잠금 풀기
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
