@@ -3,7 +3,7 @@
 // 가입제안서/증권(PDF·사진)에서 담보별 "가입금액"을 뽑아 보장분석 이전이후 표에 쓴다.
 // 각 담보를 고정 카테고리로 분류하고 금액을 만원 단위 숫자로 정규화한다.
 // 보장분석 화면에서 호출(로그인 필요). DB 접근 없음. 시크릿: ANTHROPIC_API_KEY.
-// 입력 POST { files:[{ name, data(base64), mediaType }] }
+// 입력 POST { files:[{ name, data(base64), mediaType }], chunk?:true(긴 문서의 한 묶음) }
 // 출력 { success, result:{ insurer, product, monthlyPremium, items:[{category,label,amountManwon,amountText,premium}] } }
 
 const CORS: Record<string, string> = {
@@ -128,7 +128,7 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!apiKey) return json({ success: false, code: 'ANTHROPIC_API_KEY_MISSING', error: 'ANTHROPIC_API_KEY 시크릿이 설정되지 않았습니다.' }, 503)
 
-  let body: { files?: unknown }
+  let body: { files?: unknown; chunk?: unknown }
   try {
     body = await req.json()
   } catch {
@@ -163,7 +163,9 @@ Deno.serve(async (req) => {
   // (보험사마다 제안서 표 모양이 달라 빠른 모델이 표를 놓치는 경우가 있다 — 예: 메리츠화재)
   const firstEmpty = !parsed || !Array.isArray(parsed.items) || (parsed.items as unknown[]).length === 0
   const remainMs = TOTAL_BUDGET_MS - (Date.now() - startedAt)
-  if (firstEmpty && Date.now() - startedAt < 60000 && remainMs > 30000) {
+  // 긴 문서를 나눠 보낸 묶음(chunk)은 담보표가 없는 쪽일 수 있으니 재판독하지 않는다.
+  const isChunk = body.chunk === true
+  if (firstEmpty && !isChunk && Date.now() - startedAt < 60000 && remainMs > 30000) {
     const retryContent = [
       ...content,
       {
@@ -181,6 +183,8 @@ Deno.serve(async (req) => {
   }
 
   if (!parsed && !res.ok) return json({ success: false, error: res.error }, 502)
+  // 묶음(chunk)이 담보 없는 쪽이라 형식 없는 답이 오면 '담보 없음'으로 본다.
+  if (isChunk && res.ok && (!parsed || !Array.isArray(parsed.items))) parsed = { ...(parsed ?? {}), items: [] }
   if (!parsed || !Array.isArray(parsed.items)) return json({ success: false, error: '담보 추출 형식 오류 — 다시 시도해 주세요.' }, 502)
 
   const items = (parsed.items as Record<string, unknown>[])

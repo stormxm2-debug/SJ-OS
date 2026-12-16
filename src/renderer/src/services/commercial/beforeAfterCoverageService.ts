@@ -1,5 +1,6 @@
 import { categoryAmount } from './silsonTerms'
 import * as XLSX from 'xlsx'
+import { CHUNK_OVER_PAGES, CHUNK_PARALLEL, chunkRanges, mergeDocs, rangeLabel } from './coverageChunks'
 import { getFunctionsBaseUrl, getSupabaseAnonKey, getSupabaseClient, initSupabaseClient } from './supabaseClient'
 
 /**
@@ -144,7 +145,69 @@ async function bearer(): Promise<string | undefined> {
 
 /** PDF/사진 한 장에서 담보·가입금액 추출. 1분 내외 소요. */
 /** cancel 신호를 주면 판독 도중에 멈출 수 있다(잘못 올린 파일). 멈추면 { ok:false, cancelled:true }. */
-export async function extractCoverage(file: File, cancel?: AbortSignal): Promise<{ ok: boolean; doc?: ExtractedDoc; error?: string; disabled?: boolean; cancelled?: boolean }> {
+type ExtractResult = { ok: boolean; doc?: ExtractedDoc; error?: string; disabled?: boolean; cancelled?: boolean }
+
+/**
+ * 긴 PDF(보장분석 보고서·여러 증권 묶음)는 몇 쪽씩 나눠 따로 읽고 합친다.
+ * 서버 판독이 150초에서 끊기기 때문 — 통째로 보내면 긴 문서는 끝까지 못 읽는다.
+ * onProgress 로 "3/7 묶음" 같은 진행 상황을 알려 준다.
+ */
+export async function extractCoverage(file: File, cancel?: AbortSignal, onProgress?: (done: number, total: number) => void): Promise<ExtractResult> {
+  const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
+  if (!isPdf || file.size > MAX_MB * 1024 * 1024) return extractOne(file, cancel)
+
+  let parts: { file: File; label: string }[] = []
+  try {
+    const { PDFDocument } = await import('pdf-lib')
+    const src = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()), { ignoreEncryption: true })
+    const total = src.getPageCount()
+    if (total <= CHUNK_OVER_PAGES) return extractOne(file, cancel)
+    for (const pages of chunkRanges(total)) {
+      const out = await PDFDocument.create()
+      ;(await out.copyPages(src, pages)).forEach((pg) => out.addPage(pg))
+      const bytes = await out.save()
+      parts.push({ file: new File([bytes as BlobPart], file.name, { type: 'application/pdf' }), label: rangeLabel(pages) })
+    }
+  } catch {
+    // 쪽을 나눌 수 없는 PDF(암호·손상)는 예전처럼 통째로 읽어 본다
+    parts = []
+  }
+  if (parts.length === 0) return extractOne(file, cancel)
+
+  const results: (ExtractResult | undefined)[] = new Array(parts.length).fill(undefined)
+  let next = 0
+  let done = 0
+  let stop: ExtractResult | null = null
+  onProgress?.(0, parts.length)
+  const worker = async (): Promise<void> => {
+    while (!stop && next < parts.length) {
+      const i = next
+      next += 1
+      let r = await extractOne(parts[i].file, cancel, true)
+      // 한 묶음이 잠깐 실패하면 한 번만 다시 읽는다
+      if (!r.ok && !r.cancelled && !r.disabled) r = await extractOne(parts[i].file, cancel, true)
+      if (r.cancelled || r.disabled) {
+        stop = r
+        return
+      }
+      if (!r.ok) {
+        // 일부만 읽은 결과는 보장이 빠진 것처럼 보여 위험하므로 전체를 실패로 알린다
+        stop = { ok: false, error: `${parts[i].label}을 읽지 못했습니다 — ${r.error ?? '다시 시도해 주세요.'}` }
+        return
+      }
+      results[i] = r
+      done += 1
+      onProgress?.(done, parts.length)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(CHUNK_PARALLEL, parts.length) }, () => worker()))
+  if (stop) return stop
+  const merged = mergeDocs(results.map((r) => r!.doc!))
+  return { ok: true, doc: { ...merged, items: merged.items as CoverageItem[] } }
+}
+
+/** 파일 하나(또는 긴 PDF의 한 묶음)를 서버에 보내 읽는다. chunk=true 면 서버가 '빈 쪽' 재판독을 건너뛴다. */
+async function extractOne(file: File, cancel?: AbortSignal, chunk = false): Promise<ExtractResult> {
   const base = getFunctionsBaseUrl()
   const anon = getSupabaseAnonKey()
   if (!base || !anon) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
@@ -172,7 +235,7 @@ export async function extractCoverage(file: File, cancel?: AbortSignal): Promise
     const res = await fetch(`${base}/coverage-extract`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ files: [{ name: file.name, data, mediaType }] }),
+      body: JSON.stringify({ files: [{ name: file.name, data, mediaType }], ...(chunk ? { chunk: true } : {}) }),
       signal: controller.signal
     })
     const payload = (await res.json().catch(() => null)) as Record<string, unknown> | null
