@@ -4,7 +4,7 @@ import { getFunctionsBaseUrl, getSupabaseAnonKey, getSupabaseClient, initSupabas
  * AI 협업방 — 대표가 명령을 넣으면 AI 팀(팀장·조사·분석·작성·검토)이 나눠 처리한다.
  * 순서: 팀장 계획(plan) → 팀원 작업(work, 차례로) → 팀장 정리(final).
  * 팀원 한 차례마다 ai-room 엣지함수를 한 번 부르고, 결과를 방(ai_room_messages)에 저장한다.
- * 지금은 팀원 전원을 Claude 가 역할만 달리해 맡는다(서버 AGENTS). 다른 AI 를 붙이면 서버 담당만 바뀐다.
+ * 팀원별 AI 는 서버가 정한다(키가 등록된 외부 AI — 조사=퍼플렉시티·분석=제미나이·검토=GPT, 없으면 Claude).
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -108,6 +108,11 @@ interface CallResult {
   steps?: { agent: AgentKey; instruction: string }[]
   searched?: boolean
   title?: string
+  /** 이 차례를 실제로 맡은 AI 이름(Claude·퍼플렉시티·GPT·제미나이) */
+  provider?: string
+  /** 외부 AI 가 실패해 Claude 가 대신했을 때의 안내 문구 */
+  fallback?: string
+  team?: Record<string, string>
   error?: string
 }
 
@@ -135,7 +140,10 @@ async function callAiRoom(body: Record<string, unknown>): Promise<CallResult> {
       text: String(data.text ?? ''),
       steps: Array.isArray(data.steps) ? (data.steps as { agent: AgentKey; instruction: string }[]) : [],
       title: typeof data.title === 'string' ? data.title : undefined,
-      searched: Boolean(data.searched)
+      searched: Boolean(data.searched),
+      provider: typeof data.provider === 'string' ? data.provider : undefined,
+      fallback: typeof data.fallback === 'string' ? data.fallback : undefined,
+      team: data.team && typeof data.team === 'object' ? (data.team as Record<string, string>) : undefined
     }
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'
@@ -148,6 +156,12 @@ async function callAiRoom(body: Record<string, unknown>): Promise<CallResult> {
 /** 방의 대화를 AI 에게 넘길 모양으로 — 최근 것 위주. */
 function toTranscript(messages: AiRoomMessage[]): { name: string; content: string }[] {
   return messages.slice(-16).map((m) => ({ name: m.author === 'user' ? '대표' : (agentOf(m.author)?.name ?? m.author), content: m.content }))
+}
+
+/** 지금 각 팀원을 어떤 AI 가 맡는지(서버에 등록된 키 기준). 못 불러오면 빈 객체 — 화면은 Claude 로 표시한다. */
+export async function fetchTeam(): Promise<Record<string, string>> {
+  const r = await callAiRoom({ mode: 'team' })
+  return r.ok && r.team ? r.team : {}
 }
 
 export interface RunEvents {
@@ -193,7 +207,7 @@ export async function runCommand(roomId: string, command: string, history: AiRoo
       ev.onWorking(s.agent, s.instruction)
       const res = await callAiRoom({ mode: 'work', agent: s.agent, command: text, instruction: s.instruction, transcript: toTranscript(log) })
       if (!res.ok) return { ok: false, error: `${agentOf(s.agent)?.name ?? s.agent}: ${res.error}` }
-      push(await saveMessage(roomId, s.agent, res.text ?? '', { kind: 'work', instruction: s.instruction, searched: Boolean(res.searched) }))
+      push(await saveMessage(roomId, s.agent, res.text ?? '', { kind: 'work', instruction: s.instruction, searched: Boolean(res.searched), ...(res.provider ? { provider: res.provider } : {}), ...(res.fallback ? { fallback: res.fallback } : {}) }))
     }
 
     // 3) 팀장 정리
