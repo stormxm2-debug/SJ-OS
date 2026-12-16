@@ -5,6 +5,8 @@
 //  - 입력: 최근 대화(messages ≤ 12턴) + 앱 모드(staff/ceo)
 //  - 출력: { reply, navigate: 허용된 라우트 | null, suggested: [...] }
 // 키는 ANTHROPIC_API_KEY 시크릿. 대화는 메모리에서만 처리되고 저장되지 않는다.
+// 웹 조사: PERPLEXITY_API_KEY 가 있고 대표·관리자의 ceo 모드일 때만, 최신 외부 정보가 필요한 질문에 퍼플렉시티를 한 번 부른다.
+//  - 퍼플렉시티에는 Claude 가 만든 검색어만 보낸다(대화·사내 데이터는 보내지 않음). 출력에 sources/searched 가 붙는다.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -127,6 +129,63 @@ function buildSystem(mode: 'staff' | 'ceo'): string {
   ].join('\n')
 }
 
+/** 웹 조사 도구 — 경영 비서가 최신 외부 정보가 필요할 때만 부른다. */
+const WEB_TOOL = {
+  name: 'web_research',
+  description:
+    '최신 외부 정보(업계 소식, 제도·법규 변경, 보험사 발표, 시장 통계, 최근 뉴스)를 웹에서 찾아 출처와 함께 받는다. 사내 데이터로 답할 수 있거나 일반 지식으로 충분한 질문에는 쓰지 않는다.',
+  input_schema: {
+    type: 'object',
+    properties: { query: { type: 'string', description: '한국어 검색 질문 한 문장. 고객·직원 이름, 연락처, 주민번호, 사내 실적 숫자 등 사내·개인 정보는 절대 넣지 않는다.' } },
+    required: ['query']
+  }
+}
+const SEARCH_RULES = [
+  '--- 웹 조사 ---',
+  '최신 외부 정보가 꼭 필요한 질문에만 web_research 도구를 한 번 쓸 수 있습니다(업계 소식, 제도 변경, 보험사 발표, 통계, 최근 뉴스).',
+  '검색어에는 사내 데이터 스냅샷의 내용, 고객·직원의 이름이나 개인 정보를 절대 넣지 않습니다. 일반적인 주제어로만 묻습니다.',
+  '조사 결과를 받으면 그 내용을 근거로 답하고, 날짜가 있는 정보는 날짜를 함께 말합니다. 출처 목록은 화면이 따로 보여 주므로 reply 에 주소를 길게 적지 않습니다.'
+].join('\n')
+
+/** 퍼플렉시티로 웹 조사 한 번. 검색어만 보낸다(대화·사내 데이터는 보내지 않음). */
+async function webResearch(query: string): Promise<{ ok: boolean; text?: string; sources?: { title: string; url: string }[]; error?: string }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 30000)
+  try {
+    const r = await fetch('https://api.perplexity.ai/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('PERPLEXITY_API_KEY')}` },
+      body: JSON.stringify({
+        model: Deno.env.get('PERPLEXITY_MODEL') || 'sonar-pro',
+        max_tokens: 1200,
+        messages: [
+          { role: 'system', content: '한국어로, 사실 위주로 간결하게 답합니다. 날짜와 숫자를 정확히 적고, 확인하지 못한 것은 못 찾았다고 적습니다.' },
+          { role: 'user', content: query }
+        ]
+      }),
+      signal: controller.signal
+    })
+    const data = await r.json().catch(() => null)
+    if (!r.ok) {
+      const msg = typeof data?.error === 'string' ? data.error : data?.error?.message || ''
+      return { ok: false, error: `HTTP ${r.status}${msg ? ` · ${String(msg).slice(0, 120)}` : ''}` }
+    }
+    const text = String(data?.choices?.[0]?.message?.content ?? '').trim()
+    if (!text) return { ok: false, error: '빈 답' }
+    const results = Array.isArray(data?.search_results) ? (data.search_results as { title?: string; url?: string }[]) : []
+    const fromCitations = Array.isArray(data?.citations) ? (data.citations as string[]).map((u) => ({ title: '', url: String(u) })) : []
+    const sources = (results.length ? results.map((x) => ({ title: String(x.title ?? ''), url: String(x.url ?? '') })) : fromCitations)
+      .filter((x) => /^https?:\/\//.test(x.url))
+      .slice(0, 5)
+    return { ok: true, text, sources }
+  } catch (e) {
+    const aborted = e instanceof DOMException && e.name === 'AbortError'
+    return { ok: false, error: aborted ? '응답 시간 초과' : '연결 오류' }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
@@ -137,14 +196,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method !== 'POST') return json({ success: false, error: 'POST 요청만 지원합니다.' }, 405)
 
   // (보안 H1) 호출자 인증 — 로그인한 직원만. 번들 anon 키만으로는 호출 불가 (AI 무단 사용·요금 남용 차단).
-  {
-    const su = Deno.env.get('SUPABASE_URL') ?? ''
-    const sk = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
-    const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
-    const caller = su && sk ? createClient(su, sk, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${bearer}` } } }) : null
-    const uid = caller ? (await caller.auth.getUser()).data?.user?.id : null
-    if (!uid) return json({ success: false, error: '로그인 후 사용할 수 있습니다.' }, 401)
-  }
+  const su = Deno.env.get('SUPABASE_URL') ?? ''
+  const sk = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
+  const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+  const caller = su && sk ? createClient(su, sk, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${bearer}` } } }) : null
+  const uid = caller ? (await caller.auth.getUser()).data?.user?.id : null
+  if (!caller || !uid) return json({ success: false, error: '로그인 후 사용할 수 있습니다.' }, 401)
 
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!apiKey) {
@@ -177,31 +234,86 @@ Deno.serve(async (req: Request): Promise<Response> => {
   // Anthropic은 user로 시작하는 교대 메시지를 요구 — 앞쪽 assistant 잔여를 제거.
   while (messages.length > 0 && messages[0].role !== 'user') messages.shift()
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 55000)
+  // 웹 조사(퍼플렉시티) — 경영 비서(대표·관리자, ceo 모드)에서만, PERPLEXITY_API_KEY 가 등록돼 있을 때만 쓴다.
+  // Claude 가 "최신 외부 정보가 필요하다"고 판단할 때만 도구를 부르고, 검색어에는 사내·고객 정보를 넣지 않게 한다.
+  let canSearch = false
+  if (mode === 'ceo' && Deno.env.get('PERPLEXITY_API_KEY')) {
+    const { data: prof } = await caller.from('profiles').select('role').eq('id', uid).maybeSingle()
+    const role = String((prof as { role?: string } | null)?.role ?? '')
+    canSearch = role === 'owner' || role === 'admin'
+  }
+  const baseSystem = context
+    ? `${buildSystem(mode)}\n\n--- 사내 실시간 데이터 스냅샷 (아래 범위의 질문은 이 데이터로 정확히 답하고, 조회 시각을 함께 언급. 스냅샷에 없는 세부는 지어내지 말고 해당 화면 이동을 안내) ---\n${context}`
+    : buildSystem(mode)
+  const system = canSearch ? `${baseSystem}\n\n${SEARCH_RULES}` : baseSystem
+  const tools = canSearch ? [WEB_TOOL] : undefined
+
+  const callClaude = async (msgs: unknown[], allowTool: boolean): Promise<{ ok: boolean; data?: Record<string, unknown>; error?: string }> => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 55000)
+    try {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({
+          // 대화형은 응답 속도가 생명 — 판단형(opus)이 아닌 고속 모델 기본.
+          model: Deno.env.get('JARVIS_BRAIN_MODEL') || 'claude-sonnet-5',
+          max_tokens: 1500,
+          system,
+          messages: msgs,
+          ...(tools ? { tools, tool_choice: { type: allowTool ? 'auto' : 'none' } } : {})
+        }),
+        signal: controller.signal
+      })
+      const data = (await r.json().catch(() => ({}))) as Record<string, unknown>
+      if (!r.ok) return { ok: false, error: (data as { error?: { message?: string } })?.error?.message || `Claude 오류 (HTTP ${r.status})` }
+      return { ok: true, data }
+    } catch (e) {
+      const aborted = e instanceof DOMException && e.name === 'AbortError'
+      return { ok: false, error: aborted ? '응답 시간이 초과되었습니다. 다시 시도해 주세요.' : '자비스 브레인 처리 중 오류가 발생했습니다.' }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        // 대화형은 응답 속도가 생명 — 판단형(opus)이 아닌 고속 모델 기본.
-        model: Deno.env.get('JARVIS_BRAIN_MODEL') || 'claude-sonnet-5',
-        max_tokens: 1500,
-        system: context
-          ? `${buildSystem(mode)}\n\n--- 사내 실시간 데이터 스냅샷 (아래 범위의 질문은 이 데이터로 정확히 답하고, 조회 시각을 함께 언급. 스냅샷에 없는 세부는 지어내지 말고 해당 화면 이동을 안내) ---\n${context}`
-          : buildSystem(mode),
-        messages
-      }),
-      signal: controller.signal
-    })
-    const data = await r.json().catch(() => ({}))
-    if (!r.ok) {
-      const msg = (data as { error?: { message?: string } })?.error?.message || `Claude 오류 (HTTP ${r.status})`
-      return json({ success: false, error: msg }, 502)
+    let first = await callClaude(messages, true)
+    if (!first.ok) return json({ success: false, error: first.error }, 502)
+    let data = first.data as Record<string, unknown>
+    let sources: { title: string; url: string }[] = []
+    let searched = false
+    let searchNote = ''
+    const firstBlocks = ((data as { content?: Record<string, unknown>[] }).content ?? []) as Record<string, unknown>[]
+    const toolUse = firstBlocks.find((b) => b.type === 'tool_use' && b.name === 'web_research')
+    if (canSearch && toolUse) {
+      const query = String((toolUse.input as { query?: unknown } | undefined)?.query ?? '').trim().slice(0, 400)
+      const found = query ? await webResearch(query) : { ok: false, error: '검색어 없음' }
+      if (found.ok) {
+        searched = true
+        sources = found.sources ?? []
+      } else {
+        searchNote = `웹 조사 실패(${found.error}) — 알고 있는 범위에서 답했습니다.`
+      }
+      const second = await callClaude(
+        [
+          ...messages,
+          { role: 'assistant', content: firstBlocks },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'tool_result',
+                tool_use_id: toolUse.id,
+                is_error: !found.ok,
+                content: found.ok ? `${found.text}\n\n(위 조사 결과를 근거로 답하되, 형식은 반드시 지정된 JSON 입니다.)` : '웹 조사를 쓸 수 없습니다. 알고 있는 범위에서 답하고, 최신 여부를 확인하지 못했다고 밝히세요. 형식은 반드시 지정된 JSON 입니다.'
+              }
+            ]
+          }
+        ],
+        false
+      )
+      if (!second.ok) return json({ success: false, error: second.error }, 502)
+      data = second.data as Record<string, unknown>
     }
     const blocks = (data as { content?: { type: string; text?: string }[] }).content ?? []
     const text = blocks.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('')
@@ -212,11 +324,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!reply) return json({ success: false, error: '응답이 비어 있습니다. 다시 시도해 주세요.' }, 502)
     const navigate = typeof parsed?.navigate === 'string' && nav[parsed.navigate] ? parsed.navigate : null
     const suggested = (Array.isArray(parsed?.suggested) ? parsed.suggested : []).map(String).filter(Boolean).slice(0, 4)
-    return json({ success: true, result: { reply, navigate, suggested } })
-  } catch (e) {
-    const aborted = e instanceof DOMException && e.name === 'AbortError'
-    return json({ success: false, error: aborted ? '응답 시간이 초과되었습니다. 다시 시도해 주세요.' : '자비스 브레인 처리 중 오류가 발생했습니다.' }, 502)
-  } finally {
-    clearTimeout(timer)
+    return json({ success: true, result: { reply, navigate, suggested, ...(searched ? { searched: true, sources } : {}), ...(searchNote ? { searchNote } : {}) } })
+  } catch {
+    return json({ success: false, error: '자비스 브레인 처리 중 오류가 발생했습니다.' }, 502)
   }
 })
