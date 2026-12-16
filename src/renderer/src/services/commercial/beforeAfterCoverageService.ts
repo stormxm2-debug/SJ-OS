@@ -203,7 +203,7 @@ export async function extractCoverage(file: File, cancel?: AbortSignal): Promise
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'
     if (aborted && cancel?.aborted) return { ok: false, cancelled: true, error: '취소했습니다.' }
-    return { ok: false, error: aborted ? '추출 시간이 초과되었습니다. 다시 시도해 주세요.' : '추출 중 오류가 발생했습니다.' }
+    return { ok: false, error: aborted ? '추출 시간이 초과되었습니다. 다시 시도해 주세요.' : '판독이 중간에 끊겼습니다. 문서가 길면 담보표가 있는 쪽만 따로 저장해서(또는 사진으로) 올려 주세요.' }
   } finally {
     cancel?.removeEventListener('abort', onCancel)
     window.clearTimeout(timer)
