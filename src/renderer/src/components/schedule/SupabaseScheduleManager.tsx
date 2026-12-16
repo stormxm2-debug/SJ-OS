@@ -44,6 +44,7 @@ import { takeSchedulePrefill } from '@renderer/services/commercial/schedulePrefi
 import { deleteScheduleRecord } from '@renderer/services/commercial/recordDeleteService'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
+import { useAppMode } from '@renderer/navigation/AppModeContext'
 import { listOverviewStaff, type OverviewStaff } from '@renderer/services/commercial/staffOverviewService'
 import { buildMeetingMessage, shareMeetingText } from '@renderer/services/share/meetingShare'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
@@ -181,7 +182,10 @@ const AUTO_TALK_KEY = 'sj-schedule-auto-alimtalk-v1'
 
 export default function SupabaseScheduleManager(): JSX.Element {
   const { session } = useSession()
-  const admin = isAdminRole(session.role)
+  // 대표·관리자라도 '직원 모드'에서는 직원과 똑같이 내 일정만 본다 (전 직원 일정은 대표 모드에서만)
+  const { mode } = useAppMode()
+  const ownOnly = isAdminRole(session.role) && mode !== 'ceo'
+  const admin = isAdminRole(session.role) && mode === 'ceo'
   const [events, setEvents] = useState<ScheduleWithCustomer[]>([])
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -326,7 +330,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
     try {
       const [sRes, cRes, staff] = await Promise.all([listScheduleEvents(), listCustomers(), admin ? listOverviewStaff() : Promise.resolve([])])
       if (sRes.ok) {
-        setEvents(sRes.events)
+        setEvents(ownOnly ? sRes.events.filter((e) => e.staffId === session.id) : sRes.events)
         setError(undefined)
       } else {
         // 실패 시 이전 목록을 유지하되, 실패 사실을 화면에 알린다(조용히 낡은 목록 보이지 않게).
