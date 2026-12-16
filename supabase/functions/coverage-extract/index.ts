@@ -75,9 +75,14 @@ const SYSTEM = [
   '13) 간병: "간병인 사용(지원) 일당"만 간병인 담보로 넣는다. 여러 증권을 합친 "전체 합계표·보장 요약표·보장분석표"의 간병 칸 금액은 쓰지 말고, 반드시 각 증권(계약)의 담보 목록에서 간병인 사용일당 행을 찾아 그 하루 금액을 읽는다. label 에는 문서 표기대로 "간병인"과 상해/질병 구분, 요양병원·간호간병통합서비스 같은 조건을 남긴다. 간병비·간병자금·장기요양(치매)간병 진단금처럼 일당이 아닌 간병 특약은 간병인 일당으로 바꾸지 말고 원래 담보명 그대로 둔다. 증권별 담보 목록에 간병인 사용일당이 없으면 만들지 않는다.'
 ].join('\n')
 
+// 서버 함수는 150초가 지나면 강제로 끊긴다(그러면 화면에는 이유 없는 '오류'만 뜬다).
+// 그래서 전체를 140초 안에 끝내고, 넘을 것 같으면 우리가 먼저 안내 문구와 함께 끝낸다.
+const TOTAL_BUDGET_MS = 140000
+const FIRST_TIMEOUT_MS = 130000
+
 async function callClaude(apiKey: string, content: unknown[], opts?: { model?: string; effort?: string; timeoutMs?: number }): Promise<{ ok: boolean; text?: string; error?: string }> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), opts?.timeoutMs ?? 160000)
+  const timer = setTimeout(() => controller.abort(), opts?.timeoutMs ?? FIRST_TIMEOUT_MS)
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -101,7 +106,7 @@ async function callClaude(apiKey: string, content: unknown[], opts?: { model?: s
     return { ok: true, text: blocks.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('') }
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'
-    return { ok: false, error: aborted ? '판독 시간이 초과되었습니다.' : '판독 중 오류가 발생했습니다.' }
+    return { ok: false, error: aborted ? '문서가 길어서 판독 시간이 초과되었습니다. 담보표가 있는 쪽만 따로 저장해서(또는 사진으로) 올려 주세요.' : '판독 중 오류가 발생했습니다.' }
   } finally {
     clearTimeout(timer)
   }
@@ -157,7 +162,8 @@ Deno.serve(async (req) => {
   // 1차(빠른 모델)가 담보를 하나도 못 찾았거나 형식이 깨졌으면, 더 강한 모델로 한 번 더 읽는다.
   // (보험사마다 제안서 표 모양이 달라 빠른 모델이 표를 놓치는 경우가 있다 — 예: 메리츠화재)
   const firstEmpty = !parsed || !Array.isArray(parsed.items) || (parsed.items as unknown[]).length === 0
-  if (firstEmpty && Date.now() - startedAt < 60000) {
+  const remainMs = TOTAL_BUDGET_MS - (Date.now() - startedAt)
+  if (firstEmpty && Date.now() - startedAt < 60000 && remainMs > 30000) {
     const retryContent = [
       ...content,
       {
@@ -165,7 +171,7 @@ Deno.serve(async (req) => {
         text: '앞선 판독에서 담보를 하나도 찾지 못했습니다. 문서의 모든 페이지를 처음부터 끝까지 다시 훑어, "가입담보/담보사항/보장내용/보장명/특약/가입금액/보험가입금액" 표의 모든 행을 빠짐없이 추출하세요. 표가 이미지(스캔)여도 읽어내세요. 담보명과 금액이 한 줄에 나란히 있으면 그것이 담보 행입니다.'
       }
     ]
-    const res2 = await callClaude(apiKey, retryContent, { model: Deno.env.get('COVERAGE_EXTRACT_FALLBACK_MODEL') || 'claude-sonnet-5-5', effort: 'high', timeoutMs: 110000 })
+    const res2 = await callClaude(apiKey, retryContent, { model: Deno.env.get('COVERAGE_EXTRACT_FALLBACK_MODEL') || 'claude-sonnet-5-5', effort: 'high', timeoutMs: Math.min(110000, remainMs) })
     const parsed2 = res2.ok ? parseJson(res2.text ?? '') : null
     if (parsed2 && Array.isArray(parsed2.items) && (parsed2.items as unknown[]).length > 0) {
       parsed = parsed2
