@@ -19,10 +19,16 @@ const KEY_RE = /보험료|통화 ?시간|방문 ?시간|상품/
 export default function ScheduleLeadInfo({
   leadId,
   name,
+  location,
+  compactTitle,
   onResolved
 }: {
   leadId?: string
   name?: string
+  /** 일정의 장소 — 같은 주소를 두 번 보여 주지 않으려고 받는다 */
+  location?: string
+  /** 바로 위에 'DB · 이름'이 이미 보이는 곳(일정 카드·일정 창)에서는 제목에 이름·DB 표시를 다시 넣지 않는다 */
+  compactTitle?: boolean
   /** DB 고객 정보를 찾았는지 알려 준다 — 찾았으면 호출한 쪽이 같은 내용의 원본 메모를 숨긴다. */
   onResolved?: (found: boolean) => void
 }): JSX.Element | null {
@@ -79,15 +85,33 @@ export default function ScheduleLeadInfo({
   // 사람 정보 한 줄: 60세 · 남 · 660423-1
   const who = [person.age != null ? `${person.age}세` : '', gender ?? '', rrn ?? ''].filter(Boolean)
   // 한 표에 모은다 — 주소는 한 줄 전체, 나머지는 두 칸씩
-  const cells = [...keyRows, ...restRows]
+  // ── 같은 내용을 두 번 보여 주지 않는다 ──
+  const squash = (v: string): string => v.replace(/[\s,.\-·()]/g, '')
+  // 주소: 일정 장소에 이미 같은 주소가 있으면 여기서는 뺀다 (장소 줄에 길찾기 버튼이 있다)
+  const loc = squash(location ?? '')
+  const addrDup = !!addr && !!loc && squash(addr.value).length > 0 && (loc.includes(squash(addr.value)) || squash(addr.value).includes(loc))
+  const shownAddr = addrDup ? undefined : addr
+  // 날짜: 받은 날짜(맨 아래 'YYYY. M. D. 받음')와 같은 날이면 표에서 뺀다
+  const md = (v: string): string => {
+    const m = v.match(/(\d{1,2})\s*월\s*(\d{1,2})/) ?? v.match(/(\d{1,2})\s*[./-]\s*(\d{1,2})\s*\.?\s*$/)
+    return m ? `${Number(m[1])}-${Number(m[2])}` : ''
+  }
+  const receivedMd = lead.assignedAt ? `${new Date(lead.assignedAt).getMonth() + 1}-${new Date(lead.assignedAt).getDate()}` : ''
+  const cells = [...keyRows, ...restRows].filter((r) => !(receivedMd && /^(날짜|접수일|등록일)$/.test(r.label) && md(r.value) === receivedMd))
 
   return (
     <div className="mt-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-2.5 text-[#0e1e3a]">
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-1.5 text-left">
-        <span className="shrink-0 rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400e]">DB</span>
+        {compactTitle ? null : <span className="shrink-0 rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400e]">DB</span>}
         <span className="min-w-0 flex-1 truncate">
-          <span className="text-[14px] font-extrabold">{lead.name || '이름 미상'}</span>
-          {who.length ? <span className="ml-1.5 text-[13px] font-bold text-[#334155]">{who.join(' · ')}</span> : null}
+          {compactTitle ? (
+            <span className="text-[13px] font-extrabold text-[#0e1e3a]">{who.length ? who.join(' · ') : '고객 정보'}</span>
+          ) : (
+            <>
+              <span className="text-[14px] font-extrabold">{lead.name || '이름 미상'}</span>
+              {who.length ? <span className="ml-1.5 text-[13px] font-bold text-[#334155]">{who.join(' · ')}</span> : null}
+            </>
+          )}
         </span>
         {open ? <ChevronUp className="h-4 w-4 shrink-0 text-[#64748b]" /> : <ChevronDown className="h-4 w-4 shrink-0 text-[#64748b]" />}
       </button>
@@ -115,14 +139,14 @@ export default function ScheduleLeadInfo({
           ) : null}
 
           {/* ③ 받은 정보 — 한 표에. 주소는 한 줄, 나머지는 두 칸씩 */}
-          {addr || cells.length ? (
+          {shownAddr || cells.length ? (
             <div className="overflow-hidden rounded-lg border border-[#fde68a] bg-white">
-              {addr ? (
+              {shownAddr ? (
                 <div className="flex items-start gap-1.5 border-b border-[#fef3c7] px-2.5 py-1.5">
                   <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#92400e]" />
                   <span className="min-w-0 flex-1 break-words text-[13px] font-bold leading-5 text-[#0e1e3a]">
-                    {addr.value}
-                    {edited(addr.edited)}
+                    {shownAddr.value}
+                    {edited(shownAddr.edited)}
                   </span>
                 </div>
               ) : null}
