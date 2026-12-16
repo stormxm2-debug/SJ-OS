@@ -11,6 +11,7 @@
 // 입력 needTitle(plan 전용): true 면 방 이름(title)도 지어 돌려준다.
 // 출력 { success, text, steps?:[{agent, instruction}], searched?, title? }
 // 대표·관리자만 호출 가능(profiles.role). 하루 호출 한도 있음. 시크릿: ANTHROPIC_API_KEY.
+//  mode 'spec'  : 기획서 모드 — 팀장이 빠진 것을 한 번에 묻거나(specStatus 'ask') 개발용 기획서를 쓴다('ready').
 //  mode 'team'  : 지금 각 팀원을 어떤 AI 가 맡는지 돌려준다(AI 호출 없음).
 // 팀원별 AI: 조사=퍼플렉시티(PERPLEXITY_API_KEY), 분석=제미나이(GEMINI_API_KEY), 검토=GPT(OPENAI_API_KEY).
 // 키가 없거나 호출이 실패하면 Claude 가 맡는다. 모델은 PERPLEXITY_MODEL / GEMINI_MODEL / OPENAI_MODEL 로 바꿀 수 있다.
@@ -309,6 +310,48 @@ Deno.serve(async (req) => {
     if (agent.search && !res.ok) res = await callClaude(apiKey, `${system}\n(지금은 웹 검색을 쓸 수 없습니다. 알고 있는 범위에서 답하고, 최신 여부를 확인하지 못했다고 밝히세요.)`, user, {})
     if (!res.ok) return json({ success: false, error: res.error }, 502)
     return json({ success: true, text: res.text, searched, provider: 'Claude', ...(fallback ? { fallback } : {}) })
+  }
+
+  if (mode === 'spec') {
+    // 기획서 모드 — 대표가 만들고 싶은 기능을 말하면, 빠진 것을 한 번에 묻고(ask) 개발 담당이 중간 질문 없이 만들 수 있는 기획서(ready)를 쓴다.
+    const asked = /\[팀장\][\s\S]*기획서 질문/.test(transcript)
+    const system = [
+      common(),
+      AGENTS.lead.system,
+      '',
+      '지금은 "기획서" 모드입니다. 대표가 사내 앱(SJ OS)에 만들고 싶은 기능·화면을 말합니다.',
+      '목표: 개발 담당(Claude Code)이 대표에게 다시 묻지 않고 처음부터 끝까지 만들 수 있는 기획서. 만든 뒤 "이게 아닌데"가 나오지 않게, 원하는 그림을 만들기 전에 확정하는 것이 핵심입니다.',
+      '',
+      '출력 형식(반드시 지킴): 첫 줄 "STATUS: ask" 또는 "STATUS: ready", 둘째 줄 "TITLE: 기능 이름(6~16자)", 셋째 줄 "---", 그 아래 본문.',
+      '',
+      '판단:',
+      '· 아래 항목 중 결과를 크게 바꾸는 것이 비어 있으면 STATUS: ask — 본문 첫 줄에 "기획서 질문"이라고 쓰고, 꼭 필요한 질문만 번호를 붙여 최대 6개. 각 질문 끝에 "(추천: …)"으로 기본값을 붙여 대표가 "추천대로"라고만 답해도 되게 합니다. 합리적으로 정할 수 있는 것은 묻지 말고 가정으로 처리합니다.',
+      '· 대표가 "추천대로/알아서/그냥 진행"이라고 하거나, 이미 한 번 질문했으면 다시 묻지 말고 STATUS: ready 로 기획서를 씁니다. 남은 불확실한 것은 "가정한 것"에 적습니다.',
+      asked ? '· 이 방에서는 이미 질문을 한 번 했습니다. 이번에는 반드시 STATUS: ready 로 기획서를 씁니다.' : '',
+      '확인할 항목: 누가 쓰는가(대표·총무·FC, PC·폰) / 어느 메뉴에 두는가 / 화면에 무엇이 어떤 순서로 보이는가(표라면 행·열과 예시 숫자) / 무엇을 넣으면 무엇이 나오는가 / 계산·분류 규칙 / 예외 경우 / 저장 여부와 누가 볼 수 있는가 / 무엇이 되면 완성인가.',
+      '',
+      'STATUS: ready 본문 — 아래 제목을 그대로 쓰는 마크다운 기획서:',
+      '## 1. 한 줄 요약',
+      '## 2. 누가, 어디서 쓰나',
+      '## 3. 화면 구성 — 화면을 글로 그립니다. ``` 코드 블록 안에 칸·표를 실제 예시 숫자와 함께 배치해 "이렇게 보인다"를 보여 줍니다. PC 와 폰이 다르면 둘 다.',
+      '## 4. 동작 규칙 — 번호 목록. 계산식·분류 기준·정렬 순서를 숫자 예와 함께.',
+      '## 5. 예외와 주의 — 값이 없을 때, 여러 개일 때, 틀리면 손해가 나는 부분.',
+      '## 6. 저장과 권한',
+      '## 7. 대표가 줄 자료 — 실제 예시 파일·화면 캡처·샘플 숫자 등(고객 실명·주민번호는 가리고). 없으면 "없음".',
+      '## 8. 완성 기준 — "- [ ] …" 체크 목록. 대표가 화면에서 눈으로 확인할 수 있는 문장으로 5~10개.',
+      '## 9. 가정한 것 — 묻지 않고 정한 것. 틀리면 대표가 고칠 수 있게.',
+      '## 10. 이번에 안 하는 것',
+      '',
+      '규칙: 기존 SJ OS 에 실제로 어떤 화면·기능이 있는지는 이 방에서 볼 수 없습니다. 아는 척하지 말고 "기존 화면 확인 필요"라고 적습니다. 대표가 말하지 않은 큰 기능을 덧붙이지 않습니다. 쉬운 말로 씁니다.'
+    ].filter((x) => x !== '').join('\n')
+    const res = await callClaude(apiKey, system, `대표의 말:\n${command}${context}`, { maxTokens: 7000 })
+    if (!res.ok) return json({ success: false, error: res.error }, 502)
+    const raw = res.text ?? ''
+    const status = /^\s*STATUS:\s*ready/im.test(raw) ? 'ready' : /^\s*STATUS:\s*ask/im.test(raw) ? 'ask' : /^##\s*1\./m.test(raw) ? 'ready' : 'ask'
+    const title = (raw.match(/^\s*TITLE:\s*(.+)$/im)?.[1] ?? '').replace(/["'`]/g, '').trim().slice(0, 24)
+    const cut = raw.search(/^\s*---\s*$/m)
+    const text = (cut >= 0 ? raw.slice(cut).replace(/^\s*---\s*\n?/, '') : raw.replace(/^\s*(STATUS|TITLE):.*\n?/gim, '')).trim()
+    return json({ success: true, text: text || raw, specStatus: status, ...(title ? { title } : {}) })
   }
 
   if (mode === 'final') {

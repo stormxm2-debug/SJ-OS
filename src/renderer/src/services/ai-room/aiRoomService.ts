@@ -113,6 +113,8 @@ interface CallResult {
   /** 외부 AI 가 실패해 Claude 가 대신했을 때의 안내 문구 */
   fallback?: string
   team?: Record<string, string>
+  /** 기획서 모드 결과: 'ask' = 질문, 'ready' = 기획서 완성 */
+  specStatus?: 'ask' | 'ready'
   error?: string
 }
 
@@ -143,7 +145,8 @@ async function callAiRoom(body: Record<string, unknown>): Promise<CallResult> {
       searched: Boolean(data.searched),
       provider: typeof data.provider === 'string' ? data.provider : undefined,
       fallback: typeof data.fallback === 'string' ? data.fallback : undefined,
-      team: data.team && typeof data.team === 'object' ? (data.team as Record<string, string>) : undefined
+      team: data.team && typeof data.team === 'object' ? (data.team as Record<string, string>) : undefined,
+      specStatus: data.specStatus === 'ready' ? 'ready' : data.specStatus === 'ask' ? 'ask' : undefined
     }
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'
@@ -215,6 +218,30 @@ export async function runCommand(roomId: string, command: string, history: AiRoo
     const fin = await callAiRoom({ mode: 'final', command: text, transcript: toTranscript(log) })
     if (!fin.ok) return { ok: false, error: fin.error }
     push(await saveMessage(roomId, 'lead', fin.text ?? '', { kind: 'final' }))
+    return { ok: true }
+  } finally {
+    ev.onWorking(null)
+  }
+}
+
+/**
+ * 기획서 모드 — 만들고 싶은 기능을 말하면 팀장이 빠진 것을 한 번에 묻거나(spec-ask) 개발용 기획서(spec)를 쓴다.
+ * 기획서가 나오면 화면에서 '개발 요청함으로 보내기'로 개발 담당에게 넘긴다.
+ */
+export async function runSpec(roomId: string, command: string, history: AiRoomMessage[], ev: RunEvents, opts: { autoTitle?: boolean } = {}): Promise<{ ok: boolean; error?: string }> {
+  const text = command.trim()
+  if (!text) return { ok: false, error: '만들고 싶은 것을 적어 주세요.' }
+  const saved = await saveMessage(roomId, 'user', text, { kind: 'spec-input' })
+  if (!saved) return { ok: false, error: '내용을 저장하지 못했습니다. 대표·관리자 계정인지 확인해 주세요.' }
+  ev.onMessage(saved)
+  try {
+    ev.onWorking('lead', '기획서에 필요한 것을 확인하는 중')
+    const res = await callAiRoom({ mode: 'spec', command: text, transcript: toTranscript(history) })
+    if (!res.ok) return { ok: false, error: res.error }
+    if (opts.autoTitle && res.title) await renameRoom(roomId, res.title)
+    const ready = res.specStatus === 'ready'
+    const m = await saveMessage(roomId, 'lead', res.text ?? '', ready ? { kind: 'spec', title: res.title ?? '' } : { kind: 'spec-ask' })
+    if (m) ev.onMessage(m)
     return { ok: true }
   } finally {
     ev.onWorking(null)

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bot, Loader2, Plus, Send, Trash2, UsersRound, AlertTriangle, Search, Copy, Check } from 'lucide-react'
+import { Bot, Loader2, Plus, Send, Trash2, UsersRound, AlertTriangle, Search, Copy, Check, FileText, Wrench } from 'lucide-react'
 import { useIsMobile } from '@renderer/navigation/appTarget'
-import { AGENTS, agentOf, createRoom, deleteRoom, fetchTeam, listMessages, listRooms, runCommand, type AgentKey, type AiRoom, type AiRoomMessage } from '@renderer/services/ai-room/aiRoomService'
+import { createRequest } from '@renderer/services/commercial/devRequestService'
+import { AGENTS, agentOf, createRoom, deleteRoom, fetchTeam, listMessages, listRooms, runCommand, runSpec, type AgentKey, type AiRoom, type AiRoomMessage } from '@renderer/services/ai-room/aiRoomService'
 
 /**
  * AI 협업방 — 명령을 넣으면 AI 팀이 역할을 나눠 차례로 처리하고, 대화가 방마다 남는다. (대표 전용)
@@ -28,9 +29,20 @@ function renderInline(text: string, key: string): JSX.Element {
 }
 function MessageBody({ text }: { text: string }): JSX.Element {
   const lines = text.replace(/\r/g, '').split('\n')
+  // ``` 코드 블록(기획서의 화면 그림)은 칸이 어긋나지 않게 고정폭으로 묶어 보여 준다.
+  let inCode = false
+  const codeLine: boolean[] = lines.map((l) => {
+    if (/^\s*```/.test(l)) {
+      inCode = !inCode
+      return false
+    }
+    return inCode
+  })
   return (
     <div className="space-y-1 text-[13px] leading-relaxed text-[#334155]">
       {lines.map((raw, i) => {
+        if (/^\s*```/.test(raw)) return null
+        if (codeLine[i]) return <div key={i} className="!mt-0 overflow-x-auto whitespace-pre bg-[#f1f5f9] px-2 font-mono text-[12px] leading-snug text-[#0e1e3a]">{raw || ' '}</div>
         const line = raw.trimEnd()
         if (!line.trim()) return <div key={i} className="h-1" />
         const h = line.match(/^(#{1,4})\s+(.*)$/)
@@ -66,6 +78,10 @@ export default function AiRoomPage(): JSX.Element {
   const [planned, setPlanned] = useState<AgentKey[]>([])
   const [done, setDone] = useState<AgentKey[]>([])
   const [busy, setBusy] = useState(false)
+  /** 입력 방식 — 일반 명령 / 기획서 만들기 */
+  const [specMode, setSpecMode] = useState(false)
+  /** 개발 요청함으로 보낸 기획서(메시지 id) */
+  const [sentIds, setSentIds] = useState<string[]>([])
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const endRef = useRef<HTMLDivElement | null>(null)
   /** 팀원별 담당 AI(서버 기준). 비어 있으면 Claude 로 표시. */
@@ -150,7 +166,7 @@ export default function AiRoomPage(): JSX.Element {
     const firstText = history.find((m) => m.author === 'user')?.content ?? text
     const currentTitle = rooms.find((r) => r.id === id)?.title ?? firstText.slice(0, 24).trim()
     const autoTitle = currentTitle === firstText.slice(0, 24).trim()
-    const res = await runCommand(id, text, history, {
+    const res = await (specMode ? runSpec : runCommand)(id, text, history, {
       onMessage: (m) => {
         setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]))
         if (m.author !== 'user' && m.author !== 'lead') setDone((prev) => [...prev, m.author as AgentKey])
@@ -161,6 +177,19 @@ export default function AiRoomPage(): JSX.Element {
     if (!res.ok) setNote(res.error ?? '진행 중 오류가 발생했습니다.')
     setBusy(false)
     void reloadRooms(id)
+  }
+
+  /** 완성된 기획서를 개발 요청함에 넣는다 — 개발 담당(Claude Code)이 거기서 읽어 끝까지 만든다. */
+  const sendToDev = async (m: AiRoomMessage): Promise<void> => {
+    if (sentIds.includes(m.id)) return
+    const title = String(m.meta?.title ?? '').trim() || room?.title || 'AI 협업방 기획서'
+    try {
+      await createRequest({ title: `[기획서] ${title}`, detail: m.content, source: 'ai-room', sourceRef: m.id })
+      setSentIds((prev) => [...prev, m.id])
+      setNote(undefined)
+    } catch (e) {
+      setNote(`개발 요청함에 넣지 못했습니다: ${e instanceof Error ? e.message : '알 수 없는 오류'}`)
+    }
   }
 
   const copy = async (m: AiRoomMessage): Promise<void> => {
@@ -291,10 +320,12 @@ export default function AiRoomPage(): JSX.Element {
             const steps = Array.isArray(m.meta?.steps) ? (m.meta?.steps as { agent: string; instruction: string }[]) : []
             return (
               <div key={m.id} className="flex justify-start">
-                <div className={['max-w-[92%] rounded-2xl rounded-bl-md border bg-white px-3.5 py-2.5', kind === 'final' || kind === 'answer' ? 'border-[#e6c877] ring-1 ring-[#e6c877]' : 'border-[#e2e8f0]'].join(' ')}>
+                <div className={['max-w-[92%] rounded-2xl rounded-bl-md border bg-white px-3.5 py-2.5', kind === 'final' || kind === 'answer' || kind === 'spec' ? 'border-[#e6c877] ring-1 ring-[#e6c877]' : 'border-[#e2e8f0]'].join(' ')}>
                   <div className="mb-1 flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full px-2 py-0.5 text-[11px] font-extrabold" style={{ backgroundColor: a?.bg ?? '#f1f5f9', color: a?.color ?? '#334155' }}>{a?.name ?? m.author}</span>
                     {kind === 'final' ? <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[10px] font-extrabold text-[#e6c877]">최종 정리</span> : null}
+                    {kind === 'spec' ? <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[10px] font-extrabold text-[#e6c877]">기획서</span> : null}
+                    {kind === 'spec-ask' ? <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-extrabold text-[#92400e]">기획서 질문</span> : null}
                     {kind === 'plan' ? <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[10px] font-bold text-[#475569]">진행 계획</span> : null}
                     {typeof m.meta?.provider === 'string' && m.meta.provider !== 'Claude' ? (
                       <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[10px] font-extrabold text-[#e6c877]">{m.meta.provider}</span>
@@ -309,6 +340,22 @@ export default function AiRoomPage(): JSX.Element {
                     </button>
                   </div>
                   <MessageBody text={m.content} />
+                  {kind === 'spec' ? (
+                    <div className="mt-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2.5">
+                      <div className="text-[12px] font-semibold leading-relaxed text-[#334155]">
+                        고칠 곳이 있으면 아래에 적어 보내세요(기획서 만들기 상태 그대로). 맞으면 개발 요청함으로 보내고, 개발 담당에게 "개발 요청함 기획서 진행해줘"라고 하면 됩니다.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void sendToDev(m)}
+                        disabled={sentIds.includes(m.id)}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-extrabold text-white hover:brightness-125 disabled:bg-[#d1fae5] disabled:text-[#065f46]"
+                      >
+                        {sentIds.includes(m.id) ? <Check className="h-3.5 w-3.5" /> : <Wrench className="h-3.5 w-3.5" />}
+                        {sentIds.includes(m.id) ? '개발 요청함에 넣었습니다' : '개발 요청함으로 보내기'}
+                      </button>
+                    </div>
+                  ) : null}
                   {typeof m.meta?.fallback === 'string' && m.meta.fallback ? (
                     <div className="mt-2 rounded-lg border border-[#fcd34d] bg-[#fef3c7] px-2 py-1 text-[11px] font-semibold text-[#92400e]">{m.meta.fallback}</div>
                   ) : null}
@@ -346,6 +393,20 @@ export default function AiRoomPage(): JSX.Element {
         ) : null}
 
         <div className="border-t border-[#e2e8f0] p-3">
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            {([[false, '일반 명령', Send], [true, '기획서 만들기', FileText]] as const).map(([v, label, Icon]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setSpecMode(v)}
+                disabled={busy}
+                className={['inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-extrabold', specMode === v ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : 'border-[#cbd5e1] bg-white text-[#475569]'].join(' ')}
+              >
+                <Icon className="h-3.5 w-3.5" /> {label}
+              </button>
+            ))}
+            {specMode ? <span className="text-[11px] font-semibold text-[#475569]">만들고 싶은 기능을 적으면 팀장이 한 번에 묻고 개발용 기획서를 씁니다.</span> : null}
+          </div>
           <div className="flex items-end gap-2">
             <textarea
               value={input}
@@ -358,7 +419,7 @@ export default function AiRoomPage(): JSX.Element {
               }}
               rows={isMobile ? 2 : 3}
               disabled={busy}
-              placeholder="AI 팀에게 시킬 일을 적으세요. (Ctrl+Enter 로 보내기)"
+              placeholder={specMode ? '만들고 싶은 기능을 적으세요. 예: 고객별 보험료 납입 현황을 한눈에 보는 화면' : 'AI 팀에게 시킬 일을 적으세요. (Ctrl+Enter 로 보내기)'}
               className="min-w-0 flex-1 resize-none rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#4f46e5] disabled:opacity-60"
             />
             <button
