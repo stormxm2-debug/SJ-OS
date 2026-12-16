@@ -193,6 +193,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { key: 'assistant', label: '경영 비서', icon: Sparkles, view: { name: 'assistant' }, match: ['assistant'] },
       { key: 'board-meeting', label: '경영 회의실', icon: UsersRound, view: { name: 'board-meeting' }, match: ['board-meeting'] },
+      { key: 'ai-room', label: 'AI 협업방', icon: Sparkles, view: { name: 'ai-room' }, match: ['ai-room'] },
       { key: 'dev-requests', label: '개발 요청함', icon: Wrench, view: { name: 'dev-requests' }, match: ['dev-requests'] },
       { key: 'sj-marketing', label: 'SJ마케팅', icon: Building2, view: { name: 'sj-marketing' }, match: ['sj-marketing'] }
     ]
