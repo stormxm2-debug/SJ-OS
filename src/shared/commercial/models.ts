@@ -154,6 +154,8 @@ export interface ScheduleEvent {
   location?: string
   /** 고객관리에 없는 고객의 직접 입력 이름 (customerId 없을 때). */
   manualCustomerName?: string
+  /** 직접 입력한 고객의 연락처 (customerId 없을 때). */
+  manualCustomerPhone?: string
   /** 메모 저장 시 AI 비서 분석(요약·할일·다음 일정 제안). */
   aiBrief?: ScheduleAiBrief
   /** 만남 기록 — 어떤 상담을 했는지 (약속 메모 memo 와 따로 저장) */

@@ -157,6 +157,8 @@ interface FormState {
   customerMode: 'list' | 'manual'
   customerId: string
   manualName: string
+  /** 직접 입력한 고객의 연락처 */
+  manualPhone: string
   day: Date
   time: string
   location: string
@@ -170,6 +172,7 @@ function defaultForm(day: Date): FormState {
     customerMode: 'list',
     customerId: '',
     manualName: '',
+    manualPhone: '',
     day,
     time: '10:00',
     location: '',
@@ -455,7 +458,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
                   </a>
                 </div>
               ) : picked.customerName || picked.manualCustomerName ? (
-                <div className="mt-1 text-[12px] text-[#94a3b8]">연락처: 등록된 번호 없음{picked.customerId || picked.leadId ? '' : ' (고객관리에 연결하면 표시됩니다)'}</div>
+                <div className="mt-1 text-[12px] text-[#94a3b8]">연락처: 등록된 번호 없음{picked.customerId || picked.leadId ? '' : ' (수정에서 연락처를 넣을 수 있습니다)'}</div>
               ) : null}
               {picked.location ? (
                 <div className="mt-0.5 text-[12px] text-[#64748b]">
@@ -539,6 +542,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
       customerMode: opts?.manualName ? 'manual' : 'list',
       customerId: opts?.customerId ?? '',
       manualName: opts?.manualName ?? '',
+      manualPhone: '',
       day: opts?.day ?? (selectedDay >= today ? selectedDay : today),
       time: opts?.time ?? '10:00',
       location: opts?.location ?? '',
@@ -556,6 +560,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
       customerMode: ev.customerId ? 'list' : ev.manualCustomerName ? 'manual' : 'list',
       customerId: ev.customerId ?? '',
       manualName: ev.manualCustomerName ?? '',
+      manualPhone: ev.manualCustomerPhone ?? '',
       day: startOfDay(t),
       time: hhmm(ev.startsAt) || '10:00',
       location: ev.location ?? '',
@@ -578,6 +583,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
       status: 'planned' as const,
       customerId: manual ? '' : form.customerId,
       manualCustomerName: manual ? form.manualName.trim() : '',
+      manualCustomerPhone: manual ? form.manualPhone.trim() : '',
       startsAt: starts.toISOString(),
       location: form.location
     }
@@ -1172,6 +1178,22 @@ export default function SupabaseScheduleManager(): JSX.Element {
                   className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-100 focus:outline-none"
                 />
               )}
+              {form.customerMode === 'manual' ? (
+                <input
+                  id="schedule-manual-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="off"
+                  value={form.manualPhone}
+                  onChange={(e) => setForm((f) => ({ ...f, manualPhone: e.target.value.replace(/[^0-9+\-\s]/g, '').slice(0, 20) }))}
+                  placeholder="연락처 (선택) — 예: 010-1234-5678"
+                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-sm tabular-nums text-[#0e1e3a] placeholder:text-[#94a3b8] focus:outline-none"
+                />
+              ) : form.customerId ? (
+                <p className="mt-1 text-[11px] text-[#64748b]">
+                  연락처: {customers.find((c) => c.id === form.customerId)?.phone || '고객관리에 번호가 없습니다'}
+                </p>
+              ) : null}
             </div>
             <div>
               <div className="mb-1.5 text-[11px] font-medium text-slate-500">

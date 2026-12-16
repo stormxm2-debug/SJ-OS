@@ -14,7 +14,7 @@ import { fetchAllPages } from './pagedFetch'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const SELECT_COLS =
-  'id, staff_id, customer_id, lead_id, title, type, starts_at, ends_at, status, memo, location, manual_customer_name, ai_brief, result_note, next_action, reaction, created_at, updated_at, customer:customers(id, name, phone, status, owner_staff_id, team_id), lead:leads(phone)'
+  'id, staff_id, customer_id, lead_id, title, type, starts_at, ends_at, status, memo, location, manual_customer_name, manual_customer_phone, ai_brief, result_note, next_action, reaction, created_at, updated_at, customer:customers(id, name, phone, status, owner_staff_id, team_id), lead:leads(phone)'
 
 export type AdapterReason = 'not-configured' | 'no-session' | 'error'
 export interface AdapterOk<T> {
@@ -54,7 +54,9 @@ export interface ScheduleWithCustomer extends ScheduleEvent {
 function mapRow(row: Record<string, unknown>): ScheduleWithCustomer {
   const cust = (row.customer as Record<string, unknown> | null) ?? null
   const lead = (row.lead as Record<string, unknown> | null) ?? null
-  const phone = String((cust?.phone as string | null) ?? (lead?.phone as string | null) ?? '').trim()
+  // 연락처: 고객관리 번호 → DB(리드) 번호 → 일정에 직접 적은 번호
+  const manualPhone = String((row.manual_customer_phone as string | null) ?? '').trim()
+  const phone = String((cust?.phone as string | null) || (lead?.phone as string | null) || manualPhone || '').trim()
   return {
     id: String(row.id),
     staffId: String(row.staff_id ?? ''),
@@ -69,6 +71,7 @@ function mapRow(row: Record<string, unknown>): ScheduleWithCustomer {
     memo: (row.memo as string | null) ?? undefined,
     location: (row.location as string | null) ?? undefined,
     manualCustomerName: (row.manual_customer_name as string | null) ?? undefined,
+    manualCustomerPhone: manualPhone || undefined,
     aiBrief: (row.ai_brief as ScheduleAiBrief | null) ?? undefined,
     resultNote: (row.result_note as string | null) ?? undefined,
     nextAction: (row.next_action as string | null) ?? undefined,
@@ -84,6 +87,7 @@ function buildInsert(input: ScheduleInput, staffId: string): Record<string, unkn
     staff_id: staffId, // must equal auth.uid() (RLS enforces)
     customer_id: input.customerId?.trim() || null,
     manual_customer_name: input.manualCustomerName?.trim() || null,
+    manual_customer_phone: input.manualCustomerPhone?.trim() || null,
     title: input.title.trim(),
     type: input.type,
     starts_at: input.startsAt,
@@ -144,6 +148,7 @@ export const supabaseScheduleAdapter = {
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() }
     if (input.customerId !== undefined) patch.customer_id = input.customerId?.trim() || null
     if (input.manualCustomerName !== undefined) patch.manual_customer_name = input.manualCustomerName?.trim() || null
+    if (input.manualCustomerPhone !== undefined) patch.manual_customer_phone = input.manualCustomerPhone?.trim() || null
     if (input.title !== undefined) patch.title = input.title.trim()
     if (input.type !== undefined) patch.type = input.type
     if (input.startsAt !== undefined) patch.starts_at = input.startsAt
