@@ -52,6 +52,8 @@ interface Item {
   file: File
   kind: Kind
   status: 'pending' | 'running' | 'done' | 'error'
+  /** 긴 문서를 나눠 읽을 때 진행 상황(예: '3/7') */
+  progress?: string
   doc?: ExtractedDoc
   error?: string
 }
@@ -210,10 +212,10 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     for (const it of todo) {
       if (stopAll.current) break
       if (removedIds.current.has(it.id)) continue
-      patch(it.id, { status: 'running', error: undefined })
+      patch(it.id, { status: 'running', error: undefined, progress: undefined })
       const ctrl = new AbortController()
       runAbort.current = { id: it.id, ctrl }
-      const res = await extractCoverage(it.file, ctrl.signal)
+      const res = await extractCoverage(it.file, ctrl.signal, (d, t) => patch(it.id, { progress: `${d}/${t}` }))
       runAbort.current = null
       if (res.cancelled) {
         // 지운 파일은 이미 목록에서 빠졌고, '분석 취소'면 대기로 되돌린다
@@ -1232,7 +1234,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                   <span className="shrink-0 text-[12px] font-semibold">
                     {it.status === 'running' ? (
                       <span className="inline-flex items-center gap-1 text-[#4338ca]">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> 판독 중…
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> {it.progress ? `긴 문서 나눠 읽는 중 ${it.progress}` : '판독 중…'}
                       </span>
                     ) : it.status === 'done' ? (
                       <span className="inline-flex items-center gap-1 text-emerald-700">
