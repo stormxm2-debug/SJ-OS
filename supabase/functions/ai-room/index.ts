@@ -8,7 +8,8 @@
 //  mode 'final' : 팀장이 팀원 결과를 모아 최종 답을 정리한다.
 //
 // 입력 POST { mode, agent?, command, instruction?, transcript:[{name, content}] }
-// 출력 { success, text, steps?:[{agent, instruction}], searched? }
+// 입력 needTitle(plan 전용): true 면 방 이름(title)도 지어 돌려준다.
+// 출력 { success, text, steps?:[{agent, instruction}], searched?, title? }
 // 대표·관리자만 호출 가능(profiles.role). 하루 호출 한도 있음. 시크릿: ANTHROPIC_API_KEY.
 // 지금은 팀원 전원을 Claude 가 역할만 달리해 맡는다 — 다른 AI 를 붙일 때 AGENTS 의 담당만 바꾼다.
 
@@ -26,11 +27,25 @@ function json(body: unknown, status = 200): Response {
 const DAILY_LIMIT = 200
 const MAX_STEPS = 4
 
+const MODEL = Deno.env.get('AI_ROOM_MODEL') || 'claude-sonnet-5-5'
+
+/** 팀이 자기 구성을 알고 답하게 하는 사실 정보 — 다른 AI 를 붙이면 여기도 같이 고친다. */
+const TEAM_FACTS = [
+  '— 이 팀의 구성(대표가 물으면 이대로 정확히 답합니다) —',
+  `· 이 방은 SJ OS 앱의 "AI 협업방"입니다. 팀원은 팀장·조사 담당·분석 담당·작성 담당·검토 담당 5명이고, 지금은 5명 모두 Anthropic 의 Claude(모델 ${MODEL})가 역할 지시만 달리해 맡고 있습니다.`,
+  '· 조사 담당만 웹 검색을 쓸 수 있습니다. 퍼플렉시티·제미나이·GPT·클로바 같은 다른 AI 는 아직 연결되어 있지 않고, 대표가 API 키를 마련하면 팀원 단위로 교체할 수 있습니다.',
+  '· 할 수 있는 것: 조사, 비교·분석, 고객 안내문·문자·스크립트·기획서·공지 초안, 검토. 한 명령을 팀장이 나누고 팀원이 차례로 작업한 뒤 팀장이 정리합니다.',
+  '· 할 수 없는 것: 앱 화면·코드 수정, 문자·팩스·메일 발송, 결제·예약, 앱에 저장된 고객·계약 자료 조회(이 방에 적어 준 내용만 봅니다). 앱 수정은 개발 담당(Claude Code)에게 따로 요청해야 합니다.',
+  '· 이 방의 대화는 저장되어 같은 방에서 이어집니다. 하루 사용 한도가 있습니다.'
+].join('\n')
+
 const COMMON = [
   '당신은 SJ INVEST(보험 대리점)의 대표를 돕는 AI 팀의 일원입니다. 대표는 보험 영업·조직 운영을 하며, 사내 앱(SJ OS)을 직접 기획합니다.',
   '모든 답은 한국어로, 바로 쓸 수 있게 구체적으로 씁니다. 모르는 것·확인하지 못한 것은 지어내지 말고 "확인 필요"라고 적습니다.',
   '보험 약관·지급 여부·법규처럼 틀리면 손해가 나는 내용은 단정하지 말고 근거와 확인할 곳을 함께 적습니다.',
-  '인사말·자기소개·맺음말 없이 본론만 씁니다.'
+  '인사말·맺음말 없이 본론만 씁니다. 자기소개는 대표가 물었을 때만 합니다.',
+  '',
+  TEAM_FACTS
 ].join('\n')
 
 const AGENTS: Record<string, { name: string; system: string; search?: boolean }> = {
@@ -73,7 +88,7 @@ async function callClaude(apiKey: string, system: string, user: string, opts: { 
   const timer = setTimeout(() => controller.abort(), 120000)
   try {
     const body: Record<string, unknown> = {
-      model: Deno.env.get('AI_ROOM_MODEL') || 'claude-sonnet-5-5',
+      model: MODEL,
       output_config: { effort: Deno.env.get('AI_ROOM_EFFORT') || 'medium' },
       max_tokens: opts.maxTokens ?? 3000,
       system,
@@ -123,7 +138,7 @@ Deno.serve(async (req) => {
   const { count } = await caller.from('ai_room_messages').select('id', { count: 'exact', head: true }).eq('owner_id', uid).neq('author', 'user').gte('created_at', dayStart.toISOString())
   if ((count ?? 0) >= DAILY_LIMIT) return json({ success: false, error: `하루 한도(${DAILY_LIMIT}회)를 넘었습니다. 내일 다시 시도해 주세요.` }, 429)
 
-  let body: { mode?: string; agent?: string; command?: string; instruction?: string; transcript?: unknown }
+  let body: { mode?: string; agent?: string; command?: string; instruction?: string; transcript?: unknown; needTitle?: boolean }
   try {
     body = await req.json()
   } catch {
@@ -159,7 +174,10 @@ Deno.serve(async (req) => {
       '5) 명령이 모호해서 진행할 수 없으면 steps 를 비우고 reply 에 꼭 필요한 질문만 합니다.',
       '6) 이 팀은 글로 답하는 팀입니다. 앱 화면을 직접 고치거나, 문자·팩스를 보내거나, 결제·예약을 대신할 수는 없습니다. 그런 요청이면 할 수 있는 범위(초안·계획·요청서)를 말하고 그 범위로 진행합니다.',
       '',
-      `부를 수 있는 팀원:\n${roster}`
+      `부를 수 있는 팀원:\n${roster}`,
+      ...(body.needTitle
+        ? ['', '추가: JSON 에 "title" 키를 넣어 이 방의 이름을 지어 주세요. 대표가 시킨 일의 주제를 담은 한국어 6~16자 명사구(예: "간편보험 안내 문자", "12월 리크루팅 계획"). 따옴표·마침표·이모지 없이. 인사·잡담뿐이라 주제가 아직 없으면 "title" 을 빈 문자열로 둡니다.']
+        : [])
     ].join('\n')
     const res = await callClaude(apiKey, system, `대표의 명령:\n${command}${context}`, { maxTokens: 2500 })
     if (!res.ok) return json({ success: false, error: res.error }, 502)
@@ -170,7 +188,8 @@ Deno.serve(async (req) => {
       .map((s) => ({ agent: String(s.agent ?? ''), instruction: String(s.instruction ?? '').trim().slice(0, 1500) }))
       .filter((s) => s.agent !== 'lead' && AGENTS[s.agent] && s.instruction && !seen.has(s.agent) && seen.add(s.agent))
       .slice(0, MAX_STEPS)
-    return json({ success: true, text: String(parsed.reply ?? '').trim() || '진행하겠습니다.', steps })
+    const title = body.needTitle ? String(parsed.title ?? '').replace(/["'`\n\r]/g, '').trim().slice(0, 24) : ''
+    return json({ success: true, text: String(parsed.reply ?? '').trim() || '진행하겠습니다.', steps, ...(title ? { title } : {}) })
   }
 
   if (mode === 'work') {

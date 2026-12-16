@@ -107,6 +107,7 @@ interface CallResult {
   text?: string
   steps?: { agent: AgentKey; instruction: string }[]
   searched?: boolean
+  title?: string
   error?: string
 }
 
@@ -133,6 +134,7 @@ async function callAiRoom(body: Record<string, unknown>): Promise<CallResult> {
       ok: true,
       text: String(data.text ?? ''),
       steps: Array.isArray(data.steps) ? (data.steps as { agent: AgentKey; instruction: string }[]) : [],
+      title: typeof data.title === 'string' ? data.title : undefined,
       searched: Boolean(data.searched)
     }
   } catch (e) {
@@ -161,7 +163,7 @@ export interface RunEvents {
  * 명령 한 건을 끝까지 진행한다. history 는 이 방의 지금까지 대화(명령 저장 전).
  * 중간에 실패하면 거기서 멈추고 사유를 돌려준다(그때까지의 대화는 방에 남는다).
  */
-export async function runCommand(roomId: string, command: string, history: AiRoomMessage[], ev: RunEvents): Promise<{ ok: boolean; error?: string }> {
+export async function runCommand(roomId: string, command: string, history: AiRoomMessage[], ev: RunEvents, opts: { autoTitle?: boolean } = {}): Promise<{ ok: boolean; error?: string }> {
   const text = command.trim()
   if (!text) return { ok: false, error: '명령을 입력해 주세요.' }
   const log: AiRoomMessage[] = [...history]
@@ -177,8 +179,10 @@ export async function runCommand(roomId: string, command: string, history: AiRoo
   try {
     // 1) 팀장 계획
     ev.onWorking('lead', '명령을 읽고 일을 나누는 중')
-    const plan = await callAiRoom({ mode: 'plan', command: text, transcript: toTranscript(log.slice(0, -1)) })
+    const plan = await callAiRoom({ mode: 'plan', command: text, transcript: toTranscript(log.slice(0, -1)), needTitle: Boolean(opts.autoTitle) })
     if (!plan.ok) return { ok: false, error: plan.error }
+    // 방 이름이 첫 명령 그대로면 팀장이 지은 주제 이름으로 바꾼다(실패해도 진행에는 영향 없음).
+    if (opts.autoTitle && plan.title) await renameRoom(roomId, plan.title)
     const steps = (plan.steps ?? []).filter((s) => agentOf(s.agent))
     push(await saveMessage(roomId, 'lead', plan.text || '진행하겠습니다.', steps.length ? { kind: 'plan', steps } : { kind: 'answer' }))
     ev.onPlan?.(steps)
