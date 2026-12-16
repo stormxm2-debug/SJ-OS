@@ -68,6 +68,7 @@ export async function createScheduleEvent(input: ScheduleInput): Promise<Schedul
     leadId: input.leadId,
     location: input.location?.trim() || undefined,
     manualCustomerName: input.manualCustomerName?.trim() || undefined,
+    manualCustomerPhone: input.manualCustomerPhone?.trim() || undefined,
     resultNote: input.resultNote?.trim() || undefined,
     nextAction: input.nextAction?.trim() || undefined,
     reaction: input.reaction ?? undefined,

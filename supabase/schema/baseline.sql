@@ -1588,7 +1588,8 @@ create table public.schedule_events (
   ai_brief jsonb,
   location text,
   manual_customer_name text,
-  lead_id uuid
+  lead_id uuid,
+  manual_customer_phone text
 );
 
 create table public.shared_files (

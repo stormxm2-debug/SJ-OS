@@ -67,6 +67,8 @@ export interface ScheduleInput {
   customerId?: string
   /** 고객관리에 없는 고객 이름(직접 입력). customerId와 동시 사용 안 함. */
   manualCustomerName?: string
+  /** 직접 입력한 고객의 연락처 */
+  manualCustomerPhone?: string
   startsAt: string
   endsAt?: string
   memo?: string
