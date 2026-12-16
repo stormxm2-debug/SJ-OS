@@ -438,6 +438,21 @@ export default function SupabaseScheduleManager(): JSX.Element {
               {picked.customerName || picked.manualCustomerName ? (
                 <div className="mt-1 text-[12px] text-[#64748b]">고객: {picked.customerName ?? picked.manualCustomerName}</div>
               ) : null}
+              {picked.customerPhone ? (
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-[#64748b]">
+                  <span>
+                    연락처: <span className="select-all font-bold tabular-nums text-[#0e1e3a]">{picked.customerPhone}</span>
+                  </span>
+                  <a href={`tel:${picked.customerPhone.replace(/[^0-9+]/g, '')}`} className="rounded-full bg-[#d1fae5] px-2.5 py-1 text-[11px] font-bold text-[#065f46]">
+                    전화
+                  </a>
+                  <a href={`sms:${picked.customerPhone.replace(/[^0-9+]/g, '')}`} className="rounded-full bg-[#e0f2fe] px-2.5 py-1 text-[11px] font-bold text-[#075985]">
+                    문자
+                  </a>
+                </div>
+              ) : picked.customerName || picked.manualCustomerName ? (
+                <div className="mt-1 text-[12px] text-[#94a3b8]">연락처: 등록된 번호 없음{picked.customerId || picked.leadId ? '' : ' (고객관리에 연결하면 표시됩니다)'}</div>
+              ) : null}
               {picked.location ? (
                 <div className="mt-0.5 text-[12px] text-[#64748b]">
                   장소: {picked.location}
