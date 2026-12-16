@@ -1463,6 +1463,9 @@ function EventCard({
   const isCancelled = event.status === 'cancelled'
   // DB(리드)에서 상담 잡기로 넘어온 일정 — 메모가 'DB 상담 약속…'으로 생성된다.
   const isDbLead = !!event.leadId || (event.memo ?? '').includes('DB 상담 약속')
+  // 위 'DB 고객 정보' 칸이 떴으면, 같은 내용을 한 줄로 뭉친 원본 약속 메모는 아래에 다시 보여 주지 않는다.
+  const [leadShown, setLeadShown] = useState(false)
+  const memoIsBooking = (event.memo ?? '').trimStart().startsWith('DB 상담 약속')
 
   /** 개인일정처럼 만남이 아닌 일정은 기록 없이 완료만 */
   const markDone = async (): Promise<void> => {
@@ -1586,7 +1589,7 @@ function EventCard({
       </div>
 
       {/* DB(리드) 상담 일정 — 그 DB 고객 정보 전체 */}
-      {isDbLead ? <ScheduleLeadInfo leadId={event.leadId} name={event.customerName} /> : null}
+      {isDbLead ? <ScheduleLeadInfo leadId={event.leadId} name={event.customerName} onResolved={setLeadShown} /> : null}
 
       {/* 장소 + 네비 */}
       {event.location ? (
@@ -1681,7 +1684,7 @@ function EventCard({
       ) : null}
 
       {/* 완료: 메모 + AI 비서 분석 */}
-      {isDone && !editDone && event.memo && event.memo.trim() !== recordNoteOf(event) ? (
+      {isDone && !editDone && event.memo && event.memo.trim() !== recordNoteOf(event) && !(leadShown && memoIsBooking) ? (
         <div className="mt-3 whitespace-pre-wrap rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-[12px] leading-6 text-slate-300">{event.memo}</div>
       ) : null}
       {isDone && !editDone ? (
