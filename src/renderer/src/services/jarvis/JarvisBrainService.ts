@@ -20,6 +20,11 @@ export interface JarvisBrainReply {
   /** 검증된 이동 대상 라우트 (허용 목록 밖이면 null). */
   navigate?: string | null
   suggested?: string[]
+  /** 웹 조사(퍼플렉시티)를 썼을 때의 출처 */
+  sources?: { title: string; url: string }[]
+  searched?: boolean
+  /** 웹 조사를 시도했지만 실패했을 때의 안내 */
+  searchNote?: string
   error?: string
   /** 서버 미배포/미설정 — 다음 폴백(GPT 프록시/로컬 안내)으로 넘어가라는 신호. */
   disabled?: boolean
@@ -70,7 +75,7 @@ export class JarvisBrainService {
       .filter((m) => m.content.trim().length > 0)
 
     const controller = new AbortController()
-    const timer = window.setTimeout(() => controller.abort(), 60000)
+    const timer = window.setTimeout(() => controller.abort(), 120000)
     try {
       const token = (await bearer()) ?? anon
       const res = await fetch(`${base}/jarvis-brain`, {
@@ -92,7 +97,13 @@ export class JarvisBrainService {
         ok: true,
         reply,
         navigate: navRaw && ALLOWED_NAV.has(navRaw) ? navRaw : null,
-        suggested: (Array.isArray(result.suggested) ? result.suggested : []).map(String).filter(Boolean).slice(0, 4)
+        suggested: (Array.isArray(result.suggested) ? result.suggested : []).map(String).filter(Boolean).slice(0, 4),
+        searched: Boolean(result.searched),
+        sources: (Array.isArray(result.sources) ? (result.sources as { title?: unknown; url?: unknown }[]) : [])
+          .map((x) => ({ title: String(x?.title ?? ''), url: String(x?.url ?? '') }))
+          .filter((x) => /^https?:\/\//.test(x.url))
+          .slice(0, 5),
+        searchNote: typeof result.searchNote === 'string' ? result.searchNote : undefined
       }
     } catch (e) {
       const aborted = e instanceof DOMException && e.name === 'AbortError'

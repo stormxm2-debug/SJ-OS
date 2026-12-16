@@ -44,6 +44,10 @@ interface FeedEntry {
   navView?: ViewName
   navLabel?: string
   suggested?: string[]
+  /** 웹 조사(퍼플렉시티) 출처 */
+  sources?: { title: string; url: string }[]
+  searched?: boolean
+  searchNote?: string
 }
 
 interface ScheduleDraft {
@@ -170,7 +174,10 @@ export default function CommandCenterPage(): JSX.Element {
           content: res.reply,
           navView: nav,
           navLabel: nav ? (NAV_LABEL[nav] ?? '화면 열기') : undefined,
-          suggested: res.suggested
+          suggested: res.suggested,
+          sources: res.sources,
+          searched: res.searched,
+          searchNote: res.searchNote
         })
         return
       }
@@ -309,6 +316,17 @@ export default function CommandCenterPage(): JSX.Element {
                 style={e.role === 'user' ? { background: 'linear-gradient(120deg, #0e1e3a, #1d2f57)' } : undefined}
               >
                 {e.content}
+                {e.searched ? (
+                  <div className="mt-2 rounded-xl border border-[#bae6fd] bg-[#e0f2fe] px-2.5 py-2 text-[11px] text-[#075985]">
+                    <div className="font-extrabold">웹 조사 사용 (퍼플렉시티)</div>
+                    {(e.sources ?? []).map((src, i) => (
+                      <a key={src.url} href={src.url} target="_blank" rel="noreferrer" className="mt-0.5 block truncate font-semibold text-[#075985] underline">
+                        {i + 1}. {src.title || src.url}
+                      </a>
+                    ))}
+                  </div>
+                ) : null}
+                {e.searchNote ? <div className="mt-2 rounded-xl border border-[#fcd34d] bg-[#fef3c7] px-2.5 py-1.5 text-[11px] font-semibold text-[#92400e]">{e.searchNote}</div> : null}
                 {e.navView ? (
                   <button
                     type="button"
