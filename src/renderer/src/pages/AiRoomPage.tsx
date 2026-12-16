@@ -143,6 +143,10 @@ export default function AiRoomPage(): JSX.Element {
       }
     }
     setInput('')
+    // 방 이름이 "첫 명령 앞부분 그대로"(자동으로 붙은 이름)면 이번에 주제 이름으로 바꾼다. 직접 지은 이름은 건드리지 않는다.
+    const firstText = history.find((m) => m.author === 'user')?.content ?? text
+    const currentTitle = rooms.find((r) => r.id === id)?.title ?? firstText.slice(0, 24).trim()
+    const autoTitle = currentTitle === firstText.slice(0, 24).trim()
     const res = await runCommand(id, text, history, {
       onMessage: (m) => {
         setMessages((prev) => (prev.some((x) => x.id === m.id) ? prev : [...prev, m]))
@@ -150,7 +154,7 @@ export default function AiRoomPage(): JSX.Element {
       },
       onWorking: (agent, n) => setWorking(agent ? { agent, note: n } : null),
       onPlan: (steps) => setPlanned(steps.map((s) => s.agent))
-    })
+    }, { autoTitle })
     if (!res.ok) setNote(res.error ?? '진행 중 오류가 발생했습니다.')
     setBusy(false)
     void reloadRooms(id)
