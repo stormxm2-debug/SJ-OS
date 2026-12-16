@@ -14,7 +14,7 @@ import { fetchAllPages } from './pagedFetch'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const SELECT_COLS =
-  'id, staff_id, customer_id, lead_id, title, type, starts_at, ends_at, status, memo, location, manual_customer_name, ai_brief, result_note, next_action, reaction, created_at, updated_at, customer:customers(id, name, status, owner_staff_id, team_id)'
+  'id, staff_id, customer_id, lead_id, title, type, starts_at, ends_at, status, memo, location, manual_customer_name, ai_brief, result_note, next_action, reaction, created_at, updated_at, customer:customers(id, name, phone, status, owner_staff_id, team_id), lead:leads(phone)'
 
 export type AdapterReason = 'not-configured' | 'no-session' | 'error'
 export interface AdapterOk<T> {
@@ -47,10 +47,14 @@ async function currentUserId(client: any): Promise<string | null> {
 
 export interface ScheduleWithCustomer extends ScheduleEvent {
   customerName?: string
+  /** 연결된 고객(고객관리) 또는 DB(리드)의 연락처 — 볼 권한이 없거나 번호가 없으면 비어 있다 */
+  customerPhone?: string
 }
 
 function mapRow(row: Record<string, unknown>): ScheduleWithCustomer {
   const cust = (row.customer as Record<string, unknown> | null) ?? null
+  const lead = (row.lead as Record<string, unknown> | null) ?? null
+  const phone = String((cust?.phone as string | null) ?? (lead?.phone as string | null) ?? '').trim()
   return {
     id: String(row.id),
     staffId: String(row.staff_id ?? ''),
@@ -70,7 +74,8 @@ function mapRow(row: Record<string, unknown>): ScheduleWithCustomer {
     nextAction: (row.next_action as string | null) ?? undefined,
     reaction: (row.reaction as ScheduleEvent['reaction'] | null) ?? undefined,
     // 표시용 고객명: 고객관리 연결 이름 → 없으면 직접 입력 이름
-    customerName: cust ? String(cust.name ?? '') : ((row.manual_customer_name as string | null) ?? undefined)
+    customerName: cust ? String(cust.name ?? '') : ((row.manual_customer_name as string | null) ?? undefined),
+    customerPhone: phone || undefined
   }
 }
 
