@@ -9,6 +9,7 @@ import SupabaseScheduleManager from './schedule/SupabaseScheduleManager'
 import SupabaseAttendanceManager from './attendance/SupabaseAttendanceManager'
 import CommandCenterPage from '@renderer/pages/CommandCenterPage'
 import BoardMeetingPage from '@renderer/pages/BoardMeetingPage'
+import AiRoomPage from '@renderer/pages/AiRoomPage'
 import DevRequestsPage from '@renderer/pages/DevRequestsPage'
 import StaffHomePage from '@renderer/pages/StaffHomePage'
 import QuickActionsPage from '@renderer/pages/QuickActionsPage'
@@ -101,6 +102,8 @@ export default function Router(): JSX.Element {
       return <CommandCenterPage />
     case 'board-meeting':
       return <BoardMeetingPage />
+    case 'ai-room':
+      return <AiRoomPage />
     case 'dev-requests':
       return <DevRequestsPage />
     case 'staff-home':
