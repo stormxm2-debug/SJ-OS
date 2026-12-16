@@ -72,109 +72,92 @@ export default function ScheduleLeadInfo({
   const keyRows = rows.filter((r) => r !== addr && KEY_RE.test(r.label))
   const restRows = rows.filter((r) => r !== addr && !KEY_RE.test(r.label))
   const noteLines = (lead.fcNote ?? '').split('\n').map((l) => l.trim()).filter(Boolean)
+  // 상담 약속 줄은 따로 띠로 올리고, 나머지 메모만 아래에 둔다
+  const appt = noteLines.find((l) => /^상담 약속/.test(l))
+  const otherNotes = noteLines.filter((l) => l !== appt)
   const edited = (on: boolean): JSX.Element | null => (on ? <span className="ml-1 rounded bg-[#e0f2fe] px-1 text-[10px] font-bold text-[#075985]">수정</span> : null)
+  // 사람 정보 한 줄: 60세 · 남 · 660423-1
+  const who = [person.age != null ? `${person.age}세` : '', gender ?? '', rrn ?? ''].filter(Boolean)
+  // 한 표에 모은다 — 주소는 한 줄 전체, 나머지는 두 칸씩
+  const cells = [...keyRows, ...restRows]
 
   return (
-    <div className="mt-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-3 text-[#0e1e3a]">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full flex-wrap items-center gap-1.5 text-left">
-        <span className="rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400e]">DB</span>
-        <span className="text-[14px] font-extrabold">{lead.name || '이름 미상'} 고객 정보</span>
-        <span className="text-[11px] text-[#64748b]">
-          {[lead.vendor, lead.dbType].filter(Boolean).join(' · ')}
-          {received ? ` · ${received} 받음` : ''}
+    <div className="mt-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-2.5 text-[#0e1e3a]">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-1.5 text-left">
+        <span className="shrink-0 rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400e]">DB</span>
+        <span className="min-w-0 flex-1 truncate">
+          <span className="text-[14px] font-extrabold">{lead.name || '이름 미상'}</span>
+          {who.length ? <span className="ml-1.5 text-[13px] font-bold text-[#334155]">{who.join(' · ')}</span> : null}
         </span>
-        {open ? <ChevronUp className="ml-auto h-4 w-4 text-[#64748b]" /> : <ChevronDown className="ml-auto h-4 w-4 text-[#64748b]" />}
+        {open ? <ChevronUp className="h-4 w-4 shrink-0 text-[#64748b]" /> : <ChevronDown className="h-4 w-4 shrink-0 text-[#64748b]" />}
       </button>
 
       {open ? (
-        <div className="mt-2.5 space-y-2">
-          {/* ① 연락 + 사람 정보 */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {lead.phone ? (
-              <>
-                <a href={`tel:${tel}`} className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[14px] font-extrabold tabular-nums text-white">
-                  <Phone className="h-3.5 w-3.5" /> {lead.phone}
-                </a>
-                <a href={`sms:${tel}`} className="inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[12px] font-bold text-[#0e1e3a]">
-                  <MessageSquare className="h-3.5 w-3.5" /> 문자
-                </a>
-              </>
-            ) : null}
-            {person.age != null ? <Chip label="나이" value={`${person.age}세`} /> : null}
-            {gender ? <Chip label="성별" value={gender} /> : null}
-            {rrn ? <Chip label="주민" value={rrn} /> : null}
-            {calls.length ? <Chip label="통화" value={calls.join(' · ')} /> : null}
-          </div>
-
-          {/* ② 주소 — 한 줄 크게 */}
-          {addr ? (
-            <div className="flex items-start gap-1.5 rounded-lg border border-[#fde68a] bg-white px-2.5 py-2">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#92400e]" />
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] font-semibold text-[#64748b]">주소</div>
-                <div className="break-words text-[14px] font-bold text-[#0e1e3a]">
-                  {addr.value}
-                  {edited(addr.edited)}
-                </div>
-              </div>
+        <div className="mt-2 space-y-1.5">
+          {/* ① 연락 */}
+          {lead.phone ? (
+            <div className="flex items-center gap-1.5">
+              <a href={`tel:${tel}`} className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-2 sm:flex-none sm:px-5 text-[15px] font-extrabold tabular-nums text-white">
+                <Phone className="h-4 w-4 shrink-0" /> {lead.phone}
+              </a>
+              <a href={`sms:${tel}`} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] font-bold text-[#0e1e3a]">
+                <MessageSquare className="h-4 w-4" /> 문자
+              </a>
             </div>
           ) : null}
 
-          {/* ③ 핵심 칸 — 보험료·통화 시간·방문 시간·상품 */}
-          {keyRows.length ? (
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-              {keyRows.map((r, i) => (
-                <div key={`${r.label}-${i}`} className="rounded-lg border border-[#fde68a] bg-white px-2.5 py-2">
-                  <div className="text-[11px] font-semibold text-[#64748b]">{r.label}</div>
-                  <div className="break-words text-[14px] font-extrabold text-[#0e1e3a]">
-                    {r.value}
-                    {edited(r.edited)}
-                  </div>
-                </div>
-              ))}
+          {/* ② 상담 약속 — 가장 먼저 봐야 하는 한 줄 */}
+          {appt ? (
+            <div className="rounded-lg bg-[#0e1e3a] px-2.5 py-1.5 text-[13px] font-bold leading-5 text-white">
+              <span className="mr-1.5 text-[#e6c877]">약속</span>
+              {appt.replace(/^상담 약속\s*[:：]?\s*/, '')}
             </div>
           ) : null}
 
-          {/* ④ 나머지 받은 정보 — 작게 */}
-          {restRows.length ? (
-            <div className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-lg bg-white px-2.5 py-2 sm:grid-cols-2">
-              {restRows.map((r, i) => (
-                <div key={`${r.label}-${i}`} className="flex gap-2 text-[12px] leading-5">
-                  <span className="w-16 shrink-0 font-semibold text-[#64748b]">{r.label}</span>
-                  <span className="min-w-0 flex-1 break-words text-[#334155]">
-                    {r.value}
-                    {edited(r.edited)}
+          {/* ③ 받은 정보 — 한 표에. 주소는 한 줄, 나머지는 두 칸씩 */}
+          {addr || cells.length ? (
+            <div className="overflow-hidden rounded-lg border border-[#fde68a] bg-white">
+              {addr ? (
+                <div className="flex items-start gap-1.5 border-b border-[#fef3c7] px-2.5 py-1.5">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#92400e]" />
+                  <span className="min-w-0 flex-1 break-words text-[13px] font-bold leading-5 text-[#0e1e3a]">
+                    {addr.value}
+                    {edited(addr.edited)}
                   </span>
                 </div>
-              ))}
-            </div>
-          ) : null}
-
-          {/* ⑤ FC 메모 — 한 줄씩, 상담 약속 줄은 진하게 */}
-          {noteLines.length ? (
-            <div className="rounded-lg bg-white px-2.5 py-2">
-              <div className="mb-1 text-[11px] font-bold text-[#64748b]">FC 메모</div>
-              <div className="space-y-0.5">
-                {noteLines.map((l, i) => (
-                  <div key={i} className={['flex gap-1.5 text-[12px] leading-5', /^상담 약속/.test(l) ? 'font-extrabold text-[#0e1e3a]' : 'text-[#334155]'].join(' ')}>
-                    <span className="shrink-0 text-[#94a3b8]">•</span>
-                    <span className="min-w-0 flex-1 break-words">{l}</span>
+              ) : null}
+              <div className="grid grid-cols-2">
+                {cells.map((r, i) => (
+                  <div key={`${r.label}-${i}`} className={['flex items-baseline gap-1.5 border-[#fef3c7] px-2.5 py-1.5', i % 2 === 0 ? 'border-r' : '', i < cells.length - (cells.length % 2 === 0 ? 2 : 1) ? 'border-b' : ''].join(' ')}>
+                    <span className="shrink-0 text-[11px] font-semibold text-[#64748b]">{r.label.replace(/ ?시간$/, '')}</span>
+                    <span className="min-w-0 flex-1 break-words text-[13px] font-extrabold leading-5 text-[#0e1e3a]">
+                      {r.value}
+                      {edited(r.edited)}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
           ) : null}
+
+          {/* ④ 통화 결과·메모·출처 — 작게 */}
+          {calls.length || otherNotes.length ? (
+            <div className="space-y-0.5 px-0.5 text-[12px] leading-5 text-[#334155]">
+              {calls.length && !otherNotes.some((l) => /차 통화/.test(l)) ? <div>통화: {calls.join(' · ')}</div> : null}
+              {otherNotes.map((l, i) => (
+                <div key={i} className="break-words">
+                  {l}
+                </div>
+              ))}
+            </div>
+          ) : null}
+          <div className="px-0.5 text-[11px] text-[#64748b]">
+            {[lead.vendor, lead.dbType].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ')}
+            {received ? ` · ${received} 받음` : ''}
+          </div>
         </div>
       ) : null}
     </div>
   )
 }
 
-function Chip({ label, value }: { label: string; value: string }): JSX.Element {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 text-[12px]">
-      <span className="text-[#64748b]">{label}</span>
-      <b className="text-[#0e1e3a]">{value}</b>
-    </span>
-  )
-}
