@@ -157,6 +157,12 @@ export default function SupabaseCustomerManager(): JSX.Element {
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  // 등록/수정 폼은 목록 위에 열린다. 화면은 창(window)이 아니라 가운데 영역이 스크롤되므로
+  // window.scrollTo 로는 안 올라간다 — 폼 자체를 화면으로 끌어온다(안 그러면 '수정창이 안 뜬 것'처럼 보임).
+  const formRef = useRef<HTMLDivElement>(null)
+  const showFormTop = (): void => {
+    window.setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+  }
 
   const [attachUrls, setAttachUrls] = useState<Map<string, string>>(new Map())
 
@@ -302,7 +308,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
     setRegPick([])
     setRegMsg(undefined)
     setShowForm(true)
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
+    showFormTop()
   }
 
   const submitRegistration = async (): Promise<void> => {
@@ -329,7 +335,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
     })
     setFormErrors([])
     setShowForm(true)
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' })
+    showFormTop()
   }
 
   const onPickFiles = async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {
@@ -643,7 +649,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
 
       {/* 등록/수정 폼 */}
       {showForm ? (
-        <div className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm">
+        <div ref={formRef} className="scroll-mt-4 rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm">
           <div className="mb-3 text-sm font-bold text-slate-100">
             {form.editingId ? '고객 정보 수정' : form.joinHouseholdId ? '가족 등록 (기존 세대)' : '새 고객 등록'}
           </div>
