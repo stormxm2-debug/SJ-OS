@@ -6,7 +6,7 @@ import DraftNotice from '@renderer/components/system/DraftNotice'
 import { useDraft } from '@renderer/services/draft/draftStore'
 import CoverageGridTable from '@renderer/components/coverage/CoverageGridTable'
 import { SilsonTermsModal, type SilsonEntry } from '@renderer/components/coverage/SilsonTermsModal'
-import { silsonDetail, silsonValue } from '@renderer/services/commercial/coverageGrid'
+import { silsonDetail } from '@renderer/services/commercial/coverageGrid'
 import { isSilsonGen } from '@renderer/services/commercial/silsonTerms'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -24,7 +24,6 @@ import {
   buildComparison,
   comparePlans,
   exportComparisonXlsx,
-  cellsSum,
   saveBAAnalysis,
   listBAAnalyses,
   deleteBAAnalysis,
@@ -98,7 +97,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const [customerName, setCustomerName] = useState('')
   const [analyzing, setAnalyzing] = useState(false)
   const [note, setNote] = useState<string | undefined>()
-  const [showTable, setShowTable] = useState(true)
+  // 종류별 보기에서 펼친 칸 (null = 아직 손대지 않음 → 첫 칸만 열림)
+  const [openKinds, setOpenKinds] = useState<Set<string> | null>(null)
   // 고객 연결 · 저장 · 이력
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
   const [custQuery, setCustQuery] = useState('')
@@ -115,7 +115,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const isMobile = useIsMobile()
   const [dailyCause, setDailyCause] = useState<DailyCause>('질병')
   const [dailyCare, setDailyCare] = useState<'none' | 'caregiver' | 'integrated'>('none')
-  const [resultTab, setResultTab] = useState<'grid' | 'summary' | 'overview' | 'daily' | 'care' | 'surgery' | 'fracture' | 'diagnosis' | 'detail'>('grid')
+  const [resultTab, setResultTab] = useState<'grid' | 'summary' | 'kinds' | 'detail'>('grid')
   // 비교에서 뺀 회사안(체크 해제) — 저장에는 영향 없음
   const [excluded, setExcluded] = useState<string[]>([])
   const restoredVerdict = useRef<{ key: string; verdict?: CompareVerdict } | undefined>()
@@ -443,41 +443,6 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     if (entries.length) setSilsonModal({ entries, initial })
   }
 
-  // 비교표 한 칸 — 합계(굵게) + 막대 + 담보 목록
-  const compareCell = (cells: CellItem[], color: string, rowMax: number, best: boolean, missing: boolean, noSumNote = '', category?: string, onSilson?: () => void): JSX.Element => {
-    const noSum = noSumNote !== ''
-    if (cells.length === 0) return missing ? <span className="text-[12px] font-bold text-[#be123c]">없음 (빠짐)</span> : <span className="text-[12px] text-[#94a3b8]">—</span>
-    const sum = noSum ? 0 : cellsSum(cells, category)
-    return (
-      <div className="space-y-1">
-        {onSilson ? (
-          <button type="button" onClick={onSilson} className="block w-full rounded-lg border border-[#c7d2fe] bg-[#eef2ff] px-2 py-1 text-left text-[11px] font-bold text-[#3730a3] hover:bg-[#e0e7ff]">
-            {String(silsonValue(cells) ?? '가입')}
-            <span className="ml-1 underline underline-offset-2">약관 상세 ›</span>
-          </button>
-        ) : null}
-        {noSum ? <div className="text-[11px] font-bold text-[#4338ca]">{noSumNote}</div> : null}
-        {sum > 0 ? (
-          <>
-            <div className="flex items-center gap-1">
-              <span className="text-[13px] font-extrabold" style={{ color }}>{fmtManwon(sum)}</span>
-              {best ? <span className="rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#065f46]">최고</span> : null}
-            </div>
-            <div className="h-1.5 rounded-full bg-[#f1f5f9]">
-              <div className="h-1.5 rounded-full" style={{ width: `${Math.max(4, (sum / rowMax) * 100)}%`, backgroundColor: color }} />
-            </div>
-          </>
-        ) : null}
-        {cells.map((c, i) => (
-          <div key={i} className="flex items-baseline justify-between gap-1.5 text-[11px]">
-            <span className="min-w-0 flex-1 break-words text-[#475569]">{c.label}</span>
-            <span className="shrink-0 font-bold text-[#334155]">{cellAmountLabel(c)}</span>
-          </div>
-        ))}
-      </div>
-    )
-  }
-
   // 입원비 — 병원·병실·간병 방식별 "입원 시 하루 받는 총액" (특약 금액 나열이 아니라 상황별 합계)
   const inpRow = cmp.rows.find((r) => r.category === '입원비')
   const planDaily = inpRow ? cmp.plans.map((p, i) => ({ id: p.id, label: p.label, color: planColor(i), table: buildDailyTable(inpRow.plans[i] ?? []), unparsed: unparsedDailyItems(inpRow.plans[i] ?? []), kind: 'plan' as const })) : []
@@ -501,17 +466,25 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     if (kind === 'late') return c.late
     return roomTotal(c, kind) + careAdd(c)
   }
+  // ── 표 공통 모양 (2026-12-17) — 모든 탭이 같은 머리줄 색·글자 크기·빈칸 표시를 쓴다 ──
+  //   머리줄: 구분=남색 / 이전=회색 / 회사안=초록 / 합계=남색+금색.  값: 이전=회색, 회사안=진초록.  빈칸='없음'
+  const TH = { first: 'bg-[#0e1e3a] text-white', before: 'bg-[#475569] text-white', plan: 'bg-[#047857] text-white', sum: 'bg-[#0e1e3a] text-[#e6c877]' } as const
+  const thOf = (kind: string): string => (kind === 'before' ? TH.before : kind === 'sum' ? TH.sum : TH.plan)
+  const valColor = (kind: string): string => (kind === 'before' ? '#475569' : kind === 'sum' ? '#92400e' : '#065f46')
+  const emptyCell = <span className={['font-medium text-[#94a3b8]', isMobile ? 'text-[11px]' : 'text-[13px]'].join(' ')}>없음</span>
+  const BEST_BADGE = <span className="rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#065f46]">최고</span>
+
   const dailyCellView = (c: DailyCell, kind: DailyRowKind, color: string, best: boolean, strong: boolean): JSX.Element => {
     const v = rowValue(c, kind)
-    if (v <= 0) return <span className="text-[13px] text-[#94a3b8]">—</span>
+    if (v <= 0) return emptyCell
     // 폰: 칸이 좁으므로 숫자만(단위 '만'), 최고는 칸 배경색으로 표시
     if (isMobile) return <span className={['whitespace-nowrap font-extrabold', dailyCols.length >= 6 ? 'text-[11px]' : strong ? 'text-[13px]' : 'text-[12px]'].join(' ')} style={{ color }}>{v.toLocaleString('ko-KR')}만</span>
     const noCare = kind !== 'icu' && kind !== 'late' && dailyCare !== 'none' && careAdd(c) === 0
     return (
       <div className="flex flex-wrap items-center justify-end gap-1">
         {noCare ? <span className="text-[10px] font-semibold text-[#94a3b8]">간병 담보 없음</span> : null}
-        {best ? <span className="rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#065f46]">최고</span> : null}
-        <span className={strong ? 'text-[16px] font-extrabold' : 'text-[15px] font-extrabold'} style={{ color }}>{man(v)}</span>
+        {best ? BEST_BADGE : null}
+        <span className="text-[15px] font-extrabold" style={{ color }}>{man(v)}</span>
       </div>
     )
   }
@@ -529,8 +502,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     return rooms.map((r, idx) => ({ h, ...r, first: idx === 0 }))
   })
   const dailyCard = showDaily ? (
-    <Card title="입원비 — 어떤 병원·병실에 입원하면 하루 얼마 받나" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
-      <div className="space-y-2 p-1 text-[#0e1e3a]">
+    <div>
+      <div className="space-y-2 text-[#0e1e3a]">
         <div className="inline-flex overflow-hidden rounded-lg border border-[#cbd5e1]">
           {(['질병', '상해'] as DailyCause[]).map((c) => (
             <button
@@ -558,20 +531,19 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
         {dailyCols.some((c) => hasDailyData(c.table)) ? (
         <div className={isMobile ? '' : 'overflow-x-auto'}>
           <div className={[isMobile ? 'w-full' : 'min-w-max', 'overflow-hidden rounded-xl border border-[#e2e8f0] bg-white'].join(' ')}>
-            <div className={['grid bg-[#f8fafc] font-bold', isMobile ? 'text-[10px]' : 'text-[12px]'].join(' ')} style={dailyGrid}>
+            <div className={['grid font-extrabold', isMobile ? 'text-[11px]' : 'text-[13.5px]'].join(' ')} style={dailyGrid}>
               {isMobile ? (
-                <div className="border-b border-r border-[#e2e8f0] px-1 py-1.5 text-[#64748b]">병원·병실</div>
+                <div className={['border-r border-white/20 px-1 py-2', TH.first].join(' ')}>병원·병실</div>
               ) : (
                 <>
-                  <div className="border-b border-r border-[#e2e8f0] px-2 py-2 text-[#64748b]">병원</div>
-                  <div className="border-b border-r border-[#e2e8f0] px-2 py-2 text-[#64748b]">병실</div>
+                  <div className={['border-r border-white/20 px-2 py-2', TH.first].join(' ')}>병원</div>
+                  <div className={['border-r border-white/20 px-2 py-2', TH.first].join(' ')}>병실</div>
                 </>
               )}
               {dailyCols.map((c) => (
                 <div
                   key={c.id}
-                  className={['border-b border-r border-[#e2e8f0] last:border-r-0', isMobile ? 'break-all px-0.5 py-1.5 text-center leading-tight' : 'truncate px-2 py-2 text-right', c.kind === 'sum' ? 'bg-[#fef3c7]' : ''].join(' ')}
-                  style={{ color: c.kind === 'sum' ? '#92400e' : c.color }}
+                  className={['border-r border-white/20 last:border-r-0', isMobile ? 'break-all px-0.5 py-2 text-center leading-tight' : 'truncate px-2 py-2 text-center', thOf(c.kind)].join(' ')}
                 >
                   {isMobile ? (c.kind === 'sum' ? '합계' : c.kind === 'before' ? '이전' : shortInsurer(c.label)) : c.label}
                 </div>
@@ -590,8 +562,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                     </div>
                   ) : (
                     <>
-                      <div className="border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">{r.first ? r.h : ''}</div>
-                      <div className={['border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-bold', r.room === 'icu' || r.room === 'late' ? 'text-[#94a3b8]' : 'text-[#475569]'].join(' ')}>{r.label}</div>
+                      <div className="border-r border-[#e2e8f0] px-2 py-2 text-[14px] font-extrabold text-[#0e1e3a]">{r.first ? r.h : ''}</div>
+                      <div className={['border-r border-[#e2e8f0] px-2 py-2 text-[13.5px] font-bold', r.room === 'icu' || r.room === 'late' ? 'text-[#94a3b8]' : 'text-[#475569]'].join(' ')}>{r.label}</div>
                     </>
                   )}
                   {dailyCols.map((c) => {
@@ -602,7 +574,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                         key={c.id}
                         className={['border-r border-[#e2e8f0] last:border-r-0', isMobile ? 'flex items-end justify-center px-0.5 py-1.5 text-center' : 'px-2 py-2 text-right', c.kind === 'sum' ? 'bg-[#fffbeb]' : isMobile && isBest ? 'bg-[#d1fae5]' : ''].join(' ')}
                       >
-                        {dailyCellView(cell, r.room, c.kind === 'sum' ? '#92400e' : c.color, c.kind === 'plan' && showBest && rowValue(cell, r.room) === top, c.kind === 'sum')}
+                        {dailyCellView(cell, r.room, valColor(c.kind), c.kind === 'plan' && showBest && rowValue(cell, r.room) === top, c.kind === 'sum')}
                       </div>
                     )
                   })}
@@ -630,10 +602,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           {isMobile ? '초록 칸 = 회사안 중 가장 큰 금액. ' : ''}각 칸 = 그 병원·병실에 입원했을 때 하루에 받는 총액(기본 입원일당 + 해당 병실 일당 + 위에서 고른 간병 방식). 중환자실 줄은 간병 방식과 무관합니다. 181일 이후에만 나오는 담보는 넣지 않았습니다. ‘합계’ 열은 체크한 회사를 모두 함께 가입했을 때입니다. 상급종합병원은 종합병원 담보도 함께 받는 것으로 계산했고, 지급 한도일수(30일·180일 등)는 약관으로 확인하세요.
         </p>
       </div>
-    </Card>
+    </div>
   ) : null
 
-  const gridCols = { gridTemplateColumns: `84px repeat(${cmp.plans.length + (cmp.hasBefore ? 1 : 0)}, minmax(170px, 1fr))` }
 
   // 종류별 표 공통 — 열(이전·회사별) 만들기 / 표 그리기 (수술비·상해골절이 함께 쓴다)
   type SplitCol = { id: string; label: string; color: string; kind: 'before' | 'plan'; items: CellItem[] }
@@ -656,24 +627,23 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
         : `230px repeat(${Math.max(1, cols.length + (showSum ? 1 : 0))}, minmax(120px, 1fr))`
     }
     return (
-    <Card title={title} icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
-      <div className="space-y-2 p-1 text-[#0e1e3a]">
+    <div data-kind-title={title}>
+      <div className="space-y-2 text-[#0e1e3a]">
         {extra?.top ?? null}
         <div className={isMobile ? '' : 'overflow-x-auto'}>
           <div className={[isMobile ? 'w-full' : 'min-w-max', 'overflow-hidden rounded-xl border border-[#e2e8f0] bg-white'].join(' ')}>
-            <div className={['grid bg-[#f8fafc] font-bold', isMobile ? 'text-[10px]' : 'text-[12px]'].join(' ')} style={grid}>
-              <div className={['border-b border-r border-[#e2e8f0] text-[#64748b]', isMobile ? 'px-1 py-1.5' : 'px-2 py-2'].join(' ')}>{firstCol}</div>
+            <div className={['grid font-extrabold', isMobile ? 'text-[11px]' : 'text-[13.5px]'].join(' ')} style={grid}>
+              <div className={['border-r border-white/20', TH.first, isMobile ? 'px-1 py-2' : 'px-2 py-2'].join(' ')}>{firstCol}</div>
               {cols.map((c) => (
                 <div
                   key={c.id}
-                  className={['border-b border-r border-[#e2e8f0] last:border-r-0', isMobile ? 'break-all px-0.5 py-1.5 text-center leading-tight' : 'truncate px-2 py-2 text-right'].join(' ')}
-                  style={{ color: c.color }}
+                  className={['border-r border-white/20 last:border-r-0', thOf(c.kind), isMobile ? 'break-all px-0.5 py-2 text-center leading-tight' : 'truncate px-2 py-2 text-center'].join(' ')}
                 >
                   {isMobile ? (c.kind === 'before' ? '이전' : shortInsurer(c.label)) : c.label}
                 </div>
               ))}
               {showSum ? (
-                <div className={['border-b border-[#e2e8f0] bg-[#fef3c7] text-[#92400e]', isMobile ? 'px-0.5 py-1.5 text-center' : 'truncate px-2 py-2 text-right'].join(' ')}>
+                <div className={[TH.sum, isMobile ? 'px-0.5 py-2 text-center' : 'truncate px-2 py-2 text-center'].join(' ')}>
                   {isMobile ? '합계' : `선택 ${planIdx.length}개사 합계`}
                 </div>
               ) : null}
@@ -688,10 +658,10 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               return (
                 <div key={r.key}>
                   {newGroup ? (
-                    <div className={['border-t-2 border-[#cbd5e1] bg-[#eef2ff] font-extrabold text-[#4338ca]', isMobile ? 'px-1.5 py-1 text-[10px]' : 'px-2 py-1 text-[11px]'].join(' ')}>{groups[r.cause] ?? r.cause}</div>
+                    <div className={['border-t-2 border-[#cbd5e1] bg-[#eef2ff] font-extrabold text-[#4338ca]', isMobile ? 'px-1.5 py-1 text-[11px]' : 'px-2 py-1.5 text-[12.5px]'].join(' ')}>{groups[r.cause] ?? r.cause}</div>
                   ) : null}
                   <div className="grid border-t border-[#e2e8f0]" style={grid}>
-                    <div className={['border-r border-[#e2e8f0] font-bold text-[#0e1e3a]', isMobile ? 'break-words px-1 py-1.5 text-[10px] leading-tight' : 'break-words px-2 py-2 text-[12px]'].join(' ')}>{r.label}</div>
+                    <div className={['border-r border-[#e2e8f0] font-bold text-[#0e1e3a]', isMobile ? 'break-words px-1 py-1.5 text-[11px] leading-tight' : 'break-words px-2 py-2 text-[14px]'].join(' ')}>{r.label}</div>
                     {cols.map((c, i) => {
                       const v = r.values[i]
                       const isBest = c.kind === 'plan' && showBest && v === top
@@ -702,11 +672,11 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                         >
                           {v > 0 ? (
                             <span className="inline-flex flex-wrap items-center justify-end gap-1">
-                              {!isMobile && isBest ? <span className="rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#065f46]">최고</span> : null}
-                              <span className={['whitespace-nowrap font-extrabold', isMobile ? 'text-[11px]' : 'text-[14px]'].join(' ')} style={{ color: c.color }}>{splitAmount(v)}</span>
+                              {!isMobile && isBest ? BEST_BADGE : null}
+                              <span className={['whitespace-nowrap font-extrabold', isMobile ? 'text-[11px]' : 'text-[15px]'].join(' ')} style={{ color: valColor(c.kind) }}>{splitAmount(v)}</span>
                             </span>
                           ) : (
-                            <span className="text-[12px] text-[#94a3b8]">—</span>
+                            emptyCell
                           )}
                         </div>
                       )
@@ -716,7 +686,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                         {total > 0 ? (
                           <span className={['whitespace-nowrap font-extrabold text-[#92400e]', isMobile ? 'text-[11px]' : 'text-[15px]'].join(' ')}>{splitAmount(total)}</span>
                         ) : (
-                          <span className="text-[12px] text-[#94a3b8]">—</span>
+                          emptyCell
                         )}
                       </div>
                     ) : null}
@@ -731,7 +701,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           {isMobile ? '초록 칸 = 회사안 중 가장 큰 금액. ' : ''}{note}
         </p>
       </div>
-    </Card>
+    </div>
     )
   }
 
@@ -775,12 +745,12 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           ) : null
       })
     ) : (
-      <Card title="간병인 — 병원별 하루 얼마 받나" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
-        <div className="space-y-2 p-1 text-[#0e1e3a]">
+      <div>
+        <div className="space-y-2 text-[#0e1e3a]">
           {careCauseToggle}
-          <p className="text-[12px] font-semibold text-[#64748b]">{dailyCause}으로 입원했을 때 받는 간병인 사용 일당·간호간병통합 일당이 없습니다.</p>
+          <p className="text-[13px] font-semibold text-[#64748b]">{dailyCause}으로 입원했을 때 받는 간병인 사용 일당·간호간병통합 일당이 없습니다.</p>
         </div>
-      </Card>
+      </div>
     )
   ) : null
 
@@ -835,18 +805,18 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const overview = useMemo(() => buildCoverageOverview(cmp), [cmp])
   const [openCat, setOpenCat] = useState<string | null>(null)
   const ovCell = (c: { sum: number; count: number }, mode: 'sum' | 'count', best: boolean, lostVsBefore: boolean, color: string): JSX.Element => {
-    if (c.count === 0) return lostVsBefore ? <span className="text-[12px] font-extrabold text-[#be123c]">없음 (빠짐)</span> : <span className="text-[12px] font-bold text-[#94a3b8]">없음</span>
-    if (mode === 'count' || c.sum <= 0) return <span className="text-[12px] font-bold text-[#334155]">있음 · {c.count}개</span>
+    if (c.count === 0) return lostVsBefore ? <span className={['font-extrabold text-[#be123c]', isMobile ? 'text-[11px]' : 'text-[13px]'].join(' ')}>없음 (빠짐)</span> : emptyCell
+    if (mode === 'count' || c.sum <= 0) return <span className={['font-bold text-[#334155]', isMobile ? 'text-[11px]' : 'text-[13.5px]'].join(' ')}>담보 {c.count}개</span>
     return (
       <span className="inline-flex flex-wrap items-center gap-1">
-        <span className="text-[14px] font-extrabold" style={{ color }}>{fmtManwon(c.sum)}</span>
-        {best ? <span className="rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#065f46]">최고</span> : null}
+        {best ? BEST_BADGE : null}
+        <span className={['font-extrabold', isMobile ? 'text-[12px]' : 'text-[15px]'].join(' ')} style={{ color }}>{fmtManwon(c.sum)}</span>
       </span>
     )
   }
-  const ovCols = { gridTemplateColumns: `104px repeat(${cmp.plans.length + (cmp.hasBefore ? 1 : 0)}, minmax(104px, 1fr))` }
+  const ovCols = { gridTemplateColumns: `170px repeat(${cmp.plans.length + (cmp.hasBefore ? 1 : 0)}, minmax(104px, 1fr))` }
   const overviewCard = (
-    <Card title={`보장 종합 — 회사별 한눈에 (${cmp.plans.length}개 회사안)`} icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+    <Card title="담보 상세 — 보장별로 무엇에 가입했나" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
       <div className="space-y-2 p-1 text-[#0e1e3a]">
         {/* 회사별 한 줄 요약 */}
         <div className="flex flex-wrap gap-1.5">
@@ -877,14 +847,14 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                   {cmp.hasBefore ? (
                     <div className="flex items-center justify-between gap-2 border-t border-[#e2e8f0] px-2.5 py-1.5">
                       <span className="text-[11px] font-extrabold text-[#475569]">이전(기존)</span>
-                      {ovCell(row.before, row.mode, false, false, '#475569')}
+                      {ovCell(row.before, row.mode, false, false, valColor('before'))}
                     </div>
                   ) : null}
                   {row.plans.map((c, i) => (
                     <div key={cmp.plans[i].id} className="border-t border-[#e2e8f0] px-2.5 py-1.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="min-w-0 truncate text-[11px] font-extrabold" style={{ color: planColor(i) }}>{cmp.plans[i].label}</span>
-                        {ovCell(c, row.mode, row.best.includes(i), row.before.count > 0, planColor(i))}
+                        <span className="min-w-0 truncate text-[11px] font-extrabold text-[#047857]">{cmp.plans[i].label}</span>
+                        {ovCell(c, row.mode, row.best.includes(i), row.before.count > 0, valColor('plan'))}
                       </div>
                       {open && src ? (
                         <div className="mt-1 space-y-0.5">
@@ -905,18 +875,18 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
         ) : (
           <div className="overflow-x-auto">
             <div className="min-w-max overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
-              <div className="grid bg-[#0e1e3a] text-[12px] font-extrabold text-white" style={ovCols}>
-                <div className="px-2 py-2">보장</div>
-                {cmp.hasBefore ? <div className="px-2 py-2 text-[#cbd5e1]">이전(기존)</div> : null}
+              <div className="grid text-[13.5px] font-extrabold" style={ovCols}>
+                <div className={['border-r border-white/20 px-2 py-2', TH.first].join(' ')}>보장</div>
+                {cmp.hasBefore ? <div className={['border-r border-white/20 px-2 py-2 text-center', TH.before].join(' ')}>이전(기존)</div> : null}
                 {cmp.plans.map((p) => (
-                  <div key={p.id} className="truncate px-2 py-2" title={p.label}>{isMobile ? shortInsurer(p.label) : p.label}</div>
+                  <div key={p.id} className={['truncate border-r border-white/20 px-2 py-2 text-center last:border-r-0', TH.plan].join(' ')} title={p.label}>{isMobile ? shortInsurer(p.label) : p.label}</div>
                 ))}
               </div>
               <div className="grid border-b border-[#e2e8f0] bg-[#f8fafc]" style={ovCols}>
-                <div className="px-2 py-2 text-[12px] font-extrabold text-[#475569]">월 보험료</div>
-                {cmp.hasBefore ? <div className="px-2 py-2 text-[12px] font-bold text-[#475569]">{cmp.beforePremium > 0 ? `${cmp.beforePremium.toLocaleString()}원` : '—'}</div> : null}
+                <div className="px-2 py-2 text-[14px] font-extrabold text-[#0e1e3a]">월 보험료</div>
+                {cmp.hasBefore ? <div className="px-2 py-2 text-right text-[14px] font-bold text-[#475569]">{cmp.beforePremium > 0 ? `${cmp.beforePremium.toLocaleString()}원` : '—'}</div> : null}
                 {cmp.plans.map((p) => (
-                  <div key={p.id} className="px-2 py-2 text-[12px] font-bold text-[#334155]">
+                  <div key={p.id} className="px-2 py-2 text-right text-[14px] font-bold text-[#065f46]">
                     {p.premium > 0 ? `${p.premium.toLocaleString()}원` : '—'}
                     {minPremium > 0 && p.premium === minPremium ? <span className="ml-1 rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#065f46]">최저</span> : null}
                   </div>
@@ -928,30 +898,37 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                 return (
                   <div key={row.category} className="border-b border-[#e2e8f0] last:border-b-0">
                     <button type="button" onClick={() => setOpenCat(open ? null : row.category)} className={['grid w-full text-left hover:bg-[#f8fafc]', open ? 'bg-[#eef2ff]' : ''].join(' ')} style={ovCols}>
-                      <div className="px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">
+                      <div className="px-2 py-2 text-[14px] font-extrabold text-[#0e1e3a]">
                         {row.category}
-                        <span className="ml-1 text-[10px] font-semibold text-[#64748b]">{open ? '▾' : '▸'}</span>
+                        <span className="ml-1.5 whitespace-nowrap text-[11.5px] font-semibold text-[#4338ca]">{open ? '접기 ▾' : '담보 보기 ▸'}</span>
                       </div>
-                      {cmp.hasBefore ? <div className="px-2 py-2">{ovCell(row.before, row.mode, false, false, '#475569')}</div> : null}
+                      {cmp.hasBefore ? <div className="px-2 py-2 text-right">{ovCell(row.before, row.mode, false, false, valColor('before'))}</div> : null}
                       {row.plans.map((c, i) => (
-                        <div key={cmp.plans[i].id} className="px-2 py-2">{ovCell(c, row.mode, row.best.includes(i), row.before.count > 0, planColor(i))}</div>
+                        <div key={cmp.plans[i].id} className="px-2 py-2 text-right">{ovCell(c, row.mode, row.best.includes(i), row.before.count > 0, valColor('plan'))}</div>
                       ))}
                     </button>
                     {open && src ? (
                       <div className="grid border-t border-[#e2e8f0] bg-[#f8fafc]" style={ovCols}>
-                        <div className="px-2 py-2 text-[11px] font-semibold text-[#64748b]">담보 목록</div>
+                        <div className="px-2 py-2 text-[12px] font-semibold text-[#64748b]">
+                          담보 목록
+                          {row.category === '실손의료비' ? (
+                            <button type="button" onClick={() => openSilson(src, cmp.hasBefore && src.before.length ? -1 : 0)} className="mt-1 block rounded-lg border border-[#c7d2fe] bg-[#eef2ff] px-2 py-1 text-left text-[11.5px] font-bold text-[#3730a3]">
+                              약관 상세 ›
+                            </button>
+                          ) : null}
+                        </div>
                         {cmp.hasBefore ? (
                           <div className="space-y-0.5 px-2 py-2">
                             {src.before.map((x, k) => (
-                              <div key={k} className="text-[11px] text-[#475569]">{x.label} <b className="text-[#334155]">{cellAmountLabel(x)}</b></div>
+                              <div key={k} className="flex items-baseline justify-between gap-2 text-[12.5px] text-[#475569]"><span className="min-w-0 break-words">{x.label}</span><b className="shrink-0 text-[#0e1e3a]">{cellAmountLabel(x)}</b></div>
                             ))}
                           </div>
                         ) : null}
                         {src.plans.map((cells, i) => (
                           <div key={cmp.plans[i].id} className="space-y-0.5 px-2 py-2">
-                            {cells.length === 0 ? <span className="text-[11px] text-[#94a3b8]">—</span> : null}
+                            {cells.length === 0 ? emptyCell : null}
                             {cells.map((x, k) => (
-                              <div key={k} className="break-words text-[11px] text-[#475569]">{x.label} <b className="text-[#334155]">{cellAmountLabel(x)}</b></div>
+                              <div key={k} className="flex items-baseline justify-between gap-2 text-[12.5px] text-[#475569]"><span className="min-w-0 break-words">{x.label}</span><b className="shrink-0 text-[#0e1e3a]">{cellAmountLabel(x)}</b></div>
                             ))}
                           </div>
                         ))}
@@ -963,26 +940,82 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             </div>
           </div>
         )}
-        <p className="text-[11px] leading-5 text-[#64748b]">
-          진단비·항암치료·입원비·수술비·골절은 종류마다 보장 범위가 달라 금액을 더하지 않고 가입 개수만 보여 줍니다(금액은 ‘진단비’·‘입원비’·‘수술비’·‘골절·화상’ 탭에서 종류별로 확인). 사망·후유장해처럼 더할 수 있는 담보만 합계를 보여 주고, ‘최고’는 회사안끼리 합계가 가장 큰 칸입니다. 보장 이름을 누르면 담보 목록이 펼쳐집니다.
+        <p className="text-[12px] leading-5 text-[#64748b]">
+          줄을 누르면 그 보장에 들어 있는 담보 이름과 금액이 펼쳐집니다. 진단비·입원비·수술비처럼 종류마다 보장 범위가 다른 것은 금액을 더하지 않고 담보 개수만 보여 주며, 금액은 ‘종류별 보기’ 탭에서 확인합니다.
         </p>
       </div>
     </Card>
   )
 
-  const tab = (resultTab === 'daily' && !showDaily) || (resultTab === 'care' && !showCare) || (resultTab === 'surgery' && !showSurgery) || (resultTab === 'fracture' && !showFracture) || (resultTab === 'diagnosis' && !showDiagnosis) ? 'summary' : resultTab
+  // ── 탭 4개 (2026-12-17 대표 지시: 초보자도 쉽게) — 보장분석표 / AI 총평 / 종류별 보기 / 담보 상세 ──
+  // 진단비·입원비·간병인·수술비·골절화상은 '종류별 보기' 한 화면에서 칸을 펼쳐 본다.
+  const KINDS = [
+    { key: 'diagnosis', name: '진단비', desc: '암·뇌·심장 등 진단을 받으면 한 번에 받는 돈', show: showDiagnosis, body: diagnosisCard },
+    { key: 'daily', name: '입원비', desc: '병원·병실별로 입원하면 하루에 받는 돈', show: showDaily, body: dailyCard },
+    { key: 'care', name: '간병인', desc: '간병인을 쓰거나 간호간병통합병동에 입원하면 하루에 받는 돈', show: showCare, body: careCard },
+    { key: 'surgery', name: '수술비', desc: '수술 종류별로 수술할 때마다 받는 돈', show: showSurgery, body: surgeryCard },
+    { key: 'fracture', name: '골절·화상', desc: '골절·화상 진단과 치료 때 받는 돈', show: showFracture, body: fractureCard }
+  ].filter((k) => k.show && k.body)
+  const tab: 'grid' | 'summary' | 'kinds' | 'detail' = resultTab === 'kinds' && KINDS.length === 0 ? 'summary' : resultTab
+  const TAB_INFO: Record<typeof tab, { label: string; hint: string }> = {
+    grid: { label: '보장분석표', hint: '현재 보험과 바꾼 뒤를 한 장으로 비교합니다. 고객에게 보여 주는 표입니다.' },
+    summary: { label: 'AI 총평', hint: '보험료가 얼마나 달라지는지와, AI가 정리한 좋은 점·주의할 점을 봅니다.' },
+    kinds: { label: '종류별 보기', hint: '진단비·입원비·수술비처럼 종류별로 얼마를 받는지 봅니다. 보고 싶은 칸을 눌러 펼치세요.' },
+    detail: { label: '담보 상세', hint: '보장마다 어떤 담보에 얼마로 가입돼 있는지 원문 그대로 확인합니다.' }
+  }
   const tabBar = (
-    <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#e2e8f0] bg-white p-1.5 text-[#0e1e3a]">
-      {([['grid', '보장분석표'], ['summary', '요약 · 보험료 · AI 총평'], ['overview', '보장 종합'], ...(showDiagnosis ? [['diagnosis', '진단비']] : []), ...(showDaily ? [['daily', '입원비']] : []), ...(showCare ? [['care', '간병인']] : []), ...(showSurgery ? [['surgery', '수술비']] : []), ...(showFracture ? [['fracture', '골절·화상']] : []), ['detail', '담보 상세']] as [typeof resultTab, string][]).map(([k, label]) => (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#e2e8f0] bg-white p-1.5 text-[#0e1e3a]">
+        {(['grid', 'summary', ...(KINDS.length ? (['kinds'] as const) : []), 'detail'] as (typeof tab)[]).map((k) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => setResultTab(k)}
+            className={['rounded-xl px-4 py-2.5 text-[14px] font-extrabold transition', tab === k ? 'bg-[#0e1e3a] text-white' : 'bg-white text-[#475569] hover:bg-[#f1f5f9]'].join(' ')}
+          >
+            {TAB_INFO[k].label}
+          </button>
+        ))}
+      </div>
+      <p className="px-1 text-[13px] font-semibold text-[#475569]">{TAB_INFO[tab].hint}</p>
+    </div>
+  )
+
+  // 종류별 보기 — 칸을 눌러 펼친다 (처음에는 첫 칸만 열림)
+  const kindsOpen = openKinds ?? new Set(KINDS.slice(0, 1).map((k) => k.key))
+  const toggleKind = (key: string): void => {
+    const next = new Set(kindsOpen)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    setOpenKinds(next)
+  }
+  const kindsView = (
+    <div className="space-y-2 text-[#0e1e3a]">
+      <div className="flex justify-end">
         <button
-          key={k}
           type="button"
-          onClick={() => setResultTab(k)}
-          className={['rounded-xl px-4 py-2 text-[13px] font-extrabold transition', tab === k ? 'bg-[#0e1e3a] text-white' : 'bg-white text-[#475569] hover:bg-[#f1f5f9]'].join(' ')}
+          onClick={() => setOpenKinds(kindsOpen.size === KINDS.length ? new Set() : new Set(KINDS.map((k) => k.key)))}
+          className="rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[12.5px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
         >
-          {label}
+          {kindsOpen.size === KINDS.length ? '모두 접기' : '모두 펼치기'}
         </button>
-      ))}
+      </div>
+      {KINDS.map((k) => {
+        const open = kindsOpen.has(k.key)
+        return (
+          <section key={k.key} className="overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-sm">
+            <button type="button" onClick={() => toggleKind(k.key)} aria-expanded={open} className={['flex w-full items-center gap-3 px-4 py-3 text-left transition', open ? 'bg-[#f1f5f9]' : 'bg-white hover:bg-[#f8fafc]'].join(' ')}>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[16px] font-black text-[#0e1e3a]">{k.name}</span>
+                <span className="block text-[13px] font-medium text-[#475569]">{k.desc}</span>
+              </span>
+              <span className="shrink-0 rounded-full border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12px] font-bold text-[#334155]">{open ? '접기' : '펼치기'}</span>
+              {open ? <ChevronUp className="h-5 w-5 shrink-0 text-[#475569]" /> : <ChevronDown className="h-5 w-5 shrink-0 text-[#475569]" />}
+            </button>
+            {open ? <div className="border-t border-[#e2e8f0] p-3">{k.body}</div> : null}
+          </section>
+        )
+      })}
     </div>
   )
 
@@ -1047,91 +1080,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       </>
       ) : null}
 
-      {tab === 'diagnosis' ? diagnosisCard : null}
+      {tab === 'kinds' ? kindsView : null}
 
-      {tab === 'daily' ? dailyCard : null}
-
-      {tab === 'care' ? careCard : null}
-
-      {tab === 'surgery' ? surgeryCard : null}
-
-      {tab === 'fracture' ? fractureCard : null}
-
-      {tab === 'overview' ? overviewCard : null}
-      {tab === 'detail' ? (
-      <>
-      {/* 담보 비교표 — 이전 | 회사별 */}
-      <Card title="담보 비교표 (회사별)" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
-        {isMobile ? (
-          // 폰: 가로로 늘어놓지 않고 카테고리마다 회사를 아래로 쌓는다
-          <div className="space-y-2 p-1 text-[#0e1e3a]">
-            {cmp.rows.map((row) => {
-              const sums = row.plans.map((c) => cellsSum(c, row.category))
-              const rowMax = Math.max(1, cellsSum(row.before, row.category), ...sums)
-              const silson = row.category === '실손의료비'
-              const top = Math.max(...sums)
-              const noSumNote = SPLIT_TAB_NOTE[row.category] ?? ''
-              const noSum = noSumNote !== ''
-              const showBest = !noSum && top > 0 && sums.some((n) => n !== top)
-              return (
-                <div key={row.category} className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
-                  <div className="bg-[#0e1e3a] px-2.5 py-1.5 text-[12px] font-extrabold text-white">{row.category}</div>
-                  {cmp.hasBefore ? (
-                    <div className="border-t border-[#e2e8f0] px-2.5 py-2">
-                      <div className="mb-1 text-[11px] font-extrabold text-[#475569]">이전(기존)</div>
-                      {compareCell(row.before, '#475569', rowMax, false, false, noSumNote, row.category, silson ? () => openSilson(row, -1) : undefined)}
-                    </div>
-                  ) : null}
-                  {row.plans.map((cells, i) => (
-                    <div key={cmp.plans[i].id} className="border-t border-[#e2e8f0] px-2.5 py-2">
-                      <div className="mb-1 text-[11px] font-extrabold" style={{ color: planColor(i) }}>{cmp.plans[i].label}</div>
-                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSumNote, row.category, silson ? () => openSilson(row, i) : undefined)}
-                    </div>
-                  ))}
-                </div>
-              )
-            })}
-          </div>
-        ) : (
-        <div className="overflow-x-auto p-1">
-          <div className="min-w-max overflow-hidden rounded-xl border border-[#e2e8f0] bg-white text-[#0e1e3a]">
-            <div className="grid bg-[#f8fafc] text-[12px] font-bold" style={gridCols}>
-              <div className="border-b border-r border-[#e2e8f0] px-2 py-2 text-[#64748b]">카테고리</div>
-              {cmp.hasBefore ? <div className="border-b border-r border-[#e2e8f0] px-2 py-2 text-[#475569]">이전(기존)</div> : null}
-              {cmp.plans.map((p, i) => (
-                <div key={p.id} className="truncate border-b border-r border-[#e2e8f0] px-2 py-2 last:border-r-0" style={{ color: planColor(i) }}>
-                  {p.label}
-                </div>
-              ))}
-            </div>
-            {cmp.rows.map((row) => {
-              const sums = row.plans.map((c) => cellsSum(c, row.category))
-              const rowMax = Math.max(1, cellsSum(row.before, row.category), ...sums)
-              const silson = row.category === '실손의료비'
-              const top = Math.max(...sums)
-              // 안끼리 금액이 실제로 갈릴 때만 '최고' 표시
-              const noSumNote = SPLIT_TAB_NOTE[row.category] ?? ''
-              const noSum = noSumNote !== ''
-              const showBest = !noSum && top > 0 && sums.some((s) => s !== top)
-              return (
-                <div key={row.category} className="grid border-b border-[#e2e8f0] last:border-b-0" style={gridCols}>
-                  <div className="border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">{row.category}</div>
-                  {cmp.hasBefore ? <div className="border-r border-[#e2e8f0] px-2 py-2">{compareCell(row.before, '#475569', rowMax, false, false, noSumNote, row.category, silson ? () => openSilson(row, -1) : undefined)}</div> : null}
-                  {row.plans.map((cells, i) => (
-                    <div key={cmp.plans[i].id} className="border-r border-[#e2e8f0] px-2 py-2 last:border-r-0">
-                      {compareCell(cells, planColor(i), rowMax, showBest && sums[i] === top, row.before.length > 0, noSumNote, row.category, silson ? () => openSilson(row, i) : undefined)}
-                    </div>
-                  ))}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-        )}
-        <p className="px-1 pt-1 text-[11px] text-[#94a3b8]">굵은 금액은 카테고리 합계, ‘최고’는 회사안끼리 비교해 합계가 가장 큰 칸입니다. ‘없음 (빠짐)’은 기존 보험에는 있는데 그 회사안에는 없는 보장입니다.</p>
-      </Card>
-      </>
-      ) : null}
+      {tab === 'detail' ? overviewCard : null}
     </>
   )
 
@@ -1487,71 +1438,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           </>
           ) : null}
 
-          {tab === 'diagnosis' ? diagnosisCard : null}
+          {tab === 'kinds' ? kindsView : null}
 
-          {tab === 'daily' ? dailyCard : null}
-
-          {tab === 'care' ? careCard : null}
-
-          {tab === 'surgery' ? surgeryCard : null}
-
-          {tab === 'fracture' ? fractureCard : null}
-
-          {tab === 'detail' ? (
-          <>
-          {/* 담보 상세 (접기/펼치기) */}
-          <Card title="담보 상세 (이전 / 이후)" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
-            <button
-              type="button"
-              onClick={() => setShowTable((s) => !s)}
-              className="mb-2 inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12px] font-bold text-[#4338ca] hover:bg-[#eef2ff]"
-            >
-              {showTable ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />} 상세 표 {showTable ? '접기' : '펼치기'}
-            </button>
-            {showTable ? (
-              <div className="overflow-hidden rounded-xl border border-[#e2e8f0]">
-                <div className="grid grid-cols-[88px_1fr_1fr] bg-[#f8fafc] text-[11px] font-bold text-[#64748b]">
-                  <div className="border-b border-r border-[#e2e8f0] px-2 py-2">카테고리</div>
-                  <div className="border-b border-r border-[#e2e8f0] px-2 py-2">이전(기존)</div>
-                  <div className="border-b border-[#e2e8f0] px-2 py-2 text-[#4338ca]">이후(신규)</div>
-                </div>
-                {ba.rows.map((row) => (
-                  <div key={row.category} className="grid grid-cols-[88px_1fr_1fr] border-b border-[#e2e8f0] last:border-b-0">
-                    <div className="border-r border-[#e2e8f0] px-2 py-2 text-[12px] font-extrabold text-[#0e1e3a]">{row.category}</div>
-                    <div className="space-y-1 border-r border-[#e2e8f0] px-2 py-2">
-                      {row.before.length === 0 ? (
-                        <span className="text-[12px] text-[#c026d3]">없음</span>
-                      ) : (
-                        row.before.map((c, i) => (
-                          <div key={i} className="flex items-baseline justify-between gap-2 text-[12px]">
-                            <span className="min-w-0 flex-1 break-words text-[#334155]">{c.label}</span>
-                            <span className="shrink-0 font-bold text-[#0e1e3a]">{cellAmountLabel(c)}</span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                    <div className="space-y-1 px-2 py-2">
-                      {row.after.length === 0 ? (
-                        <span className="text-[12px] text-[#94a3b8]">—</span>
-                      ) : (
-                        row.after.map((c, i) => (
-                          <div key={i} className="flex items-baseline justify-between gap-2 text-[12px]">
-                            <span className="min-w-0 flex-1 break-words text-[#334155]">
-                              {c.label}
-                              {c.insurer ? <span className="ml-1 rounded bg-[#eef2ff] px-1 text-[10px] font-semibold text-[#4338ca]">{c.insurer}</span> : null}
-                            </span>
-                            <span className="shrink-0 font-extrabold text-[#4338ca]">{cellAmountLabel(c)}</span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : null}
-          </Card>
-          </>
-          ) : null}
+          {tab === 'detail' ? overviewCard : null}
         </>
       ) : null}
     </div>
