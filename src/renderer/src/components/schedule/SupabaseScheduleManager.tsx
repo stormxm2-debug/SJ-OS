@@ -409,7 +409,8 @@ export default function SupabaseScheduleManager(): JSX.Element {
                   {showStaff ? (
                     <span className="rounded-full bg-[#0e1e3a] px-1.5 py-0.5 text-[10px] font-bold text-[#e6c877]">{staffNameOf(ev)}</span>
                   ) : null}
-                  <span className={['truncate text-[13px] font-semibold', ev.status === 'done' ? 'text-[#94a3b8] line-through' : 'text-[#0e1e3a]'].join(' ')}>
+                  {ev.status === 'done' ? <span className="shrink-0 rounded bg-[#065f46] px-1.5 py-0.5 text-[10px] font-extrabold text-white">완료</span> : null}
+                  <span className={['truncate text-[13px] font-semibold', ev.status === 'done' ? 'text-[#475569]' : 'text-[#0e1e3a]'].join(' ')}>
                     {evName(ev)}
                   </span>
                   <span className="text-[10px] font-medium text-[#94a3b8]">{typeLabel(ev.type)}</span>
@@ -1041,6 +1042,9 @@ export default function SupabaseScheduleManager(): JSX.Element {
                   >
                     {cnt > 0 ? `${cnt}건` : '·'}
                   </div>
+                  {dayList.some((ev) => ev.status === 'done') ? (
+                    <div className={['text-[9px] font-bold leading-tight sm:hidden', isSel ? 'text-white' : 'text-[#065f46]'].join(' ')}>완료 {dayList.filter((ev) => ev.status === 'done').length}</div>
+                  ) : null}
                   {isToday && !isSel ? <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-indigo-500" /> : null}
                   {/* 주 전체 한눈에 — 각 날의 일정 미리보기(데스크톱) */}
                   {cnt > 0 ? (
@@ -1050,9 +1054,10 @@ export default function SupabaseScheduleManager(): JSX.Element {
                           key={ev.id}
                           className={[
                             'truncate rounded px-1 py-0.5 text-left text-[9px] font-medium leading-tight',
-                            ev.status === 'done' ? 'bg-slate-900 text-slate-500 line-through' : isSel ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700'
+                            ev.status === 'done' ? 'bg-[#d1fae5] text-[#065f46]' : isSel ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-700'
                           ].join(' ')}
                         >
+                          {ev.status === 'done' ? <b className="mr-0.5 font-extrabold">완료</b> : null}
                           {hhmm(ev.startsAt)} {ev.customerName ?? ev.manualCustomerName ?? typeLabel(ev.type)}
                         </span>
                       ))}
