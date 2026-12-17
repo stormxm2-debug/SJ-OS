@@ -686,6 +686,9 @@ export default function HealthRecordPage(): JSX.Element {
     hasError: Boolean(error)
   })
   const currentStep: 1 | 2 | 3 = phase === 'done' ? 3 : hasContact ? 2 : 1
+  // 간편인증 조회 칸 — 평소엔 접혀 있고, 조회가 진행 중이면 닫히지 않게 펼쳐 둔다
+  const [apiOpen, setApiOpen] = useState(false)
+  const apiShown = apiOpen || Boolean(busy) || inviteBusy || Boolean(invite) || Boolean(twoWay)
   const errView = classifyHealthError(error ?? '', errorCode)
   // 응답 확인 필요(시간초과·연결 불확실 등): 주행동은 최근 요청 확인, 새 인증·조회는 보조행동.
   const checkFirst = phase === 'failed' && errView.checkHistoryFirst
@@ -735,12 +738,11 @@ export default function HealthRecordPage(): JSX.Element {
       <div className="rounded-2xl border border-slate-800 bg-[#0e1e3a] px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <ShieldCheck className="h-4 w-4 text-[#e6c877]" />
-          <h1 className="text-[15px] font-extrabold text-white">고객 건강기록 조회</h1>
+          <h1 className="text-[16px] font-extrabold text-white">고객 건강기록 — 심평원 자료 올리기</h1>
         </div>
-        <p className="mt-1 text-[12px] text-white/70">
-          고객 동의 하에 간편인증으로 조회합니다. 결과는 접근 권한으로 보호되며 {RETAIN_DAYS}일 후 자동 만료됩니다.
+        <p className="mt-1 text-[13px] text-[#e6c877]">
+          고객이 심평원에서 받은 파일을 올리면 AI가 읽어 진료·투약 내역을 정리합니다. 결과는 {RETAIN_DAYS}일 후 자동 만료됩니다.
         </p>
-        <StepGuide current={currentStep} />
       </div>
 
       {/* API 조회가 안 될 때 — 고객이 받은 PDF·캡처를 직접 올려 확인 */}
@@ -756,6 +758,21 @@ export default function HealthRecordPage(): JSX.Element {
         }}
       />
 
+      {/* 다른 방법 — 간편인증으로 직접 조회(평소엔 접어 둔다. 진행 중이면 자동으로 펼친다) */}
+      <button
+        type="button"
+        onClick={() => setApiOpen((v) => !v)}
+        aria-expanded={apiShown}
+        className="flex w-full items-center gap-2 rounded-2xl border border-[#e2e8f0] bg-white px-4 py-3 text-left text-[14px] font-bold text-[#475569] shadow-sm hover:bg-[#f8fafc]"
+      >
+        다른 방법: 고객 휴대폰 간편인증으로 직접 조회하기
+        <span className="ml-auto shrink-0 whitespace-nowrap text-[12.5px] font-semibold text-[#64748b]">{apiShown ? '접기 ▴' : '펼치기 ▾'}</span>
+      </button>
+      {apiShown ? (
+        <>
+          <div className="rounded-2xl bg-[#0e1e3a] px-4 pb-3 pt-0.5">
+            <StepGuide current={currentStep} />
+          </div>
       {configNote ? (
         <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -1001,6 +1018,8 @@ export default function HealthRecordPage(): JSX.Element {
           </div>
         </section>
       </div>
+        </>
+      ) : null}
 
       {result ? (
         <div id="hr-result">

@@ -2,6 +2,8 @@ import { getFunctionsBaseUrl, getSupabaseAnonKey, getSupabaseClient, initSupabas
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
 import type { CustomerAttachment } from '@shared/commercial/models'
 import { UPLOAD_KINDS } from './healthUploadService'
+import { chunkRanges, rangeLabel } from '@renderer/services/commercial/coverageChunks'
+import { UPLOAD_CHUNK_OVER, UPLOAD_CHUNK_PAGES, UPLOAD_PARALLEL, mergeTreatRows, type TreatRow } from './uploadChunks'
 
 /**
  * 올린 건강자료 AI 판독 → 보험금 발굴 연결.
@@ -20,7 +22,8 @@ export interface PendingUpload {
   files: CustomerAttachment[]
 }
 
-const MAX_TOTAL_BYTES = 9 * 1024 * 1024
+// 나눠 읽으므로 전체 용량 한도는 넉넉히 둔다(한 묶음은 몇 쪽뿐)
+const MAX_TOTAL_BYTES = 30 * 1024 * 1024
 
 async function client(): Promise<any | null> {
   await initSupabaseClient()
@@ -68,16 +71,44 @@ function mediaTypeOf(a: CustomerAttachment, blob: Blob): string {
   return 'image/jpeg'
 }
 
-/** 올린 자료 한 건을 AI로 읽고 결과를 저장한다. 성공 시 읽은 진료 건수. */
-export async function extractUpload(upload: PendingUpload): Promise<{ ok: boolean; rows?: number; error?: string }> {
+type Part = { name: string; data: string; mediaType: string }
+
+/** PDF를 몇 쪽씩 잘라 묶음으로 만든다. 자를 수 없으면(손상 등) 통째로 한 묶음. */
+async function splitPdf(name: string, blob: Blob): Promise<Part[]> {
+  try {
+    const { PDFDocument } = await import('pdf-lib')
+    const src = await PDFDocument.load(new Uint8Array(await blob.arrayBuffer()), { ignoreEncryption: true })
+    const total = src.getPageCount()
+    if (total > UPLOAD_CHUNK_OVER) {
+      const parts: Part[] = []
+      for (const pages of chunkRanges(total, UPLOAD_CHUNK_PAGES)) {
+        const out = await PDFDocument.create()
+        ;(await out.copyPages(src, pages)).forEach((pg) => out.addPage(pg))
+        const bytes = await out.save()
+        parts.push({ name: `${name} (${rangeLabel(pages)})`, data: await blobToBase64(new Blob([bytes as BlobPart], { type: 'application/pdf' })), mediaType: 'application/pdf' })
+      }
+      return parts
+    }
+  } catch {
+    /* 통째로 읽는다 */
+  }
+  return [{ name, data: await blobToBase64(blob), mediaType: 'application/pdf' }]
+}
+
+/**
+ * 올린 자료 한 건을 AI로 읽고 결과를 저장한다. 성공 시 읽은 진료 건수.
+ * 긴 PDF는 몇 쪽씩 나눠 따로 읽고 합친다(통째로 읽히면 답이 잘려 '판독 형식 오류'가 났다).
+ * onProgress 로 "2/5" 같은 진행 상황을 알려 준다.
+ */
+export async function extractUpload(upload: PendingUpload, onProgress?: (done: number, total: number) => void): Promise<{ ok: boolean; rows?: number; error?: string }> {
   const c = await client()
   if (!c) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
   const docs = upload.files.filter((f) => f.kind !== 'audio').slice(0, 6)
   if (docs.length === 0) return { ok: false, error: '읽을 파일이 없습니다.' }
 
-  // 1) 비공개 저장소에서 파일 내려받기
+  // 1) 비공개 저장소에서 파일 내려받아 읽을 묶음으로 나눈다 (PDF는 몇 쪽씩, 사진은 한 장씩)
   const urls = await signedUrlsFor(docs)
-  const files: { name: string; data: string; mediaType: string }[] = []
+  const parts: Part[] = []
   let total = 0
   for (const a of docs) {
     const u = urls.get(a.path)
@@ -85,31 +116,66 @@ export async function extractUpload(upload: PendingUpload): Promise<{ ok: boolea
     const blob = await fetch(u).then((r) => (r.ok ? r.blob() : null)).catch(() => null)
     if (!blob) return { ok: false, error: `"${a.name}" 파일을 내려받지 못했습니다.` }
     total += blob.size
-    if (total > MAX_TOTAL_BYTES) return { ok: false, error: '자료 용량이 큽니다(9MB 초과). 파일을 나눠 올려 주세요.' }
-    files.push({ name: a.name, data: await blobToBase64(blob), mediaType: mediaTypeOf(a, blob) })
+    if (total > MAX_TOTAL_BYTES) return { ok: false, error: '자료 용량이 큽니다(30MB 초과). 파일을 나눠 올려 주세요.' }
+    const mediaType = mediaTypeOf(a, blob)
+    if (mediaType === 'application/pdf') parts.push(...(await splitPdf(a.name, blob)))
+    else parts.push({ name: a.name, data: await blobToBase64(blob), mediaType })
   }
 
-  // 2) AI 판독
+  // 2) AI 판독 — 묶음을 몇 개씩 동시에 읽는다
   const base = getFunctionsBaseUrl()
   const anon = getSupabaseAnonKey()
   if (!base || !anon) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
   const { data: sess } = await c.auth.getSession()
   const token = sess?.session?.access_token ?? anon
-  let result: Record<string, unknown> | null = null
-  try {
-    const res = await fetch(`${base}/health-upload-extract`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ files })
-    })
-    const data = (await res.json().catch(() => null)) as { success?: boolean; result?: Record<string, unknown>; error?: string } | null
-    if (!res.ok || !data?.success || !data.result) return { ok: false, error: data?.error ?? `AI 판독 실패 (HTTP ${res.status})` }
-    result = data.result
-  } catch {
-    return { ok: false, error: '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.' }
+  const readOne = async (part: Part): Promise<{ ok: boolean; result?: Record<string, unknown>; error?: string }> => {
+    try {
+      const res = await fetch(`${base}/health-upload-extract`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ files: [part], chunk: parts.length > 1 })
+      })
+      const data = (await res.json().catch(() => null)) as { success?: boolean; result?: Record<string, unknown>; error?: string } | null
+      if (!res.ok || !data?.success || !data.result) return { ok: false, error: data?.error ?? `AI 판독 실패 (HTTP ${res.status})` }
+      return { ok: true, result: data.result }
+    } catch {
+      return { ok: false, error: '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.' }
+    }
+  }
+  const results: (Record<string, unknown> | undefined)[] = new Array(parts.length).fill(undefined)
+  let next = 0
+  let done = 0
+  let failed: string | null = null
+  onProgress?.(0, parts.length)
+  const worker = async (): Promise<void> => {
+    while (!failed && next < parts.length) {
+      const i = next
+      next += 1
+      let r = await readOne(parts[i])
+      if (!r.ok) r = await readOne(parts[i]) // 한 번만 다시
+      if (!r.ok) {
+        // 일부만 읽은 결과는 진료가 빠진 것처럼 보여 위험하므로 전체를 실패로 알린다
+        failed = parts.length > 1 ? `${parts[i].name} 을(를) 읽지 못했습니다 — ${r.error ?? '다시 시도해 주세요.'}` : (r.error ?? 'AI 판독에 실패했습니다.')
+        return
+      }
+      results[i] = r.result
+      done += 1
+      onProgress?.(done, parts.length)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(UPLOAD_PARALLEL, parts.length) }, () => worker()))
+  if (failed) return { ok: false, error: failed }
+
+  const merged = mergeTreatRows(results.map((r) => (Array.isArray(r?.resBasicTreatList) ? (r!.resBasicTreatList as TreatRow[]) : [])))
+  const firstOf = (k: string): unknown => results.map((r) => r?.[k]).find((v) => v !== null && v !== undefined && v !== '')
+  const result: Record<string, unknown> = {
+    resBasicTreatList: merged,
+    aiExtracted: true,
+    documentKind: firstOf('documentKind') ?? null,
+    notes: firstOf('notes') ?? ''
   }
 
-  const rows = Array.isArray(result.resBasicTreatList) ? result.resBasicTreatList.length : 0
+  const rows = merged.length
   if (rows === 0) return { ok: false, error: '자료에서 날짜가 있는 진료 건을 찾지 못했습니다. 진료내역 화면이 잘 보이게 다시 올려 주세요.' }
 
   // 3) 같은 업로드 줄에 저장 (RLS: 올린 FC·대표/관리자)

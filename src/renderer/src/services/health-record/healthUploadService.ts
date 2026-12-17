@@ -13,12 +13,17 @@ import type { CustomerAttachment } from '@shared/commercial/models'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export const UPLOAD_KINDS = [
-  { v: 'medical-history', label: '진료받은 내용 (건강보험공단)' },
-  { v: 'medicine', label: '내가 먹는 약 (심평원)' },
+  { v: 'medical-history', label: '내 진료정보' },
+  { v: 'medicine', label: '내가 먹는 약' },
   { v: 'checkup', label: '건강검진 결과' },
   { v: 'hospital', label: '병원 서류 (진단서·소견서·영수증 등)' },
   { v: 'etc', label: '기타' }
 ] as const
+/** 화면에서 고르는 종류 — 심평원 자료 두 가지만 (나머지는 예전에 올린 자료 표시용) */
+export const HIRA_KINDS: { v: UploadKind; label: string }[] = [
+  { v: 'medical-history', label: '내 진료정보 열람' },
+  { v: 'medicine', label: '내가 먹는 약' }
+]
 export type UploadKind = (typeof UPLOAD_KINDS)[number]['v']
 
 export interface HealthUpload {
@@ -73,7 +78,7 @@ export async function saveHealthUpload(input: {
   kind: UploadKind
   memo?: string
   files: File[]
-}): Promise<{ ok: boolean; error?: string; failed: string[] }> {
+}): Promise<{ ok: boolean; error?: string; failed: string[]; id?: string; files?: CustomerAttachment[]; createdAt?: string }> {
   const c = await client()
   if (!c) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.', failed: [] }
   const { data: sess } = await c.auth.getSession()
@@ -87,7 +92,7 @@ export async function saveHealthUpload(input: {
     else failed.push(`${f.name}: ${res.error}`)
   }
   if (okFiles.length === 0) return { ok: false, error: failed[0] ?? '업로드할 파일이 없습니다.', failed }
-  const { error } = await c.from('health_record_requests').insert({
+  const { data: row, error } = await c.from('health_record_requests').insert({
     staff_id: uid,
     customer_id: input.customerId ?? null,
     customer_name: input.customerName.trim(),
@@ -96,13 +101,13 @@ export async function saveHealthUpload(input: {
     status: 'completed',
     consent_at: new Date().toISOString(),
     request_meta: { kind: input.kind, memo: input.memo?.trim() || null, files: okFiles }
-  })
+  }).select('id, created_at').single()
   if (error) {
     // 목록 저장 실패 시 방금 올린 파일은 정리한다
     for (const a of okFiles) void deleteCustomerFile(a.path)
     return { ok: false, error: '저장에 실패했습니다. 다시 시도해 주세요.', failed }
   }
-  return { ok: true, failed }
+  return { ok: true, failed, id: row?.id ? String(row.id) : undefined, files: okFiles, createdAt: String(row?.created_at ?? new Date().toISOString()) }
 }
 
 export async function deleteHealthUpload(u: HealthUpload): Promise<{ ok: boolean; error?: string }> {

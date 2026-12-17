@@ -3,7 +3,7 @@
 // FC가 '자료 직접 올리기'로 올린 진료내역·처방·병원서류(PDF/사진)에서 진료 건을 표로 뽑는다.
 // 출력은 건강보험 조회(CODEF) 결과와 같은 필드 이름(resBasicTreatList[].resTreatStartDate …)이라
 // 보험금 발굴이 조회 결과와 똑같이 읽는다. DB 접근 없음 — 저장은 앱이 RLS 범위에서 한다.
-// 입력 POST { files:[{ name, data(base64), mediaType }] }   (로그인 필요: verify_jwt)
+// 입력 POST { files:[{ name, data(base64), mediaType }], chunk?:true(긴 자료의 한 묶음) }   (로그인 필요: verify_jwt)
 // 시크릿: ANTHROPIC_API_KEY (다른 판독 함수와 공유)
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
@@ -30,6 +30,46 @@ function parseJson(text: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * 답이 중간에 잘렸을 때(줄이 많은 자료) — rows 배열에서 끝까지 온전한 줄만 건진다.
+ * 잘린 마지막 줄만 버리고 나머지는 살린다.
+ */
+function salvageRows(text: string): Record<string, unknown>[] {
+  const at = text.indexOf('"rows"')
+  const open = at < 0 ? -1 : text.indexOf('[', at)
+  if (open < 0) return []
+  const out: Record<string, unknown>[] = []
+  let depth = 0
+  let start = -1
+  let inStr = false
+  let esc = false
+  for (let i = open + 1; i < text.length; i += 1) {
+    const ch = text[i]
+    if (inStr) {
+      if (esc) esc = false
+      else if (ch === '\\') esc = true
+      else if (ch === '"') inStr = false
+      continue
+    }
+    if (ch === '"') inStr = true
+    else if (ch === '{') {
+      if (depth === 0) start = i
+      depth += 1
+    } else if (ch === '}') {
+      depth -= 1
+      if (depth === 0 && start >= 0) {
+        try {
+          out.push(JSON.parse(text.slice(start, i + 1)) as Record<string, unknown>)
+        } catch {
+          /* 깨진 줄은 건너뛴다 */
+        }
+        start = -1
+      }
+    } else if (ch === ']' && depth === 0) break
+  }
+  return out
+}
+
 const SYSTEM = [
   '당신은 대한민국 진료기록 판독 도우미입니다. 업로드된 진료내역(건강보험공단·심평원 앱 캡처/PDF), 처방내역, 병원 서류(진단서·영수증·소견서)에서',
   '진료 건을 한 줄씩 뽑아 아래 JSON만 출력하세요. 응답의 첫 글자는 반드시 { 이고, 설명·코드펜스는 금지합니다.',
@@ -50,7 +90,7 @@ const SYSTEM = [
 
 async function callClaude(apiKey: string, content: unknown[]): Promise<{ ok: boolean; text?: string; error?: string }> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 160000)
+  const timer = setTimeout(() => controller.abort(), 135000) // 서버 함수 제한(150초) 전에 우리가 먼저 끝낸다
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -109,7 +149,7 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!apiKey) return json({ success: false, error: 'ANTHROPIC_API_KEY 시크릿이 설정되지 않았습니다.' }, 503)
 
-  let body: { files?: unknown }
+  let body: { files?: unknown; chunk?: unknown }
   try {
     body = await req.json()
   } catch {
@@ -137,7 +177,14 @@ Deno.serve(async (req) => {
 
   const res = await callClaude(apiKey, content)
   if (!res.ok) return json({ success: false, error: res.error }, 502)
-  const parsed = parseJson(res.text ?? '')
+  let parsed = parseJson(res.text ?? '')
+  // 줄이 많아 답이 잘렸으면 온전한 줄만 건져 쓴다
+  if (!parsed || !Array.isArray(parsed.rows)) {
+    const saved = salvageRows(res.text ?? '')
+    if (saved.length > 0) parsed = { rows: saved, documentKind: null, notes: '자료가 길어 일부 줄만 읽혔을 수 있습니다.' }
+    // 나눠 보낸 묶음(chunk)이 진료 줄 없는 쪽(표지·안내문)이면 빈 결과로 본다
+    else if (body.chunk === true) parsed = { rows: [], documentKind: null, notes: '' }
+  }
   if (!parsed || !Array.isArray(parsed.rows)) return json({ success: false, error: '판독 형식 오류 — 다시 시도해 주세요.' }, 502)
 
   // 건강보험 조회(CODEF)와 같은 필드 이름으로 변환 — 보험금 발굴이 그대로 읽는다.
