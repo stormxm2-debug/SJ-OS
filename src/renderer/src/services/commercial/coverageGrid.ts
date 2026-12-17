@@ -26,6 +26,8 @@ export interface GridRow {
   category: CoverageCategory
   label: string
   before: GridValue
+  /** 기존 보험 증권별 값 — beforeBy[i] = CoverageGrid.beforePlans[i]. 있으면 before(기존 합계)는 이 칸들의 합. */
+  beforeBy?: GridValue[]
   plans: GridValue[]
   manual?: boolean
   /** 분야 칸에 보일 이름 — 없으면 category (예: '납입면제') */
@@ -39,6 +41,8 @@ export interface GridRow {
 export interface CoverageGrid {
   rows: GridRow[]
   plans: GridPlan[]
+  /** 기존 보험 증권 칸 (회사별 정리·수정용) */
+  beforePlans?: GridPlan[]
   beforePremium: number
   beforeInsurers: string[]
 }
@@ -52,6 +56,8 @@ export interface GridEdits {
   addedRows: { key: string; category: CoverageCategory; label: string; group?: string }[]
   removedRows: string[]
   extraPlans: { id: string; label: string; kind: '생명' | '손해' | '' }[]
+  /** 직접 추가한 기존 보험 증권 */
+  extraBeforePlans?: { id: string; label: string; kind: '생명' | '손해' | '' }[]
   /** 줄 이름 고침 (직접 추가한 줄) */
   labels: Record<string, string>
 }
@@ -176,7 +182,8 @@ export function buildCanonRows(cmp: Comparison): GridRow[] {
             : b.canon.category === '입원비'
               ? dailyValue(cells)
               : cellsValue(cells)
-      return { key, category: b.canon.category, group: b.canon.group, label: b.canon.name, before: v(b.before), plans: b.plans.map(v) }
+      const beforeBy = cmp.beforeDocs?.map((d) => v(b.before.filter((c) => c.docId === d.id)))
+      return { key, category: b.canon.category, group: b.canon.group, label: b.canon.name, before: v(b.before), ...(beforeBy ? { beforeBy } : {}), plans: b.plans.map(v) }
     })
   return rows
 }
@@ -272,43 +279,68 @@ function combine(vals: GridValue[], mode?: TplRow['mode'], names?: string[]): Gr
   return set[0].v
 }
 
+const toGridPlan = (p: { id: string; label: string; insurer: string | null; product: string | null; premium: number }): GridPlan => ({
+  id: p.id,
+  label: p.insurer?.trim() || p.label,
+  kind: insurerKind(p.insurer ?? p.label),
+  product: (p.product ?? '').replace(/무배당|\(무\)/g, '').trim().slice(0, 16),
+  premium: p.premium
+})
+
+/** 칸들의 합 — 숫자는 더하고, 숫자가 하나도 없으면 첫 글자값(가입 등). */
+export function sumValues(vals: GridValue[]): GridValue {
+  const nums = vals.filter((v): v is number => typeof v === 'number' && v > 0)
+  if (nums.length) return nums.reduce((s, n) => s + n, 0)
+  const txt = vals.find((v) => typeof v === 'string' && v.trim())
+  return (txt as string | undefined) ?? null
+}
+
 /** 회사별 비교를 대표 양식(고정 줄)의 격자로 만든다. 양식에 없는 담보는 extra(기타)로 뒤에. */
 export function buildGrid(cmp: Comparison): CoverageGrid {
   const canon = buildCanonRows(cmp)
   const byName = new Map(canon.map((r) => [r.label, r]))
   const used = new Set<string>()
   const P = cmp.plans.length
-  const pick = (names: string[]): { before: GridValue[]; plans: GridValue[][]; names: string[] } => {
+  const B = cmp.beforeDocs?.length ?? 0
+  const pick = (names: string[]): { before: GridValue[]; by: GridValue[][]; plans: GridValue[][]; names: string[] } => {
     const rows = names.map((n) => byName.get(n)).filter((r): r is GridRow => !!r)
     rows.forEach((r) => used.add(r.label))
-    return { before: rows.map((r) => r.before), plans: Array.from({ length: P }, (_, i) => rows.map((r) => r.plans[i])), names: rows.map((r) => r.label) }
+    return {
+      before: rows.map((r) => r.before),
+      by: Array.from({ length: B }, (_, i) => rows.map((r) => r.beforeBy?.[i] ?? null)),
+      plans: Array.from({ length: P }, (_, i) => rows.map((r) => r.plans[i])),
+      names: rows.map((r) => r.label)
+    }
   }
+  // 기존 보험을 증권별로 나눴으면 '기존 합계'는 그 칸들의 합 — 표에서 칸을 더한 값과 합계가 항상 맞는다.
+  const withBy = (row: GridRow, by: GridValue[]): GridRow => (B ? { ...row, beforeBy: by, before: sumValues(by) } : row)
   const rows: GridRow[] = []
   for (const t of GRID_TEMPLATE) {
     if (t.pair) {
       t.pair.forEach((names, side) => {
         const x = pick(names)
-        rows.push({ key: `${t.id}:${side ? '상해' : '질병'}`, category: '수술비', group: t.group, label: t.label, before: combine(x.before), plans: x.plans.map((v) => combine(v)), pairId: t.id, side: side as 0 | 1 })
+        rows.push(withBy({ key: `${t.id}:${side ? '상해' : '질병'}`, category: '수술비', group: t.group, label: t.label, before: combine(x.before), plans: x.plans.map((v) => combine(v)), pairId: t.id, side: side as 0 | 1 }, x.by.map((v) => combine(v))))
       })
       continue
     }
     const x = pick(t.from)
-    const row: GridRow = { key: t.id, category: t.id === 'silson' ? '실손의료비' : '기타', group: t.group, label: t.label, before: combine(x.before, t.mode, x.names), plans: x.plans.map((v) => combine(v, t.mode, x.names)) }
+    const row: GridRow = withBy({ key: t.id, category: t.id === 'silson' ? '실손의료비' : '기타', group: t.group, label: t.label, before: combine(x.before, t.mode, x.names), plans: x.plans.map((v) => combine(v, t.mode, x.names)) }, x.by.map((v) => combine(v, t.mode, x.names)))
     if (t.optional && !isSet(row.before) && !row.plans.some(isSet)) continue
     rows.push(row)
   }
   // 납입면제는 양식 맨 아래(값 있을 때), 그 밖에 양식에 없는 담보는 '기타'
   for (const r of canon) {
     if (used.has(r.label)) continue
-    if (r.group === '납입면제') rows.push({ ...r, key: `w:${r.key}` })
+    if (r.group === '납입면제') rows.push(withBy({ ...r, key: `w:${r.key}` }, r.beforeBy ?? []))
   }
   for (const r of canon) {
     if (used.has(r.label) || r.group === '납입면제') continue
-    rows.push({ ...r, key: `x:${r.key}`, group: '기타', extra: true })
+    rows.push(withBy({ ...r, key: `x:${r.key}`, group: '기타', extra: true }, r.beforeBy ?? []))
   }
   return {
     rows,
-    plans: cmp.plans.map((p) => ({ id: p.id, label: p.insurer?.trim() || p.label, kind: insurerKind(p.insurer ?? p.label), product: (p.product ?? '').replace(/무배당|\(무\)/g, '').trim().slice(0, 16), premium: p.premium })),
+    plans: cmp.plans.map(toGridPlan),
+    ...(cmp.beforeDocs ? { beforePlans: cmp.beforeDocs.map(toGridPlan) } : {}),
     beforePremium: cmp.beforePremium,
     beforeInsurers: cmp.beforeInsurers
   }
@@ -319,10 +351,13 @@ export const rowGroup = (r: { category: string; group?: string }): string => r.g
 
 /** 고친 내용을 덮어쓴 최종 격자. */
 export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
-  const plans: GridPlan[] = [
-    ...grid.plans.map((p) => ({ ...p, premium: e.premiums[p.id] ?? p.premium })),
-    ...e.extraPlans.map((p) => ({ id: p.id, label: p.label, kind: p.kind, product: '', premium: e.premiums[p.id] ?? 0, manual: true }))
-  ]
+  const manualPlan = (p: { id: string; label: string; kind: '생명' | '손해' | '' }): GridPlan => ({ id: p.id, label: p.label, kind: p.kind, product: '', premium: e.premiums[p.id] ?? 0, manual: true })
+  const plans: GridPlan[] = [...grid.plans.map((p) => ({ ...p, premium: e.premiums[p.id] ?? p.premium })), ...e.extraPlans.map(manualPlan)]
+  const extraBefore = e.extraBeforePlans ?? []
+  // 기존 보험 증권 칸 — 판독된 증권 + 직접 넣은 증권. 하나도 없으면 예전처럼 합계만 쓴다.
+  const beforePlans: GridPlan[] = [...(grid.beforePlans ?? []).map((p) => ({ ...p, premium: e.premiums[p.id] ?? p.premium })), ...extraBefore.map(manualPlan)]
+  const BN = grid.beforePlans?.length ?? 0
+  const useBy = beforePlans.length > 0
   const extraN = e.extraPlans.length
   const base: GridRow[] = grid.rows.filter((r) => !e.removedRows.includes(r.key)).map((r) => ({ ...r, plans: [...r.plans, ...Array<GridValue>(extraN).fill(null)] }))
   const added: GridRow[] = e.addedRows
@@ -332,17 +367,24 @@ export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
   const rows: GridRow[] = []
   const cats = [...new Set([...base.map(rowGroup), ...added.map(rowGroup)])]
   for (const c of cats) rows.push(...base.filter((r) => rowGroup(r) === c), ...added.filter((r) => rowGroup(r) === c))
+  const cell = (rowKey: string, planId: string, v: GridValue): GridValue => {
+    const k = `${rowKey}|${planId}`
+    return k in e.cells ? e.cells[k] : v
+  }
   return {
     ...grid,
     plans,
-    rows: rows.map((r) => ({
-      ...r,
-      label: e.labels[r.key] ?? r.label,
-      plans: r.plans.map((v, i) => {
-        const k = `${r.key}|${plans[i].id}`
-        return k in e.cells ? e.cells[k] : v
-      })
-    }))
+    ...(useBy ? { beforePlans, beforePremium: (BN === 0 ? grid.beforePremium : 0) + beforePlans.reduce((s, p) => s + (p.premium || 0), 0) } : {}),
+    rows: rows.map((r) => {
+      const out: GridRow = { ...r, label: e.labels[r.key] ?? r.label, plans: r.plans.map((v, i) => cell(r.key, plans[i].id, v)) }
+      if (!useBy) return out
+      // 증권별 원본이 없는(예전 자료) 기존 합계는 첫 칸 앞에 '그대로' 얹는다
+      const legacy = BN === 0 ? r.before : null
+      const by = beforePlans.map((p, i) => cell(r.key, p.id, r.beforeBy?.[i] ?? null))
+      out.beforeBy = by
+      out.before = sumValues(legacy != null ? [legacy, ...by] : by)
+      return out
+    })
   }
 }
 
@@ -427,8 +469,23 @@ export async function buildGridWorkbook(g: CoverageGrid, meta: { customerName: s
   const ExcelJS = await loadExcelJs()
   const wb = new ExcelJS.Workbook()
   addSimpleSheet(wb, g, meta)
-  const ws = wb.addWorksheet('보장분석표', { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
-  const P = g.plans.length
+  addCompanySheet(wb, g, meta, '보장분석표', g.plans, (row, i) => row.plans[i] ?? null)
+  // 기존 보험도 회사별로 정리한 표 (기존 증권이 있을 때)
+  if (g.beforePlans?.length) addCompanySheet(wb, g, meta, '기존 보험 정리', g.beforePlans, (row, i) => row.beforeBy?.[i] ?? null)
+  return wb
+}
+
+/** 대표 양식 한 장 — cols 가 오른쪽 증권 칸(이후 증권 또는 기존 증권). */
+function addCompanySheet(
+  wb: import('exceljs').Workbook,
+  g: CoverageGrid,
+  meta: { customerName: string; staffName?: string; date?: string; includeExtra?: boolean },
+  name: string,
+  cols: GridPlan[],
+  val: (row: GridRow, i: number) => GridValue
+): void {
+  const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', xSplit: 4, ySplit: 4 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } })
+  const P = cols.length
   // 칸: 1-2 기존 합계 · 3 보장범위 · 4 담보내용 · 5-6 이후 합계 · 7.. 증권마다 두 칸(질병|상해)
   const PC = (i: number): number => 7 + i * 2
   const lastCol = 6 + P * 2
@@ -473,7 +530,7 @@ export async function buildGridWorkbook(g: CoverageGrid, meta: { customerName: s
   head(3, 3, '보장범위')
   head(4, 4, '담보내용')
   head(5, 6, '이후 합계')
-  g.plans.forEach((p, i) => {
+  cols.forEach((p, i) => {
     set(3, PC(i), p.label, { bg: '#8497b0', color: '#ffffff', bold: true }, PC(i) + 1)
     set(4, PC(i), [p.kind, p.product].filter(Boolean).join(' ') || ' ', { bg: '#d9d9d9', color: '#c00000', bold: true, size: 9 }, PC(i) + 1)
   })
@@ -500,7 +557,7 @@ export async function buildGridWorkbook(g: CoverageGrid, meta: { customerName: s
       set(r, 4, '질병 / 상해', sub)
       set(r, 5, '질병', { ...sub, bg: GREEN })
       set(r, 6, '상해', { ...sub, bg: GREEN })
-      g.plans.forEach((_, i) => {
+      cols.forEach((_, i) => {
         set(r, PC(i), '질병', sub)
         set(r, PC(i) + 1, '상해', sub)
       })
@@ -518,15 +575,15 @@ export async function buildGridWorkbook(g: CoverageGrid, meta: { customerName: s
       beforeCell(other?.before ?? null, 2)
       set(r, 5, numOrText(afterValue(row)) || '0', { bg: GREEN, bold: true, align: 'right' })
       set(r, 6, numOrText(other ? afterValue(other) : null) || '0', { bg: GREEN, bold: true, align: 'right' })
-      g.plans.forEach((_, i) => {
-        set(r, PC(i), numOrText(row.plans[i]), { align: 'right' })
-        set(r, PC(i) + 1, numOrText(other?.plans[i] ?? null), { align: 'right' })
+      cols.forEach((_, i) => {
+        set(r, PC(i), numOrText(val(row, i)), { align: 'right' })
+        set(r, PC(i) + 1, numOrText(other ? val(other, i) : null), { align: 'right' })
       })
     } else {
       beforeCell(row.before, 1, 2)
       const av = afterValue(row)
       set(r, 5, row.label === '실비' && !isSet(av) && isSet(row.before) ? '기존 유지' : numOrText(av) || '0', { bg: GREEN, bold: true, align: 'right' }, 6)
-      g.plans.forEach((_, i) => set(r, PC(i), numOrText(row.plans[i]), { align: 'right' }, PC(i) + 1))
+      cols.forEach((_, i) => set(r, PC(i), numOrText(val(row, i)), { align: 'right' }, PC(i) + 1))
     }
     ws.getRow(r).height = 19
     r++
@@ -543,7 +600,7 @@ export async function buildGridWorkbook(g: CoverageGrid, meta: { customerName: s
   set(r, 3, '보험료', { bg: GRAY, bold: true })
   set(r, 4, '보험료 합계', { bg: GRAY, bold: true })
   set(r, 5, after.toLocaleString('ko-KR'), { bg: GRAY, bold: true, align: 'right' }, 6)
-  g.plans.forEach((p, i) => set(r, PC(i), p.premium ? p.premium.toLocaleString('ko-KR') : '', { bg: GRAY, bold: true, align: 'right' }, PC(i) + 1))
+  cols.forEach((p, i) => set(r, PC(i), p.premium ? p.premium.toLocaleString('ko-KR') : '', { bg: GRAY, bold: true, align: 'right' }, PC(i) + 1))
   ws.getRow(r).height = 22
 
   // 칸 너비 — 담보는 가장 긴 이름에 맞춤, 기존·이후는 같은 너비
@@ -554,12 +611,11 @@ export async function buildGridWorkbook(g: CoverageGrid, meta: { customerName: s
   ws.getColumn(4).width = Math.max(10, ...rows.map((x) => w(x.label))) + 2
   ws.getColumn(5).width = 7.5
   ws.getColumn(6).width = 7.5
-  g.plans.forEach((p, i) => {
+  cols.forEach((p, i) => {
     const half = Math.max(7, Math.ceil((Math.max(w(p.label), w(`${p.kind} ${p.product}`)) + 2) / 2))
     ws.getColumn(PC(i)).width = half
     ws.getColumn(PC(i) + 1).width = half
   })
-  return wb
 }
 
 export async function exportGridXlsx(g: CoverageGrid, meta: { customerName: string; staffName?: string }): Promise<void> {

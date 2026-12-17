@@ -276,3 +276,42 @@ test('실비 상세 창 정보 — 세대·계약일·담보 목록', () => {
   assert.equal(d.contractDate, '2012-03-02')
   assert.deepEqual(d.items.map((i) => i.amount), ['5,000만원', '30만원'])
 })
+
+test('기존 보험도 증권별 칸으로 — 합계는 칸의 합, 칸·보험료를 고치면 기존 합계가 따라 바뀐다', () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt), docId })
+  const c = {
+    ...cmp,
+    beforePremium: 150000,
+    beforeDocs: [
+      { id: 'b1', label: '삼성생명', insurer: '삼성생명', product: null, premium: 100000 },
+      { id: 'b2', label: '현대해상', insurer: '현대해상', product: null, premium: 50000 }
+    ],
+    rows: [
+      { category: '암진단', before: [d('일반암진단비', 3000, 'b1'), d('일반암진단비', 2000, 'b2')], plans: [[cell('일반암진단비', 5000)], []] },
+      { category: '뇌혈관진단', before: [d('뇌혈관질환진단비', 1000, 'b2')], plans: [[], []] }
+    ]
+  }
+  const grid = g.buildGrid(c)
+  assert.deepEqual(grid.beforePlans.map((p) => p.id), ['b1', 'b2'])
+  assert.deepEqual(byLabel(grid, '일반암').beforeBy, [3000, 2000])
+  assert.equal(byLabel(grid, '일반암').before, 5000)
+  // 넓은 담보(뇌혈관)는 좁은 줄(뇌졸중)에도 증권별로 들어간다
+  assert.deepEqual(byLabel(grid, '뇌졸중 진단').beforeBy, [null, 1000])
+
+  const e = { ...g.EMPTY_EDITS, cells: { 'cancer|b2': null, 'heart|b1': 500 }, premiums: { b2: 0 }, extraBeforePlans: [{ id: 'xb-1', label: '기존 보험 1', kind: '' }] }
+  const out = g.applyEdits(grid, { ...e, cells: { ...e.cells, 'cancer|xb-1': 700 }, premiums: { ...e.premiums, 'xb-1': 30000 } })
+  assert.deepEqual(byLabel(out, '일반암').beforeBy, [3000, null, 700])
+  assert.equal(byLabel(out, '일반암').before, 3700)
+  assert.equal(byLabel(out, '허혈성 진단').before, 500)
+  assert.equal(out.beforePremium, 130000)
+  assert.equal(byLabel(out, '일반암').plans[0], 5000, '이후 쪽은 그대로')
+})
+
+test('증권별 자료가 없는 예전 묶음은 기존 합계를 그대로 두고, 직접 넣은 기존 보험만 더한다', () => {
+  const grid = g.buildGrid(cmp)
+  assert.equal(grid.beforePlans, undefined)
+  assert.equal(g.applyEdits(grid, g.EMPTY_EDITS).rows.find((r) => r.label === '일반암').before, 3000)
+  const out = g.applyEdits(grid, { ...g.EMPTY_EDITS, cells: { 'cancer|xb-1': 1000 }, premiums: { 'xb-1': 10000 }, extraBeforePlans: [{ id: 'xb-1', label: '기존 보험 1', kind: '' }] })
+  assert.equal(byLabel(out, '일반암').before, 4000)
+  assert.equal(out.beforePremium, 138400)
+})
