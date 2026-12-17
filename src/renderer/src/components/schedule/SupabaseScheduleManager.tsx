@@ -724,7 +724,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
           ) : null}
         </div>
         <WeekTimeGrid
-          events={myEvents.map((ev) => ({ id: ev.id, startsAt: ev.startsAt, endsAt: ev.endsAt ?? null, title: ev.title, type: ev.type }))}
+          events={myEvents.map((ev) => ({ id: ev.id, startsAt: ev.startsAt, endsAt: ev.endsAt ?? null, title: ev.title, type: ev.type, done: ev.status === 'done' }))}
           weekStartKey={weekStartKey}
           dayCount={isDay ? 1 : 7}
           onSelectDay={(key) => {
