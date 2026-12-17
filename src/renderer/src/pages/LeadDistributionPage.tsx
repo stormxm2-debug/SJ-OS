@@ -355,7 +355,7 @@ export default function LeadDistributionPage(): JSX.Element {
         const who = (ev.customerName ?? '').trim()
         // 만남 기록을 쓴 일정은 앞에 ✓ 를 붙여 한눈에 구분한다.
         const label = `${recordNoteOf(ev) ? '✓ ' : ''}${[gun, who].filter(Boolean).join(' · ') || ev.title}`
-        return { id: ev.id, startsAt: ev.startsAt, title: ev.title, type: ev.type, label }
+        return { id: ev.id, startsAt: ev.startsAt, title: ev.title, type: ev.type, label, done: ev.status === 'done' }
       })
     )
   }
