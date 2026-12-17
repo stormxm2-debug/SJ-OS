@@ -18,7 +18,8 @@ const END_HOUR = 22
 const PX_PER_MIN = 1.1
 const pad = (n: number): string => String(n).padStart(2, '0')
 
-export type WeekEvent = TimedEvent
+/** done = 완료된 일정 — 블록에 '완료' 표시를 붙인다. */
+export type WeekEvent = TimedEvent & { done?: boolean }
 
 /** 'YYYY-MM-DD' 에 n일을 더한 키 (UTC 산술이라 타임존 무관). */
 export function addDaysKey(key: string, n: number): string {
@@ -66,6 +67,7 @@ export default function WeekTimeGrid({ events, weekStartKey, dayCount = 7, onSel
   const nowTop = nowMin * PX_PER_MIN
   const showNow = nowMin >= 0 && nowMin <= (END_HOUR - START_HOUR) * 60
 
+  const doneIds = useMemo(() => new Set(events.filter((e) => e.done).map((e) => e.id)), [events])
   const blocksByDay = useMemo(() => {
     const map = new Map<string, ReturnType<typeof layoutDay>>()
     for (const key of dayKeys) {
@@ -152,7 +154,11 @@ export default function WeekTimeGrid({ events, weekStartKey, dayCount = 7, onSel
                       color: typeStyle(b.type).text
                     }}
                   >
-                    <div className="font-semibold tabular-nums text-[#64748b]">{b.startHm}</div>
+                    {/* 완료 표시는 좁은 칸(폰)에서도 잘리지 않게 시간과 따로 둔다 */}
+                    <div className="flex flex-wrap items-center gap-x-0.5">
+                      {doneIds.has(b.id) ? <span className="shrink-0 whitespace-nowrap rounded bg-[#065f46] px-0.5 text-[9px] font-extrabold leading-[1.3] text-white">완료</span> : null}
+                      <span className="font-semibold tabular-nums text-[#64748b]">{b.startHm}</span>
+                    </div>
                     <div className="truncate">{b.title}</div>
                   </div>
                 )
