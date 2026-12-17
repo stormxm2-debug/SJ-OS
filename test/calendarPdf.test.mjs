@@ -76,3 +76,14 @@ test('buildMonthPdf: 한글 폰트로 실제 PDF 생성(A4 가로)', async () =>
   assert.ok(Math.abs(width - 841.89) < 0.01 && Math.abs(height - 595.28) < 0.01, `A4 가로 아님: ${width}x${height}`)
   assert.equal(reopened.getPageCount(), 1)
 })
+
+test('buildMonthPdf: 하루 4건 이상(+N건)·공지 여러 건·완료 일정이 있어도 생성된다', async () => {
+  // 예전에는 "+1건"·"공지 +1"을 영문 폰트로 그려 PDF 생성이 통째로 실패했다.
+  const events = [9, 11, 13, 15].map((h, i) => ({ id: String(i), startsAt: kst(10, h), title: `1차만남 · 고객${i}`, done: i < 2 }))
+  const notices = [
+    { id: 'n1', title: '전사 회의', priority: 'urgent', pinned: true, startDate: '2026-11-10' },
+    { id: 'n2', title: '교육 안내', priority: 'normal', pinned: false, startDate: '2026-11-10' }
+  ]
+  const bytes = await pdf.buildMonthPdf({ year: 2026, monthIndex0: 10, title: 'SJ 월간 일정', scopeLabel: '개인 · 테스트', includeNotices: true, events, notices }, new Uint8Array(FONT))
+  assert.equal(Buffer.from(bytes.slice(0, 5)).toString('latin1'), '%PDF-')
+})
