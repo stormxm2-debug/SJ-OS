@@ -221,6 +221,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
   const PINK = 'bg-[#f4cccc]'
   /** 증권 한 칸의 반쪽 너비(px) — 글자보다 조금만 크게 */
   const HALF = 38
+  const halfOf = (p: { manual?: boolean }): number => (p.manual ? 50 : HALF)
   const GREEN = 'bg-[#d9ead3]'
   const C = 'border border-[#7f7f7f] px-1 py-[3px] text-center text-[12px] whitespace-nowrap overflow-hidden text-ellipsis'
   // 오른쪽에 펼친 증권 칸 — 이후 증권 또는 기존 증권
@@ -320,7 +321,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
       {err ? <p className="mb-2 text-[12px] font-semibold text-[#be123c]">{err}</p> : null}
 
       <div className="-mx-1 overflow-x-auto px-1 pb-1">
-        <div style={{ width: 44 * 2 + 70 + 118 + 46 * 2 + Math.max(cols.length, 1) * HALF * 2 }}>
+        <div style={{ width: 44 * 2 + 70 + 118 + 46 * 2 + (cols.length ? cols.reduce((n, p) => n + halfOf(p) * 2, 0) : HALF * 2) }}>
           <div className="-mb-px border border-[#7f7f7f] px-2 py-1 text-[11px] text-[#334155]">
             고객 {customerName || '고객'} · 단위 만원 · 보험료 <s className="text-[#64748b]">{g.beforePremium.toLocaleString('ko-KR')}</s> → <b className="text-[#0e1e3a]">{after.toLocaleString('ko-KR')}원</b>{' '}
             {diff !== 0 ? (
@@ -338,7 +339,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
               <col style={{ width: 118 }} />
               <col style={{ width: 46 }} />
               <col style={{ width: 46 }} />
-              {cols.map((p) => [<col key={`${p.id}a`} style={{ width: HALF }} />, <col key={`${p.id}b`} style={{ width: HALF }} />])}
+              {cols.map((p) => [<col key={`${p.id}a`} style={{ width: halfOf(p) }} />, <col key={`${p.id}b`} style={{ width: halfOf(p) }} />])}
               {cols.length === 0 ? <col style={{ width: HALF * 2 }} /> : null}
             </colgroup>
             <thead>
@@ -348,11 +349,11 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
                 <th rowSpan={2} className={`${C} bg-[#1f3864] font-bold text-white`}>담보내용</th>
                 <th rowSpan={2} colSpan={2} className={`${C} bg-[#1f3864] font-bold text-white`}>이후 합계</th>
                 {cols.map((p) => (
-                  <th key={p.id} colSpan={2} className="relative overflow-hidden border border-[#7f7f7f] bg-[#8497b0] px-2.5 py-1 text-[11.5px] font-bold text-white">
+                  <th key={p.id} colSpan={2} className="relative overflow-hidden border border-[#7f7f7f] bg-[#8497b0] px-3 py-1 text-[11.5px] font-bold text-white">
                     {p.manual ? (
                       <input value={p.label} size={6} onChange={(e) => renamePlan(p.id, e.target.value)} className="w-full border-b border-white/60 bg-transparent text-center text-[11.5px] font-bold text-white outline-none" aria-label="증권 이름" />
                     ) : (
-                      <span className="block truncate" title={p.label}>
+                      <span className="block break-keep leading-tight" title={p.label}>
                         {shortInsurer(p.label)}
                       </span>
                     )}

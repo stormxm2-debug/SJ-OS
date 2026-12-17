@@ -315,3 +315,26 @@ test('증권별 자료가 없는 예전 묶음은 기존 합계를 그대로 두
   assert.equal(byLabel(out, '일반암').before, 4000)
   assert.equal(out.beforePremium, 138400)
 })
+
+test('엑셀 — 기존 증권이 있으면 "기존 보험 정리" 시트에 증권별 값과 합계가 들어간다', async () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt), docId })
+  const c = {
+    ...cmp,
+    beforePremium: 150000,
+    beforeDocs: [
+      { id: 'b1', label: '삼성생명', insurer: '삼성생명', product: null, premium: 100000 },
+      { id: 'b2', label: '현대해상', insurer: '현대해상', product: null, premium: 50000 }
+    ],
+    rows: [{ category: '암진단', before: [d('일반암진단비', 3000, 'b1'), d('일반암진단비', 2000, 'b2')], plans: [[cell('일반암진단비', 5000)], []] }]
+  }
+  const wb = await g.buildGridWorkbook(g.applyEdits(g.buildGrid(c), g.EMPTY_EDITS), { customerName: '홍길동', date: '2026-01-01' })
+  const ws = wb.getWorksheet('기존 보험 정리')
+  assert.ok(ws, '시트가 있다')
+  assert.equal(ws.getCell(3, 7).value, '삼성생명')
+  assert.equal(ws.getCell(3, 9).value, '현대해상')
+  let row = 0
+  ws.eachRow((r, n) => { if (r.getCell(4).value === '일반암') row = n })
+  assert.ok(row > 0)
+  assert.deepEqual([1, 5, 7, 9].map((k) => ws.getCell(row, k).value), ['5,000', '5,000', '3,000', '2,000'])
+  assert.equal(g.buildGridWorkbook && (await g.buildGridWorkbook(g.buildGrid(cmp), { customerName: 'x' })).getWorksheet('기존 보험 정리'), undefined)
+})
