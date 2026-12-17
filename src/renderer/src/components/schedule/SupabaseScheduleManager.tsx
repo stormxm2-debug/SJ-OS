@@ -1201,36 +1201,40 @@ export default function SupabaseScheduleManager(): JSX.Element {
               <div className="mb-1.5 text-[11px] font-medium text-slate-500">
                 날짜 — {form.day.getFullYear()}년 {form.day.getMonth() + 1}월 {form.day.getDate()}일 ({DAY_NAMES[form.day.getDay()]})
               </div>
-              <div className="flex w-full min-w-0 items-center justify-end gap-1.5 overflow-x-auto pb-0.5 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
-                <div className="grid flex-1 grid-cols-7 divide-x divide-slate-800 overflow-hidden rounded-lg border border-slate-800 bg-white">
-                  {Array.from({ length: 7 }, (_, i) => addDays(mondayOf(form.day), i)).map((d) => {
-                    const sel = sameDay(d, form.day)
-                    const dow = d.getDay()
-                    return (
-                      <button
-                        key={ymd(d)}
-                        type="button"
-                        onClick={() => setForm((f) => ({ ...f, day: d }))}
+              {/* 이번 주 요일 — 가로로 넓게 한 줄(요일 위, 날짜 아래) */}
+              <div className="grid w-full grid-cols-7 gap-1">
+                {Array.from({ length: 7 }, (_, i) => addDays(mondayOf(form.day), i)).map((d) => {
+                  const sel = sameDay(d, form.day)
+                  const dow = d.getDay()
+                  return (
+                    <button
+                      key={ymd(d)}
+                      type="button"
+                      onClick={() => setForm((f) => ({ ...f, day: d }))}
+                      aria-pressed={sel}
+                      className={[
+                        'flex min-w-0 flex-col items-center justify-center rounded-xl border py-1.5 text-center transition',
+                        sel ? 'border-[#4f46e5] bg-[#4f46e5] shadow-sm' : 'border-[#e2e8f0] bg-white hover:bg-[#eef2ff]'
+                      ].join(' ')}
+                    >
+                      <span
                         className={[
-                          'flex items-baseline justify-center gap-0.5 py-2 text-center transition',
-                          sel ? 'bg-indigo-600' : 'hover:bg-indigo-50'
+                          'text-[11px] font-bold leading-4',
+                          sel ? 'text-white' : dow === 0 ? 'text-[#e11d48]' : dow === 6 ? 'text-[#0369a1]' : 'text-[#64748b]'
                         ].join(' ')}
                       >
-                        <span
-                          className={[
-                            'text-[10px] font-semibold',
-                            sel ? 'text-white' : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-600' : 'text-slate-500'
-                          ].join(' ')}
-                        >
-                          {DAY_NAMES[dow]}
-                        </span>
-                        <span className={['text-[13px] font-bold tabular-nums', sel ? 'text-white' : 'text-slate-200'].join(' ')}>
-                          {d.getDate()}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
+                        {DAY_NAMES[dow]}
+                      </span>
+                      <span className={['text-[17px] font-extrabold leading-6 tabular-nums', sel ? 'text-white' : 'text-[#0e1e3a]'].join(' ')}>
+                        {d.getDate()}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+              {/* 다른 주·다른 달 — 요일 줄 아래에 달력으로 고르기 */}
+              <label className="mt-2 flex items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
+                <span className="shrink-0 text-[12px] font-bold text-[#475569]">다른 날짜 고르기</span>
                 <input
                   type="date"
                   value={ymd(form.day)}
@@ -1239,10 +1243,9 @@ export default function SupabaseScheduleManager(): JSX.Element {
                     if (d) setForm((f) => ({ ...f, day: d }))
                   }}
                   aria-label="다른 날짜 선택"
-                  className="rounded-lg border border-slate-800 bg-white px-2 py-2 text-[11px] font-medium text-slate-300 focus:outline-none"
+                  className="min-w-0 flex-1 rounded-lg border border-[#cbd5e1] bg-white px-2 py-1.5 text-[13px] font-semibold text-[#0e1e3a] focus:outline-none"
                 />
-              </div>
-              <div className="mt-1 text-[10px] text-slate-500">오른쪽 달력으로 몇 달 뒤 날짜도 선택 가능</div>
+              </label>
             </div>
           </div>
 
