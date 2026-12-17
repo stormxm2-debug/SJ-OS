@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { REMOVED_MENU_KEYS } from '@renderer/navigation/menuVisibility'
 import { FileHeart, CalendarDays, ClipboardList, BarChart3, UserRound, FileSearch, UserPlus, Sparkles } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -68,7 +69,8 @@ const QUICK_ACTIONS: QuickAction[] = [
 export default function QuickActionsPage(): JSX.Element {
   const { navigate } = useNavigation()
   const { session } = useSession()
-  const actions = QUICK_ACTIONS.filter((a) => canAccessRoute(session.role, a.view.name))
+  // 메뉴에서 숨긴 화면은 빠른 실행에서도 뺀다
+  const actions = QUICK_ACTIONS.filter((a) => !REMOVED_MENU_KEYS.includes(a.key) && canAccessRoute(session.role, a.view.name))
   return (
     <Card title="빠른 실행" icon={<Sparkles className="h-4 w-4 text-indigo-600" />}>
       <p className="mb-3 text-xs text-slate-500">자주 쓰는 업무를 빠르게 실행하세요.</p>
