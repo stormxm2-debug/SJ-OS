@@ -445,7 +445,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
               {picked.customerName || picked.manualCustomerName ? (
                 <div className="mt-1 text-[12px] text-[#64748b]">고객: {picked.customerName ?? picked.manualCustomerName}</div>
               ) : null}
-              {picked.customerPhone ? (
+              {picked.leadId ? null : picked.customerPhone ? (
                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-[#64748b]">
                   <span>
                     연락처: <span className="select-all font-bold tabular-nums text-[#0e1e3a]">{picked.customerPhone}</span>
@@ -471,7 +471,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
             </div>
           </div>
           {/* DB(리드) 상담 일정 — 아래 일정 카드와 같은 'DB 고객 정보' 칸을 여기서도 바로 보여 준다 */}
-          {picked.leadId || (picked.memo ?? '').includes('DB 상담 약속') ? <ScheduleLeadInfo leadId={picked.leadId} name={picked.customerName} /> : null}
+          {picked.leadId || (picked.memo ?? '').includes('DB 상담 약속') ? <ScheduleLeadInfo leadId={picked.leadId} name={picked.customerName} location={picked.location} compactTitle /> : null}
           <div className="mt-4 flex items-center justify-end gap-2">
             {canEdit ? (
               <button
@@ -1592,7 +1592,7 @@ function EventCard({
       </div>
 
       {/* DB(리드) 상담 일정 — 그 DB 고객 정보 전체 */}
-      {isDbLead ? <ScheduleLeadInfo leadId={event.leadId} name={event.customerName} onResolved={setLeadShown} /> : null}
+      {isDbLead ? <ScheduleLeadInfo leadId={event.leadId} name={event.customerName} location={event.location} compactTitle onResolved={setLeadShown} /> : null}
 
       {/* 장소 + 네비 */}
       {event.location ? (
