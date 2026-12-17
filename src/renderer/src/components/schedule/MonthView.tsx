@@ -22,6 +22,8 @@ export interface MonthEvent {
   type?: string
   /** 칸에 보일 라벨(예: '2차만남 · 화순 · 정현숙'). 없으면 title. */
   label?: string
+  /** 완료된 일정 — 칸 앞에 '완료' 표시를 붙인다. */
+  done?: boolean
 }
 interface MonthViewProps {
   events: MonthEvent[]
@@ -176,6 +178,7 @@ export default function MonthView({ events, initialDate, notices = [], onSelectD
             style={{ backgroundColor: st.bg, borderColor: st.border, color: st.text }}
           >
             {/* 모바일(좁은 칸)에선 제목 우선 — 시간은 sm+에서만 표시해 제목이 읽히게 한다. */}
+            {ev.done ? <span className="mr-1 inline-block whitespace-nowrap break-normal rounded bg-[#065f46] px-1 align-[1px] text-[9px] font-extrabold leading-[1.4] text-white">완료</span> : null}
             <span className="hidden font-semibold tabular-nums text-[#64748b] sm:inline">{kstHm(ev.startsAt)} </span>
             {ev.label ?? ev.title}
           </span>

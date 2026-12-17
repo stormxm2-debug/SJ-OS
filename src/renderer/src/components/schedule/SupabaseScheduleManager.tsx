@@ -801,7 +801,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
           {pdfError ? <div className="mt-2 text-[12px] text-rose-600">{pdfError}</div> : null}
         </div>
         <MonthView
-          events={myEvents.map((ev) => ({ id: ev.id, startsAt: ev.startsAt, title: ev.title, type: ev.type, label: buildEventChipLabel({ typeLabel: SCHEDULE_TYPE_LABEL[ev.type as ScheduleType] ?? String(ev.type), location: ev.location, customerName: ev.customerName ?? ev.manualCustomerName, dbLead: (ev.memo ?? '').includes('DB 상담 약속') }) }))}
+          events={myEvents.map((ev) => ({ id: ev.id, startsAt: ev.startsAt, title: ev.title, type: ev.type, label: buildEventChipLabel({ typeLabel: SCHEDULE_TYPE_LABEL[ev.type as ScheduleType] ?? String(ev.type), location: ev.location, customerName: ev.customerName ?? ev.manualCustomerName, dbLead: (ev.memo ?? '').includes('DB 상담 약속') }), done: ev.status === 'done' }))}
           initialDate={selectedDay}
           onAnchorChange={(year, monthIndex0) => setMonthAnchor({ year, monthIndex0 })}
           onSelectDay={(d) => {
