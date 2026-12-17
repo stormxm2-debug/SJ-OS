@@ -242,8 +242,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     () => items.filter((it) => it.status === 'done' && it.doc).map((it) => ({ id: it.id, fileName: it.file.name, kind: it.kind, ...(it.doc as ExtractedDoc) })),
     [items]
   )
-  // 체크한 회사안만 비교에 쓴다 (이전=기존 보험은 항상 포함)
-  const activeDocs = useMemo(() => analysisDocs.filter((d) => d.kind === 'before' || !excluded.includes(d.id)), [analysisDocs, excluded])
+  // 체크한 것만 비교에 쓴다 — 회사안(이후)도, 기존 보험(이전)도 하나씩 빼고 볼 수 있다
+  const activeDocs = useMemo(() => analysisDocs.filter((d) => !excluded.includes(d.id)), [analysisDocs, excluded])
+  const beforeDocs = useMemo(() => analysisDocs.filter((d) => d.kind === 'before'), [analysisDocs])
   const allPlans = useMemo(() => buildComparison(analysisDocs).plans, [analysisDocs])
   const togglePlan = (id: string): void => setExcluded((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   const ba = useMemo(() => buildBeforeAfter(activeDocs), [activeDocs])
@@ -276,7 +277,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       : null,
     (d) => {
       const restored = d.docs.map((x) => ({ id: x.id, file: new File([], x.name || '저장.pdf', { type: 'application/pdf' }), kind: x.kind, status: 'done' as const, doc: x.doc }))
-      restoredVerdict.current = { key: restored.filter((it) => it.kind === 'before' || !(d.excluded ?? []).includes(it.id)).map((it) => `${it.id}:${it.kind}`).join('|'), verdict: d.verdict }
+      restoredVerdict.current = { key: restored.filter((it) => !(d.excluded ?? []).includes(it.id)).map((it) => `${it.id}:${it.kind}`).join('|'), verdict: d.verdict }
       setItems(restored)
       setExcluded(d.excluded ?? [])
       setVerdict(d.verdict)
@@ -1328,6 +1329,33 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                 </button>
               </div>
             ))}
+          </div>
+        </Card>
+      ) : null}
+
+      {beforeDocs.length >= 2 ? (
+        <Card title="현재(기존) 보험 선택" icon={<CheckCircle2 className="h-4 w-4 text-[#475569]" />}>
+          <div className="space-y-1.5 p-1 text-[#0e1e3a]">
+            <div className="flex flex-wrap gap-1.5">
+              {beforeDocs.map((d, i) => {
+                const on = !excluded.includes(d.id)
+                const name = [d.insurer?.trim(), (d.product ?? '').replace(/무배당|\(무\)/g, '').trim().slice(0, 14)].filter(Boolean).join(' · ') || d.fileName.replace(/\.[^.]+$/, '') || `기존 ${i + 1}`
+                return (
+                  <label
+                    key={d.id}
+                    className={['inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[13px] font-bold', on ? 'border-[#475569] bg-[#f1f5f9] text-[#0e1e3a]' : 'border-[#cbd5e1] bg-white text-[#94a3b8] line-through'].join(' ')}
+                  >
+                    <input type="checkbox" checked={on} onChange={() => togglePlan(d.id)} className="h-4 w-4 accent-[#475569]" />
+                    {name}
+                    {(d.monthlyPremium ?? 0) > 0 ? <span className="text-[11px] font-semibold text-[#64748b] no-underline">{fmtWon(d.monthlyPremium ?? 0)}</span> : null}
+                  </label>
+                )
+              })}
+            </div>
+            <p className="text-[11px] font-medium text-[#64748b]">
+              체크를 빼면 그 보험의 보장 금액과 보험료가 ‘현재’ 합계에서 빠집니다. (올린 {beforeDocs.length}개 중 {beforeDocs.filter((d) => !excluded.includes(d.id)).length}개 포함 · 현재 월 보험료{' '}
+              {fmtWon(beforeDocs.filter((d) => !excluded.includes(d.id)).reduce((t, d) => t + (d.monthlyPremium ?? 0), 0))})
+            </p>
           </div>
         </Card>
       ) : null}
