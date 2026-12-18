@@ -1,6 +1,6 @@
 import { BRAND_SHORT } from '@renderer/brand/brand'
 import { useEffect, useRef, useState } from 'react'
-import { KeyRound, Smartphone, Copy, Check, RefreshCw, Loader2, ShieldCheck, Inbox, Send } from 'lucide-react'
+import { Smartphone, Copy, Check, RefreshCw, Loader2, ShieldCheck, Inbox, Send } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { copyText } from '@renderer/services/share/clipboard'
 import {
@@ -35,11 +35,9 @@ export default function OtpRelayPage(): JSX.Element {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <div className="flex items-center gap-2 px-1 text-[#0e1e3a]">
-        <KeyRound className="h-5 w-5 text-[#2272eb]" />
+      <div className="flex items-center gap-2 px-1 text-[#0e1e3a]"> 
         <div className="min-w-0">
           <div className="text-[22px] font-extrabold text-[#0e1e3a]">인증번호 전달함</div>
-          <div className="mt-0.5 text-[13px] font-semibold text-[#64748b]">보험사 전산 로그인 인증번호를 폰에서 자동으로 받아옵니다.</div>
         </div>
       </div>
 

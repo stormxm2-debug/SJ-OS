@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Clapperboard, Sparkles, Copy, Check, ExternalLink, Loader2, AlertTriangle, History } from 'lucide-react'
+import { Sparkles, Copy, Check, ExternalLink, Loader2, AlertTriangle, History } from 'lucide-react'
 import {
   generateContent,
   listHistory,
@@ -95,12 +95,8 @@ export default function ContentStudioPage(): JSX.Element {
       {/* 헤더 — 딥네이비 + 골드 */}
       <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <Clapperboard className="h-5 w-5 text-[#2272eb]" />
           <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">AI 콘텐츠 스튜디오</h1>
         </div>
-        <p className="mt-1 text-[13px] font-semibold text-[#64748b]">
-          주제만 넣으면 릴스 대본·SNS 문구·안내문 초안을 AI가 만듭니다. 기획은 여기서, 영상 제작은 아래 도구로.
-        </p>
       </div>
 
       {/* 입력 폼 */}

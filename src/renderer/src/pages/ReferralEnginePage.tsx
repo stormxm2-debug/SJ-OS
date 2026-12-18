@@ -323,12 +323,8 @@ export default function ReferralEnginePage(): JSX.Element {
       {/* 헤더 — 딥네이비 + 골드 */}
       <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <UserPlus className="h-5 w-5 text-[#2272eb]" />
           <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">소개 영업</h1>
         </div>
-        <p className="mt-1 text-[13px] font-semibold text-[#64748b]">
-          DB는 사는 게 아니라 만드는 것 — 계약·증권전달·생일 직후가 소개 요청 골든타임입니다.
-        </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <span className="rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
             골든타임 {golden.length}명

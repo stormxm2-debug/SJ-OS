@@ -1,23 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  FileSignature,
-  Search,
-  Copy,
-  Check,
-  Share2,
-  Save,
-  Trash2,
-  ChevronRight,
-  Users,
-  Info,
-  Phone,
-  X,
-  Plus,
-  Building2,
-  Bookmark,
-  BookmarkPlus,
-  HeartPulse
-} from 'lucide-react'
+import { Search, Copy, Check, Share2, Save, Trash2, ChevronRight, Users, Info, Phone, X, Plus, Building2, Bookmark, BookmarkPlus, HeartPulse } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
@@ -402,12 +384,8 @@ export default function PlanRequestPage(): JSX.Element {
       {/* 헤더 — 딥네이비 + 골드 */}
       <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <FileSignature className="h-5 w-5 text-[#2272eb]" />
           <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">설계 요청서</h1>
         </div>
-        <p className="mt-1 text-[13px] font-semibold text-[#64748b]">
-          고객을 고르면 인적사항이 자동으로 채워지고, 특약만 체크하면 매니저에게 보낼 문자가 완성됩니다.
-        </p>
       </div>
 
       {/* 1) 고객 선택 */}

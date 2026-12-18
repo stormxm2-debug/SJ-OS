@@ -159,8 +159,7 @@ export default function StatsReportPage(): JSX.Element {
       <div className="px-1 text-[#0e1e3a]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5 text-[#2272eb]" />
-            <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">통계 리포트</h1>
+          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">통계 리포트</h1>
             <span className="text-[13px] font-semibold text-[#64748b]">
               {yy}년 {Number(mm)}월
             </span>
@@ -183,7 +182,6 @@ export default function StatsReportPage(): JSX.Element {
             </div>
           ) : null}
         </div>
-        <p className="mt-1 text-[13px] font-semibold text-[#64748b]">실적·일정·고객 데이터를 자동 집계한 리포트입니다.</p>
       </div>
 
       {loading ? (

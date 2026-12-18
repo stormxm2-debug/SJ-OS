@@ -82,12 +82,8 @@ export default function BirthdayPage(): JSX.Element {
       {/* 헤더 — 딥네이비 + 골드 */}
       <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <Cake className="h-5 w-5 text-[#2272eb]" />
           <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">생일 챙기기</h1>
         </div>
-        <p className="mt-1 text-[13px] font-semibold text-[#64748b]">
-          고객 정보의 주민번호·생년월일로 자동 계산됩니다. 카톡 버튼으로 축하 메시지를 바로 보내세요.
-        </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <span className="rounded-full bg-white px-3 py-1 text-[12.5px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">
             오늘 {todayList.length}명

@@ -142,14 +142,9 @@ export default function AppInstallPage(): JSX.Element {
       {/* 히어로 */}
       <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <Download className="h-5 w-5 text-[#2272eb]" />
           <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">앱 설치 · 배포</h1>
         </div>
         {/* 다크 네이비(명시적 hex) 위에서는 slate 토큰 금지 — 반전 리매핑으로 검정 글씨가 됨 */}
-        <p className="mt-1 text-[13px] font-semibold leading-5 text-[#64748b]">
-          폰에는 <b className="text-[#2272eb]">홈 화면 추가(설치)</b>로, PC에는 프로그램 또는 브라우저로 —
-          같은 계정으로 어디서나 이어집니다.
-        </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e2e8f0] px-3 py-1 text-[12px] font-semibold">
             <Globe className="h-3.5 w-3.5 text-[#2272eb]" /> {url.replace(/^https?:\/\//, '')}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { PhoneCall, Phone, Check, Users, Info, Cake, Sparkles, History, ChevronRight, X } from 'lucide-react'
+import { Phone, Check, Users, Info, Cake, Sparkles, History, ChevronRight, X } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
 import { listCustomers, type CustomerDataMode } from '@renderer/services/commercial/customerService'
@@ -173,11 +173,9 @@ export default function TodayContactsPage(): JSX.Element {
       {/* 헤더 — 딥네이비 + 골드 */}
       <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <PhoneCall className="h-5 w-5 text-[#2272eb]" />
           <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">오늘의 접촉</h1>
           <span className="text-[13px] font-semibold text-[#64748b]">{dateLabel}</span>
         </div>
-        <p className="mt-1 text-[13px] font-semibold text-[#64748b]">오늘 연락할 고객이 이유와 함께 준비되어 있습니다. 연락하고 한 번만 눌러 기록하세요.</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <span className="rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">오늘 할 연락 {todo.length}건</span>
           <span className="rounded-full bg-white px-3 py-1 text-[12.5px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">
