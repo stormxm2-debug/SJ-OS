@@ -77,7 +77,7 @@ import {
  * 상황별 하루 입원 시 받는 금액을 전 보험사 합산한다. 제안서는 이 화면(브라우저 메모리)에서만 처리하고,
  * AI 요약에는 계산된 숫자만 보낸다. 보험사는 월 보험료 낮은 순으로 왼쪽부터 나열한다.
  *
- * 색상: 이 앱은 slate 스케일 반전 리맵 — 어두운 글씨 text-slate-100/200, 밝은 면 bg-white/bg-slate-950.
+ * 색상: 이 앱은 slate 스케일 반전 리맵 — 어두운 글씨 text-[#0e1e3a], 밝은 면 bg-white/bg-[#f8fafc].
  */
 
 const UNMATCHED = '미분류'
@@ -324,10 +324,10 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
       return (
         <div
           key={offer.company}
-          className={['flex-grow basis-0 rounded-2xl border-2 border-dashed border-slate-800 px-3 py-3', two ? '' : 'min-w-[104px]'].join(' ')}
+          className={['flex-grow basis-0 rounded-2xl border-2 border-dashed border-[#cbd5e1] px-3 py-3', two ? '' : 'min-w-[104px]'].join(' ')}
         >
-          <div className={[name, 'font-bold text-slate-500'].join(' ')}>{offer.company}</div>
-          <div className="mt-1 text-[13px] font-bold text-slate-500">이 담보 없음</div>
+          <div className={[name, 'font-bold text-[#64748b]'].join(' ')}>{offer.company}</div>
+          <div className="mt-1 text-[13px] font-bold text-[#64748b]">이 담보 없음</div>
         </div>
       )
     }
@@ -337,15 +337,15 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
         className={[
           'flex-grow basis-0 rounded-2xl border-2 px-3 py-3',
           two ? '' : 'min-w-[104px]',
-          win ? 'border-emerald-500 bg-emerald-50' : 'border-slate-800 bg-white'
+          win ? 'border-emerald-500 bg-emerald-50' : 'border-[#e2e8f0] bg-white'
         ].join(' ')}
       >
-        <div className={[name, 'font-bold', win ? 'text-emerald-700' : 'text-slate-500'].join(' ')}>{offer.company}</div>
+        <div className={[name, 'font-bold', win ? 'text-emerald-700' : 'text-[#64748b]'].join(' ')}>{offer.company}</div>
         <div
           className={[
             price,
             'mt-0.5 font-extrabold leading-none tracking-tight tabular-nums',
-            win ? 'text-emerald-700' : 'text-slate-200'
+            win ? 'text-emerald-700' : 'text-[#1e293b]'
           ].join(' ')}
         >
           {offer.premiumWon.toLocaleString('ko-KR')}
@@ -361,12 +361,12 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
           </div>
         )}
         {card.amountsDiffer && offer.amountManwon ? (
-          <div className="mt-1 text-[10.5px] text-slate-500 tabular-nums">
+          <div className="mt-1 text-[10.5px] text-[#64748b] tabular-nums">
             {offer.amountManwon.toLocaleString('ko-KR')}만원
             {offer.unitPrice ? ` · ${card.basisLabel} ${offer.unitPrice.toLocaleString('ko-KR')}원` : ''}
           </div>
         ) : null}
-        {card.scopesDiffer && scope ? <div className="mt-1 text-[10.5px] text-slate-500">{scope}</div> : null}
+        {card.scopesDiffer && scope ? <div className="mt-1 text-[10.5px] text-[#64748b]">{scope}</div> : null}
         {chips(offer.company)}
         {aiLines(offer.company)}
       </div>
@@ -376,15 +376,15 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
   return (
     <li
       className={[
-        'rounded-2xl border-2 border-slate-800 bg-white p-3 shadow-sm',
+        'rounded-[22px] border border-[#e2e8f0] bg-white p-3.5 text-[#0e1e3a]',
         card.checked ? '' : 'opacity-45'
       ].join(' ')}
     >
       {big ? (
         <div className="flex items-baseline justify-between gap-2">
-          <span className={[title, 'font-extrabold leading-tight text-slate-100'].join(' ')}>{card.label}</span>
+          <span className={[title, 'font-extrabold leading-tight text-[#0e1e3a]'].join(' ')}>{card.label}</span>
           {card.amountManwon && !card.amountsDiffer ? (
-            <span className="shrink-0 text-[13px] font-bold tabular-nums text-slate-500">
+            <span className="shrink-0 text-[13px] font-bold tabular-nums text-[#64748b]">
               {card.amountManwon.toLocaleString('ko-KR')}만원
             </span>
           ) : null}
@@ -395,12 +395,12 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
             type="checkbox"
             checked={card.checked}
             onChange={(e) => card.toggle(e.target.checked)}
-            className="mt-0.5 h-5 w-5 shrink-0 accent-indigo-600"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-[#2272eb]"
           />
           <span className="flex flex-1 items-baseline justify-between gap-2">
-            <span className={[title, 'font-extrabold leading-tight text-slate-100'].join(' ')}>{card.label}</span>
+            <span className={[title, 'font-extrabold leading-tight text-[#0e1e3a]'].join(' ')}>{card.label}</span>
             {card.amountManwon && !card.amountsDiffer ? (
-              <span className="shrink-0 text-[12px] font-bold tabular-nums text-slate-500">
+              <span className="shrink-0 text-[12px] font-bold tabular-nums text-[#64748b]">
                 {card.amountManwon.toLocaleString('ko-KR')}만원
               </span>
             ) : null}
@@ -418,7 +418,7 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
         {two ? (
           <>
             {box(card.offers[0])}
-            <div className="self-center text-[12px] font-extrabold text-slate-600">VS</div>
+            <div className="self-center text-[12px] font-extrabold text-[#94a3b8]">VS</div>
             {box(card.offers[1])}
           </>
         ) : (
@@ -1438,21 +1438,23 @@ export default function HospitalCoveragePage(): JSX.Element {
   return (
     <div className="space-y-4 pb-16">
       {/* 헤더 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-[#0e1e3a] px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <FileSpreadsheet className="h-4 w-4 text-[#e6c877]" />
-          <h1 className="text-sm font-extrabold text-white">가입제안서 담보 정리</h1>
-          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/80">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
+            <FileSpreadsheet className="h-5 w-5 text-[#2272eb]" />
+          </span>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">가입제안서 담보 정리</h1>
+          <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[12px] font-bold text-[#1b64da]">
             제안서 {docs.length}건 · 담보 {checkedCount}/{itemCount}
           </span>
         </div>
-        <button type="button" onClick={resetAll} className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-white/10">
+        <button type="button" onClick={resetAll} className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-[12.5px] font-bold text-[#475569] transition hover:bg-[#f8fafc]">
           <RotateCcw className="h-3.5 w-3.5" /> 전체 초기화
         </button>
       </div>
 
       {/* 탭 */}
-      <div className="flex gap-1 overflow-x-auto border-b border-slate-800">
+      <div className="flex gap-1 overflow-x-auto rounded-2xl bg-[#f1f5f9] p-1">
         {(
           [
             ['upload', '1 제안서 올리기', docs.length ? `${docs.length}건` : ''],
@@ -1465,16 +1467,16 @@ export default function HospitalCoveragePage(): JSX.Element {
             type="button"
             onClick={() => setTab(key)}
             className={[
-              'whitespace-nowrap border-b-2 px-3 py-2 text-[13px] font-bold transition',
-              tab === key ? 'border-indigo-500 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-200'
+              'flex-1 whitespace-nowrap rounded-xl px-3 py-2.5 text-[14px] font-bold transition',
+              tab === key ? 'bg-white text-[#2272eb] shadow-[0_1px_3px_rgba(15,23,42,0.08)]' : 'text-[#64748b] hover:text-[#0e1e3a]'
             ].join(' ')}
           >
-            {label} {count ? <span className="ml-1 text-[11px] font-medium text-slate-500">{count}</span> : null}
+            {label} {count ? <span className="ml-1 text-[11px] font-medium text-[#64748b]">{count}</span> : null}
           </button>
         ))}
       </div>
 
-      {busy ? <div className="rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2.5 text-[13px] font-medium text-indigo-700">{busy}</div> : null}
+      {busy ? <div className="rounded-xl border border-[#cfe3ff] bg-[#e8f3ff] px-3 py-2.5 text-[13px] font-medium text-[#1b64da]">{busy}</div> : null}
       {error ? <div className="whitespace-pre-line rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[13px] font-medium text-rose-700">{error}</div> : null}
       {notice && !error ? <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[13px] font-medium text-emerald-700">{notice}</div> : null}
 
@@ -1494,11 +1496,11 @@ export default function HospitalCoveragePage(): JSX.Element {
               addFiles(e.dataTransfer.files)
             }}
             className={[
-              'cursor-pointer rounded-2xl border-2 border-dashed bg-white px-4 py-8 text-center shadow-sm transition',
-              dragOver ? 'border-indigo-400 bg-indigo-50' : 'border-slate-700 hover:border-indigo-400'
+              'cursor-pointer rounded-2xl border-2 border-dashed bg-white px-4 py-8 text-center transition',
+              dragOver ? 'border-[#7ab0f5] bg-[#e8f3ff]' : 'border-[#cbd5e1] hover:border-[#7ab0f5]'
             ].join(' ')}
           >
-            <Upload className="mx-auto h-7 w-7 text-slate-500" />
+            <Upload className="mx-auto h-7 w-7 text-[#64748b]" />
             <p className="mt-2 text-[14px] font-bold text-[#0e1e3a]">가입제안서 PDF·엑셀을 끌어다 놓거나 눌러서 고르세요</p>
             <p className="mt-1 text-[12px] text-[#64748b]">여러 회사 한꺼번에 올리면 모두 나란히 비교 · '회사명' 칸이 있는 고객 엑셀 양식은 양식으로 등록됩니다</p>
             <input
@@ -1515,11 +1517,11 @@ export default function HospitalCoveragePage(): JSX.Element {
           </div>
 
           {pending.length > 0 ? (
-            <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
               <ul className="space-y-1.5">
                 {pending.map((file, i) => (
-                  <li key={`${file.name}-${i}`} className="flex items-center gap-2 rounded-lg bg-slate-950 px-3 py-2 text-[12px] text-slate-200">
-                    <FileText className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                  <li key={`${file.name}-${i}`} className="flex items-center gap-2 rounded-lg bg-[#f8fafc] px-3 py-2 text-[12px] text-[#1e293b]">
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
                     <span className="flex-1 truncate">{file.name}</span>
                     <button type="button" onClick={() => setPending((prev) => prev.filter((_, j) => j !== i))} className="text-rose-500">
                       <Trash2 className="h-3.5 w-3.5" />
@@ -1531,7 +1533,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                 type="button"
                 disabled={Boolean(busy)}
                 onClick={() => void analyze()}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-4 py-2 text-[13px] font-bold text-white transition hover:opacity-90 disabled:opacity-50"
+                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-4 py-2 text-[13px] font-bold text-white transition hover:opacity-90 disabled:opacity-50"
               >
                 {docs.length ? '추가 분석하기' : '분석 시작'} ({pending.length}건)
               </button>
@@ -1540,26 +1542,26 @@ export default function HospitalCoveragePage(): JSX.Element {
 
           {docs.length > 0 ? (
             <div className="space-y-2">
-              <h2 className="px-1 text-sm font-bold text-slate-100">분석된 제안서</h2>
-              <p className="px-1 text-[12px] text-slate-500">회사명·보험료가 다르면 고치세요. 같은 회사 제안서가 여러 건이면 보험료는 합산됩니다.</p>
+              <h2 className="px-1 text-sm font-bold text-[#0e1e3a]">분석된 제안서</h2>
+              <p className="px-1 text-[12px] text-[#64748b]">회사명·보험료가 다르면 고치세요. 같은 회사 제안서가 여러 건이면 보험료는 합산됩니다.</p>
               <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
                 {docs.map((doc) => (
-                  <div key={doc.id} className="rounded-2xl border border-slate-800 bg-white p-3 shadow-sm">
-                    <div className="truncate text-[11px] text-slate-500" title={doc.fileName}>{doc.fileName}</div>
+                  <div key={doc.id} className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-3">
+                    <div className="truncate text-[11px] text-[#64748b]" title={doc.fileName}>{doc.fileName}</div>
                     <div className="mt-2 grid grid-cols-2 gap-2">
-                      <label className="text-[11px] font-semibold text-slate-500">
+                      <label className="text-[11px] font-semibold text-[#64748b]">
                         회사
                         <input value={doc.company} onChange={(e) => updateDoc(doc.id, { company: e.target.value })} placeholder="회사명 입력"
-                          className="mt-1 w-full rounded-md border border-slate-700 bg-white px-2 py-1 text-[12px] text-slate-200 outline-none focus:border-indigo-400" />
+                          className="mt-1 w-full rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-[12px] text-[#1e293b] outline-none focus:border-[#7ab0f5]" />
                       </label>
-                      <label className="text-[11px] font-semibold text-slate-500">
+                      <label className="text-[11px] font-semibold text-[#64748b]">
                         월 보험료(원)
                         <input type="number" value={doc.totalPremium ?? ''} onChange={(e) => updateDoc(doc.id, { totalPremium: e.target.value === '' ? null : Number(e.target.value) })}
-                          className="mt-1 w-full rounded-md border border-slate-700 bg-white px-2 py-1 text-right text-[12px] tabular-nums text-slate-200 outline-none focus:border-indigo-400" />
+                          className="mt-1 w-full rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-right text-[12px] tabular-nums text-[#1e293b] outline-none focus:border-[#7ab0f5]" />
                       </label>
                     </div>
                     <div className="mt-2 flex items-center justify-between text-[11px]">
-                      <span className="text-slate-500">
+                      <span className="text-[#64748b]">
                         담보 {doc.items.length}건 · 체크 {doc.items.filter((it) => it.checked).length}건{doc.payback ? ' · 페이백 o' : ''}
                       </span>
                       <button type="button" onClick={() => setDocs((prev) => prev.filter((d) => d.id !== doc.id))} className="font-semibold text-rose-500">
@@ -1582,7 +1584,7 @@ export default function HospitalCoveragePage(): JSX.Element {
       {tab === 'items' ? (
         <div className="space-y-3">
           {docs.length === 0 ? (
-            <div className="rounded-2xl border border-slate-800 bg-white p-6 text-center text-[13px] text-slate-500 shadow-sm">먼저 제안서를 올려주세요.</div>
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-6 text-center text-[14px] text-[#64748b]">먼저 제안서를 올려주세요.</div>
           ) : (
             <>
               {/* 1) 어떤 보험을 볼지 고르기 */}
@@ -1599,16 +1601,16 @@ export default function HospitalCoveragePage(): JSX.Element {
                       className={[
                         'rounded-2xl border-2 px-3 py-3 text-center transition',
                         active
-                          ? 'border-indigo-500 bg-indigo-50 shadow-sm'
+                          ? 'border-[#2272eb] bg-[#e8f3ff] shadow-sm'
                           : none
-                            ? 'border-slate-800 bg-white opacity-50'
-                            : 'border-slate-800 bg-white hover:border-indigo-300'
+                            ? 'border-[#e2e8f0] bg-white opacity-50'
+                            : 'border-[#e2e8f0] bg-white hover:border-[#7ab0f5]'
                       ].join(' ')}
                     >
-                      <span className={['block text-[15px] font-extrabold', active ? 'text-indigo-700' : 'text-slate-100'].join(' ')}>
+                      <span className={['block text-[15px] font-extrabold', active ? 'text-[#1b64da]' : 'text-[#0e1e3a]'].join(' ')}>
                         {p.label}
                       </span>
-                      <span className="mt-0.5 block text-[12px] font-semibold text-slate-500 tabular-nums">
+                      <span className="mt-0.5 block text-[12px] font-semibold text-[#64748b] tabular-nums">
                         {none ? '없음' : `담보 ${c.total}개`}
                       </span>
                     </button>
@@ -1618,14 +1620,14 @@ export default function HospitalCoveragePage(): JSX.Element {
 
               {/* 보기 전환 — 설계사용(작업) / 고객용(보여주기).
                   고객 앞에서는 체크박스나 설정이 보이면 안 된다. 고른 값은 기기에 저장된다. */}
-              <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-800 bg-white px-3 py-2.5 shadow-sm">
-                <div className="flex rounded-xl bg-slate-950 p-1">
+              <div className="flex flex-wrap items-center gap-2 rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] px-3 py-2.5">
+                <div className="flex rounded-xl bg-[#f8fafc] p-1">
                   <button
                     type="button"
                     onClick={() => setView(setViewMode(view, 'fc'))}
                     className={[
                       'rounded-lg px-3 py-1.5 text-[13px] font-extrabold transition',
-                      view.mode === 'fc' ? 'bg-indigo-600 text-white' : 'text-slate-400'
+                      view.mode === 'fc' ? 'bg-[#2272eb] text-white' : 'text-[#475569]'
                     ].join(' ')}
                   >
                     설계사용
@@ -1635,7 +1637,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                     onClick={() => setView(setViewMode(view, 'customer'))}
                     className={[
                       'rounded-lg px-3 py-1.5 text-[13px] font-extrabold transition',
-                      view.mode === 'customer' ? 'bg-indigo-600 text-white' : 'text-slate-400'
+                      view.mode === 'customer' ? 'bg-[#2272eb] text-white' : 'text-[#475569]'
                     ].join(' ')}
                   >
                     고객용
@@ -1643,7 +1645,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                 </div>
 
                 <div className="flex flex-1 items-center justify-end gap-1.5">
-                  <span className="text-[11px] font-bold text-slate-500">고객에게 보여줄 방식</span>
+                  <span className="text-[11px] font-bold text-[#64748b]">고객에게 보여줄 방식</span>
                   <button
                     type="button"
                     onClick={() => setView(setCustomerStyle(view, 'versus'))}
@@ -1651,7 +1653,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                       'rounded-lg border-2 px-2.5 py-1.5 text-[12px] font-extrabold transition',
                       view.customerStyle === 'versus'
                         ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
-                        : 'border-slate-800 bg-white text-slate-300'
+                        : 'border-[#e2e8f0] bg-white text-[#334155]'
                     ].join(' ')}
                   >
                     대결
@@ -1663,7 +1665,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                       'rounded-lg border-2 px-2.5 py-1.5 text-[12px] font-extrabold transition',
                       view.customerStyle === 'receipt'
                         ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
-                        : 'border-slate-800 bg-white text-slate-300'
+                        : 'border-[#e2e8f0] bg-white text-[#334155]'
                     ].join(' ')}
                   >
                     견적서
@@ -1675,12 +1677,12 @@ export default function HospitalCoveragePage(): JSX.Element {
                 /* ---------- 고객에게 보여주는 화면 ---------- */
                 <div className="space-y-3">
                   {mix.rows.length === 0 ? (
-                    <div className="rounded-2xl border border-slate-800 bg-white p-6 text-center text-[13px] text-slate-500 shadow-sm">
+                    <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-6 text-center text-[14px] text-[#64748b]">
                       보여줄 담보가 없습니다. 설계사용으로 돌아가 담보를 골라주세요.
                     </div>
                   ) : view.customerStyle === 'versus' ? (
                     <>
-                      <div className="rounded-2xl bg-[#0e1e3a] px-4 py-4 text-white">
+                      <div className="rounded-2xl bg-[#2272eb] px-4 py-4 text-white">
                         <div className="text-[13px] font-semibold opacity-80">{planLabel} · 담보마다 저렴한 회사로</div>
                         <div className="mt-1 text-[34px] font-extrabold leading-none tracking-tight tabular-nums">
                           매달 {mix.mixPremium ? won(mix.mixPremium) : '확인 필요'}
@@ -1699,17 +1701,17 @@ export default function HospitalCoveragePage(): JSX.Element {
                       </ul>
 
                       {shownSoleRows.length > 0 ? (
-                        <div className="rounded-2xl border-2 border-slate-800 bg-white p-3 shadow-sm">
-                          <p className="text-[13px] font-extrabold text-slate-100">한 회사에만 있는 담보</p>
+                        <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-3.5 text-[#0e1e3a]">
+                          <p className="text-[13px] font-extrabold text-[#0e1e3a]">한 회사에만 있는 담보</p>
                           <ul className="mt-2 space-y-1.5">
                             {shownSoleRows.map((row) => {
                               const only = compareCompanies.find((c) => row.byCompany[c]?.premium)
                               const cell = only ? row.byCompany[only] : null
                               return (
                                 <li key={row.key} className="flex items-baseline justify-between gap-2">
-                                  <span className="text-[14px] font-bold text-slate-200">{row.label}</span>
-                                  <span className="shrink-0 text-[13px] font-bold text-slate-500">
-                                    {only} <span className="tabular-nums text-slate-200">{cell?.premium ? won(cell.premium) : '-'}</span>
+                                  <span className="text-[14px] font-bold text-[#1e293b]">{row.label}</span>
+                                  <span className="shrink-0 text-[13px] font-bold text-[#64748b]">
+                                    {only} <span className="tabular-nums text-[#1e293b]">{cell?.premium ? won(cell.premium) : '-'}</span>
                                   </span>
                                 </li>
                               )
@@ -1720,30 +1722,30 @@ export default function HospitalCoveragePage(): JSX.Element {
                     </>
                   ) : (
                     /* 견적서 — 종이 한 장처럼. 그대로 보여주거나 출력한다. */
-                    <div className="rounded-2xl border border-slate-800 bg-white p-5 shadow-sm">
-                      <div className="border-b-2 border-slate-100 pb-3 text-center">
-                        <div className="text-[19px] font-extrabold tracking-[0.2em] text-slate-100">보험 설계안</div>
-                        <div className="mt-1 text-[12px] text-slate-500">{planLabel} · 담보마다 저렴한 회사로 나누어 설계</div>
+                    <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-5">
+                      <div className="border-b-2 border-[#f1f5f9] pb-3 text-center">
+                        <div className="text-[19px] font-extrabold tracking-[0.2em] text-[#0e1e3a]">보험 설계안</div>
+                        <div className="mt-1 text-[12px] text-[#64748b]">{planLabel} · 담보마다 저렴한 회사로 나누어 설계</div>
                       </div>
 
-                      <div className="flex justify-between border-b border-dashed border-slate-700 py-2 text-[11px] font-bold text-slate-500">
+                      <div className="flex justify-between border-b border-dashed border-[#cbd5e1] py-2 text-[11px] font-bold text-[#64748b]">
                         <span>담보 · 가입금액</span>
                         <span>회사 · 월 보험료</span>
                       </div>
 
                       <ul>
                         {mix.rows.map((row) => (
-                          <li key={row.key} className="flex items-center justify-between gap-3 border-b border-dashed border-slate-800 py-2.5">
+                          <li key={row.key} className="flex items-center justify-between gap-3 border-b border-dashed border-[#e2e8f0] py-2.5">
                             <span className="flex-1">
-                              <span className="block text-[14px] font-bold text-slate-100">{row.label}</span>
-                              <span className="block text-[11.5px] text-slate-500">
+                              <span className="block text-[14px] font-bold text-[#0e1e3a]">{row.label}</span>
+                              <span className="block text-[11.5px] text-[#64748b]">
                                 {row.best?.amountManwon ? `${row.best.amountManwon.toLocaleString('ko-KR')}만원` : '가입금액 확인 필요'}
                                 {row.best && row.best.coverageName !== row.label ? ` · ${row.best.coverageName}` : ''}
                               </span>
                             </span>
                             <span className="shrink-0 text-right">
-                              <span className="block text-[11.5px] font-bold text-indigo-700">{row.best?.company ?? '-'}</span>
-                              <span className="block text-[15px] font-extrabold tabular-nums text-slate-100">
+                              <span className="block text-[11.5px] font-bold text-[#1b64da]">{row.best?.company ?? '-'}</span>
+                              <span className="block text-[15px] font-extrabold tabular-nums text-[#0e1e3a]">
                                 {row.best?.premiumWon ? row.best.premiumWon.toLocaleString('ko-KR') : '-'}
                               </span>
                             </span>
@@ -1751,16 +1753,16 @@ export default function HospitalCoveragePage(): JSX.Element {
                         ))}
                       </ul>
 
-                      <div className="mt-3 flex items-baseline justify-between border-t-2 border-slate-100 pt-3">
-                        <span className="text-[15px] font-extrabold text-slate-100">매달 내는 돈</span>
-                        <span className="text-[27px] font-extrabold tracking-tight tabular-nums text-slate-100">
+                      <div className="mt-3 flex items-baseline justify-between border-t-2 border-[#f1f5f9] pt-3">
+                        <span className="text-[15px] font-extrabold text-[#0e1e3a]">매달 내는 돈</span>
+                        <span className="text-[27px] font-extrabold tracking-tight tabular-nums text-[#0e1e3a]">
                           {mix.mixPremium ? won(mix.mixPremium) : '확인 필요'}
                         </span>
                       </div>
 
                       {mix.cheapestSingle && mix.savedVsSingle !== null && mix.savedVsSingle > 0 ? (
-                        <div className="mt-3 space-y-1.5 rounded-xl bg-slate-950 px-4 py-3">
-                          <div className="flex justify-between text-[12.5px] text-slate-300">
+                        <div className="mt-3 space-y-1.5 rounded-xl bg-[#f8fafc] px-4 py-3">
+                          <div className="flex justify-between text-[12.5px] text-[#334155]">
                             <span>한 회사에 다 넣으면 ({mix.cheapestSingle.company})</span>
                             <span className="font-bold tabular-nums">{won(mix.cheapestSingle.premium)}</span>
                           </div>
@@ -1775,7 +1777,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                         </div>
                       ) : null}
 
-                      <p className="mt-3 text-[10.5px] leading-relaxed text-slate-500">
+                      <p className="mt-3 text-[10.5px] leading-relaxed text-[#64748b]">
                         보장 범위가 다른 담보는 담보명 옆에 회사가 실제로 넣은 담보를 적었습니다.
                         최종 보험료는 심사 결과에 따라 달라질 수 있습니다.
                       </p>
@@ -1786,7 +1788,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                     <button
                       type="button"
                       onClick={() => setView(setViewMode(view, 'fc'))}
-                      className="rounded-xl border-2 border-slate-700 bg-white px-3 py-3 text-[14px] font-extrabold text-slate-200"
+                      className="rounded-xl border border-[#cbd5e1] bg-white px-3 py-3 text-[14px] font-extrabold text-[#1e293b]"
                     >
                       설계사용으로 돌아가기
                     </button>
@@ -1794,7 +1796,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                       type="button"
                       onClick={downloadPlanExcel}
                       disabled={Boolean(busy)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-slate-700 bg-white px-3 py-3 text-[14px] font-extrabold text-slate-200 disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3 py-3 text-[14px] font-extrabold text-[#1e293b] disabled:opacity-50"
                     >
                       <Download className="h-4 w-4" /> 엑셀로 받기
                     </button>
@@ -1828,18 +1830,18 @@ export default function HospitalCoveragePage(): JSX.Element {
                     {compareBlocker.perDoc.map((d) => (
                       <li key={d.id} className="rounded-xl border border-amber-200 bg-white px-3 py-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[12px] font-bold text-slate-200">{d.fileName}</span>
-                          <span className="text-[12px] font-bold text-slate-500">{planLabel} 담보 {d.count}개</span>
+                          <span className="text-[12px] font-bold text-[#1e293b]">{d.fileName}</span>
+                          <span className="text-[12px] font-bold text-[#64748b]">{planLabel} 담보 {d.count}개</span>
                         </div>
                         <div className="mt-1.5 flex items-center gap-2">
-                          <span className="text-[11.5px] font-bold text-slate-500">보험사</span>
+                          <span className="text-[11.5px] font-bold text-[#64748b]">보험사</span>
                           <input
                             value={d.company}
                             onChange={(e) => updateDoc(d.id, { company: e.target.value })}
                             placeholder="회사명을 직접 입력"
                             className={[
-                              'flex-1 rounded-lg border px-2.5 py-1.5 text-[13px] font-bold text-slate-200 outline-none focus:border-indigo-400',
-                              d.company ? 'border-slate-700 bg-white' : 'border-amber-400 bg-amber-50'
+                              'flex-1 rounded-lg border px-2.5 py-1.5 text-[13px] font-bold text-[#1e293b] outline-none focus:border-[#7ab0f5]',
+                              d.company ? 'border-[#cbd5e1] bg-white' : 'border-amber-400 bg-amber-50'
                             ].join(' ')}
                           />
                         </div>
@@ -1857,17 +1859,17 @@ export default function HospitalCoveragePage(): JSX.Element {
 
               {/* 2) 결론 — 담보마다 싼 회사로 나누면 얼마인가 */}
               {mix.rows.length > 0 ? (
-                <div className="space-y-3 rounded-2xl border-2 border-indigo-300 bg-white p-4 shadow-sm">
+                <div className="space-y-3 rounded-[22px] border-2 border-[#2272eb] bg-white p-4 text-[#0e1e3a]">
                   <div>
-                    <h3 className="text-[15px] font-extrabold text-slate-100">담보마다 싼 회사로 나누면?</h3>
-                    <p className="mt-0.5 text-[12px] text-slate-500">
+                    <h3 className="text-[15px] font-extrabold text-[#0e1e3a]">담보마다 싼 회사로 나누면?</h3>
+                    <p className="mt-0.5 text-[12px] text-[#64748b]">
                       제안서 {mixCompanies.length}건을 담보 {mix.rows.length}개로 쪼개서 하나씩 더 싼 쪽을 골랐습니다
                     </p>
                   </div>
 
                   {/* 큰 숫자 — 얼마 내고, 얼마 아끼나 */}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <div className="rounded-xl bg-[#0e1e3a] px-4 py-3 text-white">
+                    <div className="rounded-xl bg-[#2272eb] px-4 py-3 text-white">
                       <div className="text-[12px] font-semibold opacity-80">나눠서 가입하면 매달</div>
                       <div className="mt-0.5 text-[26px] font-extrabold leading-tight tabular-nums">
                         {mix.mixPremium ? won(mix.mixPremium) : '확인 필요'}
@@ -1884,9 +1886,9 @@ export default function HospitalCoveragePage(): JSX.Element {
                         </div>
                       </div>
                     ) : (
-                      <div className="rounded-xl border-2 border-slate-800 bg-slate-950 px-4 py-3">
-                        <div className="text-[12px] font-semibold text-slate-500">한 회사에 다 넣기</div>
-                        <div className="mt-0.5 text-[13px] font-bold leading-relaxed text-slate-300">
+                      <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3">
+                        <div className="text-[12px] font-semibold text-[#64748b]">한 회사에 다 넣기</div>
+                        <div className="mt-0.5 text-[13px] font-bold leading-relaxed text-[#334155]">
                           고른 담보를 전부 가진 회사가 한 곳도 없어, 한 회사로만 가입하는 경우와는 비교하지 않았습니다
                         </div>
                       </div>
@@ -1896,17 +1898,17 @@ export default function HospitalCoveragePage(): JSX.Element {
                   {/* 어느 회사에서 무엇을 사는지 — 결론을 한 줄로 */}
                   {planRoles.length > 0 ? (
                     <div className="space-y-1.5">
-                      <p className="text-[12px] font-bold text-slate-300">어디서 무엇을 사나요</p>
+                      <p className="text-[12px] font-bold text-[#334155]">어디서 무엇을 사나요</p>
                       <ul className="space-y-1">
                         {planRoles.map((role) => (
                           <li
                             key={role.company}
-                            className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2"
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2"
                           >
-                            <span className="text-[13px] font-extrabold text-slate-100">{role.company}</span>
-                            <span className="text-[12px] font-semibold text-slate-500">
+                            <span className="text-[13px] font-extrabold text-[#0e1e3a]">{role.company}</span>
+                            <span className="text-[12px] font-semibold text-[#64748b]">
                               담보 {role.count}개 · 매달{' '}
-                              <span className="font-extrabold tabular-nums text-slate-200">{won(role.premium)}</span>
+                              <span className="font-extrabold tabular-nums text-[#1e293b]">{won(role.premium)}</span>
                             </span>
                           </li>
                         ))}
@@ -1914,7 +1916,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                     </div>
                   ) : null}
 
-                  <p className="text-[11px] leading-relaxed text-slate-500">
+                  <p className="text-[11px] leading-relaxed text-[#64748b]">
                     아래에서 담보마다 <span className="font-bold text-emerald-700">초록으로 이긴 회사</span>가 고른 곳입니다.
                     같은 보장금액으로 맞춰 비교하고, 회사마다 넣는 담보가 다른 자리(뇌혈관질환과 뇌졸중 등)는 한 줄에서 맞붙여
                     한 곳만 고릅니다 — 둘 다 더해 보험료가 부풀려지지 않게 합니다.
@@ -1931,10 +1933,10 @@ export default function HospitalCoveragePage(): JSX.Element {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-[13px] font-extrabold text-amber-900">{planNote.headline}</p>
                         <div className="flex items-center gap-1.5">
-                          <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                          <span className="rounded-full bg-[#fde68a] px-2 py-0.5 text-[10px] font-bold text-amber-900">
                             {planNote.source === 'ai' ? 'AI가 씀' : '기본 설명'}
                           </span>
-                          <button type="button" onClick={copyPlanNote} className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100">
+                          <button type="button" onClick={copyPlanNote} className="rounded-lg border border-amber-300 bg-white px-2 py-1 text-[11px] font-bold text-amber-800 hover:bg-[#fef3c7]">
                             복사
                           </button>
                         </div>
@@ -1952,10 +1954,10 @@ export default function HospitalCoveragePage(): JSX.Element {
 
                   {/* 버튼 — 크게 */}
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <button type="button" onClick={explainPlan} disabled={Boolean(busy)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-amber-300 bg-amber-50 px-3 py-2.5 text-[13px] font-extrabold text-amber-800 transition hover:bg-amber-100 disabled:opacity-50">
+                    <button type="button" onClick={explainPlan} disabled={Boolean(busy)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-amber-300 bg-amber-50 px-3 py-2.5 text-[13px] font-extrabold text-amber-800 transition hover:bg-[#fef3c7] disabled:opacity-50">
                       <Sparkles className="h-4 w-4" /> 고객에게 설명할 말 3가지
                     </button>
-                    <button type="button" onClick={downloadPlanExcel} disabled={Boolean(busy)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border-2 border-slate-700 bg-white px-3 py-2.5 text-[13px] font-extrabold text-slate-200 transition hover:bg-slate-950 disabled:opacity-50">
+                    <button type="button" onClick={downloadPlanExcel} disabled={Boolean(busy)} className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[13px] font-extrabold text-[#1e293b] transition hover:bg-[#f8fafc] disabled:opacity-50">
                       <Download className="h-4 w-4" /> 엑셀로 받기
                     </button>
                   </div>
@@ -1985,7 +1987,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                       type="button"
                       disabled={Boolean(busy)}
                       onClick={() => void downloadExcel()}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-2 text-[12px] font-bold text-white disabled:opacity-50"
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-2 text-[12px] font-bold text-white disabled:opacity-50"
                     >
                       <Download className="h-3.5 w-3.5" /> 비교표 엑셀 받기
                     </button>
@@ -2000,29 +2002,29 @@ export default function HospitalCoveragePage(): JSX.Element {
 
               {/* 회사마다 다른 특약 — 자동으로는 못 붙는다. FC 가 직접 묶고, 넣고 뺀다. */}
               {soleRows.length > 0 ? (
-                <details className="rounded-2xl border border-slate-800 bg-white shadow-sm">
-                  <summary className="cursor-pointer px-4 py-3 text-[13px] font-bold text-slate-100">
+                <details className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]">
+                  <summary className="cursor-pointer px-4 py-3 text-[13px] font-bold text-[#0e1e3a]">
                     회사마다 다른 특약 {soleRows.length}개
-                    <span className="ml-1.5 text-[11px] font-medium text-slate-500">직접 묶어서 비교할 수 있습니다</span>
+                    <span className="ml-1.5 text-[11px] font-medium text-[#64748b]">직접 묶어서 비교할 수 있습니다</span>
                   </summary>
 
-                  <div className="border-t border-slate-800 p-3">
-                    <p className="text-[11.5px] leading-relaxed text-slate-500">
+                  <div className="border-t border-[#e2e8f0] p-3">
+                    <p className="text-[11.5px] leading-relaxed text-[#64748b]">
                       한쪽 제안서에만 있거나, 이름이 너무 달라 자동으로 맞붙이지 못한 담보입니다. 같은 성격이라고 보시면{' '}
-                      <span className="font-bold text-indigo-700">묶기</span>를 양쪽에서 한 번씩 눌러주세요. 위에 대결 카드로 올라갑니다.
+                      <span className="font-bold text-[#1b64da]">묶기</span>를 양쪽에서 한 번씩 눌러주세요. 위에 대결 카드로 올라갑니다.
                       체크를 끄면 합계에서 빠집니다.
                     </p>
 
                     {pairPick ? (
-                      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border-2 border-indigo-300 bg-indigo-50 px-3 py-2">
-                        <span className="text-[12px] font-bold text-indigo-700">
+                      <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border-2 border-[#b3d4ff] bg-[#e8f3ff] px-3 py-2">
+                        <span className="text-[12px] font-bold text-[#1b64da]">
                           {pairPick.company} · {pairPick.label}
                         </span>
-                        <span className="text-[12px] font-semibold text-indigo-700">→ 반대쪽 회사에서 짝이 될 담보의 묶기를 누르세요</span>
+                        <span className="text-[12px] font-semibold text-[#1b64da]">→ 반대쪽 회사에서 짝이 될 담보의 묶기를 누르세요</span>
                         <button
                           type="button"
                           onClick={() => setPairPick(null)}
-                          className="ml-auto rounded-lg border border-indigo-300 bg-white px-2 py-1 text-[11px] font-bold text-indigo-700"
+                          className="ml-auto rounded-lg border border-[#b3d4ff] bg-white px-2 py-1 text-[11px] font-bold text-[#1b64da]"
                         >
                           취소
                         </button>
@@ -2055,8 +2057,8 @@ export default function HospitalCoveragePage(): JSX.Element {
                       {soleByCompany.map(({ company, rows }) => (
                         <div key={company}>
                           <div className="mb-1.5 flex items-baseline justify-between gap-2 px-0.5">
-                            <span className="text-[12.5px] font-extrabold text-slate-100">{company}</span>
-                            <span className="text-[11px] font-semibold text-slate-500">{rows.length}개</span>
+                            <span className="text-[12.5px] font-extrabold text-[#0e1e3a]">{company}</span>
+                            <span className="text-[11px] font-semibold text-[#64748b]">{rows.length}개</span>
                           </div>
                           <ul className="space-y-1">
                             {rows.map(({ row, cell }) => {
@@ -2066,7 +2068,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                                   key={row.key}
                                   className={[
                                     'flex items-center gap-2 rounded-xl border px-2.5 py-2',
-                                    picked ? 'border-indigo-400 bg-indigo-50' : 'border-slate-800 bg-white',
+                                    picked ? 'border-[#7ab0f5] bg-[#e8f3ff]' : 'border-[#e2e8f0] bg-white',
                                     row.checked ? '' : 'opacity-55'
                                   ].join(' ')}
                                 >
@@ -2074,11 +2076,11 @@ export default function HospitalCoveragePage(): JSX.Element {
                                     type="checkbox"
                                     checked={row.checked}
                                     onChange={(e) => toggleCompareRow(row, e.target.checked)}
-                                    className="h-5 w-5 shrink-0 accent-indigo-600"
+                                    className="h-5 w-5 shrink-0 accent-[#2272eb]"
                                   />
                                   <span className="flex-1">
-                                    <span className="block text-[12.5px] font-bold leading-tight text-slate-100">{row.label}</span>
-                                    <span className="block text-[11px] tabular-nums text-slate-500">
+                                    <span className="block text-[12.5px] font-bold leading-tight text-[#0e1e3a]">{row.label}</span>
+                                    <span className="block text-[11px] tabular-nums text-[#64748b]">
                                       {cell.amountManwon ? `${cell.amountManwon.toLocaleString('ko-KR')}만원 · ` : ''}
                                       {cell.premium ? won(cell.premium) : '-'}
                                     </span>
@@ -2088,7 +2090,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                                     onClick={() => addToPair(row.items, company, row.label)}
                                     className={[
                                       'shrink-0 rounded-lg border-2 px-2 py-1 text-[11px] font-extrabold',
-                                      picked ? 'border-indigo-500 bg-indigo-600 text-white' : 'border-slate-700 bg-white text-slate-300'
+                                      picked ? 'border-[#2272eb] bg-[#2272eb] text-white' : 'border-[#cbd5e1] bg-white text-[#334155]'
                                     ].join(' ')}
                                   >
                                     {picked ? '고름' : '묶기'}
@@ -2097,7 +2099,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                               )
                             })}
                             {rows.length === 0 ? (
-                              <li className="rounded-xl border border-dashed border-slate-800 px-2.5 py-3 text-center text-[11.5px] text-slate-500">
+                              <li className="rounded-xl border border-dashed border-[#e2e8f0] px-2.5 py-3 text-center text-[11.5px] text-[#64748b]">
                                 이 회사만 가진 담보가 없습니다
                               </li>
                             ) : null}
@@ -2111,30 +2113,30 @@ export default function HospitalCoveragePage(): JSX.Element {
 
               {/* 예전 표 — 익숙한 FC 를 위해 남기되 접어 둔다. 기본은 위 카드로 본다. */}
               {compareRows.length > 0 ? (
-                <details className="rounded-2xl border border-slate-800 bg-white shadow-sm">
-                  <summary className="cursor-pointer px-4 py-3 text-[13px] font-bold text-slate-100">
+                <details className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]">
+                  <summary className="cursor-pointer px-4 py-3 text-[13px] font-bold text-[#0e1e3a]">
                     표로 한 번에 보기
-                    <span className="ml-1.5 text-[11px] font-medium text-slate-500">
+                    <span className="ml-1.5 text-[11px] font-medium text-[#64748b]">
                       담보 {compareRows.length}개 × 회사 {compareCompanies.length}곳
                     </span>
                   </summary>
-                  <div className="border-t border-slate-800">
+                  <div className="border-t border-[#e2e8f0]">
                                 {compareRows.length > 0 ? (
                     <div className="bg-white">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2e8f0] px-4 py-3">
                         <div>
-                          <h3 className="text-[14px] font-extrabold text-slate-100">보험사별 담보 비교표</h3>
-                          <p className="mt-0.5 text-[11px] text-slate-500">
-                            <span className="rounded bg-sky-100 px-1 font-bold text-blue-700">파란 칸</span>이 담보마다 고른 회사,{' '}
+                          <h3 className="text-[14px] font-extrabold text-[#0e1e3a]">보험사별 담보 비교표</h3>
+                          <p className="mt-0.5 text-[11px] text-[#64748b]">
+                            <span className="rounded bg-[#e0f2fe] px-1 font-bold text-blue-700">파란 칸</span>이 담보마다 고른 회사,{' '}
                             <span className="font-bold text-rose-600">빨간 숫자</span>가 제일 비싼 곳입니다 · 큰 숫자는 월 보험료,{' '}
                             아랫줄 작은 숫자는 같은 금액으로 맞췄을 때의 보험료(진단비 1,000만원당 · 소액담보 100만원당 · 입원일당 1만원당)
                           </p>
                         </div>
                         <div className="flex gap-1.5">
-                          <button type="button" onClick={() => setAllChecked(true)} className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-slate-950">
+                          <button type="button" onClick={() => setAllChecked(true)} className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#1e293b] hover:bg-[#f8fafc]">
                             <CheckSquare className="h-3.5 w-3.5" /> 모두 체크
                           </button>
-                          <button type="button" onClick={() => setAllChecked(false)} className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-slate-950">
+                          <button type="button" onClick={() => setAllChecked(false)} className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#1e293b] hover:bg-[#f8fafc]">
                             <Square className="h-3.5 w-3.5" /> 전체 해제
                           </button>
                         </div>
@@ -2144,7 +2146,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                         <table className="w-full border-collapse text-[12px]">
                           <thead>
                             <tr>
-                              <th className="sticky left-0 z-10 min-w-[200px] border-b-2 border-slate-800 bg-[#0e1e3a] px-3 py-2 text-left text-[12px] font-bold text-white">
+                              <th className="sticky left-0 z-10 min-w-[200px] border-b-2 border-[#e2e8f0] bg-[#0e1e3a] px-3 py-2 text-left text-[12px] font-bold text-white">
                                 담보 <span className="font-normal opacity-70">/ 가입금액</span>
                               </th>
                               {compareCompanies.map((company) => {
@@ -2152,7 +2154,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                                 const best = cheapestTotal !== null && total === cheapestTotal
                                 const worst = dearestTotal !== null && total === dearestTotal && !best
                                 return (
-                                  <th key={company} className="min-w-[108px] border-b-2 border-l border-slate-800 bg-[#0e1e3a] px-2 py-2 text-center align-top">
+                                  <th key={company} className="min-w-[108px] border-b-2 border-l border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2 text-center align-top">
                                     <div className="text-[12px] font-bold text-white">{company}</div>
                                     <div className={['mt-0.5 text-[16px] font-extrabold tabular-nums', best ? 'text-sky-300' : worst ? 'text-rose-300' : 'text-white'].join(' ')}>
                                       {total ? total.toLocaleString('ko-KR') : '-'}
@@ -2180,26 +2182,26 @@ export default function HospitalCoveragePage(): JSX.Element {
                               // 가입금액이 회사마다 달라도 어디가 싼지 한눈에 보게 하는 값이다.
                               const basis = unitBasis(row.amountManwon)
                               return (
-                                <tr key={row.key} className={[row.checked ? '' : 'opacity-40', idx % 2 ? 'bg-slate-950/40' : ''].join(' ')}>
-                                  <th className={['sticky left-0 z-10 border-b border-slate-800 px-3 py-2 text-left font-normal', idx % 2 ? 'bg-slate-950' : 'bg-white'].join(' ')}>
+                                <tr key={row.key} className={[row.checked ? '' : 'opacity-40', idx % 2 ? 'bg-[#f8fafc]' : ''].join(' ')}>
+                                  <th className={['sticky left-0 z-10 border-b border-[#e2e8f0] px-3 py-2 text-left font-normal', idx % 2 ? 'bg-[#f8fafc]' : 'bg-white'].join(' ')}>
                                     <label className="flex cursor-pointer items-start gap-2">
-                                      <input type="checkbox" checked={row.checked} onChange={(e) => toggleCompareRow(row, e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600" />
+                                      <input type="checkbox" checked={row.checked} onChange={(e) => toggleCompareRow(row, e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#2272eb]" />
                                       <span className="flex-1">
-                                        <span className="block text-[12.5px] font-bold leading-tight text-slate-100">{row.label}</span>
+                                        <span className="block text-[12.5px] font-bold leading-tight text-[#0e1e3a]">{row.label}</span>
                                         <span className="mt-0.5 flex flex-wrap items-center gap-1">
                                           {row.amountManwon && !row.amountsDiffer ? (
-                                            <span className="text-[11px] tabular-nums text-slate-500">
+                                            <span className="text-[11px] tabular-nums text-[#64748b]">
                                               {row.amountManwon.toLocaleString('ko-KR')}만원
                                             </span>
                                           ) : null}
                                           {basis ? (
-                                            <span className="text-[11px] text-slate-600">아랫줄 = {basis.label}</span>
+                                            <span className="text-[11px] text-[#94a3b8]">아랫줄 = {basis.label}</span>
                                           ) : null}
                                           {row.amountsDiffer ? (
-                                            <span className="rounded bg-sky-100 px-1 py-0.5 text-[9px] font-bold text-blue-700">회사마다 가입금액 다름</span>
+                                            <span className="rounded bg-[#e0f2fe] px-1 py-0.5 text-[9px] font-bold text-blue-700">회사마다 가입금액 다름</span>
                                           ) : null}
                                           {row.scopesDiffer ? (
-                                            <span className="rounded bg-amber-100 px-1 py-0.5 text-[9px] font-bold text-amber-800">회사마다 보장범위 다름</span>
+                                            <span className="rounded bg-[#fef3c7] px-1 py-0.5 text-[9px] font-bold text-amber-800">회사마다 보장범위 다름</span>
                                           ) : null}
                                         </span>
                                       </span>
@@ -2217,8 +2219,8 @@ export default function HospitalCoveragePage(): JSX.Element {
                                       <td
                                         key={company}
                                         className={[
-                                          'border-b border-l border-slate-800 px-2 py-2 text-center align-middle tabular-nums',
-                                          !v ? 'text-slate-600' : isPick ? 'bg-sky-100 font-extrabold text-blue-700' : isMax ? 'font-bold text-rose-600' : 'font-semibold text-slate-200'
+                                          'border-b border-l border-[#e2e8f0] px-2 py-2 text-center align-middle tabular-nums',
+                                          !v ? 'text-[#94a3b8]' : isPick ? 'bg-[#e0f2fe] font-extrabold text-blue-700' : isMax ? 'font-bold text-rose-600' : 'font-semibold text-[#1e293b]'
                                         ].join(' ')}
                                       >
                                         {v ? (
@@ -2251,7 +2253,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                         </table>
                       </div>
 
-                      <p className="border-t border-slate-800 px-4 py-2 text-[11px] leading-relaxed text-slate-500">
+                      <p className="border-t border-[#e2e8f0] px-4 py-2 text-[11px] leading-relaxed text-[#64748b]">
                         회사마다 담보 이름이 달라도 같은 자리 담보끼리 한 줄로 모았습니다. 가입금액이 회사마다 다르면 칸 위에 그
                         회사의 가입금액을, 보장범위가 다르면 칸 아래에 그 회사가 실제로 넣은 담보를 적어 뒀습니다.
                         칸 가운데 큰 숫자는 월 보험료, 그 아래 작은 숫자는 가입금액을 같게 맞췄을 때의 보험료라 회사끼리 바로 견줄 수 있습니다.
@@ -2265,14 +2267,14 @@ export default function HospitalCoveragePage(): JSX.Element {
               ) : null}
               {/* 4) 담보 그룹 — 접어두고, 필요할 때만 연다 */}
               {planGroups.length > 0 ? (
-                <details className="rounded-2xl border border-slate-800 bg-white shadow-sm">
-                  <summary className="cursor-pointer px-4 py-3 text-[13px] font-bold text-slate-100">
+                <details className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]">
+                  <summary className="cursor-pointer px-4 py-3 text-[13px] font-bold text-[#0e1e3a]">
                     어떤 담보를 넣을지 고르기
-                    <span className="ml-1.5 text-[11px] font-medium text-slate-500">
+                    <span className="ml-1.5 text-[11px] font-medium text-[#64748b]">
                       {isPlanDefault(plan, planPrefs) ? '기본 설정 그대로' : '내가 바꾼 설정 저장됨'}
                     </span>
                   </summary>
-                  <div className="border-t border-slate-800 p-3">
+                  <div className="border-t border-[#e2e8f0] p-3">
                     <div className="flex flex-wrap gap-1.5">
                       {planGroups.map((g) => {
                         const on = isGroupOn(plan, g.key, planPrefs)
@@ -2284,7 +2286,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                             onClick={() => onToggleGroup(g)}
                             className={[
                               'inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-2 text-[12px] font-bold transition',
-                              on ? 'border-indigo-500 bg-indigo-50 text-indigo-700' : 'border-slate-800 bg-white text-slate-500'
+                              on ? 'border-[#2272eb] bg-[#e8f3ff] text-[#1b64da]' : 'border-[#e2e8f0] bg-white text-[#64748b]'
                             ].join(' ')}
                           >
                             {on ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
@@ -2295,27 +2297,27 @@ export default function HospitalCoveragePage(): JSX.Element {
                       })}
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
-                      <button type="button" onClick={() => onSetAllGroups(true)} className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-950">모두 켜기</button>
-                      <button type="button" onClick={() => onSetAllGroups(false)} className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-950">모두 끄기</button>
-                      <button type="button" onClick={onResetPlan} className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-950">
+                      <button type="button" onClick={() => onSetAllGroups(true)} className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#1e293b] hover:bg-[#f8fafc]">모두 켜기</button>
+                      <button type="button" onClick={() => onSetAllGroups(false)} className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#1e293b] hover:bg-[#f8fafc]">모두 끄기</button>
+                      <button type="button" onClick={onResetPlan} className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#1e293b] hover:bg-[#f8fafc]">
                         <RotateCcw className="h-3.5 w-3.5" /> 기본으로
                       </button>
                     </div>
-                    <p className="mt-2 text-[11px] text-slate-500">여기서 켜고 끈 설정은 저장돼서, 다음에 제안서를 올릴 때 그대로 적용됩니다.</p>
+                    <p className="mt-2 text-[11px] text-[#64748b]">여기서 켜고 끈 설정은 저장돼서, 다음에 제안서를 올릴 때 그대로 적용됩니다.</p>
                   </div>
                 </details>
               ) : null}
 
               {/* 5) 담보 하나하나 보기 — 평소엔 접어둔다 */}
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                <span className="text-[12px] font-bold text-slate-500">
+                <span className="text-[12px] font-bold text-[#64748b]">
                   담보 하나하나 확인 · 체크 {current.checked}/{current.total}개
                 </span>
                 <div className="flex gap-1.5">
-                  <button type="button" onClick={() => setAllChecked(true)} className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-950">
+                  <button type="button" onClick={() => setAllChecked(true)} className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#1e293b] hover:bg-[#f8fafc]">
                     <CheckSquare className="h-3.5 w-3.5" /> 모두 체크
                   </button>
-                  <button type="button" onClick={() => setAllChecked(false)} className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-950">
+                  <button type="button" onClick={() => setAllChecked(false)} className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#1e293b] hover:bg-[#f8fafc]">
                     <Square className="h-3.5 w-3.5" /> 전체 해제
                   </button>
                 </div>
@@ -2325,17 +2327,17 @@ export default function HospitalCoveragePage(): JSX.Element {
                 const rows = itemsOfPlan(doc, plan)
                 // 평소엔 접어 둔다. 결과(쪼개기)가 먼저 보이고, 확인할 때만 펼친다.
                 return (
-                  <details key={doc.id} className="rounded-2xl border border-slate-800 bg-white shadow-sm">
-                    <summary className="cursor-pointer px-4 py-2.5 text-[13px] font-bold text-slate-100">
-                      {doc.company || '회사 미확인'} <span className="font-normal text-slate-500">— 담보 {rows.length}개 중 {rows.filter((it) => it.checked).length}개 체크</span>
+                  <details key={doc.id} className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]">
+                    <summary className="cursor-pointer px-4 py-2.5 text-[13px] font-bold text-[#0e1e3a]">
+                      {doc.company || '회사 미확인'} <span className="font-normal text-[#64748b]">— 담보 {rows.length}개 중 {rows.filter((it) => it.checked).length}개 체크</span>
                     </summary>
                     {rows.length === 0 ? (
-                      <div className="border-t border-slate-800 px-4 py-4 text-[12px] text-slate-500">이 제안서에는 해당 플랜 담보가 없습니다.</div>
+                      <div className="border-t border-[#e2e8f0] px-4 py-4 text-[12px] text-[#64748b]">이 제안서에는 해당 플랜 담보가 없습니다.</div>
                     ) : (
-                      <div className="overflow-x-auto border-t border-slate-800">
+                      <div className="overflow-x-auto border-t border-[#e2e8f0]">
                         <table className={['w-full text-left text-[12px]', plan === 'hospital' ? 'min-w-[900px]' : 'min-w-[720px]'].join(' ')}>
                           <thead>
-                            <tr className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
+                            <tr className="border-b border-[#e2e8f0] bg-[#f8fafc] text-[11px] text-[#64748b]">
                               <th className="px-2 py-2"></th>
                               <th className="px-2 py-2 font-semibold">담보명</th>
                               <th className="px-2 py-2 font-semibold">가입금액</th>
@@ -2355,13 +2357,13 @@ export default function HospitalCoveragePage(): JSX.Element {
                           <tbody>
                             {rows.map((it) => {
                               const unmatched = plan === 'hospital' ? categoriesOf(it.choice).length === 0 : it.groupKey === null
-                              const rowTone = it.checked && it.needsReview ? 'bg-amber-50' : unmatched ? 'text-slate-500' : ''
+                              const rowTone = it.checked && it.needsReview ? 'bg-amber-50' : unmatched ? 'text-[#64748b]' : ''
                               return (
-                                <tr key={it.key} className={['border-b border-slate-800 last:border-0', rowTone].join(' ')}>
+                                <tr key={it.key} className={['border-b border-[#e2e8f0] last:border-0', rowTone].join(' ')}>
                                   <td className="px-2 py-1.5">
-                                    <input type="checkbox" checked={it.checked} onChange={(e) => updateItem(doc.id, it.key, { checked: e.target.checked })} className="h-4 w-4 accent-indigo-600" />
+                                    <input type="checkbox" checked={it.checked} onChange={(e) => updateItem(doc.id, it.key, { checked: e.target.checked })} className="h-4 w-4 accent-[#2272eb]" />
                                   </td>
-                                  <td className="max-w-[340px] px-2 py-1.5 text-slate-200" title={it.reason}>{it.coverageName}</td>
+                                  <td className="max-w-[340px] px-2 py-1.5 text-[#1e293b]" title={it.reason}>{it.coverageName}</td>
                                   <td className={['px-2 py-1.5 whitespace-nowrap', it.amount === REVIEW ? 'font-bold text-rose-600' : ''].join(' ')}>{it.amount}</td>
                                   <td className="px-2 py-1.5 whitespace-nowrap">{it.term}</td>
                                   <td className={['px-2 py-1.5 whitespace-nowrap tabular-nums', it.premium === REVIEW ? 'font-bold text-rose-600' : ''].join(' ')}>{it.premium}</td>
@@ -2369,25 +2371,25 @@ export default function HospitalCoveragePage(): JSX.Element {
                                     <>
                                       <td className="px-2 py-1.5">
                                         <select value={it.choice} onChange={(e) => updateItem(doc.id, it.key, { choice: e.target.value, checked: e.target.value !== UNMATCHED })}
-                                          className="rounded-md border border-slate-700 bg-white px-1.5 py-1 text-[12px] text-slate-200 outline-none">
+                                          className="rounded-md border border-[#cbd5e1] bg-white px-1.5 py-1 text-[12px] text-[#1e293b] outline-none">
                                           {CHOICES.map((c) => <option key={c} value={c}>{c}</option>)}
                                         </select>
                                       </td>
                                       <td className="px-2 py-1.5">
                                         <select value={it.sideChoice} onChange={(e) => updateItem(doc.id, it.key, { sideChoice: e.target.value as SideChoice })}
-                                          className="rounded-md border border-slate-700 bg-white px-1.5 py-1 text-[12px] text-slate-200 outline-none">
+                                          className="rounded-md border border-[#cbd5e1] bg-white px-1.5 py-1 text-[12px] text-[#1e293b] outline-none">
                                           {(['양쪽', '상해', '질병'] as SideChoice[]).map((s) => <option key={s} value={s}>{s}</option>)}
                                         </select>
                                       </td>
                                       <td className="px-2 py-1.5">
                                         <input value={it.daily} onChange={(e) => updateItem(doc.id, it.key, { daily: e.target.value.trim() })} placeholder={it.needsReview ? '직접 입력' : ''}
-                                          className="w-20 rounded-md border border-slate-700 bg-white px-2 py-1 text-right text-[12px] tabular-nums text-slate-200 outline-none focus:border-indigo-400" />
+                                          className="w-20 rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-right text-[12px] tabular-nums text-[#1e293b] outline-none focus:border-[#7ab0f5]" />
                                       </td>
                                     </>
                                   ) : (
                                     <td className="px-2 py-1.5">
                                       <select value={it.groupKey ?? ''} onChange={(e) => updateItem(doc.id, it.key, { groupKey: e.target.value || null, checked: e.target.value !== '' })}
-                                        className="rounded-md border border-slate-700 bg-white px-1.5 py-1 text-[12px] text-slate-200 outline-none">
+                                        className="rounded-md border border-[#cbd5e1] bg-white px-1.5 py-1 text-[12px] text-[#1e293b] outline-none">
                                         <option value="">미분류</option>
                                         {planGroups.map((g) => <option key={g.key} value={g.key}>{g.label}</option>)}
                                       </select>
@@ -2413,35 +2415,35 @@ export default function HospitalCoveragePage(): JSX.Element {
       {/* 3. 합계 · 엑셀 */}
       {tab === 'result' ? (
         companies.length === 0 ? (
-          <div className="rounded-2xl border border-slate-800 bg-white p-6 text-center text-[13px] text-slate-500 shadow-sm">아직 계산할 담보가 없습니다. 제안서를 올리고 담보를 체크해주세요.</div>
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-6 text-center text-[14px] text-[#64748b]">아직 계산할 담보가 없습니다. 제안서를 올리고 담보를 체크해주세요.</div>
         ) : (
           <div className="space-y-4">
             {/* 최종 합계표 — 회사별 담보 표와 바로 아래 회사별 합계 */}
             <div className="space-y-2">
               <div className="flex flex-wrap items-end justify-between gap-2 px-1">
-                <h2 className="text-sm font-bold text-slate-100">
-                  최종 합계표 <span className="text-[11px] font-medium text-slate-500">보험료 낮은 순 · 일당 만원 · 위 칸은 직접 수정 가능</span>
+                <h2 className="text-sm font-bold text-[#0e1e3a]">
+                  최종 합계표 <span className="text-[11px] font-medium text-[#64748b]">보험료 낮은 순 · 일당 만원 · 위 칸은 직접 수정 가능</span>
                 </h2>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-slate-300">
-                  <input type="checkbox" checked={includeGeneral} onChange={(e) => setIncludeGeneral(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-[#334155]">
+                  <input type="checkbox" checked={includeGeneral} onChange={(e) => setIncludeGeneral(e.target.checked)} className="h-4 w-4 accent-[#2272eb]" />
                   상급병원 합계에 종합병원일당도 더하기 (약관상 해당 시)
                 </label>
               </div>
-              <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-white p-2 shadow-sm">
-                <table className="w-full border-collapse text-center text-[12px]">
+              <div className="overflow-x-auto rounded-[22px] border border-[#e2e8f0] bg-white p-1.5 text-[#0e1e3a] sm:p-2">
+                <table data-no-stack className="w-full border-collapse text-center text-[12px]">
                   <thead>
                     <tr className="text-[12px]">
-                      <th rowSpan={2} className="sticky left-0 z-[1] border border-slate-800 bg-[#0e1e3a] px-3 py-1.5 text-left font-bold text-white">항목</th>
-                      {companies.map((c) => <th key={c} colSpan={2} className="border border-slate-800 bg-[#0e1e3a] px-2 py-1.5 font-bold text-white">{c}</th>)}
+                      <th rowSpan={2} className="sticky left-0 z-[1] border border-[#e2e8f0] bg-[#0e1e3a] px-1.5 py-1.5 text-left font-bold text-white sm:px-3">항목</th>
+                      {companies.map((c) => <th key={c} colSpan={2} className="border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-1.5 font-bold text-white">{c}</th>)}
                     </tr>
-                    <tr className="text-[11px] text-slate-500">
-                      {companies.flatMap((c) => SIDES.map((s) => <th key={`${c}-${s}`} className="border border-slate-800 bg-slate-950 px-2 py-1 font-semibold">{s}</th>))}
+                    <tr className="text-[11px] text-[#64748b]">
+                      {companies.flatMap((c) => SIDES.map((s) => <th key={`${c}-${s}`} className="border border-[#e2e8f0] bg-[#f8fafc] px-1 py-1 font-semibold sm:px-2">{s}</th>))}
                     </tr>
                   </thead>
                   <tbody>
                     {CATEGORIES.map((category) => (
                       <tr key={category}>
-                        <th className="sticky left-0 z-[1] whitespace-nowrap border border-slate-800 bg-white px-3 py-1 text-left text-[12px] font-semibold text-slate-200">{category}</th>
+                        <th className="sticky left-0 z-[1] break-keep border border-[#e2e8f0] bg-white px-1.5 py-1 text-left text-[11.5px] font-semibold leading-tight text-[#1e293b] sm:whitespace-nowrap sm:px-3 sm:text-[12px]">{category}</th>
                         {companies.flatMap((company) =>
                           SIDES.map((side) => {
                             const key = overrideKey(company, category, side)
@@ -2450,21 +2452,21 @@ export default function HospitalCoveragePage(): JSX.Element {
                               (d) => (d.company.trim() || '회사 미확인') === company && d.items.some((it) => it.checked && it.daily === '' && categoriesOf(it.choice).includes(category))
                             )
                             return (
-                              <td key={key} className="border border-slate-800 p-0.5">
+                              <td key={key} className="border border-[#e2e8f0] p-0.5">
                                 <input value={value} onChange={(e) => setOverrides((prev) => ({ ...prev, [key]: e.target.value.trim() }))}
-                                  className={['w-full min-w-[3.5rem] rounded px-1 py-0.5 text-center text-[12px] tabular-nums outline-none focus:bg-indigo-50', needsInput ? 'bg-rose-50' : 'bg-transparent'].join(' ')} />
+                                  className={['w-full min-w-[2.4rem] rounded px-0.5 sm:min-w-[3.5rem] sm:px-1 py-0.5 text-center text-[12px] tabular-nums outline-none focus:bg-[#e8f3ff]', needsInput ? 'bg-rose-50' : 'bg-transparent'].join(' ')} />
                               </td>
                             )
                           })
                         )}
                       </tr>
                     ))}
-                    <tr className="bg-slate-950">
-                      <th className="sticky left-0 z-[1] border border-slate-800 bg-slate-950 px-3 py-1 text-left text-[12px] font-bold text-slate-100">월 보험료</th>
+                    <tr className="bg-[#f8fafc]">
+                      <th className="sticky left-0 z-[1] border border-[#e2e8f0] bg-[#f8fafc] px-1.5 py-1 text-left text-[12px] font-bold text-[#0e1e3a] sm:px-3">월 보험료</th>
                       {companies.map((company) => {
                         const key = overrideKey(company, '보험료', '')
                         return (
-                          <td key={key} colSpan={2} className="border border-slate-800 p-0.5">
+                          <td key={key} colSpan={2} className="border border-[#e2e8f0] p-0.5">
                             <input value={premiumOf(company)} onChange={(e) => setOverrides((prev) => ({ ...prev, [key]: e.target.value.trim() }))}
                               className="w-full rounded bg-transparent px-1 py-0.5 text-center text-[12px] font-bold tabular-nums outline-none focus:bg-white" />
                           </td>
@@ -2472,77 +2474,77 @@ export default function HospitalCoveragePage(): JSX.Element {
                       })}
                     </tr>
                     <tr>
-                      <th colSpan={1 + companies.length * 2} className="border border-slate-800 bg-[#0e1e3a] px-3 py-1.5 text-left text-[12px] font-bold text-white">
+                      <th colSpan={1 + companies.length * 2} className="border border-[#e2e8f0] bg-[#0e1e3a] px-3 py-1.5 text-left text-[12px] font-bold text-white">
                         합계 <span className="font-medium text-white/70">하루 입원 시 받는 금액(만원) · 회사별</span>
                       </th>
                     </tr>
                     {summary.map((row) => (
                       <tr key={row.label} className="bg-amber-50" title={row.parts.join(' + ')}>
-                        <th className="sticky left-0 z-[1] whitespace-nowrap border border-slate-800 bg-amber-50 px-3 py-1.5 text-left text-[12px] font-bold text-slate-100">{row.label}</th>
+                        <th className="sticky left-0 z-[1] break-keep border border-[#e2e8f0] bg-amber-50 px-1.5 py-1.5 text-left leading-tight sm:whitespace-nowrap sm:px-3 text-[12px] font-bold text-[#0e1e3a]">{row.label}</th>
                         {companies.flatMap((company) =>
                           SIDES.map((side) => {
                             const value = row.byCompany[company]?.[side] ?? 0
-                            return <td key={`${row.label}-${company}-${side}`} className="border border-slate-800 px-2 py-1.5 font-bold tabular-nums text-slate-100">{value || ''}</td>
+                            return <td key={`${row.label}-${company}-${side}`} className="border border-[#e2e8f0] px-1 py-1.5 font-bold tabular-nums text-[#0e1e3a] sm:px-2">{value || ''}</td>
                           })
                         )}
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                <p className="px-1 pt-2 text-[11px] text-slate-500">빨간 칸은 일당을 못 읽은 곳입니다(예: 농협). 직접 입력하면 합계가 바로 바뀝니다. 합계 줄에 마우스를 올리면 더한 항목이 보입니다.</p>
+                <p className="px-1 pt-2 text-[11px] text-[#64748b]">빨간 칸은 일당을 못 읽은 곳입니다(예: 농협). 직접 입력하면 합계가 바로 바뀝니다. 합계 줄에 마우스를 올리면 더한 항목이 보입니다.</p>
               </div>
 
               {/* 페이백 안내 */}
               {paybackNotes.length > 0 ? (
                 paybackNotes.map((note) => (
-                  <div key={note.company} className="rounded-xl border-l-4 border-indigo-400 bg-indigo-50 px-3 py-2 text-[12px] text-slate-200">
-                    <div className="font-bold text-indigo-700">{note.company} 간병 페이백</div>
+                  <div key={note.company} className="rounded-xl border-l-4 border-[#7ab0f5] bg-[#e8f3ff] px-3 py-2 text-[12px] text-[#1e293b]">
+                    <div className="font-bold text-[#1b64da]">{note.company} 간병 페이백</div>
                     <div className="mt-0.5">{note.text}</div>
-                    {note.evidence[0] ? <div className="mt-1 text-[11px] text-slate-500">원문: {note.evidence[0]}</div> : null}
+                    {note.evidence[0] ? <div className="mt-1 text-[11px] text-[#64748b]">원문: {note.evidence[0]}</div> : null}
                   </div>
                 ))
               ) : (
-                <div className="px-1 text-[12px] text-slate-500">제안서에서 간병인 지원금(페이백) 조건을 찾지 못했습니다. 원문을 확인해주세요.</div>
+                <div className="px-1 text-[12px] text-[#64748b]">제안서에서 간병인 지원금(페이백) 조건을 찾지 못했습니다. 원문을 확인해주세요.</div>
               )}
             </div>
 
             {/* 요약 설명 */}
-            <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-bold text-slate-100">
+                <h2 className="text-sm font-bold text-[#0e1e3a]">
                   이 보험의 장점{' '}
                   {summarySource ? (
-                    <span className="text-[11px] font-medium text-slate-500">
+                    <span className="text-[11px] font-medium text-[#64748b]">
                       {summarySource === 'ai' ? 'AI 정리' : summarySource === 'basic' ? '기본 설명(AI 미연결)' : '직접 수정함'}
                     </span>
                   ) : null}
                 </h2>
                 <button type="button" disabled={Boolean(busy)} onClick={() => void makeSummary()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[12px] font-bold text-indigo-700 hover:opacity-90 disabled:opacity-50">
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#cfe3ff] bg-[#e8f3ff] px-3 py-1.5 text-[12px] font-bold text-[#1b64da] hover:opacity-90 disabled:opacity-50">
                   <Sparkles className="h-3.5 w-3.5" /> {summaryText ? 'AI로 다시 정리' : 'AI로 장점 정리'}
                 </button>
               </div>
-              <p className="mt-1 text-[11px] text-slate-500">보험사별로 고객에게 설명할 장점을 정리합니다. 합계·보험료·페이백 숫자와 회사명만 AI에 보냅니다(고객 이름·제안서 원문 제외). 엑셀 받을 때 비어 있거나 숫자가 바뀌었으면 자동으로 새로 만듭니다.</p>
+              <p className="mt-1 text-[11px] text-[#64748b]">보험사별로 고객에게 설명할 장점을 정리합니다. 합계·보험료·페이백 숫자와 회사명만 AI에 보냅니다(고객 이름·제안서 원문 제외). 엑셀 받을 때 비어 있거나 숫자가 바뀌었으면 자동으로 새로 만듭니다.</p>
               {summaryStale ? <div className="mt-2 text-[12px] font-medium text-amber-700">정리한 뒤 숫자가 바뀌었습니다. 엑셀 받을 때 새로 만들거나, 지금 다시 정리하세요.</div> : null}
               {summaryText ? (
                 <textarea value={summaryText} onChange={(e) => { setSummaryText(e.target.value); setSummarySource('edited') }} rows={Math.min(16, summaryText.split('\n').length + 1)}
-                  className="mt-2 w-full rounded-lg border border-slate-700 bg-white px-3 py-2 text-[13px] leading-relaxed text-slate-200 outline-none focus:border-indigo-400" />
+                  className="mt-2 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] leading-relaxed text-[#1e293b] outline-none focus:border-[#7ab0f5]" />
               ) : null}
-              <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-slate-300">
-                <input type="checkbox" checked={includeSummary} onChange={(e) => setIncludeSummary(e.target.checked)} className="h-4 w-4 accent-indigo-600" />
+              <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-[#334155]">
+                <input type="checkbox" checked={includeSummary} onChange={(e) => setIncludeSummary(e.target.checked)} className="h-4 w-4 accent-[#2272eb]" />
                 엑셀에 장점 설명 넣기
               </label>
             </div>
 
             {/* 항목별 보험료 */}
-            <details open className="rounded-2xl border border-slate-800 bg-white shadow-sm">
-              <summary className="cursor-pointer px-4 py-2.5 text-[13px] font-bold text-slate-100">
-                항목별 보험료 <span className="text-[11px] font-medium text-slate-500">체크한 담보 기준 · 월 보험료와 1일당 받는 금액 · 저렴한 회사부터</span>
+            <details open className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]">
+              <summary className="cursor-pointer px-4 py-2.5 text-[13px] font-bold text-[#0e1e3a]">
+                항목별 보험료 <span className="text-[11px] font-medium text-[#64748b]">체크한 담보 기준 · 월 보험료와 1일당 받는 금액 · 저렴한 회사부터</span>
               </summary>
-              <div className="overflow-x-auto border-t border-slate-800">
+              <div className="overflow-x-auto border-t border-[#e2e8f0]">
                 <table className="w-full min-w-[480px] text-left text-[12px]">
                   <thead>
-                    <tr className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
+                    <tr className="border-b border-[#e2e8f0] bg-[#f8fafc] text-[11px] text-[#64748b]">
                       <th className="px-3 py-2 font-semibold">항목</th>
                       {companies.map((c) => <th key={c} className="px-3 py-2 text-right font-semibold">{c}</th>)}
                     </tr>
@@ -2557,13 +2559,13 @@ export default function HospitalCoveragePage(): JSX.Element {
                       })
                       if (cells.every((c) => !c.premium && c.daily.length === 0)) return null
                       return (
-                        <tr key={category} className="border-b border-slate-800 align-top">
-                          <td className="px-3 py-1.5 font-semibold text-slate-200">{category}</td>
+                        <tr key={category} className="border-b border-[#e2e8f0] align-top">
+                          <td className="px-3 py-1.5 font-semibold text-[#1e293b]">{category}</td>
                           {cells.map((c) => (
                             <td key={c.company} className="px-3 py-1.5 text-right tabular-nums">
-                              <div className="font-semibold text-slate-200">{c.premium ? `월 ${won(c.premium)}` : c.daily.length ? '보험료 확인 필요' : ''}</div>
+                              <div className="font-semibold text-[#1e293b]">{c.premium ? `월 ${won(c.premium)}` : c.daily.length ? '보험료 확인 필요' : ''}</div>
                               {c.daily.length ? (
-                                <div className="text-[11px] text-indigo-700">1일당 {c.daily.map(([side, v]) => `${side} ${v}만원`).join(' · ')}</div>
+                                <div className="text-[11px] text-[#1b64da]">1일당 {c.daily.map(([side, v]) => `${side} ${v}만원`).join(' · ')}</div>
                               ) : null}
                             </td>
                           ))}
@@ -2576,22 +2578,22 @@ export default function HospitalCoveragePage(): JSX.Element {
             </details>
 
             {/* 엑셀 받기 */}
-            <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
-              <h2 className="text-sm font-bold text-slate-100">엑셀 받기</h2>
-              <p className="mt-1 text-[12px] text-slate-500">양식 없이 바로 받기 — A4 가로 한 장: 회사별 담보 표 + 합계 · 페이백 안내 · 이 보험의 장점 (+ 담보목록 시트)</p>
-              <p className="mt-1 text-[12px] text-slate-500">3장 포맷 — ①종합비교(보험사별 월 보험료) ②담보비교(담보 항목별 가입금액·보험료) ③보험사별 상세</p>
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
+              <h2 className="text-sm font-bold text-[#0e1e3a]">엑셀 받기</h2>
+              <p className="mt-1 text-[12px] text-[#64748b]">양식 없이 바로 받기 — A4 가로 한 장: 회사별 담보 표 + 합계 · 페이백 안내 · 이 보험의 장점 (+ 담보목록 시트)</p>
+              <p className="mt-1 text-[12px] text-[#64748b]">3장 포맷 — ①종합비교(보험사별 월 보험료) ②담보비교(담보 항목별 가입금액·보험료) ③보험사별 상세</p>
               <div className="mt-2 flex flex-wrap justify-end gap-2">
-                <button type="button" disabled={Boolean(busy)} onClick={() => void downloadThreeSheetExcel()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white px-3 py-2 text-[12px] font-bold text-slate-200 hover:bg-slate-950 disabled:opacity-50">
+                <button type="button" disabled={Boolean(busy)} onClick={() => void downloadThreeSheetExcel()} className="inline-flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[12px] font-bold text-[#1e293b] hover:bg-[#f8fafc] disabled:opacity-50">
                   <FileSpreadsheet className="h-3.5 w-3.5" /> 3장 포맷 엑셀
                 </button>
-                <button type="button" disabled={Boolean(busy)} onClick={() => void downloadExcel()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-2 text-[12px] font-bold text-white hover:opacity-90 disabled:opacity-50">
+                <button type="button" disabled={Boolean(busy)} onClick={() => void downloadExcel()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-2 text-[12px] font-bold text-white hover:opacity-90 disabled:opacity-50">
                   <Download className="h-3.5 w-3.5" /> 엑셀 받기
                 </button>
               </div>
-              <div className="my-3 border-t border-slate-800" />
-              <p className="text-[12px] font-semibold text-slate-300">내 엑셀 양식에 채워서 받기</p>
+              <div className="my-3 border-t border-[#e2e8f0]" />
+              <p className="text-[12px] font-semibold text-[#334155]">내 엑셀 양식에 채워서 받기</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => templateInput.current?.click()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-200 hover:bg-slate-950">
+                <button type="button" onClick={() => templateInput.current?.click()} className="inline-flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#1e293b] hover:bg-[#f8fafc]">
                   <FileSpreadsheet className="h-3.5 w-3.5" /> 엑셀 양식 선택
                 </button>
                 <input ref={templateInput} type="file" accept=".xlsx" className="hidden" onChange={(e) => {
@@ -2599,19 +2601,19 @@ export default function HospitalCoveragePage(): JSX.Element {
                   if (file) void registerTemplate(file)
                   e.target.value = ''
                 }} />
-                <span className="text-[12px] text-slate-500">{template ? template.file.name : '선택된 양식 없음'}</span>
+                <span className="text-[12px] text-[#64748b]">{template ? template.file.name : '선택된 양식 없음'}</span>
                 {template && template.sheets.length > 1 ? (
                   <select value={template.sheetName} onChange={(e) => setTemplate({ ...template, sheetName: e.target.value })}
-                    className="rounded-md border border-slate-700 bg-white px-2 py-1 text-[12px] text-slate-200 outline-none">
+                    className="rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-[12px] text-[#1e293b] outline-none">
                     {template.sheets.map((s) => (
                       <option key={s.name} value={s.name}>{s.name}{s.companies.length ? ` (${s.companies.join(', ')})` : ' (비어 있음)'}</option>
                     ))}
                   </select>
                 ) : null}
               </div>
-              <p className="mt-2 text-[11px] text-slate-500">양식의 기존 표·수식은 그대로 두고 값만 채웁니다(회사는 보험료 낮은 순). 회사별 합계·페이백 안내·장점 설명은 표 아래에 추가됩니다.</p>
+              <p className="mt-2 text-[11px] text-[#64748b]">양식의 기존 표·수식은 그대로 두고 값만 채웁니다(회사는 보험료 낮은 순). 회사별 합계·페이백 안내·장점 설명은 표 아래에 추가됩니다.</p>
               <div className="mt-3 flex flex-wrap justify-end gap-2">
-                <button type="button" disabled={Boolean(busy) || !template} onClick={() => void downloadTemplate()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white px-3 py-2 text-[12px] font-semibold text-slate-200 hover:bg-slate-950 disabled:opacity-50">
+                <button type="button" disabled={Boolean(busy) || !template} onClick={() => void downloadTemplate()} className="inline-flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[12px] font-semibold text-[#1e293b] hover:bg-[#f8fafc] disabled:opacity-50">
                   <Download className="h-3.5 w-3.5" /> 양식에 채워서 받기
                 </button>
               </div>
@@ -2622,20 +2624,20 @@ export default function HospitalCoveragePage(): JSX.Element {
 
       {/* 하단 상태 바 */}
       {docs.length > 0 ? (
-        <div className="sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-white px-4 py-2.5 shadow-lg">
-          <span className="text-[12px] text-slate-500">
+        <div className="sticky bottom-2 z-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e2e8f0] bg-white px-4 py-2.5 shadow-lg">
+          <span className="text-[12px] text-[#64748b]">
             제안서 {docs.length}건 · 담보 {checkedCount}/{itemCount} 체크 · {template ? template.file.name : '양식 미선택'}
           </span>
           <div className="flex gap-1.5">
             {template ? (
-              <button type="button" disabled={Boolean(busy)} onClick={() => void downloadTemplate()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-200 hover:bg-slate-950 disabled:opacity-50">
+              <button type="button" disabled={Boolean(busy)} onClick={() => void downloadTemplate()} className="inline-flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#1e293b] hover:bg-[#f8fafc] disabled:opacity-50">
                 <FileSpreadsheet className="h-3.5 w-3.5" /> 양식에 채워서 받기
               </button>
             ) : null}
-            <button type="button" disabled={Boolean(busy)} onClick={() => void downloadThreeSheetExcel()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-200 hover:bg-slate-950 disabled:opacity-50">
+            <button type="button" disabled={Boolean(busy)} onClick={() => void downloadThreeSheetExcel()} className="inline-flex items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[12px] font-bold text-[#1e293b] hover:bg-[#f8fafc] disabled:opacity-50">
               <FileSpreadsheet className="h-3.5 w-3.5" /> 3장 포맷
             </button>
-            <button type="button" disabled={Boolean(busy)} onClick={() => void downloadExcel()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-bold text-white hover:opacity-90 disabled:opacity-50">
+            <button type="button" disabled={Boolean(busy)} onClick={() => void downloadExcel()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12px] font-bold text-white hover:opacity-90 disabled:opacity-50">
               <Download className="h-3.5 w-3.5" /> 엑셀 받기
             </button>
           </div>
