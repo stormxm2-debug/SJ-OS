@@ -808,7 +808,7 @@ function addSimpleSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: {
     cell.alignment = { horizontal: o.align ?? 'left', vertical: 'middle', wrapText: true, indent: o.align === 'center' ? 0 : 1 }
     for (let k = c; k <= (c2 ?? c); k++) ws.getCell(r, k).border = border
   }
-  put(1, 1, `${meta.customerName || '고객'} 고객님 보장분석`, { bold: true, size: 15 }, 5)
+  put(1, 1, meta.customerName?.trim() ? `${meta.customerName.trim()} 고객님 보장분석` : '고객님 보장분석', { bold: true, size: 15 }, 5)
   ws.getRow(1).height = 28
   put(2, 1, `현재 월 보험료\n${g.beforePremium.toLocaleString('ko-KR')}원`, { bold: true, color: '#475569', size: 12 }, 2)
   put(2, 3, `변경 후 월 보험료\n${after.toLocaleString('ko-KR')}원`, { bold: true, color: '#065f46', bg: '#ecfdf5', size: 12 })
