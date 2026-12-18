@@ -41,15 +41,15 @@ export default function BirthdayWidget(): JSX.Element | null {
     <button
       type="button"
       onClick={() => navigate({ name: 'birthdays' })}
-      className="block w-full rounded-2xl border border-[#c6982f]/40 bg-white p-3 text-left"
+      className="block w-full rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-left text-[#0e1e3a]"
     >
       <div className="mb-2 flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
-          <Cake className="h-3.5 w-3.5 text-[#c6982f]" /> 생일 임박 고객
+        <span className="flex items-center gap-1.5 text-[13px] font-bold text-[#64748b]">
+          <Cake className="h-4 w-4 text-[#c6982f]" /> 생일 임박 고객
         </span>
         <ChevronRight className="h-4 w-4 text-slate-400" />
       </div>
-      <ul className="space-y-1.5">
+      <ul className="space-y-2.5">
         {upcoming.map((b) => (
           <li key={b.customer.id} className="flex items-center gap-2">
             <span
@@ -60,8 +60,8 @@ export default function BirthdayWidget(): JSX.Element | null {
             >
               {b.dDay === 0 ? '오늘 🎉' : `D-${b.dDay}`}
             </span>
-            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-100">{b.customer.name}</span>
-            <span className="shrink-0 text-[12px] font-bold text-slate-300">
+            <span className="min-w-0 flex-1 truncate text-[16px] font-bold text-[#0e1e3a]">{b.customer.name}</span>
+            <span className="shrink-0 text-[14px] font-extrabold tabular-nums text-[#0e1e3a]">
               {b.month}/{b.day}
             </span>
           </li>

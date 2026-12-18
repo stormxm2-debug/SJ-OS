@@ -40,28 +40,28 @@ export default function RecentAnnouncementsWidget(): JSX.Element {
   useRealtimeSync(RT_TABLES, load)
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-      <div className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-300">
-        <Megaphone className="h-4 w-4 text-indigo-500" /> 최근 공지
+    <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+      <div className="mb-1.5 flex items-center gap-1.5 text-[13px] font-bold text-[#64748b]">
+        <Megaphone className="h-4 w-4 text-[#2272eb]" /> 최근 공지
         {unread > 0 ? <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">{unread}</span> : null}
       </div>
       {items.length === 0 ? (
-        <p className="py-2 text-center text-[11px] text-slate-400">확인할 공지가 없습니다.</p>
+        <p className="py-2 text-[14px] font-semibold text-[#64748b]">확인할 공지가 없습니다.</p>
       ) : (
         <div className="space-y-1">
           {items.map((a) => (
-            <button key={a.id} type="button" onClick={() => navigate({ name: 'notice' })} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left transition active:bg-slate-50">
-              <span className="flex min-w-0 items-center gap-1.5 text-xs">
-                {a.priority === 'urgent' ? <AlertTriangle className="h-3 w-3 shrink-0 text-rose-500" /> : null}
-                <span className={['truncate', a.read ? 'font-medium text-slate-600' : 'font-bold text-slate-100'].join(' ')}>{a.pinned ? '📌 ' : ''}{a.title}</span>
+            <button key={a.id} type="button" onClick={() => navigate({ name: 'notice' })} className="flex w-full items-center justify-between rounded-lg py-2 text-left transition hover:bg-[#f1f5f9]">
+              <span className="flex min-w-0 items-center gap-1.5 text-[15px]">
+                {a.priority === 'urgent' ? <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500" /> : null}
+                <span className={['truncate', a.read ? 'font-semibold text-[#64748b]' : 'font-bold text-[#0e1e3a]'].join(' ')}>{a.pinned ? '📌 ' : ''}{a.title}</span>
               </span>
               {!a.read ? <span className="ml-2 h-2 w-2 shrink-0 rounded-full bg-rose-500" /> : null}
             </button>
           ))}
         </div>
       )}
-      <button type="button" onClick={() => navigate({ name: 'notice' })} className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg border border-slate-200 py-2 text-[11px] font-medium text-indigo-600 transition active:bg-slate-50">
-        공지사항 보기 <ChevronRight className="h-3 w-3" />
+      <button type="button" onClick={() => navigate({ name: 'notice' })} className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-xl bg-[#f1f5f9] py-2.5 text-[13px] font-bold text-[#2272eb] transition hover:bg-[#e8f3ff]">
+        공지사항 보기 <ChevronRight className="h-3.5 w-3.5" />
       </button>
     </div>
   )

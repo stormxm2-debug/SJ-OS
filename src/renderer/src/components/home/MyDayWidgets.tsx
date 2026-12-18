@@ -125,33 +125,33 @@ export default function MyDayWidgets(): JSX.Element {
         <button
           type="button"
           onClick={() => navigate({ name: 'schedule' })}
-          className="block w-full rounded-2xl border border-slate-800 bg-white p-3 text-left"
+          className="block w-full rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-left text-[#0e1e3a]"
         >
           <div className="mb-2 flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
-              <CalendarDays className="h-3.5 w-3.5 text-[#c6982f]" /> {today.length > 0 ? '오늘 일정' : '다가오는 일정'}
+            <span className="flex items-center gap-1.5 text-[13px] font-bold text-[#64748b]">
+              <CalendarDays className="h-4 w-4 text-[#2272eb]" /> {today.length > 0 ? '오늘 일정' : '다가오는 일정'}
             </span>
             <ChevronRight className="h-4 w-4 text-slate-400" />
           </div>
           {list.length === 0 ? (
-            <p className="py-1 text-[12px] text-slate-500">예정된 일정이 없습니다.</p>
+            <p className="py-1 text-[14px] font-semibold text-[#64748b]">예정된 일정이 없습니다.</p>
           ) : (
-            <ul className="space-y-1.5">
+            <ul className="space-y-2.5">
               {list.map((e) => (
-                <li key={e.id} className="flex items-center gap-2">
-                  <span className="shrink-0 rounded-md bg-[#0e1e3a] px-1.5 py-0.5 text-[10px] font-bold text-[#e6c877]">
+                <li key={e.id} className="flex items-center gap-2.5">
+                  <span className="shrink-0 rounded-md bg-[#0e1e3a] px-2 py-1 text-[11px] font-bold text-[#e6c877]">
                     {SCHEDULE_TYPE_LABEL[e.type] ?? e.type}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-semibold text-slate-100">{schedName(e)}</span>
+                    <span className="block truncate text-[16px] font-bold text-[#0e1e3a]">{schedName(e)}</span>
                     {e.location ? (
-                      <span className="flex items-center gap-0.5 truncate text-[10px] text-slate-500">
-                        <MapPin className="h-2.5 w-2.5 shrink-0" />
+                      <span className="flex items-center gap-0.5 truncate text-[12px] text-[#64748b]">
+                        <MapPin className="h-3 w-3 shrink-0" />
                         {e.location}
                       </span>
                     ) : null}
                   </span>
-                  <span className="shrink-0 text-[12px] font-bold text-slate-300">{hhmm(e.startsAt)}</span>
+                  <span className="shrink-0 text-[15px] font-extrabold tabular-nums text-[#0e1e3a]">{hhmm(e.startsAt)}</span>
                 </li>
               ))}
             </ul>

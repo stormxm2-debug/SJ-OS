@@ -141,10 +141,10 @@ export default function StaffMvpDashboard(): JSX.Element {
         <button
           type="button"
           onClick={() => go({ name: 'staff-overview' })}
-          className="flex w-full items-center justify-between rounded-2xl border border-slate-800 bg-white px-4 py-3 text-left shadow-sm transition hover:border-[#c6982f]"
+          className="flex w-full items-center justify-between rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-left text-[#0e1e3a] transition hover:border-[#2272eb]"
         >
-          <span className="flex items-center gap-2 text-sm font-bold text-slate-100">
-            <Users className="h-4 w-4 text-[#b0821f]" /> 직원별 상세 현황 보기
+          <span className="flex items-center gap-2 text-[16px] font-bold text-[#0e1e3a]">
+            <Users className="h-4 w-4 text-[#2272eb]" /> 직원별 상세 현황 보기
             <span className="text-[11px] font-medium text-slate-500">고객·일정·실적·출퇴근 전체</span>
           </span>
           <ChevronRight className="h-4 w-4 text-slate-400" />
