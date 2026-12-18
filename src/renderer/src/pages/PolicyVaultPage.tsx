@@ -9,6 +9,7 @@ import type { CustomerRecord } from '@shared/commercial/models'
 import { Sparkles } from 'lucide-react'
 import { listPolicies, policyUrl, deletePolicy, analyzePolicyExemptions, noticeMessageFor, extractPolicy, commitExtractedPolicy, reregisterAllAlerts, type PolicyDoc, type PolicyExtraction } from '@renderer/services/commercial/policyVaultService'
 import { BellRing } from 'lucide-react'
+import LifePolicyPanel from '@renderer/components/policy/LifePolicyPanel'
 import { pushLocalNotification } from '@renderer/services/notifications/localNotify'
 
 /** 지금 이 기기에서 알림이 어떻게 뜨는지 즉시 확인(토스트 + OS 알림). */
@@ -119,6 +120,8 @@ export default function PolicyVaultPage(): JSX.Element {
   return (
     <div className="space-y-4">
       {canManage ? <UploadPanel onUploaded={load} onError={setError} /> : null}
+      {/* 생명보험사는 증권 PDF가 없다 — 보장분석표나 직접 입력으로 면책 알람만 건다 */}
+      {canManage ? <LifePolicyPanel /> : null}
 
       <Card
         title={canManage ? '증권 보관함 (전체)' : '내 고객 증권'}
