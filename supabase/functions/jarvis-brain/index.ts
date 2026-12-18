@@ -101,7 +101,7 @@ const CEO_NAV: Record<string, string> = {
   'registration-admin': '고객등록 관리'
 }
 
-function buildSystem(mode: 'staff' | 'ceo'): string {
+function buildSystem(mode: 'staff' | 'ceo', chat = false): string {
   const nav = mode === 'ceo' ? CEO_NAV : STAFF_NAV
   const navList = Object.entries(nav)
     .map(([k, v]) => `${k}(${v})`)
@@ -115,7 +115,9 @@ function buildSystem(mode: 'staff' | 'ceo'): string {
     '전문 분야: 보험(생명/손해/제3보험) 지식, 영업 화법과 반론 극복, 고객 관리 전략, 문서·카톡 문안 작성, 일반 상식과 업무 조언.',
     '',
     '반드시 아래 JSON으로만 답하세요. 응답의 첫 글자는 { 여야 합니다 — 인사말·마크다운 코드펜스 금지.',
-    '{"reply":"사용자에게 보여줄 답변 (자연스러운 대화체, 필요하면 줄바꿈 \\n 사용, 800자 이내)",',
+    chat
+      ? '{"reply":"사용자에게 보여줄 답변 (자연스러운 대화체, 줄바꿈 \\n 사용. 질문에 맞는 깊이로 충분히 — 길게 설명이 필요하면 3000자까지)",'
+      : '{"reply":"사용자에게 보여줄 답변 (자연스러운 대화체, 필요하면 줄바꿈 \\n 사용, 800자 이내)",',
     '"navigate":"사용자의 의도가 특정 화면으로 가고 싶은 것일 때만 아래 목록의 라우트 키, 아니면 null",',
     '"suggested":["대화 맥락에 맞는 후속 명령/질문 추천 2~4개 (각 20자 이내)"]}',
     '',
@@ -124,7 +126,15 @@ function buildSystem(mode: 'staff' | 'ceo'): string {
     '규칙:',
     '1) 모르는 것은 모른다고 말하고 확인 방법을 안내. 사내 데이터 질문은 "사내 실시간 데이터 스냅샷"이 제공된 범위에서만 답하고, 스냅샷이 없거나 범위 밖이면 정확한 화면으로 navigate를 제안하며 안내.',
     '2) 보험 관련 답변은 일반론임을 필요시 명시 (상품·심사는 보험사별로 다름).',
-    '3) 답변은 간결하게 — 핵심 먼저, 불필요한 서론 금지.',
+    chat
+      ? '3) 채팅창 대화입니다. 보험·업무뿐 아니라 글쓰기·요약·번역·아이디어·계산·일반 지식 등 무엇이든 Claude 답게 성의 있게 돕습니다. 핵심을 먼저 말하고, 필요하면 이유·예시·단계를 이어서 설명합니다. 앞 대화를 기억하고 이어서 답합니다.'
+      : '3) 답변은 간결하게 — 핵심 먼저, 불필요한 서론 금지.',
+    ...(chat
+      ? [
+          '5) 화면은 글자만 보여 줍니다. 마크다운 기호(#, **, 표, 코드펜스)는 쓰지 말고, 줄바꿈과 "- " 목록, "1) 2)" 번호만 씁니다.',
+          '6) 어떤 AI냐고 물으면 Anthropic 의 Claude 를 기반으로 한 사내 AI 비서라고 답합니다.'
+        ]
+      : []),
     '4) navigate는 사용자가 이동/실행을 원할 때만. 단순 질문에는 null.'
   ].join('\n')
 }
@@ -208,7 +218,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ success: false, code: 'ANTHROPIC_API_KEY_MISSING', error: 'ANTHROPIC_API_KEY 시크릿이 설정되지 않았습니다.' }, 503)
   }
 
-  let body: { messages?: unknown; mode?: unknown; context?: unknown }
+  let body: { messages?: unknown; mode?: unknown; context?: unknown; style?: unknown }
   try {
     body = await req.json()
   } catch {
@@ -216,6 +226,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const mode: 'staff' | 'ceo' = body.mode === 'ceo' ? 'ceo' : 'staff'
+  // 채팅창(홈·경영 비서)에서 온 대화 — 길고 자유로운 답을 허용한다. 음성 자비스는 짧은 답 그대로.
+  const chat = body.style === 'chat'
   // 사내 실시간 데이터 스냅샷 (클라이언트가 RLS 권한 범위에서 조회해 전달).
   const context = String(body.context ?? '').slice(0, 4000)
   const raw = Array.isArray(body.messages) ? body.messages : []
@@ -223,11 +235,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     .map((m) => {
       const o = m as Record<string, unknown>
       const role = o.role === 'assistant' ? 'assistant' : 'user'
-      const content = String(o.content ?? '').slice(0, 2000)
+      const content = String(o.content ?? '').slice(0, chat ? 8000 : 2000)
       return { role, content } as ChatMessage
     })
     .filter((m) => m.content.trim().length > 0)
-    .slice(-12)
+    .slice(chat ? -30 : -12)
   if (messages.length === 0 || messages[messages.length - 1].role !== 'user') {
     return json({ success: false, error: '대화 메시지가 필요합니다.' }, 400)
   }
@@ -243,14 +255,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
     canSearch = role === 'owner' || role === 'admin'
   }
   const baseSystem = context
-    ? `${buildSystem(mode)}\n\n--- 사내 실시간 데이터 스냅샷 (아래 범위의 질문은 이 데이터로 정확히 답하고, 조회 시각을 함께 언급. 스냅샷에 없는 세부는 지어내지 말고 해당 화면 이동을 안내) ---\n${context}`
-    : buildSystem(mode)
+    ? `${buildSystem(mode, chat)}\n\n--- 사내 실시간 데이터 스냅샷 (아래 범위의 질문은 이 데이터로 정확히 답하고, 조회 시각을 함께 언급. 스냅샷에 없는 세부는 지어내지 말고 해당 화면 이동을 안내) ---\n${context}`
+    : buildSystem(mode, chat)
   const system = canSearch ? `${baseSystem}\n\n${SEARCH_RULES}` : baseSystem
   const tools = canSearch ? [WEB_TOOL] : undefined
 
   const callClaude = async (msgs: unknown[], allowTool: boolean): Promise<{ ok: boolean; data?: Record<string, unknown>; error?: string }> => {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 55000)
+    const timer = setTimeout(() => controller.abort(), chat ? 110000 : 55000)
     try {
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
@@ -258,7 +270,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         body: JSON.stringify({
           // 대화형은 응답 속도가 생명 — 판단형(opus)이 아닌 고속 모델 기본.
           model: Deno.env.get('JARVIS_BRAIN_MODEL') || 'claude-sonnet-5',
-          max_tokens: 1500,
+          max_tokens: chat ? 6000 : 1500,
           system,
           messages: msgs,
           ...(tools ? { tools, tool_choice: { type: allowTool ? 'auto' : 'none' } } : {})
