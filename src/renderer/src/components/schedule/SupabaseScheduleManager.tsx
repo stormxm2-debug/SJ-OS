@@ -393,7 +393,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
   /** 시간·이름·위치 한 줄 목록 (일정관리 하루 일정표 / 월간 날짜 시트 공용). */
   const renderDayRows = (list: ScheduleWithCustomer[], showStaff: boolean): JSX.Element =>
     list.length === 0 ? (
-      <div className="py-4 text-center text-[12px] text-[#94a3b8]">일정이 없습니다.</div>
+      <div className="py-6 text-center text-[14px] font-semibold text-[#64748b]">일정이 없습니다.</div>
     ) : (
       <ul className="divide-y divide-[#e2e8f0]">
         {list.map((ev) => (
@@ -401,22 +401,22 @@ export default function SupabaseScheduleManager(): JSX.Element {
             <button
               type="button"
               onClick={() => setPickedEventId(ev.id)}
-              className="flex w-full items-start gap-3 px-1 py-2 text-left transition hover:bg-[#f1f5f9]"
+              className="flex w-full items-start gap-3 rounded-xl px-1 py-3 text-left transition hover:bg-[#f1f5f9]"
             >
-              <span className="w-[86px] shrink-0 text-[12px] font-bold tabular-nums text-[#0e1e3a]">{evTimeRange(ev)}</span>
+              <span className="w-[92px] shrink-0 pt-0.5 text-[14px] font-extrabold tabular-nums text-[#0e1e3a]">{evTimeRange(ev)}</span>
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-1.5">
                   {showStaff ? (
                     <span className="rounded-full bg-[#0e1e3a] px-1.5 py-0.5 text-[10px] font-bold text-[#e6c877]">{staffNameOf(ev)}</span>
                   ) : null}
                   {ev.status === 'done' ? <span className="shrink-0 rounded bg-[#065f46] px-1.5 py-0.5 text-[10px] font-extrabold text-white">완료</span> : null}
-                  <span className={['truncate text-[13px] font-semibold', ev.status === 'done' ? 'text-[#475569]' : 'text-[#0e1e3a]'].join(' ')}>
+                  <span className={['truncate text-[16px] font-bold', ev.status === 'done' ? 'text-[#475569]' : 'text-[#0e1e3a]'].join(' ')}>
                     {evName(ev)}
                   </span>
-                  <span className="text-[10px] font-medium text-[#94a3b8]">{typeLabel(ev.type)}</span>
+                  <span className="text-[12px] font-semibold text-[#64748b]">{typeLabel(ev.type)}</span>
                 </span>
-                <span className="mt-0.5 flex items-center gap-1 text-[11px] text-[#64748b]">
-                  <MapPin className="h-3 w-3 shrink-0" />
+                <span className="mt-0.5 flex items-center gap-1 text-[13px] text-[#64748b]">
+                  <MapPin className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{ev.location || '위치 미정'}</span>
                 </span>
               </span>
@@ -678,7 +678,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CalendarDays className="h-5 w-5 text-[#0e1e3a]" />
-              <h2 className="text-base font-bold text-[#0e1e3a]">일정관리</h2>
+              <h2 className="text-[19px] font-extrabold text-[#0e1e3a]">일정관리</h2>
               <span className="text-sm font-semibold text-[#94a3b8]">{spanLabel}</span>
             </div>
             <div className="flex w-full min-w-0 items-center justify-end gap-1.5 overflow-x-auto pb-0.5 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
@@ -755,7 +755,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <CalendarDays className="h-5 w-5 text-[#0e1e3a]" />
-              <h2 className="text-base font-bold text-[#0e1e3a]">일정관리</h2>
+              <h2 className="text-[19px] font-extrabold text-[#0e1e3a]">일정관리</h2>
               <span className="text-sm font-semibold text-[#94a3b8]">월간</span>
             </div>
             <div className="flex w-full min-w-0 items-center justify-end gap-1.5 overflow-x-auto pb-0.5 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
@@ -859,11 +859,11 @@ export default function SupabaseScheduleManager(): JSX.Element {
   return (
     <div className="space-y-4">
       {/* 헤더 */}
-      <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CalendarDays className="h-5 w-5 text-indigo-600" />
-            <h2 className="text-base font-bold text-slate-100">일정관리</h2>
+            <h2 className="text-[19px] font-extrabold text-[#0e1e3a]">일정관리</h2>
             <span className="text-sm font-semibold text-slate-400">{monthLabel}</span>
           </div>
           <div className="flex w-full min-w-0 items-center justify-end gap-1.5 overflow-x-auto pb-0.5 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
@@ -1092,13 +1092,13 @@ export default function SupabaseScheduleManager(): JSX.Element {
       </div>
 
       {/* 하루 일정표 — 시간·이름·위치 목록 (관리자: FC 전체) */}
-      <div className="rounded-2xl border border-[#cbd5e1] bg-white p-4 shadow-sm">
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
         <div className="mb-1 flex items-center justify-between gap-2">
-          <div className="text-sm font-bold text-[#0e1e3a]">
+          <div className="text-[18px] font-extrabold text-[#0e1e3a]">
             {selectedDay.getMonth() + 1}월 {selectedDay.getDate()}일 ({DAY_NAMES[selectedDay.getDay()]}) {admin ? 'FC 일정' : '내 일정'}
-            <span className="ml-1.5 text-[12px] font-semibold text-[#94a3b8]">{fcDayEvents.length}건</span>
+            <span className="ml-2 text-[16px] font-extrabold text-[#2272eb]">{fcDayEvents.length}건</span>
           </div>
-          <span className="text-[11px] text-[#94a3b8]">시간 · 이름 · 위치</span>
+          <span className="hidden text-[12px] text-[#64748b] sm:inline">시간 · 이름 · 위치</span>
         </div>
         {renderDayRows(fcDayEvents, admin)}
       </div>
@@ -1317,7 +1317,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
 
       {byStaff && admin ? (
         /* ─── 직원별 보기 (관리자) — 이번 주 일정을 이름별 접이식 섹션으로 ─── */
-        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="text-sm font-bold text-slate-100">
               직원별 일정{' '}
@@ -1397,7 +1397,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
         </div>
       ) : (
         /* ─── 선택한 날의 일정 카드 ─── */
-        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
           <div className="mb-3 flex items-center justify-between">
             <div className="text-sm font-bold text-slate-100">
               {selectedDay.getMonth() + 1}월 {selectedDay.getDate()}일 ({DAY_NAMES[selectedDay.getDay()]}) · {dayEvents.length}건
