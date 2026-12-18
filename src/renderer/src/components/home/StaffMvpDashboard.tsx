@@ -8,7 +8,6 @@ import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { ROLE_LABEL, isAdminRole } from '@renderer/navigation/roleAccess'
 import RecentAnnouncementsWidget from '@renderer/components/home/RecentAnnouncementsWidget'
 import MyTargetStatusCard from '@renderer/components/home/MyTargetStatusCard'
-import ReferralHomeCard from '@renderer/components/home/ReferralHomeCard'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import { listMyTodayAttendance, listAttendanceRecords } from '@renderer/services/commercial/attendanceService'
 import { listScheduleEvents, filterToday } from '@renderer/services/commercial/scheduleService'
@@ -107,52 +106,47 @@ export default function StaffMvpDashboard(): JSX.Element {
     <div className="space-y-4">
       {/* FC 본인 '이번달 내 실적' (목표 설정 + FC 본인일 때만 표시) */}
       <MyTargetStatusCard />
-      {/* 오늘 소개 받을 타이밍 (임박 기회 있을 때만) */}
-      <ReferralHomeCard />
       {/* 인사 배너는 뺐다 — 홈 맨 위 '오늘 한눈에' 문장(TodayFocus)이 인사를 대신한다 (2026-12-18 UI 개편 2단계) */}
       {/* AI 비서 채팅창 — 홈에서 바로 묻고 시킨다 */}
       <CommandCenterPage compact />
 
-      {/* Role-based summary cards — 전부 실데이터, 클릭=해당 화면 이동.
-          내 일정·내 미통화 DB 는 맨 위 '오늘 한눈에'에 있어 여기서는 뺐다(대표는 전 직원 숫자라 그대로). */}
-      <div className={['grid grid-cols-2 gap-3', admin ? 'md:grid-cols-4' : ''].join(' ')}>
-        {admin ? (
-          <>
-            <Stat icon={<Users />} label="오늘 출근 (전 직원)" value={stats ? `${stats.presentStaff}/${stats.totalStaff}명` : '…'} tone="emerald" onClick={() => go({ name: 'attendance' })} />
-            <Stat icon={<CalendarDays />} label="오늘 전체 일정" value={`${dash(stats?.todayAllSchedules)}건`} tone="indigo" onClick={() => go({ name: 'shared-schedule' })} />
-            <Stat icon={<UserRound />} label="전체 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
-            <Stat icon={<PhoneCall />} label="미콜 DB" value={`${dash(stats?.uncalledLeads)}건`} tone={stats && stats.uncalledLeads > 0 ? 'amber' : 'emerald'} onClick={() => go({ name: 'leads' })} />
-          </>
-        ) : role === 'team-leader' ? (
-          <>
-            <Stat icon={<Clock />} label="내 출근" value={stats?.myAttendance ?? '…'} tone={stats?.myAttendanceDone ? 'emerald' : 'amber'} onClick={() => go({ name: 'attendance' })} />
-            <Stat icon={<Users />} label="오늘 팀 출근" value={stats ? `${stats.presentStaff}${stats.totalStaff > 0 ? `/${stats.totalStaff}` : ''}명` : '…'} tone="indigo" onClick={() => go({ name: 'attendance' })} />
-          </>
-        ) : (
-          <>
-            <Stat icon={<Clock />} label="오늘 출근" value={stats?.myAttendance ?? '…'} tone={stats?.myAttendanceDone ? 'emerald' : 'amber'} onClick={() => go({ name: 'attendance' })} />
-            <Stat icon={<UserRound />} label="내 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
-          </>
-        )}
+      {/* 현황 숫자 + 최근 공지 — 위 '오늘 한눈에'와 같은 두 칸 배치 (2026-12-18 홈 정리).
+          '직원별 상세 현황 보기'는 따로 줄을 두지 않고 현황 칸 제목 옆 링크로 합쳤다. */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
+        <section className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <span className="text-[13px] font-bold text-[#64748b]">{admin ? '오늘 회사 현황' : role === 'team-leader' ? '오늘 팀 현황' : '내 현황'}</span>
+            {admin ? (
+              <button type="button" onClick={() => go({ name: 'staff-overview' })} className="inline-flex items-center gap-0.5 text-[13px] font-bold text-[#2272eb]">
+                직원별 상세 <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            ) : null}
+          </div>
+          {/* Role-based summary cards — 전부 실데이터, 클릭=해당 화면 이동.
+              내 일정·내 미통화 DB 는 맨 위 '오늘 한눈에'에 있어 여기서는 뺐다(대표는 전 직원 숫자라 그대로). */}
+          <div className="grid grid-cols-2 gap-2.5">
+            {admin ? (
+              <>
+                <Stat icon={<Users />} label="오늘 출근 (전 직원)" value={stats ? `${stats.presentStaff}/${stats.totalStaff}명` : '…'} tone="emerald" onClick={() => go({ name: 'attendance' })} />
+                <Stat icon={<CalendarDays />} label="오늘 전체 일정" value={`${dash(stats?.todayAllSchedules)}건`} tone="indigo" onClick={() => go({ name: 'shared-schedule' })} />
+                <Stat icon={<UserRound />} label="전체 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
+                <Stat icon={<PhoneCall />} label="미콜 DB" value={`${dash(stats?.uncalledLeads)}건`} tone={stats && stats.uncalledLeads > 0 ? 'amber' : 'emerald'} onClick={() => go({ name: 'leads' })} />
+              </>
+            ) : role === 'team-leader' ? (
+              <>
+                <Stat icon={<Clock />} label="내 출근" value={stats?.myAttendance ?? '…'} tone={stats?.myAttendanceDone ? 'emerald' : 'amber'} onClick={() => go({ name: 'attendance' })} />
+                <Stat icon={<Users />} label="오늘 팀 출근" value={stats ? `${stats.presentStaff}${stats.totalStaff > 0 ? `/${stats.totalStaff}` : ''}명` : '…'} tone="indigo" onClick={() => go({ name: 'attendance' })} />
+              </>
+            ) : (
+              <>
+                <Stat icon={<Clock />} label="오늘 출근" value={stats?.myAttendance ?? '…'} tone={stats?.myAttendanceDone ? 'emerald' : 'amber'} onClick={() => go({ name: 'attendance' })} />
+                <Stat icon={<UserRound />} label="내 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
+              </>
+            )}
+          </div>
+        </section>
+        <RecentAnnouncementsWidget />
       </div>
-
-      {/* 직원별 상세는 직원 현황 페이지에서 (목업 팀원 리스트 제거) */}
-      {admin ? (
-        <button
-          type="button"
-          onClick={() => go({ name: 'staff-overview' })}
-          className="flex w-full items-center justify-between rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-left text-[#0e1e3a] transition hover:border-[#2272eb]"
-        >
-          <span className="flex items-center gap-2 text-[16px] font-bold text-[#0e1e3a]">
-            <Users className="h-4 w-4 text-[#2272eb]" /> 직원별 상세 현황 보기
-            <span className="text-[11px] font-medium text-slate-500">고객·일정·실적·출퇴근 전체</span>
-          </span>
-          <ChevronRight className="h-4 w-4 text-slate-400" />
-        </button>
-      ) : null}
-
-      {/* Recent announcements */}
-      <RecentAnnouncementsWidget />
 
       {JARVIS_UI_VISIBLE ? (
       <>
@@ -220,7 +214,7 @@ function Stat({
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-3 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-left text-[#0e1e3a] transition hover:border-[#3182f6]"
+      className="flex items-center gap-3 rounded-2xl bg-[#f8fafc] px-4 py-3 text-left text-[#0e1e3a] transition hover:bg-[#e8f3ff]"
     >
       <span className={['flex h-9 w-9 shrink-0 items-center justify-center rounded-xl [&>svg]:h-4 [&>svg]:w-4', tile].join(' ')}>{icon}</span>
       <span className="min-w-0 flex-1">
