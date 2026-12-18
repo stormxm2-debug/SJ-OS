@@ -14,6 +14,7 @@ import {
   CheckCircle2,
   NotebookPen,
   UserRound,
+  Search,
   MapPin,
   Pencil,
   Trash2,
@@ -90,17 +91,6 @@ const TYPE_BADGE: Record<string, string> = {
   meeting: 'bg-indigo-50 text-indigo-600',
   personal: 'bg-slate-950 text-slate-400'
 }
-const TYPE_SELECTED_RING: Record<string, string> = {
-  ap: 'ring-violet-400',
-  'meeting-1': 'ring-sky-400',
-  'meeting-2': 'ring-teal-400',
-  'meeting-3': 'ring-emerald-400',
-  closing: 'ring-amber-400',
-  delivery: 'ring-rose-400',
-  'intro-meeting': 'ring-orange-400',
-  meeting: 'ring-indigo-400',
-  personal: 'ring-slate-500'
-}
 
 function typeBadgeClass(type: string): string {
   return TYPE_BADGE[type] ?? 'bg-slate-950 text-slate-400'
@@ -163,6 +153,27 @@ interface FormState {
   time: string
   location: string
   hint?: string
+}
+
+/** 등록 칸 ③ 무엇 — 처음에 보이는 자주 쓰는 유형 (나머지는 ⋯) */
+const MAIN_TYPES: ScheduleType[] = ['meeting-1', 'ap', 'meeting-2', 'closing']
+
+/** 등록 칸 칩 — 고르면 파랑, 아니면 연회색 */
+function stepChip(on: boolean): string {
+  return ['shrink-0 whitespace-nowrap rounded-full px-3 py-2 text-[14px] font-bold transition', on ? 'bg-[#2272eb] text-white' : 'bg-[#f1f5f9] text-[#475569]'].join(' ')
+}
+
+/** 등록 칸 한 단계 — 파란 번호 동그라미 + 이름 + 내용 */
+function FormStep({ n, label, last, children }: { n: number; label: string; last?: boolean; children: React.ReactNode }): JSX.Element {
+  return (
+    <div className={last ? '' : 'mb-4'}>
+      <div className="mb-1.5 flex items-center gap-2">
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#2272eb] text-[13px] font-extrabold text-white">{n}</span>
+        <span className="text-[15px] font-extrabold text-[#0e1e3a]">{label}</span>
+      </div>
+      {children}
+    </div>
+  )
 }
 
 function defaultForm(day: Date): FormState {
@@ -279,6 +290,9 @@ export default function SupabaseScheduleManager(): JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
 
   const [showForm, setShowForm] = useState(false)
+  // 등록 칸 ① 누구 — 고객 찾기 목록 열림 / ③ 무엇 — 유형 더보기
+  const [custOpen, setCustOpen] = useState(false)
+  const [moreTypes, setMoreTypes] = useState(false)
   const [form, setForm] = useState<FormState>(() => defaultForm(startOfDay(new Date())))
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | undefined>()
@@ -363,6 +377,12 @@ export default function SupabaseScheduleManager(): JSX.Element {
   // 일정은 개인 업무라 등록 폼/AI 등록의 고객 목록도 "내 고객"만 (관리자에게 전 직원
   // 고객이 다 뜨던 문제 — 대표 지시: 직원 정보와 섞이지 않게).
   const myCustomers = useMemo(() => customers.filter((c) => c.ownerStaffId === session.id), [customers, session.id])
+  // ① 누구 — 쓴 이름으로 내 고객을 찾는다 (빈칸이면 최근 순 앞 5명)
+  const custMatches = useMemo(() => {
+    const q = form.manualName.trim()
+    const list = q ? myCustomers.filter((c) => (c.name ?? '').includes(q) || (c.phone ?? '').replace(/-/g, '').includes(q.replace(/-/g, ''))) : myCustomers
+    return list.slice(0, 5)
+  }, [myCustomers, form.manualName])
 
   const eventsOf = (d: Date): ScheduleWithCustomer[] =>
     myEvents
@@ -1089,6 +1109,195 @@ export default function SupabaseScheduleManager(): JSX.Element {
 
       </div>
 
+      {/* 등록/수정 폼 */}
+      {showForm ? (
+        // 2026-12-18 대표 선택 '번호 카드형': 생각하는 순서(누구 → 언제 → 무엇 → 어디) 4칸만, 한 화면에.
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="text-[18px] font-extrabold text-[#0e1e3a]">{form.editingId ? '일정 수정' : '새 일정'}</div>
+            <button type="button" onClick={() => setShowForm(false)} aria-label="닫기" className="rounded-full p-1 text-[#64748b]">
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+          {form.hint ? (
+            <div className="mb-3 flex items-start gap-2 rounded-xl bg-[#e8f3ff] px-3 py-2 text-[13px] text-[#1b64da]">
+              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" /> AI 제안: {form.hint}
+            </div>
+          ) : null}
+
+          {/* ① 누구 — 이름을 쓰면 내 고객에서 찾아 주고, 없으면 그대로 직접 입력으로 저장 */}
+          <FormStep n={1} label="누구">
+            {form.customerMode === 'list' && form.customerId ? (
+              <div className="flex items-center gap-2 rounded-xl border border-[#2272eb] bg-[#e8f3ff] px-3 py-2.5">
+                <UserRound className="h-4 w-4 shrink-0 text-[#2272eb]" />
+                <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-[#0e1e3a]">
+                  {customers.find((c) => c.id === form.customerId)?.name || '고객'}
+                  <span className="ml-1.5 text-[12px] font-semibold text-[#64748b]">
+                    {customers.find((c) => c.id === form.customerId)?.phone || '번호 없음'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, customerId: '', customerMode: 'manual', manualName: '' }))}
+                  aria-label="고객 지우기"
+                  className="shrink-0 rounded-full p-0.5 text-[#64748b]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="relative">
+                <div className="flex items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3">
+                  <Search className="h-4 w-4 shrink-0 text-[#94a3b8]" />
+                  <input
+                    value={form.manualName}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      setForm((f) => ({ ...f, customerMode: 'manual', customerId: '', manualName: v }))
+                      setCustOpen(true)
+                    }}
+                    onFocus={() => setCustOpen(true)}
+                    onBlur={() => window.setTimeout(() => setCustOpen(false), 150)}
+                    placeholder="고객 이름 (없으면 비워 두세요)"
+                    className="w-full bg-transparent py-2.5 text-[15px] text-[#0e1e3a] placeholder:text-[#94a3b8] focus:outline-none"
+                  />
+                </div>
+                {custOpen && custMatches.length > 0 ? (
+                  <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-xl border border-[#e2e8f0] bg-white text-[#0e1e3a] shadow-lg">
+                    {custMatches.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setForm((f) => ({ ...f, customerMode: 'list', customerId: c.id, manualName: '', manualPhone: '' }))
+                          setCustOpen(false)
+                        }}
+                        className="flex w-full items-center gap-2 px-3 py-2.5 text-left active:bg-[#f1f5f9]"
+                      >
+                        <span className="text-[15px] font-bold text-[#0e1e3a]">{c.name || '이름 미상'}</span>
+                        <span className="ml-auto text-[12px] text-[#64748b]">{c.phone || ''}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                {form.manualName.trim() ? (
+                  <input
+                    id="schedule-manual-phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="off"
+                    value={form.manualPhone}
+                    onChange={(e) => setForm((f) => ({ ...f, manualPhone: e.target.value.replace(/[^0-9+\-\s]/g, '').slice(0, 20) }))}
+                    placeholder="연락처 (선택) — 010-1234-5678"
+                    className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-[14px] tabular-nums text-[#0e1e3a] placeholder:text-[#94a3b8] focus:outline-none"
+                  />
+                ) : null}
+              </div>
+            )}
+          </FormStep>
+
+          {/* ② 언제 — 오늘·내일·날짜 + 시간 한 줄 */}
+          <FormStep n={2} label="언제">
+            <div className="flex items-center gap-1.5">
+              {[
+                { key: 'today', label: '오늘', day: today },
+                { key: 'tomorrow', label: '내일', day: addDays(today, 1) }
+              ].map((o) => (
+                <button key={o.key} type="button" onClick={() => setForm((f) => ({ ...f, day: o.day }))} className={stepChip(sameDay(form.day, o.day))}>
+                  {o.label}
+                </button>
+              ))}
+              {(() => {
+                const other = !sameDay(form.day, today) && !sameDay(form.day, addDays(today, 1))
+                return (
+                  <label className={['relative', stepChip(other)].join(' ')}>
+                    {other ? `${form.day.getMonth() + 1}/${form.day.getDate()}(${DAY_NAMES[form.day.getDay()]})` : '날짜'}
+                    <input
+                      type="date"
+                      value={ymd(form.day)}
+                      onChange={(e) => {
+                        const d = fromDateStr(e.target.value)
+                        if (d) setForm((f) => ({ ...f, day: d }))
+                      }}
+                      aria-label="날짜 고르기"
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    />
+                  </label>
+                )
+              })()}
+              <select
+                value={form.time}
+                onChange={(e) => setForm((f) => ({ ...f, time: e.target.value }))}
+                aria-label="시간"
+                className="ml-auto min-w-0 rounded-xl border border-[#e2e8f0] bg-white px-2.5 py-2 text-[14px] font-bold tabular-nums text-[#0e1e3a] focus:outline-none"
+              >
+                {(TIME_CHIPS.includes(form.time) ? TIME_CHIPS : [form.time, ...TIME_CHIPS]).map((t) => (
+                  <option key={t} value={t}>
+                    {Number(t.slice(0, 2)) < 12 ? '오전' : '오후'} {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </FormStep>
+
+          {/* ③ 무엇 — 자주 쓰는 4개 + 더보기 */}
+          <FormStep n={3} label="무엇">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(moreTypes ? SCHEDULE_TYPES : MAIN_TYPES.includes(form.type) ? MAIN_TYPES : [...MAIN_TYPES, form.type]).map((t) => (
+                <button key={t} type="button" onClick={() => setForm((f) => ({ ...f, type: t }))} className={stepChip(form.type === t)}>
+                  {SCHEDULE_TYPE_LABEL[t]}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setMoreTypes((v) => !v)}
+                aria-label={moreTypes ? '접기' : '다른 유형 더 보기'}
+                className="rounded-full bg-[#f1f5f9] px-2.5 py-2 text-[14px] font-bold text-[#64748b]"
+              >
+                {moreTypes ? '접기' : '⋯'}
+              </button>
+            </div>
+          </FormStep>
+
+          {/* ④ 어디 */}
+          <FormStep n={4} label="어디" last>
+            <div className="flex items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3">
+              <MapPin className="h-4 w-4 shrink-0 text-[#94a3b8]" />
+              <input
+                value={form.location}
+                onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
+                placeholder="장소 (선택) — 적으면 네비로 바로 연결"
+                className="w-full bg-transparent py-2.5 text-[15px] text-[#0e1e3a] placeholder:text-[#94a3b8] focus:outline-none"
+              />
+            </div>
+          </FormStep>
+
+          {/* 신규 등록 + 목록 고객 선택 시: 예약 확정 카톡 자동 발송 옵션 */}
+          {!form.editingId && form.customerMode === 'list' && form.customerId ? (
+            <label className="mt-3 flex cursor-pointer items-center gap-2 rounded-xl bg-[#fef3c7] px-3 py-2.5">
+              <input type="checkbox" checked={autoTalk} onChange={(e) => toggleAutoTalk(e.target.checked)} className="h-4 w-4 accent-[#c6982f]" />
+              <span className="text-[13px] font-semibold leading-snug text-[#92400e]">
+                고객에게 예약 확정 카톡 보내기 <span className="text-[11px] font-normal">(건당 소액 요금)</span>
+              </span>
+            </label>
+          ) : null}
+
+          {formError ? <p className="mt-2 text-[13px] font-semibold text-[#be123c]">{formError}</p> : null}
+          <button
+            type="button"
+            onClick={() => void submitForm()}
+            disabled={saving}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] py-3.5 text-[16px] font-extrabold text-white transition hover:brightness-110 disabled:opacity-60"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : form.editingId ? <CheckCircle2 className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {form.editingId
+              ? '수정 저장'
+              : `${form.day.getMonth() + 1}/${form.day.getDate()}(${DAY_NAMES[form.day.getDay()]}) ${form.time} ${typeLabel(form.type)} 등록`}
+          </button>
+        </div>
+      ) : null}
+
       {/* 하루 일정표 — 시간·이름·위치 목록 (관리자: FC 전체) */}
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
         <div className="mb-1 flex items-center justify-between gap-2">
@@ -1107,209 +1316,6 @@ export default function SupabaseScheduleManager(): JSX.Element {
         <div className="flex items-start gap-2 rounded-xl border border-[#c6982f]/40 bg-[#fdf7ea] px-3 py-2.5 text-[12px] font-semibold text-[#8a6a1f]">
           <MessageCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {autoTalkNote}
-        </div>
-      ) : null}
-
-      {/* 등록/수정 폼 */}
-      {showForm ? (
-        <div className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="text-sm font-bold text-slate-100">{form.editingId ? '일정 수정' : '새 일정 등록'}</div>
-            <span className="text-[11px] text-slate-500">일정명·종료시간 없음 — 메모 저장 시 자동 종료</span>
-          </div>
-          {form.hint ? (
-            <div className="mb-3 flex items-start gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-[12px] text-indigo-700">
-              <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" /> AI 제안: {form.hint}
-            </div>
-          ) : null}
-
-          <div className="mb-1.5 text-[11px] font-medium text-slate-500">유형</div>
-          <div className="mb-3 flex flex-wrap gap-1.5">
-            {SCHEDULE_TYPES.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setForm((f) => ({ ...f, type: t }))}
-                className={[
-                  'rounded-full px-3 py-1.5 text-[12px] font-semibold transition',
-                  typeBadgeClass(t),
-                  form.type === t ? `ring-2 ${TYPE_SELECTED_RING[t] ?? 'ring-indigo-400'}` : 'opacity-70 hover:opacity-100'
-                ].join(' ')}
-              >
-                {SCHEDULE_TYPE_LABEL[t]}
-              </button>
-            ))}
-          </div>
-
-          <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <div className="mb-1.5 flex items-center gap-2 text-[11px] font-medium text-slate-500">
-                고객 (선택)
-                <span className="flex overflow-hidden rounded-lg border border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, customerMode: 'list' }))}
-                    className={['px-2 py-0.5 text-[10px] font-semibold transition', form.customerMode === 'list' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-400'].join(' ')}
-                  >
-                    목록
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, customerMode: 'manual' }))}
-                    className={['px-2 py-0.5 text-[10px] font-semibold transition', form.customerMode === 'manual' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-400'].join(' ')}
-                  >
-                    직접 입력
-                  </button>
-                </span>
-              </div>
-              {form.customerMode === 'list' ? (
-                <select
-                  value={form.customerId}
-                  onChange={(e) => setForm((f) => ({ ...f, customerId: e.target.value }))}
-                  className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-200 focus:outline-none"
-                >
-                  <option value="">고객 없음</option>
-                  {myCustomers.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  value={form.manualName}
-                  onChange={(e) => setForm((f) => ({ ...f, manualName: e.target.value }))}
-                  placeholder="고객 이름 입력 (고객관리에 없어도 됨)"
-                  className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-100 focus:outline-none"
-                />
-              )}
-              {form.customerMode === 'manual' ? (
-                <input
-                  id="schedule-manual-phone"
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="off"
-                  value={form.manualPhone}
-                  onChange={(e) => setForm((f) => ({ ...f, manualPhone: e.target.value.replace(/[^0-9+\-\s]/g, '').slice(0, 20) }))}
-                  placeholder="연락처 (선택) — 예: 010-1234-5678"
-                  className="mt-1.5 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-sm tabular-nums text-[#0e1e3a] placeholder:text-[#94a3b8] focus:outline-none"
-                />
-              ) : form.customerId ? (
-                <p className="mt-1 text-[11px] text-[#64748b]">
-                  연락처: {customers.find((c) => c.id === form.customerId)?.phone || '고객관리에 번호가 없습니다'}
-                </p>
-              ) : null}
-            </div>
-            <div>
-              <div className="mb-1.5 text-[11px] font-medium text-slate-500">
-                날짜 — {form.day.getFullYear()}년 {form.day.getMonth() + 1}월 {form.day.getDate()}일 ({DAY_NAMES[form.day.getDay()]})
-              </div>
-              {/* 이번 주 요일 — 가로로 넓게 한 줄(요일 위, 날짜 아래) */}
-              <div className="grid w-full grid-cols-7 gap-1">
-                {Array.from({ length: 7 }, (_, i) => addDays(mondayOf(form.day), i)).map((d) => {
-                  const sel = sameDay(d, form.day)
-                  const dow = d.getDay()
-                  return (
-                    <button
-                      key={ymd(d)}
-                      type="button"
-                      onClick={() => setForm((f) => ({ ...f, day: d }))}
-                      aria-pressed={sel}
-                      className={[
-                        'flex min-w-0 flex-col items-center justify-center rounded-xl border py-1.5 text-center transition',
-                        sel ? 'border-[#4f46e5] bg-[#4f46e5] shadow-sm' : 'border-[#e2e8f0] bg-white hover:bg-[#eef2ff]'
-                      ].join(' ')}
-                    >
-                      <span
-                        className={[
-                          'text-[11px] font-bold leading-4',
-                          sel ? 'text-white' : dow === 0 ? 'text-[#e11d48]' : dow === 6 ? 'text-[#0369a1]' : 'text-[#64748b]'
-                        ].join(' ')}
-                      >
-                        {DAY_NAMES[dow]}
-                      </span>
-                      <span className={['text-[17px] font-extrabold leading-6 tabular-nums', sel ? 'text-white' : 'text-[#0e1e3a]'].join(' ')}>
-                        {d.getDate()}
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
-              {/* 다른 주·다른 달 — 요일 줄 아래에 달력으로 고르기 */}
-              <label className="mt-2 flex items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
-                <span className="shrink-0 text-[12px] font-bold text-[#475569]">다른 날짜 고르기</span>
-                <input
-                  type="date"
-                  value={ymd(form.day)}
-                  onChange={(e) => {
-                    const d = fromDateStr(e.target.value)
-                    if (d) setForm((f) => ({ ...f, day: d }))
-                  }}
-                  aria-label="다른 날짜 선택"
-                  className="min-w-0 flex-1 rounded-lg border border-[#cbd5e1] bg-white px-2 py-1.5 text-[13px] font-semibold text-[#0e1e3a] focus:outline-none"
-                />
-              </label>
-            </div>
-          </div>
-
-          <div className="mb-3">
-            <div className="mb-1.5 text-[11px] font-medium text-slate-500">장소 / 주소 (선택) — 폰에서 네비로 바로 연결됩니다</div>
-            <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-white px-3">
-              <MapPin className="h-4 w-4 shrink-0 text-slate-500" />
-              <input
-                value={form.location}
-                onChange={(e) => setForm((f) => ({ ...f, location: e.target.value }))}
-                placeholder='예: 서울 강남구 테헤란로 152 또는 "강남역 2번출구 스타벅스"'
-                className="w-full py-2.5 text-sm text-slate-100 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="mb-1.5 text-[11px] font-medium text-slate-500">시작 시간 (30분 단위) — 현재 {form.time}</div>
-          <div className="mb-4 flex flex-wrap gap-1">
-            {TIME_CHIPS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setForm((f) => ({ ...f, time: t }))}
-                className={[
-                  'rounded-lg border px-2 py-1.5 text-[11px] font-medium tabular-nums transition',
-                  form.time === t ? 'border-indigo-400 bg-indigo-50 font-bold text-indigo-700' : 'border-slate-800 bg-white text-slate-400 hover:border-indigo-300'
-                ].join(' ')}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-
-          {/* 신규 등록 + 목록 고객 선택 시: 예약 확정 카톡 자동 발송 옵션 */}
-          {!form.editingId && form.customerMode === 'list' && form.customerId ? (
-            <label className="mb-3 flex cursor-pointer items-start gap-2 rounded-xl border border-[#c6982f]/40 bg-[#fdf7ea] px-3 py-2.5">
-              <input
-                type="checkbox"
-                checked={autoTalk}
-                onChange={(e) => toggleAutoTalk(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-[#c6982f]"
-              />
-              <span className="text-[12px] leading-snug text-[#8a6a1f]">
-                <b>등록하면 고객에게 예약 확정 카톡 자동 발송</b>
-                <span className="block text-[10px] font-normal opacity-80">
-                  미용실 예약 알림처럼 일시·장소가 카톡으로 안내됩니다. (알림톡, 건당 소액 요금 · 고객 전화번호 필요)
-                </span>
-              </span>
-            </label>
-          ) : null}
-
-          {formError ? <p className="mb-2 text-[12px] text-rose-600">{formError}</p> : null}
-          <button
-            type="button"
-            onClick={() => void submitForm()}
-            disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : form.editingId ? <CheckCircle2 className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {form.editingId ? '수정 저장' : `${typeLabel(form.type)} ${form.time} 등록`}
-          </button>
         </div>
       ) : null}
 
