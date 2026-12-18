@@ -899,10 +899,10 @@ export default function LeadDistributionPage(): JSX.Element {
       {/* 머리말 — 제목 + 한 줄 안내 (+ 관리자: DB 넣기 버튼) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-lg font-extrabold text-[#0e1e3a]">
-            <ListChecks className="h-5 w-5 text-[#b0821f]" /> {admin ? 'DB 배정' : '내 DB'}
+          <h1 className="flex items-center gap-2 text-[22px] font-extrabold text-[#0e1e3a]">
+            <ListChecks className="h-5 w-5 text-[#2272eb]" /> {admin ? 'DB 배정' : '내 DB'}
           </h1>
-          <p className="text-[12px] text-[#64748b]">
+          <p className="mt-0.5 text-[13px] text-[#64748b]">
             {admin ? '숫자 카드를 누르면 그 상태만, FC 카드를 누르면 그 FC 것만 보여요.' : '배정되면 24시간 안에 전화하고 [콜 완료]를 눌러 주세요.'}
           </p>
         </div>
@@ -965,7 +965,7 @@ export default function LeadDistributionPage(): JSX.Element {
               onClick={() => setStatusTab(t)}
               aria-pressed={on}
               className={[
-                'rounded-2xl border bg-white px-3 py-2.5 text-left shadow-sm transition',
+                'rounded-[20px] border bg-white px-3.5 py-3 text-left transition',
                 on ? 'border-[#0e1e3a] ring-2 ring-[#0e1e3a]/15' : 'border-[#e2e8f0] hover:border-[#c6982f]/60'
               ].join(' ')}
             >
@@ -985,7 +985,7 @@ export default function LeadDistributionPage(): JSX.Element {
 
       {/* ── 관리자: 입력 + 분배 (평소엔 접힘 — 위 [DB 넣기 · 배정]으로 펼침) ── */}
       {admin && (inputOpen || (!loading && leads.length === 0)) ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
           <div className="mb-3 flex items-center gap-2">
             <UploadCloud className="h-4 w-4 text-[#b0821f]" />
             <h2 className="text-sm font-bold text-slate-100">DB 넣기 — ① 파일·붙여넣기 → ② 종류·업체 고르기 → ③ 배정</h2>
@@ -1582,7 +1582,7 @@ export default function LeadDistributionPage(): JSX.Element {
                   onClick={() => setFcFilter(on ? 'all' : st.fcId)}
                   onKeyDown={(e) => (e.key === 'Enter' ? setFcFilter(on ? 'all' : st.fcId) : undefined)}
                   className={[
-                    'cursor-pointer rounded-2xl border bg-white p-3 shadow-sm transition',
+                    'cursor-pointer rounded-[20px] border bg-white p-3.5 transition',
                     on ? 'border-[#0e1e3a] ring-2 ring-[#0e1e3a]/15' : st.overdue > 0 ? 'border-rose-200' : 'border-[#e2e8f0] hover:border-[#c6982f]/60'
                   ].join(' ')}
                 >
@@ -1783,7 +1783,7 @@ export default function LeadDistributionPage(): JSX.Element {
                 <div
                   key={l.id}
                   className={[
-                    'flex min-w-0 flex-col rounded-2xl border bg-white p-3 shadow-sm', // min-w-0: 긴 한 줄 요약이 카드를 화면 밖으로 밀지 않게
+                    'flex min-w-0 flex-col rounded-[22px] border bg-white p-3.5', // min-w-0: 긴 한 줄 요약이 카드를 화면 밖으로 밀지 않게
                     l.fcDoneAt ? 'opacity-60' : '',
                     isOverdue(l) && !l.fcDoneAt ? 'border-rose-300' : picked.has(l.id) ? 'border-[#0e1e3a]' : 'border-[#e2e8f0]'
                   ].join(' ')}
@@ -2604,7 +2604,7 @@ export default function LeadDistributionPage(): JSX.Element {
 
       {/* 넘긴·받은 기록 — 몇 건을 누구에게 넘겼는지 */}
       {transfers.length > 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
           <h3 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
             <ArrowRightLeft className="h-4 w-4 text-[#b0821f]" /> DB 넘긴·받은 기록
             <span className="text-[12px] font-medium text-slate-500">
