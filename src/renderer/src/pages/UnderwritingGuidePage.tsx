@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Stethoscope, Search, ChevronDown, ChevronRight, Loader2, AlertTriangle, Plus, Trash2, X, List, Table2 } from 'lucide-react'
+import { Search, ChevronDown, ChevronRight, Loader2, AlertTriangle, Plus, Trash2, X } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -41,7 +41,7 @@ function StatusChip({ status, small }: { status: UnderwritingStatus; small?: boo
     <span
       className={[
         'inline-flex items-center rounded-full font-semibold',
-        small ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-[11px]',
+        small ? 'px-2 py-0.5 text-[12px]' : 'px-2.5 py-1 text-[12.5px]',
         STATUS_CHIP[status]
       ].join(' ')}
     >
@@ -200,13 +200,12 @@ export default function UnderwritingGuidePage(): JSX.Element {
       <InsuranceHubBar current="underwriting" />
       <Card
         title="예외질병 인수 가이드"
-        icon={<Stethoscope className="h-4 w-4 text-[#c6982f]" />}
         action={
           admin ? (
             <button
               type="button"
               onClick={() => setAddOpen((v) => !v)}
-              className="flex items-center gap-1 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white"
+              className="flex items-center gap-1 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-1.5 text-[12.5px] font-semibold text-white"
             >
               {addOpen ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
               {addOpen ? '닫기' : '질병 추가'}
@@ -214,7 +213,7 @@ export default function UnderwritingGuidePage(): JSX.Element {
           ) : undefined
         }
       >
-        <p className="text-[12px] leading-5 text-slate-500">
+        <p className="text-[13.5px] leading-5 text-slate-500">
           병력 있는 고객 상담 시 질병을 검색하면 <b className="text-slate-300">보험사별 인수 가능 여부</b>가 바로 보입니다.
           <span className="text-slate-600"> (일반 경향 기준 — 실제 인수는 상품·시기·심사 결과에 따라 달라질 수 있습니다)</span>
         </p>
@@ -222,7 +221,7 @@ export default function UnderwritingGuidePage(): JSX.Element {
         {hasUnverified && (
           <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-            <p className="text-[11px] leading-4 text-amber-700">
+            <p className="text-[12.5px] leading-4 text-amber-700">
               <b>검수전</b> 배지가 붙은 기준은 AI가 채운 참고용 초기값입니다. 관리자가 실제 인수 지침으로 수정·저장하면 배지가
               사라집니다.
             </p>
@@ -231,20 +230,20 @@ export default function UnderwritingGuidePage(): JSX.Element {
 
         {/* 관리자: 질병 추가 폼 */}
         {admin && addOpen && (
-          <div className="mt-3 space-y-2 rounded-xl border border-slate-800 bg-white p-3">
+          <div className="mt-3 space-y-2 rounded-[22px] border border-[#e2e8f0] bg-white p-5">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="질병명 (필수)"
-                className="rounded-lg border border-slate-800 bg-white px-3 py-2 text-[12px] text-slate-100 placeholder:text-slate-500"
+                className="rounded-lg border border-slate-800 bg-white px-3 py-2 text-[13.5px] text-slate-100 placeholder:text-slate-500"
               />
               <input
                 value={newCategory}
                 onChange={(e) => setNewCategory(e.target.value)}
                 placeholder="분류 (예: 만성질환)"
                 list="uw-categories"
-                className="rounded-lg border border-slate-800 bg-white px-3 py-2 text-[12px] text-slate-100 placeholder:text-slate-500"
+                className="rounded-lg border border-slate-800 bg-white px-3 py-2 text-[13.5px] text-slate-100 placeholder:text-slate-500"
               />
               <datalist id="uw-categories">
                 {categories.map((c) => (
@@ -255,14 +254,14 @@ export default function UnderwritingGuidePage(): JSX.Element {
                 value={newAliases}
                 onChange={(e) => setNewAliases(e.target.value)}
                 placeholder="검색 별칭 (쉼표 구분)"
-                className="rounded-lg border border-slate-800 bg-white px-3 py-2 text-[12px] text-slate-100 placeholder:text-slate-500"
+                className="rounded-lg border border-slate-800 bg-white px-3 py-2 text-[13.5px] text-slate-100 placeholder:text-slate-500"
               />
             </div>
             <button
               type="button"
               onClick={() => void submitAdd()}
               disabled={saving || !newName.trim()}
-              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-50"
+              className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-[13.5px] font-semibold text-white disabled:opacity-50"
             >
               {saving ? '저장 중…' : '추가'}
             </button>
@@ -276,19 +275,19 @@ export default function UnderwritingGuidePage(): JSX.Element {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="질병명 검색 — 예: 당뇨, 디스크, 대장 용종"
-            className="h-10 w-full bg-transparent text-[13px] text-slate-100 outline-none placeholder:text-slate-500"
+            className="h-10 w-full bg-transparent text-[14.5px] text-slate-100 outline-none placeholder:text-slate-500"
           />
         </div>
         {/* 허브 고객 병력 매칭 — 칩을 누르면 해당 질병으로 바로 검색 */}
         {hubCustomer && matchedDiseases.length > 0 ? (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#c6982f]/30 bg-[#c6982f]/5 px-3 py-2">
-            <span className="text-[11px] font-bold text-[#b0821f]">{hubCustomer.name} 고객 병력 매칭</span>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#2272eb]/30 bg-[#2272eb]/5 px-3 py-2">
+            <span className="text-[12.5px] font-bold text-[#b0821f]">{hubCustomer.name} 고객 병력 매칭</span>
             {matchedDiseases.map((d) => (
               <button
                 key={d.id}
                 type="button"
                 onClick={() => setQuery(d.name)}
-                className="rounded-full border border-[#c6982f]/40 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#b0821f] transition hover:bg-[#c6982f]/10"
+                className="rounded-full border border-[#2272eb]/40 bg-white px-2.5 py-1 text-[12.5px] font-semibold text-[#b0821f] transition hover:bg-[#2272eb]/10"
               >
                 {d.name}
               </button>
@@ -302,9 +301,9 @@ export default function UnderwritingGuidePage(): JSX.Element {
               type="button"
               onClick={() => setCategory(c)}
               className={[
-                'rounded-full px-3 py-1 text-[11px] font-medium transition',
+                'rounded-full px-3 py-1 text-[12.5px] font-medium transition',
                 category === c
-                  ? 'bg-[#0e1e3a] text-[#e6c877]'
+                  ? 'bg-[#2272eb] text-white'
                   : 'border border-slate-800 bg-white text-slate-500'
               ].join(' ')}
             >
@@ -325,41 +324,41 @@ export default function UnderwritingGuidePage(): JSX.Element {
               type="button"
               onClick={() => setView('list')}
               className={[
-                'flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold transition',
-                view === 'list' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'
+                'flex items-center gap-1 px-2.5 py-1.5 text-[12.5px] font-semibold transition',
+                view === 'list' ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-500'
               ].join(' ')}
             >
-              <List className="h-3.5 w-3.5" /> 목록
+               목록
             </button>
             <button
               type="button"
               onClick={() => setView('matrix')}
               className={[
-                'flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold transition',
-                view === 'matrix' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'
+                'flex items-center gap-1 px-2.5 py-1.5 text-[12.5px] font-semibold transition',
+                view === 'matrix' ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-500'
               ].join(' ')}
             >
-              <Table2 className="h-3.5 w-3.5" /> 전체표
+               전체표
             </button>
           </div>
         </div>
 
-        {actionErr && <p className="mt-2 text-[11px] text-rose-600">{actionErr}</p>}
+        {actionErr && <p className="mt-2 text-[12.5px] text-rose-600">{actionErr}</p>}
 
         {/* 질병 목록 */}
         <div className="mt-3 space-y-2">
           {loading && (
-            <div className="flex items-center gap-2 py-6 text-[12px] text-slate-500">
+            <div className="flex items-center gap-2 py-6 text-[13.5px] text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
             </div>
           )}
           {!loading && error && (
-            <div className="flex items-center gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-[12px] text-rose-700">
+            <div className="flex items-center gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-[13.5px] text-rose-700">
               <AlertTriangle className="h-4 w-4 shrink-0" /> {error}
             </div>
           )}
           {!loading && !error && filtered.length === 0 && (
-            <p className="py-6 text-center text-[12px] text-slate-500">
+            <p className="py-6 text-center text-[13.5px] text-slate-500">
               검색 결과가 없습니다{admin ? ' — 우측 상단 [질병 추가]로 등록할 수 있습니다' : ''}.
             </p>
           )}
@@ -382,8 +381,8 @@ export default function UnderwritingGuidePage(): JSX.Element {
                   ) : (
                     <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
                   )}
-                  <span className="text-[13px] font-semibold text-slate-100">{d.name}</span>
-                  <span className="rounded-full border border-slate-800 px-2 py-0.5 text-[10px] text-slate-500">{d.category}</span>
+                  <span className="text-[14.5px] font-semibold text-slate-100">{d.name}</span>
+                  <span className="rounded-full border border-slate-800 px-2 py-0.5 text-[12px] text-slate-500">{d.category}</span>
                   {admin && open && (
                     <span
                       role="button"
@@ -427,14 +426,14 @@ export default function UnderwritingGuidePage(): JSX.Element {
                             }
                             className={[
                               'rounded-xl border p-2.5 text-left transition',
-                              editing ? 'border-[#c6982f] bg-[#fdf7ea]' : 'border-slate-800 bg-white',
-                              admin ? 'cursor-pointer hover:border-[#c6982f]' : 'cursor-default'
+                              editing ? 'border-[#2272eb] bg-[#fdf7ea]' : 'border-slate-800 bg-white',
+                              admin ? 'cursor-pointer hover:border-[#2272eb]' : 'cursor-default'
                             ].join(' ')}
                           >
                             <div className="flex items-center justify-between gap-1">
-                              <span className="truncate text-[11px] font-semibold text-slate-300">{insurer}</span>
+                              <span className="truncate text-[12.5px] font-semibold text-slate-300">{insurer}</span>
                               {rule && status !== 'unknown' && !rule.verified && (
-                                <span className="shrink-0 rounded bg-amber-50 px-1 py-0.5 text-[9px] font-semibold text-amber-700">
+                                <span className="shrink-0 rounded bg-amber-50 px-1 py-0.5 text-[11px] font-semibold text-amber-700">
                                   검수전
                                 </span>
                               )}
@@ -442,7 +441,7 @@ export default function UnderwritingGuidePage(): JSX.Element {
                             <div className="mt-1.5">
                               <StatusChip status={status} small />
                             </div>
-                            {rule?.note && <p className="mt-1 text-[10px] leading-4 text-slate-500">{rule.note}</p>}
+                            {rule?.note && <p className="mt-1 text-[12px] leading-4 text-slate-500">{rule.note}</p>}
                           </button>
                         )
                       })}
@@ -450,8 +449,8 @@ export default function UnderwritingGuidePage(): JSX.Element {
 
                     {/* 관리자: 셀 편집 */}
                     {admin && edit && edit.diseaseId === d.id && (
-                      <div className="mt-3 space-y-2 rounded-xl border border-[#c6982f] bg-[#fdf7ea] p-3">
-                        <p className="text-[12px] font-semibold text-slate-100">
+                      <div className="mt-3 space-y-2 rounded-xl border border-[#2272eb] bg-[#fdf7ea] p-3">
+                        <p className="text-[13.5px] font-semibold text-slate-100">
                           {d.name} × {edit.insurer}
                         </p>
                         <div className="flex flex-wrap gap-1.5">
@@ -461,7 +460,7 @@ export default function UnderwritingGuidePage(): JSX.Element {
                               type="button"
                               onClick={() => setEdit({ ...edit, status: s })}
                               className={[
-                                'rounded-full px-2.5 py-1 text-[11px] font-semibold transition',
+                                'rounded-full px-2.5 py-1 text-[12.5px] font-semibold transition',
                                 edit.status === s ? STATUS_CHIP[s] + ' ring-2 ring-[#c6982f]' : STATUS_CHIP[s] + ' opacity-45'
                               ].join(' ')}
                             >
@@ -473,21 +472,21 @@ export default function UnderwritingGuidePage(): JSX.Element {
                           value={edit.note}
                           onChange={(e) => setEdit({ ...edit, note: e.target.value })}
                           placeholder="조건 메모 — 예: 완치 5년 경과 시, 부담보 3년"
-                          className="w-full rounded-lg border border-slate-800 bg-white px-3 py-2 text-[12px] text-slate-100 placeholder:text-slate-500"
+                          className="w-full rounded-lg border border-slate-800 bg-white px-3 py-2 text-[13.5px] text-slate-100 placeholder:text-slate-500"
                         />
                         <div className="flex gap-2">
                           <button
                             type="button"
                             onClick={() => void saveCell()}
                             disabled={saving}
-                            className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-50"
+                            className="rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-[13.5px] font-semibold text-white disabled:opacity-50"
                           >
                             {saving ? '저장 중…' : '저장 (검수 완료)'}
                           </button>
                           <button
                             type="button"
                             onClick={() => setEdit(null)}
-                            className="rounded-xl border border-slate-800 bg-white px-4 py-2 text-[12px] font-medium text-slate-500"
+                            className="rounded-xl border border-slate-800 bg-white px-4 py-2 text-[13.5px] font-medium text-slate-500"
                           >
                             취소
                           </button>
@@ -507,11 +506,11 @@ export default function UnderwritingGuidePage(): JSX.Element {
                 <table className="w-full min-w-[880px] border-collapse text-left">
                   <thead>
                     <tr className="border-b border-slate-800 bg-slate-950">
-                      <th className="sticky left-0 z-10 whitespace-nowrap bg-slate-950 px-3 py-2 text-[11px] font-bold text-slate-300">
+                      <th className="sticky left-0 z-10 whitespace-nowrap bg-slate-950 px-3 py-2 text-[12.5px] font-bold text-slate-300">
                         질병
                       </th>
                       {UNDERWRITING_INSURERS.map((i) => (
-                        <th key={i} className="whitespace-nowrap px-1.5 py-2 text-center text-[10px] font-semibold text-slate-500">
+                        <th key={i} className="whitespace-nowrap px-1.5 py-2 text-center text-[12px] font-semibold text-slate-500">
                           {i.replace('손해보험', '손보')}
                         </th>
                       ))}
@@ -520,7 +519,7 @@ export default function UnderwritingGuidePage(): JSX.Element {
                   <tbody>
                     {filtered.map((d) => (
                       <tr key={d.id} className="border-b border-slate-800 last:border-b-0">
-                        <th className="sticky left-0 z-10 whitespace-nowrap bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-100">
+                        <th className="sticky left-0 z-10 whitespace-nowrap bg-white px-3 py-1.5 text-[12.5px] font-semibold text-slate-100">
                           {d.name}
                         </th>
                         {UNDERWRITING_INSURERS.map((insurer) => {
@@ -533,7 +532,7 @@ export default function UnderwritingGuidePage(): JSX.Element {
                                 type="button"
                                 onClick={() => openFromMatrix(d, insurer)}
                                 title={`${d.name} × ${insurer} · ${UNDERWRITING_STATUS_LABEL[status]}${rule?.note ? ` — ${rule.note}` : ''}${unverified ? ' (검수전)' : ''}`}
-                                className={['w-full whitespace-nowrap rounded-md px-1 py-1 text-[10px] font-bold', STATUS_CHIP[status]].join(' ')}
+                                className={['w-full whitespace-nowrap rounded-md px-1 py-1 text-[12px] font-bold', STATUS_CHIP[status]].join(' ')}
                               >
                                 {UNDERWRITING_STATUS_SHORT[status]}
                                 {unverified ? '*' : ''}
@@ -546,7 +545,7 @@ export default function UnderwritingGuidePage(): JSX.Element {
                   </tbody>
                 </table>
               </div>
-              <p className="text-[10px] text-slate-500">칸을 누르면 상세(목록 보기)로 이동합니다 · * = 검수전 · 표는 좌우로 스크롤됩니다</p>
+              <p className="text-[12px] text-slate-500">칸을 누르면 상세(목록 보기)로 이동합니다 · * = 검수전 · 표는 좌우로 스크롤됩니다</p>
             </>
           )}
         </div>

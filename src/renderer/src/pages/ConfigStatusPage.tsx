@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ServerCog, RefreshCw, Check, X, Loader2, AlertTriangle, KeyRound } from 'lucide-react'
+import { RefreshCw, Check, X, Loader2, AlertTriangle } from 'lucide-react'
 import { fetchConfigHealth, type ConfigHealth } from '@renderer/services/content-studio/configHealthService'
 
 /**
@@ -54,34 +54,28 @@ export default function ConfigStatusPage(): JSX.Element {
   const readyCount = health ? FEATURES.filter((f) => groupOk(f)).length : 0
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="space-y-4">
       {/* 헤더 */}
-      <div className="flex items-center justify-between gap-2 rounded-2xl bg-[#0e1e3a] px-5 py-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-base font-extrabold text-white">
-            <ServerCog className="h-5 w-5 text-[#e6c877]" /> 서버 설정 상태
-          </div>
-          <div className="mt-0.5 text-[12px] font-medium text-white/80">외부 연동 키(시크릿) 등록 여부 — 대표·관리자 전용</div>
-        </div>
+      <div className="flex items-center justify-end gap-2">
         <button
           type="button"
           onClick={() => void load()}
           disabled={loading}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#c6982f]/50 bg-white/10 px-3 py-1.5 text-[12px] font-bold text-[#e6c877] disabled:opacity-60"
+          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-[13.5px] font-bold text-[#2272eb] disabled:opacity-60"
         >
           {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />} 새로고침
         </button>
       </div>
 
       {error ? (
-        <div className="flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] font-medium text-rose-600">
+        <div className="flex items-start gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[14.5px] font-medium text-rose-600">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
         </div>
       ) : null}
 
       {health ? (
         <div className="rounded-2xl border border-slate-800 bg-white p-2 shadow-sm">
-          <div className="px-3 py-2 text-[12px] font-semibold text-slate-500">
+          <div className="px-3 py-2 text-[13.5px] font-semibold text-slate-500">
             작동 준비 완료 <span className="font-extrabold text-slate-100">{readyCount}</span> / {FEATURES.length}
           </div>
           <div className="divide-y divide-slate-100">
@@ -95,17 +89,17 @@ export default function ConfigStatusPage(): JSX.Element {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-[13px] font-bold text-slate-100">{f.label}</span>
-                      <span className={['rounded-full px-2 py-0.5 text-[10px] font-bold', ok ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'].join(' ')}>
+                      <span className="text-[14.5px] font-bold text-slate-100">{f.label}</span>
+                      <span className={['rounded-full px-2 py-0.5 text-[12px] font-bold', ok ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'].join(' ')}>
                         {ok ? '작동' : '미설정'}
                       </span>
                     </div>
-                    <div className="mt-0.5 text-[12px] text-slate-500">{f.unlocks}</div>
+                    <div className="mt-0.5 text-[13.5px] text-slate-500">{f.unlocks}</div>
                     {!ok && missing.length > 0 ? (
-                      <div className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-slate-400">
-                        <KeyRound className="h-3 w-3" /> 누락:
+                      <div className="mt-1 flex flex-wrap items-center gap-1 text-[12px] text-slate-400">
+                         누락:
                         {missing.map((k) => (
-                          <code key={k} className="rounded bg-slate-950 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">{k}</code>
+                          <code key={k} className="rounded bg-slate-950 px-1.5 py-0.5 font-mono text-[12px] text-slate-300">{k}</code>
                         ))}
                       </div>
                     ) : null}
@@ -117,7 +111,7 @@ export default function ConfigStatusPage(): JSX.Element {
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-[#c6982f]/40 bg-[#fdf9ef] px-4 py-3 text-[12px] leading-5 text-slate-600">
+      <div className="rounded-xl border border-[#2272eb]/40 bg-[#fdf9ef] px-4 py-3 text-[13.5px] leading-5 text-slate-600">
         키 등록은 보안상 여기서 하지 않고 <b className="text-[#0e1e3a]">Supabase 대시보드 → Edge Functions → Secrets</b> 에서 직접 추가합니다.
         이 화면은 등록 여부(있음/없음)만 보여주며, 키 값은 서버가 반환하지 않습니다.
       </div>

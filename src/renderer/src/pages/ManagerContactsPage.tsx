@@ -1,19 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  UsersRound,
-  Phone,
-  MessageSquare,
-  UserPlus,
-  Plus,
-  Pencil,
-  Trash2,
-  X,
-  Loader2,
-  AlertTriangle,
-  CheckCircle2,
-  Search,
-  Printer
-} from 'lucide-react'
+import { UsersRound, UserPlus, Pencil, Trash2, X, Loader2, AlertTriangle, CheckCircle2, Search, Printer } from 'lucide-react'
 import InsurerFaxManagerCard from '@renderer/components/insurance-claim/InsurerFaxManagerCard'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
@@ -174,12 +160,10 @@ export default function ManagerContactsPage(): JSX.Element {
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-3">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <UsersRound className="h-6 w-6 text-indigo-500" />
-        <h1 className="text-xl font-bold text-slate-100">매니저 연락처</h1>
-        {mode === 'manager' && items.length > 0 ? <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-600">{items.length}명</span> : null}
-        {mode === 'manager' && staleCount > 0 ? <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">변경 {staleCount}</span> : null}
+        {mode === 'manager' && items.length > 0 ? <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[12px] font-bold text-slate-600">{items.length}명</span> : null}
+        {mode === 'manager' && staleCount > 0 ? <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[12px] font-bold text-white">변경 {staleCount}</span> : null}
       </div>
 
       {/* 매니저 연락처 ↔ 청구 팩스번호 (보험사 연락 정보를 한 화면에 모음) */}
@@ -192,8 +176,8 @@ export default function ManagerContactsPage(): JSX.Element {
             key={m.key}
             type="button"
             onClick={() => setMode(m.key)}
-            className="flex flex-1 items-center justify-center gap-1.5 py-2.5 text-sm font-bold transition"
-            style={mode === m.key ? { backgroundColor: '#0e1e3a', color: '#e6c877' } : { backgroundColor: 'transparent', color: '#94a3b8' }}
+            className="flex flex-1 items-center justify-center gap-1.5 py-2.5 text-[15px] font-bold transition"
+            style={mode === m.key ? { backgroundColor: '#2272eb', color: '#ffffff' } : { backgroundColor: 'transparent', color: '#94a3b8' }}
           >
             <m.icon className="h-4 w-4" /> {m.label}
           </button>
@@ -209,24 +193,24 @@ export default function ManagerContactsPage(): JSX.Element {
         <button
           type="button"
           onClick={() => void saveToPhone(items, 'sj-managers.vcf')}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl border p-3.5 text-sm font-bold shadow-sm active:opacity-90"
-          style={{ backgroundColor: '#0e1e3a', borderColor: '#c6982f', color: '#e6c877' }}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl border p-3.5 text-[15px] font-bold shadow-sm active:opacity-90"
+          style={{ backgroundColor: '#2272eb', borderColor: '#2272eb', color: '#ffffff' }}
         >
-          <UserPlus className="h-4 w-4" /> 전체 {items.length}명 내 폰에 저장
+           전체 {items.length}명 내 폰에 저장
         </button>
       ) : null}
 
-      <p className="px-1 text-[11px] leading-4 text-slate-500">
+      <p className="px-1 text-[12.5px] leading-4 text-slate-500">
         버튼을 누르면 폰 연락처 앱이 열려요 — &lsquo;저장&rsquo; 한 번이면 등록 완료. 번호가 바뀌면 <span className="font-bold text-amber-600">번호 변경됨</span> 뱃지가 떠요. 다시 저장해 주세요.
       </p>
 
       {notice ? (
-        <div className={['flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[11px]', notice.tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-rose-200 bg-rose-50 text-rose-600'].join(' ')}>
+        <div className={['flex items-center gap-1.5 rounded-lg border px-3 py-2 text-[12.5px]', notice.tone === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-rose-200 bg-rose-50 text-rose-600'].join(' ')}>
           {notice.tone === 'ok' ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : <AlertTriangle className="h-3.5 w-3.5 shrink-0" />}
           {notice.text}
         </div>
       ) : null}
-      {error ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-600"><AlertTriangle className="mr-1 inline h-3 w-3" />{error}</div> : null}
+      {error ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-600">{error}</div> : null}
 
       {/* 검색 — 이름·보험사·직급·번호·메모 (검색 중엔 생/손 구분 없이 전체에서 찾음) */}
       <div className="flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-3 shadow-sm">
@@ -235,7 +219,7 @@ export default function ManagerContactsPage(): JSX.Element {
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="이름 · 보험사 · 직급 · 번호 검색"
-          className="w-full bg-transparent py-2.5 text-sm text-slate-100 outline-none placeholder:text-slate-400"
+          className="w-full bg-transparent py-2.5 text-[15px] text-slate-100 outline-none placeholder:text-slate-400"
         />
         {searching ? (
           <button type="button" onClick={() => setQ('')} aria-label="검색 지우기" className="rounded-lg p-1 text-slate-400 active:bg-slate-50">
@@ -255,10 +239,10 @@ export default function ManagerContactsPage(): JSX.Element {
                 setSector(s)
                 setSelectedInsurer(null)
               }}
-              className="flex-1 py-2.5 text-sm font-bold transition"
+              className="flex-1 py-2.5 text-[15px] font-bold transition"
               style={
                 sector === s
-                  ? { backgroundColor: '#0e1e3a', color: '#e6c877' }
+                  ? { backgroundColor: '#2272eb', color: '#ffffff' }
                   : { backgroundColor: 'transparent', color: '#94a3b8' }
               }
             >
@@ -277,21 +261,21 @@ export default function ManagerContactsPage(): JSX.Element {
             }}
           />
         ) : (
-          <button type="button" onClick={() => setCreating(true)} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-slate-300 bg-white p-3 text-sm font-semibold text-slate-500 active:bg-slate-50">
-            <Plus className="h-4 w-4" /> 매니저 등록
+          <button type="button" onClick={() => setCreating(true)} className="flex w-full items-center justify-center gap-1.5 rounded-[22px] border border-dashed border-slate-300 bg-white p-5 text-[15px] font-semibold text-slate-500 active:bg-slate-50">
+             매니저 등록
           </button>
         )
       ) : null}
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…</div>
+        <div className="flex items-center justify-center gap-2 py-8 text-[15px] text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…</div>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-[15px] text-slate-500">
           등록된 매니저 연락처가 없습니다.
           {admin ? ' 위의 [매니저 등록]으로 추가해주세요.' : ' 관리자가 등록하면 여기에 표시됩니다.'}
         </div>
       ) : groups.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-[15px] text-slate-500">
           {searching ? `'${q.trim()}' 검색 결과가 없습니다.` : `${sector === '생보' ? '생명보험사' : sector === '손보' ? '손해보험사' : '기타'} 매니저가 아직 없습니다.`}
         </div>
       ) : searching ? (
@@ -300,9 +284,9 @@ export default function ManagerContactsPage(): JSX.Element {
           {groups.map((g) => (
             <div key={g.insurer}>
               <div className="mb-1.5 flex items-center gap-1.5 px-1">
-                <span className="text-[13px] font-black text-slate-100">{g.insurer}</span>
-                <span className="rounded-full bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">{g.list.length}명</span>
-                <span className="rounded-full border px-1.5 py-0.5 text-[9px] font-bold" style={{ borderColor: '#c6982f', color: '#a07a1f' }}>
+                <span className="text-[14.5px] font-black text-slate-100">{g.insurer}</span>
+                <span className="rounded-full bg-slate-50 px-1.5 py-0.5 text-[12px] font-bold text-slate-500">{g.list.length}명</span>
+                <span className="rounded-full border px-1.5 py-0.5 text-[11px] font-bold" style={{ borderColor: '#c6982f', color: '#a07a1f' }}>
                   {insurerSector(g.insurer) === '생보' ? '생명' : insurerSector(g.insurer) === '손보' ? '손해' : '기타'}
                 </span>
               </div>
@@ -337,10 +321,10 @@ export default function ManagerContactsPage(): JSX.Element {
                     key={g.insurer}
                     type="button"
                     onClick={() => setSelectedInsurer(g.insurer)}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition active:bg-slate-50"
+                    className="rounded-[22px] border border-slate-200 bg-white p-5 text-left transition active:bg-slate-50"
                   >
-                    <div className="text-sm font-black text-slate-100">{g.insurer}</div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">매니저 {g.list.length}명 →</div>
+                    <div className="text-[15px] font-black text-slate-100">{g.insurer}</div>
+                    <div className="mt-0.5 text-[12.5px] text-slate-500">매니저 {g.list.length}명 →</div>
                   </button>
                 ))}
               </div>
@@ -353,16 +337,16 @@ export default function ManagerContactsPage(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => setSelectedInsurer(null)}
-                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] font-bold text-slate-500 active:bg-slate-50"
+                  className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[13.5px] font-bold text-slate-500 active:bg-slate-50"
                 >
                   ← 보험사 목록
                 </button>
-                <span className="text-sm font-black text-slate-100">{sel.insurer}</span>
-                <span className="rounded-full bg-slate-50 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">{sel.list.length}명</span>
+                <span className="text-[15px] font-black text-slate-100">{sel.insurer}</span>
+                <span className="rounded-full bg-slate-50 px-1.5 py-0.5 text-[12px] font-bold text-slate-500">{sel.list.length}명</span>
                 <button
                   type="button"
                   onClick={() => void saveToPhone(sel.list, `${sel.insurer}-managers.vcf`)}
-                  className="ml-auto rounded-xl border px-2.5 py-1.5 text-[11px] font-bold active:opacity-90"
+                  className="ml-auto rounded-xl border px-2.5 py-1.5 text-[12.5px] font-bold active:opacity-90"
                   style={{ borderColor: '#c6982f', color: '#a07a1f', backgroundColor: '#fdf9ef' }}
                 >
                   {sel.insurer} 전체 저장
@@ -399,10 +383,10 @@ function ContactCard({ c, admin, canDelete, onSave, onEdit, onDelete }: { c: Com
   const stale = isStaleOnPhone(c)
   const savedBefore = Boolean(getSavedAt(c.id))
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <div className="rounded-[22px] border border-slate-200 bg-white p-5">
       <div className="mb-1 flex items-center gap-1.5">
-        <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold" style={{ backgroundColor: '#0e1e3a', borderColor: '#c6982f', color: '#e6c877' }}>{c.insurer}</span>
-        {stale ? <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">번호 변경됨 · 다시 저장</span> : null}
+        <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[12px] font-bold" style={{ backgroundColor: '#2272eb', borderColor: '#2272eb', color: '#ffffff' }}>{c.insurer}</span>
+        {stale ? <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[12px] font-bold text-white">번호 변경됨 · 다시 저장</span> : null}
         {admin ? (
           <span className="ml-auto flex items-center gap-1">
             <button type="button" onClick={onEdit} className="rounded-lg border border-slate-200 p-1.5 text-slate-500 active:bg-slate-50" aria-label="수정"><Pencil className="h-3.5 w-3.5" /></button>
@@ -412,24 +396,24 @@ function ContactCard({ c, admin, canDelete, onSave, onEdit, onDelete }: { c: Com
           </span>
         ) : null}
       </div>
-      <div className="text-sm font-bold text-slate-100">{c.managerName} <span className="font-medium text-slate-400">{c.title}</span></div>
-      <div className="mt-0.5 text-[13px] font-medium text-slate-300">
+      <div className="text-[15px] font-bold text-slate-100">{c.managerName} <span className="font-medium text-slate-400">{c.title}</span></div>
+      <div className="mt-0.5 text-[14.5px] font-medium text-slate-300">
         {c.phone}
         {c.officePhone ? <span className="text-slate-400"> · {c.officePhone}</span> : null}
       </div>
-      {c.email ? <div className="mt-0.5 text-[11px] text-slate-500">{c.email}</div> : null}
-      {c.memo ? <div className="mt-0.5 line-clamp-2 text-[11px] text-slate-500">{c.memo}</div> : null}
+      {c.email ? <div className="mt-0.5 text-[12.5px] text-slate-500">{c.email}</div> : null}
+      {c.memo ? <div className="mt-0.5 line-clamp-2 text-[12.5px] text-slate-500">{c.memo}</div> : null}
       <div className="mt-3 flex gap-1.5">
-        <a href={telHref(c.phone)} className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 py-2 text-[12px] font-bold text-emerald-700 active:bg-[#d1fae5]">
-          <Phone className="h-3.5 w-3.5" /> 통화
+        <a href={telHref(c.phone)} className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 py-2 text-[13.5px] font-bold text-emerald-700 active:bg-[#d1fae5]">
+           통화
         </a>
-        <a href={smsHref(c.phone)} className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 py-2 text-[12px] font-bold text-indigo-600 active:bg-[#e0e7ff]">
-          <MessageSquare className="h-3.5 w-3.5" /> 문자
+        <a href={smsHref(c.phone)} className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 py-2 text-[13.5px] font-bold text-indigo-600 active:bg-[#e0e7ff]">
+           문자
         </a>
         <button
           type="button"
           onClick={onSave}
-          className={['flex flex-1 items-center justify-center gap-1 rounded-xl py-2 text-[12px] font-bold active:opacity-90', stale ? '' : 'border'].join(' ')}
+          className={['flex flex-1 items-center justify-center gap-1 rounded-xl py-2 text-[13.5px] font-bold active:opacity-90', stale ? '' : 'border'].join(' ')}
           style={stale ? { backgroundColor: '#c6982f', color: '#fff' } : { borderColor: '#c6982f', color: '#a07a1f', backgroundColor: '#fdf9ef' }}
         >
           <UserPlus className="h-3.5 w-3.5" /> {stale ? '다시 저장' : savedBefore ? '저장됨 · 재저장' : '내 폰에 저장'}
@@ -470,17 +454,17 @@ function ContactForm({ initial, onDone }: { initial?: CompanyContact; onDone: (s
     onDone(true)
   }
 
-  const input = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-100 placeholder:text-slate-400 focus:border-indigo-300 focus:outline-none'
+  const input = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[15px] text-slate-100 placeholder:text-slate-400 focus:border-indigo-300 focus:outline-none'
 
   return (
-    <div className="space-y-2.5 rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm">
+    <div className="space-y-2.5 rounded-[22px] border border-indigo-200 bg-white p-5">
       <div className="flex items-center justify-between">
-        <div className="text-sm font-bold text-slate-100">{initial ? '매니저 수정' : '매니저 등록'}</div>
-        <button type="button" onClick={() => onDone(false)} className="rounded-lg p-1 text-slate-400 active:bg-slate-50" aria-label="닫기"><X className="h-4 w-4" /></button>
+        <div className="text-[15px] font-bold text-slate-100">{initial ? '매니저 수정' : '매니저 등록'}</div>
+        <button type="button" onClick={() => onDone(false)} className="rounded-lg p-1 text-slate-400 active:bg-slate-50" aria-label="닫기"></button>
       </div>
 
       <div>
-        <div className="mb-1 text-[11px] font-semibold text-slate-500">보험사</div>
+        <div className="mb-1 text-[12.5px] font-semibold text-slate-500">보험사</div>
         <div className="flex flex-wrap gap-1.5">
           {INSURERS.map((name) => {
             const active = !useCustom && draft.insurer === name && name !== '기타'
@@ -499,7 +483,7 @@ function ContactForm({ initial, onDone }: { initial?: CompanyContact; onDone: (s
                     set({ insurer: name })
                   }
                 }}
-                className={['rounded-full border px-2.5 py-1 text-[11px] font-semibold transition', active || etcActive ? 'border-indigo-400 bg-indigo-50 text-indigo-600' : 'border-slate-200 bg-white text-slate-500'].join(' ')}
+                className={['rounded-full border px-2.5 py-1 text-[12.5px] font-semibold transition', active || etcActive ? 'border-indigo-400 bg-indigo-50 text-indigo-600' : 'border-slate-200 bg-white text-slate-500'].join(' ')}
               >
                 {name}
               </button>
@@ -520,11 +504,11 @@ function ContactForm({ initial, onDone }: { initial?: CompanyContact; onDone: (s
       <input value={draft.email ?? ''} onChange={(e) => set({ email: e.target.value })} placeholder="이메일 (선택)" inputMode="email" className={input} />
       <input value={draft.memo ?? ''} onChange={(e) => set({ memo: e.target.value })} placeholder="메모 (선택 — 담당 지역, 처리 잘하는 업무 등)" className={input} />
 
-      {error ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-600">{error}</div> : null}
+      {error ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-600">{error}</div> : null}
 
       <div className="flex gap-2">
-        <button type="button" onClick={() => onDone(false)} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-500 active:bg-slate-50">취소</button>
-        <button type="button" onClick={() => void submit()} disabled={submitting} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-2.5 text-sm font-bold text-white active:opacity-90 disabled:opacity-50">
+        <button type="button" onClick={() => onDone(false)} className="flex-1 rounded-xl border border-slate-200 py-2.5 text-[15px] font-semibold text-slate-500 active:bg-slate-50">취소</button>
+        <button type="button" onClick={() => void submit()} disabled={submitting} className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-2.5 text-[15px] font-bold text-white active:opacity-90 disabled:opacity-50">
           {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {initial ? '수정 저장' : '등록'}
         </button>
       </div>

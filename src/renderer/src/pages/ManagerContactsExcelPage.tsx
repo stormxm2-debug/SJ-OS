@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
-import { UploadCloud, UsersRound, Search, Download, Trash2, Loader2, RefreshCw, Users2 } from 'lucide-react'
+import { UploadCloud, Search, Loader2, RefreshCw } from 'lucide-react'
 import {
   loadContactsAsync,
   saveContactsAsync,
@@ -169,19 +169,17 @@ export default function ManagerContactsExcelPage(): JSX.Element {
   return (
     <div className="space-y-4">
       {/* 헤더 */}
-      <div className="flex items-center justify-between rounded-2xl border border-slate-800 bg-[#0e1e3a] px-4 py-3">
+      <div className="flex items-center justify-between px-1">
         <div className="flex flex-wrap items-center gap-2">
-          <UsersRound className="h-4 w-4 text-[#e6c877]" />
-          <h1 className="text-sm font-extrabold text-white">매니저 연락처</h1>
-          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/80">
+          <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[12px] font-bold text-[#64748b]">
             보험사 {counts.companies} · 설계매니저 {counts.managers}
           </span>
           {shared ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
-              <Users2 className="h-3 w-3" /> 팀 공유 · 실시간
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#d1fae5] px-2 py-0.5 text-[12px] font-bold text-[#065f46]">
+               팀 공유 · 실시간
             </span>
           ) : (
-            <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/70">이 기기 저장</span>
+            <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[12px] font-bold text-[#64748b]">이 기기 저장</span>
           )}
         </div>
         <div className="flex items-center gap-1.5">
@@ -189,25 +187,25 @@ export default function ManagerContactsExcelPage(): JSX.Element {
             type="button"
             onClick={() => void reload()}
             title="새로고침"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-white/10"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] px-2.5 py-1.5 text-[12.5px] font-semibold text-[#0e1e3a] transition hover:bg-[#f1f5f9]"
           >
             <RefreshCw className={['h-3.5 w-3.5', loading ? 'animate-spin' : ''].join(' ')} /> 새로고침
           </button>
           <button
             type="button"
             onClick={() => exportContacts(data)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-white/10"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] px-2.5 py-1.5 text-[12.5px] font-semibold text-[#0e1e3a] transition hover:bg-[#f1f5f9]"
           >
-            <Download className="h-3.5 w-3.5" /> 엑셀 내보내기
+             엑셀 내보내기
           </button>
         </div>
       </div>
 
       {/* 업로드 — 팀 공유 목록은 로그인한 전 직원이 수정할 수 있습니다 */}
       {canEdit ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
-          <div className="text-sm font-semibold text-slate-100">엑셀 업로드로 자동 등록</div>
-          <div className="mt-0.5 text-[12px] text-slate-500">
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+          <div className="text-[15px] font-semibold text-slate-100">엑셀 업로드로 자동 등록</div>
+          <div className="mt-0.5 text-[13.5px] text-slate-500">
             「설계매니저」 양식(손보사·생보사 표)을 그대로 인식합니다.
             {shared ? ' 업로드하면 팀 전체 목록이 즉시 갱신됩니다.' : ' 파일은 이 브라우저에서만 처리됩니다.'}
           </div>
@@ -238,15 +236,15 @@ export default function ManagerContactsExcelPage(): JSX.Element {
             ].join(' ')}
           >
             <UploadCloud className={['h-8 w-8', dragOver ? 'text-indigo-600' : 'text-slate-500'].join(' ')} />
-            <div className="text-sm font-semibold text-slate-200">
+            <div className="text-[15px] font-semibold text-slate-200">
               엑셀 파일을 드래그하거나 <span className="text-indigo-600">클릭해서 선택</span>
             </div>
-            <div className="text-[11px] text-slate-500">.xlsx · .xls · .csv</div>
+            <div className="text-[12.5px] text-slate-500">.xlsx · .xls · .csv</div>
           </div>
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" onChange={onPick} className="hidden" />
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <label className="flex cursor-pointer items-center gap-2 text-[12px] text-slate-500">
+            <label className="flex cursor-pointer items-center gap-2 text-[13.5px] text-slate-500">
               <input
                 type="checkbox"
                 checked={replaceMode}
@@ -258,7 +256,7 @@ export default function ManagerContactsExcelPage(): JSX.Element {
           </div>
 
           {parsing ? (
-            <div className="mt-3 flex items-center gap-2 text-sm text-slate-500">
+            <div className="mt-3 flex items-center gap-2 text-[15px] text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" /> 엑셀을 읽는 중…
             </div>
           ) : null}
@@ -266,7 +264,7 @@ export default function ManagerContactsExcelPage(): JSX.Element {
           {status ? (
             <div
               className={[
-                'mt-3 rounded-xl px-3 py-2.5 text-[13px] font-medium',
+                'mt-3 rounded-xl px-3 py-2.5 text-[14.5px] font-medium',
                 status.kind === 'ok'
                   ? 'border border-emerald-200 bg-emerald-50 text-emerald-700'
                   : 'border border-rose-200 bg-rose-50 text-rose-600'
@@ -280,11 +278,11 @@ export default function ManagerContactsExcelPage(): JSX.Element {
       ) : null}
 
       {/* 필터/검색 */}
-      <div className="space-y-2.5 rounded-2xl border border-slate-800 bg-white p-3 shadow-sm">
+      <div className="space-y-2.5 rounded-[22px] border border-[#e2e8f0] bg-white p-5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {/* 카테고리(손해/생명) */}
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold text-slate-500">구분</span>
+            <span className="text-[12.5px] font-bold text-slate-500">구분</span>
             <Segmented
               value={catFilter}
               onChange={(v) => setCatFilter(v as 'all' | Category)}
@@ -297,7 +295,7 @@ export default function ManagerContactsExcelPage(): JSX.Element {
           </div>
           {/* 직급 */}
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-bold text-slate-500">직급</span>
+            <span className="text-[12.5px] font-bold text-slate-500">직급</span>
             <Segmented
               value={rankFilter}
               onChange={(v) => setRankFilter(v as RankKey)}
@@ -318,20 +316,20 @@ export default function ManagerContactsExcelPage(): JSX.Element {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="이름 · 보험사 · 연락처 검색"
-              className="w-full rounded-lg border border-slate-700 bg-white py-2 pl-8 pr-3 text-[13px] text-slate-200 outline-none placeholder:text-slate-500 focus:border-indigo-400"
+              className="w-full rounded-lg border border-slate-700 bg-white py-2 pl-8 pr-3 text-[14.5px] text-slate-200 outline-none placeholder:text-slate-500 focus:border-indigo-400"
             />
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="rounded-full border border-slate-800 bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
+            <span className="rounded-full border border-slate-800 bg-slate-950 px-2.5 py-1 text-[12.5px] font-semibold text-slate-300">
               설계매니저 {counts.managers} · 부지점장/지점장 {counts.leaders}
             </span>
             {canClear ? (
               <button
                 type="button"
                 onClick={() => void clearAll()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-2 text-[12px] font-semibold text-rose-500 transition hover:bg-rose-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-2 text-[13.5px] font-semibold text-rose-500 transition hover:bg-rose-50"
               >
-                <Trash2 className="h-3.5 w-3.5" /> 전체 삭제
+                 전체 삭제
               </button>
             ) : null}
           </div>
@@ -340,11 +338,11 @@ export default function ManagerContactsExcelPage(): JSX.Element {
 
       {/* 목록 */}
       {loading ? (
-        <div className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-white p-8 text-sm text-slate-500">
+        <div className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-white p-8 text-[15px] text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" /> 매니저 연락처를 불러오는 중…
         </div>
       ) : counts.companies === 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-10 text-center text-sm text-slate-500">
+        <div className="rounded-2xl border border-slate-800 bg-white p-10 text-center text-[15px] text-slate-500">
           등록된 연락처가 없습니다.{canEdit ? ' 위에서 엑셀 파일을 업로드해 주세요.' : ''}
         </div>
       ) : (
@@ -363,9 +361,9 @@ export default function ManagerContactsExcelPage(): JSX.Element {
                   countText={`보험사 ${companies.length} · 설계매니저 ${mgrCount}명`}
                 >
                   <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-white shadow-sm">
-                    <table className="w-full min-w-[720px] text-left text-[13px]">
+                    <table className="w-full min-w-[720px] text-left text-[14.5px]">
                       <thead>
-                        <tr className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
+                        <tr className="border-b border-slate-800 bg-slate-950 text-[12.5px] text-slate-500">
                           <th className="px-3 py-2.5 font-semibold">No</th>
                           <th className="px-3 py-2.5 font-semibold">보험사</th>
                           <th className="px-3 py-2.5 font-semibold">설계매니저</th>
@@ -410,9 +408,9 @@ export default function ManagerContactsExcelPage(): JSX.Element {
             return (
               <CategoryBlock key={cat} cat={cat} countText={`${RANK_LABEL[rankFilter]} ${people.length}명`}>
                 <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-white shadow-sm">
-                  <table className="w-full min-w-[420px] text-left text-[13px]">
+                  <table className="w-full min-w-[420px] text-left text-[14.5px]">
                     <thead>
-                      <tr className="border-b border-slate-800 bg-slate-950 text-[11px] text-slate-500">
+                      <tr className="border-b border-slate-800 bg-slate-950 text-[12.5px] text-slate-500">
                         <th className="px-3 py-2.5 font-semibold">No</th>
                         <th className="px-3 py-2.5 font-semibold">보험사</th>
                         <th className="px-3 py-2.5 font-semibold">{RANK_LABEL[rankFilter]}</th>
@@ -447,7 +445,7 @@ export default function ManagerContactsExcelPage(): JSX.Element {
           })
           if (!anyShown) {
             return (
-              <div className="rounded-2xl border border-slate-800 bg-white p-10 text-center text-sm text-slate-500">
+              <div className="rounded-2xl border border-slate-800 bg-white p-10 text-center text-[15px] text-slate-500">
                 검색 결과가 없습니다.
               </div>
             )
@@ -473,14 +471,14 @@ function CategoryBlock({
       <div className="flex items-center gap-2 px-1">
         <span
           className={[
-            'rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white',
+            'rounded-full px-2.5 py-0.5 text-[12.5px] font-bold text-white',
             cat === 'sonbo' ? 'bg-blue-600' : 'bg-emerald-600'
           ].join(' ')}
         >
           {CATEGORY_SHORT[cat]}
         </span>
-        <h2 className="text-sm font-bold text-slate-100">{CATEGORY_LABEL[cat]}</h2>
-        <span className="text-[12px] text-slate-500">· {countText}</span>
+        <h2 className="text-[15px] font-bold text-slate-100">{CATEGORY_LABEL[cat]}</h2>
+        <span className="text-[13.5px] text-slate-500">· {countText}</span>
       </div>
       {children}
     </div>
@@ -507,7 +505,7 @@ function Segmented({
             onClick={() => onChange(o.key)}
             aria-pressed={active}
             className={[
-              'rounded-md px-2.5 py-1 text-[12px] font-semibold transition',
+              'rounded-md px-2.5 py-1 text-[13.5px] font-semibold transition',
               active ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-200'
             ].join(' ')}
           >

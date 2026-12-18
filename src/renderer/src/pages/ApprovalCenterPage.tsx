@@ -1,22 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import {
-  ShieldCheck,
-  Check,
-  X,
-  Clock,
-  Timer,
-  Download,
-  RotateCcw,
-  Plus,
-  History,
-  MessageSquarePlus,
-  Eraser,
-  DownloadCloud,
-  Layers,
-  GitBranch,
-  ListTree,
-  User
-} from 'lucide-react'
+import { Check, X, Clock, Timer, MessageSquarePlus, Eraser, Layers, GitBranch, ListTree, User } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { useApprovals } from '@renderer/services/approvals/useApprovals'
 import { approvalRepository } from '@renderer/services/approvals/ApprovalRepository'
@@ -151,16 +134,15 @@ export default function ApprovalCenterPage(): JSX.Element {
     <div className="space-y-5">
       <Card
         title="승인 센터"
-        icon={<ShieldCheck className="h-4 w-4" />}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <ActionButton icon={<DownloadCloud className="h-4 w-4" />} onClick={handleImport}>
+            <ActionButton onClick={handleImport}>
               CTO 의사결정 가져오기
             </ActionButton>
-            <ActionButton icon={<Download className="h-4 w-4" />} onClick={exportReport}>
+            <ActionButton onClick={exportReport}>
               리포트 JSON 내보내기
             </ActionButton>
-            <ActionButton variant="danger" icon={<RotateCcw className="h-4 w-4" />} onClick={handleReset}>
+            <ActionButton variant="danger" onClick={handleReset}>
               데모 상태 초기화
             </ActionButton>
           </div>
@@ -185,10 +167,10 @@ export default function ApprovalCenterPage(): JSX.Element {
           key={status}
           title={`${STATUS_LABELS[status]} 승인`}
           icon={STATUS_SECTION_ICON[status]}
-          action={<span className="text-xs text-slate-500">{grouped[status].length}건</span>}
+          action={<span className="text-[13px] text-slate-500">{grouped[status].length}건</span>}
         >
           {grouped[status].length === 0 ? (
-            <p className="text-sm text-slate-500">{STATUS_LABELS[status]} 항목이 없습니다.</p>
+            <p className="text-[15px] text-slate-500">{STATUS_LABELS[status]} 항목이 없습니다.</p>
           ) : (
             <div className="space-y-3">
               {grouped[status].map((item) => (
@@ -201,11 +183,10 @@ export default function ApprovalCenterPage(): JSX.Element {
 
       <Card
         title="의사결정 이력"
-        icon={<History className="h-4 w-4" />}
-        action={<span className="text-xs text-slate-500">이벤트 {snapshot.eventLog.length}건</span>}
+        action={<span className="text-[13px] text-slate-500">이벤트 {snapshot.eventLog.length}건</span>}
       >
         {snapshot.eventLog.length === 0 ? (
-          <p className="text-sm text-slate-500">아직 의사결정이 없습니다. 항목을 승인, 반려 또는 연기하면 이력이 기록됩니다.</p>
+          <p className="text-[15px] text-slate-500">아직 의사결정이 없습니다. 항목을 승인, 반려 또는 연기하면 이력이 기록됩니다.</p>
         ) : (
           <ol className="space-y-2">
             {snapshot.eventLog.map((entry) => {
@@ -216,10 +197,10 @@ export default function ApprovalCenterPage(): JSX.Element {
                   className="flex items-start justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2"
                 >
                   <div className="min-w-0">
-                    <div className={['text-xs font-medium', meta.className].join(' ')}>{meta.label}</div>
-                    <div className="truncate text-sm text-slate-300">{entry.message}</div>
+                    <div className={['text-[13px] font-medium', meta.className].join(' ')}>{meta.label}</div>
+                    <div className="truncate text-[15px] text-slate-300">{entry.message}</div>
                   </div>
-                  <span className="shrink-0 text-xs text-slate-600">{formatTimestamp(entry.createdAt)}</span>
+                  <span className="shrink-0 text-[13px] text-slate-600">{formatTimestamp(entry.createdAt)}</span>
                 </li>
               )
             })}
@@ -252,17 +233,17 @@ function ApprovalCard({ item }: { item: ApprovalItem }): JSX.Element {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold text-slate-100">{item.title}</span>
+            <span className="text-[15px] font-semibold text-slate-100">{item.title}</span>
             <StatusBadge status={item.status} />
             <PriorityBadge priority={item.priority} />
             <RiskBadge risk={item.riskLevel} />
             <Chip>{item.category}</Chip>
           </div>
-          {item.description ? <p className="mt-1 text-sm text-slate-400">{item.description}</p> : null}
+          {item.description ? <p className="mt-1 text-[15px] text-slate-400">{item.description}</p> : null}
         </div>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-slate-500">
         <span className="flex items-center gap-1">
           <User className="h-3 w-3" />
           {item.requestedByRole} · {item.source}
@@ -272,14 +253,14 @@ function ApprovalCard({ item }: { item: ApprovalItem }): JSX.Element {
       </div>
 
       {item.impactSummary ? (
-        <p className="mt-2 text-xs text-slate-400">
+        <p className="mt-2 text-[13px] text-slate-400">
           <span className="text-slate-500">영향: </span>
           {item.impactSummary}
         </p>
       ) : null}
 
       {related.length > 0 ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-slate-500">
           {related.map((r, i) => (
             <span key={i} className="flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/40 px-2 py-0.5">
               {r.icon}
@@ -291,7 +272,7 @@ function ApprovalCard({ item }: { item: ApprovalItem }): JSX.Element {
 
       {/* Decision reason */}
       {item.decisionReason ? (
-        <div className="mt-2 flex items-start justify-between gap-2 rounded-md border border-indigo-500/20 bg-indigo-500/10 px-2.5 py-1.5 text-xs text-indigo-200">
+        <div className="mt-2 flex items-start justify-between gap-2 rounded-md border border-indigo-500/20 bg-indigo-500/10 px-2.5 py-1.5 text-[13px] text-indigo-200">
           <span>
             <span className="text-indigo-300/70">사유: </span>
             {item.decisionReason}
@@ -313,7 +294,7 @@ function ApprovalCard({ item }: { item: ApprovalItem }): JSX.Element {
             onChange={(e) => setReasonDraft(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submitReason()}
             placeholder="결정 사유 추가…"
-            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1 text-xs text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1 text-[13px] text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
           />
           <button
             type="button"
@@ -329,7 +310,6 @@ function ApprovalCard({ item }: { item: ApprovalItem }): JSX.Element {
       {/* Decision actions */}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <MiniButton
-          icon={<Check className="h-3 w-3" />}
           variant="primary"
           onClick={() => approvalRepository.approve(item.approvalId)}
           disabled={item.status === 'approved'}
@@ -337,7 +317,6 @@ function ApprovalCard({ item }: { item: ApprovalItem }): JSX.Element {
           승인
         </MiniButton>
         <MiniButton
-          icon={<X className="h-3 w-3" />}
           variant="danger"
           onClick={() => approvalRepository.reject(item.approvalId)}
           disabled={item.status === 'rejected'}
@@ -345,7 +324,6 @@ function ApprovalCard({ item }: { item: ApprovalItem }): JSX.Element {
           반려
         </MiniButton>
         <MiniButton
-          icon={<Timer className="h-3 w-3" />}
           onClick={() => approvalRepository.defer(item.approvalId)}
           disabled={item.status === 'deferred'}
         >
@@ -389,7 +367,7 @@ function NewApprovalForm(): JSX.Element {
   }
 
   return (
-    <Card title="새 승인 요청" icon={<Plus className="h-4 w-4" />}>
+    <Card title="새 승인 요청">
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
           <input
@@ -397,7 +375,7 @@ function NewApprovalForm(): JSX.Element {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="승인 제목…"
-            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-sm text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-[15px] text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
           />
           <Select value={category} onChange={(v) => setCategory(v as ApprovalCategory)} options={CATEGORIES} />
           <Select value={priority} onChange={(v) => setPriority(v as ApprovalPriority)} options={PRIORITIES} />
@@ -414,7 +392,7 @@ function NewApprovalForm(): JSX.Element {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="설명 (선택)"
-            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-sm text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-[15px] text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
           />
           <input
             type="text"
@@ -422,9 +400,9 @@ function NewApprovalForm(): JSX.Element {
             onChange={(e) => setImpactSummary(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submit()}
             placeholder="영향 요약 (선택)"
-            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-sm text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-[15px] text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
           />
-          <ActionButton icon={<Plus className="h-4 w-4" />} variant="primary" onClick={submit}>
+          <ActionButton variant="primary" onClick={submit}>
             요청 생성
           </ActionButton>
         </div>
@@ -450,7 +428,7 @@ function Select({
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-xs text-slate-200 focus:border-indigo-500/50 focus:outline-none"
+      className="rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-[13px] text-slate-200 focus:border-indigo-500/50 focus:outline-none"
     >
       {options.map((o) => (
         <option key={o} value={o}>
@@ -462,10 +440,10 @@ function Select({
   )
 }
 
-function StatTile({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }): JSX.Element {
+function StatTile({ icon, label, value }: { icon?: ReactNode; label: string; value: ReactNode }): JSX.Element {
   return (
     <div className="rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2.5">
-      <div className="flex items-center gap-1.5 text-xs text-slate-500">
+      <div className="flex items-center gap-1.5 text-[13px] text-slate-500">
         <span className="text-slate-400">{icon}</span>
         {label}
       </div>
@@ -476,7 +454,7 @@ function StatTile({ icon, label, value }: { icon: ReactNode; label: string; valu
 
 function StatusBadge({ status }: { status: ApprovalStatus }): JSX.Element {
   return (
-    <span className={['rounded-full border px-2 py-0.5 text-[11px] font-medium', STATUS_STYLES[status]].join(' ')}>
+    <span className={['rounded-full border px-2 py-0.5 text-[12.5px] font-medium', STATUS_STYLES[status]].join(' ')}>
       {STATUS_LABELS[status]}
     </span>
   )
@@ -484,7 +462,7 @@ function StatusBadge({ status }: { status: ApprovalStatus }): JSX.Element {
 
 function PriorityBadge({ priority }: { priority: ApprovalPriority }): JSX.Element {
   return (
-    <span className={['rounded-full border px-2 py-0.5 text-[11px] font-medium', PRIORITY_STYLES[priority]].join(' ')}>
+    <span className={['rounded-full border px-2 py-0.5 text-[12.5px] font-medium', PRIORITY_STYLES[priority]].join(' ')}>
       {priority}
     </span>
   )
@@ -492,7 +470,7 @@ function PriorityBadge({ priority }: { priority: ApprovalPriority }): JSX.Elemen
 
 function RiskBadge({ risk }: { risk: ApprovalRiskLevel }): JSX.Element {
   return (
-    <span className={['rounded-full border px-2 py-0.5 text-[11px] font-medium', RISK_STYLES[risk]].join(' ')}>
+    <span className={['rounded-full border px-2 py-0.5 text-[12.5px] font-medium', RISK_STYLES[risk]].join(' ')}>
 {risk} 위험
     </span>
   )
@@ -500,7 +478,7 @@ function RiskBadge({ risk }: { risk: ApprovalRiskLevel }): JSX.Element {
 
 function Chip({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <span className="rounded-full border border-slate-700 bg-slate-800/40 px-2 py-0.5 text-[11px] font-medium text-slate-400">
+    <span className="rounded-full border border-slate-700 bg-slate-800/40 px-2 py-0.5 text-[12.5px] font-medium text-slate-400">
       {children}
     </span>
   )
@@ -530,7 +508,7 @@ function ActionButton({
       type="button"
       onClick={onClick}
       className={[
-        'inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-medium transition',
+        'inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition',
         BUTTON_VARIANTS[variant]
       ].join(' ')}
     >
@@ -559,7 +537,7 @@ function MiniButton({
       onClick={onClick}
       disabled={disabled}
       className={[
-        'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[12.5px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40',
         BUTTON_VARIANTS[variant]
       ].join(' ')}
     >
