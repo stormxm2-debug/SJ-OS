@@ -110,8 +110,8 @@ export default function Router(): JSX.Element {
     case 'staff-home':
       return (
         <div className="space-y-6">
-          {/* 이번 달 매출은 아래 '내 하루' 금색 카드에 자세히 있어 여기서는 뺀다 */}
-          <TodayFocus showMonth={false} />
+          {/* 오늘 한눈에 — 일정·할 일·이번 달 매출을 한 곳에 (예전 '내 하루'·생일·소개 카드를 여기로 합침) */}
+          <TodayFocus />
           <StaffMvpDashboard />
           <StaffHomePage />
         </div>

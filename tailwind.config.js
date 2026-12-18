@@ -27,6 +27,12 @@ module.exports = {
   content: ['./src/renderer/index.html', './src/renderer/src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      // 테두리·구분선·링 전용 회색 (2026-12-18). 위 slate 는 글자용으로 뒤집혀 있어 100~400 이 거의 검정이다.
+      // 새 화면들이 '연한 테두리' 뜻으로 쓴 border-slate-100~300 이 검게 나오던 것을, 테두리 계열만 원래 밝은 회색으로 되돌린다.
+      // (글자색 text-slate-* 는 그대로. 테두리용 slate-600~950 도 위 값 그대로.)
+      borderColor: ({ theme }) => ({ slate: { ...theme('colors.slate'), 50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1', 400: '#94a3b8' } }),
+      divideColor: ({ theme }) => ({ slate: { ...theme('colors.slate'), 50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1', 400: '#94a3b8' } }),
+      ringColor: ({ theme }) => ({ slate: { ...theme('colors.slate'), 50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1', 400: '#94a3b8' } }),
       colors: {
         // Inverted gray ramp → bright theme. Higher numbers = lighter surfaces,
         // lower numbers = darker text (mirrors how the app already uses them).

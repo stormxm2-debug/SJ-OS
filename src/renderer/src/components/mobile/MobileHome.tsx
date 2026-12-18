@@ -8,7 +8,6 @@ import { canAccessRoute, isAdminRole } from '@renderer/navigation/roleAccess'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import RecentAnnouncementsWidget from '@renderer/components/home/RecentAnnouncementsWidget'
-import MyDayWidgets from '@renderer/components/home/MyDayWidgets'
 import TodayFocus from '@renderer/components/home/TodayFocus'
 import SalesListHomeCard from '@renderer/components/home/SalesListHomeCard'
 import { findMenuItem, listFavorites, subscribeFavorites } from './mobileMenu'
@@ -42,14 +41,8 @@ export default function MobileHome(): JSX.Element {
 
   return (
     <div className="space-y-3">
-      {/* 오늘 한눈에 — 오늘 일정 문장 + 다음 일정 + 오늘 할 일 (이번 달 매출은 바로 아래 카드에 있어 여기선 뺀다) */}
-      <TodayFocus showMonth={false} />
-
-      {/* 내 하루 — 본인 일정 + 본인 이번 달 매출 (자기 것만) */}
-      <MyDayWidgets />
-
-      {/* AI 비서 채팅창 — 홈에서 바로 묻고 시킨다 */}
-      <CommandCenterPage compact />
+      {/* 오늘 한눈에 — 일정·할 일·이번 달 매출을 한 곳에 (예전 '내 하루'·생일 카드를 여기로 합침, PC 홈과 같은 구성) */}
+      <TodayFocus />
 
       {/* 영업·리쿠르팅 리스트 바로가기 + 이번 달 요약 */}
       <SalesListHomeCard />

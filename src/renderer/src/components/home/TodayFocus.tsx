@@ -14,6 +14,7 @@ import { listEntriesMonth, listExcelMonth, buildEffectiveMonthly, weightedTotal,
 import { unrecorded } from '@renderer/services/meeting/meetingRecord'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { isBackOffice } from '@renderer/navigation/roleAccess'
+import { listOpportunities } from '@renderer/services/commercial/policyReferralService'
 import { headline, nextEvent, todayProgress, untilLabel } from '@renderer/services/home/todayFocus'
 
 /**
@@ -24,6 +25,8 @@ import { headline, nextEvent, todayProgress, untilLabel } from '@renderer/servic
  */
 
 const RT_TABLES = ['schedule_events', 'leads', 'performance_entries', 'performance_records']
+
+const won = (n: number): string => Math.round(n).toLocaleString('ko-KR')
 
 interface Todo {
   key: string
@@ -44,7 +47,9 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
   const { navigate } = useNavigation()
   const [events, setEvents] = useState<ScheduleWithCustomer[] | null>(null)
   const [counts, setCounts] = useState<{ leads: number; exemptions: number; birthdays: number } | null>(null)
-  const [monthTotal, setMonthTotal] = useState<number | null>(null)
+  // 소개 받을 타이밍(7일 안) — 예전엔 홈에 따로 있던 카드를 '오늘 할 일' 한 줄로 합쳤다
+  const [referrals, setReferrals] = useState(0)
+  const [month, setMonth] = useState<{ total: number; life: number; nonLife: number; shortTerm: number } | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const backOffice = isBackOffice(session.role)
 
@@ -58,12 +63,17 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
         birthdays: cust.ok ? upcomingBirthdays(toBirthdays(cust.customers), 7).length : 0
       })
     })
+    void listOpportunities()
+      .then((ops) => setReferrals(ops.filter((o) => o.status === 'pending' && o.dday <= 7).length))
+      .catch(() => setReferrals(0))
     if (showMonth) {
-      const month = currentMonth()
-      void Promise.all([listEntriesMonth(month), listExcelMonth(month)]).then(([en, ex]) => {
+      const ym = currentMonth()
+      void Promise.all([listEntriesMonth(ym), listExcelMonth(ym)]).then(([en, ex]) => {
         const eff = buildEffectiveMonthly(ex.ok ? ex.data : [], en.ok ? en.data : [])
+        // 총무는 본인 실적이 없어 회사 전체 매출을 본다(예전 '내 하루' 카드와 같은 기준)
         const rows = backOffice ? eff : eff.filter((e) => e.staffId === session.id)
-        setMonthTotal(rows.reduce((n, e) => n + weightedTotal({ life: e.life, nonLife: e.nonLife, shortTerm: e.shortTerm }), 0))
+        const sum = rows.reduce((a, e) => ({ life: a.life + e.life, nonLife: a.nonLife + e.nonLife, shortTerm: a.shortTerm + e.shortTerm }), { life: 0, nonLife: 0, shortTerm: 0 })
+        setMonth({ ...sum, total: weightedTotal(sum) })
       })
     }
   }
@@ -81,14 +91,25 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
   const mine = events ?? []
   const progress = useMemo(() => todayProgress(mine, now), [mine, now])
   const next = useMemo(() => nextEvent(mine, now), [mine, now])
+  // 다음 일정 뒤로 이어지는 일정 2건 — 예전 '다가오는 일정' 칸을 파란 카드 아래로 합쳤다
+  const after = useMemo(() => {
+    if (!next) return []
+    const t0 = Date.parse(next.startsAt)
+    return mine
+      .filter((e) => e.id !== next.id && e.status !== 'cancelled' && e.status !== 'done' && Date.parse(e.startsAt) >= t0)
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+      .slice(0, 2)
+  }, [mine, next])
   const noRecord = useMemo(() => unrecorded(mine, now).length, [mine, now])
-  const parts = headline(session.name ?? '', progress)
+  // 총무는 일정 화면이 없어 일정 문장·다음 일정 대신 인사만 (예전 '내 하루'와 같은 기준)
+  const parts = backOffice ? [{ text: `${session.name ?? ''}님, 오늘 할 일을 확인하세요` }] : headline(session.name ?? '', progress)
 
   const allTodos: Todo[] = [
     { key: 'leads', label: '미통화 신규 DB', hint: '아직 첫 통화 전', count: counts?.leads ?? 0, unit: '건', view: { name: 'leads' } },
     { key: 'record', label: '아직 안 쓴 만남 기록', count: noRecord, unit: '건', view: { name: 'schedule' } },
     { key: 'exempt', label: '면책 종료 임박 고객', hint: '7일 이내', count: counts?.exemptions ?? 0, unit: '건', view: { name: 'exemptions' } },
-    { key: 'birth', label: '이번 주 생일 고객', count: counts?.birthdays ?? 0, unit: '명', view: { name: 'birthdays' } }
+    { key: 'birth', label: '이번 주 생일 고객', count: counts?.birthdays ?? 0, unit: '명', view: { name: 'birthdays' } },
+    { key: 'referral', label: '소개 받을 타이밍', hint: '7일 이내', count: referrals, unit: '건', view: { name: 'referral-board' } }
   ]
   const todos = allTodos.filter((t) => t.count > 0)
   const loadingTodos = events === null || counts === null
@@ -105,16 +126,16 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
             <span className="text-[#94a3b8]">오늘 일정을 확인하고 있어요…</span>
           ) : (
             parts.map((p, i) => (
-              <span key={i} className={p.strong ? 'text-[#3182f6]' : undefined}>
+              <span key={i} className={p.strong ? 'text-[#2272eb]' : undefined}>
                 {p.text}
               </span>
             ))
           )}
         </h2>
 
-        {/* ② 다음 일정 */}
-        {next ? (
-          <div className="rounded-[22px] bg-[#3182f6] p-5 text-white">
+        {/* ② 다음 일정 (+ 그다음 일정 두 줄) */}
+        {backOffice ? null : next ? (
+          <div className="rounded-[22px] bg-[#2272eb] p-5 text-white">
             <div className="text-[13px] font-semibold text-white/85">다음 일정 · {untilLabel(next.startsAt, now)}</div>
             <button type="button" onClick={() => navigate({ name: 'schedule' })} className="mt-1 block w-full text-left">
               <div className="break-words text-[20px] font-extrabold leading-snug text-white sm:text-[22px]">
@@ -129,7 +150,7 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
                   href={`https://map.kakao.com/link/search/${encodeURIComponent(next.location)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded-xl bg-white px-3.5 py-2 text-[13px] font-extrabold text-[#3182f6]"
+                  className="inline-flex items-center gap-1 rounded-xl bg-white px-3.5 py-2 text-[13px] font-extrabold text-[#2272eb]"
                 >
                   <Navigation className="h-3.5 w-3.5" /> 길찾기
                 </a>
@@ -138,8 +159,28 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
                 일정 보기
               </button>
             </div>
+            {after.length > 0 ? (
+              <div className="mt-4 space-y-1 border-t border-white/25 pt-3">
+                <div className="text-[12px] font-semibold text-white/80">그다음 일정</div>
+                {after.map((e) => (
+                  <button key={e.id} type="button" onClick={() => navigate({ name: 'schedule' })} className="flex w-full items-center gap-3 py-1 text-left">
+                    <span className="shrink-0 text-[15px] font-extrabold tabular-nums text-white">
+                      {new Date(e.startsAt).toDateString() !== new Date(now).toDateString() ? (
+                        <span className="mr-1 text-[12px] font-bold text-white/80">{untilLabel(e.startsAt, now)}</span>
+                      ) : null}
+                      {hhmm(e.startsAt)}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-white">
+                      {e.customerName || e.manualCustomerName || e.title || '일정'}
+                      <span className="ml-1.5 text-[12px] font-semibold text-white/80">{SCHEDULE_TYPE_LABEL[e.type] ?? ''}</span>
+                    </span>
+                    <span className="hidden max-w-[40%] shrink-0 truncate text-[12px] text-white/80 sm:inline">{e.location || ''}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
-        ) : events !== null ? (
+        ) : events !== null && !backOffice ? (
           <button type="button" onClick={() => navigate({ name: 'schedule' })} className="flex w-full items-center rounded-[22px] bg-[#e8f3ff] p-5 text-left text-[#1b64da]">
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] font-semibold">다음 일정</span>
@@ -165,7 +206,7 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
                   {t.label}
                   {t.hint ? <span className="ml-2 text-[12px] font-semibold text-[#64748b]">{t.hint}</span> : null}
                 </span>
-                <span className="inline-flex shrink-0 items-center text-[15px] font-extrabold text-[#3182f6]">
+                <span className="inline-flex shrink-0 items-center text-[15px] font-extrabold text-[#2272eb]">
                   {t.count}
                   {t.unit} <ChevronRight className="h-4 w-4" />
                 </span>
@@ -180,9 +221,14 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] font-bold text-[#64748b]">이번 달</span>
               <span className="mt-0.5 block text-[16px] font-bold text-[#0e1e3a]">{backOffice ? '회사 매출' : '내 매출'}</span>
+              {month ? (
+                <span className="mt-0.5 block text-[12px] font-semibold text-[#64748b]">
+                  생보 {won(month.life)} · 손보 {won(month.nonLife)} · 단기납 {won(month.shortTerm)}
+                </span>
+              ) : null}
             </span>
-            <span className="inline-flex shrink-0 items-center text-[15px] font-extrabold text-[#3182f6]">
-              {monthTotal === null ? '…' : `${Math.round(monthTotal).toLocaleString('ko-KR')}원`} <ChevronRight className="h-4 w-4" />
+            <span className="inline-flex shrink-0 items-center text-[18px] font-extrabold text-[#2272eb]">
+              {month === null ? '…' : `${won(month.total)}원`} <ChevronRight className="h-4 w-4" />
             </span>
           </button>
         ) : null}
