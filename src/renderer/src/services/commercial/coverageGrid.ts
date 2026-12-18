@@ -20,6 +20,10 @@ export interface GridPlan {
   premium: number
   /** 화면에서 직접 추가한 증권 */
   manual?: boolean
+  /** 기존 보험에 표시한 처리 — keep: 그대로 유지(이후 보험에도 들어감) · cancel: 해지할 보험 */
+  status?: 'keep' | 'cancel'
+  /** 이후 보험 칸 중 '유지'로 기존 보험에서 그대로 가져온 칸 (고칠 수 없음, 값은 기존 칸을 따라감) */
+  kept?: boolean
 }
 export interface GridRow {
   key: string
@@ -56,6 +60,8 @@ export interface GridEdits {
   addedRows: { key: string; category: CoverageCategory; label: string; group?: string }[]
   removedRows: string[]
   extraPlans: { id: string; label: string; kind: '생명' | '손해' | '' }[]
+  /** 기존 보험 증권별 처리 — planId → 유지/해지 */
+  beforeStatus?: Record<string, 'keep' | 'cancel'>
   /** 직접 추가한 기존 보험 증권 */
   extraBeforePlans?: { id: string; label: string; kind: '생명' | '손해' | '' }[]
   /** 줄 이름 고침 (직접 추가한 줄) */
@@ -355,7 +361,11 @@ export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
   const plans: GridPlan[] = [...grid.plans.map((p) => ({ ...p, premium: e.premiums[p.id] ?? p.premium })), ...e.extraPlans.map(manualPlan)]
   const extraBefore = e.extraBeforePlans ?? []
   // 기존 보험 증권 칸 — 판독된 증권 + 직접 넣은 증권. 하나도 없으면 예전처럼 합계만 쓴다.
-  const beforePlans: GridPlan[] = [...(grid.beforePlans ?? []).map((p) => ({ ...p, premium: e.premiums[p.id] ?? p.premium })), ...extraBefore.map(manualPlan)]
+  const status = e.beforeStatus ?? {}
+  const beforePlans: GridPlan[] = [...(grid.beforePlans ?? []).map((p) => ({ ...p, premium: e.premiums[p.id] ?? p.premium })), ...extraBefore.map(manualPlan)].map((p) => (status[p.id] ? { ...p, status: status[p.id] } : p))
+  // '유지'로 표시한 기존 보험은 이후 보험에도 같은 값으로 들어간다
+  const keptIdx = beforePlans.map((p, i) => (p.status === 'keep' ? i : -1)).filter((i) => i >= 0)
+  const keptPlans: GridPlan[] = keptIdx.map((i) => ({ ...beforePlans[i], id: `keep:${beforePlans[i].id}`, status: undefined, kept: true }))
   const BN = grid.beforePlans?.length ?? 0
   const useBy = beforePlans.length > 0
   const extraN = e.extraPlans.length
@@ -373,7 +383,7 @@ export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
   }
   return {
     ...grid,
-    plans,
+    plans: [...plans, ...keptPlans],
     ...(useBy ? { beforePlans, beforePremium: (BN === 0 ? grid.beforePremium : 0) + beforePlans.reduce((s, p) => s + (p.premium || 0), 0) } : {}),
     rows: rows.map((r) => {
       const out: GridRow = { ...r, label: e.labels[r.key] ?? r.label, plans: r.plans.map((v, i) => cell(r.key, plans[i].id, v)) }
@@ -382,6 +392,7 @@ export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
       const legacy = BN === 0 ? r.before : null
       const by = beforePlans.map((p, i) => cell(r.key, p.id, r.beforeBy?.[i] ?? null))
       out.beforeBy = by
+      out.plans = [...out.plans, ...keptIdx.map((i) => by[i])]
       out.before = sumValues(legacy != null ? [legacy, ...by] : by)
       return out
     })

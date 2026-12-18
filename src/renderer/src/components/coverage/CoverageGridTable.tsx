@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SilsonTermsModal, type SilsonEntry } from '@renderer/components/coverage/SilsonTermsModal'
 import { isSilsonGen } from '@renderer/services/commercial/silsonTerms'
+import { matchInsurerIndex } from '@renderer/services/commercial/insurerContact'
+import { INSURER_LINKS } from '@renderer/data/insurerLinks'
+import { listInsurerFax, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
 import { Download, Plus, Undo2, X } from 'lucide-react'
 import type { Comparison } from '@renderer/services/commercial/beforeAfterCoverageService'
 import {
@@ -23,6 +26,7 @@ import {
   type GridEdits,
   type CoverageGrid,
   type GridRow,
+  type GridPlan,
   type GridValue
 } from '@renderer/services/commercial/coverageGrid'
 
@@ -164,7 +168,17 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
         ? { ...e, extraBeforePlans: [...(e.extraBeforePlans ?? []), { id: `xb-${Date.now()}`, label: `기존 보험 ${(e.extraBeforePlans ?? []).length + 1}`, kind: '' }] }
         : { ...e, extraPlans: [...e.extraPlans, { id: `x-${Date.now()}`, label: `새 증권 ${e.extraPlans.length + 1}`, kind: '' }] }
     )
+  /** 기존 보험에 유지/해지 표시 — 같은 걸 다시 누르면 표시를 지운다 */
+  const setBeforeStatus = (id: string, st: 'keep' | 'cancel'): void =>
+    update((e) => {
+      const next = { ...(e.beforeStatus ?? {}) }
+      if (next[id] === st) delete next[id]
+      else next[id] = st
+      return { ...e, beforeStatus: next }
+    })
   const removePlan = (id: string, manual?: boolean): void => {
+    // '유지'로 가져온 칸의 ✕ = 유지 표시를 지운다
+    if (id.startsWith('keep:')) return setBeforeStatus(id.slice(5), 'keep')
     if (manual) update((e) => mapExtras(e, (l) => l.filter((p) => p.id !== id)))
     else onRemovePlan?.(id)
   }
@@ -259,8 +273,8 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
   }
   type P = (typeof aCols)[number]
   const editTd = (r: GridRow | undefined, p: P, v: GridValue, li: number, half: string, colSpan?: number): JSX.Element => (
-    <td key={`${p.id}${half}`} colSpan={colSpan} className="border border-[#7f7f7f] bg-white p-0">
-      {r ? <EditCell value={v} col={`${p.id}${half}`} row={li} edited={`${r.key}|${p.id}` in edits.cells} onCommit={(raw) => setCell(r.key, p.id, raw)} /> : null}
+    <td key={`${p.id}${half}`} colSpan={colSpan} className={`border border-[#7f7f7f] p-0 ${p.kept ? 'bg-[#f1f5f9] text-center text-[12px] text-[#334155]' : 'bg-white'}`}>
+      {p.kept ? fmtGrid(v) : r ? <EditCell value={v} col={`${p.id}${half}`} row={li} edited={`${r.key}|${p.id}` in edits.cells} onCommit={(raw) => setCell(r.key, p.id, raw)} /> : null}
     </td>
   )
   /** 한 줄의 증권 칸들 — before=true 면 기존 보험 쪽 */
@@ -271,7 +285,12 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
   }
   const planHead = (p: P, bg: string): JSX.Element => (
     <th key={p.id} colSpan={2} className="relative overflow-hidden border border-[#7f7f7f] px-3 py-1 text-[11.5px] font-bold text-white" style={{ background: bg }}>
-      {p.manual ? (
+      {p.kept ? (
+        <span className="block break-keep leading-tight" title={`${p.label} — 기존 보험 그대로 유지`}>
+          {shortInsurer(p.label)}
+          <span className="ml-0.5 rounded bg-white/25 px-1 text-[9.5px]">유지</span>
+        </span>
+      ) : p.manual ? (
         <input value={p.label} size={6} onChange={(e) => renamePlan(p.id, e.target.value)} className="w-full border-b border-white/60 bg-transparent text-center text-[11.5px] font-bold text-white outline-none" aria-label="증권 이름" />
       ) : (
         <span className="block break-keep leading-tight" title={p.label}>
@@ -285,7 +304,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
   )
   const planSub = (p: P): JSX.Element => (
     <th key={p.id} colSpan={2} className="overflow-hidden border border-[#7f7f7f] bg-[#d9d9d9] px-1 py-0.5 text-[10.5px] font-bold text-[#c00000]">
-      {p.manual ? (
+      {p.manual && !p.kept ? (
         <select value={p.kind} onChange={(e) => setPlanKind(p.id, e.target.value as '생명' | '손해' | '')} className="bg-transparent text-[10.5px] font-bold text-[#c00000] outline-none" aria-label="생명/손해">
           <option value="">구분</option>
           <option value="생명">생명</option>
@@ -300,15 +319,15 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
   )
   const planCols = (list: P[]): JSX.Element[] => list.flatMap((p) => [<col key={`${p.id}a`} style={{ width: halfOf(p) }} />, <col key={`${p.id}b`} style={{ width: halfOf(p) }} />])
   const premTd = (p: P): JSX.Element => (
-    <td key={p.id} colSpan={2} className="border border-[#7f7f7f] bg-white p-0">
-      <EditCell value={p.premium} money col={`${p.id}:0`} row={lines.length} edited={p.id in edits.premiums} onCommit={(raw) => setPremium(p.id, raw)} />
+    <td key={p.id} colSpan={2} className={`border border-[#7f7f7f] p-0 ${p.kept ? 'bg-[#f1f5f9] text-center text-[12px]' : 'bg-white'}`}>
+      {p.kept ? p.premium.toLocaleString('ko-KR') : <EditCell value={p.premium} money col={`${p.id}:0`} row={lines.length} edited={p.id in edits.premiums} onCommit={(raw) => setPremium(p.id, raw)} />}
     </td>
   )
   const BEFORE_HEAD = '#b45f5f'
   const AFTER_HEAD = '#4f8a5b'
 
   if (view === 'simple') {
-    return <SimpleView g={g} customerName={customerName} onCompany={() => setView('company')} onDownload={() => void download()} busy={busy} err={err} />
+    return <SimpleView g={g} customerName={customerName} onCompany={() => setView('company')} onDownload={() => void download()} busy={busy} err={err} onStatus={setBeforeStatus} />
   }
 
   return (
@@ -500,7 +519,7 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
 const isVal = (v: GridValue): boolean => (typeof v === 'number' ? v > 0 : typeof v === 'string' ? v.trim() !== '' : false)
 
 /** 고객용 '한눈에 보기' — 대표 확정 시안 ④ (용어는 그대로, 보기만 쉽게). 숫자 고치기는 회사별 보기에서. */
-function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: CoverageGrid; customerName: string; onCompany: () => void; onDownload: () => void; busy: boolean; err?: string }): JSX.Element {
+function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatus }: { g: CoverageGrid; customerName: string; onCompany: () => void; onDownload: () => void; busy: boolean; err?: string; onStatus: (id: string, st: 'keep' | 'cancel') => void }): JSX.Element {
   const rows = buildSimpleRows(g)
   const after = gridPremiumAfter(g)
   const diff = after - g.beforePremium
@@ -547,7 +566,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
       </div>
 
       {seg !== 'sum' ? (
-        <FullView g={g} />
+        <FullView g={g} onStatus={onStatus} />
       ) : (
         <>
       {/* 요약 네 칸 — 조용한 회색 칸, 강조는 초록 한 가지 */}
@@ -686,7 +705,7 @@ function loadFullMode(): FullMode {
  * 전체 보기 — 이전 보험(회사별) · 이전 합계 · 이후 합계 · 이후 보험(회사별)을 한 표에.
  * 엑셀 모드(칸 테두리 + 분홍·초록 합계 칸)와 변화 모드(가운데 변화 칸, 합계만 진하게) 중에 고른다.
  */
-function FullView({ g }: { g: CoverageGrid }): JSX.Element {
+function FullView({ g, onStatus }: { g: CoverageGrid; onStatus: (id: string, st: 'keep' | 'cancel') => void }): JSX.Element {
   const [mode, setModeState] = useState<FullMode>(loadFullMode)
   const setMode = (m: FullMode): void => {
     setModeState(m)
@@ -728,13 +747,34 @@ function FullView({ g }: { g: CoverageGrid }): JSX.Element {
   const tdBefore = excel ? `${TD_BASE} ${BOX} bg-[#f4cccc] text-[15px] font-extrabold text-[#0e1e3a]` : `${TD_BASE} text-[15.5px] font-extrabold text-[#0e1e3a]`
   const tdAfter = (up: boolean): string => (excel ? `${TD_BASE} ${BOX} bg-[#d9ead3] text-[15px] font-extrabold text-[#0e1e3a]` : `${TD_BASE} text-[15.5px] font-extrabold ${up ? 'text-[#059669]' : 'text-[#0e1e3a]'}`)
   const rowLine = (first: boolean): string => (excel ? '' : first ? 'border-t-2 border-[#64748b]' : 'border-t border-[#cbd5e1]')
-  const planTh = (p: (typeof tb.plans)[number], i: number, fallback: string): JSX.Element => (
-    <th key={p.id} className={`${TH} text-right`}>
-      <div className="truncate" title={[p.label, p.product].filter(Boolean).join(' · ')}>
+  const chipBtn = (p: GridPlan, st: 'keep' | 'cancel'): JSX.Element => {
+    const on = p.status === st
+    const onCls = st === 'keep' ? 'border-[#059669] bg-[#059669] text-white' : 'border-[#be123c] bg-[#be123c] text-white'
+    const offCls = excel ? 'border-white/50 bg-transparent text-white/80 hover:bg-white/15' : 'border-[#cbd5e1] bg-white text-[#64748b] hover:border-[#64748b]'
+    return (
+      <button type="button" aria-pressed={on} onClick={() => onStatus(p.id, st)} title={st === 'keep' ? '이 보험을 그대로 유지 — 이후 보험에도 들어갑니다' : '해지할 보험으로 표시 — 아래에 연락처가 나옵니다'} className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-bold leading-none ${on ? onCls : offCls}`}>
+        {st === 'keep' ? '유지' : '해지'}
+      </button>
+    )
+  }
+  const planTh = (p: GridPlan, i: number, fallback: string, before: boolean): JSX.Element => (
+    <th key={p.id} className={`${TH} text-right align-bottom`}>
+      {before ? (
+        <div className="mb-1 flex justify-end gap-1">
+          {chipBtn(p, 'keep')}
+          {chipBtn(p, 'cancel')}
+        </div>
+      ) : p.kept ? (
+        <div className="mb-1 flex justify-end">
+          <span className="whitespace-nowrap rounded border border-[#059669] bg-[#059669] px-1.5 py-0.5 text-[11px] font-bold leading-none text-white">유지</span>
+        </div>
+      ) : null}
+      <div className={`truncate ${before && p.status === 'cancel' ? 'line-through opacity-70' : ''}`} title={[p.label, p.product].filter(Boolean).join(' · ')}>
         {p.label || `${fallback} ${i + 1}`}
       </div>
     </th>
   )
+  const cancelled = tb.plans.filter((p) => p.status === 'cancel')
   const premDiff = ta.premium - tb.premium
   return (
     <div>
@@ -770,13 +810,13 @@ function FullView({ g }: { g: CoverageGrid }): JSX.Element {
           </colgroup>
           <thead>
             <tr>
-              <th className={`${TH} text-left`}>구분</th>
-              <th className={`${TH} text-left`}>담보</th>
-              {tb.plans.map((p, i) => planTh(p, i, '이전 보험'))}
-              <th className={`${TH} text-right ${excel ? '!bg-[#7f1d1d]' : '!text-[#0e1e3a]'}`}>이전 합계</th>
-              {excel ? null : <th className={`${TH} text-center`}>변화</th>}
-              <th className={`${TH} text-right ${excel ? '!bg-[#14532d]' : '!text-[#0e1e3a]'}`}>이후 합계</th>
-              {ta.plans.map((p, i) => planTh(p, i, '이후 보험'))}
+              <th className={`${TH} text-left align-bottom`}>구분</th>
+              <th className={`${TH} text-left align-bottom`}>담보</th>
+              {tb.plans.map((p, i) => planTh(p, i, '이전 보험', true))}
+              <th className={`${TH} text-right align-bottom ${excel ? '!bg-[#7f1d1d]' : '!text-[#0e1e3a]'}`}>이전 합계</th>
+              {excel ? null : <th className={`${TH} text-center align-bottom`}>변화</th>}
+              <th className={`${TH} text-right align-bottom ${excel ? '!bg-[#14532d]' : '!text-[#0e1e3a]'}`}>이후 합계</th>
+              {ta.plans.map((p, i) => planTh(p, i, '이후 보험', false))}
             </tr>
           </thead>
           <tbody>
@@ -833,6 +873,79 @@ function FullView({ g }: { g: CoverageGrid }): JSX.Element {
           </tbody>
         </table>
       </div>
+      <p className="mt-2 text-[11.5px] font-semibold text-[#64748b]">기존 보험 이름 위의 [유지]를 누르면 이후 보험에 그대로 들어가고, [해지]를 누르면 아래에 해지할 보험과 연락처가 나옵니다.</p>
+      {cancelled.length ? <CancelList plans={cancelled} /> : null}
+    </div>
+  )
+}
+
+/** 해지할 보험 — 보험사 콜센터 번호와 앱에 등록된 팩스번호 */
+function CancelList({ plans }: { plans: GridPlan[] }): JSX.Element {
+  const [faxes, setFaxes] = useState<InsurerFax[]>([])
+  useEffect(() => {
+    let alive = true
+    listInsurerFax()
+      .then((r) => alive && setFaxes(r.items))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+  const names = INSURER_LINKS.map((l) => l.name)
+  const total = plans.reduce((s, p) => s + (p.premium || 0), 0)
+  return (
+    <div className="mt-4 rounded-2xl border border-[#fecdd3] bg-[#fff1f2] p-3.5 text-[#0e1e3a] sm:p-4">
+      <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h4 className="text-[15px] font-extrabold text-[#be123c]">해지할 보험 {plans.length}건</h4>
+        {total > 0 ? <span className="text-[13px] font-bold text-[#334155]">해지하면 매달 {total.toLocaleString('ko-KR')}원이 줄어듭니다</span> : null}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {plans.map((p) => {
+          const link = INSURER_LINKS[matchInsurerIndex(p.label, names)]
+          const fax = faxes[matchInsurerIndex(p.label, faxes.map((f) => f.insurer))]
+          return (
+            <div key={p.id} className="rounded-xl border border-[#e2e8f0] bg-white p-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="truncate text-[14.5px] font-extrabold">{p.label || '보험사 미상'}</div>
+                  {p.product ? <div className="truncate text-[12px] font-medium text-[#64748b]">{p.product}</div> : null}
+                </div>
+                {p.premium ? <div className="shrink-0 text-[13px] font-bold tabular-nums text-[#334155]">월 {p.premium.toLocaleString('ko-KR')}원</div> : null}
+              </div>
+              <dl className="mt-2 grid grid-cols-[52px_1fr] gap-x-2 gap-y-1 text-[13px]">
+                <dt className="font-semibold text-[#64748b]">콜센터</dt>
+                <dd className="font-bold tabular-nums">
+                  {link ? (
+                    <a href={`tel:${link.csPhone.replace(/[^0-9]/g, '')}`} className="text-[#1d4ed8] underline underline-offset-2">
+                      {link.csPhone}
+                    </a>
+                  ) : (
+                    <span className="font-medium text-[#94a3b8]">등록된 번호 없음</span>
+                  )}
+                </dd>
+                <dt className="font-semibold text-[#64748b]">팩스</dt>
+                <dd className="font-bold tabular-nums">
+                  {fax ? (
+                    <>
+                      {fax.fax}
+                      {fax.label ? <span className="ml-1 text-[11.5px] font-medium text-[#64748b]">({fax.label})</span> : null}
+                    </>
+                  ) : (
+                    <span className="font-medium text-[#94a3b8]">등록된 번호 없음 — 콜센터에 해지 팩스번호를 물어보세요</span>
+                  )}
+                </dd>
+                {link?.ars ? (
+                  <>
+                    <dt className="font-semibold text-[#64748b]">ARS</dt>
+                    <dd className="break-keep text-[12px] font-medium leading-snug text-[#475569]">{link.ars}</dd>
+                  </>
+                ) : null}
+              </dl>
+            </div>
+          )
+        })}
+      </div>
+      <p className="mt-2 text-[11.5px] font-medium text-[#64748b]">팩스는 보험금 청구용으로 앱에 등록해 둔 번호입니다. 해지 접수용 번호는 보험사마다 다를 수 있으니 콜센터에서 한 번 확인하세요.</p>
     </div>
   )
 }

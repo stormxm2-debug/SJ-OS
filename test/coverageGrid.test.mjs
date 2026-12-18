@@ -362,3 +362,27 @@ test('이전 보험 / 이후 보험 증권별 표 — 그 쪽에 값이 있는 �
   assert.deepEqual(a.rows.map((r) => r.values), [[null, 5000], [5000, null]])
   assert.equal(a.premium, 96200)
 })
+
+test('기존 보험 유지/해지 — 유지는 이후 보험에 같은 값으로 들어가고 보험료도 더해진다', () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt), docId })
+  const c = {
+    ...cmp,
+    beforePremium: 150000,
+    beforeDocs: [
+      { id: 'b1', label: '삼성생명', insurer: '삼성생명', product: null, premium: 100000 },
+      { id: 'b2', label: '현대해상', insurer: '현대해상', product: null, premium: 50000 }
+    ],
+    rows: [{ category: '암진단', before: [d('일반암진단비', 3000, 'b1'), d('일반암진단비', 2000, 'b2')], plans: [[cell('일반암진단비', 5000)], []] }]
+  }
+  const grid = g.buildGrid(c)
+  const out = g.applyEdits(grid, { ...g.EMPTY_EDITS, cells: { 'cancer|b1': 2500 }, beforeStatus: { b1: 'keep', b2: 'cancel' } })
+  assert.deepEqual(out.beforePlans.map((p) => p.status), ['keep', 'cancel'])
+  assert.deepEqual(out.plans.map((p) => [p.id, !!p.kept]), [['p1', false], ['p2', false], ['keep:b1', true]])
+  const r = byLabel(out, '일반암')
+  assert.deepEqual(r.plans, [5000, null, 2500], '유지한 칸은 고친 기존 값을 따라간다')
+  assert.equal(g.afterValue(r), 7500)
+  assert.equal(r.before, 4500, '기존 합계는 그대로')
+  assert.equal(g.gridPremiumAfter(out), 71200 + 25000 + 100000)
+  // 표시가 없으면 예전과 같다
+  assert.equal(g.applyEdits(grid, g.EMPTY_EDITS).plans.length, 2)
+})
