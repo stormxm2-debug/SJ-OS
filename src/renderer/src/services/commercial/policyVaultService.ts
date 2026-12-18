@@ -75,7 +75,7 @@ export async function listPolicies(opts?: { customerId?: string }): Promise<Poli
     if (!isDemoMode()) return []
     return opts?.customerId ? demoPolicies.filter((p) => p.customerId === opts.customerId) : demoPolicies
   }
-  let q = c.from('customer_policies').select(COLS).order('created_at', { ascending: false }).limit(500)
+  let q = c.from('customer_policies').select(COLS).order('created_at', { ascending: false }).limit(1000)
   if (opts?.customerId) q = q.eq('customer_id', opts.customerId)
   const { data, error } = await q
   if (error) return []

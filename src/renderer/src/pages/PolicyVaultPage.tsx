@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Upload, Search, Loader2, AlertTriangle, Trash2, ExternalLink, ShieldCheck, FolderOpen, Copy, Check, Users, X, UserCheck, Printer } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -58,7 +58,7 @@ export default function PolicyVaultPage(): JSX.Element {
     setNote(`완료 — 기존 증권 ${res.registered}건의 면책·감액(100%) 알림을 담당 FC 앞으로 다시 등록했어요.`)
   }
 
-  const copyNotice = async (p: PolicyDoc): Promise<void> => {
+  const copyNotice = useCallback(async (p: PolicyDoc): Promise<void> => {
     try {
       await navigator.clipboard.writeText(noticeMessageFor(p))
       setNoticeCopied(p.id)
@@ -66,16 +66,23 @@ export default function PolicyVaultPage(): JSX.Element {
     } catch {
       /* 클립보드 차단 시 무시 */
     }
-  }
+  }, [])
 
-  const load = async (): Promise<void> => {
-    setLoading(true)
+  // 처음 한 번만 '불러오는 중'을 보여 준다. 업로드·삭제 뒤 새로고침은 목록을 지우지 않고 조용히 바꾼다
+  // (예전에는 증권 한 건 올릴 때마다 수백 장을 지웠다 다시 그려 화면이 멈췄다).
+  const load = useCallback(async (): Promise<void> => {
     setPolicies(await listPolicies())
     setLoading(false)
-  }
+  }, [])
   useEffect(() => {
     void load()
-  }, [])
+  }, [load])
+
+  // 한 번에 그리는 고객 수 — 증권이 수백 건이면 전부 그리는 데 몇 초씩 걸려서, 일부만 그리고 내려가면 더 그린다.
+  const PAGE = 20
+  const [query, setQuery] = useState('')
+  const [shown, setShown] = useState(PAGE)
+  const moreRef = useRef<HTMLDivElement | null>(null)
 
   const groups = useMemo(() => {
     const m = new Map<string, { name: string; items: PolicyDoc[] }>()
@@ -87,34 +94,62 @@ export default function PolicyVaultPage(): JSX.Element {
     return [...m.entries()].map(([customerId, g]) => ({ customerId, ...g }))
   }, [policies])
 
-  const open = async (p: PolicyDoc): Promise<void> => {
+  // 이름·보험사·상품으로 찾기
+  const filtered = useMemo(() => {
+    const q = query.replace(/\s/g, '').toLowerCase()
+    if (!q) return groups
+    const hit = (v?: string | null): boolean => (v ?? '').replace(/\s/g, '').toLowerCase().includes(q)
+    return groups
+      .map((g) => (hit(g.name) ? g : { ...g, items: g.items.filter((p) => hit(p.insurer) || hit(p.product)) }))
+      .filter((g) => g.items.length > 0)
+  }, [groups, query])
+  const visible = useMemo(() => filtered.slice(0, shown), [filtered, shown])
+  useEffect(() => setShown(PAGE), [query])
+  // 목록 끝이 화면에 들어오면 다음 묶음을 자동으로 더 그린다
+  useEffect(() => {
+    const el = moreRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setShown((n) => n + PAGE)
+    }, { rootMargin: '600px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [visible.length, filtered.length])
+
+  const open = useCallback(async (p: PolicyDoc): Promise<void> => {
     const url = await policyUrl(p.filePath)
     if (url) window.open(url, '_blank', 'noopener,noreferrer')
     else setError('파일을 여는 데 실패했습니다. 다시 시도해 주세요.')
-  }
-  const remove = async (p: PolicyDoc): Promise<void> => {
-    if (!canManage) return
-    setBusyId(p.id)
-    const res = await deletePolicy(p.id, p.filePath)
-    setBusyId(null)
-    if (!res.ok) setError(res.error)
-    else void load()
-  }
-  const analyze = async (p: PolicyDoc): Promise<void> => {
-    if (!canManage) return
-    setError(undefined)
-    setAnalyzingId(p.id)
-    setNote('AI가 증권을 읽는 중… (30초~1분)')
-    const res = await analyzePolicyExemptions(p, (m) => setNote(m))
-    setAnalyzingId(null)
-    if (!res.ok) {
-      setNote(undefined)
-      setError(res.error)
-      return
-    }
-    setNote(`${p.customerName}: 면책 ${res.count}건을 담당 FC 앞으로 등록했어요 — '면책기간 알람'에 자동 반영됩니다.`)
-    void load()
-  }
+  }, [])
+  const remove = useCallback(
+    async (p: PolicyDoc): Promise<void> => {
+      if (!canManage) return
+      setBusyId(p.id)
+      const res = await deletePolicy(p.id, p.filePath)
+      setBusyId(null)
+      if (!res.ok) setError(res.error)
+      else void load()
+    },
+    [canManage, load]
+  )
+  const analyze = useCallback(
+    async (p: PolicyDoc): Promise<void> => {
+      if (!canManage) return
+      setError(undefined)
+      setAnalyzingId(p.id)
+      setNote('AI가 증권을 읽는 중… (30초~1분)')
+      const res = await analyzePolicyExemptions(p, (m) => setNote(m))
+      setAnalyzingId(null)
+      if (!res.ok) {
+        setNote(undefined)
+        setError(res.error)
+        return
+      }
+      setNote(`${p.customerName}: 면책 ${res.count}건을 담당 FC 앞으로 등록했어요 — '면책기간 알람'에 자동 반영됩니다.`)
+      void load()
+    },
+    [canManage, load]
+  )
 
   return (
     <div className="space-y-4">
@@ -178,7 +213,27 @@ export default function PolicyVaultPage(): JSX.Element {
           </div>
         ) : (
           <div className="space-y-2.5">
-            {groups.map((g) => (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5">
+                <Search className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="고객 이름·보험사·상품으로 찾기"
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]"
+                />
+                {query ? (
+                  <button type="button" onClick={() => setQuery('')} aria-label="검색어 지우기" className="shrink-0 text-[#64748b] hover:text-[#0e1e3a]">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                ) : null}
+              </div>
+              <span className="shrink-0 text-[11px] font-semibold text-[#64748b]">
+                고객 {filtered.length}명 · 증권 {filtered.reduce((n, g) => n + g.items.length, 0)}건
+              </span>
+            </div>
+            {filtered.length === 0 ? <div className="rounded-xl border border-dashed border-[#cbd5e1] py-6 text-center text-[12px] text-[#64748b]">찾는 증권이 없습니다.</div> : null}
+            {visible.map((g) => (
               <div key={g.customerId} className="rounded-xl border border-slate-800 bg-white p-3">
                 <div className="mb-1.5 flex items-center gap-1.5">
                   <ShieldCheck className="h-3.5 w-3.5 text-[#0e1e3a]" />
@@ -194,15 +249,26 @@ export default function PolicyVaultPage(): JSX.Element {
                       analyzing={analyzingId === p.id}
                       busy={busyId === p.id}
                       copied={noticeCopied === p.id}
-                      onOpen={() => void open(p)}
-                      onAnalyze={() => void analyze(p)}
-                      onRemove={() => void remove(p)}
-                      onCopy={() => void copyNotice(p)}
+                      onOpen={open}
+                      onAnalyze={analyze}
+                      onRemove={remove}
+                      onCopy={copyNotice}
                     />
                   ))}
                 </div>
               </div>
             ))}
+            {visible.length < filtered.length ? (
+              <div ref={moreRef} className="flex justify-center py-2">
+                <button
+                  type="button"
+                  onClick={() => setShown((n) => n + PAGE)}
+                  className="rounded-lg border border-[#cbd5e1] bg-white px-4 py-2 text-[12px] font-bold text-[#0e1e3a] hover:bg-[#f1f5f9]"
+                >
+                  더 보기 ({visible.length}/{filtered.length}명)
+                </button>
+              </div>
+            ) : null}
           </div>
         )}
       </Card>
@@ -678,7 +744,7 @@ function MetaPill({ label, value }: { label: string; value: string }): JSX.Eleme
 }
 
 /** 증권 1건 — 카드형(보험사·상품·날짜 pill + 알릴의무 구조화). */
-function PolicyCard({
+const PolicyCard = memo(function PolicyCard({
   p,
   canManage,
   analyzing,
@@ -694,12 +760,12 @@ function PolicyCard({
   analyzing: boolean
   busy: boolean
   copied: boolean
-  onOpen: () => void
-  onAnalyze: () => void
-  onRemove: () => void
-  onCopy: () => void
+  onOpen: (p: PolicyDoc) => void
+  onAnalyze: (p: PolicyDoc) => void
+  onRemove: (p: PolicyDoc) => void
+  onCopy: (p: PolicyDoc) => void
 }): JSX.Element {
-  const notice = p.exemptionSummary ? parseNotice(p.exemptionSummary) : null
+  const notice = useMemo(() => (p.exemptionSummary ? parseNotice(p.exemptionSummary) : null), [p.exemptionSummary])
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
@@ -726,7 +792,7 @@ function PolicyCard({
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
-            onClick={onOpen}
+            onClick={() => onOpen(p)}
             className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-2.5 py-1.5 text-[11px] font-bold text-white hover:opacity-90"
           >
             <ExternalLink className="h-3 w-3" /> 열기
@@ -734,7 +800,7 @@ function PolicyCard({
           {canManage ? (
             <button
               type="button"
-              onClick={onAnalyze}
+              onClick={() => onAnalyze(p)}
               disabled={analyzing}
               title="AI가 증권을 읽어 면책기간을 담당 FC 앞으로 등록"
               className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2 py-1.5 text-[11px] font-bold text-indigo-600 hover:bg-indigo-50 disabled:opacity-50"
@@ -745,7 +811,7 @@ function PolicyCard({
           {canManage ? (
             <button
               type="button"
-              onClick={onRemove}
+              onClick={() => onRemove(p)}
               disabled={busy}
               className="inline-flex items-center rounded-lg border border-slate-300 bg-white p-1.5 text-slate-400 hover:text-rose-600 disabled:opacity-50"
               aria-label="삭제"
@@ -775,7 +841,7 @@ function PolicyCard({
             </span>
             <button
               type="button"
-              onClick={onCopy}
+              onClick={() => onCopy(p)}
               className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#e6c877] bg-white px-2 py-1 text-[11px] font-bold text-[#b0821f] hover:bg-amber-50"
             >
               {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />} {copied ? '복사됨' : '안내문 복사'}
@@ -805,4 +871,4 @@ function PolicyCard({
       ) : null}
     </div>
   )
-}
+})
