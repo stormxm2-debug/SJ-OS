@@ -688,25 +688,25 @@ function FullView({ g }: { g: CoverageGrid }): JSX.Element {
   const W = 96
   const W_GROUP = 84
   const W_LABEL = 168
-  const LINE = 'border-b border-[#cbd5e1]'
+  const LINE = 'border-b border-[#94a3b8]'
   const TD = `${LINE} overflow-hidden text-ellipsis whitespace-nowrap px-2.5 py-2.5 text-right text-[13.5px] tabular-nums`
-  const dash = <span className="text-[#94a3b8]">–</span>
+  const dash = <span className="text-[#64748b]">–</span>
   const cell = (v: GridValue | undefined): JSX.Element => (v != null && isVal(v) ? <>{fmtWonWords(v)}</> : dash)
   const planTh = (p: (typeof tb.plans)[number], i: number, fallback: string): JSX.Element => (
-    <th key={p.id} className="border-b-2 border-[#94a3b8] px-2.5 py-2 text-right font-semibold">
+    <th key={p.id} className="border-b-2 border-[#475569] px-2.5 py-2 text-right font-semibold">
       <div className="truncate text-[13px] font-bold text-[#0e1e3a]" title={p.label}>
         {p.label || `${fallback} ${i + 1}`}
       </div>
       {p.product ? (
-        <div className="truncate text-[11px] font-semibold text-[#64748b]" title={p.product}>
+        <div className="truncate text-[11px] font-semibold text-[#334155]" title={p.product}>
           {p.product}
         </div>
       ) : null}
     </th>
   )
   const won = (n: number): JSX.Element => (n ? <>{n.toLocaleString('ko-KR')}원</> : dash)
-  const B_BG = 'bg-[#e2e8f0]'
-  const A_BG = 'bg-[#d1fae5]'
+  const B_BG = 'bg-[#cbd5e1]'
+  const A_BG = 'bg-[#a7f3d0]'
   return (
     <div className="-mx-1 overflow-x-auto px-1">
       <table data-no-stack className="table-fixed border-collapse text-[#0e1e3a]" style={{ width: W_GROUP + W_LABEL + (tb.plans.length + ta.plans.length + 2) * W }}>
@@ -720,19 +720,19 @@ function FullView({ g }: { g: CoverageGrid }): JSX.Element {
         <thead>
           <tr className="text-[12px] font-bold">
             <th colSpan={2} />
-            <th colSpan={tb.plans.length + 1} className="rounded-t-xl bg-[#475569] px-3 py-1.5 text-center text-[13px] text-white">
+            <th colSpan={tb.plans.length + 1} className="rounded-t-xl bg-[#1e293b] px-3 py-1.5 text-center text-[13px] text-white">
               이전 보험
             </th>
-            <th colSpan={ta.plans.length + 1} className="rounded-t-xl bg-[#047857] px-3 py-1.5 text-center text-[13px] text-white">
+            <th colSpan={ta.plans.length + 1} className="rounded-t-xl bg-[#065f46] px-3 py-1.5 text-center text-[13px] text-white">
               이후 보험
             </th>
           </tr>
-          <tr className="bg-[#e2e8f0] text-[12.5px] text-[#334155]">
-            <th className="border-b-2 border-[#94a3b8] px-3 py-2 text-left font-bold">구분</th>
-            <th className="border-b-2 border-[#94a3b8] px-3 py-2 text-left font-bold">담보</th>
+          <tr className="bg-[#cbd5e1] text-[12.5px] text-[#0e1e3a]">
+            <th className="border-b-2 border-[#475569] px-3 py-2 text-left font-bold">구분</th>
+            <th className="border-b-2 border-[#475569] px-3 py-2 text-left font-bold">담보</th>
             {tb.plans.map((p, i) => planTh(p, i, '이전 보험'))}
-            <th className={`border-b-2 border-[#94a3b8] px-2.5 py-2 text-right text-[13px] font-bold text-[#0e1e3a] ${B_BG}`}>이전 합계</th>
-            <th className={`border-b-2 border-[#94a3b8] px-2.5 py-2 text-right text-[13px] font-bold text-[#065f46] ${A_BG}`}>이후 합계</th>
+            <th className={`border-b-2 border-[#475569] px-2.5 py-2 text-right text-[13px] font-bold text-[#0e1e3a] ${B_BG}`}>이전 합계</th>
+            <th className={`border-b-2 border-[#475569] px-2.5 py-2 text-right text-[13px] font-extrabold text-[#064e3b] ${A_BG}`}>이후 합계</th>
             {ta.plans.map((p, i) => planTh(p, i, '이후 보험'))}
           </tr>
         </thead>
@@ -751,16 +751,16 @@ function FullView({ g }: { g: CoverageGrid }): JSX.Element {
                     {(SIMPLE_GROUPS[grp] ?? SIMPLE_GROUPS['기타']).name}
                   </td>
                 ) : null}
-                <td className={`${LINE} break-keep px-3 py-2.5 text-[13.5px] font-semibold`}>{(x.b ?? x.a)!.label}</td>
+                <td className={`${LINE} break-keep px-3 py-2.5 text-[13.5px] font-bold`}>{(x.b ?? x.a)!.label}</td>
                 {tb.plans.map((p, i) => (
-                  <td key={p.id} className={`${TD} font-semibold text-[#0e1e3a]`}>
+                  <td key={p.id} className={`${TD} font-bold text-[#0e1e3a]`}>
                     {cell(x.b?.values[i])}
                   </td>
                 ))}
                 <td className={`${TD} font-extrabold ${B_BG}`}>{cell(bt)}</td>
-                <td className={`${TD} font-extrabold ${A_BG} ${up ? 'text-[#047857]' : ''}`}>{cell(at)}</td>
+                <td className={`${TD} font-extrabold ${A_BG} ${up ? 'text-[#065f46]' : ''}`}>{cell(at)}</td>
                 {ta.plans.map((p, i) => (
-                  <td key={p.id} className={`${TD} font-semibold text-[#0e1e3a]`}>
+                  <td key={p.id} className={`${TD} font-bold text-[#0e1e3a]`}>
                     {cell(x.a?.values[i])}
                   </td>
                 ))}
