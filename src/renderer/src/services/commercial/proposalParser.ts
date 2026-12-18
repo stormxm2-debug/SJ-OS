@@ -21,6 +21,14 @@ export interface PageItems {
   items: TextItem[]
 }
 
+/** 담보 행이 PDF 페이지에서 차지하는 영역 (scale 1 기준, 위에서 아래로 y). 복합 설계에서 X 표시 위치로 쓴다. */
+export interface RowBox {
+  top: number
+  bottom: number
+  left: number
+  right: number
+}
+
 export interface ParsedRow {
   coverageName: string
   amount: string
@@ -28,6 +36,8 @@ export interface ParsedRow {
   premium: string
   pageNum: number
   columnAmbiguous: boolean
+  /** 이 담보가 그려진 영역 (담보명이 여러 줄이면 그 줄들을 합친 영역) */
+  box?: RowBox
 }
 
 export interface ParseResult {
@@ -53,6 +63,7 @@ type LineRecord =
       columnAmbiguous: boolean
       hasData: boolean
       amountUnit: string
+      box: RowBox
     }
 
 export const REVIEW = '확인 필요'
@@ -144,6 +155,27 @@ export async function extractPdfPages(data: ArrayBuffer): Promise<{ pages: PageI
 }
 
 /* ---------- 줄·단어 구성 ---------- */
+
+function boxOfWords(words: TextItem[]): RowBox {
+  let top = Infinity
+  let bottom = -Infinity
+  let left = Infinity
+  let right = -Infinity
+  for (const w of words) {
+    const h = w.height || 10
+    top = Math.min(top, w.y - h)
+    bottom = Math.max(bottom, w.y + h * 0.25)
+    left = Math.min(left, w.x)
+    right = Math.max(right, w.x + w.width)
+  }
+  return { top, bottom, left, right }
+}
+
+function unionBox(a: RowBox | undefined, b: RowBox | undefined): RowBox | undefined {
+  if (!a) return b
+  if (!b) return a
+  return { top: Math.min(a.top, b.top), bottom: Math.max(a.bottom, b.bottom), left: Math.min(a.left, b.left), right: Math.max(a.right, b.right) }
+}
 
 function median(nums: number[]): number {
   if (nums.length === 0) return 0
@@ -512,7 +544,7 @@ export function parseCoverageTable(pages: PageItems[]): ParseResult {
 
       leftPool.push(...leftItems)
       termPool.push(...termItems)
-      records.push({ kind: 'data', pageNum, cells, leftItems, termItems, columnAmbiguous, hasData, amountUnit })
+      records.push({ kind: 'data', pageNum, cells, leftItems, termItems, columnAmbiguous, hasData, amountUnit, box: boxOfWords(words) })
       li++
     }
   }
@@ -543,6 +575,7 @@ export function parseCoverageTable(pages: PageItems[]): ParseResult {
   // 괄호가 아직 닫히지 않았거나 데이터 줄에 이름이 없으면 다음 이름 조각까지 같은 담보로 본다.
   const rows: ParsedRow[] = []
   let pendingName = ''
+  let pendingBox: RowBox | undefined
   let lastRow: ParsedRow | null = null
   let mode: 'before' | 'after' = 'before'
 
@@ -550,6 +583,7 @@ export function parseCoverageTable(pages: PageItems[]): ParseResult {
     if (rec.kind !== 'data') {
       mode = 'before'
       pendingName = ''
+      pendingBox = undefined
       lastRow = null
       continue
     }
@@ -564,9 +598,12 @@ export function parseCoverageTable(pages: PageItems[]): ParseResult {
       if (!fragment) continue
       if (mode === 'after' && lastRow) {
         lastRow.coverageName += fragment
+        // 같은 페이지에서 이어지는 이름 줄만 영역에 합친다
+        if (lastRow.pageNum === rec.pageNum) lastRow.box = unionBox(lastRow.box, rec.box)
         mode = isBalanced(lastRow.coverageName) ? 'before' : 'after'
       } else {
         pendingName += fragment
+        pendingBox = unionBox(pendingBox, rec.box)
       }
       continue
     }
@@ -588,7 +625,9 @@ export function parseCoverageTable(pages: PageItems[]): ParseResult {
     if (rec.amountUnit && /^[\d,.]+$/.test(amount)) amount += rec.amountUnit
 
     const coverageName = (pendingName + fragment).trim()
+    const box = unionBox(pendingBox, rec.box)
     pendingName = ''
+    pendingBox = undefined
 
     const row: ParsedRow = {
       coverageName,
@@ -596,7 +635,8 @@ export function parseCoverageTable(pages: PageItems[]): ParseResult {
       term: combineTerm(paymentTerm, maturity),
       premium: guardMoney(cellsToText(rec.cells.premium)),
       pageNum: rec.pageNum,
-      columnAmbiguous: rec.columnAmbiguous
+      columnAmbiguous: rec.columnAmbiguous,
+      box
     }
     if (!row.coverageName && !row.amount && !row.premium && !row.term) continue
 

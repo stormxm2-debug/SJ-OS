@@ -29,6 +29,7 @@ import InsuranceAnalysisPage from '@renderer/pages/InsuranceAnalysisPage'
 import CoverageAnalysisPage from '@renderer/pages/CoverageAnalysisPage'
 import BeforeAfterCoveragePage from '@renderer/pages/BeforeAfterCoveragePage'
 import HospitalCoveragePage from '@renderer/pages/HospitalCoveragePage'
+import ComboDesignPage from '@renderer/pages/ComboDesignPage'
 import InsuranceClaimAssistantPage from '@renderer/pages/InsuranceClaimAssistantPage'
 import ExemptionsPage from '@renderer/pages/ExemptionsPage'
 import InsuranceWikiPage from '@renderer/pages/InsuranceWikiPage'
@@ -171,6 +172,8 @@ export default function Router(): JSX.Element {
       return <BeforeAfterCoveragePage />
     case 'hospital-coverage':
       return <HospitalCoveragePage />
+    case 'combo-design':
+      return <ComboDesignPage />
     case 'claim-assistant':
       return <InsuranceClaimAssistantPage />
     case 'exemptions':

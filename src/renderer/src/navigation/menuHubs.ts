@@ -97,6 +97,7 @@ export const MENU_HUBS: MenuHub[] = [
       // 2026-12-17 대표 지시: AI 보험분석은 메뉴에서 숨김 → 묶음의 첫 화면(부모)을 이전·이후 비교로
       g('coverage-before-after', '보장분석', '이전·이후 비교'),
       s('hospital-coverage', '가입제안서 담보', 'coverage-before-after'),
+      s('combo-design', '복합 설계', 'coverage-before-after'),
       s('insurance-analysis', 'AI 보험분석', 'coverage-before-after'),
       s('coverage-analysis', '직접 정리', 'coverage-before-after'),
       { key: 'bojang114', label: '한장보험료 비교 ↗', href: 'https://samsung.bojang114.com/index.html' },

@@ -10,6 +10,7 @@ export const KEEP_ALIVE_ROUTES: ViewName[] = [
   'insurance-analysis',
   'coverage-before-after',
   'hospital-coverage',
+  'combo-design',
   'claim-assistant',
   'claim-finder',
   'fc-tools',

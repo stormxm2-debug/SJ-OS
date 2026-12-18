@@ -33,6 +33,7 @@ import SupabaseAttendanceManager from '@renderer/components/attendance/SupabaseA
 import InsuranceAnalysisPage from '@renderer/pages/InsuranceAnalysisPage'
 import CoverageAnalysisPage from '@renderer/pages/CoverageAnalysisPage'
 import HospitalCoveragePage from '@renderer/pages/HospitalCoveragePage'
+import ComboDesignPage from '@renderer/pages/ComboDesignPage'
 import InsuranceWikiPage from '@renderer/pages/InsuranceWikiPage'
 import UnderwritingGuidePage from '@renderer/pages/UnderwritingGuidePage'
 import PreUnderwritingPage from '@renderer/pages/PreUnderwritingPage'
@@ -424,6 +425,8 @@ function MobileContent({ routeName, role }: { routeName: ViewName; role: UserRol
       return <CoverageAnalysisPage />
     case 'hospital-coverage':
       return <HospitalCoveragePage />
+    case 'combo-design':
+      return <ComboDesignPage />
     case 'claim-assistant':
       return <InsuranceClaimAssistantPage />
     case 'otp-relay':
