@@ -1009,7 +1009,6 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           </button>
         ))}
       </div>
-      <p className="px-1 text-[13px] font-semibold text-[#475569]">{onFiles ? '증권·제안서를 올리고, 비교에 넣을 보험을 고릅니다. 다 됐으면 옆 메뉴를 누르세요.' : TAB_INFO[tab].hint}</p>
     </div>
   )
 
