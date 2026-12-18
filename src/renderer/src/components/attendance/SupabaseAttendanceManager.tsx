@@ -455,9 +455,9 @@ export default function SupabaseAttendanceManager(): JSX.Element {
             />
 
             {monthlyFines.length > 0 ? (
-              <div className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <span className="text-[15px] font-extrabold text-[#0e1e3a]">{now.getMonth() + 1}월 벌금 정산</span>
+              <div className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5">
+                <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                  <span className="text-[14px] font-extrabold text-[#0e1e3a]">{now.getMonth() + 1}월 벌금 정산</span>
                   <span className="text-[14px] font-extrabold tabular-nums text-[#be123c]">합계 {feeLabel(monthlyFines.reduce((s, f) => s + f.sum, 0))}</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -476,7 +476,7 @@ export default function SupabaseAttendanceManager(): JSX.Element {
         ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-      <div className="rounded-[22px] bg-[#2272eb] p-5 text-white">
+      <div className="rounded-[22px] bg-[#2272eb] p-5 text-white lg:p-4">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[13px] font-semibold text-white/85">
             {now.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })}
@@ -484,7 +484,7 @@ export default function SupabaseAttendanceManager(): JSX.Element {
           <WorkStatePill state={workState} />
         </div>
         <div className="mt-1 flex flex-wrap items-end gap-x-2">
-          <span className="text-[44px] font-extrabold leading-none tabular-nums tracking-tight text-white">
+          <span className="text-[44px] font-extrabold leading-none tabular-nums tracking-tight text-white lg:text-[36px]">
             {hh}:{mm}
           </span>
           <span className="mb-1 text-[16px] font-bold tabular-nums text-white/60">{ss}</span>
@@ -494,7 +494,7 @@ export default function SupabaseAttendanceManager(): JSX.Element {
             </span>
           ) : null}
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-2 lg:mt-3">
           <button
             type="button"
             onClick={onCheckIn}
@@ -546,7 +546,7 @@ export default function SupabaseAttendanceManager(): JSX.Element {
         ) : null}
 
         {/* Today snapshot */}
-        <div className="mb-4 divide-y divide-[#f1f5f9]">
+        <div className="mb-3 grid grid-cols-1 gap-x-6 sm:grid-cols-2 [&>*]:border-b [&>*]:border-[#f1f5f9]">
           <Field label="오늘 출근" value={hasCheckIn ? '완료' : '미출근'} tone={hasCheckIn ? 'emerald' : 'amber'} />
           <Field label="오늘 퇴근" value={hasCheckOut ? '완료' : '-'} tone={hasCheckOut ? 'emerald' : 'slate'} />
           <Field label={worked.ended ? '근무 시간' : '근무 (진행)'} value={worked.label} tone={worked.started ? 'emerald' : 'slate'} />
