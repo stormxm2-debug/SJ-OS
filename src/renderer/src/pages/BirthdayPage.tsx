@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Cake, ChevronLeft, ChevronRight, Share2, Phone, Check, Users, Info } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Phone, Info } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
 import { listCustomers, type CustomerDataMode } from '@renderer/services/commercial/customerService'
@@ -78,17 +78,17 @@ export default function BirthdayPage(): JSX.Element {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="space-y-4">
       {/* 헤더 — 딥네이비 + 골드 */}
       <div className="px-1 text-[#0e1e3a]">
         <div className="flex flex-wrap gap-2">
-          <span className="rounded-full bg-white px-3 py-1 text-[12.5px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">
+          <span className="rounded-full bg-white px-3 py-1 text-[14px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">
             오늘 {todayList.length}명
           </span>
-          <span className="rounded-full bg-white px-3 py-1 text-[12.5px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">
+          <span className="rounded-full bg-white px-3 py-1 text-[14px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">
             7일 내 {weekList.length}명
           </span>
-          <span className="rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
+          <span className="rounded-full bg-[#e8f3ff] px-3 py-1 text-[14px] font-bold text-[#1b64da]">
             {viewMonth}월 {monthList.length}명
           </span>
         </div>
@@ -97,9 +97,9 @@ export default function BirthdayPage(): JSX.Element {
       {/* 관리자: 직원 고객 포함 토글 */}
       {admin ? (
         <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-white px-4 py-3">
-          <span className="flex items-center gap-2 text-sm font-semibold text-slate-200">
-            <Users className="h-4 w-4 text-[#2272eb]" /> 직원 고객 포함
-            <span className="text-[11px] font-normal text-slate-500">(기본은 내 고객만)</span>
+          <span className="flex items-center gap-2 text-[15px] font-semibold text-slate-200">
+             직원 고객 포함
+            <span className="text-[12.5px] font-normal text-slate-500">(기본은 내 고객만)</span>
           </span>
           <input
             type="checkbox"
@@ -120,13 +120,13 @@ export default function BirthdayPage(): JSX.Element {
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
-        <div className="text-sm font-bold text-slate-100">
+        <div className="text-[15px] font-bold text-slate-100">
           {viewDate.getFullYear()}년 {viewMonth}월
           {monthOffset !== 0 ? (
             <button
               type="button"
               onClick={() => setMonthOffset(0)}
-              className="ml-2 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-600"
+              className="ml-2 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[12px] font-bold text-indigo-600"
             >
               이번 달
             </button>
@@ -144,14 +144,14 @@ export default function BirthdayPage(): JSX.Element {
 
       {/* 목록 */}
       {loading ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-8 text-center text-sm text-slate-500">불러오는 중…</div>
+        <div className="rounded-2xl border border-slate-800 bg-white p-8 text-center text-[15px] text-slate-500">불러오는 중…</div>
       ) : error ? (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-center text-sm text-rose-600">{error}</div>
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-center text-[15px] text-rose-600">{error}</div>
       ) : monthList.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-white p-8 text-center">
-          <Cake className="mx-auto mb-2 h-8 w-8 text-slate-400" />
-          <p className="text-sm font-semibold text-slate-300">{viewMonth}월에 생일인 고객이 없습니다.</p>
-          <p className="mt-1 text-xs text-slate-500">주민번호나 생년월일이 등록된 고객만 표시됩니다.</p>
+          
+          <p className="text-[15px] font-semibold text-slate-300">{viewMonth}월에 생일인 고객이 없습니다.</p>
+          <p className="mt-1 text-[13px] text-slate-500">주민번호나 생년월일이 등록된 고객만 표시됩니다.</p>
         </div>
       ) : (
         <ul className="space-y-2">
@@ -164,7 +164,7 @@ export default function BirthdayPage(): JSX.Element {
               <li
                 key={b.customer.id}
                 className={[
-                  'flex items-center gap-3 rounded-2xl border bg-white p-3',
+                  'flex items-center gap-3 rounded-[22px] border bg-white p-5',
                   isToday ? 'border-[#2272eb] shadow-[0_0_0_1px_#c6982f]' : 'border-slate-800'
                 ].join(' ')}
               >
@@ -175,26 +175,26 @@ export default function BirthdayPage(): JSX.Element {
                     isToday ? 'bg-[#2272eb] text-white' : 'bg-slate-950 text-slate-300'
                   ].join(' ')}
                 >
-                  <span className="text-[10px] font-bold leading-none">{b.month}월</span>
+                  <span className="text-[12px] font-bold leading-none">{b.month}월</span>
                   <span className="text-lg font-black leading-tight">{b.day}</span>
                 </div>
 
                 {/* 이름·정보 */}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-sm font-bold text-slate-100">{b.customer.name}</span>
+                    <span className="text-[15px] font-bold text-slate-100">{b.customer.name}</span>
                     {b.turningAge !== undefined ? (
-                      <span className="text-[11px] text-slate-500">만 {b.turningAge}세</span>
+                      <span className="text-[12.5px] text-slate-500">만 {b.turningAge}세</span>
                     ) : null}
                     {isToday ? (
-                      <span className="rounded-full bg-[#2272eb] px-1.5 py-0.5 text-[10px] font-bold text-white">오늘 🎉</span>
+                      <span className="rounded-full bg-[#2272eb] px-1.5 py-0.5 text-[12px] font-bold text-white">오늘 🎉</span>
                     ) : soon ? (
-                      <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600 ring-1 ring-indigo-200">
+                      <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[12px] font-bold text-indigo-600 ring-1 ring-indigo-200">
                         D-{b.dDay}
                       </span>
                     ) : null}
                     {other ? (
-                      <span className="rounded-full border border-[#2272eb]/40 bg-[#2272eb]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#1b64da]">
+                      <span className="rounded-full border border-[#2272eb]/40 bg-[#2272eb]/10 px-1.5 py-0.5 text-[12px] font-bold text-[#1b64da]">
                         담당 {b.customer.ownerStaffName || '직원'}
                       </span>
                     ) : null}
@@ -202,7 +202,7 @@ export default function BirthdayPage(): JSX.Element {
                   {b.customer.phone ? (
                     <a
                       href={`tel:${b.customer.phone}`}
-                      className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-500 underline-offset-2 hover:underline"
+                      className="mt-0.5 inline-flex items-center gap-1 text-[12.5px] text-slate-500 underline-offset-2 hover:underline"
                     >
                       <Phone className="h-3 w-3" />
                       {b.customer.phone}
@@ -215,7 +215,7 @@ export default function BirthdayPage(): JSX.Element {
                   type="button"
                   onClick={() => void sendCongrats(b)}
                   className={[
-                    'inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition',
+                    'inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-bold transition',
                     outcome === 'shared' || outcome === 'copied'
                       ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
                       : outcome === 'failed'
@@ -225,17 +225,17 @@ export default function BirthdayPage(): JSX.Element {
                 >
                   {outcome === 'shared' ? (
                     <>
-                      <Check className="h-3.5 w-3.5" /> 공유됨
+                       공유됨
                     </>
                   ) : outcome === 'copied' ? (
                     <>
-                      <Check className="h-3.5 w-3.5" /> 복사됨
+                       복사됨
                     </>
                   ) : outcome === 'failed' ? (
                     <>다시 시도</>
                   ) : (
                     <>
-                      <Share2 className="h-3.5 w-3.5" /> 카톡 축하
+                       카톡 축하
                     </>
                   )}
                 </button>
@@ -247,7 +247,7 @@ export default function BirthdayPage(): JSX.Element {
 
       {/* 생일 정보 없는 고객 안내 */}
       {!loading && missingCount > 0 ? (
-        <div className="flex items-start gap-2 rounded-xl border border-dashed border-slate-700 bg-white/60 px-4 py-3 text-[12px] text-slate-500">
+        <div className="flex items-start gap-2 rounded-xl border border-dashed border-slate-700 bg-white/60 px-4 py-3 text-[13.5px] text-slate-500">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
             생일 정보가 없는 고객이 <b className="text-slate-300">{missingCount}명</b> 있습니다. 고객 관리에서 주민등록번호 또는

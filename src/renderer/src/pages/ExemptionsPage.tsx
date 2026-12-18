@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Hourglass, Plus, Trash2, Loader2, AlertTriangle, Search, X, CalendarClock, UploadCloud, Sparkles, BadgeCheck, FileText, Share2, Send } from 'lucide-react'
+import { Hourglass, Plus, Trash2, Loader2, Search, X, Sparkles, BadgeCheck, FileText, Send } from 'lucide-react'
 import {
   listExemptions,
   createExemption,
@@ -59,12 +59,12 @@ export default function ExemptionsPage(): JSX.Element {
   const soon = items.filter((e) => exemptionStatus(e.waitingEnd).key === 'soon')
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="space-y-4">
       {/* 히어로 */}
       <div className="px-1 text-[#0e1e3a]">
         {soon.length > 0 ? (
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
-            <AlertTriangle className="h-3.5 w-3.5" /> 임박 {soon.length}건
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f3ff] px-3 py-1 text-[14px] font-bold text-[#1b64da]">
+             임박 {soon.length}건
           </div>
         ) : null}
       </div>
@@ -73,11 +73,11 @@ export default function ExemptionsPage(): JSX.Element {
       <PolicyAutoRegister onSaved={() => void load()} />
 
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-extrabold text-slate-100">등록된 면책 {items.length}건</h2>
+        <h2 className="text-[15px] font-extrabold text-slate-100">등록된 면책 {items.length}건</h2>
         <button
           type="button"
           onClick={() => setFormOpen((v) => !v)}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-white px-3 py-1.5 text-[12px] font-bold text-slate-300 hover:bg-slate-950"
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-white px-3 py-1.5 text-[13.5px] font-bold text-slate-300 hover:bg-slate-950"
         >
           {formOpen ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {formOpen ? '닫기' : '수기 등록'}
         </button>
@@ -86,15 +86,15 @@ export default function ExemptionsPage(): JSX.Element {
       {formOpen ? <ExemptionForm onSaved={() => { setFormOpen(false); void load() }} /> : null}
 
       {!configured ? (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-[13px] text-amber-800">
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-[14.5px] text-amber-800">
           면책 알람이 아직 설정되지 않았습니다(테이블 미적용). 설정 완료 후 사용할 수 있습니다.
         </div>
       ) : loading ? (
-        <div className="flex items-center gap-2 p-6 text-sm text-slate-500">
+        <div className="flex items-center gap-2 p-6 text-[15px] text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
         </div>
       ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-700 py-10 text-center text-[13px] text-slate-500">
+        <div className="rounded-2xl border border-dashed border-slate-700 py-10 text-center text-[14.5px] text-slate-500">
           등록된 면책이 없습니다. [면책 등록]으로 첫 건을 추가하세요.
         </div>
       ) : (
@@ -117,7 +117,7 @@ function ExemptionCard({ e, onDeleted }: { e: PolicyExemption; onDeleted: () => 
       ? 'bg-emerald-50 text-emerald-700'
       : st.key === 'soon'
         ? 'bg-[#2272eb] text-white'
-        : 'bg-slate-100 text-slate-500'
+        : 'bg-[#f1f5f9] text-[#64748b]'
   const remove = async (): Promise<void> => {
     if (typeof window !== 'undefined' && !window.confirm(`${e.customerName} · ${e.insurer} 면책 기록을 삭제할까요?`)) return
     const r = await deleteExemption(e.id)
@@ -140,23 +140,23 @@ function ExemptionCard({ e, onDeleted }: { e: PolicyExemption; onDeleted: () => 
     window.setTimeout(() => setNotifyMsg(''), 6000)
   }
   return (
-    <div className="rounded-xl border border-slate-800 bg-white p-3">
+    <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-sm font-bold text-slate-100">{e.customerName || '고객'}</span>
-            <span className="rounded-full bg-[#2272eb] px-2 py-0.5 text-[10px] font-bold text-white">{e.insurer}</span>
-            {e.source === 'ai' ? <span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[9px] font-bold text-violet-700">AI 판독</span> : null}
+            <span className="text-[15px] font-bold text-slate-100">{e.customerName || '고객'}</span>
+            <span className="rounded-full bg-[#2272eb] px-2 py-0.5 text-[12px] font-bold text-white">{e.insurer}</span>
+            {e.source === 'ai' ? <span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[11px] font-bold text-violet-700">AI 판독</span> : null}
           </div>
-          <div className="mt-0.5 text-[12px] text-slate-500">
+          <div className="mt-0.5 text-[13.5px] text-slate-500">
             {[e.productName, e.coverage].filter(Boolean).join(' · ') || '상품·담보 미기재'}
           </div>
         </div>
-        <span className={['shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold', tone].join(' ')}>{st.label}</span>
+        <span className={['shrink-0 rounded-full px-2.5 py-1 text-[12.5px] font-bold', tone].join(' ')}>{st.label}</span>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-slate-500">
         <span className="inline-flex items-center gap-1">
-          <CalendarClock className="h-3 w-3" /> 개시 {fmtDate(e.startDate)}
+           개시 {fmtDate(e.startDate)}
         </span>
         <span>면책 {e.waitingDays}일</span>
         <span className="font-bold text-slate-300">종료 {fmtDate(e.waitingEnd)}</span>
@@ -170,22 +170,22 @@ function ExemptionCard({ e, onDeleted }: { e: PolicyExemption; onDeleted: () => 
           <button
             type="button"
             onClick={() => void share()}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[11px] font-bold text-slate-200 hover:border-[#2272eb]/60"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12.5px] font-bold text-slate-200 hover:border-[#2272eb]/60"
           >
-            <Share2 className="h-3 w-3 text-[#b0821f]" /> 카톡 공유
+             카톡 공유
           </button>
           <button
             type="button"
             disabled={notifyBusy}
             onClick={() => void alimtalk()}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#2272eb] px-2.5 py-1.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg bg-[#2272eb] px-2.5 py-1.5 text-[12.5px] font-bold text-white hover:brightness-110 disabled:opacity-50"
           >
             {notifyBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />} 고객에게 카톡 안내
           </button>
-          {notifyMsg ? <span className="text-[11px] font-medium text-slate-400">{notifyMsg}</span> : null}
+          {notifyMsg ? <span className="text-[12.5px] font-medium text-slate-400">{notifyMsg}</span> : null}
         </div>
       ) : null}
-      {e.memo ? <p className="mt-1.5 text-[12px] text-slate-400">{e.memo}</p> : null}
+      {e.memo ? <p className="mt-1.5 text-[13.5px] text-slate-400">{e.memo}</p> : null}
     </div>
   )
 }
@@ -262,15 +262,15 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
   }
 
   return (
-    <div className="rounded-2xl border border-[#2272eb]/40 bg-white p-4">
+    <div className="rounded-[22px] border border-[#2272eb]/40 bg-white p-5">
       <div className="mb-2 flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-[#b0821f]" />
-        <h3 className="text-[13px] font-extrabold text-slate-100">증권 올리면 자동 등록</h3>
-        <span className="text-[11px] text-slate-500">— 보장개시일·면책기간을 AI가 판독해 알람까지 자동으로</span>
+        <h3 className="text-[14.5px] font-extrabold text-slate-100">증권 올리면 자동 등록</h3>
+        <span className="text-[12.5px] text-slate-500">— 보장개시일·면책기간을 AI가 판독해 알람까지 자동으로</span>
       </div>
 
       {doneMsg ? (
-        <div className="mb-2 flex items-start gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-700">
+        <div className="mb-2 flex items-start gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13.5px] font-semibold text-emerald-700">
           <BadgeCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {doneMsg}
         </div>
       ) : null}
@@ -278,24 +278,24 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
       {/* 1) 고객 선택 */}
       {customer ? (
         <div className="mb-2 flex items-center justify-between rounded-lg bg-[#2272eb] px-3 py-2">
-          <span className="text-[13px] font-bold text-white">
-            {customer.name} <span className="text-[11px] text-white/60">{customer.phone ?? ''}</span>
+          <span className="text-[14.5px] font-bold text-white">
+            {customer.name} <span className="text-[12.5px] text-white/60">{customer.phone ?? ''}</span>
           </span>
-          <button type="button" onClick={() => setCustomer(null)} className="text-[11px] text-white/60 hover:text-white">변경</button>
+          <button type="button" onClick={() => setCustomer(null)} className="text-[12.5px] text-white/60 hover:text-white">변경</button>
         </div>
       ) : (
         <div className="mb-2">
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5">
             <Search className="h-3.5 w-3.5 text-slate-500" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="고객 이름/전화 검색" className="w-full bg-transparent text-[12px] text-slate-100 outline-none placeholder:text-slate-500" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="고객 이름/전화 검색" className="w-full bg-transparent text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500" />
           </div>
           {custLoadErr ? (
-            <p className="mt-1 text-[11px] text-rose-600">고객 목록을 불러오지 못했습니다 — 네트워크 확인 후 새로고침해 주세요.</p>
+            <p className="mt-1 text-[12.5px] text-rose-600">고객 목록을 불러오지 못했습니다 — 네트워크 확인 후 새로고침해 주세요.</p>
           ) : null}
           {filtered.length > 0 ? (
             <div className="mt-1 space-y-0.5">
               {filtered.map((c) => (
-                <button key={c.id} type="button" onClick={() => { setCustomer(c); setQ('') }} className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] hover:bg-slate-950">
+                <button key={c.id} type="button" onClick={() => { setCustomer(c); setQ('') }} className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13.5px] hover:bg-slate-950">
                   <span className="font-semibold text-slate-100">{c.name}</span>
                   <span className="text-slate-500">{c.phone ?? ''}</span>
                 </button>
@@ -321,9 +321,9 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[12px] font-semibold text-slate-200 hover:border-[#2272eb]/60"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[13.5px] font-semibold text-slate-200 hover:border-[#2272eb]/60"
           >
-            <UploadCloud className="h-3.5 w-3.5 text-[#b0821f]" /> 증권 파일 선택·드롭 (PDF·사진)
+             증권 파일 선택·드롭 (PDF·사진)
           </button>
         </FileDropZone>
         <input
@@ -338,7 +338,7 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
           }}
         />
         {files.map((f, i) => (
-          <span key={`${f.name}:${i}`} className="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-white px-2 py-1 text-[11px] text-slate-300">
+          <span key={`${f.name}:${i}`} className="inline-flex items-center gap-1 rounded-full border border-slate-800 bg-white px-2 py-1 text-[12.5px] text-slate-300">
             <FileText className="h-3 w-3 text-slate-500" /> {f.name}
             <button type="button" aria-label="파일 제거" onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))} className="text-slate-400 hover:text-rose-600">
               <X className="h-3 w-3" />
@@ -350,34 +350,34 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
           onClick={() => void analyze()}
           disabled={busy || !customer || files.length === 0}
           className={[
-            'ml-auto inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px] font-extrabold',
+            'ml-auto inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[13.5px] font-extrabold',
             busy || !customer || files.length === 0 ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#2272eb] hover:brightness-125'
           ].join(' ')}
         >
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} AI 판독
         </button>
       </div>
-      {busy ? <p className="mt-2 text-[11px] text-slate-500">{progress}</p> : null}
-      {!customer && files.length > 0 ? <p className="mt-1.5 text-[11px] text-amber-600">고객을 먼저 선택해주세요.</p> : null}
+      {busy ? <p className="mt-2 text-[12.5px] text-slate-500">{progress}</p> : null}
+      {!customer && files.length > 0 ? <p className="mt-1.5 text-[12.5px] text-amber-600">고객을 먼저 선택해주세요.</p> : null}
 
       {/* 3) 판독 결과 확인 → 1클릭 등록 */}
       {extraction ? (
         <div className="mt-3 space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-3">
-          <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-            <span className="rounded-full bg-[#2272eb] px-2 py-0.5 text-[11px] font-bold text-white">{extraction.insurer}</span>
+          <div className="flex flex-wrap items-center gap-1.5 text-[13.5px]">
+            <span className="rounded-full bg-[#2272eb] px-2 py-0.5 text-[12.5px] font-bold text-white">{extraction.insurer}</span>
             {extraction.productName ? <span className="font-semibold text-slate-200">{extraction.productName}</span> : null}
-            <label className="ml-auto inline-flex items-center gap-1 text-[11px] text-slate-500">
+            <label className="ml-auto inline-flex items-center gap-1 text-[12.5px] text-slate-500">
               보장개시일
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="rounded-lg border border-slate-800 bg-white px-2 py-1 text-[12px] text-slate-100 outline-none focus:border-[#2272eb]"
+                className="rounded-lg border border-slate-800 bg-white px-2 py-1 text-[13.5px] text-slate-100 outline-none focus:border-[#2272eb]"
               />
             </label>
           </div>
           {!extraction.startDate ? (
-            <p className="text-[11px] text-amber-600">증권에서 보장개시일을 읽지 못했습니다 — 날짜만 지정해주세요.</p>
+            <p className="text-[12.5px] text-amber-600">증권에서 보장개시일을 읽지 못했습니다 — 날짜만 지정해주세요.</p>
           ) : null}
           <div className="space-y-1">
             {extraction.items.map((it, i) => (
@@ -390,25 +390,25 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
                 />
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-1.5">
-                    <b className="text-[12px] text-slate-100">{it.coverage}</b>
-                    <span className="text-[11px] font-bold text-[#b0821f]">면책 {it.waitingDays}일</span>
-                    <span className={['rounded-full px-1.5 py-0.5 text-[9px] font-bold', it.basis === 'policy' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'].join(' ')}>
+                    <b className="text-[13.5px] text-slate-100">{it.coverage}</b>
+                    <span className="text-[12.5px] font-bold text-[#b0821f]">면책 {it.waitingDays}일</span>
+                    <span className={['rounded-full px-1.5 py-0.5 text-[11px] font-bold', it.basis === 'policy' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'].join(' ')}>
                       {it.basis === 'policy' ? '증권 기재' : '표준 기준'}
                     </span>
                   </span>
-                  {it.waitingRule ? <span className="mt-0.5 block truncate text-[11px] text-slate-500">{it.waitingRule}</span> : null}
+                  {it.waitingRule ? <span className="mt-0.5 block truncate text-[12.5px] text-slate-500">{it.waitingRule}</span> : null}
                 </span>
               </label>
             ))}
           </div>
-          {extraction.notes ? <p className="text-[11px] leading-4 text-slate-500">참고: {extraction.notes}</p> : null}
-          {err ? <div className="text-[12px] font-medium text-rose-600">{err}</div> : null}
+          {extraction.notes ? <p className="text-[12.5px] leading-4 text-slate-500">참고: {extraction.notes}</p> : null}
+          {err ? <div className="text-[13.5px] font-medium text-rose-600">{err}</div> : null}
           <button
             type="button"
             onClick={() => void register()}
             disabled={saving || !startDate || checked.every((v) => !v)}
             className={[
-              'inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-extrabold',
+              'inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[14.5px] font-extrabold',
               saving || !startDate || checked.every((v) => !v)
                 ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
                 : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#2272eb] hover:brightness-125'
@@ -419,7 +419,7 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
           </button>
         </div>
       ) : err && !busy ? (
-        <div className="mt-2 text-[12px] font-medium text-rose-600">{err}</div>
+        <div className="mt-2 text-[13.5px] font-medium text-rose-600">{err}</div>
       ) : null}
     </div>
   )
@@ -479,26 +479,26 @@ function ExemptionForm({ onSaved }: { onSaved: () => void }): JSX.Element {
   }
 
   return (
-    <div className="space-y-2.5 rounded-2xl border border-[#2272eb]/40 bg-white p-4">
+    <div className="space-y-2.5 rounded-[22px] border border-[#2272eb]/40 bg-white p-5">
       {/* 고객 선택 */}
       {customer ? (
         <div className="flex items-center justify-between rounded-lg bg-[#2272eb] px-3 py-2">
-          <span className="text-[13px] font-bold text-white">{customer.name} <span className="text-[11px] text-white/60">{customer.phone ?? ''}</span></span>
-          <button type="button" onClick={() => setCustomer(null)} className="text-[11px] text-white/60 hover:text-white">변경</button>
+          <span className="text-[14.5px] font-bold text-white">{customer.name} <span className="text-[12.5px] text-white/60">{customer.phone ?? ''}</span></span>
+          <button type="button" onClick={() => setCustomer(null)} className="text-[12.5px] text-white/60 hover:text-white">변경</button>
         </div>
       ) : (
         <div>
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5">
             <Search className="h-3.5 w-3.5 text-slate-500" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="고객 이름/전화 검색" className="w-full bg-transparent text-[12px] text-slate-100 outline-none placeholder:text-slate-500" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="고객 이름/전화 검색" className="w-full bg-transparent text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500" />
           </div>
           {custLoadErr ? (
-            <p className="mt-1 text-[11px] text-rose-600">고객 목록을 불러오지 못했습니다 — 네트워크 확인 후 새로고침해 주세요.</p>
+            <p className="mt-1 text-[12.5px] text-rose-600">고객 목록을 불러오지 못했습니다 — 네트워크 확인 후 새로고침해 주세요.</p>
           ) : null}
           {filtered.length > 0 ? (
             <div className="mt-1 space-y-0.5">
               {filtered.map((c) => (
-                <button key={c.id} type="button" onClick={() => { setCustomer(c); setQ('') }} className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[12px] hover:bg-slate-950">
+                <button key={c.id} type="button" onClick={() => { setCustomer(c); setQ('') }} className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[13.5px] hover:bg-slate-950">
                   <span className="font-semibold text-slate-100">{c.name}</span>
                   <span className="text-slate-500">{c.phone ?? ''}</span>
                 </button>
@@ -510,62 +510,62 @@ function ExemptionForm({ onSaved }: { onSaved: () => void }): JSX.Element {
 
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
-          <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">보험사</span>
-          <select value={insurer} onChange={(e) => setInsurer(e.target.value)} className="w-full rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12px] text-slate-100">
+          <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">보험사</span>
+          <select value={insurer} onChange={(e) => setInsurer(e.target.value)} className="w-full rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[13.5px] text-slate-100">
             {INSURERS.map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
         </label>
         <label className="block">
-          <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">보장개시일</span>
-          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none focus:border-[#2272eb]" />
+          <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">보장개시일</span>
+          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[13.5px] text-slate-100 outline-none focus:border-[#2272eb]" />
         </label>
         <label className="block">
-          <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">상품명(선택)</span>
-          <input value={product} onChange={(e) => setProduct(e.target.value)} placeholder="예: (무)건강종신" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]" />
+          <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">상품명(선택)</span>
+          <input value={product} onChange={(e) => setProduct(e.target.value)} placeholder="예: (무)건강종신" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]" />
         </label>
         <label className="block">
-          <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">담보(선택)</span>
-          <input value={coverage} onChange={(e) => setCoverage(e.target.value)} placeholder="예: 암진단비" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]" />
+          <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">담보(선택)</span>
+          <input value={coverage} onChange={(e) => setCoverage(e.target.value)} placeholder="예: 암진단비" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]" />
         </label>
       </div>
 
       {/* 면책기간 프리셋 + 커스텀 */}
       <div>
-        <span className="mb-1 block text-[10px] font-semibold text-slate-500">면책기간</span>
+        <span className="mb-1 block text-[12px] font-semibold text-slate-500">면책기간</span>
         <div className="flex flex-wrap items-center gap-1.5">
           {WAITING_PRESETS.map((p) => (
             <button
               key={p.days}
               type="button"
               onClick={() => setWaitingDays(p.days)}
-              className={['rounded-full border px-2.5 py-1 text-[11px] font-bold', waitingDays === p.days ? 'border-[#2272eb] bg-[#2272eb] text-white' : 'border-slate-800 bg-white text-slate-400'].join(' ')}
+              className={['rounded-full border px-2.5 py-1 text-[12.5px] font-bold', waitingDays === p.days ? 'border-[#2272eb] bg-[#2272eb] text-white' : 'border-slate-800 bg-white text-slate-400'].join(' ')}
             >
               {p.label}
             </button>
           ))}
-          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+          <span className="inline-flex items-center gap-1 text-[12.5px] text-slate-500">
             직접
             <input
               type="number"
               value={waitingDays}
               onChange={(e) => setWaitingDays(Math.max(0, Number(e.target.value) || 0))}
-              className="w-16 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[12px] text-slate-100 outline-none focus:border-[#2272eb]"
+              className="w-16 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[13.5px] text-slate-100 outline-none focus:border-[#2272eb]"
             />
             일
           </span>
         </div>
       </div>
 
-      <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="메모(선택)" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]" />
+      <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="메모(선택)" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]" />
 
-      {err ? <div className="text-[12px] font-medium text-rose-600">{err}</div> : null}
+      {err ? <div className="text-[13.5px] font-medium text-rose-600">{err}</div> : null}
       <button
         type="button"
         onClick={() => void submit()}
         disabled={busy || !customer || !startDate}
-        className={['inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-extrabold', busy || !customer || !startDate ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#2272eb]'].join(' ')}
+        className={['inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[14.5px] font-extrabold', busy || !customer || !startDate ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#2272eb]'].join(' ')}
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hourglass className="h-4 w-4" />} 면책 등록
       </button>

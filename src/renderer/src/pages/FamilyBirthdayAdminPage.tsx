@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Cake, Loader2, Search, PartyPopper } from 'lucide-react'
+import { Cake, Loader2, Search } from 'lucide-react'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { listAllFamilyBirthdays, birthdayInfo, type FamilyBirthday } from '@renderer/services/commercial/familyBirthdayService'
 
@@ -49,28 +49,28 @@ export default function FamilyBirthdayAdminPage(): JSX.Element {
   const upcoming = rows.filter((r) => r.daysUntil <= 7)
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="space-y-4">
       <div className="px-1 text-[#0e1e3a]">
         {upcoming.length > 0 ? (
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
-            <PartyPopper className="h-3.5 w-3.5" /> 이번 주 생일 {upcoming.length}건
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f3ff] px-3 py-1 text-[14px] font-bold text-[#1b64da]">
+             이번 주 생일 {upcoming.length}건
           </div>
         ) : null}
       </div>
 
       <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5">
         <Search className="h-3.5 w-3.5 text-slate-500" />
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="직원/가족 이름 검색" className="w-full bg-transparent text-[12px] text-slate-100 outline-none placeholder:text-slate-500" />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="직원/가족 이름 검색" className="w-full bg-transparent text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500" />
       </div>
 
       {!configured ? (
-        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-[13px] text-amber-800">생일 복지가 아직 설정되지 않았습니다(테이블 미적용).</div>
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-[14.5px] text-amber-800">생일 복지가 아직 설정되지 않았습니다(테이블 미적용).</div>
       ) : loading ? (
-        <div className="flex items-center gap-2 p-6 text-sm text-slate-500">
+        <div className="flex items-center gap-2 p-6 text-[15px] text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
         </div>
       ) : rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-700 py-10 text-center text-[13px] text-slate-500">
+        <div className="rounded-2xl border border-dashed border-slate-700 py-10 text-center text-[14.5px] text-slate-500">
           아직 등록된 생일이 없습니다. 직원들이 로그인 시 본인·가족 생일을 등록하면 여기에 모입니다.
         </div>
       ) : (
@@ -78,19 +78,19 @@ export default function FamilyBirthdayAdminPage(): JSX.Element {
           {rows.map((r) => {
             const soon = r.daysUntil <= 3
             return (
-              <div key={r.id} className="flex items-center gap-3 rounded-xl border border-slate-800 bg-white p-3">
+              <div key={r.id} className="flex items-center gap-3 rounded-[22px] border border-[#e2e8f0] bg-white p-5">
                 <span className={['flex h-9 w-9 shrink-0 items-center justify-center rounded-full', soon ? 'bg-[#2272eb] text-white' : 'bg-slate-100 text-slate-400'].join(' ')}>
                   <Cake className="h-4 w-4" />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-bold text-slate-100">
-                    {r.name} <span className="text-[11px] font-medium text-slate-500">· {r.relation}</span>
+                  <div className="truncate text-[15px] font-bold text-slate-100">
+                    {r.name} <span className="text-[12.5px] font-medium text-slate-500">· {r.relation}</span>
                   </div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[12.5px] text-slate-500">
                     직원: {r.staffName || '—'} · {r.label}{r.age != null ? ` · 만 ${r.age}세` : ''}
                   </div>
                 </div>
-                <span className={['shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold', soon ? 'bg-[#2272eb] text-white' : r.daysUntil <= 7 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'].join(' ')}>
+                <span className={['shrink-0 rounded-full px-2.5 py-1 text-[12.5px] font-bold', soon ? 'bg-[#2272eb] text-white' : r.daysUntil <= 7 ? 'bg-amber-50 text-amber-700' : 'bg-[#f1f5f9] text-[#64748b]'].join(' ')}>
                   {r.daysUntil === 0 ? '오늘 🎂' : `D-${r.daysUntil}`}
                 </span>
               </div>
