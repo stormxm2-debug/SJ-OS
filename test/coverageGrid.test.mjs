@@ -338,3 +338,27 @@ test('엑셀 — 기존 증권이 있으면 "기존 보험 정리" 시트에 증
   assert.deepEqual([1, 5, 7, 9].map((k) => ws.getCell(row, k).value), ['5,000', '5,000', '3,000', '2,000'])
   assert.equal(g.buildGridWorkbook && (await g.buildGridWorkbook(g.buildGrid(cmp), { customerName: 'x' })).getWorksheet('기존 보험 정리'), undefined)
 })
+
+test('이전 보험 / 이후 보험 증권별 표 — 그 쪽에 값이 있는 줄만, 증권 순서대로', () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt), docId })
+  const c = {
+    ...cmp,
+    beforePremium: 150000,
+    beforeDocs: [
+      { id: 'b1', label: '삼성생명', insurer: '삼성생명', product: null, premium: 100000 },
+      { id: 'b2', label: '현대해상', insurer: '현대해상', product: null, premium: 50000 }
+    ],
+    rows: [
+      { category: '암진단', before: [d('일반암진단비', 3000, 'b1'), d('일반암진단비', 2000, 'b2')], plans: [[cell('일반암진단비', 5000)], []] },
+      { category: '사망', before: [], plans: [[], [cell('일반사망', 5000)]] }
+    ]
+  }
+  const grid = g.applyEdits(g.buildGrid(c), g.EMPTY_EDITS)
+  const b = g.buildSideTable(grid, 'before')
+  assert.deepEqual(b.plans.map((p) => p.id), ['b1', 'b2'])
+  assert.deepEqual(b.rows.map((r) => [r.label, r.values, r.total]), [['일반암 진단', [3000, 2000], 5000]])
+  assert.equal(b.premium, 150000)
+  const a = g.buildSideTable(grid, 'after')
+  assert.deepEqual(a.rows.map((r) => r.values), [[null, 5000], [5000, null]])
+  assert.equal(a.premium, 96200)
+})

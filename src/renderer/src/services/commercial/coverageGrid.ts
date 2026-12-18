@@ -677,6 +677,36 @@ const simpleLabel = (l: string): string => {
   return SIMPLE_LABEL[l] || l
 }
 
+/** 한 쪽(이전 보험 / 이후 보험)을 증권별로 펼친 깔끔한 표의 한 줄 */
+export interface SideRow {
+  key: string
+  group: string
+  label: string
+  /** 증권별 값 — SideTable.plans 와 같은 순서 */
+  values: GridValue[]
+  total: GridValue
+}
+export interface SideTable {
+  plans: GridPlan[]
+  rows: SideRow[]
+  premium: number
+}
+
+/** 이전 보험(before) 또는 이후 보험(after)을 증권별로 정리한 표. 그 쪽에 값이 없는 줄은 뺀다. */
+export function buildSideTable(g: CoverageGrid, side: 'before' | 'after'): SideTable {
+  const plans = side === 'before' ? (g.beforePlans ?? []) : g.plans
+  const rows: SideRow[] = []
+  for (const r of g.rows) {
+    if (r.extra) continue
+    const values = side === 'before' ? (r.beforeBy ?? []) : r.plans
+    const total = side === 'before' ? r.before : afterValue(r)
+    if (!has(total) && !values.some(has)) continue
+    const label = simpleLabel(r.label) + (r.pairId ? (r.side ? ' (상해)' : ' (질병)') : '')
+    rows.push({ key: r.key, group: rowGroup(r), label, values: plans.map((_, i) => values[i] ?? null), total })
+  }
+  return { plans, rows, premium: side === 'before' ? g.beforePremium : gridPremiumAfter(g) }
+}
+
 export interface SimpleRow {
   key: string
   group: string

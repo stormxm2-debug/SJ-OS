@@ -14,6 +14,7 @@ import {
   parseGridInput,
   parseWon,
   buildSimpleRows,
+  buildSideTable,
   simpleCounts,
   fmtWonWords,
   SIMPLE_GROUPS,
@@ -504,6 +505,8 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
   const after = gridPremiumAfter(g)
   const diff = after - g.beforePremium
   const cnt = simpleCounts(rows)
+  // 합계 비교 / 이전 보험(증권별) / 이후 보험(증권별)
+  const [seg, setSeg] = useState<'sum' | 'before' | 'after'>('sum')
   const span = new Map<string, number>()
   rows.forEach((r) => span.set(r.group, (span.get(r.group) ?? 0) + 1))
   const seen = new Set<string>()
@@ -530,6 +533,24 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
       </div>
       {err ? <p className="mb-2 text-[12px] font-semibold text-[#be123c]">{err}</p> : null}
 
+      <div className="mb-4 inline-flex rounded-xl bg-[#f1f5f9] p-1 text-[13.5px] font-bold" role="tablist" aria-label="보기 고르기">
+        {(
+          [
+            ['sum', '합계 비교'],
+            ['before', '이전 보험'],
+            ['after', '이후 보험']
+          ] as const
+        ).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={seg === k} onClick={() => setSeg(k)} className={['rounded-lg px-4 py-1.5 transition', seg === k ? 'bg-[#0e1e3a] text-white shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {seg !== 'sum' ? (
+        <SideView g={g} side={seg} />
+      ) : (
+        <>
       {/* 요약 네 칸 — 조용한 회색 칸, 강조는 초록 한 가지 */}
       <div className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         {[
@@ -645,7 +666,92 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
           </tbody>
         </table>
       </div>
+        </>
+      )}
       <p className="mt-2 text-[11.5px] text-[#64748b]">숫자를 고치거나 증권을 넣고 빼려면 [회사별 보기 · 고치기]를 누르세요. 비어 있는 담보는 여기서 빠집니다.</p>
+    </div>
+  )
+}
+
+/** 이전 보험 / 이후 보험을 증권(회사)별로 펼친 표 — 합계 비교 표와 같은 모양 */
+function SideView({ g, side }: { g: CoverageGrid; side: 'before' | 'after' }): JSX.Element {
+  const t = buildSideTable(g, side)
+  const name = side === 'before' ? '이전 보험' : '이후 보험'
+  if (t.rows.length === 0) {
+    return <p className="rounded-2xl bg-[#f8fafc] px-4 py-8 text-center text-[14px] font-semibold text-[#64748b]">{name}이 없습니다. [증권 올리기]에서 {side === 'before' ? '이전(기존)' : '이후(신규)'}으로 올려 주세요.</p>
+  }
+  const span = new Map<string, number>()
+  t.rows.forEach((r) => span.set(r.group, (span.get(r.group) ?? 0) + 1))
+  const seen = new Set<string>()
+  const LINE = 'border-b border-[#e2e8f0]'
+  const TH = 'border-b border-[#cbd5e1] px-3 py-2.5 font-semibold'
+  const cell = (v: GridValue): JSX.Element => (isVal(v) ? <>{fmtWonWords(v)}</> : <span className="text-[#cbd5e1]">–</span>)
+  // 증권이 하나면 합계 칸이 필요 없다 (증권별 자료가 없으면 합계만 보인다)
+  const multi = t.plans.length !== 1
+  return (
+    <div className="-mx-1 overflow-x-auto px-1">
+      <table data-no-stack className="w-full table-fixed border-collapse text-[#0e1e3a]" style={{ minWidth: 300 + (t.plans.length + (multi ? 1 : 0)) * 118 }}>
+        <colgroup>
+          <col style={{ width: 104 }} />
+          <col />
+          {t.plans.map((p) => (
+            <col key={p.id} style={{ width: 118 }} />
+          ))}
+          {multi ? <col style={{ width: 124 }} /> : null}
+        </colgroup>
+        <thead>
+          <tr className="bg-[#f8fafc] text-[12.5px] text-[#64748b]">
+            <th className={`${TH} rounded-l-xl pl-4 text-left`}>구분</th>
+            <th className={`${TH} text-left`}>담보</th>
+            {t.plans.map((p, i) => (
+              <th key={p.id} className={`${TH} text-right ${!multi && i === t.plans.length - 1 ? 'rounded-r-xl pr-4' : ''}`}>
+                <div className="truncate text-[13px] font-bold text-[#0e1e3a]" title={p.label}>
+                  {p.label || `${name} ${i + 1}`}
+                </div>
+                {p.product ? (
+                  <div className="truncate text-[11px] font-medium text-[#94a3b8]" title={p.product}>
+                    {p.product}
+                  </div>
+                ) : null}
+              </th>
+            ))}
+            {multi ? <th className={`${TH} rounded-r-xl bg-[#f1f5f9] pr-4 text-right text-[13px] font-bold text-[#0e1e3a]`}>합계</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {t.rows.map((r) => {
+            const first = !seen.has(r.group)
+            seen.add(r.group)
+            return (
+              <tr key={r.key}>
+                {first ? (
+                  <td rowSpan={span.get(r.group)} className={`${LINE} break-keep px-4 py-2.5 align-top text-[13.5px] font-bold text-[#334155]`}>
+                    {(SIMPLE_GROUPS[r.group] ?? SIMPLE_GROUPS['기타']).name}
+                  </td>
+                ) : null}
+                <td className={`${LINE} break-keep px-3 py-2.5 text-[14px] font-medium`}>{r.label}</td>
+                {t.plans.map((p, i) => (
+                  <td key={p.id} className={`${LINE} overflow-hidden text-ellipsis whitespace-nowrap px-3 py-2.5 text-right text-[14px] font-medium tabular-nums text-[#334155] ${!multi ? 'pr-4' : ''}`} title={isVal(r.values[i]) ? fmtWonWords(r.values[i]) : undefined}>
+                    {cell(r.values[i])}
+                  </td>
+                ))}
+                {multi ? <td className={`${LINE} overflow-hidden text-ellipsis whitespace-nowrap bg-[#f8fafc] px-3 py-2.5 pr-4 text-right text-[14px] font-bold tabular-nums`}>{cell(r.total)}</td> : null}
+              </tr>
+            )
+          })}
+          <tr className="text-[14.5px] font-extrabold">
+            <td colSpan={2} className="px-4 py-3">
+              월 보험료
+            </td>
+            {t.plans.map((p) => (
+              <td key={p.id} className={`px-3 py-3 text-right tabular-nums text-[#334155] ${!multi ? 'pr-4' : ''}`}>
+                {p.premium ? `${p.premium.toLocaleString('ko-KR')}원` : <span className="text-[#cbd5e1]">–</span>}
+              </td>
+            ))}
+            {multi ? <td className="bg-[#f8fafc] px-3 py-3 pr-4 text-right tabular-nums">{t.premium.toLocaleString('ko-KR')}원</td> : null}
+          </tr>
+        </tbody>
+      </table>
     </div>
   )
 }
