@@ -1,3 +1,4 @@
+import CommandCenterPage from '@renderer/pages/CommandCenterPage'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Activity,
@@ -101,6 +102,8 @@ export default function CompanyDashboardView(): JSX.Element {
 
   return (
     <div className="space-y-6">
+      {/* AI 비서 채팅창 — 홈에서 바로 묻고 시킨다 */}
+      <CommandCenterPage compact />
       <section className="rounded-2xl border border-indigo-700/40 bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 p-6 shadow-lg shadow-indigo-500/30">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>

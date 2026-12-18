@@ -1,3 +1,4 @@
+import CommandCenterPage from '@renderer/pages/CommandCenterPage'
 import { useEffect, useState } from 'react'
 import { Star } from 'lucide-react'
 import { menuItemAllowed, menuItemView, hiddenInStaffMode } from '@renderer/navigation/menuHubs'
@@ -42,6 +43,9 @@ export default function MobileHome(): JSX.Element {
     <div className="space-y-3">
       {/* 내 하루 — 본인 일정 + 본인 이번 달 매출 (자기 것만) */}
       <MyDayWidgets />
+
+      {/* AI 비서 채팅창 — 홈에서 바로 묻고 시킨다 */}
+      <CommandCenterPage compact />
 
       {/* 영업·리쿠르팅 리스트 바로가기 + 이번 달 요약 */}
       <SalesListHomeCard />

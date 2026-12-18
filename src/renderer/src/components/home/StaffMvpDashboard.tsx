@@ -1,3 +1,4 @@
+import CommandCenterPage from '@renderer/pages/CommandCenterPage'
 import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useState } from 'react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
@@ -134,6 +135,9 @@ export default function StaffMvpDashboard(): JSX.Element {
           <span className="rounded-full bg-[#c6982f] px-2.5 py-0.5 text-[10px] font-bold text-[#201603]">실시간 현황</span>
         </div>
       </div>
+
+      {/* AI 비서 채팅창 — 홈에서 바로 묻고 시킨다 */}
+      <CommandCenterPage compact />
 
       {/* Role-based summary cards — 전부 실데이터, 클릭=해당 화면 이동 */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
