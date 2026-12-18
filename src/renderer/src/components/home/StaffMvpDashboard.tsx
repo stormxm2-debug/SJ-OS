@@ -109,38 +109,13 @@ export default function StaffMvpDashboard(): JSX.Element {
       <MyTargetStatusCard />
       {/* 오늘 소개 받을 타이밍 (임박 기회 있을 때만) */}
       <ReferralHomeCard />
-      {/* Greeting banner — deep navy + gold hairline */}
-      <div
-        className="relative overflow-hidden rounded-2xl p-5 text-white shadow-lg ring-1 ring-black/5"
-        style={{
-          background:
-            'radial-gradient(560px 200px at 90% -40%, rgba(198,152,47,0.18), rgba(198,152,47,0) 60%), linear-gradient(120deg, #0e1e3a 0%, #16294b 65%, #1d2f57 100%)'
-        }}
-      >
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#c6982f] to-transparent opacity-80" />
-        <div className="relative flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-white">
-                {session.name} {session.position ?? ROLE_LABEL[role]}님, 안녕하세요
-              </h1>
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white ring-1 ring-white/20">
-                {ROLE_LABEL[role]}
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-white/70">
-              {BRAND.name} · 보험 업무 플랫폼{session.teamName ? ` · ${session.teamName}` : ''}
-            </p>
-          </div>
-          <span className="rounded-full bg-[#c6982f] px-2.5 py-0.5 text-[10px] font-bold text-[#201603]">실시간 현황</span>
-        </div>
-      </div>
-
+      {/* 인사 배너는 뺐다 — 홈 맨 위 '오늘 한눈에' 문장(TodayFocus)이 인사를 대신한다 (2026-12-18 UI 개편 2단계) */}
       {/* AI 비서 채팅창 — 홈에서 바로 묻고 시킨다 */}
       <CommandCenterPage compact />
 
-      {/* Role-based summary cards — 전부 실데이터, 클릭=해당 화면 이동 */}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {/* Role-based summary cards — 전부 실데이터, 클릭=해당 화면 이동.
+          내 일정·내 미통화 DB 는 맨 위 '오늘 한눈에'에 있어 여기서는 뺐다(대표는 전 직원 숫자라 그대로). */}
+      <div className={['grid grid-cols-2 gap-3', admin ? 'md:grid-cols-4' : ''].join(' ')}>
         {admin ? (
           <>
             <Stat icon={<Users />} label="오늘 출근 (전 직원)" value={stats ? `${stats.presentStaff}/${stats.totalStaff}명` : '…'} tone="emerald" onClick={() => go({ name: 'attendance' })} />
@@ -152,15 +127,11 @@ export default function StaffMvpDashboard(): JSX.Element {
           <>
             <Stat icon={<Clock />} label="내 출근" value={stats?.myAttendance ?? '…'} tone={stats?.myAttendanceDone ? 'emerald' : 'amber'} onClick={() => go({ name: 'attendance' })} />
             <Stat icon={<Users />} label="오늘 팀 출근" value={stats ? `${stats.presentStaff}${stats.totalStaff > 0 ? `/${stats.totalStaff}` : ''}명` : '…'} tone="indigo" onClick={() => go({ name: 'attendance' })} />
-            <Stat icon={<CalendarDays />} label="오늘 내 일정" value={`${dash(stats?.todayMySchedules)}건`} tone="indigo" onClick={() => go({ name: 'schedule' })} />
-            <Stat icon={<PhoneCall />} label="미콜 DB (내)" value={`${dash(stats?.uncalledLeads)}건`} tone={stats && stats.uncalledLeads > 0 ? 'amber' : 'emerald'} onClick={() => go({ name: 'leads' })} />
           </>
         ) : (
           <>
             <Stat icon={<Clock />} label="오늘 출근" value={stats?.myAttendance ?? '…'} tone={stats?.myAttendanceDone ? 'emerald' : 'amber'} onClick={() => go({ name: 'attendance' })} />
-            <Stat icon={<CalendarDays />} label="오늘 내 일정" value={`${dash(stats?.todayMySchedules)}건`} tone="indigo" onClick={() => go({ name: 'schedule' })} />
             <Stat icon={<UserRound />} label="내 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
-            <Stat icon={<PhoneCall />} label="미콜 DB (내)" value={`${dash(stats?.uncalledLeads)}건`} tone={stats && stats.uncalledLeads > 0 ? 'amber' : 'emerald'} onClick={() => go({ name: 'leads' })} />
           </>
         )}
       </div>
@@ -237,23 +208,25 @@ function Stat({
             : 'bg-slate-950 text-slate-300'
   const val =
     tone === 'emerald'
-      ? 'text-emerald-600'
+      ? 'text-[#065f46]'
       : tone === 'indigo'
-        ? 'text-indigo-600'
+        ? 'text-[#0e1e3a]'
         : tone === 'amber'
-          ? 'text-amber-600'
+          ? 'text-[#b45309]'
           : tone === 'gold'
-            ? 'text-[#b0821f]'
-            : 'text-slate-100'
+            ? 'text-[#0e1e3a]'
+            : 'text-[#0e1e3a]'
   return (
     <button
       type="button"
       onClick={onClick}
-      className="rounded-2xl border border-slate-800 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#c6982f] hover:shadow-md"
+      className="flex items-center gap-3 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-left text-[#0e1e3a] transition hover:border-[#3182f6]"
     >
-      <div className={['mb-2 flex h-8 w-8 items-center justify-center rounded-lg [&>svg]:h-4 [&>svg]:w-4', tile].join(' ')}>{icon}</div>
-      <div className={['text-lg font-bold tabular-nums tracking-tight', val].join(' ')}>{value}</div>
-      <div className="mt-0.5 text-[11px] text-slate-500">{label}</div>
+      <span className={['flex h-9 w-9 shrink-0 items-center justify-center rounded-xl [&>svg]:h-4 [&>svg]:w-4', tile].join(' ')}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-bold text-[#64748b]">{label}</span>
+        <span className={['block text-[20px] font-extrabold tabular-nums leading-tight', val].join(' ')}>{value}</span>
+      </span>
     </button>
   )
 }
