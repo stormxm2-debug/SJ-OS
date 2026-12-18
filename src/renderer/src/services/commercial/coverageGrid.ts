@@ -106,16 +106,13 @@ export function silsonDetail(cells: CellItem[]): { gen: number | null; contractD
   }
 }
 
-/** 실손 칸 — '4세대 · 2022년 가입 · 입원 5,000만 · 통원 30만' (모르는 부분은 뺌, 아무것도 모르면 '가입') */
+/** 실손 칸 — '2세대 · 2015.03.02 가입' (세대와 가입한 날짜만. 모르는 부분은 빼고, 아무것도 모르면 '가입'). 한도·면책은 칸을 누르면 뜨는 약관 창에서 본다. */
 export function silsonValue(cells: CellItem[]): GridValue {
   if (!cells.length) return null
   const text = cells.map((c) => `${c.label} ${c.amountText}`).join(' ')
   const date = cells.map((c) => c.contractDate).find((d): d is string => !!d) ?? null
   const gen = silsonGeneration(text, date)
-  const max = (re: RegExp): number => Math.max(0, ...cells.filter((c) => re.test(c.label)).map((c) => c.amountManwon ?? 0))
-  const inpat = max(/입원/)
-  const outpat = max(/통원|외래|처방/)
-  const parts = [gen ? `${gen}세대` : '', date ? `${date.slice(0, 4)}년 가입` : '', inpat ? `입원 ${fmtGrid(inpat)}만` : '', outpat ? `통원 ${fmtGrid(outpat)}만` : ''].filter(Boolean)
+  const parts = [gen ? `${gen}세대` : '', date ? `${date.slice(0, 10).replace(/-/g, '.')} 가입` : ''].filter(Boolean)
   return parts.length ? parts.join(' · ') : '가입'
 }
 
@@ -335,9 +332,16 @@ export function buildGrid(cmp: Comparison): CoverageGrid {
     rows.push(row)
   }
   // 납입면제는 양식 맨 아래(값 있을 때), 그 밖에 양식에 없는 담보는 '기타'
-  for (const r of canon) {
-    if (used.has(r.label)) continue
-    if (r.group === '납입면제') rows.push(withBy({ ...r, key: `w:${r.key}` }, r.beforeBy ?? []))
+  // 납입면제는 종류가 많아 표가 지저분해진다 — 한 줄로 모아 '있음'만 적는다(없으면 빈칸 → 화면에서 '없음').
+  const waivers = canon.filter((r) => !used.has(r.label) && r.group === '납입면제')
+  if (waivers.length) {
+    const any = (vals: GridValue[]): GridValue => (vals.some(isSet) ? '있음' : null)
+    rows.push(
+      withBy(
+        { key: 'waiver', category: '기타', group: '납입면제', label: '납입면제', before: any(waivers.map((r) => r.before)), plans: Array.from({ length: P }, (_, i) => any(waivers.map((r) => r.plans[i]))) },
+        Array.from({ length: B }, (_, i) => any(waivers.map((r) => r.beforeBy?.[i] ?? null)))
+      )
+    )
   }
   for (const r of canon) {
     if (used.has(r.label) || r.group === '납입면제') continue
