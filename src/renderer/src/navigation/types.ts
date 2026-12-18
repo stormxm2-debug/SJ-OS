@@ -34,6 +34,7 @@ export type View =
   | { name: 'coverage-analysis' }
   | { name: 'coverage-before-after' }
   | { name: 'hospital-coverage' }
+  | { name: 'combo-design' }
   | { name: 'claim-assistant' }
   | { name: 'exemptions' }
   | { name: 'wiki' }

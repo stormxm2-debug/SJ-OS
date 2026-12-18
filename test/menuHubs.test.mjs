@@ -71,7 +71,7 @@ test('겹치던 화면 묶기 (2026-12-10): 하위 탭은 묶음 탭 줄에서 �
   for (const k of ['coverage-analysis', 'insurance-analysis', 'hospital-coverage', 'disease-exceptions']) assert.ok(!row.includes(k), k)
   // 2026-12-11 대표 지시: 직접 정리·유병자 예외질환·AI 사전심사는 메뉴에서 숨김 (화면은 남김)
   // 2026-12-17: AI 보험분석도 숨김 → 보장분석 묶음은 이전·이후 비교가 첫 화면
-  assert.deepEqual(m.subTabsFor('coverage-before-after', 'fc').map((x) => x.key), ['coverage-before-after', 'hospital-coverage'])
+  assert.deepEqual(m.subTabsFor('coverage-before-after', 'fc').map((x) => x.key), ['coverage-before-after', 'hospital-coverage', 'combo-design'])
   assert.equal(m.hubEntryView(cov, 'fc').name, 'coverage-before-after')
   assert.deepEqual(m.subTabsFor('underwriting', 'fc'), [], '예외질환이 숨겨져 인수 가이드는 하위 탭 줄이 없다')
   assert.ok(!row.includes('pre-underwriting'))
