@@ -569,7 +569,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
         <FullView g={g} onStatus={onStatus} />
       ) : (
         // 넓은 모니터에서 담보 이름과 숫자가 멀리 떨어지지 않게 — 읽기 좋은 폭으로 묶어 가운데에 둔다
-        <div className="mx-auto w-full max-w-[960px]">
+        <div className="mx-auto w-full max-w-[780px]">
       {/* 요약 네 칸 — 조용한 회색 칸, 강조는 초록 한 가지 */}
       <div className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         {[
@@ -590,11 +590,11 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
       <div className="-mx-1 overflow-x-auto px-1">
         <table data-no-stack className="w-full min-w-[600px] table-fixed border-collapse text-[#0e1e3a]">
           <colgroup>
-            <col style={{ width: 104 }} />
+            <col style={{ width: 92 }} />
             <col />
-            <col style={{ width: 150 }} />
-            <col style={{ width: 150 }} />
-            <col style={{ width: 132 }} />
+            <col style={{ width: 136 }} />
+            <col style={{ width: 136 }} />
+            <col style={{ width: 128 }} />
           </colgroup>
           <thead>
             <tr className="bg-[#f8fafc] text-[12.5px] font-semibold text-[#64748b]">
