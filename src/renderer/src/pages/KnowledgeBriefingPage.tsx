@@ -33,7 +33,7 @@ import {
 
 const CATEGORY_STYLE: Record<KnowledgeCategory, { chip: string; dot: string }> = {
   시책: { chip: 'bg-amber-50 text-amber-700', dot: '#d97706' },
-  상품개정: { chip: 'bg-indigo-50 text-indigo-700', dot: '#4f46e5' },
+  상품개정: { chip: 'bg-[#e8f3ff] text-[#1b64da]', dot: '#2272eb' },
   인수지침: { chip: 'bg-emerald-50 text-emerald-700', dot: '#059669' },
   교육: { chip: 'bg-sky-50 text-sky-700', dot: '#0284c7' },
   공지: { chip: 'bg-rose-50 text-rose-700', dot: '#e11d48' },
@@ -120,16 +120,16 @@ export default function KnowledgeBriefingPage(): JSX.Element {
 
       {/* 검색 + 분류 필터 */}
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
-        <label className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-          <Search className="h-4 w-4 shrink-0 text-slate-500" />
+        <label className="flex items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
+          <Search className="h-4 w-4 shrink-0 text-[#64748b]" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="보험사·상품·키워드로 검색 (예: 삼성화재 간편심사)"
-            className="w-full bg-transparent text-[14.5px] text-slate-100 outline-none placeholder:text-slate-500"
+            className="w-full bg-transparent text-[14.5px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]"
           />
           {query ? (
-            <button type="button" onClick={() => setQuery('')} aria-label="검색어 지우기" className="text-slate-400 hover:text-slate-100">
+            <button type="button" onClick={() => setQuery('')} aria-label="검색어 지우기" className="text-[#475569] hover:text-[#0e1e3a]">
               <X className="h-4 w-4" />
             </button>
           ) : null}
@@ -157,16 +157,16 @@ export default function KnowledgeBriefingPage(): JSX.Element {
 
       {/* 목록 */}
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-10 text-[13.5px] text-slate-500">
+        <div className="flex items-center justify-center gap-2 py-10 text-[13.5px] text-[#64748b]">
           <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-800 bg-white p-8 text-center">
+        <div className="rounded-2xl border border-dashed border-[#e2e8f0] bg-white p-8 text-center">
           
-          <p className="text-[14.5px] font-bold text-slate-100">
+          <p className="text-[14.5px] font-bold text-[#0e1e3a]">
             {posts.length === 0 ? '아직 등록된 자료가 없습니다' : '조건에 맞는 자료가 없습니다'}
           </p>
-          <p className="mt-1 text-[13.5px] text-slate-500">
+          <p className="mt-1 text-[13.5px] text-[#64748b]">
             {posts.length === 0
               ? admin
                 ? '위 [자료 등록]으로 카톡방·카페에서 받은 자료를 올려보세요.'
@@ -246,7 +246,7 @@ function PostCard({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-white p-3.5 shadow-sm">
+    <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-3.5">
       <button type="button" onClick={onToggle} className="flex w-full items-start gap-2.5 text-left">
         <span
           className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
@@ -258,32 +258,32 @@ function PostCard({
             <span className={['rounded-full px-2 py-0.5 text-[12px] font-extrabold', style.chip].join(' ')}>
               {post.category}
             </span>
-            {post.filePath ? <Paperclip className="h-3 w-3 text-slate-400" /> : null}
-            <span className="text-[12px] text-slate-500">
+            {post.filePath ? <Paperclip className="h-3 w-3 text-[#475569]" /> : null}
+            <span className="text-[12px] text-[#64748b]">
               {fmtDate(post.createdAt)} · {post.creatorName}
             </span>
           </span>
-          <span className="mt-1 block text-[14.5px] font-extrabold leading-5 text-slate-100">{post.title}</span>
+          <span className="mt-1 block text-[14.5px] font-extrabold leading-5 text-[#0e1e3a]">{post.title}</span>
           {!open && post.summary ? (
-            <span className="mt-0.5 block truncate text-[13.5px] text-slate-500">{post.summary}</span>
+            <span className="mt-0.5 block truncate text-[13.5px] text-[#64748b]">{post.summary}</span>
           ) : null}
         </span>
         {open ? (
-          <ChevronUp className="mt-1 h-4 w-4 shrink-0 text-slate-400" />
+          <ChevronUp className="mt-1 h-4 w-4 shrink-0 text-[#475569]" />
         ) : (
-          <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-slate-400" />
+          <ChevronDown className="mt-1 h-4 w-4 shrink-0 text-[#475569]" />
         )}
       </button>
 
       {open ? (
-        <div className="mt-3 space-y-3 border-t border-slate-800 pt-3">
+        <div className="mt-3 space-y-3 border-t border-[#e2e8f0] pt-3">
           {post.summary ? <p className="text-[14px] leading-6 text-[#475569]">{post.summary}</p> : null}
 
           {post.keyPoints.length > 0 ? (
             <ul className="space-y-1.5">
               {post.keyPoints.map((k, i) => (
                 <li key={`${post.id}-kp-${i}`} className="flex gap-2 text-[14px] leading-5 text-[#475569]">
-                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b0821f]" />
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1b64da]" />
                   <span>{k}</span>
                 </li>
               ))}
@@ -292,8 +292,8 @@ function PostCard({
 
           {post.actionForFc ? (
             <div className="rounded-xl border border-[#2272eb]/40 bg-[#f4f8ff] p-2.5">
-              <div className="text-[12px] font-extrabold text-[#b0821f]">지금 할 일</div>
-              <div className="mt-0.5 text-[14px] font-semibold leading-5 text-slate-700">{post.actionForFc}</div>
+              <div className="text-[12px] font-extrabold text-[#1b64da]">지금 할 일</div>
+              <div className="mt-0.5 text-[14px] font-semibold leading-5 text-[#cbd5e1]">{post.actionForFc}</div>
             </div>
           ) : null}
 
@@ -312,7 +312,7 @@ function PostCard({
               <button
                 type="button"
                 onClick={() => void openFile()}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1.5 text-[12.5px] font-bold text-[#475569] hover:text-slate-100"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] px-2.5 py-1.5 text-[12.5px] font-bold text-[#475569] hover:text-[#0e1e3a]"
               >
                  원본 보기
               </button>
@@ -322,7 +322,7 @@ function PostCard({
                 href={post.sourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1.5 text-[12.5px] font-bold text-[#475569] hover:text-slate-100"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] px-2.5 py-1.5 text-[12.5px] font-bold text-[#475569] hover:text-[#0e1e3a]"
               >
                  출처 열기
               </a>
@@ -339,7 +339,7 @@ function PostCard({
                 type="button"
                 onClick={() => void remove()}
                 disabled={busy}
-                className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[12.5px] font-bold text-slate-400 hover:text-rose-600"
+                className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[12.5px] font-bold text-[#475569] hover:text-rose-600"
               >
                 {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />} 삭제
               </button>
@@ -347,13 +347,13 @@ function PostCard({
           </div>
 
           {post.bodyText ? (
-            <details className="rounded-xl border border-slate-800 bg-slate-950 p-2.5">
-              <summary className="cursor-pointer text-[12.5px] font-bold text-slate-500">원문 보기</summary>
+            <details className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2.5">
+              <summary className="cursor-pointer text-[12.5px] font-bold text-[#64748b]">원문 보기</summary>
               <pre className="mt-2 whitespace-pre-wrap break-words text-[13px] leading-5 text-[#475569]">{post.bodyText}</pre>
             </details>
           ) : null}
 
-          {msg ? <div className="text-[12.5px] font-medium text-[#b0821f]">{msg}</div> : null}
+          {msg ? <div className="text-[12.5px] font-medium text-[#1b64da]">{msg}</div> : null}
         </div>
       ) : null}
     </div>
@@ -424,7 +424,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
 
   return (
     <div className="rounded-[22px] border border-[#2272eb]/40 bg-white p-5">
-      <h2 className="mb-2 flex items-center gap-1.5 text-[15px] font-extrabold text-slate-100">
+      <h2 className="mb-2 flex items-center gap-1.5 text-[15px] font-extrabold text-[#0e1e3a]">
          자료 등록 (AI 정리)
       </h2>
 
@@ -446,24 +446,24 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
       </div>
 
       <label className="mt-2.5 block">
-        <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">자료 원문 붙여넣기</span>
+        <span className="mb-0.5 block text-[12px] font-semibold text-[#64748b]">자료 원문 붙여넣기</span>
         <textarea
           value={bodyText}
           onChange={(e) => setBodyText(e.target.value)}
           rows={5}
           placeholder="카톡방에서 복사한 내용을 그대로 붙여넣으세요."
-          className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-[14px] leading-5 text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
+          className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2 text-[14px] leading-5 text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
         />
       </label>
 
       {/* 파일 (캡처·PDF) */}
       <div className="mt-2">
-        <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">또는 캡처·PDF 올리기 (선택)</span>
+        <span className="mb-0.5 block text-[12px] font-semibold text-[#64748b]">또는 캡처·PDF 올리기 (선택)</span>
         <FileDropZone onFiles={(files) => pickFile(files[0] ?? null)} accept="image/*,application/pdf">
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-800 bg-slate-950 px-3 py-3 text-[13.5px] font-semibold text-slate-500 hover:text-slate-100"
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-[#e2e8f0] bg-[#f8fafc] px-3 py-3 text-[13.5px] font-semibold text-[#64748b] hover:text-[#0e1e3a]"
           >
             <Paperclip className="h-3.5 w-3.5" />
             {file ? file.name : '파일 선택 또는 여기로 끌어놓기 (이미지·PDF, 8MB 이하)'}
@@ -480,7 +480,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
           <button
             type="button"
             onClick={() => setFile(null)}
-            className="mt-1 text-[12.5px] font-semibold text-slate-500 hover:text-rose-600"
+            className="mt-1 text-[12.5px] font-semibold text-[#64748b] hover:text-rose-600"
           >
             첨부 취소
           </button>
@@ -489,21 +489,21 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
 
       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label className="block">
-          <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">제목 힌트 (선택)</span>
+          <span className="mb-0.5 block text-[12px] font-semibold text-[#64748b]">제목 힌트 (선택)</span>
           <input
             value={titleHint}
             onChange={(e) => setTitleHint(e.target.value)}
             placeholder="예: 삼성화재 8월 시책"
-            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
+            className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-[13.5px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
           />
         </label>
         <label className="block">
-          <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">출처 링크 (선택)</span>
+          <span className="mb-0.5 block text-[12px] font-semibold text-[#64748b]">출처 링크 (선택)</span>
           <input
             value={sourceUrl}
             onChange={(e) => setSourceUrl(e.target.value)}
             placeholder="카페 글 주소 등"
-            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
+            className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-[13.5px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
           />
         </label>
       </div>
@@ -516,7 +516,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
           'mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-[14.5px] font-extrabold',
           busy || !canDigest
             ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
-            : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#2272eb]'
+            : 'bg-[#2272eb] text-white'
         ].join(' ')}
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
@@ -527,14 +527,14 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
 
       {/* AI 결과 미리보기 — 저장 전에 관리자가 고칠 수 있다 */}
       {digest ? (
-        <div className="mt-3 space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-3">
-          <div className="text-[12px] font-extrabold text-[#b0821f]">AI 정리 결과 — 확인 후 저장하세요</div>
+        <div className="mt-3 space-y-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
+          <div className="text-[12px] font-extrabold text-[#1b64da]">AI 정리 결과 — 확인 후 저장하세요</div>
           <label className="block">
-            <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">제목</span>
+            <span className="mb-0.5 block text-[12px] font-semibold text-[#64748b]">제목</span>
             <input
               value={digest.title}
               onChange={(e) => setDigest({ ...digest, title: e.target.value })}
-              className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[14px] font-bold text-slate-100 outline-none focus:border-[#2272eb]"
+              className="w-full rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[14px] font-bold text-[#0e1e3a] outline-none focus:border-[#2272eb]"
             />
           </label>
           <div className="flex flex-wrap gap-1.5">
@@ -553,21 +553,21 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
             ))}
           </div>
           <label className="block">
-            <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">요약</span>
+            <span className="mb-0.5 block text-[12px] font-semibold text-[#64748b]">요약</span>
             <textarea
               value={digest.summary}
               onChange={(e) => setDigest({ ...digest, summary: e.target.value })}
               rows={3}
-              className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-2 text-[14px] leading-5 text-slate-100 outline-none focus:border-[#2272eb]"
+              className="w-full rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-2 text-[14px] leading-5 text-[#0e1e3a] outline-none focus:border-[#2272eb]"
             />
           </label>
           {digest.keyPoints.length > 0 ? (
             <div>
-              <span className="mb-1 block text-[12px] font-semibold text-slate-500">핵심 포인트</span>
+              <span className="mb-1 block text-[12px] font-semibold text-[#64748b]">핵심 포인트</span>
               <ul className="space-y-1">
                 {digest.keyPoints.map((k, i) => (
                   <li key={`kp-${i}`} className="flex gap-2 text-[13.5px] leading-5 text-[#475569]">
-                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b0821f]" />
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1b64da]" />
                     <span>{k}</span>
                   </li>
                 ))}
@@ -575,7 +575,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
             </div>
           ) : null}
           {digest.actionForFc ? (
-            <div className="rounded-lg border border-[#2272eb]/40 bg-[#f4f8ff] p-2 text-[13.5px] font-semibold text-slate-700">
+            <div className="rounded-lg border border-[#2272eb]/40 bg-[#f4f8ff] p-2 text-[13.5px] font-semibold text-[#cbd5e1]">
               지금 할 일: {digest.actionForFc}
             </div>
           ) : null}
@@ -597,7 +597,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
               'mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-[14.5px] font-extrabold',
               busy || !digest.title.trim()
                 ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
-                : 'bg-[#e6c877] text-[#0e1e3a] hover:brightness-105'
+                : 'bg-[#2272eb] text-white hover:brightness-110'
             ].join(' ')}
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} 전 직원에게 공유

@@ -27,7 +27,7 @@ import {
  * 공유·수정한다(RLS authenticated 허용). Supabase 미설정 시 브라우저 localStorage.
  *
  * 색상 주의: 이 앱은 slate 스케일을 반전 리맵(tailwind.config.js)한다 —
- * 어두운 본문 글씨는 text-slate-100/200/300, 밝은 면은 bg-white / bg-slate-950.
+ * 어두운 본문 글씨는 text-[#0e1e3a]/300, 밝은 면은 bg-white / bg-[#f8fafc].
  */
 
 type StatusKind = 'ok' | 'err'
@@ -204,8 +204,8 @@ export default function ManagerContactsExcelPage(): JSX.Element {
       {/* 업로드 — 팀 공유 목록은 로그인한 전 직원이 수정할 수 있습니다 */}
       {canEdit ? (
         <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
-          <div className="text-[15px] font-semibold text-slate-100">엑셀 업로드로 자동 등록</div>
-          <div className="mt-0.5 text-[13.5px] text-slate-500">
+          <div className="text-[15px] font-semibold text-[#0e1e3a]">엑셀 업로드로 자동 등록</div>
+          <div className="mt-0.5 text-[13.5px] text-[#64748b]">
             「설계매니저」 양식(손보사·생보사 표)을 그대로 인식합니다.
             {shared ? ' 업로드하면 팀 전체 목록이 즉시 갱신됩니다.' : ' 파일은 이 브라우저에서만 처리됩니다.'}
           </div>
@@ -231,32 +231,32 @@ export default function ManagerContactsExcelPage(): JSX.Element {
             className={[
               'mt-3 flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed px-6 py-8 text-center transition',
               dragOver
-                ? 'border-indigo-500 bg-indigo-50'
-                : 'border-slate-700 bg-slate-950 hover:border-indigo-400 hover:bg-indigo-50/40'
+                ? 'border-[#2272eb] bg-[#e8f3ff]'
+                : 'border-[#cbd5e1] bg-[#f8fafc] hover:border-[#7ab0f5] hover:bg-[#e8f3ff]/40'
             ].join(' ')}
           >
-            <UploadCloud className={['h-8 w-8', dragOver ? 'text-indigo-600' : 'text-slate-500'].join(' ')} />
-            <div className="text-[15px] font-semibold text-slate-200">
-              엑셀 파일을 드래그하거나 <span className="text-indigo-600">클릭해서 선택</span>
+            <UploadCloud className={['h-8 w-8', dragOver ? 'text-[#2272eb]' : 'text-[#64748b]'].join(' ')} />
+            <div className="text-[15px] font-semibold text-[#1e293b]">
+              엑셀 파일을 드래그하거나 <span className="text-[#2272eb]">클릭해서 선택</span>
             </div>
-            <div className="text-[12.5px] text-slate-500">.xlsx · .xls · .csv</div>
+            <div className="text-[12.5px] text-[#64748b]">.xlsx · .xls · .csv</div>
           </div>
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" onChange={onPick} className="hidden" />
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <label className="flex cursor-pointer items-center gap-2 text-[13.5px] text-slate-500">
+            <label className="flex cursor-pointer items-center gap-2 text-[13.5px] text-[#64748b]">
               <input
                 type="checkbox"
                 checked={replaceMode}
                 onChange={(e) => setReplaceMode(e.target.checked)}
-                className="h-3.5 w-3.5 accent-indigo-600"
+                className="h-3.5 w-3.5 accent-[#2272eb]"
               />
-              업로드 시 기존 목록을 <b className="font-semibold text-slate-200">덮어쓰기</b> (해제 시 병합)
+              업로드 시 기존 목록을 <b className="font-semibold text-[#1e293b]">덮어쓰기</b> (해제 시 병합)
             </label>
           </div>
 
           {parsing ? (
-            <div className="mt-3 flex items-center gap-2 text-[15px] text-slate-500">
+            <div className="mt-3 flex items-center gap-2 text-[15px] text-[#64748b]">
               <Loader2 className="h-4 w-4 animate-spin" /> 엑셀을 읽는 중…
             </div>
           ) : null}
@@ -282,7 +282,7 @@ export default function ManagerContactsExcelPage(): JSX.Element {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {/* 카테고리(손해/생명) */}
           <div className="flex items-center gap-2">
-            <span className="text-[12.5px] font-bold text-slate-500">구분</span>
+            <span className="text-[12.5px] font-bold text-[#64748b]">구분</span>
             <Segmented
               value={catFilter}
               onChange={(v) => setCatFilter(v as 'all' | Category)}
@@ -295,7 +295,7 @@ export default function ManagerContactsExcelPage(): JSX.Element {
           </div>
           {/* 직급 */}
           <div className="flex items-center gap-2">
-            <span className="text-[12.5px] font-bold text-slate-500">직급</span>
+            <span className="text-[12.5px] font-bold text-[#64748b]">직급</span>
             <Segmented
               value={rankFilter}
               onChange={(v) => setRankFilter(v as RankKey)}
@@ -310,17 +310,17 @@ export default function ManagerContactsExcelPage(): JSX.Element {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748b]" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="이름 · 보험사 · 연락처 검색"
-              className="w-full rounded-lg border border-slate-700 bg-white py-2 pl-8 pr-3 text-[14.5px] text-slate-200 outline-none placeholder:text-slate-500 focus:border-indigo-400"
+              className="w-full rounded-lg border border-[#cbd5e1] bg-white py-2 pl-8 pr-3 text-[14.5px] text-[#1e293b] outline-none placeholder:text-[#94a3b8] focus:border-[#7ab0f5]"
             />
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="rounded-full border border-slate-800 bg-slate-950 px-2.5 py-1 text-[12.5px] font-semibold text-slate-300">
+            <span className="rounded-full border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1 text-[12.5px] font-semibold text-[#334155]">
               설계매니저 {counts.managers} · 부지점장/지점장 {counts.leaders}
             </span>
             {canClear ? (
@@ -338,11 +338,11 @@ export default function ManagerContactsExcelPage(): JSX.Element {
 
       {/* 목록 */}
       {loading ? (
-        <div className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-white p-8 text-[15px] text-slate-500">
+        <div className="flex items-center gap-2 rounded-2xl border border-[#e2e8f0] bg-white p-8 text-[15px] text-[#64748b]">
           <Loader2 className="h-4 w-4 animate-spin" /> 매니저 연락처를 불러오는 중…
         </div>
       ) : counts.companies === 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-10 text-center text-[15px] text-slate-500">
+        <div className="rounded-2xl border border-[#e2e8f0] bg-white p-10 text-center text-[15px] text-[#64748b]">
           등록된 연락처가 없습니다.{canEdit ? ' 위에서 엑셀 파일을 업로드해 주세요.' : ''}
         </div>
       ) : (
@@ -360,10 +360,10 @@ export default function ManagerContactsExcelPage(): JSX.Element {
                   cat={cat}
                   countText={`보험사 ${companies.length} · 설계매니저 ${mgrCount}명`}
                 >
-                  <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-white shadow-sm">
+                  <div className="overflow-x-auto rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]">
                     <table className="w-full min-w-[720px] text-left text-[14.5px]">
                       <thead>
-                        <tr className="border-b border-slate-800 bg-slate-950 text-[12.5px] text-slate-500">
+                        <tr className="border-b border-[#e2e8f0] bg-[#f8fafc] text-[12.5px] text-[#64748b]">
                           <th className="px-3 py-2.5 font-semibold">No</th>
                           <th className="px-3 py-2.5 font-semibold">보험사</th>
                           <th className="px-3 py-2.5 font-semibold">설계매니저</th>
@@ -373,9 +373,9 @@ export default function ManagerContactsExcelPage(): JSX.Element {
                       </thead>
                       <tbody>
                         {companies.map((co, i) => (
-                          <tr key={`${co.company}-${i}`} className="border-b border-slate-800 last:border-0 hover:bg-slate-950">
-                            <td className="px-3 py-2.5 align-top tabular-nums text-slate-500">{co.no}</td>
-                            <td className="px-3 py-2.5 align-top font-bold text-slate-100">{co.company}</td>
+                          <tr key={`${co.company}-${i}`} className="border-b border-[#e2e8f0] last:border-0 hover:bg-[#f8fafc]">
+                            <td className="px-3 py-2.5 align-top tabular-nums text-[#64748b]">{co.no}</td>
+                            <td className="px-3 py-2.5 align-top font-bold text-[#0e1e3a]">{co.company}</td>
                             <td className="px-3 py-2.5 align-top">
                               {co.managers.length ? (
                                 <div className="space-y-1">
@@ -407,10 +407,10 @@ export default function ManagerContactsExcelPage(): JSX.Element {
             anyShown = true
             return (
               <CategoryBlock key={cat} cat={cat} countText={`${RANK_LABEL[rankFilter]} ${people.length}명`}>
-                <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-white shadow-sm">
+                <div className="overflow-x-auto rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]">
                   <table className="w-full min-w-[420px] text-left text-[14.5px]">
                     <thead>
-                      <tr className="border-b border-slate-800 bg-slate-950 text-[12.5px] text-slate-500">
+                      <tr className="border-b border-[#e2e8f0] bg-[#f8fafc] text-[12.5px] text-[#64748b]">
                         <th className="px-3 py-2.5 font-semibold">No</th>
                         <th className="px-3 py-2.5 font-semibold">보험사</th>
                         <th className="px-3 py-2.5 font-semibold">{RANK_LABEL[rankFilter]}</th>
@@ -421,13 +421,13 @@ export default function ManagerContactsExcelPage(): JSX.Element {
                       {people.map((p, i) => {
                         const digits = p.phone.replace(/[^0-9+]/g, '')
                         return (
-                          <tr key={`${p.company}-${p.name}-${i}`} className="border-b border-slate-800 last:border-0 hover:bg-slate-950">
-                            <td className="px-3 py-2.5 tabular-nums text-slate-500">{p.no}</td>
-                            <td className="px-3 py-2.5 font-bold text-slate-100">{p.company}</td>
-                            <td className="px-3 py-2.5 font-semibold text-slate-200">{p.name}</td>
+                          <tr key={`${p.company}-${p.name}-${i}`} className="border-b border-[#e2e8f0] last:border-0 hover:bg-[#f8fafc]">
+                            <td className="px-3 py-2.5 tabular-nums text-[#64748b]">{p.no}</td>
+                            <td className="px-3 py-2.5 font-bold text-[#0e1e3a]">{p.company}</td>
+                            <td className="px-3 py-2.5 font-semibold text-[#1e293b]">{p.name}</td>
                             <td className="px-3 py-2.5">
                               {p.phone ? (
-                                <a href={`tel:${digits}`} className="tabular-nums text-indigo-600 hover:underline">
+                                <a href={`tel:${digits}`} className="tabular-nums text-[#2272eb] hover:underline">
                                   {p.phone}
                                 </a>
                               ) : (
@@ -445,7 +445,7 @@ export default function ManagerContactsExcelPage(): JSX.Element {
           })
           if (!anyShown) {
             return (
-              <div className="rounded-2xl border border-slate-800 bg-white p-10 text-center text-[15px] text-slate-500">
+              <div className="rounded-2xl border border-[#e2e8f0] bg-white p-10 text-center text-[15px] text-[#64748b]">
                 검색 결과가 없습니다.
               </div>
             )
@@ -477,8 +477,8 @@ function CategoryBlock({
         >
           {CATEGORY_SHORT[cat]}
         </span>
-        <h2 className="text-[15px] font-bold text-slate-100">{CATEGORY_LABEL[cat]}</h2>
-        <span className="text-[13.5px] text-slate-500">· {countText}</span>
+        <h2 className="text-[15px] font-bold text-[#0e1e3a]">{CATEGORY_LABEL[cat]}</h2>
+        <span className="text-[13.5px] text-[#64748b]">· {countText}</span>
       </div>
       {children}
     </div>
@@ -495,7 +495,7 @@ function Segmented({
   options: { key: string; label: string }[]
 }): JSX.Element {
   return (
-    <div className="inline-flex rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+    <div className="inline-flex rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-0.5">
       {options.map((o) => {
         const active = value === o.key
         return (
@@ -506,7 +506,7 @@ function Segmented({
             aria-pressed={active}
             className={[
               'rounded-md px-2.5 py-1 text-[13.5px] font-semibold transition',
-              active ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-200'
+              active ? 'bg-[#2272eb] text-white' : 'text-[#64748b] hover:text-[#0e1e3a]'
             ].join(' ')}
           >
             {o.label}
@@ -522,18 +522,18 @@ function PersonLine({ name, phone }: { name: string; phone: string }): JSX.Eleme
   const digits = phone.replace(/[^0-9+]/g, '')
   return (
     <div className="leading-tight">
-      <span className="font-semibold text-slate-200">{name}</span>{' '}
+      <span className="font-semibold text-[#1e293b]">{name}</span>{' '}
       {phone ? (
-        <a href={`tel:${digits}`} className="tabular-nums text-indigo-600 hover:underline">
+        <a href={`tel:${digits}`} className="tabular-nums text-[#2272eb] hover:underline">
           {phone}
         </a>
       ) : (
-        <span className="text-slate-500">-</span>
+        <span className="text-[#64748b]">-</span>
       )}
     </div>
   )
 }
 
 function Dash(): JSX.Element {
-  return <span className="text-slate-500">-</span>
+  return <span className="text-[#64748b]">-</span>
 }

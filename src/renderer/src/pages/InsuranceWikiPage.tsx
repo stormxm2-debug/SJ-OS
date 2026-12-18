@@ -106,15 +106,15 @@ export default function InsuranceWikiPage(): JSX.Element {
     <div className="space-y-4">
       <InsuranceHubBar current="wiki" />
       <Card title="보험 백과사전 — 신입 학습 센터">
-        <p className="text-[13.5px] leading-5 text-slate-500">
-          기초 용어부터 실전 화법까지 — 검색하면 바로 찾아지고, 없으면 <b className="text-slate-300">AI 선생님</b>이 신입 눈높이로
-          설명해 드립니다. <span className="text-slate-600">(일반적인 실무 기준 개요이며 세부 조건은 상품·약관마다 다릅니다)</span>
+        <p className="text-[13.5px] leading-5 text-[#64748b]">
+          기초 용어부터 실전 화법까지 — 검색하면 바로 찾아지고, 없으면 <b className="text-[#334155]">AI 선생님</b>이 신입 눈높이로
+          설명해 드립니다. <span className="text-[#94a3b8]">(일반적인 실무 기준 개요이며 세부 조건은 상품·약관마다 다릅니다)</span>
         </p>
 
         {/* 검색 + AI 선생님 */}
         <div className="mt-3 flex gap-2">
-          <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-800 bg-white px-3">
-            <Search className="h-4 w-4 shrink-0 text-slate-500" />
+          <div className="flex flex-1 items-center gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3">
+            <Search className="h-4 w-4 shrink-0 text-[#64748b]" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -122,14 +122,14 @@ export default function InsuranceWikiPage(): JSX.Element {
                 if (e.key === 'Enter' && totalHits === 0) void ask()
               }}
               placeholder='검색 또는 질문 — 예: "단기납 종신이 뭐예요?"'
-              className="w-full py-2.5 text-[15px] text-slate-100 focus:outline-none"
+              className="w-full py-2.5 text-[15px] text-[#0e1e3a] focus:outline-none"
             />
           </div>
           <button
             type="button"
             onClick={() => void ask()}
             disabled={tutorBusy || !query.trim()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-[13px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#2272eb] px-3.5 py-2 text-[13px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-50"
           >
             {tutorBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} AI 선생님
           </button>
@@ -140,16 +140,16 @@ export default function InsuranceWikiPage(): JSX.Element {
           </p>
         ) : null}
         {tutorA ? (
-          <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-3">
-            <div className="mb-1 flex items-center gap-1.5 text-[12.5px] font-bold text-indigo-700">
+          <div className="mt-3 rounded-xl border border-[#cfe3ff] bg-[#e8f3ff]/40 p-3">
+            <div className="mb-1 flex items-center gap-1.5 text-[12.5px] font-bold text-[#1b64da]">
                AI 선생님 — “{tutorQ}”
             </div>
-            <p className="text-[14.5px] leading-6 text-slate-200">{tutorA.explanation}</p>
+            <p className="text-[14.5px] leading-6 text-[#1e293b]">{tutorA.explanation}</p>
             {tutorA.salesTip ? (
-              <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-white px-3 py-2 text-[13.5px] leading-5 text-slate-300">
-                <MessageCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-500" />
+              <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-white px-3 py-2 text-[13.5px] leading-5 text-[#334155]">
+                <MessageCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#2272eb]" />
                 <span>
-                  <b className="text-slate-100">실전 화법</b> — {tutorA.salesTip}
+                  <b className="text-[#0e1e3a]">실전 화법</b> — {tutorA.salesTip}
                 </span>
               </div>
             ) : null}
@@ -163,7 +163,7 @@ export default function InsuranceWikiPage(): JSX.Element {
             onClick={() => setCategory('all')}
             className={[
               'rounded-full px-3 py-1.5 text-[13.5px] font-semibold transition',
-              category === 'all' ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400' : 'border border-slate-800 bg-white text-slate-400 hover:text-slate-200'
+              category === 'all' ? 'bg-[#e8f3ff] text-[#1b64da] ring-2 ring-[#7ab0f5]' : 'border border-[#e2e8f0] bg-white text-[#475569] hover:text-[#0e1e3a]'
             ].join(' ')}
           >
             전체
@@ -175,10 +175,10 @@ export default function InsuranceWikiPage(): JSX.Element {
               onClick={() => setCategory(c.key)}
               className={[
                 'rounded-full px-3 py-1.5 text-[13.5px] font-semibold transition',
-                category === c.key ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400' : 'border border-slate-800 bg-white text-slate-400 hover:text-slate-200'
+                category === c.key ? 'bg-[#e8f3ff] text-[#1b64da] ring-2 ring-[#7ab0f5]' : 'border border-[#e2e8f0] bg-white text-[#475569] hover:text-[#0e1e3a]'
               ].join(' ')}
             >
-              {c.emojiLabel} <span className="text-[12px] text-slate-500">{c.entries.length}</span>
+              {c.emojiLabel} <span className="text-[12px] text-[#64748b]">{c.entries.length}</span>
             </button>
           ))}
         </div>
@@ -187,8 +187,8 @@ export default function InsuranceWikiPage(): JSX.Element {
       {/* 항목 목록 */}
       {filtered.length === 0 ? (
         <Card title="검색 결과 없음">
-          <p className="text-[14.5px] text-slate-400">
-            “{query}” 에 해당하는 내장 항목이 없습니다 — 위의 <b className="text-indigo-600">AI 선생님</b> 버튼을 눌러 물어보세요!
+          <p className="text-[14.5px] text-[#475569]">
+            “{query}” 에 해당하는 내장 항목이 없습니다 — 위의 <b className="text-[#2272eb]">AI 선생님</b> 버튼을 눌러 물어보세요!
           </p>
         </Card>
       ) : (
@@ -198,20 +198,20 @@ export default function InsuranceWikiPage(): JSX.Element {
               {cat.entries.map((e) => {
                 const open = openTerm === `${cat.key}:${e.term}`
                 return (
-                  <div key={e.term} className="overflow-hidden rounded-xl border border-slate-800 bg-white">
+                  <div key={e.term} className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
                     <button
                       type="button"
                       onClick={() => setOpenTerm(open ? null : `${cat.key}:${e.term}`)}
                       className="flex w-full items-center justify-between px-3.5 py-2.5 text-left"
                     >
-                      <span className="text-[15px] font-semibold text-slate-100">{e.term}</span>
-                      <ChevronDown className={['h-4 w-4 text-slate-500 transition', open ? 'rotate-180' : ''].join(' ')} />
+                      <span className="text-[15px] font-semibold text-[#0e1e3a]">{e.term}</span>
+                      <ChevronDown className={['h-4 w-4 text-[#64748b] transition', open ? 'rotate-180' : ''].join(' ')} />
                     </button>
                     {open ? (
-                      <div className="border-t border-slate-800 px-3.5 py-2.5">
-                        <p className="text-[14.5px] leading-6 text-slate-300">{e.definition}</p>
+                      <div className="border-t border-[#e2e8f0] px-3.5 py-2.5">
+                        <p className="text-[14.5px] leading-6 text-[#334155]">{e.definition}</p>
                         {e.tip ? (
-                          <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-indigo-50/60 px-3 py-2 text-[13.5px] leading-5 text-indigo-800">
+                          <div className="mt-2 flex items-start gap-1.5 rounded-lg bg-[#e8f3ff]/60 px-3 py-2 text-[13.5px] leading-5 text-[#1957c2]">
                             <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {e.tip}
                           </div>
                         ) : null}
