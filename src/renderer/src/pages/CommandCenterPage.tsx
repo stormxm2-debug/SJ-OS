@@ -77,6 +77,10 @@ const NAV_LABEL: Partial<Record<ViewName, string>> = {
   notice: '공지사항'
 }
 
+/** 화면을 옮겨도 대화가 남도록 메모리에 둔다 (로그인한 사람이 바뀌면 쓰지 않는다) */
+let savedEntries: FeedEntry[] = []
+let savedOwner = ''
+
 let seq = 0
 function nextId(): string {
   seq += 1
@@ -92,7 +96,16 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
   const { navigate } = useNavigation()
   const admin = isAdminRole(session.role)
 
-  const [entries, setEntries] = useState<FeedEntry[]>([])
+  // 대화는 다른 화면에 갔다 와도 이어진다(앱을 끄거나 새로고침하면 비워짐). 홈 채팅창과 경영 비서 화면이 같은 대화를 쓴다.
+  const [entries, setEntriesState] = useState<FeedEntry[]>(() => (savedOwner === session.id ? savedEntries : []))
+  const setEntries = (next: FeedEntry[] | ((prev: FeedEntry[]) => FeedEntry[])): void => {
+    setEntriesState((prev) => {
+      const value = typeof next === 'function' ? next(prev) : next
+      savedEntries = value
+      savedOwner = session.id
+      return value
+    })
+  }
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
@@ -174,10 +187,10 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
       // ③ 브레인 대화 (실데이터 스냅샷 동봉)
       const history: ConversationEntry[] = [...entries, { id: 'now', role: 'user' as const, content: text, timestamp: '' }]
         .filter((e) => e.role === 'user' || e.role === 'assistant')
-        .slice(-12)
+        .slice(-30)
         .map((e) => ({ id: e.id, role: e.role, content: e.content, timestamp: '' }))
       const context = await buildAssistantContext(admin, session.id)
-      const res = await jarvisBrainService.chat(history, admin ? 'ceo' : 'staff', context)
+      const res = await jarvisBrainService.chat(history, admin ? 'ceo' : 'staff', context, 'chat')
       if (res.ok && res.reply) {
         const nav = res.navigate && VALID_NAV_SET.has(res.navigate) ? (res.navigate as ViewName) : undefined
         push({
@@ -281,8 +294,8 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
           <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#0e1e3a]">
             <Sparkles className="h-4 w-4 text-[#e6c877]" />
           </span>
-          <h2 className="text-[15px] font-extrabold text-[#0e1e3a]">AI 비서에게 물어보기</h2>
-          <span className="hidden text-[12px] text-[#64748b] sm:inline">궁금한 것을 물어보거나 일정 등록·화면 이동을 시켜 보세요</span>
+          <h2 className="text-[15px] font-extrabold text-[#0e1e3a]">AI 비서 (Claude) 와 대화하기</h2>
+          <span className="hidden text-[12px] text-[#64748b] sm:inline">무엇이든 물어보세요 — 보험·화법·글쓰기·요약, 일정 등록·화면 이동까지</span>
           {entries.length > 0 ? (
             <button
               type="button"
@@ -367,7 +380,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
               <div
                 className={[
                   'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap',
-                  e.role === 'user' ? 'text-[#e6c877]' : 'bg-slate-950 text-slate-200'
+                  e.role === 'user' ? 'text-[#e6c877]' : compact ? 'border border-[#e2e8f0] bg-white leading-6 text-[#0e1e3a]' : 'bg-slate-950 text-slate-200'
                 ].join(' ')}
                 style={e.role === 'user' ? { background: 'linear-gradient(120deg, #0e1e3a, #1d2f57)' } : undefined}
               >
@@ -540,7 +553,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
           }}
           id={compact ? 'home-ai-input' : 'assistant-input'}
           autoComplete="off"
-          placeholder={compact ? '여기에 물어보세요 — 예: 이번 달 실적 어때?' : admin ? '명령을 입력하세요 — 예: 이번 달 실적 어때? / 공지: 내용' : '명령을 입력하세요 — 예: 오늘 브리핑해줘'}
+          placeholder={compact ? '무엇이든 물어보세요 — 예: 암보험 거절 화법 알려줘' : admin ? '명령을 입력하세요 — 예: 이번 달 실적 어때? / 공지: 내용' : '명령을 입력하세요 — 예: 오늘 브리핑해줘'}
           className="flex-1 rounded-2xl border border-slate-800 bg-white px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#c6982f] focus:outline-none"
         />
         <button
