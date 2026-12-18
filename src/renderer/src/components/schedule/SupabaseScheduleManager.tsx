@@ -862,16 +862,15 @@ export default function SupabaseScheduleManager(): JSX.Element {
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CalendarDays className="h-5 w-5 text-indigo-600" />
-            <h2 className="text-[19px] font-extrabold text-[#0e1e3a]">일정관리</h2>
-            <span className="text-sm font-semibold text-slate-400">{monthLabel}</span>
+            <h2 className="text-[22px] font-extrabold text-[#0e1e3a]">일정</h2>
+            <span className="text-[14px] font-bold text-[#64748b]">{monthLabel}</span>
           </div>
           <div className="flex w-full min-w-0 items-center justify-end gap-1.5 overflow-x-auto pb-0.5 [&>button]:shrink-0 [&>button]:whitespace-nowrap">
             <button
               type="button"
               onClick={() => void load()}
               aria-label="새로고침"
-              className="rounded-lg border border-slate-800 bg-white p-2 text-slate-400 transition hover:text-slate-200"
+              className="rounded-xl bg-[#f1f5f9] p-2 text-[#64748b] transition"
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
@@ -879,8 +878,8 @@ export default function SupabaseScheduleManager(): JSX.Element {
               type="button"
               onClick={() => setShowMonth((v) => !v)}
               className={[
-                'whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition',
-                showMonth ? 'border-indigo-300 bg-indigo-50 text-indigo-600' : 'border-slate-800 bg-white text-slate-400 hover:text-slate-200'
+                'whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-bold transition',
+                showMonth ? 'bg-[#e8f3ff] text-[#1b64da]' : 'bg-[#f1f5f9] text-[#475569]'
               ].join(' ')}
             >
               <CalendarSearch className="h-3.5 w-3.5" /> 월간
@@ -888,7 +887,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
             <button
               type="button"
               onClick={() => setShowTime(true)}
-              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-white px-2.5 py-2 text-xs font-semibold text-slate-400 transition hover:text-slate-200"
+              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl bg-[#f1f5f9] px-3 py-2 text-[13px] font-bold text-[#475569] transition"
             >
               시간표
             </button>
@@ -897,8 +896,8 @@ export default function SupabaseScheduleManager(): JSX.Element {
                 type="button"
                 onClick={() => setByStaff((v) => !v)}
                 className={[
-                  'whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition',
-                  byStaff ? 'border-[#c6982f] bg-[#c6982f]/10 text-[#b0821f]' : 'border-slate-800 bg-white text-slate-400 hover:text-slate-200'
+                  'whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-bold transition',
+                  byStaff ? 'bg-[#e8f3ff] text-[#1b64da]' : 'bg-[#f1f5f9] text-[#475569]'
                 ].join(' ')}
               >
                 <UsersRound className="h-3.5 w-3.5" /> 직원별
@@ -907,7 +906,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
             <button
               type="button"
               onClick={() => (showForm ? setShowForm(false) : openCreate())}
-              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:brightness-110"
+              className="whitespace-nowrap inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-3.5 py-2 text-[13px] font-extrabold text-white transition hover:brightness-110"
             >
               {showForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {showForm ? '닫기' : '일정 등록'}
             </button>
@@ -921,7 +920,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
         ) : null}
 
         {/* AI 한줄 등록 */}
-        <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50/40 p-2.5">
+        <div className="mt-3">
           <div className="flex gap-2">
             <input
               value={aiText}
@@ -929,14 +928,14 @@ export default function SupabaseScheduleManager(): JSX.Element {
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void runAiParse()
               }}
-              placeholder='말하듯 쓰면 AI가 등록: "내일 오후 2시 김민준 2차만남, 강남역 스타벅스"'
-              className="w-full rounded-lg border border-slate-800 bg-white px-3 py-2 text-[13px] text-slate-100 focus:outline-none"
+              placeholder='말하듯 쓰면 AI가 등록해요: "내일 2시 김민준 2차만남"'
+              className="w-full rounded-xl border border-transparent bg-[#f1f5f9] px-3.5 py-2.5 text-[14px] text-[#0e1e3a] placeholder:text-[#94a3b8] focus:border-[#2272eb] focus:bg-white focus:outline-none"
             />
             <button
               type="button"
               onClick={() => void runAiParse()}
               disabled={aiBusy || !aiText.trim()}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#2272eb] px-3.5 py-2 text-[13px] font-extrabold text-white transition hover:brightness-110 disabled:opacity-50"
             >
               {aiBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} AI 등록
             </button>
@@ -995,11 +994,11 @@ export default function SupabaseScheduleManager(): JSX.Element {
               setSelectedDay(d)
             }}
             aria-label="이전 주"
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-950 hover:text-slate-200"
+            className="rounded-lg p-1 text-[#94a3b8] transition hover:bg-[#f1f5f9]"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <div className="grid flex-1 grid-cols-7 divide-x divide-slate-800 overflow-hidden rounded-xl border border-slate-800 bg-white">
+          <div className="grid flex-1 grid-cols-7 gap-0.5 sm:divide-x sm:divide-[#e2e8f0] sm:overflow-hidden sm:rounded-xl sm:border sm:border-[#e2e8f0]">
             {weekDays.map((d) => {
               const dayList = eventsOf(d)
               const cnt = dayList.length
@@ -1012,40 +1011,39 @@ export default function SupabaseScheduleManager(): JSX.Element {
                   type="button"
                   onClick={() => setSelectedDay(d)}
                   className={[
-                    'relative flex flex-col items-stretch px-1 py-1.5 text-center transition',
-                    isSel ? 'bg-indigo-600' : 'hover:bg-indigo-50'
+                    // 폰: 요일 위 · 날짜 동그라미(고르면 파랑) · 건수 — 홈과 같은 단순한 모양 (2026-12-18)
+                    'relative flex flex-col items-center px-0.5 py-1 text-center transition sm:items-stretch sm:px-1 sm:py-1.5',
+                    isSel ? 'sm:bg-[#2272eb]' : 'sm:hover:bg-[#f1f5f9]'
                   ].join(' ')}
                 >
-                  <div className="flex items-baseline justify-center gap-1">
-                    <span
-                      className={[
-                        'text-[11px] font-semibold',
-                        isSel ? 'text-white' : dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-sky-600' : 'text-slate-500'
-                      ].join(' ')}
-                    >
-                      {DAY_NAMES[dow]}
-                    </span>
-                    <span
-                      className={[
-                        'text-[15px] font-bold tabular-nums',
-                        isSel ? 'text-white' : isToday ? 'text-indigo-600' : 'text-slate-200'
-                      ].join(' ')}
-                    >
-                      {d.getDate()}
-                    </span>
-                  </div>
+                  <span
+                    className={[
+                      'text-[12px] font-semibold',
+                      isSel ? 'text-[#2272eb] sm:text-white' : dow === 0 ? 'text-[#e11d48]' : dow === 6 ? 'text-[#2272eb]' : 'text-[#64748b]'
+                    ].join(' ')}
+                  >
+                    {DAY_NAMES[dow]}
+                  </span>
+                  <span
+                    className={[
+                      'mt-0.5 flex h-9 w-9 items-center justify-center self-center rounded-full text-[16px] font-extrabold tabular-nums sm:h-auto sm:w-auto sm:rounded-none',
+                      isSel ? 'bg-[#2272eb] text-white' : isToday ? 'bg-[#e8f3ff] text-[#2272eb] sm:bg-transparent' : 'text-[#0e1e3a]'
+                    ].join(' ')}
+                  >
+                    {d.getDate()}
+                  </span>
                   <div
                     className={[
-                      'text-[10px] leading-tight',
-                      isSel ? 'font-semibold text-white' : cnt > 0 ? 'font-semibold text-indigo-600' : 'text-slate-600'
+                      'mt-0.5 text-[11px] leading-tight',
+                      isSel ? 'font-bold text-[#2272eb] sm:text-white' : cnt > 0 ? 'font-bold text-[#2272eb]' : 'text-[#cbd5e1]'
                     ].join(' ')}
                   >
                     {cnt > 0 ? `${cnt}건` : '·'}
                   </div>
                   {dayList.some((ev) => ev.status === 'done') ? (
-                    <div className={['text-[9px] font-bold leading-tight sm:hidden', isSel ? 'text-white' : 'text-[#065f46]'].join(' ')}>완료 {dayList.filter((ev) => ev.status === 'done').length}</div>
+                    <div className="text-[10px] font-bold leading-tight text-[#065f46] sm:hidden">완료 {dayList.filter((ev) => ev.status === 'done').length}</div>
                   ) : null}
-                  {isToday && !isSel ? <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-indigo-500" /> : null}
+                  {isToday && !isSel ? <span className="absolute inset-x-2 bottom-0 hidden h-0.5 rounded-full bg-[#2272eb] sm:block" /> : null}
                   {/* 주 전체 한눈에 — 각 날의 일정 미리보기(데스크톱) */}
                   {cnt > 0 ? (
                     <div className="mt-1 hidden flex-col gap-0.5 sm:flex">
@@ -1076,14 +1074,14 @@ export default function SupabaseScheduleManager(): JSX.Element {
               setSelectedDay(d)
             }}
             aria-label="다음 주"
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-950 hover:text-slate-200"
+            className="rounded-lg p-1 text-[#94a3b8] transition hover:bg-[#f1f5f9]"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
         {weekOffset !== 0 ? (
           <div className="mt-1.5 text-right">
-            <button type="button" onClick={() => pickDay(today)} className="text-[11px] font-medium text-indigo-600 hover:underline">
+            <button type="button" onClick={() => pickDay(today)} className="text-[12px] font-bold text-[#2272eb] hover:underline">
               오늘로 돌아가기
             </button>
           </div>
