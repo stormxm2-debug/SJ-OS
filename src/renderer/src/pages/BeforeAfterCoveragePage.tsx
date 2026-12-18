@@ -55,6 +55,8 @@ interface Item {
   progress?: string
   doc?: ExtractedDoc
   error?: string
+  /** 보장분석표 한 파일을 증권별로 나눈 줄이면 원래 파일 이름 */
+  fromFile?: string
 }
 
 /** 이 기기에 임시 저장하는 내용(분석이 끝난 문서만 — 파일 자체는 저장하지 않는다). */
@@ -186,7 +188,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       return
     }
     setNote(undefined)
-    setItems((prev) => [...prev, ...ok.map((file) => ({ id: rid(), file, kind: 'after' as Kind, status: 'pending' as const }))])
+    // 보장분석표(KB 등)는 보통 '기존 보험' 자료라 이전(기존)으로 먼저 골라 둔다
+    const guessKind = (f: File): Kind => (/보장\s*분석|kb/i.test(f.name) ? 'before' : 'after')
+    setItems((prev) => [...prev, ...ok.map((file) => ({ id: rid(), file, kind: guessKind(file), status: 'pending' as const }))])
   }
   const setKind = (id: string, kind: Kind): void => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, kind } : it)))
   // 판독 도중 취소 — 지금 읽는 파일의 요청을 끊는다(잘못 올린 파일). 지운 파일은 순서에서 건너뛴다.
@@ -218,7 +222,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       patch(it.id, { status: 'running', error: undefined, progress: undefined })
       const ctrl = new AbortController()
       runAbort.current = { id: it.id, ctrl }
-      const res = await extractCoverage(it.file, ctrl.signal, (d, t) => patch(it.id, { progress: `${d}/${t}` }))
+      // 기존 보험(이전)은 KB 보장분석표처럼 여러 증권이 한 파일에 있을 수 있어 증권별로 나눠 읽는다
+      const res = await extractCoverage(it.file, ctrl.signal, (d, t) => patch(it.id, { progress: `${d}/${t}` }), { split: it.kind === 'before' })
       runAbort.current = null
       if (res.cancelled) {
         // 지운 파일은 이미 목록에서 빠졌고, '분석 취소'면 대기로 되돌린다
@@ -226,7 +231,21 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
         continue
       }
       if (removedIds.current.has(it.id)) continue
-      if (res.ok && res.doc && res.doc.items.length === 0) patch(it.id, { status: 'error', error: '담보를 읽지 못했습니다 — 가입제안서·증권이 맞는지 확인해 주세요.' })
+      const policies = (res.docs ?? []).filter((d) => d.items.length > 0)
+      if (res.ok && it.kind === 'before' && policies.length > 1) {
+        // 한 파일 → 증권 수만큼 줄로 나눈다(이후 비교·회사별 보기·체크 빼기가 증권 단위로 된다)
+        const base = it.file.name.replace(/\.[^.]+$/, '')
+        const split: Item[] = policies.map((doc, n) => ({
+          id: rid(),
+          file: new File([], `${base} · ${n + 1}. ${[doc.insurer, doc.product].filter(Boolean).join(' ') || '증권'}`, { type: 'application/pdf' }),
+          kind: 'before' as Kind,
+          status: 'done' as const,
+          doc,
+          fromFile: it.file.name
+        }))
+        setItems((prev) => prev.flatMap((x) => (x.id === it.id ? split : [x])))
+        setNote(`${it.file.name} 에서 증권 ${split.length}건을 찾아 나눴습니다. 빠진 증권이나 잘못 나뉜 줄이 없는지 확인해 주세요.`)
+      } else if (res.ok && res.doc && res.doc.items.length === 0) patch(it.id, { status: 'error', error: '담보를 읽지 못했습니다 — 가입제안서·증권이 맞는지 확인해 주세요.' })
       else if (res.ok && res.doc) patch(it.id, { status: 'done', doc: res.doc })
       else {
         patch(it.id, { status: 'error', error: res.error })
@@ -1155,7 +1174,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-[#cbd5e1] bg-[#f8fafc] py-7 text-center hover:border-[#2272eb] hover:bg-[#e8f3ff]">
               <UploadCloud className="h-6 w-6 text-[#2272eb]" />
               <span className="text-[13px] font-bold text-[#0e1e3a]">제안서·증권 PDF를 올리거나 여기로 끌어다 놓으세요</span>
-              <span className="text-[11px] font-semibold text-[#64748b]">PDF·사진(JPG·PNG), 여러 개 가능 · 가입제안서의 담보·가입금액을 자동으로 읽습니다</span>
+              <span className="text-[11px] font-semibold text-[#64748b]">PDF·사진(JPG·PNG), 여러 개 가능 · 기존 보험은 KB 보장분석표 하나만 올리면 증권별로 나눠 보여 줍니다</span>
               <input
                 type="file"
                 accept="application/pdf,image/*"
@@ -1206,7 +1225,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                       </span>
                     ) : it.status === 'done' ? (
                       <span className="inline-flex items-center gap-1 text-emerald-700">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> {it.doc?.insurer ?? '완료'} · 담보 {it.doc?.items.length ?? 0}개{it.doc?.monthlyPremium ? ` · ${fmtWon(it.doc.monthlyPremium)}` : ''}
+                        <CheckCircle2 className="h-3.5 w-3.5" /> {it.fromFile ? '증권별 · ' : ''}{it.doc?.insurer ?? '완료'} · 담보 {it.doc?.items.length ?? 0}개{it.doc?.monthlyPremium ? ` · ${fmtWon(it.doc.monthlyPremium)}` : ''}
                       </span>
                     ) : it.status === 'error' ? (
                       <span className="text-rose-600">{it.error ?? '실패'}</span>

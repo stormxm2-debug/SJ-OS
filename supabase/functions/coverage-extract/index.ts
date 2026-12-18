@@ -3,8 +3,8 @@
 // 가입제안서/증권(PDF·사진)에서 담보별 "가입금액"을 뽑아 보장분석 이전이후 표에 쓴다.
 // 각 담보를 고정 카테고리로 분류하고 금액을 만원 단위 숫자로 정규화한다.
 // 보장분석 화면에서 호출(로그인 필요). DB 접근 없음. 시크릿: ANTHROPIC_API_KEY.
-// 입력 POST { files:[{ name, data(base64), mediaType }], chunk?:true(긴 문서의 한 묶음) }
-// 출력 { success, result:{ insurer, product, monthlyPremium, items:[{category,label,amountManwon,amountText,premium}] } }
+// 입력 POST { files:[{ name, data(base64), mediaType }], chunk?:true(긴 문서의 한 묶음), split?:true(여러 증권을 증권별로) }
+// 출력 { success, result:{ insurer, product, monthlyPremium, items:[{category,label,amountManwon,amountText,premium}] }, policies?:[같은 모양…] }
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -75,12 +75,24 @@ const SYSTEM = [
   '13) 간병: "간병인 사용(지원) 일당"만 간병인 담보로 넣는다. 여러 증권을 합친 "전체 합계표·보장 요약표·보장분석표"의 간병 칸 금액은 쓰지 말고, 반드시 각 증권(계약)의 담보 목록에서 간병인 사용일당 행을 찾아 그 하루 금액을 읽는다. label 에는 문서 표기대로 "간병인"과 상해/질병 구분, 요양병원·간호간병통합서비스 같은 조건을 남긴다. 간병비·간병자금·장기요양(치매)간병 진단금처럼 일당이 아닌 간병 특약은 간병인 일당으로 바꾸지 말고 원래 담보명 그대로 둔다. 증권별 담보 목록에 간병인 사용일당이 없으면 만들지 않는다.'
 ].join('\n')
 
+// 증권별로 나눠 읽기 — KB 보장분석표처럼 한 파일에 여러 계약(증권)이 들어 있는 '기존 보험' 자료용.
+const SPLIT_RULES = [
+  '',
+  '[증권별로 나누기 — 이번 요청에서는 위 JSON 대신 아래 형식으로만 답하세요]',
+  '{"policies":[{"insurer":"보험사명","product":"상품명 또는 null","monthlyPremium":그 계약의 월보험료(원) 또는 null,"contractDate":"계약일 YYYY-MM-DD 또는 YYYY-MM 또는 null","items":[위와 같은 담보 형식]}]}',
+  'A) 이 자료는 한 고객이 가입한 여러 보험 계약(증권)을 모아 놓은 보장분석표(KB 보장분석 등)일 수 있습니다. 계약(증권) 하나를 policies 의 한 칸으로 나눕니다. 계약이 하나뿐이면 한 칸.',
+  'B) 각 계약의 담보는 그 계약의 가입내역·담보 목록 표에서 읽습니다. 여러 계약을 합친 "전체 합계·보장 요약·보장분석 결과·부족/적정" 표의 금액은 어느 계약에도 넣지 않습니다(그대로 넣으면 금액이 두 번 잡힘).',
+  'C) 계약을 구분하는 단서: 보험사명·상품명·증권번호·계약일·피보험자. 같은 계약이 여러 쪽에 이어지면 한 칸으로 합칩니다.',
+  'D) 표가 앞쪽에서 이어져 이 자료만으로는 어느 계약인지 모르면 insurer·product 를 null 로 두고 담보만 넣습니다.',
+  'E) 규칙 7)의 "대표 1건"은 이번에는 적용하지 않습니다 — monthlyPremium 은 계약마다 따로 적습니다.'
+].join('\n')
+
 // 서버 함수는 150초가 지나면 강제로 끊긴다(그러면 화면에는 이유 없는 '오류'만 뜬다).
 // 그래서 전체를 140초 안에 끝내고, 넘을 것 같으면 우리가 먼저 안내 문구와 함께 끝낸다.
 const TOTAL_BUDGET_MS = 140000
 const FIRST_TIMEOUT_MS = 130000
 
-async function callClaude(apiKey: string, content: unknown[], opts?: { model?: string; effort?: string; timeoutMs?: number }): Promise<{ ok: boolean; text?: string; error?: string }> {
+async function callClaude(apiKey: string, content: unknown[], opts?: { model?: string; effort?: string; timeoutMs?: number; split?: boolean }): Promise<{ ok: boolean; text?: string; error?: string }> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), opts?.timeoutMs ?? FIRST_TIMEOUT_MS)
   try {
@@ -91,8 +103,8 @@ async function callClaude(apiKey: string, content: unknown[], opts?: { model?: s
         model: opts?.model || Deno.env.get('COVERAGE_EXTRACT_MODEL') || Deno.env.get('CLAIM_EXTRACT_MODEL') || 'claude-haiku-5-5',
         // 보장분석은 담보 누락/오분류를 줄이려 effort 를 medium 으로(정확도 우선). 필요시 env 로 모델 교체.
         output_config: { effort: opts?.effort || Deno.env.get('COVERAGE_EXTRACT_EFFORT') || 'medium' },
-        max_tokens: 8000,
-        system: SYSTEM,
+        max_tokens: opts?.split ? 16000 : 8000,
+        system: opts?.split ? `${SYSTEM}\n${SPLIT_RULES}` : SYSTEM,
         messages: [{ role: 'user', content }]
       }),
       signal: controller.signal
@@ -128,7 +140,7 @@ Deno.serve(async (req) => {
   const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
   if (!apiKey) return json({ success: false, code: 'ANTHROPIC_API_KEY_MISSING', error: 'ANTHROPIC_API_KEY 시크릿이 설정되지 않았습니다.' }, 503)
 
-  let body: { files?: unknown; chunk?: unknown }
+  let body: { files?: unknown; chunk?: unknown; split?: unknown }
   try {
     body = await req.json()
   } catch {
@@ -152,16 +164,33 @@ Deno.serve(async (req) => {
     if (mime === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: dataStr } })
     else content.push({ type: 'image', source: { type: 'base64', media_type: mime, data: dataStr } })
   }
-  content.push({ type: 'text', text: '위 문서의 가입담보요약/보장내용 표에서 담보별 가입금액을 추출해 지정한 JSON으로만 답하세요.' })
+  const split = body.split === true
+  content.push({
+    type: 'text',
+    text: split
+      ? '위 자료에 있는 보험 계약(증권)을 하나씩 나눠, 계약마다 담보별 가입금액을 추출해 policies 형식의 JSON으로만 답하세요.'
+      : '위 문서의 가입담보요약/보장내용 표에서 담보별 가입금액을 추출해 지정한 JSON으로만 답하세요.'
+  })
+
+  // 증권별 모드의 답 → 계약 목록. 예전 형식(items 하나)으로 답하면 한 계약으로 본다.
+  const policiesOf = (p: Record<string, unknown> | null): Record<string, unknown>[] | null => {
+    if (!p) return null
+    if (Array.isArray(p.policies)) return p.policies as Record<string, unknown>[]
+    if (Array.isArray(p.items)) return [p]
+    return null
+  }
+  const itemCount = (p: Record<string, unknown> | null): number =>
+    split ? (policiesOf(p) ?? []).reduce((n, x) => n + (Array.isArray(x.items) ? (x.items as unknown[]).length : 0), 0) : Array.isArray(p?.items) ? (p!.items as unknown[]).length : 0
+  const wellFormed = (p: Record<string, unknown> | null): boolean => (split ? policiesOf(p) !== null : Array.isArray(p?.items))
 
   const startedAt = Date.now()
-  const res = await callClaude(apiKey, content)
+  const res = await callClaude(apiKey, content, { split })
   let parsed = res.ok ? parseJson(res.text ?? '') : null
   let usedFallback = false
 
   // 1차(빠른 모델)가 담보를 하나도 못 찾았거나 형식이 깨졌으면, 더 강한 모델로 한 번 더 읽는다.
   // (보험사마다 제안서 표 모양이 달라 빠른 모델이 표를 놓치는 경우가 있다 — 예: 메리츠화재)
-  const firstEmpty = !parsed || !Array.isArray(parsed.items) || (parsed.items as unknown[]).length === 0
+  const firstEmpty = !wellFormed(parsed) || itemCount(parsed) === 0
   const remainMs = TOTAL_BUDGET_MS - (Date.now() - startedAt)
   // 긴 문서를 나눠 보낸 묶음(chunk)은 담보표가 없는 쪽일 수 있으니 재판독하지 않는다.
   const isChunk = body.chunk === true
@@ -173,22 +202,22 @@ Deno.serve(async (req) => {
         text: '앞선 판독에서 담보를 하나도 찾지 못했습니다. 문서의 모든 페이지를 처음부터 끝까지 다시 훑어, "가입담보/담보사항/보장내용/보장명/특약/가입금액/보험가입금액" 표의 모든 행을 빠짐없이 추출하세요. 표가 이미지(스캔)여도 읽어내세요. 담보명과 금액이 한 줄에 나란히 있으면 그것이 담보 행입니다.'
       }
     ]
-    const res2 = await callClaude(apiKey, retryContent, { model: Deno.env.get('COVERAGE_EXTRACT_FALLBACK_MODEL') || 'claude-sonnet-5-5', effort: 'high', timeoutMs: Math.min(110000, remainMs) })
+    const res2 = await callClaude(apiKey, retryContent, { model: Deno.env.get('COVERAGE_EXTRACT_FALLBACK_MODEL') || 'claude-sonnet-5-5', effort: 'high', timeoutMs: Math.min(110000, remainMs), split })
     const parsed2 = res2.ok ? parseJson(res2.text ?? '') : null
-    if (parsed2 && Array.isArray(parsed2.items) && (parsed2.items as unknown[]).length > 0) {
+    if (wellFormed(parsed2) && itemCount(parsed2) > 0) {
       parsed = parsed2
       usedFallback = true
     }
-    console.log(`coverage-extract fallback: ${usedFallback ? 'recovered ' + (parsed2!.items as unknown[]).length + ' items' : 'still empty' + (res2.ok ? '' : ' (' + res2.error + ')')}`)
+    console.log(`coverage-extract fallback: ${usedFallback ? 'recovered ' + itemCount(parsed2) + ' items' : 'still empty' + (res2.ok ? '' : ' (' + res2.error + ')')}`)
   }
 
   if (!parsed && !res.ok) return json({ success: false, error: res.error }, 502)
   // 묶음(chunk)이 담보 없는 쪽이라 형식 없는 답이 오면 '담보 없음'으로 본다.
-  if (isChunk && res.ok && (!parsed || !Array.isArray(parsed.items))) parsed = { ...(parsed ?? {}), items: [] }
-  if (!parsed || !Array.isArray(parsed.items)) return json({ success: false, error: '담보 추출 형식 오류 — 다시 시도해 주세요.' }, 502)
+  if (isChunk && res.ok && !wellFormed(parsed)) parsed = split ? { policies: [] } : { ...(parsed ?? {}), items: [] }
+  if (!parsed || !wellFormed(parsed)) return json({ success: false, error: '담보 추출 형식 오류 — 다시 시도해 주세요.' }, 502)
 
-  const items = (parsed.items as Record<string, unknown>[])
-    .map((it) => {
+  const cleanItems = (list: unknown): Record<string, unknown>[] =>
+    (Array.isArray(list) ? (list as Record<string, unknown>[]) : []).map((it) => {
       const category = CATEGORIES.includes(String(it.category)) ? String(it.category) : '기타'
       return {
         category,
@@ -197,18 +226,18 @@ Deno.serve(async (req) => {
         amountManwon: num(it.amountManwon),
         premium: num(it.premium)
       }
-    })
-    .filter((it) => it.label)
-
-  return json({
-    success: true,
-    usedFallback,
-    result: {
-      insurer: parsed.insurer ? String(parsed.insurer).slice(0, 40) : null,
-      product: parsed.product ? String(parsed.product).slice(0, 80) : null,
-      monthlyPremium: num(parsed.monthlyPremium),
-      contractDate: typeof parsed.contractDate === 'string' && /^\d{4}-\d{2}(-\d{2})?$/.test(parsed.contractDate.trim()) ? parsed.contractDate.trim() : null,
-      items
-    }
+    }).filter((it) => it.label)
+  const cleanDoc = (p: Record<string, unknown>) => ({
+    insurer: p.insurer ? String(p.insurer).slice(0, 40) : null,
+    product: p.product ? String(p.product).slice(0, 80) : null,
+    monthlyPremium: num(p.monthlyPremium),
+    contractDate: typeof p.contractDate === 'string' && /^\d{4}-\d{2}(-\d{2})?$/.test(p.contractDate.trim()) ? p.contractDate.trim() : null,
+    items: cleanItems(p.items)
   })
+
+  if (split) {
+    const policies = (policiesOf(parsed) ?? []).slice(0, 40).map(cleanDoc).filter((p) => p.items.length > 0 || p.insurer || p.product)
+    return json({ success: true, usedFallback, policies, result: policies[0] ?? { insurer: null, product: null, monthlyPremium: null, contractDate: null, items: [] } })
+  }
+  return json({ success: true, usedFallback, result: cleanDoc(parsed) })
 })

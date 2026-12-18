@@ -1,6 +1,6 @@
 import { categoryAmount } from './silsonTerms'
 import * as XLSX from 'xlsx'
-import { CHUNK_OVER_PAGES, CHUNK_PARALLEL, chunkRanges, mergeDocs, rangeLabel } from './coverageChunks'
+import { CHUNK_OVER_PAGES, CHUNK_PARALLEL, chunkRanges, mergeDocs, mergePolicyChunks, rangeLabel } from './coverageChunks'
 import { getFunctionsBaseUrl, getSupabaseAnonKey, getSupabaseClient, initSupabaseClient } from './supabaseClient'
 
 /**
@@ -147,23 +147,38 @@ async function bearer(): Promise<string | undefined> {
 
 /** PDF/사진 한 장에서 담보·가입금액 추출. 1분 내외 소요. */
 /** cancel 신호를 주면 판독 도중에 멈출 수 있다(잘못 올린 파일). 멈추면 { ok:false, cancelled:true }. */
-type ExtractResult = { ok: boolean; doc?: ExtractedDoc; error?: string; disabled?: boolean; cancelled?: boolean }
+type ExtractResult = {
+  ok: boolean
+  doc?: ExtractedDoc
+  /** split 모드 — 한 파일 안의 증권(계약)별 결과. 계약이 하나면 1개. */
+  docs?: ExtractedDoc[]
+  error?: string
+  disabled?: boolean
+  cancelled?: boolean
+}
 
 /**
  * 긴 PDF(보장분석 보고서·여러 증권 묶음)는 몇 쪽씩 나눠 따로 읽고 합친다.
  * 서버 판독이 150초에서 끊기기 때문 — 통째로 보내면 긴 문서는 끝까지 못 읽는다.
  * onProgress 로 "3/7 묶음" 같은 진행 상황을 알려 준다.
  */
-export async function extractCoverage(file: File, cancel?: AbortSignal, onProgress?: (done: number, total: number) => void): Promise<ExtractResult> {
+export async function extractCoverage(
+  file: File,
+  cancel?: AbortSignal,
+  onProgress?: (done: number, total: number) => void,
+  /** split=true: KB 보장분석표처럼 여러 증권이 한 파일에 있으면 증권별로 나눠 돌려준다(docs). */
+  opts?: { split?: boolean }
+): Promise<ExtractResult> {
+  const split = opts?.split === true
   const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')
-  if (!isPdf || file.size > MAX_MB * 1024 * 1024) return extractOne(file, cancel)
+  if (!isPdf || file.size > MAX_MB * 1024 * 1024) return extractOne(file, cancel, false, split)
 
   let parts: { file: File; label: string }[] = []
   try {
     const { PDFDocument } = await import('pdf-lib')
     const src = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()), { ignoreEncryption: true })
     const total = src.getPageCount()
-    if (total <= CHUNK_OVER_PAGES) return extractOne(file, cancel)
+    if (total <= CHUNK_OVER_PAGES) return extractOne(file, cancel, false, split)
     for (const pages of chunkRanges(total)) {
       const out = await PDFDocument.create()
       ;(await out.copyPages(src, pages)).forEach((pg) => out.addPage(pg))
@@ -174,7 +189,7 @@ export async function extractCoverage(file: File, cancel?: AbortSignal, onProgre
     // 쪽을 나눌 수 없는 PDF(암호·손상)는 예전처럼 통째로 읽어 본다
     parts = []
   }
-  if (parts.length === 0) return extractOne(file, cancel)
+  if (parts.length === 0) return extractOne(file, cancel, false, split)
 
   const results: (ExtractResult | undefined)[] = new Array(parts.length).fill(undefined)
   let next = 0
@@ -185,9 +200,9 @@ export async function extractCoverage(file: File, cancel?: AbortSignal, onProgre
     while (!stop && next < parts.length) {
       const i = next
       next += 1
-      let r = await extractOne(parts[i].file, cancel, true)
+      let r = await extractOne(parts[i].file, cancel, true, split)
       // 한 묶음이 잠깐 실패하면 한 번만 다시 읽는다
-      if (!r.ok && !r.cancelled && !r.disabled) r = await extractOne(parts[i].file, cancel, true)
+      if (!r.ok && !r.cancelled && !r.disabled) r = await extractOne(parts[i].file, cancel, true, split)
       if (r.cancelled || r.disabled) {
         stop = r
         return
@@ -204,12 +219,17 @@ export async function extractCoverage(file: File, cancel?: AbortSignal, onProgre
   }
   await Promise.all(Array.from({ length: Math.min(CHUNK_PARALLEL, parts.length) }, () => worker()))
   if (stop) return stop
+  if (split) {
+    // 묶음마다 읽은 증권을 증권별로 다시 모은다(같은 증권이 여러 묶음에 걸쳐 있어도 한 칸)
+    const docs = mergePolicyChunks(results.map((r) => r!.docs ?? (r!.doc ? [r!.doc] : []))).map((d) => ({ ...d, items: d.items as CoverageItem[] }))
+    return { ok: true, doc: docs[0], docs }
+  }
   const merged = mergeDocs(results.map((r) => r!.doc!))
   return { ok: true, doc: { ...merged, items: merged.items as CoverageItem[] } }
 }
 
 /** 파일 하나(또는 긴 PDF의 한 묶음)를 서버에 보내 읽는다. chunk=true 면 서버가 '빈 쪽' 재판독을 건너뛴다. */
-async function extractOne(file: File, cancel?: AbortSignal, chunk = false): Promise<ExtractResult> {
+async function extractOne(file: File, cancel?: AbortSignal, chunk = false, split = false): Promise<ExtractResult> {
   const base = getFunctionsBaseUrl()
   const anon = getSupabaseAnonKey()
   if (!base || !anon) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
@@ -237,7 +257,7 @@ async function extractOne(file: File, cancel?: AbortSignal, chunk = false): Prom
     const res = await fetch(`${base}/coverage-extract`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ files: [{ name: file.name, data, mediaType }], ...(chunk ? { chunk: true } : {}) }),
+      body: JSON.stringify({ files: [{ name: file.name, data, mediaType }], ...(chunk ? { chunk: true } : {}), ...(split ? { split: true } : {}) }),
       signal: controller.signal
     })
     const payload = (await res.json().catch(() => null)) as Record<string, unknown> | null
@@ -245,26 +265,25 @@ async function extractOne(file: File, cancel?: AbortSignal, chunk = false): Prom
       const disabled = payload?.code === 'ANTHROPIC_API_KEY_MISSING' || res.status === 404
       return { ok: false, error: String(payload?.error ?? `담보 추출 실패 (HTTP ${res.status})`), disabled }
     }
-    const raw = (payload.result ?? {}) as Record<string, unknown>
-    const items: CoverageItem[] = (Array.isArray(raw.items) ? (raw.items as Record<string, unknown>[]) : [])
-      .map((it) => ({
-        category: cat(it.category),
-        label: String(it.label ?? '').trim().slice(0, 60),
-        amountText: String(it.amountText ?? '').trim().slice(0, 40),
-        amountManwon: num(it.amountManwon),
-        premium: num(it.premium)
-      }))
-      .filter((it) => it.label)
-    return {
-      ok: true,
-      doc: {
-        insurer: raw.insurer ? String(raw.insurer).trim().slice(0, 40) : null,
-        product: raw.product ? String(raw.product).trim().slice(0, 80) : null,
-        monthlyPremium: num(raw.monthlyPremium),
-        contractDate: typeof raw.contractDate === 'string' && /^\d{4}(-\d{2})?(-\d{2})?$/.test(raw.contractDate.trim()) ? raw.contractDate.trim() : null,
-        items
-      }
-    }
+    const toDoc = (raw: Record<string, unknown>): ExtractedDoc => ({
+      insurer: raw.insurer ? String(raw.insurer).trim().slice(0, 40) : null,
+      product: raw.product ? String(raw.product).trim().slice(0, 80) : null,
+      monthlyPremium: num(raw.monthlyPremium),
+      contractDate: typeof raw.contractDate === 'string' && /^\d{4}(-\d{2})?(-\d{2})?$/.test(raw.contractDate.trim()) ? raw.contractDate.trim() : null,
+      items: (Array.isArray(raw.items) ? (raw.items as Record<string, unknown>[]) : [])
+        .map((it) => ({
+          category: cat(it.category),
+          label: String(it.label ?? '').trim().slice(0, 60),
+          amountText: String(it.amountText ?? '').trim().slice(0, 40),
+          amountManwon: num(it.amountManwon),
+          premium: num(it.premium)
+        }))
+        .filter((it) => it.label)
+    })
+    const doc = toDoc((payload.result ?? {}) as Record<string, unknown>)
+    // 증권별 모드 — 서버가 policies 를 주면 그대로, 예전 서버(policies 없음)면 한 증권으로 본다
+    const docs = split && Array.isArray(payload.policies) ? (payload.policies as Record<string, unknown>[]).map(toDoc) : split ? [doc] : undefined
+    return { ok: true, doc, docs }
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'
     if (aborted && cancel?.aborted) return { ok: false, cancelled: true, error: '취소했습니다.' }
