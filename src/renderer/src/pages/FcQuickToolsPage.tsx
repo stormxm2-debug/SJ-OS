@@ -58,7 +58,7 @@ const STATUS_STYLE: Record<DisclosureStatus, string> = {
   none: 'bg-[#d1fae5] text-[#065f46] border-[#6ee7b7]'
 }
 const inputCls =
-  'w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] text-[#0e1e3a] outline-none focus:border-[#4f46e5]'
+  'w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] text-[#0e1e3a] outline-none focus:border-[#2272eb]'
 
 function todayIso(): string {
   const d = new Date()
@@ -73,7 +73,17 @@ export default function FcQuickToolsPage(): JSX.Element {
   useDraft<Tab>('fc-tools-tab', tabSession.id, tab, (t) => setTab(t))
   return (
     <div className="space-y-4 text-[#0e1e3a]">
-      <div className="grid grid-cols-3 gap-1 rounded-2xl border border-[#e2e8f0] bg-[#f1f5f9] p-1">
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
+            <ClipboardCheck className="h-5 w-5 text-[#2272eb]" />
+          </span>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">설계사 1분 도구</h1>
+          <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">고지의무 · 숨은 보험금 · 청구서</span>
+        </div>
+        <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">고객을 고르면 1분 안에 정리됩니다. 결과는 참고용이며 최종 판단은 약관·보험사 기준을 따릅니다.</p>
+      </div>
+      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#f1f5f9] p-1">
         {([
           ['disclosure', '① 고지의무 정리', ClipboardCheck],
           ['hidden', '② 숨은 보험금', Coins],
@@ -85,7 +95,7 @@ export default function FcQuickToolsPage(): JSX.Element {
             onClick={() => setTab(t)}
             className={[
               'flex items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-[13.5px] font-bold transition sm:text-[14.5px]',
-              tab === t ? 'bg-[#2272eb] text-white shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'
+              tab === t ? 'bg-white text-[#2272eb] shadow-[0_1px_3px_rgba(15,23,42,0.08)]' : 'text-[#64748b] hover:text-[#0e1e3a]'
             ].join(' ')}
           >
             <Icon className="h-4 w-4 shrink-0" /> {label}
@@ -518,7 +528,7 @@ function ClaimFormTab(): JSX.Element {
                     key={c.id}
                     type="button"
                     onClick={() => pickCustomer(c.id)}
-                    className="flex w-full items-center justify-between gap-2 border-b border-[#f1f5f9] px-3 py-2.5 text-left text-[15px] hover:bg-[#eef2ff]"
+                    className="flex w-full items-center justify-between gap-2 border-b border-[#f1f5f9] px-3 py-2.5 text-left text-[15px] hover:bg-[#e8f3ff]"
                   >
                     <span className="font-bold text-[#0e1e3a]">{c.name || '이름 미상'}</span>
                     <span className="text-[13.5px] text-[#64748b]">{[c.birthDate, c.phone].filter(Boolean).join(' · ') || '연락처 없음'}</span>
@@ -531,7 +541,7 @@ function ClaimFormTab(): JSX.Element {
                     setAccountHolder(custQuery.trim())
                     setCustOpen(false)
                   }}
-                  className="flex w-full items-center gap-1.5 bg-[#f8fafc] px-3 py-2.5 text-left text-[14.5px] font-bold text-[#4338ca] hover:bg-[#eef2ff]"
+                  className="flex w-full items-center gap-1.5 bg-[#f8fafc] px-3 py-2.5 text-left text-[14.5px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
                 >
                   <PencilLine className="h-3.5 w-3.5" />
                   {custMatches.length === 0 ? `등록된 고객이 없습니다 — "${custQuery.trim()}" 직접 입력` : `"${custQuery.trim()}" 직접 입력`}
@@ -558,7 +568,7 @@ function ClaimFormTab(): JSX.Element {
                     }}
                     className={[
                       'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[13.5px] font-bold',
-                      on ? 'border-[#4f46e5] bg-[#4f46e5] text-white' : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f1f5f9]'
+                      on ? 'border-[#2272eb] bg-[#2272eb] text-white' : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f1f5f9]'
                     ].join(' ')}
                   >
                     {on ? <Check className="h-3.5 w-3.5" /> : null}
@@ -591,13 +601,13 @@ function ClaimFormTab(): JSX.Element {
             {fax ? `📠 ${fax.insurer} 접수 팩스 ${fax.fax}${fax.label ? ` (${fax.label})` : ''}` : '보험사를 고르면 등록된 접수 팩스번호가 여기 뜹니다.'}
           </div>
           {/* 보험사 공식 양식 — 청구서는 각 보험사 양식으로만 작성한다 */}
-          <div className={['rounded-xl border px-3 py-2.5', officialForm ? 'border-[#a5b4fc] bg-[#eef2ff]' : 'border-[#e2e8f0] bg-[#f8fafc]'].join(' ')}>
+          <div className={['rounded-xl border px-3 py-2.5', officialForm ? 'border-[#b3d4ff] bg-[#e8f3ff]' : 'border-[#e2e8f0] bg-[#f8fafc]'].join(' ')}>
             {officialForm ? (
               <>
-                <div className="flex items-center gap-1.5 text-[14.5px] font-bold text-[#3730a3]">
+                <div className="flex items-center gap-1.5 text-[14.5px] font-bold text-[#1957c2]">
                    {officialForm.insurer} 공식 양식 등록됨
                 </div>
-                <p className="mt-0.5 text-[12.5px] text-[#4338ca]">
+                <p className="mt-0.5 text-[12.5px] text-[#1b64da]">
                   {officialForm.template.length > 0
                     ? `저장된 위치에 ${officialForm.template.length}개 항목이 자동으로 채워집니다.`
                     : defaultClaimTemplate(officialForm.insurer).length > 0
@@ -608,7 +618,7 @@ function ClaimFormTab(): JSX.Element {
                   type="button"
                   onClick={() => void openOfficial(officialForm)}
                   disabled={formBusy || !insuredName.trim()}
-                  className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#4f46e5] px-4 py-2.5 text-[15px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                  className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[15px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                 >
                   {formBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSignature className="h-4 w-4" />} {officialForm.insurer} 양식으로 작성
                 </button>
@@ -630,7 +640,7 @@ function ClaimFormTab(): JSX.Element {
                   setDragOver(false)
                   void onUploadForms(e.dataTransfer.files)
                 }}
-                className={['mt-2 rounded-xl border-2 border-dashed px-3 py-3 text-center', dragOver ? 'border-[#4f46e5] bg-[#e0e7ff]' : 'border-[#cbd5e1] bg-white'].join(' ')}
+                className={['mt-2 rounded-xl border-2 border-dashed px-3 py-3 text-center', dragOver ? 'border-[#2272eb] bg-[#dbeafe]' : 'border-[#cbd5e1] bg-white'].join(' ')}
               >
                 <input ref={uploadRef} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => void onUploadForms(e.target.files)} />
                 <p className="text-[13.5px] font-semibold text-[#334155]">공식 양식 PDF를 여기로 끌어다 놓으세요 (여러 개 가능)</p>
@@ -702,11 +712,11 @@ function ClaimFormTab(): JSX.Element {
                 const form = findForm(name)
                 const fx = findFax(name)
                 return (
-                  <li key={name} className={['rounded-xl border px-3 py-2.5', form ? 'border-[#a5b4fc] bg-[#eef2ff]' : 'border-[#fcd34d] bg-[#fef3c7]'].join(' ')}>
+                  <li key={name} className={['rounded-xl border px-3 py-2.5', form ? 'border-[#b3d4ff] bg-[#e8f3ff]' : 'border-[#fcd34d] bg-[#fef3c7]'].join(' ')}>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <div className={['text-[14px] font-extrabold', form ? 'text-[#3730a3]' : 'text-[#92400e]'].join(' ')}>{name || '보험사 미상'}</div>
-                        <div className={['text-[13.5px]', form ? 'text-[#4338ca]' : 'text-[#92400e]'].join(' ')}>
+                        <div className={['text-[14px] font-extrabold', form ? 'text-[#1957c2]' : 'text-[#92400e]'].join(' ')}>{name || '보험사 미상'}</div>
+                        <div className={['text-[13.5px]', form ? 'text-[#1b64da]' : 'text-[#92400e]'].join(' ')}>
                           {form ? `공식 양식 등록됨${form.fileName ? ` · ${form.fileName}` : ''}` : `공식 양식 미등록 — ${canManageForms ? '왼쪽 점선 칸에 이 보험사 청구서 PDF를 등록하세요.' : '총무·대표에게 양식 등록을 요청하세요.'}`}
                         </div>
                         {fx ? <div className="mt-0.5 text-[13.5px] font-semibold text-[#065f46]">📠 접수 팩스 {fx.fax}{fx.label ? ` (${fx.label})` : ''}</div> : null}
@@ -716,7 +726,7 @@ function ClaimFormTab(): JSX.Element {
                           type="button"
                           onClick={() => void openOfficial(form)}
                           disabled={formBusy || !insuredName.trim()}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#4f46e5] px-3 py-2 text-[14.5px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#2272eb] px-3 py-2 text-[14.5px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                         >
                            작성
                         </button>
