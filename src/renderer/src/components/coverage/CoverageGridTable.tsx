@@ -672,8 +672,30 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
   )
 }
 
-/** 전체 보기 — 이전 보험(회사별) · 이전 합계 · 이후 합계 · 이후 보험(회사별)을 한 표에. 합계만 보기와 같은 모양. */
+const FULL_MODE_KEY = 'sj_ba_full_mode'
+type FullMode = 'excel' | 'change'
+function loadFullMode(): FullMode {
+  try {
+    return localStorage.getItem(FULL_MODE_KEY) === 'change' ? 'change' : 'excel'
+  } catch {
+    return 'excel'
+  }
+}
+
+/**
+ * 전체 보기 — 이전 보험(회사별) · 이전 합계 · 이후 합계 · 이후 보험(회사별)을 한 표에.
+ * 엑셀 모드(칸 테두리 + 분홍·초록 합계 칸)와 변화 모드(가운데 변화 칸, 합계만 진하게) 중에 고른다.
+ */
 function FullView({ g }: { g: CoverageGrid }): JSX.Element {
+  const [mode, setModeState] = useState<FullMode>(loadFullMode)
+  const setMode = (m: FullMode): void => {
+    setModeState(m)
+    try {
+      localStorage.setItem(FULL_MODE_KEY, m)
+    } catch {
+      /* 저장 못 해도 화면은 동작 */
+    }
+  }
   const tb = buildSideTable(g, 'before')
   const ta = buildSideTable(g, 'after')
   const bMap = new Map(tb.rows.map((r) => [r.key, r]))
@@ -684,139 +706,133 @@ function FullView({ g }: { g: CoverageGrid }): JSX.Element {
   const span = new Map<string, number>()
   rows.forEach((x) => span.set(groupOf(x), (span.get(groupOf(x)) ?? 0) + 1))
   const seen = new Set<string>()
+  const excel = mode === 'excel'
   // 칸 너비는 글자에 맞춰 좁게 — 표는 화면을 꽉 채우지 않고 필요한 만큼만
-  const W = 96
-  const W_GROUP = 98
-  const W_TOTAL = 122
-  const W_LABEL = 168
-  const LINE = 'border-b border-[#cbd5e1]'
-  const TD = `${LINE} overflow-hidden text-ellipsis whitespace-nowrap px-2.5 py-2.5 text-right text-[13.5px] tabular-nums`
-  const dash = <span className="text-[#64748b]">–</span>
-  /** 숫자는 크게, 단위(억·만원)는 작고 연하게 — 숫자가 먼저 눈에 들어오게 */
-  const amount = (v: GridValue | undefined, unit = 'text-[#64748b]'): JSX.Element => {
-    if (v == null || !isVal(v)) return dash
-    return (
-      <>
-        {fmtWonWords(v)
-          .split(/(억원|만원|억|원)/)
-          .filter(Boolean)
-          .map((part, i) => (/^(억원|만원|억|원)$/.test(part) ? <span key={i} className={`text-[11px] font-semibold ${unit}`}>{part}</span> : <span key={i}>{part}</span>))}
-      </>
-    )
-  }
-  const cell = (v: GridValue | undefined): JSX.Element => amount(v)
+  const W = 88
+  const W_GROUP = 84
+  const W_LABEL = 160
+  const W_TOTAL = 98
+  const W_CHANGE = 92
+  const width = W_GROUP + W_LABEL + (tb.plans.length + ta.plans.length) * W + W_TOTAL * 2 + (excel ? 0 : W_CHANGE)
+  const dash = <span className="text-[#94a3b8]">–</span>
+  const val = (v: GridValue | undefined): JSX.Element => (v != null && isVal(v) ? <>{fmtGrid(v)}</> : dash)
+  const won = (n: number): JSX.Element => (n ? <>{n.toLocaleString('ko-KR')}원</> : dash)
   const num = (v: GridValue): number => (typeof v === 'number' && v > 0 ? v : 0)
-  /** 합계 칸 아래 막대 — 이전·이후 중 큰 쪽을 꽉 찬 길이로 */
-  const bar = (v: GridValue, other: GridValue, color: string): JSX.Element | null => {
-    const max = Math.max(num(v), num(other))
-    if (!max) return null
-    return (
-      <div className="mt-1 h-[5px] w-full rounded-full bg-white/70">
-        <div className="ml-auto h-full rounded-full" style={{ width: `${Math.max(6, Math.round((num(v) / max) * 100))}%`, background: color }} />
-      </div>
-    )
-  }
+  const chip = (text: string): JSX.Element => <span className="inline-block whitespace-nowrap rounded-lg bg-[#059669] px-2 py-0.5 text-[12.5px] font-extrabold tabular-nums text-white">{text}</span>
+
+  // 모드별 칸 모양
+  const BOX = excel ? 'border border-[#94a3b8]' : ''
+  const TH = excel ? `${BOX} bg-[#1f3864] px-2.5 py-2 text-[12.5px] font-bold text-white` : 'border-b-2 border-[#0e1e3a] px-2.5 py-2 text-[12.5px] font-bold text-[#475569]'
+  const TD_BASE = 'overflow-hidden text-ellipsis whitespace-nowrap px-2.5 py-2 text-right text-[13.5px] tabular-nums'
+  const tdPlan = excel ? `${TD_BASE} ${BOX} font-medium text-[#0e1e3a]` : `${TD_BASE} font-medium text-[#64748b]`
+  const tdBefore = excel ? `${TD_BASE} ${BOX} bg-[#f4cccc] text-[15px] font-extrabold text-[#0e1e3a]` : `${TD_BASE} text-[15.5px] font-extrabold text-[#0e1e3a]`
+  const tdAfter = (up: boolean): string => (excel ? `${TD_BASE} ${BOX} bg-[#d9ead3] text-[15px] font-extrabold text-[#0e1e3a]` : `${TD_BASE} text-[15.5px] font-extrabold ${up ? 'text-[#059669]' : 'text-[#0e1e3a]'}`)
+  const rowLine = (first: boolean): string => (excel ? '' : first ? 'border-t-2 border-[#64748b]' : 'border-t border-[#cbd5e1]')
   const planTh = (p: (typeof tb.plans)[number], i: number, fallback: string): JSX.Element => (
-    <th key={p.id} className="border-b-2 border-[#475569] px-2.5 py-2 text-right font-semibold">
-      <div className="truncate text-[13px] font-bold text-[#0e1e3a]" title={p.label}>
+    <th key={p.id} className={`${TH} text-right`}>
+      <div className="truncate" title={[p.label, p.product].filter(Boolean).join(' · ')}>
         {p.label || `${fallback} ${i + 1}`}
       </div>
-      {p.product ? (
-        <div className="truncate text-[11px] font-semibold text-[#334155]" title={p.product}>
-          {p.product}
-        </div>
-      ) : null}
     </th>
   )
-  const won = (n: number): JSX.Element => (n ? <>{n.toLocaleString('ko-KR')}원</> : dash)
-  const B_BG = 'bg-[#e2e8f0]'
-  const A_BG = 'bg-[#d1fae5]'
+  const premDiff = ta.premium - tb.premium
   return (
-    <div className="-mx-1 overflow-x-auto px-1">
-      <table data-no-stack className="table-fixed border-collapse text-[#0e1e3a]" style={{ width: W_GROUP + W_LABEL + (tb.plans.length + ta.plans.length) * W + W_TOTAL * 2 }}>
-        <colgroup>
-          <col style={{ width: W_GROUP }} />
-          <col style={{ width: W_LABEL }} />
-          {[...tb.plans, null, null, ...ta.plans].map((p, i) => (
-            <col key={p?.id ?? `t${i}`} style={{ width: p ? W : W_TOTAL }} />
+    <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="inline-flex rounded-lg border border-[#cbd5e1] bg-white p-0.5 text-[12.5px] font-bold" role="tablist" aria-label="표 모양 고르기">
+          {(
+            [
+              ['excel', '엑셀 모드'],
+              ['change', '변화 모드']
+            ] as const
+          ).map(([k, label]) => (
+            <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)} className={['rounded-md px-3 py-1 transition', mode === k ? 'bg-[#1f3864] text-white' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
+              {label}
+            </button>
           ))}
-        </colgroup>
-        <thead>
-          <tr className="text-[12px] font-bold">
-            <th colSpan={2} />
-            <th colSpan={tb.plans.length + 1} className="rounded-t-xl bg-[#1e293b] px-3 py-1.5 text-center text-[13px] text-white">
-              이전 보험
-            </th>
-            <th colSpan={ta.plans.length + 1} className="rounded-t-xl bg-[#065f46] px-3 py-1.5 text-center text-[13px] text-white">
-              이후 보험
-            </th>
-          </tr>
-          <tr className="bg-[#cbd5e1] text-[12.5px] text-[#0e1e3a]">
-            <th className="border-b-2 border-[#475569] px-3 py-2 text-left font-bold">구분</th>
-            <th className="border-b-2 border-[#475569] px-3 py-2 text-left font-bold">담보</th>
-            {tb.plans.map((p, i) => planTh(p, i, '이전 보험'))}
-            <th className={`border-b-2 border-[#475569] px-2.5 py-2 text-right text-[13px] font-bold text-[#0e1e3a] ${B_BG}`}>이전 합계</th>
-            <th className={`border-b-2 border-[#475569] px-2.5 py-2 text-right text-[13px] font-extrabold text-[#064e3b] ${A_BG}`}>이후 합계</th>
-            {ta.plans.map((p, i) => planTh(p, i, '이후 보험'))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((x) => {
-            const grp = groupOf(x)
-            const first = !seen.has(grp)
-            seen.add(grp)
-            const bt = x.b?.total ?? null
-            const at = x.a?.total ?? null
-            const up = isVal(at) && (!isVal(bt) || (typeof at === 'number' && typeof bt === 'number' && at > bt))
-            return (
-              <tr key={x.key} className={first ? 'border-t-2 border-[#475569]' : undefined}>
-                {first ? (
-                  <td rowSpan={span.get(grp)} className={`${LINE} break-keep px-3 py-2.5 align-top text-[14.5px] font-black text-[#0e1e3a]`}>
-                    {(SIMPLE_GROUPS[grp] ?? SIMPLE_GROUPS['기타']).name}
-                  </td>
-                ) : null}
-                <td className={`${LINE} break-keep px-3 py-2.5 text-[13.5px] font-bold`}>{(x.b ?? x.a)!.label}</td>
-                {tb.plans.map((p, i) => (
-                  <td key={p.id} className={`${TD} font-medium text-[#334155]`}>
-                    {cell(x.b?.values[i])}
-                  </td>
-                ))}
-                <td className={`${TD} text-[15.5px] font-extrabold ${B_BG}`}>
-                  {cell(bt)}
-                  {bar(bt, at, '#475569')}
-                </td>
-                <td className={`${TD} text-[15.5px] font-extrabold ${A_BG} ${up ? 'text-[#065f46]' : ''}`}>
-                  {up ? <span className="mr-0.5 text-[11px]">▲</span> : null}
-                  {amount(at, up ? 'text-[#047857]' : 'text-[#64748b]')}
-                  {bar(at, bt, up ? '#059669' : '#475569')}
-                </td>
-                {ta.plans.map((p, i) => (
-                  <td key={p.id} className={`${TD} font-medium text-[#334155]`}>
-                    {cell(x.a?.values[i])}
-                  </td>
-                ))}
-              </tr>
-            )
-          })}
-          <tr className="border-t-2 border-[#475569] text-[14px] font-extrabold">
-            <td colSpan={2} className="px-3 py-3">
-              월 보험료
-            </td>
+        </div>
+        <span className="text-[12px] font-semibold text-[#64748b]">단위 만원</span>
+      </div>
+      <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <table data-no-stack className="table-fixed border-collapse text-[#0e1e3a]" style={{ width }}>
+          <colgroup>
+            <col style={{ width: W_GROUP }} />
+            <col style={{ width: W_LABEL }} />
             {tb.plans.map((p) => (
-              <td key={p.id} className="px-2.5 py-3 text-right tabular-nums text-[#0e1e3a]">
-                {won(p.premium)}
-              </td>
+              <col key={p.id} style={{ width: W }} />
             ))}
-            <td className={`rounded-b-xl px-3 py-3 text-right tabular-nums ${B_BG}`}>{won(tb.premium)}</td>
-            <td className={`rounded-b-xl px-3 py-3 text-right tabular-nums ${A_BG} ${ta.premium < tb.premium ? 'text-[#047857]' : ''}`}>{won(ta.premium)}</td>
+            <col style={{ width: W_TOTAL }} />
+            {excel ? null : <col style={{ width: W_CHANGE }} />}
+            <col style={{ width: W_TOTAL }} />
             {ta.plans.map((p) => (
-              <td key={p.id} className="px-2.5 py-3 text-right tabular-nums text-[#0e1e3a]">
-                {won(p.premium)}
-              </td>
+              <col key={p.id} style={{ width: W }} />
             ))}
-          </tr>
-        </tbody>
-      </table>
+          </colgroup>
+          <thead>
+            <tr>
+              <th className={`${TH} text-left`}>구분</th>
+              <th className={`${TH} text-left`}>담보</th>
+              {tb.plans.map((p, i) => planTh(p, i, '이전 보험'))}
+              <th className={`${TH} text-right ${excel ? '!bg-[#7f1d1d]' : '!text-[#0e1e3a]'}`}>이전 합계</th>
+              {excel ? null : <th className={`${TH} text-center`}>변화</th>}
+              <th className={`${TH} text-right ${excel ? '!bg-[#14532d]' : '!text-[#0e1e3a]'}`}>이후 합계</th>
+              {ta.plans.map((p, i) => planTh(p, i, '이후 보험'))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((x) => {
+              const grp = groupOf(x)
+              const first = !seen.has(grp)
+              seen.add(grp)
+              const bt = x.b?.total ?? null
+              const at = x.a?.total ?? null
+              const diff = num(at) - num(bt)
+              const up = isVal(at) && (!isVal(bt) || diff > 0)
+              return (
+                <tr key={x.key} className={rowLine(first)}>
+                  {first ? (
+                    <td rowSpan={span.get(grp)} className={excel ? `${BOX} break-keep bg-[#f8fafc] px-2 py-2 text-center text-[14px] font-extrabold` : 'break-keep px-2.5 py-2 align-top text-[14.5px] font-extrabold'}>
+                      {(SIMPLE_GROUPS[grp] ?? SIMPLE_GROUPS['기타']).name}
+                    </td>
+                  ) : null}
+                  <td className={`${BOX} break-keep px-2.5 py-2 text-[13.5px] font-bold`}>{(x.b ?? x.a)!.label}</td>
+                  {tb.plans.map((p, i) => (
+                    <td key={p.id} className={tdPlan}>
+                      {val(x.b?.values[i])}
+                    </td>
+                  ))}
+                  <td className={tdBefore}>{val(bt)}</td>
+                  {excel ? null : <td className="px-1 py-1.5 text-center">{up && diff > 0 ? chip(`+${fmtGrid(diff)}`) : up ? chip('신규') : dash}</td>}
+                  <td className={tdAfter(up)}>{val(at)}</td>
+                  {ta.plans.map((p, i) => (
+                    <td key={p.id} className={tdPlan}>
+                      {val(x.a?.values[i])}
+                    </td>
+                  ))}
+                </tr>
+              )
+            })}
+            <tr className={excel ? 'bg-[#e7e6e6] font-extrabold' : 'border-t-2 border-[#0e1e3a] font-extrabold'}>
+              <td colSpan={2} className={`${BOX} px-2.5 py-2.5 text-[13.5px]`}>
+                월 보험료
+              </td>
+              {tb.plans.map((p) => (
+                <td key={p.id} className={`${TD_BASE} ${BOX} text-[13px]`}>
+                  {won(p.premium)}
+                </td>
+              ))}
+              <td className={`${TD_BASE} ${BOX} text-[13.5px] ${excel ? 'bg-[#f4cccc]' : ''}`}>{won(tb.premium)}</td>
+              {excel ? null : <td className="px-1 py-1.5 text-center">{premDiff < 0 ? chip(`−${Math.abs(premDiff).toLocaleString('ko-KR')}원`) : premDiff > 0 ? <span className="text-[12.5px] font-bold text-[#be123c]">+{premDiff.toLocaleString('ko-KR')}원</span> : dash}</td>}
+              <td className={`${TD_BASE} ${BOX} text-[13.5px] ${excel ? 'bg-[#d9ead3]' : premDiff < 0 ? 'text-[#059669]' : ''}`}>{won(ta.premium)}</td>
+              {ta.plans.map((p) => (
+                <td key={p.id} className={`${TD_BASE} ${BOX} text-[13px]`}>
+                  {won(p.premium)}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }
