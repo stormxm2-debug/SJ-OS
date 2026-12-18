@@ -677,6 +677,36 @@ const simpleLabel = (l: string): string => {
   return SIMPLE_LABEL[l] || l
 }
 
+/** 한 쪽(이전 보험 / 이후 보험)을 증권별로 펼친 깔끔한 표의 한 줄 */
+export interface SideRow {
+  key: string
+  group: string
+  label: string
+  /** 증권별 값 — SideTable.plans 와 같은 순서 */
+  values: GridValue[]
+  total: GridValue
+}
+export interface SideTable {
+  plans: GridPlan[]
+  rows: SideRow[]
+  premium: number
+}
+
+/** 이전 보험(before) 또는 이후 보험(after)을 증권별로 정리한 표. 그 쪽에 값이 없는 줄은 뺀다. */
+export function buildSideTable(g: CoverageGrid, side: 'before' | 'after'): SideTable {
+  const plans = side === 'before' ? (g.beforePlans ?? []) : g.plans
+  const rows: SideRow[] = []
+  for (const r of g.rows) {
+    if (r.extra) continue
+    const values = side === 'before' ? (r.beforeBy ?? []) : r.plans
+    const total = side === 'before' ? r.before : afterValue(r)
+    if (!has(total) && !values.some(has)) continue
+    const label = simpleLabel(r.label) + (r.pairId ? (r.side ? ' (상해)' : ' (질병)') : '')
+    rows.push({ key: r.key, group: rowGroup(r), label, values: plans.map((_, i) => values[i] ?? null), total })
+  }
+  return { plans, rows, premium: side === 'before' ? g.beforePremium : gridPremiumAfter(g) }
+}
+
 export interface SimpleRow {
   key: string
   group: string
@@ -724,10 +754,11 @@ export function fmtWonWords(v: GridValue): string {
 export const CHANGE_LABEL: Record<ChangeKind, { text: string; color: string; bg: string }> = {
   up: { text: '▲ 늘어남', color: '#047857', bg: '#d1fae5' },
   new: { text: '✨ 신규', color: '#047857', bg: '#d1fae5' },
-  down: { text: '▼ 줄어듦', color: '#be123c', bg: '#ffe4e6' },
-  gone: { text: '✕ 없어짐', color: '#be123c', bg: '#ffe4e6' },
-  same: { text: '= 동일', color: '#64748b', bg: '#f1f5f9' },
-  keep: { text: '= 유지', color: '#64748b', bg: '#f1f5f9' },
+  // 변화 칸에는 좋아진 것(늘어남·신규)만 적는다 — 줄었거나 같은 줄은 빈칸
+  down: { text: '', color: '#64748b', bg: '#f1f5f9' },
+  gone: { text: '', color: '#64748b', bg: '#f1f5f9' },
+  same: { text: '', color: '#64748b', bg: '#f1f5f9' },
+  keep: { text: '', color: '#64748b', bg: '#f1f5f9' },
   none: { text: '', color: '#64748b', bg: '#f1f5f9' }
 }
 
@@ -767,7 +798,7 @@ function addSimpleSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: {
   put(2, 1, `현재 월 보험료\n${g.beforePremium.toLocaleString('ko-KR')}원`, { bold: true, color: '#475569', size: 12 }, 2)
   put(2, 3, `변경 후 월 보험료\n${after.toLocaleString('ko-KR')}원`, { bold: true, color: '#065f46', bg: '#ecfdf5', size: 12 })
   put(2, 4, diff <= 0 ? `매달 절약\n${Math.abs(diff).toLocaleString('ko-KR')}원` : `매달 증가\n${diff.toLocaleString('ko-KR')}원`, { bold: true, color: '#ffffff', bg: diff <= 0 ? '#059669' : '#be123c', size: 12 })
-  put(2, 5, `▲ 늘어남 ${cnt.up} · ✨ 신규 ${cnt.new}\n▼ 줄어듦 ${cnt.down} · ✕ 없어짐 ${cnt.gone}`, { bold: true, size: 10.5 })
+  put(2, 5, `▲ 늘어남 ${cnt.up} · ✨ 신규 ${cnt.new}`, { bold: true, size: 10.5 })
   ws.getRow(2).height = 52
   ws.getRow(3).height = 8
   const H = (c: number, v: string, bg: string, c2?: number): void => put(4, c, v, { bg, color: '#ffffff', bold: true, align: 'center' }, c2)
@@ -789,7 +820,7 @@ function addSimpleSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: {
       const two = (v: [GridValue, GridValue]): string => `질병 ${isSet(v[0]) ? fmtWonWords(v[0]) : '없음'}  |  상해 ${isSet(v[1]) ? fmtWonWords(v[1]) : '없음'}`
       put(r, 3, two(x.pair.before), { bold: true, align: 'right', color: '#475569', bg: gm.bg, size: 10 })
       put(r, 4, two(x.pair.after), { bold: true, align: 'right', color: '#065f46', bg: '#f0fdf4', size: 10.5 })
-      put(r, 5, x.pair.change.map((c, i) => `${i ? '상해' : '질병'} ${CHANGE_LABEL[c.kind].text.split(' ')[0] || '—'}`).join('  '), { bold: true, align: 'center', size: 10 })
+      put(r, 5, x.pair.change.map((c, i) => (CHANGE_LABEL[c.kind].text ? `${i ? '상해' : '질병'} ${CHANGE_LABEL[c.kind].text.split(' ')[0]}` : '')).filter(Boolean).join('  '), { bold: true, align: 'center', size: 10 })
     } else {
       put(r, 3, isSet(x.before) ? fmtWonWords(x.before) : '없음', { bold: true, align: 'right', color: isSet(x.before) ? '#475569' : '#94a3b8', bg: gm.bg })
       put(r, 4, isSet(x.after) ? fmtWonWords(x.after) : x.change.kind === 'keep' ? '기존 유지' : '없음', { bold: true, align: 'right', color: isSet(x.after) || x.change.kind === 'keep' ? '#065f46' : '#be123c', bg: '#f0fdf4', size: 12 })
