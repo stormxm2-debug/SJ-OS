@@ -17,14 +17,15 @@ export interface PageImage {
 
 const RENDER_SCALE = 2
 
-/** 지정한 쪽들을 그림으로 그린다. pdf.js 가 버퍼를 넘겨 가져가므로 매번 새로 읽은 버퍼를 준다. */
-export async function renderPages(file: File, pageNums: number[]): Promise<PageImage[]> {
+/** 쪽들을 그림으로 그린다 (pageNums 를 안 주면 모든 쪽). pdf.js 가 버퍼를 넘겨 가져가므로 매번 새로 읽은 버퍼를 준다. */
+export async function renderPages(file: File, pageNums?: number[]): Promise<PageImage[]> {
   const pdfjs = await loadPdfjs()
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) })
   const doc = await task.promise
   const out: PageImage[] = []
   try {
-    for (const pageNum of pageNums) {
+    const nums = pageNums ?? Array.from({ length: doc.numPages }, (_, i) => i + 1)
+    for (const pageNum of nums) {
       if (pageNum < 1 || pageNum > doc.numPages) continue
       const page = await doc.getPage(pageNum)
       const base = page.getViewport({ scale: 1 })
@@ -93,12 +94,13 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 
 /**
  * X를 그린 페이지들을 위아래로 이어 붙여 PNG 한 장으로 만든다.
- * 맨 위에 "회사 · 뺄 특약 N개" 머리줄을 붙인다 — 매니저가 받자마자 무슨 그림인지 알게.
+ * 2026-12-18 대표 지시: PDF 원본 그대로 — 쪽 전체·모든 쪽, 머리줄 없이 (title·cropBottom 을 안 주면 그렇게 된다).
  */
 export async function markedImage(
   pages: PageImage[],
   marks: { pageNum: number; box: RowBox }[],
-  title: string,
+  /** 맨 위 머리줄 — 비우면 PDF 원본 그대로(머리줄 없이) */
+  title = '',
   /** 쪽마다 이 높이(PDF 기준) 아래의 빈 곳은 잘라낸다 */
   cropBottom: Record<number, number> = {}
 ): Promise<Blob> {
@@ -109,7 +111,7 @@ export async function markedImage(
     const c = cropBottom[p.pageNum]
     return Math.round(Math.min(imgs[i].naturalHeight, c ? c * s : imgs[i].naturalHeight))
   })
-  const headH = 64
+  const headH = title ? 64 : 0
   const gap = 12
   const height = headH + shownH.reduce((n, h) => n + h + gap, 0)
   const canvas = document.createElement('canvas')
@@ -119,12 +121,14 @@ export async function markedImage(
   if (!ctx) throw new Error('그림을 만들지 못했습니다.')
   ctx.fillStyle = '#e2e8f0'
   ctx.fillRect(0, 0, width, height)
-  ctx.fillStyle = '#0e1e3a'
-  ctx.fillRect(0, 0, width, headH)
-  ctx.fillStyle = '#ffffff'
-  ctx.font = 'bold 28px "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(title, 24, headH / 2)
+  if (title) {
+    ctx.fillStyle = '#0e1e3a'
+    ctx.fillRect(0, 0, width, headH)
+    ctx.fillStyle = '#ffffff'
+    ctx.font = 'bold 28px "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(title, 24, headH / 2)
+  }
 
   let y = headH
   pages.forEach((p, i) => {
