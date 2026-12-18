@@ -335,6 +335,146 @@ export default function SupabaseAttendanceManager(): JSX.Element {
       <h2 className="px-1 text-[22px] font-extrabold leading-snug text-[#0e1e3a]">
         {session.name || '직원'}님, {greeting}
       </h2>
+      {/* 관리자/팀장 — 출근 현황판 (날짜 이동 가능) + 월별 벌금 정산 — 한눈에 보이게 별도 카드 */}
+      {admin ? (
+          <div className="space-y-3 rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-4 text-[#0e1e3a] sm:px-5">
+            {/* 조회 날짜 이동 — ◀ 이전날 / 달력 / 다음날 ▶ / 오늘 복귀 */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 text-[18px] font-extrabold text-[#0e1e3a]">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e8f3ff]">
+                  <CalendarDays className="h-4 w-4 text-[#2272eb]" />
+                </span>
+                출근 현황판
+                {boardIsWeekend ? <span className="rounded-full bg-[#fef3c7] px-2.5 py-1 text-[12px] font-bold text-[#92400e]">주말 — 미출근 표시는 참고용</span> : null}
+                <span className="rounded-full bg-[#e8f3ff] px-3 py-1 text-[13px] font-extrabold text-[#1b64da]">
+                  {boardLabel} 출근 <span className="tabular-nums">{boardCheckIns.length}</span>명
+                </span>
+                {roster.length === 0 ? (
+                  <>
+                    <span className="rounded-full bg-[#fef3c7] px-3 py-1 text-[13px] font-extrabold text-[#92400e]">지각 {boardLate.length}명</span>
+                    <span className="rounded-full bg-[#ffe4e6] px-3 py-1 text-[13px] font-extrabold text-[#be123c]">미출근 {boardAbsent.length}명</span>
+                  </>
+                ) : null}
+                <span className="rounded-full bg-[#ffe4e6] px-3 py-1 text-[13px] font-extrabold text-[#be123c]">
+                  벌금 <span className="tabular-nums">{feeLabel(boardFeeSum)}</span>
+                </span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setBoardDate(shiftDateKey(boardDate, -1))}
+                  aria-label="이전 날짜"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f8fafc]"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <input
+                  type="date"
+                  value={boardDate}
+                  max={toDateKey(now)}
+                  onChange={(e) => {
+                    if (e.target.value && e.target.value <= toDateKey(now)) setBoardDate(e.target.value)
+                  }}
+                  className="h-9 rounded-xl border border-[#e2e8f0] bg-white px-3 text-[14px] font-bold text-[#0e1e3a] outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setBoardDate(shiftDateKey(boardDate, 1))}
+                  disabled={boardIsToday}
+                  aria-label="다음 날짜"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+                {!boardIsToday ? (
+                  <button
+                    type="button"
+                    onClick={() => setBoardDate(toDateKey(new Date()))}
+                    className="h-9 rounded-xl bg-[#2272eb] px-3 text-[13px] font-bold text-white hover:bg-[#1b64da]"
+                  >
+                    오늘
+                  </button>
+                ) : null}
+              </div>
+            </div>
+
+            {/* 출근 현황 — 상태별 칸으로 한눈에 (미출근·지각이 왼쪽) */}
+            {roster.length > 0 ? (
+              <div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                  {ROSTER_GROUPS.map((g) => {
+                    const people = roster.filter((r) => r.state === g.state)
+                    const t = (r?: AttendanceWithStaff): string =>
+                      r ? new Date(r.timestamp).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : ''
+                    return (
+                      <div key={g.state} className="overflow-hidden rounded-2xl border" style={{ borderColor: g.bd, background: people.length ? g.bg : '#f8fafc' }}>
+                        <div className="flex items-center justify-between px-3 py-1.5" style={{ background: people.length ? g.head : '#f1f5f9' }}>
+                          <span className="text-[14px] font-extrabold" style={{ color: people.length ? g.text : '#64748b' }}>
+                            {g.state === 'in' && !boardIsToday ? '출근' : g.label}
+                          </span>
+                          <span className="text-[18px] font-extrabold tabular-nums" style={{ color: people.length ? g.text : '#94a3b8' }}>{people.length}</span>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 p-2">
+                          {people.length === 0 ? <div className="px-1 py-0.5 text-[12px] font-semibold text-[#94a3b8]">없음</div> : null}
+                          {people.map(({ staff, rin, rout }) => (
+                            <span
+                              key={staff.id}
+                              title={[staff.name, rin ? `${t(rin)} 출근` : '', rout ? `${t(rout)} 퇴근` : '', g.state === 'late' ? `벌금 ${feeLabel(rin?.lateFee ?? 0)}` : ''].filter(Boolean).join(' · ')}
+                              className="inline-flex max-w-full items-center gap-1 rounded-lg bg-white px-2 py-1 shadow-[0_0_0_1px_rgba(15,23,42,0.06)]"
+                            >
+                              <span className="truncate text-[14px] font-bold text-[#0e1e3a]">{staff.name || '이름 미상'}</span>
+                              {rin ? (
+                                <span className="text-[11.5px] font-semibold tabular-nums text-[#64748b]">
+                                  {shortTime(rin.timestamp)}{rout ? `→${shortTime(rout.timestamp)}` : ''}
+                                </span>
+                              ) : null}
+                              {g.state === 'absent' && staff.phone && boardIsToday ? (
+                                <a href={`tel:${staff.phone}`} aria-label={`${staff.name} 전화`} className="ml-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#e11d48] text-white active:brightness-110">
+                                  <Phone className="h-3.5 w-3.5" />
+                                </a>
+                              ) : null}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:items-start">
+            {/* 직출 승인/반려 + 잠시 멈춤 관리 (관리자) */}
+            <AttendanceManageCard
+              staff={staffList.map((s) => ({ id: s.id, name: s.name }))}
+              paused={pausedList}
+              onChanged={() => {
+                void load()
+                void loadExtras()
+              }}
+            />
+
+            {monthlyFines.length > 0 ? (
+              <div className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
+                <div className="mb-2 flex items-baseline justify-between gap-2">
+                  <span className="text-[15px] font-extrabold text-[#0e1e3a]">{now.getMonth() + 1}월 벌금 정산</span>
+                  <span className="text-[14px] font-extrabold tabular-nums text-[#be123c]">합계 {feeLabel(monthlyFines.reduce((s, f) => s + f.sum, 0))}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {monthlyFines.map((f) => (
+                    <span key={f.name} className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[13px] shadow-[0_0_0_1px_rgba(15,23,42,0.06)]">
+                      <span className="font-bold text-[#0e1e3a]">{f.name || '이름 미상'}</span>
+                      <span className="text-[12px] text-[#64748b]">{f.count}회</span>
+                      <span className="font-bold tabular-nums text-[#be123c]">{feeLabel(f.sum)}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+            </div>
+          </div>
+        ) : null}
+
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
       <div className="rounded-[22px] bg-[#2272eb] p-5 text-white">
         <div className="flex items-center justify-between gap-2">
@@ -443,158 +583,6 @@ export default function SupabaseAttendanceManager(): JSX.Element {
 
       </div>
       </div>
-
-      {/* 관리자/팀장 — 출근 현황판 (날짜 이동 가능) + 월별 벌금 정산 — 한눈에 보이게 별도 카드 */}
-      {admin ? (
-          <div className="space-y-4 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-5 text-[#0e1e3a]">
-            {/* 조회 날짜 이동 — ◀ 이전날 / 달력 / 다음날 ▶ / 오늘 복귀 */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-[18px] font-extrabold text-[#0e1e3a]">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e8f3ff]">
-                  <CalendarDays className="h-4 w-4 text-[#2272eb]" />
-                </span>
-                출근 현황판
-                {boardIsWeekend ? <span className="rounded-full bg-[#fef3c7] px-2.5 py-1 text-[12px] font-bold text-[#92400e]">주말 — 미출근 표시는 참고용</span> : null}
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setBoardDate(shiftDateKey(boardDate, -1))}
-                  aria-label="이전 날짜"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f8fafc]"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <input
-                  type="date"
-                  value={boardDate}
-                  max={toDateKey(now)}
-                  onChange={(e) => {
-                    if (e.target.value && e.target.value <= toDateKey(now)) setBoardDate(e.target.value)
-                  }}
-                  className="h-9 rounded-xl border border-[#e2e8f0] bg-white px-3 text-[14px] font-bold text-[#0e1e3a] outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setBoardDate(shiftDateKey(boardDate, 1))}
-                  disabled={boardIsToday}
-                  aria-label="다음 날짜"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-                {!boardIsToday ? (
-                  <button
-                    type="button"
-                    onClick={() => setBoardDate(toDateKey(new Date()))}
-                    className="h-9 rounded-xl bg-[#2272eb] px-3 text-[13px] font-bold text-white hover:bg-[#1b64da]"
-                  >
-                    오늘
-                  </button>
-                ) : null}
-              </div>
-            </div>
-
-            {/* 요약 한 줄 — 상태별 인원은 아래 칸 머리에 있으므로 여기서는 합계만 */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[#e8f3ff] px-3 py-1.5 text-[14px] font-extrabold text-[#1b64da]">
-                {boardLabel} 출근 <span className="tabular-nums">{boardCheckIns.length}</span>명
-              </span>
-              {roster.length === 0 ? (
-                <>
-                  <span className="rounded-full bg-[#fef3c7] px-3 py-1.5 text-[14px] font-extrabold text-[#92400e]">지각 {boardLate.length}명</span>
-                  <span className="rounded-full bg-[#ffe4e6] px-3 py-1.5 text-[14px] font-extrabold text-[#be123c]">미출근 {boardAbsent.length}명</span>
-                </>
-              ) : null}
-              <span className="rounded-full bg-[#ffe4e6] px-3 py-1.5 text-[14px] font-extrabold text-[#be123c]">
-                {boardLabel} 벌금 합계 <span className="tabular-nums">{feeLabel(boardFeeSum)}</span>
-              </span>
-            </div>
-
-            {/* 출근 현황 — 상태별 칸으로 한눈에 (미출근·지각이 왼쪽) */}
-            {roster.length > 0 ? (
-              <div>
-                <div className="mb-2 text-[13px] font-bold text-[#64748b]">
-                  {boardLabel} 출근 현황 · 자동 체크 {roster.length}명
-                </div>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
-                  {ROSTER_GROUPS.map((g) => {
-                    const people = roster.filter((r) => r.state === g.state)
-                    const t = (r?: AttendanceWithStaff): string =>
-                      r ? new Date(r.timestamp).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : ''
-                    return (
-                      <div key={g.state} className="overflow-hidden rounded-2xl border" style={{ borderColor: g.bd, background: people.length ? g.bg : '#f8fafc' }}>
-                        <div className="flex items-center justify-between px-3 py-2" style={{ background: people.length ? g.head : '#f1f5f9' }}>
-                          <span className="text-[14px] font-extrabold" style={{ color: people.length ? g.text : '#64748b' }}>
-                            {g.state === 'in' && !boardIsToday ? '출근' : g.label}
-                          </span>
-                          <span className="text-[18px] font-extrabold tabular-nums" style={{ color: people.length ? g.text : '#94a3b8' }}>{people.length}</span>
-                        </div>
-                        <div className="space-y-1 p-2">
-                          {people.length === 0 ? <div className="px-1 py-1 text-[12px] font-semibold text-[#94a3b8]">없음</div> : null}
-                          {people.map(({ staff, rin, rout }) => (
-                            <div key={staff.id} className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-2">
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-[15px] font-bold text-[#0e1e3a]">{staff.name || '이름 미상'}</div>
-                                {rin ? (
-                                  <div className="text-[12px] font-semibold tabular-nums text-[#64748b]">
-                                    {t(rin)}{rout ? ` → ${t(rout)}` : ''}
-                                  </div>
-                                ) : null}
-                                {g.state === 'late' ? <div className="text-[12px] font-bold text-[#be123c]">벌금 {feeLabel(rin?.lateFee ?? 0)}</div> : null}
-                              </div>
-                              {g.state === 'absent' && staff.phone && boardIsToday ? (
-                                <a
-                                  href={`tel:${staff.phone}`}
-                                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#e11d48] px-2.5 py-1.5 text-[12px] font-bold text-white active:brightness-110"
-                                >
-                                  <Phone className="h-3.5 w-3.5" /> 전화
-                                </a>
-                              ) : null}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:items-start">
-            {/* 직출 승인/반려 + 잠시 멈춤 관리 (관리자) */}
-            <AttendanceManageCard
-              staff={staffList.map((s) => ({ id: s.id, name: s.name }))}
-              paused={pausedList}
-              onChanged={() => {
-                void load()
-                void loadExtras()
-              }}
-            />
-
-            {monthlyFines.length > 0 ? (
-              <div className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
-                <div className="mb-2 text-[15px] font-extrabold text-[#0e1e3a]">
-                  {now.getMonth() + 1}월 벌금 정산 <span className="text-[12px] font-semibold text-[#64748b]">지각 횟수 · 누적 벌금</span>
-                </div>
-                <div className="space-y-1">
-                  {monthlyFines.map((f) => (
-                    <div key={f.name} className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-[14px]">
-                      <span className="font-bold text-[#0e1e3a]">{f.name || '이름 미상'}</span>
-                      <span className="text-[13px] text-[#64748b]">{f.count}회</span>
-                      <span className="ml-auto font-bold tabular-nums text-rose-600">{feeLabel(f.sum)}</span>
-                    </div>
-                  ))}
-                  <div className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-[14px] font-extrabold">
-                    <span className="text-[#0e1e3a]">합계</span>
-                    <span className="tabular-nums text-rose-600">{feeLabel(monthlyFines.reduce((s, f) => s + f.sum, 0))}</span>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-            </div>
-          </div>
-        ) : null}
 
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
         {/* Records — photo cards */}
@@ -721,6 +709,11 @@ function ConfirmBar({ text, onYes, onNo }: { text: string; onYes: () => void; on
       </div>
     </div>
   )
+}
+/** '08:53' 처럼 짧은 24시간 표기 — 칩에 여러 명이 한 줄로 들어가게 */
+function shortTime(ts: string): string {
+  const d = new Date(ts)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 // 출근 현황판 상태별 칸 — 미출근·지각을 왼쪽에 두어 먼저 보이게
 const ROSTER_GROUPS = [
