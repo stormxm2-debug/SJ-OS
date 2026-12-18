@@ -8,7 +8,10 @@ interface CardProps {
   className?: string
 }
 
-/** Panel container used by every dashboard section. */
+/**
+ * Panel container used by every dashboard section.
+ * 2026-12-18 UI 개편(D안): 둥근 흰 칸 + 굵은 제목, 그림자·제목 밑줄 없이 단순하게. 글자색은 컨테이너에 명시.
+ */
 export default function Card({
   title,
   icon,
@@ -19,22 +22,22 @@ export default function Card({
   return (
     <section
       className={[
-        'rounded-2xl border border-slate-800 bg-white shadow-sm shadow-slate-400/15',
+        'rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]',
         className ?? ''
       ].join(' ')}
     >
       {(title || action) && (
-        <header className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
+        <header className="flex items-center justify-between gap-2 px-5 pb-1 pt-4">
           <div className="flex items-center gap-2">
-            {icon && <span className="text-slate-400">{icon}</span>}
+            {icon && <span className="text-[#64748b]">{icon}</span>}
             {title && (
-              <h2 className="text-sm font-semibold tracking-tight text-slate-100">{title}</h2>
+              <h2 className="text-[15px] font-extrabold tracking-tight text-[#0e1e3a]">{title}</h2>
             )}
           </div>
           {action}
         </header>
       )}
-      <div className="p-5">{children}</div>
+      <div className={title || action ? 'px-5 pb-5 pt-3' : 'p-5'}>{children}</div>
     </section>
   )
 }

@@ -43,7 +43,20 @@ module.exports = {
           900: '#ffffff',
           950: '#f5f8fd'
         },
-        indigo: readable('#4f46e5', '#4338ca'),
+        // 앱의 주 강조색 — 2026-12-18 UI 개편(D안)에서 남보라(indigo) 대신 선명한 파랑으로 통일.
+        // 화면들이 이미 쓰는 indigo 토큰만 바꿔, 버튼·선택 표시·링크가 한꺼번에 같은 파랑이 된다.
+        // 50 = 연한 배경, 100~400 = 글자·테두리(흰 바탕에서 읽히는 진한 파랑), 500~800 = 채움.
+        indigo: {
+          50: '#e8f3ff',
+          100: '#1b64da',
+          200: '#1b64da',
+          300: '#2272eb',
+          400: '#2272eb',
+          500: '#2b79f0',
+          600: '#2272eb',
+          700: '#1b64da',
+          800: '#1957c2'
+        },
         violet: readable('#7c3aed', '#6d28d9'),
         emerald: readable('#059669', '#047857'),
         amber: readable('#d97706', '#b45309'),
@@ -58,7 +71,7 @@ module.exports = {
         // Named brand accents for the premium Jarvis + primary surfaces.
         brand: {
           blue: '#2563eb',
-          indigo: '#4f46e5',
+          indigo: '#2272eb',
           gold: '#d4a72c'
         }
       }

@@ -17,7 +17,7 @@ export default function StatCard({
   accent = 'bg-slate-800 text-slate-300'
 }: StatCardProps): JSX.Element {
   return (
-    <div className="flex items-center gap-4 rounded-xl border border-slate-800 bg-slate-900/40 p-4">
+    <div className="flex items-center gap-4 rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
       <div
         className={[
           'flex h-11 w-11 items-center justify-center rounded-lg',
@@ -27,11 +27,11 @@ export default function StatCard({
         {icon}
       </div>
       <div className="min-w-0">
-        <div className="text-2xl font-semibold leading-none text-slate-100">
+        <div className="text-2xl font-extrabold leading-none text-[#0e1e3a]">
           {value}
         </div>
-        <div className="mt-1 text-xs font-medium text-slate-400">{label}</div>
-        {sub && <div className="text-xs text-slate-600">{sub}</div>}
+        <div className="mt-1 text-xs font-bold text-[#64748b]">{label}</div>
+        {sub && <div className="text-xs text-[#64748b]">{sub}</div>}
       </div>
     </div>
   )
