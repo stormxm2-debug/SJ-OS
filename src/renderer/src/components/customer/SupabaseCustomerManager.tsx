@@ -578,12 +578,12 @@ export default function SupabaseCustomerManager(): JSX.Element {
   return (
     <div className="space-y-4">
       {/* 헤더 */}
-      <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Users className="h-5 w-5 text-indigo-600" />
-            <h2 className="text-base font-bold text-slate-100">고객관리</h2>
-            <span className="text-sm font-semibold text-slate-400">{scoped.length}명</span>
+            <h2 className="text-[19px] font-extrabold text-[#0e1e3a]">고객관리</h2>
+            <span className="text-[16px] font-extrabold text-[#2272eb]">{scoped.length}명</span>
           </div>
           <div className="flex items-center gap-1.5">
             <button
@@ -1088,7 +1088,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
       ) : null}
 
       {/* 고객 카드 (세대 묶음) */}
-      <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
         {loading ? (
           <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" /> 고객을 불러오는 중…
@@ -1137,7 +1137,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
               const info = parseRrn(head.rrn)
               const bmiVal = bmiOf(head.heightCm, head.weightKg)
               return (
-                <div key={head.id} className="rounded-xl border border-slate-800 bg-white p-3">
+                <div key={head.id} className="rounded-2xl border border-[#e2e8f0] bg-white p-3.5 text-[#0e1e3a]">
                   <div className="flex flex-wrap items-center gap-2">
                     <input
                       type="checkbox"
@@ -1148,7 +1148,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                     />
                     <button type="button" onClick={() => setDetail(head)} className="flex items-center gap-1.5 text-left">
                       <UserRound className="h-4 w-4 text-slate-500" />
-                      <span className="text-sm font-bold text-slate-100 hover:text-indigo-700">{head.name}</span>
+                      <span className="text-[17px] font-extrabold text-[#0e1e3a] hover:text-[#2272eb]">{head.name}</span>
                     </button>
                     {elevated && scope === 'staff' ? (
                       <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[10px] font-bold text-[#e6c877]">
@@ -1156,12 +1156,12 @@ export default function SupabaseCustomerManager(): JSX.Element {
                       </span>
                     ) : null}
                     {info ? (
-                      <span className="text-[11px] text-slate-500">
+                      <span className="text-[13px] font-semibold text-[#475569]">
                         만 {info.age}세 · {info.gender}
                         {bmiVal ? ` · BMI ${bmiVal}` : ''}
                       </span>
                     ) : bmiVal ? (
-                      <span className="text-[11px] text-slate-500">BMI {bmiVal}</span>
+                      <span className="text-[13px] font-semibold text-[#475569]">BMI {bmiVal}</span>
                     ) : null}
                     {head.source ? (
                       <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">{head.source}</span>
