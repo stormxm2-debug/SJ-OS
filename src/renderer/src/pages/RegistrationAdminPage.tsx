@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ClipboardCheck, Loader2, AlertTriangle, CheckCircle2, XCircle, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Loader2, AlertTriangle, CheckCircle2 } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import {
   listRegistrations,
@@ -22,8 +22,8 @@ function RegInfo({ label, value, highlight, wide }: { label: string; value?: str
   const v = (value ?? '').trim()
   return (
     <div className={wide ? 'col-span-2 sm:col-span-3' : ''}>
-      <div className="text-[10px] font-bold text-[#64748b]">{label}</div>
-      <div className={['break-words text-[13px] leading-5', v ? (highlight ? 'font-extrabold text-[#0e1e3a]' : 'font-semibold text-[#0e1e3a]') : 'font-semibold text-[#c026d3]'].join(' ')}>
+      <div className="text-[12px] font-bold text-[#64748b]">{label}</div>
+      <div className={['break-words text-[14.5px] leading-5', v ? (highlight ? 'font-extrabold text-[#0e1e3a]' : 'font-semibold text-[#0e1e3a]') : 'font-semibold text-[#c026d3]'].join(' ')}>
         {v || '미입력'}
       </div>
     </div>
@@ -71,33 +71,32 @@ export default function RegistrationAdminPage(): JSX.Element {
     <div className="space-y-4">
       <Card
         title={`고객등록 관리 · 대기 ${pending.length}건`}
-        icon={<ClipboardCheck className="h-4 w-4 text-indigo-600" />}
         action={
           <button
             type="button"
             onClick={() => void load()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-300 hover:bg-slate-950"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[12.5px] font-medium text-slate-300 hover:bg-slate-950"
           >
-            <RefreshCw className="h-3 w-3" /> 새로고침
+             새로고침
           </button>
         }
       >
-        <p className="text-[12px] text-slate-500">
+        <p className="text-[13.5px] text-slate-500">
           직원이 고객관리에서 보험사를 체크해 요청하면 여기로 모입니다. <b className="text-slate-300">완료</b>하면 고객 카드에
           등록 배지가 붙고 요청한 직원에게 알림이 갑니다.
         </p>
         {error ? (
-          <div className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
+          <div className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[13.5px] text-rose-700">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {error}
           </div>
         ) : null}
 
         {loading ? (
-          <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
+          <div className="flex items-center gap-2 py-8 text-[15px] text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
           </div>
         ) : pending.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-dashed border-slate-700 py-8 text-center text-[12px] text-slate-500">
+          <div className="mt-3 rounded-xl border border-dashed border-slate-700 py-8 text-center text-[13.5px] text-slate-500">
             대기 중인 요청이 없습니다. 👏
           </div>
         ) : (
@@ -105,15 +104,15 @@ export default function RegistrationAdminPage(): JSX.Element {
             {pending.map((r) => (
               <div key={r.id} className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">대기</span>
-                  <span className="text-sm font-bold text-slate-100">{r.customerName || '(고객)'}</span>
-                  <span className="text-[12px] text-slate-500">{r.staffName || '(직원)'} 요청 · {fmt(r.requestedAt)}</span>
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[12px] font-bold text-amber-700">대기</span>
+                  <span className="text-[15px] font-bold text-slate-100">{r.customerName || '(고객)'}</span>
+                  <span className="text-[13.5px] text-slate-500">{r.staffName || '(직원)'} 요청 · {fmt(r.requestedAt)}</span>
                   <span className="ml-auto flex gap-1.5">
                     <button
                       type="button"
                       onClick={() => void act(r, 'done')}
                       disabled={busyId === r.id}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-500 disabled:opacity-60"
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[12.5px] font-bold text-white transition hover:bg-emerald-500 disabled:opacity-60"
                     >
                       {busyId === r.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <CheckCircle2 className="h-3 w-3" />} 완료
                     </button>
@@ -121,15 +120,15 @@ export default function RegistrationAdminPage(): JSX.Element {
                       type="button"
                       onClick={() => void act(r, 'rejected')}
                       disabled={busyId === r.id}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-white px-3 py-1.5 text-[11px] font-medium text-slate-400 transition hover:text-rose-600 disabled:opacity-60"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-white px-3 py-1.5 text-[12.5px] font-medium text-slate-400 transition hover:text-rose-600 disabled:opacity-60"
                     >
-                      <XCircle className="h-3 w-3" /> 반려
+                       반려
                     </button>
                   </span>
                 </div>
                 {r.customer ? (
                   <div className="mt-2 rounded-lg border border-amber-200 bg-white p-2">
-                    <div className="mb-1 text-[10px] font-bold text-[#8a6a1e]">보험사 전산 등록용 정보</div>
+                    <div className="mb-1 text-[12px] font-bold text-[#1b64da]">보험사 전산 등록용 정보</div>
                     <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 sm:grid-cols-3">
                       <RegInfo label="주민번호" value={r.customer.rrn} highlight />
                       <RegInfo label="생년월일" value={r.customer.birthDate} />
@@ -144,13 +143,13 @@ export default function RegistrationAdminPage(): JSX.Element {
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-[11px] font-semibold text-rose-700">
+                  <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1.5 text-[12.5px] font-semibold text-rose-700">
                     고객 정보를 불러오지 못했습니다. 새로고침 후에도 안 보이면 담당 FC에게 문의하세요.
                   </div>
                 )}
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {r.insurers.map((ins) => (
-                    <span key={ins} className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-600">
+                    <span key={ins} className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[12.5px] font-semibold text-indigo-600">
                       {ins}
                     </span>
                   ))}
@@ -161,16 +160,16 @@ export default function RegistrationAdminPage(): JSX.Element {
         )}
       </Card>
 
-      <Card title="처리 이력" icon={<ShieldCheck className="h-4 w-4 text-emerald-600" />}>
+      <Card title="처리 이력">
         {processed.length === 0 ? (
-          <p className="text-[12px] text-slate-500">아직 처리 이력이 없습니다.</p>
+          <p className="text-[13.5px] text-slate-500">아직 처리 이력이 없습니다.</p>
         ) : (
           <div className="space-y-1.5">
             {processed.map((r) => (
-              <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-white px-3 py-2 text-[12px]">
+              <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-white px-3 py-2 text-[13.5px]">
                 <span
                   className={[
-                    'rounded-full px-2 py-0.5 text-[10px] font-bold',
+                    'rounded-full px-2 py-0.5 text-[12px] font-bold',
                     r.status === 'done' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
                   ].join(' ')}
                 >
@@ -178,7 +177,7 @@ export default function RegistrationAdminPage(): JSX.Element {
                 </span>
                 <span className="font-semibold text-slate-100">{r.customerName}</span>
                 <span className="text-slate-500">{r.insurers.join(' · ')}</span>
-                <span className="ml-auto text-[11px] text-slate-500">
+                <span className="ml-auto text-[12.5px] text-slate-500">
                   {r.staffName} · {r.processedAt ? fmt(r.processedAt) : ''}
                 </span>
               </div>

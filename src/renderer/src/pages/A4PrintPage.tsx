@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { Printer, FileDown, Upload, X, Loader2, Images, RotateCw, Trash2 } from 'lucide-react'
+import { FileDown, X, Loader2, Images, RotateCw } from 'lucide-react'
 import {
   loadItems,
   buildA4Pdf,
@@ -114,14 +114,7 @@ export default function A4PrintPage(): JSX.Element {
         }
       `}</style>
 
-      <div className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm">
-        <div className="flex items-center gap-2">
-          <Printer className="h-5 w-5 text-[#0e1e3a]" />
-          <h1 className="text-sm font-extrabold text-slate-100">서류 A4 인쇄 · PDF</h1>
-        </div>
-        <p className="mt-1 text-[12px] text-slate-500">
-          사진·스캔·PDF를 올리면 A4 한 장에 꽉 차게(비율 유지) 배치해 바로 인쇄하거나 PDF로 저장합니다. 파일은 기기 안에서만 처리돼요.
-        </p>
+      <div className="rounded-[22px] border border-indigo-200 bg-white p-5">
 
         {/* 업로드 */}
         <div
@@ -134,30 +127,30 @@ export default function A4PrintPage(): JSX.Element {
           className={['mt-3 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-7 text-center transition', dragOver ? 'border-indigo-400 bg-indigo-50' : 'border-slate-700 bg-slate-950'].join(' ')}
         >
           <Images className="h-7 w-7 text-slate-400" />
-          <p className="mt-2 text-[13px] font-semibold text-slate-200">파일을 끌어다 놓거나 아래 버튼으로 선택</p>
-          <p className="text-[11px] text-slate-500">이미지(JPG·PNG 등) · PDF · 여러 개 가능</p>
+          <p className="mt-2 text-[14.5px] font-semibold text-slate-200">파일을 끌어다 놓거나 아래 버튼으로 선택</p>
+          <p className="text-[12.5px] text-slate-500">이미지(JPG·PNG 등) · PDF · 여러 개 가능</p>
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-4 py-2.5 text-[13px] font-bold text-white hover:opacity-90"
+            className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14.5px] font-bold text-white hover:opacity-90"
           >
-            <Upload className="h-4 w-4" /> 파일 선택
+             파일 선택
           </button>
           <input ref={inputRef} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={onPick} />
         </div>
 
-        {msg ? <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-800">{msg}</p> : null}
+        {msg ? <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[13.5px] text-amber-800">{msg}</p> : null}
 
         {/* 컨트롤 */}
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-500">한 장에</span>
+            <span className="text-[12.5px] font-semibold text-slate-500">한 장에</span>
             {PER_PAGE_OPTS.map((o) => (
               <button
                 key={o.v}
                 type="button"
                 onClick={() => setPerPage(o.v)}
-                className={['rounded-full px-3 py-1.5 text-[12px] font-semibold transition', perPage === o.v ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400' : 'border border-slate-800 bg-white text-slate-400 hover:text-slate-200'].join(' ')}
+                className={['rounded-full px-3 py-1.5 text-[13.5px] font-semibold transition', perPage === o.v ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400' : 'border border-slate-800 bg-white text-slate-400 hover:text-slate-200'].join(' ')}
               >
                 {o.label}
               </button>
@@ -166,13 +159,13 @@ export default function A4PrintPage(): JSX.Element {
           <button
             type="button"
             onClick={() => setOrientation((o) => (o === 'portrait' ? 'landscape' : 'portrait'))}
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-300 hover:bg-slate-950"
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-800 bg-white px-3 py-1.5 text-[13.5px] font-semibold text-slate-300 hover:bg-slate-950"
           >
             <RotateCw className="h-3.5 w-3.5" /> {orientation === 'portrait' ? '세로' : '가로'}
           </button>
           {items.length > 0 ? (
-            <button type="button" onClick={clearAll} className="ml-auto inline-flex items-center gap-1 rounded-full border border-slate-800 bg-white px-3 py-1.5 text-[12px] font-medium text-slate-400 hover:text-rose-600">
-              <Trash2 className="h-3.5 w-3.5" /> 전체 지우기
+            <button type="button" onClick={clearAll} className="ml-auto inline-flex items-center gap-1 rounded-full border border-slate-800 bg-white px-3 py-1.5 text-[13.5px] font-medium text-slate-400 hover:text-rose-600">
+               전체 지우기
             </button>
           ) : null}
         </div>
@@ -183,40 +176,40 @@ export default function A4PrintPage(): JSX.Element {
             type="button"
             onClick={print}
             disabled={items.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-4 py-2.5 text-[13px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14.5px] font-bold text-white hover:opacity-90 disabled:opacity-50"
           >
-            <Printer className="h-4 w-4" /> 인쇄
+             인쇄
           </button>
           <button
             type="button"
             onClick={() => void savePdf()}
             disabled={items.length === 0 || making}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-white px-4 py-2.5 text-[13px] font-bold text-[#0e1e3a] hover:bg-slate-950 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-white px-4 py-2.5 text-[14.5px] font-bold text-[#0e1e3a] hover:bg-slate-950 disabled:opacity-50"
           >
             {making ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />} PDF 저장
           </button>
           {loading ? (
-            <span className="inline-flex items-center gap-1.5 text-[12px] text-slate-500">
+            <span className="inline-flex items-center gap-1.5 text-[13.5px] text-slate-500">
               <Loader2 className="h-3.5 w-3.5 animate-spin" /> 파일 불러오는 중…
             </span>
           ) : items.length > 0 ? (
-            <span className="inline-flex items-center text-[12px] text-slate-500">총 {items.length}개 · {pages.length}장</span>
+            <span className="inline-flex items-center text-[13.5px] text-slate-500">총 {items.length}개 · {pages.length}장</span>
           ) : null}
         </div>
       </div>
 
       {/* 썸네일(순서 조정·삭제) — 인쇄에는 안 나옴 */}
       {items.length > 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-3 shadow-sm">
-          <p className="mb-2 text-[11px] font-semibold text-slate-500">불러온 파일 ({items.length}) — 순서 조정·삭제</p>
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+          <p className="mb-2 text-[12.5px] font-semibold text-slate-500">불러온 파일 ({items.length}) — 순서 조정·삭제</p>
           <div className="flex flex-wrap gap-2">
             {items.map((it, idx) => (
               <div key={it.id} className="group relative h-24 w-20 overflow-hidden rounded-lg border border-slate-700 bg-slate-950">
                 <img src={it.dataUrl} alt={it.name} className="h-full w-full object-contain" />
                 <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-black/55 px-1 py-0.5">
-                  <button type="button" onClick={() => move(it.id, -1)} disabled={idx === 0} className="text-[11px] font-bold text-white disabled:opacity-30" aria-label="앞으로">‹</button>
-                  <span className="text-[10px] text-white/90">{idx + 1}</span>
-                  <button type="button" onClick={() => move(it.id, 1)} disabled={idx === items.length - 1} className="text-[11px] font-bold text-white disabled:opacity-30" aria-label="뒤로">›</button>
+                  <button type="button" onClick={() => move(it.id, -1)} disabled={idx === 0} className="text-[12.5px] font-bold text-white disabled:opacity-30" aria-label="앞으로">‹</button>
+                  <span className="text-[12px] text-white/90">{idx + 1}</span>
+                  <button type="button" onClick={() => move(it.id, 1)} disabled={idx === items.length - 1} className="text-[12.5px] font-bold text-white disabled:opacity-30" aria-label="뒤로">›</button>
                 </div>
                 <button type="button" onClick={() => remove(it.id)} className="absolute right-0.5 top-0.5 rounded-full bg-black/55 p-0.5 text-white opacity-0 transition group-hover:opacity-100" aria-label="삭제">
                   <X className="h-3 w-3" />
@@ -233,7 +226,7 @@ export default function A4PrintPage(): JSX.Element {
           {pages.map((pageItems, pi) => (
             <div
               key={pi}
-              className="a4-page mx-auto grid w-full gap-[2%] rounded-xl border border-slate-800 bg-white p-[2.8%] shadow-sm"
+              className="a4-page grid w-full gap-[2%] rounded-xl border border-slate-800 bg-white p-[2.8%] shadow-sm"
               style={{ ...pageStyle, maxWidth: orientation === 'portrait' ? 460 : 640 }}
             >
               {pageItems.map((it) => (
