@@ -55,7 +55,7 @@ const g = (key: ViewName, group: string, label: string): HubMember => ({ ...v(ke
 const s = (key: ViewName, label: string, parent: ViewName): HubMember => ({ ...v(key, label), tabOf: parent, subTab: true })
 
 export const MENU_HUBS: MenuHub[] = [
-  { key: 'hub-home', label: '홈', icon: Home, members: [v('staff-home', '홈'), v('otp-relay', '인증번호'), v('quick-actions', '빠른 실행'), v('notice', '공지사항')] },
+  { key: 'hub-home', label: '홈', icon: Home, members: [v('staff-home', '홈'), v('otp-relay', '인증번호'), v('quick-actions', '즐겨찾기'), v('notice', '공지사항')] },
   { key: 'hub-attendance', label: '출퇴근', icon: Clock, members: [v('attendance', '출퇴근')] },
   { key: 'hub-schedule', label: '일정', icon: CalendarDays, members: [v('schedule', '내 일정'), v('shared-schedule', '전 직원 일정')] },
   {

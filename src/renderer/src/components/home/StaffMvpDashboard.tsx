@@ -5,6 +5,7 @@ import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import { Clock, Users, CalendarDays, UserRound, Bot, Sparkles, PhoneCall, ChevronRight } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
+import { useAppMode } from '@renderer/navigation/AppModeContext'
 import { ROLE_LABEL, isAdminRole } from '@renderer/navigation/roleAccess'
 import RecentAnnouncementsWidget from '@renderer/components/home/RecentAnnouncementsWidget'
 import MyTargetStatusCard from '@renderer/components/home/MyTargetStatusCard'
@@ -51,7 +52,9 @@ export default function StaffMvpDashboard(): JSX.Element {
   const { session } = useSession()
   const { navigate } = useNavigation()
   const role = session.role
-  const admin = isAdminRole(role)
+  const { mode } = useAppMode()
+  // 직원 모드에서는 대표도 직원과 같은 홈 — 전 직원 출근 같은 회사 숫자는 대표 모드에서만
+  const admin = isAdminRole(role) && mode !== 'staff'
   const [stats, setStats] = useState<DashStats | null>(null)
 
   const load = async (): Promise<void> => {
@@ -134,12 +137,12 @@ export default function StaffMvpDashboard(): JSX.Element {
               </>
             ) : role === 'team-leader' ? (
               <>
-                <Stat icon={<Clock />} label="내 출근" value={stats?.myAttendance ?? '…'} tone={stats?.myAttendanceDone ? 'emerald' : 'amber'} onClick={() => go({ name: 'attendance' })} />
+                <Stat icon={<UserRound />} label="내 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
                 <Stat icon={<Users />} label="오늘 팀 출근" value={stats ? `${stats.presentStaff}${stats.totalStaff > 0 ? `/${stats.totalStaff}` : ''}명` : '…'} tone="indigo" onClick={() => go({ name: 'attendance' })} />
               </>
             ) : (
               <>
-                <Stat icon={<Clock />} label="오늘 출근" value={stats?.myAttendance ?? '…'} tone={stats?.myAttendanceDone ? 'emerald' : 'amber'} onClick={() => go({ name: 'attendance' })} />
+                <Stat icon={<PhoneCall />} label="내 미콜 DB" value={`${dash(stats?.uncalledLeads)}건`} tone={stats && stats.uncalledLeads > 0 ? 'amber' : 'emerald'} onClick={() => go({ name: 'leads' })} />
                 <Stat icon={<UserRound />} label="내 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
               </>
             )}
