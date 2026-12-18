@@ -1,0 +1,106 @@
+import { useEffect } from 'react'
+import { X } from 'lucide-react'
+import type { Explain } from '@renderer/services/commercial/coverageExplain'
+
+/**
+ * 담보 칸을 누르면 뜨는 설명 창 — 좋아지는 점은 큰 초록 머리글·카드로 최대한 크게,
+ * 꼭 알려야 할 점은 아래 노란 칸에 짧게. 흰 카드 + 진한 글자(대비 규칙).
+ */
+export interface ExplainCompany {
+  name: string
+  value: string
+  side: 'before' | 'after'
+}
+interface Props {
+  title: string
+  explain: Explain
+  beforeText: string
+  afterText: string
+  companies: ExplainCompany[]
+  onTerms?: () => void
+  onClose: () => void
+}
+
+export function CoverageExplainModal({ title, explain: e, beforeText, afterText, companies, onTerms, onClose }: Props): JSX.Element {
+  useEffect(() => {
+    const onKey = (ev: KeyboardEvent): void => {
+      if (ev.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  const good = e.kind === 'up' || e.kind === 'new' || e.kind === 'silson' || e.kind === 'same' || e.kind === 'info'
+  const hero = good ? 'bg-gradient-to-br from-[#065f46] to-[#059669] text-white' : 'bg-[#f1f5f9] text-[#0e1e3a]'
+  return (
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-[#0e1e3a]/50 p-0 sm:items-center sm:p-4" onClick={onClose} role="dialog" aria-modal="true" aria-label={`${title} 설명`}>
+      <div className="max-h-[92vh] w-full max-w-[560px] overflow-y-auto rounded-t-2xl bg-white text-[#0e1e3a] shadow-2xl sm:rounded-2xl" onClick={(ev) => ev.stopPropagation()}>
+        <div className={`relative px-5 pb-4 pt-4 ${hero}`}>
+          <button type="button" onClick={onClose} aria-label="닫기" className={`absolute right-3 top-3 rounded-lg p-1 ${good ? 'text-white/80 hover:bg-white/15' : 'text-[#64748b] hover:bg-white'}`}>
+            <X className="h-5 w-5" />
+          </button>
+          <div className={`pr-8 text-[12.5px] font-bold ${good ? 'text-white/85' : 'text-[#64748b]'}`}>{title}</div>
+          {e.big ? (
+            <div className="mt-1 flex flex-wrap items-end gap-x-2">
+              <span className="text-[38px] font-black leading-none tabular-nums">{e.big}</span>
+              {e.bigNote ? <span className="pb-1 text-[15px] font-extrabold">{e.bigNote}</span> : null}
+            </div>
+          ) : (
+            <h2 className="mt-1 break-keep pr-6 text-[21px] font-black leading-snug">{e.headline}</h2>
+          )}
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] font-extrabold">
+            <span className={`rounded-lg px-2.5 py-1 ${good ? 'bg-white/20' : 'bg-white text-[#475569]'}`}>지금 {beforeText || '없음'}</span>
+            <span className="text-[18px]">→</span>
+            <span className={`rounded-lg px-3 py-1 text-[14.5px] ${good ? 'bg-white text-[#065f46]' : 'bg-[#0e1e3a] text-white'}`}>{afterText || '없음'}</span>
+          </div>
+        </div>
+
+        {e.pros.length ? (
+          <div className="grid grid-cols-1 gap-2.5 px-4 pt-4 sm:grid-cols-2">
+            {e.pros.map((p) => (
+              <div key={p.title} className="rounded-2xl border-[1.5px] border-[#6ee7b7] bg-[#ecfdf5] px-3.5 py-3">
+                <div className="text-[22px] leading-none">{p.icon}</div>
+                <div className="mt-1.5 break-keep text-[15.5px] font-black leading-snug text-[#065f46]">{p.title}</div>
+                <p className="mt-1 break-keep text-[12.5px] font-semibold leading-relaxed text-[#334155]">{p.desc}</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {e.cons.length ? (
+          <div className="mx-4 mt-3 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[12px] font-semibold leading-relaxed text-[#78350f]">
+            <b className="text-[#b45309]">⚠ 함께 안내</b> {e.cons.join(' ')}
+          </div>
+        ) : null}
+
+        {companies.length ? (
+          <div className="px-4 pt-3">
+            <div className="mb-1 text-[13px] font-extrabold text-[#334155]">회사별</div>
+            <table className="w-full border-collapse text-[13px]">
+              <tbody>
+                {companies.map((c, i) => (
+                  <tr key={i} className="border-b border-[#e2e8f0]">
+                    <td className={`py-1.5 font-bold ${c.side === 'after' ? 'text-[#047857]' : 'text-[#334155]'}`}>
+                      {c.name} <span className="text-[11.5px] font-semibold text-[#64748b]">({c.side === 'after' ? '이후' : '기존'})</span>
+                    </td>
+                    <td className={`py-1.5 text-right font-bold tabular-nums ${c.side === 'after' ? 'text-[#047857]' : 'text-[#0e1e3a]'}`}>{c.value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+
+        <div className="flex justify-end gap-2 px-4 pb-4 pt-4">
+          {onTerms ? (
+            <button type="button" onClick={onTerms} className="rounded-xl border border-[#cbd5e1] bg-white px-3.5 py-2 text-[13px] font-bold text-[#0e1e3a]">
+              세대별 약관 자세히
+            </button>
+          ) : null}
+          <button type="button" onClick={onClose} className="rounded-xl bg-[#0e1e3a] px-4 py-2 text-[13px] font-bold text-white">
+            닫기
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

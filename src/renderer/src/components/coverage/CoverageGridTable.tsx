@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { SilsonTermsModal, type SilsonEntry } from '@renderer/components/coverage/SilsonTermsModal'
 import { isSilsonGen } from '@renderer/services/commercial/silsonTerms'
 import { matchInsurerIndex } from '@renderer/services/commercial/insurerContact'
+import { explainCoverage, explainSilsonSwitch, readSilson, type Explain } from '@renderer/services/commercial/coverageExplain'
+import { CoverageExplainModal, type ExplainCompany } from '@renderer/components/coverage/CoverageExplainModal'
 import { INSURER_LINKS } from '@renderer/data/insurerLinks'
 import { listInsurerFax, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
 import { Download, Plus, Undo2, X } from 'lucide-react'
@@ -9,6 +11,7 @@ import type { Comparison } from '@renderer/services/commercial/beforeAfterCovera
 import {
   EMPTY_EDITS,
   afterValue,
+  silsonGeneration,
   applyEdits,
   buildGrid,
   exportGridXlsx,
@@ -538,9 +541,46 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
     const entries = [b, a].filter((e): e is SilsonEntry => !!e)
     if (entries.length) setSilsonModal({ entries, initial: which === 1 && b && a ? 1 : 0 })
   }
+  // 담보 칸을 누르면 뜨는 설명 창 — 좋아지는 점은 크게, 꼭 알려야 할 점은 짧게
+  const [explainKey, setExplainKey] = useState<string | null>(null)
+  const explainData = useMemo((): { title: string; explain: Explain; beforeText: string; afterText: string; companies: ExplainCompany[]; terms: SilsonEntry[] | null } | null => {
+    const row = explainKey ? g.rows.find((r) => r.key === explainKey) : undefined
+    if (!row) return null
+    const before = row.before
+    const after = afterValue(row)
+    const bPlans = g.beforePlans ?? []
+    const show = (v: GridValue): string => (isVal(v) ? (typeof v === 'number' ? fmtWonWords(v) : String(v)) : '')
+    const companies: ExplainCompany[] = [
+      ...bPlans.map((p, i) => ({ name: p.label || `기존 ${i + 1}`, value: show(row.beforeBy?.[i] ?? null), side: 'before' as const })),
+      ...g.plans.map((p, i) => ({ name: p.label || `이후 ${i + 1}`, value: show(row.plans[i] ?? null), side: 'after' as const }))
+    ].filter((c) => c.value)
+    const label = (buildSimpleRows(g).find((x) => x.key === row.key)?.label ?? row.label) + (row.pairId ? (row.side ? ' (상해)' : ' (질병)') : '')
+    if (row.key === 'silson') {
+      const fromVals = [...(row.beforeBy ?? []), before]
+      const from = fromVals.map(readSilson).find((x) => x.gen) ?? { gen: null, date: null }
+      // 이후 쪽: 새로 넣는 보험(유지로 가져온 칸 제외). 세대를 못 읽었으면 지금 가입하는 세대로 본다.
+      const newVals = row.plans.filter((_, i) => !g.plans[i]?.kept).filter(isVal)
+      const toRead = newVals.map(readSilson).find((x) => x.gen)
+      const toGen = toRead?.gen ?? (newVals.length ? silsonGeneration('', new Date().toISOString().slice(0, 10)) : from.gen)
+      const fromText = from.gen ? `${from.gen}세대${from.date ? ` · ${from.date.replace(/-/g, '.')}` : ''}` : show(before)
+      return { title: '실비', explain: explainSilsonSwitch(from, { gen: toGen }), beforeText: fromText, afterText: toGen ? `${toGen}세대${newVals.length && !toRead ? ' (지금 가입)' : ''}` : show(after), companies, terms: [{ title: '지금', gen: isSilsonGen(from.gen) ? from.gen : null, contractDate: from.date }, ...(isSilsonGen(toGen) && toGen !== from.gen ? [{ title: '바꾼 뒤', gen: toGen }] : [])] }
+    }
+    return { title: label, explain: explainCoverage({ group: rowGroup(row), before, after }), beforeText: show(before), afterText: show(after), companies, terms: null }
+  }, [explainKey, g])
   return (
     <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] shadow-sm sm:p-6">
       {silsonModal ? <SilsonTermsModal entries={silsonModal.entries} initial={silsonModal.initial} onClose={() => setSilsonModal(null)} /> : null}
+      {explainData && !silsonModal ? (
+        <CoverageExplainModal
+          title={explainData.title}
+          explain={explainData.explain}
+          beforeText={explainData.beforeText}
+          afterText={explainData.afterText}
+          companies={explainData.companies}
+          onTerms={explainData.terms ? () => setSilsonModal({ entries: explainData.terms!, initial: explainData.terms!.length - 1 }) : undefined}
+          onClose={() => setExplainKey(null)}
+        />
+      ) : null}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <h3 className="mr-auto text-[19px] font-extrabold text-[#0e1e3a]">{customerName?.trim() ? `${customerName.trim()} 고객님 보장 비교` : '고객님 보장 비교'}</h3>
         <button type="button" onClick={onCompany} className="rounded-xl border border-[#cbd5e1] bg-white px-3.5 py-1.5 text-[13px] font-bold text-[#0e1e3a]">
@@ -566,7 +606,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
       </div>
 
       {seg !== 'sum' ? (
-        <FullView g={g} onStatus={onStatus} />
+        <FullView g={g} onStatus={onStatus} onExplain={setExplainKey} />
       ) : (
         // 넓은 모니터에서 담보 이름과 숫자가 멀리 떨어지지 않게 — 읽기 좋은 폭으로 묶어 가운데에 둔다
         <div className="mx-auto w-full max-w-[780px]">
@@ -622,7 +662,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
                   </span>
                 ) : null
               return (
-                <tr key={r.key}>
+                <tr key={r.key} onClick={r.pair ? undefined : () => setExplainKey(r.key)} title={r.pair ? undefined : '눌러서 자세히 보기'} className={r.pair ? undefined : 'cursor-pointer hover:bg-[#f8fafc]'}>
                   {first ? (
                     <td rowSpan={span.get(r.group)} className={`${LINE} break-keep px-4 py-2.5 align-top text-[13.5px] font-bold text-[#334155]`}>
                       {gm.name}
@@ -649,14 +689,14 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
                     <>
                       <td className={`${LINE} px-3 py-2.5 text-right text-[14px] tabular-nums ${hasB ? 'font-medium text-[#334155]' : 'text-[#94a3b8]'}`}>
                         {hasB && r.key === 'silson' ? (
-                          <button type="button" onClick={() => openSilson(r.before, r.after, 0)} title="눌러서 가입 당시 약관(보장·면책) 보기" className="text-right font-medium text-[#334155] underline decoration-dotted underline-offset-2">
+                          <button type="button" onClick={() => setExplainKey(r.key)} title="눌러서 가입 당시 약관(보장·면책) 보기" className="text-right font-medium text-[#334155] underline decoration-dotted underline-offset-2">
                             {fmtWonWords(r.before)} ⓘ
                           </button>
                         ) : hasB ? fmtWonWords(r.before) : '없음'}
                       </td>
                       <td className={`${LINE} px-3 py-2.5 text-right text-[14px] tabular-nums ${up ? 'font-bold text-[#059669]' : hasA || r.change.kind === 'keep' ? 'font-medium text-[#0e1e3a]' : 'text-[#94a3b8]'}`}>
                         {hasA && r.key === 'silson' ? (
-                          <button type="button" onClick={() => openSilson(r.before, r.after, 1)} title="눌러서 가입 당시 약관(보장·면책) 보기" className={`text-right underline decoration-dotted underline-offset-2 ${up ? 'font-bold text-[#059669]' : 'font-medium text-[#0e1e3a]'}`}>
+                          <button type="button" onClick={() => setExplainKey(r.key)} title="눌러서 가입 당시 약관(보장·면책) 보기" className={`text-right underline decoration-dotted underline-offset-2 ${up ? 'font-bold text-[#059669]' : 'font-medium text-[#0e1e3a]'}`}>
                             {fmtWonWords(r.after)} ⓘ
                           </button>
                         ) : hasA ? fmtWonWords(r.after) : r.change.kind === 'keep' ? '기존 유지' : '없음'}
@@ -706,7 +746,7 @@ function loadFullMode(): FullMode {
  * 전체 보기 — 이전 보험(회사별) · 이전 합계 · 이후 합계 · 이후 보험(회사별)을 한 표에.
  * 엑셀 모드(칸 테두리 + 분홍·초록 합계 칸)와 변화 모드(가운데 변화 칸, 합계만 진하게) 중에 고른다.
  */
-function FullView({ g, onStatus }: { g: CoverageGrid; onStatus: (id: string, st: 'keep' | 'cancel') => void }): JSX.Element {
+function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: string, st: 'keep' | 'cancel') => void; onExplain: (key: string) => void }): JSX.Element {
   const [mode, setModeState] = useState<FullMode>(loadFullMode)
   const setMode = (m: FullMode): void => {
     setModeState(m)
@@ -845,13 +885,15 @@ function FullView({ g, onStatus }: { g: CoverageGrid; onStatus: (id: string, st:
                 return val(v)
               }
               return (
-                <tr key={x.key} className={rowLine(first)}>
+                <tr key={x.key} onClick={() => onExplain(x.key)} title="눌러서 자세히 보기" className={`${rowLine(first)} cursor-pointer hover:brightness-95 [&>td]:transition`}>
                   {first ? (
                     <td rowSpan={span.get(grp)} className={excel ? `${BOX} break-keep bg-[#f8fafc] px-2 py-2 text-center text-[14px] font-extrabold` : 'break-keep px-2.5 py-2 align-top text-[14.5px] font-extrabold'}>
                       {(SIMPLE_GROUPS[grp] ?? SIMPLE_GROUPS['기타']).name}
                     </td>
                   ) : null}
-                  <td className={`${BOX} break-keep px-2.5 py-2 text-[13.5px] font-bold`}>{(x.b ?? x.a)!.label}</td>
+                  <td className={`${BOX} break-keep px-2.5 py-2 text-[13.5px] font-bold`}>
+                    <span className="underline decoration-[#94a3b8] decoration-dotted underline-offset-4">{(x.b ?? x.a)!.label}</span>
+                  </td>
                   {tb.plans.map((p, i) => (
                     <td key={p.id} className={tdPlan}>
                       {cv(x.b?.values[i])}
@@ -889,7 +931,7 @@ function FullView({ g, onStatus }: { g: CoverageGrid; onStatus: (id: string, st:
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-[11.5px] font-semibold text-[#64748b]">기존 보험 이름 위의 [유지]를 누르면 이후 보험에 그대로 들어가고, [해지]를 누르면 아래에 해지할 보험과 연락처가 나옵니다.</p>
+      <p className="mt-2 text-[11.5px] font-semibold text-[#64748b]">담보 줄을 누르면 바꾼 뒤 좋아지는 점이 뜹니다. 기존 보험 이름 위의 [유지]를 누르면 이후 보험에 그대로 들어가고, [해지]를 누르면 아래에 해지할 보험과 연락처가 나옵니다.</p>
       {cancelled.length ? <CancelList plans={cancelled} /> : null}
     </div>
   )
