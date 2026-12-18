@@ -75,14 +75,14 @@ import { copyText } from '@renderer/services/share/clipboard'
 type Phase = 'upload' | 'analyzing' | 'result'
 
 const DOC_TYPE_STYLE: Record<string, string> = {
-  증권: 'border-indigo-200 bg-indigo-50 text-indigo-700',
+  증권: 'border-[#cfe3ff] bg-[#e8f3ff] text-[#1b64da]',
   약관: 'border-violet-200 bg-violet-50 text-violet-700',
   진단서: 'border-rose-200 bg-rose-50 text-rose-700',
   입퇴원확인서: 'border-rose-200 bg-rose-50 text-rose-700',
   수술확인서: 'border-rose-200 bg-rose-50 text-rose-700',
   진료비영수증: 'border-amber-200 bg-amber-50 text-amber-700',
   검진결과: 'border-sky-200 bg-sky-50 text-sky-700',
-  기타: 'border-slate-800 bg-slate-950 text-slate-400'
+  기타: 'border-[#e2e8f0] bg-[#f8fafc] text-[#475569]'
 }
 
 export default function InsuranceClaimAssistantPage(): JSX.Element {
@@ -395,23 +395,23 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     <div className="space-y-5">
       <InsuranceHubBar current="claim-assistant" />
       {/* ── 히어로 (딥네이비 + 골드) ─────────────────────────────── */}
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0e1e3a] shadow-sm">
+      <div className="overflow-hidden rounded-[22px] bg-[#2272eb]">
         <div className="relative px-5 py-6 sm:px-7">
-          <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#c6982f]/15 blur-2xl" />
+          <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6c877]/40 bg-[#c6982f]/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#e6c877]">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-white">
               <Gem className="h-3 w-3" /> 보상전문가 AI · Claude
             </span>
             {result && phase === 'result' ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+              <span className="inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white">
                 <BadgeCheck className="h-3 w-3" /> 분석 완료
               </span>
             ) : null}
           </div>
           <h1 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">보험금 청구비서</h1>
-          <p className="mt-1.5 max-w-2xl text-[13px] leading-6 text-slate-300/90" style={{ color: 'rgba(203,213,225,0.92)' }}>
-            증권·약관·병원서류·건강자료를 <b className="text-[#e6c877]">분량 제한 없이</b> 올리면, AI가 서류를 전부 판독해{' '}
-            <b className="text-[#e6c877]">회사별·담보별 보험금과 약관 근거 조항</b>까지 정리합니다. 보험사가 아니라{' '}
+          <p className="mt-1.5 max-w-2xl text-[13px] leading-6 text-[#334155]/90" style={{ color: 'rgba(255,255,255,0.9)' }}>
+            증권·약관·병원서류·건강자료를 <b className="text-white">분량 제한 없이</b> 올리면, AI가 서류를 전부 판독해{' '}
+            <b className="text-white">회사별·담보별 보험금과 약관 근거 조항</b>까지 정리합니다. 보험사가 아니라{' '}
             <b className="text-white">고객의 편</b>에서.
           </p>
           {/* 단계 표시 */}
@@ -426,7 +426,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 <div
                   className={[
                     'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold',
-                    stepNow >= s.n ? 'bg-[#c6982f] text-[#0e1e3a]' : 'border border-white/20 text-white/50'
+                    stepNow >= s.n ? 'bg-white text-[#2272eb]' : 'border border-white/20 text-white/50'
                   ].join(' ')}
                 >
                   <span>{s.n}</span>
@@ -440,20 +440,20 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
       {/* ── 분석 작업 현황 — 다른 화면으로 이동해도 계속 진행 ─────── */}
       {jobs.length > 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
-            <h2 className="flex items-center gap-1.5 text-[13px] font-extrabold text-slate-100">
-              {hasRunning ? <Loader2 className="h-4 w-4 animate-spin text-[#b0821f]" /> : <ShieldCheck className="h-4 w-4 text-[#b0821f]" />}
+            <h2 className="flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
+              {hasRunning ? <Loader2 className="h-4 w-4 animate-spin text-[#1b64da]" /> : <ShieldCheck className="h-4 w-4 text-[#1b64da]" />}
               분석 작업 {jobs.length}건
             </h2>
-            <span className="text-[11px] text-slate-500">다른 화면으로 이동해도 계속 진행 · 완료되면 우하단 알림</span>
+            <span className="text-[11px] text-[#64748b]">다른 화면으로 이동해도 계속 진행 · 완료되면 우하단 알림</span>
           </div>
           <div className="space-y-1.5">
             {[...jobs].reverse().map((j) => (
-              <div key={j.id} className="flex items-center gap-2.5 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+              <div key={j.id} className="flex items-center gap-2.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
                 <span className="mt-0.5 shrink-0">
                   {j.status === 'running' ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-[#b0821f]" />
+                    <Loader2 className="h-4 w-4 animate-spin text-[#1b64da]" />
                   ) : j.status === 'queued' ? (
                     <Hourglass className="h-4 w-4 text-amber-500" />
                   ) : j.status === 'done' ? (
@@ -464,12 +464,12 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="truncate text-[12px] font-bold text-slate-100">{j.label}</span>
+                    <span className="truncate text-[12px] font-bold text-[#0e1e3a]">{j.label}</span>
                     <span
                       className={[
                         'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold',
                         j.status === 'running'
-                          ? 'bg-[#c6982f]/15 text-[#b0821f]'
+                          ? 'bg-[#e8f3ff] text-[#1b64da]'
                           : j.status === 'queued'
                             ? 'bg-amber-50 text-amber-600'
                             : j.status === 'done'
@@ -487,17 +487,17 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                     </span>
                   </div>
                   {j.status === 'running' ? (
-                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#f1f5f9]">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#0e1e3a] via-[#1b3a6b] to-[#c6982f] transition-all duration-700"
+                        className="h-full rounded-full bg-[#2272eb] transition-all duration-700"
                         style={{ width: `${claimProgressPct(j.progress)}%` }}
                       />
                     </div>
                   ) : j.status === 'error' ? (
                     <div className="mt-0.5 truncate text-[11px] text-rose-600">{j.error}</div>
                   ) : j.status === 'done' && j.result ? (
-                    <div className="mt-0.5 text-[11px] text-slate-500">
-                      예상 <b className="text-[#b0821f]">{won(j.result.grandTotal)}</b>
+                    <div className="mt-0.5 text-[11px] text-[#64748b]">
+                      예상 <b className="text-[#1b64da]">{won(j.result.grandTotal)}</b>
                       {j.customerId ? (
                         <span className="ml-1.5">
                           · 고객 기록{' '}
@@ -506,14 +506,14 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                       ) : null}
                     </div>
                   ) : (
-                    <div className="mt-0.5 text-[11px] text-slate-500">앞 작업이 끝나면 자동으로 시작됩니다</div>
+                    <div className="mt-0.5 text-[11px] text-[#64748b]">앞 작업이 끝나면 자동으로 시작됩니다</div>
                   )}
                 </div>
                 {j.status === 'done' ? (
                   <button
                     type="button"
                     onClick={() => openJob(j.id)}
-                    className="shrink-0 rounded-lg bg-[#0e1e3a] px-2.5 py-1.5 text-[11px] font-bold text-[#e6c877] hover:brightness-125"
+                    className="shrink-0 rounded-lg bg-[#2272eb] px-2.5 py-1.5 text-[11px] font-bold text-white hover:brightness-125"
                   >
                     결과 보기
                   </button>
@@ -522,7 +522,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                   <button
                     type="button"
                     onClick={() => retryJob(j)}
-                    className="shrink-0 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-950"
+                    className="shrink-0 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#334155] hover:bg-[#f8fafc]"
                   >
                     재시도
                   </button>
@@ -535,7 +535,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                       if (viewJobId === j.id) reset()
                       removeClaimJob(j.id)
                     }}
-                    className="shrink-0 rounded p-1 text-slate-400 hover:text-rose-600"
+                    className="shrink-0 rounded p-1 text-[#475569] hover:text-rose-600"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -559,36 +559,36 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             </div>
           ) : null}
 
-          <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5">
             <div className="mb-3 flex items-center gap-2">
-              <UploadCloud className="h-4 w-4 text-[#b0821f]" />
-              <h2 className="text-sm font-bold text-slate-100">서류 올리기 — 많을수록 정확합니다</h2>
+              <UploadCloud className="h-4 w-4 text-[#1b64da]" />
+              <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">서류 올리기 — 많을수록 정확합니다</h2>
             </div>
 
             {/* 고객 선택 (옵션) */}
             <div className="relative mb-4">
-              <div className="mb-1.5 text-[11px] font-semibold text-slate-500">
+              <div className="mb-1.5 text-[11px] font-semibold text-[#64748b]">
                 고객 선택 <span className="font-normal">(선택 시 분석 결과가 고객 기록에 자동 저장)</span>
               </div>
               {customer ? (
-                <div className="flex items-center justify-between rounded-xl border border-[#c6982f]/40 bg-[#c6982f]/5 px-3 py-2">
+                <div className="flex items-center justify-between rounded-xl border border-[#b3d4ff] bg-[#f5f9ff] px-3 py-2">
                   <div className="flex items-center gap-2">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0e1e3a] text-[12px] font-bold text-[#e6c877]">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#2272eb] text-[12px] font-bold text-white">
                       {customer.name.slice(0, 1)}
                     </span>
                     <div>
-                      <div className="text-[13px] font-bold text-slate-100">{customer.name}</div>
-                      <div className="text-[11px] text-slate-500">{customer.phone ?? ''}</div>
+                      <div className="text-[13px] font-bold text-[#0e1e3a]">{customer.name}</div>
+                      <div className="text-[11px] text-[#64748b]">{customer.phone ?? ''}</div>
                     </div>
                   </div>
-                  <button type="button" onClick={() => setHubCustomer(null)} className="rounded p-1 text-slate-400 hover:text-rose-600" aria-label="고객 해제">
+                  <button type="button" onClick={() => setHubCustomer(null)} className="rounded p-1 text-[#475569] hover:text-rose-600" aria-label="고객 해제">
                     <X className="h-4 w-4" />
                   </button>
                 </div>
               ) : (
                 <div ref={pickerRef}>
-                  <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-                    <Search className="h-4 w-4 text-slate-500" />
+                  <div className="flex items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
+                    <Search className="h-4 w-4 text-[#64748b]" />
                     <input
                       value={customerQuery}
                       onChange={(e) => {
@@ -597,14 +597,14 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                       }}
                       onFocus={() => setPickerOpen(true)}
                       placeholder="고객 이름/전화로 검색 (건너뛰어도 됩니다)"
-                      className="w-full bg-transparent text-[13px] text-slate-100 outline-none placeholder:text-slate-500"
+                      className="w-full bg-transparent text-[13px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]"
                     />
                   </div>
                   {custLoadErr ? (
                     <p className="mt-1 text-[11px] text-rose-600">고객 목록을 불러오지 못했습니다 — 네트워크 확인 후 새로고침해 주세요.</p>
                   ) : null}
                   {pickerOpen && filteredCustomers.length > 0 ? (
-                    <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-slate-800 bg-white shadow-lg">
+                    <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-lg">
                       {filteredCustomers.map((c) => (
                         <button
                           key={c.id}
@@ -614,17 +614,17 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                             setPickerOpen(false)
                             setCustomerQuery('')
                           }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-950"
+                          className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[#f8fafc]"
                         >
-                          <User className="h-3.5 w-3.5 text-slate-400" />
-                          <span className="text-[13px] font-medium text-slate-200">{c.name}</span>
-                          <span className="text-[11px] text-slate-500">{c.phone ?? ''}</span>
+                          <User className="h-3.5 w-3.5 text-[#475569]" />
+                          <span className="text-[13px] font-medium text-[#1e293b]">{c.name}</span>
+                          <span className="text-[11px] text-[#64748b]">{c.phone ?? ''}</span>
                         </button>
                       ))}
                       <button
                         type="button"
                         onClick={() => setPickerOpen(false)}
-                        className="w-full border-t border-slate-800 px-3 py-1.5 text-center text-[11px] text-slate-500 hover:bg-slate-950"
+                        className="w-full border-t border-[#e2e8f0] px-3 py-1.5 text-center text-[11px] text-[#64748b] hover:bg-[#f8fafc]"
                       >
                         닫기
                       </button>
@@ -637,14 +637,14 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 <p className="mt-2 text-[11px] text-rose-600">지난 분석 이력을 불러오지 못했습니다 — 새로고침 후 다시 확인해 주세요.</p>
               ) : null}
               {customer && past.length > 0 ? (
-                <div className="mt-2 rounded-xl border border-slate-800 bg-slate-950">
+                <div className="mt-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]">
                   <button
                     type="button"
                     onClick={() => setPastOpen((v) => !v)}
-                    className="flex w-full items-center justify-between px-3 py-2 text-[12px] font-semibold text-slate-300"
+                    className="flex w-full items-center justify-between px-3 py-2 text-[12px] font-semibold text-[#334155]"
                   >
                     <span className="inline-flex items-center gap-1.5">
-                      <History className="h-3.5 w-3.5 text-[#b0821f]" /> 이 고객의 지난 분석 {past.length}건
+                      <History className="h-3.5 w-3.5 text-[#1b64da]" /> 이 고객의 지난 분석 {past.length}건
                     </span>
                     {pastOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                   </button>
@@ -654,10 +654,10 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                           key={p.id}
                           type="button"
                           onClick={() => loadPast(p)}
-                          className="flex w-full items-center justify-between border-t border-slate-800 px-3 py-2 text-left hover:bg-white"
+                          className="flex w-full items-center justify-between border-t border-[#e2e8f0] px-3 py-2 text-left hover:bg-white"
                         >
-                          <span className="text-[12px] text-slate-300">{new Date(p.createdAt).toLocaleDateString('ko-KR')} 분석</span>
-                          <span className="text-[12px] font-bold text-[#b0821f]">{won(p.result?.grandTotal ?? 0)}</span>
+                          <span className="text-[12px] text-[#334155]">{new Date(p.createdAt).toLocaleDateString('ko-KR')} 분석</span>
+                          <span className="text-[12px] font-bold text-[#1b64da]">{won(p.result?.grandTotal ?? 0)}</span>
                         </button>
                       ))
                     : null}
@@ -666,20 +666,20 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             </div>
 
             {/* 약관 보관함 — 등록된 약관은 증권의 보험사와 자동 매칭되어 분석이 빨라진다 */}
-            <div className="mb-4 rounded-xl border border-[#c6982f]/30 bg-[#c6982f]/5">
+            <div className="mb-4 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff]">
               <button
                 type="button"
                 onClick={() => setTermsOpen((v) => !v)}
                 className="flex w-full items-center justify-between px-3 py-2.5"
               >
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-slate-200">
-                  <Gem className="h-3.5 w-3.5 text-[#b0821f]" /> 약관 보관함 {terms.length}개
-                  <span className="font-normal text-slate-500">— 등록된 상품은 자동 매칭되어 빠르고 정확</span>
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#1e293b]">
+                  <Gem className="h-3.5 w-3.5 text-[#1b64da]" /> 약관 보관함 {terms.length}개
+                  <span className="font-normal text-[#64748b]">— 등록된 상품은 자동 매칭되어 빠르고 정확</span>
                 </span>
-                {termsOpen ? <ChevronUp className="h-3.5 w-3.5 text-slate-400" /> : <ChevronDown className="h-3.5 w-3.5 text-slate-400" />}
+                {termsOpen ? <ChevronUp className="h-3.5 w-3.5 text-[#475569]" /> : <ChevronDown className="h-3.5 w-3.5 text-[#475569]" />}
               </button>
               {termsOpen ? (
-                <div className="border-t border-[#c6982f]/20 px-3 py-3">
+                <div className="border-t border-[#cfe3ff] px-3 py-3">
                   {termsLoadErr ? (
                     <p className="mb-2 text-[11px] text-rose-600">약관 보관함을 불러오지 못했습니다 — 새로고침 후 다시 확인해 주세요.</p>
                   ) : null}
@@ -688,12 +688,12 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                       {terms.map((t) => {
                         const forced = forcedTermIds.includes(t.id)
                         return (
-                          <span key={t.id} className={['inline-flex items-center overflow-hidden rounded-full border text-[11px]', forced ? 'border-emerald-300 bg-emerald-50' : 'border-slate-800 bg-white'].join(' ')}>
+                          <span key={t.id} className={['inline-flex items-center overflow-hidden rounded-full border text-[11px]', forced ? 'border-[#6ee7b7] bg-emerald-50' : 'border-[#e2e8f0] bg-white'].join(' ')}>
                             <button
                               type="button"
                               title="클릭하면 이번 분석에 강제 포함"
                               onClick={() => setForcedTermIds((prev) => (forced ? prev.filter((x) => x !== t.id) : [...prev, t.id]))}
-                              className={['px-2.5 py-1 font-semibold', forced ? 'text-emerald-700' : 'text-slate-300'].join(' ')}
+                              className={['px-2.5 py-1 font-semibold', forced ? 'text-emerald-700' : 'text-[#334155]'].join(' ')}
                             >
                               {forced ? '✓ ' : ''}{t.insurer} · {t.productName}
                             </button>
@@ -711,12 +711,12 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                                 title="면책·감액·지급비율까지 다시 읽기 (보험금 발굴 계산용)"
                                 disabled={!!restructuring}
                                 onClick={() => void restructure(t)}
-                                className="px-1.5 py-1 text-[10px] font-bold text-[#b0821f] hover:underline disabled:opacity-50"
+                                className="px-1.5 py-1 text-[10px] font-bold text-[#1b64da] hover:underline disabled:opacity-50"
                               >
                                 {restructuring === t.id ? '읽는 중…' : '다시 읽기'}
                               </button>
                             )}
-                            <button type="button" aria-label="약관 삭제" onClick={() => void removeTerm(t)} className="px-1.5 py-1 text-slate-400 hover:text-rose-600">
+                            <button type="button" aria-label="약관 삭제" onClick={() => void removeTerm(t)} className="px-1.5 py-1 text-[#475569] hover:text-rose-600">
                               <X className="h-3 w-3" />
                             </button>
                           </span>
@@ -724,7 +724,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                       })}
                     </div>
                   ) : (
-                    <p className="mb-3 text-[11px] text-slate-500">아직 등록된 약관이 없습니다. 자주 다루는 상품 약관을 등록해 두면 분석이 훨씬 빨라집니다.</p>
+                    <p className="mb-3 text-[11px] text-[#64748b]">아직 등록된 약관이 없습니다. 자주 다루는 상품 약관을 등록해 두면 분석이 훨씬 빨라집니다.</p>
                   )}
                   <FileDropZone
                     accept="application/pdf,image/*"
@@ -734,20 +734,20 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                     onFiles={(fs) => void registerTerms(fs[0] ?? null)}
                   >
                     <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-                      <input value={regInsurer} onChange={(e) => setRegInsurer(e.target.value)} placeholder="보험사 (예: 삼성화재)" className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500" />
-                      <input value={regProduct} onChange={(e) => setRegProduct(e.target.value)} placeholder="상품명 (예: 마이헬스파트너)" className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500" />
+                      <input value={regInsurer} onChange={(e) => setRegInsurer(e.target.value)} placeholder="보험사 (예: 삼성화재)" className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]" />
+                      <input value={regProduct} onChange={(e) => setRegProduct(e.target.value)} placeholder="상품명 (예: 마이헬스파트너)" className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]" />
                       <button
                         type="button"
                         disabled={regBusy || !regInsurer.trim() || !regProduct.trim()}
                         onClick={() => termsFileRef.current?.click()}
-                        className={['inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-bold', regBusy || !regInsurer.trim() || !regProduct.trim() ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-[#0e1e3a] text-[#e6c877] hover:brightness-125'].join(' ')}
+                        className={['inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-bold', regBusy || !regInsurer.trim() || !regProduct.trim() ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-[#2272eb] text-white hover:brightness-125'].join(' ')}
                       >
                         {regBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />} 약관 PDF 등록
                       </button>
                     </div>
                   </FileDropZone>
                   <input ref={termsFileRef} type="file" accept="application/pdf,image/*" className="hidden" onChange={(e) => { void registerTerms(e.target.files?.[0] ?? null); e.target.value = '' }} />
-                  {regMsg ? <p className="mt-2 text-[11px] font-medium text-slate-400">{regMsg}</p> : null}
+                  {regMsg ? <p className="mt-2 text-[11px] font-medium text-[#475569]">{regMsg}</p> : null}
                 </div>
               ) : null}
             </div>
@@ -768,17 +768,17 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
               onDrop={onDrop}
               className={[
                 'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition',
-                dragOver ? 'border-[#c6982f] bg-[#c6982f]/10' : 'border-slate-700 bg-slate-950 hover:border-[#c6982f]/60 hover:bg-[#c6982f]/5'
+                dragOver ? 'border-[#2272eb] bg-[#e8f3ff]' : 'border-[#cbd5e1] bg-[#f8fafc] hover:border-[#7ab0f5] hover:bg-[#f5f9ff]'
               ].join(' ')}
             >
-              <UploadCloud className={['h-10 w-10', dragOver ? 'text-[#b0821f]' : 'text-slate-500'].join(' ')} />
-              <div className="text-sm font-bold text-slate-100">
-                서류를 드래그하거나 <span className="text-[#b0821f]">클릭해서 선택</span>
+              <UploadCloud className={['h-10 w-10', dragOver ? 'text-[#1b64da]' : 'text-[#64748b]'].join(' ')} />
+              <div className="text-sm font-bold text-[#0e1e3a]">
+                서류를 드래그하거나 <span className="text-[#1b64da]">클릭해서 선택</span>
               </div>
-              <div className="text-[11px] leading-5 text-slate-500">
+              <div className="text-[11px] leading-5 text-[#64748b]">
                 증권 · 약관 · 진단서 · 입퇴원/수술확인서 · 진료비영수증 · 건강검진(5년) — PDF·사진
                 <br />
-                <b className="text-slate-400">개수 제한 없음</b> · 사진은 자동 압축(무제한) · PDF는 파일당 8MB
+                <b className="text-[#475569]">개수 제한 없음</b> · 사진은 자동 압축(무제한) · PDF는 파일당 8MB
               </div>
             </div>
             <input ref={fileInputRef} type="file" accept="application/pdf,image/*" multiple onChange={onPick} className="hidden" />
@@ -786,12 +786,12 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             {/* 파일 목록 */}
             {files.length > 0 ? (
               <div className="mt-4 space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+                <div className="flex items-center justify-between text-[11px] font-medium text-[#64748b]">
                   <span>
-                    올린 서류 <b className="text-slate-300">{files.length}개</b> · {totalMb}MB
-                    {files.length > 5 ? <span className="ml-1 text-[#b0821f]">(배치로 나눠 순차 판독합니다)</span> : null}
+                    올린 서류 <b className="text-[#334155]">{files.length}개</b> · {totalMb}MB
+                    {files.length > 5 ? <span className="ml-1 text-[#1b64da]">(배치로 나눠 순차 판독합니다)</span> : null}
                   </span>
-                  <button type="button" onClick={() => setFiles([])} className="text-slate-400 hover:text-rose-600">
+                  <button type="button" onClick={() => setFiles([])} className="text-[#475569] hover:text-rose-600">
                     모두 지우기
                   </button>
                 </div>
@@ -802,14 +802,14 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                     return (
                       <div
                         key={`${f.name}:${f.size}:${i}`}
-                        className={['flex items-center gap-2 rounded-lg border px-3 py-2', over ? 'border-rose-300 bg-rose-50' : 'border-slate-800 bg-white'].join(' ')}
+                        className={['flex items-center gap-2 rounded-lg border px-3 py-2', over ? 'border-[#fda4af] bg-rose-50' : 'border-[#e2e8f0] bg-white'].join(' ')}
                       >
                         <span className={['flex h-8 w-8 shrink-0 items-center justify-center rounded-md', isPdf ? 'bg-rose-50 text-rose-600' : 'bg-sky-50 text-sky-600'].join(' ')}>
                           {isPdf ? <FileText className="h-4 w-4" /> : <ImageIcon className="h-4 w-4" />}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-[12px] font-medium text-slate-200">{f.name}</div>
-                          <div className={['text-[10px]', over ? 'font-bold text-rose-600' : 'text-slate-500'].join(' ')}>
+                          <div className="truncate text-[12px] font-medium text-[#1e293b]">{f.name}</div>
+                          <div className={['text-[10px]', over ? 'font-bold text-rose-600' : 'text-[#64748b]'].join(' ')}>
                             {(f.size / 1024 / 1024).toFixed(1)}MB{over ? ' · 용량 초과' : ''}
                           </div>
                         </div>
@@ -817,7 +817,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                           type="button"
                           onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))}
                           aria-label="삭제"
-                          className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-rose-600"
+                          className="rounded p-1 text-[#475569] hover:bg-[#f1f5f9] hover:text-rose-600"
                         >
                           <X className="h-4 w-4" />
                         </button>
@@ -840,14 +840,14 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
               className={[
                 'mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-extrabold transition sm:w-auto sm:px-8',
                 files.length > 0 && sizeIssues.length === 0
-                  ? 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877] shadow-md hover:brightness-125'
+                  ? 'bg-[#2272eb] text-white hover:brightness-125'
                   : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
               ].join(' ')}
             >
               <Sparkles className="h-4 w-4" />
               {files.length > 0 ? `서류 ${files.length}개 정밀 분석 시작` : '서류를 먼저 올려주세요'}
             </button>
-            <p className="mt-2 text-[11px] leading-5 text-slate-500">
+            <p className="mt-2 text-[11px] leading-5 text-[#64748b]">
               서류는 분석 후 즉시 폐기되며 서버에 저장되지 않습니다. 결과는 AI 손해사정 추정이며 실제 지급은 보험사 심사에
               따라 달라질 수 있습니다.
             </p>
@@ -865,7 +865,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
         <>
           {/* 저장 상태 + 새 분석 */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-[12px] text-slate-500">
+            <div className="text-[12px] text-[#64748b]">
               {viewJob?.customerId ? (
                 viewJob.saveState === 'saved' ? (
                   <span className="inline-flex items-center gap-1 font-semibold text-emerald-600">
@@ -891,7 +891,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             <button
               type="button"
               onClick={reset}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-white px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-950"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-[#f8fafc]"
             >
               <RotateCcw className="h-3.5 w-3.5" /> 새 분석
             </button>
@@ -921,8 +921,8 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
           {/* 판독된 서류 */}
           {result.docs.length > 0 ? (
-            <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
-              <div className="mb-2 text-[12px] font-bold text-slate-300">판독된 서류 {result.docs.length}건</div>
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
+              <div className="mb-2 text-[12px] font-bold text-[#334155]">판독된 서류 {result.docs.length}건</div>
               <div className="flex flex-wrap gap-1.5">
                 {result.docs.map((d) => (
                   <span
@@ -957,45 +957,45 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           {/* 병원서류만 모드 — 청구 가능성 가이드 */}
           {result.claimGuide ? (
             <>
-              <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0e1e3a] shadow-sm">
+              <div className="overflow-hidden rounded-[22px] bg-[#2272eb]">
                 <div className="relative px-5 py-6 sm:py-7">
-                  <div className="pointer-events-none absolute -left-10 -bottom-16 h-44 w-44 rounded-full bg-[#c6982f]/15 blur-2xl" />
-                  <div className="text-[12px] font-semibold tracking-widest text-[#e6c877]">병원서류 분석 — 청구 가능성 가이드</div>
+                  <div className="pointer-events-none absolute -left-10 -bottom-16 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
+                  <div className="text-[12px] font-semibold tracking-widest text-white">병원서류 분석 — 청구 가능성 가이드</div>
                   <div className="mt-1 text-xl font-black text-white sm:text-2xl">이 서류로 받을 수 있는 보험금 후보 {result.claimGuide.possibleClaims.length}가지</div>
-                  <div className="mt-2 text-[12px]" style={{ color: 'rgba(203,213,225,0.85)' }}>
+                  <div className="mt-2 text-[12px]" style={{ color: 'rgba(255,255,255,0.85)' }}>
                     증권·가입내역이 없어도 아래 방법으로 확인할 수 있습니다. 증권을 올리면 정확한 금액까지 계산해 드립니다.
                   </div>
                 </div>
               </div>
               <div className="space-y-3">
                 {result.claimGuide.possibleClaims.map((p, i) => (
-                  <div key={i} className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+                  <div key={i} className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
                     <div className="flex items-center gap-2">
-                      <Gem className="h-4 w-4 text-[#b0821f]" />
-                      <span className="text-sm font-extrabold text-slate-100">{p.type}</span>
+                      <Gem className="h-4 w-4 text-[#1b64da]" />
+                      <span className="text-sm font-extrabold text-[#0e1e3a]">{p.type}</span>
                     </div>
-                    <p className="mt-1.5 text-[13px] leading-6 text-slate-200">{p.how}</p>
+                    <p className="mt-1.5 text-[13px] leading-6 text-[#1e293b]">{p.how}</p>
                     {p.check ? (
-                      <div className="mt-2 flex items-start gap-2 rounded-lg bg-slate-950 px-3 py-2">
-                        <Search className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b0821f]" />
-                        <span className="text-[12px] leading-5 text-slate-300">증권에서 확인: {p.check}</span>
+                      <div className="mt-2 flex items-start gap-2 rounded-lg bg-[#f8fafc] px-3 py-2">
+                        <Search className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1b64da]" />
+                        <span className="text-[12px] leading-5 text-[#334155]">증권에서 확인: {p.check}</span>
                       </div>
                     ) : null}
                   </div>
                 ))}
               </div>
               {result.claimGuide.howToFind.length > 0 ? (
-                <div className="rounded-2xl border border-[#c6982f]/40 bg-gradient-to-r from-[#c6982f]/10 to-transparent p-4 shadow-sm">
-                  <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-slate-100">
-                    <BadgeCheck className="h-4 w-4 text-[#b0821f]" /> 내 보험 가입내역 확인 방법
+                <div className="rounded-[22px] border border-[#b3d4ff] bg-[#f5f9ff] p-4 text-[#0e1e3a]">
+                  <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
+                    <BadgeCheck className="h-4 w-4 text-[#1b64da]" /> 내 보험 가입내역 확인 방법
                   </h3>
-                  <ul className="space-y-1 text-[13px] leading-6 text-slate-200">
+                  <ul className="space-y-1 text-[13px] leading-6 text-[#1e293b]">
                     {result.claimGuide.howToFind.map((h, i) => (
                       <li key={i}>· {h}</li>
                     ))}
                   </ul>
                   {result.claimGuide.nextStep ? (
-                    <p className="mt-2 rounded-lg bg-white px-3 py-2 text-[12px] font-semibold text-[#b0821f]">→ {result.claimGuide.nextStep}</p>
+                    <p className="mt-2 rounded-lg bg-white px-3 py-2 text-[12px] font-semibold text-[#1b64da]">→ {result.claimGuide.nextStep}</p>
                   ) : null}
                 </div>
               ) : null}
@@ -1004,12 +1004,12 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
           {/* 총액 히어로 */}
           {!result.claimGuide ? (
-          <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0e1e3a] shadow-sm">
+          <div className="overflow-hidden rounded-[22px] bg-[#2272eb]">
             <div className="relative px-5 py-6 text-center sm:py-8">
-              <div className="pointer-events-none absolute -left-10 -bottom-16 h-44 w-44 rounded-full bg-[#c6982f]/15 blur-2xl" />
-              <div className="text-[12px] font-semibold tracking-widest text-[#e6c877]">예상 총 보험금</div>
+              <div className="pointer-events-none absolute -left-10 -bottom-16 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
+              <div className="text-[12px] font-semibold tracking-widest text-white">예상 총 보험금</div>
               <div className="mt-1 text-3xl font-black text-white sm:text-4xl">{won(result.grandTotal)}</div>
-              <div className="mt-2 text-[12px]" style={{ color: 'rgba(203,213,225,0.85)' }}>
+              <div className="mt-2 text-[12px]" style={{ color: 'rgba(255,255,255,0.85)' }}>
                 {result.companies.length}개 보험사 · 담보 {result.companies.reduce((s, c) => s + c.items.length, 0)}건 — 아래
                 근거 조항까지 확인하세요
               </div>
@@ -1020,28 +1020,28 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           {/* 회사별 카드 */}
           <div className="space-y-4">
             {result.companies.map((c, ci) => (
-              <div key={`${c.name}:${ci}`} className="overflow-hidden rounded-2xl border border-slate-800 bg-white shadow-sm">
-                <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950 px-4 py-3">
+              <div key={`${c.name}:${ci}`} className="overflow-hidden rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]">
+                <div className="flex items-center justify-between border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-3">
                   <div className="flex items-center gap-2">
-                    <Landmark className="h-4 w-4 text-[#b0821f]" />
-                    <span className="text-sm font-extrabold text-slate-100">{c.name}</span>
+                    <Landmark className="h-4 w-4 text-[#1b64da]" />
+                    <span className="text-sm font-extrabold text-[#0e1e3a]">{c.name}</span>
                   </div>
-                  <span className="text-sm font-black text-[#b0821f]">{won(c.subtotal)}</span>
+                  <span className="text-sm font-black text-[#1b64da]">{won(c.subtotal)}</span>
                 </div>
-                <div className="divide-y divide-slate-800/60">
+                <div className="divide-y divide-[#e2e8f0]/60">
                   {c.items.map((it, ii) => (
                     <div key={`${it.coverage}:${ii}`} className="px-4 py-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="text-[13px] font-bold text-slate-100">{it.coverage}</div>
-                          {it.calc ? <div className="mt-0.5 text-[11px] text-slate-500">산정: {it.calc}</div> : null}
+                          <div className="text-[13px] font-bold text-[#0e1e3a]">{it.coverage}</div>
+                          {it.calc ? <div className="mt-0.5 text-[11px] text-[#64748b]">산정: {it.calc}</div> : null}
                         </div>
-                        <div className="shrink-0 text-right text-[14px] font-extrabold text-slate-100">{won(it.amount)}</div>
+                        <div className="shrink-0 text-right text-[14px] font-extrabold text-[#0e1e3a]">{won(it.amount)}</div>
                       </div>
-                      <div className="mt-2 flex items-start gap-2 rounded-lg bg-slate-950 px-3 py-2">
-                        <Scale className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#b0821f]" />
+                      <div className="mt-2 flex items-start gap-2 rounded-lg bg-[#f8fafc] px-3 py-2">
+                        <Scale className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1b64da]" />
                         <div className="min-w-0">
-                          <div className="text-[12px] leading-5 text-slate-300">{it.basis}</div>
+                          <div className="text-[12px] leading-5 text-[#334155]">{it.basis}</div>
                           <span
                             className={[
                               'mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold',
@@ -1076,7 +1076,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                       </div>
                     </div>
                   ))}
-                  {c.items.length === 0 ? <div className="px-4 py-3 text-[12px] text-slate-500">지급 가능 담보를 찾지 못했습니다.</div> : null}
+                  {c.items.length === 0 ? <div className="px-4 py-3 text-[12px] text-[#64748b]">지급 가능 담보를 찾지 못했습니다.</div> : null}
                 </div>
               </div>
             ))}
@@ -1084,17 +1084,17 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
           {/* 지급 제외 담보 (전수 검토 결과) */}
           {result.excluded && result.excluded.length > 0 ? (
-            <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
-              <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-extrabold text-slate-100">
-                <Scale className="h-4 w-4 text-slate-500" /> 검토했지만 이번 건에 지급되지 않는 담보 {result.excluded.length}건
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
+              <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
+                <Scale className="h-4 w-4 text-[#64748b]" /> 검토했지만 이번 건에 지급되지 않는 담보 {result.excluded.length}건
               </h3>
-              <p className="mb-2 text-[11px] text-slate-500">증권의 전 담보를 빠짐없이 검토한 결과입니다 — 사유가 부당해 보이면 아래 재검토 요청서를 활용하세요.</p>
+              <p className="mb-2 text-[11px] text-[#64748b]">증권의 전 담보를 빠짐없이 검토한 결과입니다 — 사유가 부당해 보이면 아래 재검토 요청서를 활용하세요.</p>
               <ul className="space-y-1.5">
                 {result.excluded.map((e, i) => (
                   <li key={i} className="flex items-start gap-2 text-[12px] leading-5">
-                    <span className="mt-0.5 shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">제외</span>
-                    <span className="text-slate-200">
-                      <b>{e.coverage}</b> — <span className="text-slate-400">{e.reason}</span>
+                    <span className="mt-0.5 shrink-0 rounded bg-[#f1f5f9] px-1.5 py-0.5 text-[10px] font-bold text-[#64748b]">제외</span>
+                    <span className="text-[#1e293b]">
+                      <b>{e.coverage}</b> — <span className="text-[#475569]">{e.reason}</span>
                     </span>
                   </li>
                 ))}
@@ -1104,16 +1104,16 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
           {/* 숨은 청구 (소멸시효) */}
           {result.hiddenClaims.length > 0 ? (
-            <div className="rounded-2xl border border-[#c6982f]/40 bg-gradient-to-r from-[#c6982f]/10 to-transparent p-4 shadow-sm">
+            <div className="rounded-[22px] border border-[#b3d4ff] bg-[#f5f9ff] p-4 text-[#0e1e3a]">
               <div className="mb-2 flex items-center gap-2">
-                <Gem className="h-4 w-4 text-[#b0821f]" />
-                <h3 className="text-sm font-extrabold text-slate-100">놓치고 있던 보험금 — 소멸시효 3년 안에 청구하세요</h3>
+                <Gem className="h-4 w-4 text-[#1b64da]" />
+                <h3 className="text-sm font-extrabold text-[#0e1e3a]">놓치고 있던 보험금 — 소멸시효 3년 안에 청구하세요</h3>
               </div>
               <ul className="space-y-1.5">
                 {result.hiddenClaims.map((h, i) => (
-                  <li key={i} className="flex items-start justify-between gap-3 text-[13px] leading-6 text-slate-200">
+                  <li key={i} className="flex items-start justify-between gap-3 text-[13px] leading-6 text-[#1e293b]">
                     <span>· {h.desc}</span>
-                    {h.amount ? <b className="shrink-0 text-[#b0821f]">{won(h.amount)}</b> : null}
+                    {h.amount ? <b className="shrink-0 text-[#1b64da]">{won(h.amount)}</b> : null}
                   </li>
                 ))}
               </ul>
@@ -1135,13 +1135,13 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
               </div>
             ) : null}
             {result.neededDocs.length > 0 ? (
-              <div className="rounded-2xl border border-slate-800 bg-white p-4">
-                <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-slate-100">
-                  <FileText className="h-4 w-4 text-[#b0821f]" /> 청구 시 필요 서류
+              <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4">
+                <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
+                  <FileText className="h-4 w-4 text-[#1b64da]" /> 청구 시 필요 서류
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
                   {result.neededDocs.map((d, i) => (
-                    <span key={i} className="rounded-full border border-slate-800 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-300">
+                    <span key={i} className="rounded-full border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1 text-[11px] font-medium text-[#334155]">
                       {d}
                     </span>
                   ))}
@@ -1154,15 +1154,15 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           <ClaimFaxPanel result={result} files={faxFiles} customer={faxCustomer} />
 
           {/* 고객 발송 안내문 */}
-          <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5">
             <div className="mb-2 flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-100">
-                <Send className="h-4 w-4 text-[#b0821f]" /> 고객 발송용 안내문 (카톡 그대로 전송)
+              <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#0e1e3a]">
+                <Send className="h-4 w-4 text-[#1b64da]" /> 고객 발송용 안내문 (카톡 그대로 전송)
               </h3>
               <button
                 type="button"
                 onClick={() => writeClipboard(message, setCopiedMsg)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-xs font-bold text-[#e6c877] hover:brightness-125"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-1.5 text-xs font-bold text-white hover:brightness-125"
               >
                 {copiedMsg ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                 {copiedMsg ? '복사됨' : '안내문 복사'}
@@ -1172,18 +1172,18 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               rows={7}
-              className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3 text-[13px] leading-6 text-slate-100 outline-none focus:border-[#c6982f]"
+              className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] leading-6 text-[#0e1e3a] outline-none focus:border-[#2272eb]"
             />
-            <p className="mt-1 text-[11px] text-slate-500">보내기 전에 자유롭게 수정하세요.</p>
+            <p className="mt-1 text-[11px] text-[#64748b]">보내기 전에 자유롭게 수정하세요.</p>
           </div>
 
           {/* 재검토 요청서 */}
-          <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
-            <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-100">
-              <ShieldCheck className="h-4 w-4 text-[#b0821f]" /> 보상팀이 지급을 거절했나요? — 재검토 요청서
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5">
+            <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#0e1e3a]">
+              <ShieldCheck className="h-4 w-4 text-[#1b64da]" /> 보상팀이 지급을 거절했나요? — 재검토 요청서
             </h3>
-            <p className="mt-1 text-[12px] leading-5 text-slate-500">
-              보상팀의 부지급/삭감 통보 내용을 붙여넣으면, 약관 조항을 근거로 한 <b className="text-slate-300">이의(재검토) 요청서</b>를
+            <p className="mt-1 text-[12px] leading-5 text-[#64748b]">
+              보상팀의 부지급/삭감 통보 내용을 붙여넣으면, 약관 조항을 근거로 한 <b className="text-[#334155]">이의(재검토) 요청서</b>를
               만들어 드립니다.
             </p>
             <textarea
@@ -1191,11 +1191,11 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
               onChange={(e) => setRejection(e.target.value)}
               rows={3}
               placeholder='예: "상해수술비는 약관상 수술 정의에 해당하지 않아 부지급 처리되었습니다" (문자/통화 내용 그대로)'
-              className="mt-3 w-full rounded-xl border border-slate-800 bg-slate-950 p-3 text-[13px] leading-6 text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+              className="mt-3 w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] leading-6 text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
             />
             {/* 원본 서류 재첨부 (선택) — 거절 사유가 서류 내용을 다툴 때 원본을 재판독해 반박 강화 */}
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-800 bg-white px-3 py-2 text-[12px] font-bold text-slate-300 transition hover:border-[#c6982f]">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-[12px] font-bold text-[#334155] transition hover:border-[#2272eb]">
                 📎 관련 원본 서류 재첨부 (선택, 최대 4개)
                 <input
                   type="file"
@@ -1209,14 +1209,14 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 />
               </label>
               {appealFiles.map((f) => (
-                <span key={f.name} className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-600">
+                <span key={f.name} className="inline-flex items-center gap-1 rounded-full border border-[#cfe3ff] bg-[#e8f3ff] px-2 py-0.5 text-[11px] font-medium text-[#2272eb]">
                   {f.name}
                   <button type="button" onClick={() => setAppealFiles((xs) => xs.filter((x) => x !== f))} className="font-bold">×</button>
                 </span>
               ))}
             </div>
             {appealFiles.length > 0 ? (
-              <p className="mt-1 text-[11px] text-slate-500">첨부한 원본을 AI가 다시 판독해, 거절 사유가 다투는 내용을 원문 인용으로 반박합니다.</p>
+              <p className="mt-1 text-[11px] text-[#64748b]">첨부한 원본을 AI가 다시 판독해, 거절 사유가 다투는 내용을 원문 인용으로 반박합니다.</p>
             ) : null}
             <button
               type="button"
@@ -1225,7 +1225,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
               className={[
                 'mt-2 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-extrabold transition',
                 rejection.trim() && !appealLoading
-                  ? 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877] hover:brightness-125'
+                  ? 'bg-[#2272eb] text-white hover:brightness-125'
                   : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
               ].join(' ')}
             >
@@ -1247,14 +1247,14 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                   </div>
                 ) : null}
                 <div className="relative">
-                  <div className="whitespace-pre-wrap rounded-xl border border-slate-800 bg-slate-950 p-4 pr-12 text-[13px] leading-7 text-slate-100">
+                  <div className="whitespace-pre-wrap rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4 pr-12 text-[13px] leading-7 text-[#0e1e3a]">
                     {appeal.appealLetter}
                   </div>
                   <button
                     type="button"
                     onClick={() => writeClipboard(appeal.appealLetter, setCopiedAppeal)}
                     aria-label="요청서 복사"
-                    className="absolute right-3 top-3 rounded-lg border border-slate-800 bg-white p-1.5 text-slate-400 hover:text-[#b0821f]"
+                    className="absolute right-3 top-3 rounded-lg border border-[#e2e8f0] bg-white p-1.5 text-[#475569] hover:text-[#1b64da]"
                   >
                     {copiedAppeal ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
                   </button>
@@ -1263,7 +1263,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             ) : null}
           </div>
 
-          <p className="pb-2 text-center text-[11px] text-slate-500">
+          <p className="pb-2 text-center text-[11px] text-[#64748b]">
             본 분석은 AI 손해사정 추정으로, 실제 지급액·지급 여부는 보험사 심사 결과에 따라 달라질 수 있습니다.
           </p>
         </>
@@ -1309,30 +1309,30 @@ function AnalyzingPanel({
               ? '담보별 금액 · 근거 조항 · 숨은 청구 · 고객 안내문 작성'
               : `서류 ${fileCount}개 준비 중`
   return (
-    <div className="rounded-2xl border border-slate-800 bg-white p-6 shadow-sm">
+    <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-6">
       <div className="flex items-center gap-3">
-        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#0e1e3a]">
-          <Loader2 className="h-5 w-5 animate-spin text-[#e6c877]" />
+        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#2272eb]">
+          <Loader2 className="h-5 w-5 animate-spin text-white" />
         </span>
         <div className="min-w-0">
-          <div className="text-sm font-extrabold text-slate-100">{title}</div>
-          <div className="mt-0.5 truncate text-[12px] text-slate-500">{detail}</div>
+          <div className="text-sm font-extrabold text-[#0e1e3a]">{title}</div>
+          <div className="mt-0.5 truncate text-[12px] text-[#64748b]">{detail}</div>
         </div>
       </div>
-      <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+      <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[#f1f5f9]">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-[#0e1e3a] via-[#1b3a6b] to-[#c6982f] transition-all duration-700"
+          className="h-full rounded-full bg-[#2272eb] transition-all duration-700"
           style={{ width: `${pct}%` }}
         />
       </div>
-      <p className="mt-3 text-[11px] leading-5 text-slate-500">
-        서류가 많을수록 시간이 걸립니다(배치당 30초~1분). <b className="text-slate-400">다른 화면으로 이동해도 분석은 계속되고</b>,
+      <p className="mt-3 text-[11px] leading-5 text-[#64748b]">
+        서류가 많을수록 시간이 걸립니다(배치당 30초~1분). <b className="text-[#475569]">다른 화면으로 이동해도 분석은 계속되고</b>,
         완료되면 우하단 알림으로 알려드립니다.
       </p>
       <button
         type="button"
         onClick={onBackground}
-        className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[12px] font-semibold text-slate-300 hover:bg-white"
+        className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[12px] font-semibold text-[#334155] hover:bg-white"
       >
         <UploadCloud className="h-3.5 w-3.5" /> 백그라운드로 두고 다른 서류 올리기
       </button>
