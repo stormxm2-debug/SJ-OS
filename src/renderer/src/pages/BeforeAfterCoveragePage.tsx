@@ -116,6 +116,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const [dailyCause, setDailyCause] = useState<DailyCause>('질병')
   const [dailyCare, setDailyCare] = useState<'none' | 'caregiver' | 'integrated'>('none')
   const [resultTab, setResultTab] = useState<'grid' | 'summary' | 'kinds' | 'detail'>('grid')
+  // 결과가 나온 뒤에는 누른 메뉴 하나만 보인다 — 증권 올리기·고르기 화면은 [증권 올리기]를 눌렀을 때만.
+  const [filesOpen, setFilesOpen] = useState(false)
   // 비교에서 뺀 회사안(체크 해제) — 저장에는 영향 없음
   const [excluded, setExcluded] = useState<string[]>([])
   const restoredVerdict = useRef<{ key: string; verdict?: CompareVerdict } | undefined>()
@@ -145,6 +147,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
   // 저장된 분석 다시 열기 — AnalysisDoc[] → Item[](status:'done')로 복원
   const loadSaved = (s: SavedBAAnalysis): void => {
+    setFilesOpen(false)
     const restored = s.docs.map((d) => ({
       id: d.id || rid(),
       file: new File([], `${d.insurer || '저장'}.pdf`, { type: 'application/pdf' }),
@@ -236,6 +239,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     runAbort.current = null
     if (stopAll.current) setNote('판독을 취소했습니다. 남은 파일은 대기 상태로 두었어요.')
     setAnalyzing(false)
+    if (!stopAll.current) setFilesOpen(false)
   }
 
   const analysisDocs: AnalysisDoc[] = useMemo(
@@ -963,21 +967,30 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     kinds: { label: '종류별 보기', hint: '진단비·입원비·수술비처럼 종류별로 얼마를 받는지 봅니다. 보고 싶은 칸을 눌러 펼치세요.' },
     detail: { label: '담보 상세', hint: '보장마다 어떤 담보에 얼마로 가입돼 있는지 원문 그대로 확인합니다.' }
   }
+  // 결과가 없거나 판독 중이면 올리기 화면, 그 밖에는 누른 메뉴만
+  const onFiles = !hasResult || filesOpen || analyzing
+  const TAB_BTN = 'rounded-xl px-4 py-2.5 text-[14px] font-extrabold transition'
   const tabBar = (
     <div className="space-y-1.5">
       <div className="flex flex-wrap gap-1.5 rounded-2xl border border-[#e2e8f0] bg-white p-1.5 text-[#0e1e3a]">
+        <button type="button" onClick={() => setFilesOpen(true)} className={[TAB_BTN, onFiles ? 'bg-[#0e1e3a] text-white' : 'bg-white text-[#475569] hover:bg-[#f1f5f9]'].join(' ')}>
+          증권 올리기
+        </button>
         {(['grid', 'summary', ...(KINDS.length ? (['kinds'] as const) : []), 'detail'] as (typeof tab)[]).map((k) => (
           <button
             key={k}
             type="button"
-            onClick={() => setResultTab(k)}
-            className={['rounded-xl px-4 py-2.5 text-[14px] font-extrabold transition', tab === k ? 'bg-[#0e1e3a] text-white' : 'bg-white text-[#475569] hover:bg-[#f1f5f9]'].join(' ')}
+            onClick={() => {
+              setResultTab(k)
+              setFilesOpen(false)
+            }}
+            className={[TAB_BTN, !onFiles && tab === k ? 'bg-[#0e1e3a] text-white' : 'bg-white text-[#475569] hover:bg-[#f1f5f9]'].join(' ')}
           >
             {TAB_INFO[k].label}
           </button>
         ))}
       </div>
-      <p className="px-1 text-[13px] font-semibold text-[#475569]">{TAB_INFO[tab].hint}</p>
+      <p className="px-1 text-[13px] font-semibold text-[#475569]">{onFiles ? '증권·제안서를 올리고, 비교에 넣을 보험을 고릅니다. 다 됐으면 옆 메뉴를 누르세요.' : TAB_INFO[tab].hint}</p>
     </div>
   )
 
@@ -1090,6 +1103,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     <div className="space-y-4">
       {fromDraft ? <DraftNotice onReset={resetAll} onClose={() => setFromDraft(false)} /> : null}
       {silsonModal ? <SilsonTermsModal entries={silsonModal.entries} initial={silsonModal.initial} onClose={() => setSilsonModal(null)} /> : null}
+      {hasResult ? tabBar : null}
+      {onFiles ? (
+      <>
       <Card title="보장분석 이전이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
         <div className="space-y-3 p-1">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -1334,11 +1350,12 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
         </Card>
       ) : null}
 
-      {hasResult ? tabBar : null}
+      </>
+      ) : null}
 
-      {hasResult && multi ? multiView : null}
+      {!onFiles && multi ? multiView : null}
 
-      {hasResult && !multi ? (
+      {!onFiles && !multi ? (
         <>
           {tab === 'grid' ? gridCard : null}
           {tab === 'summary' ? (
