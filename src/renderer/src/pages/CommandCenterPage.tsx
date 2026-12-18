@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Sparkles, Send, Loader2, ArrowRight, Check, X, CalendarPlus, Megaphone, Info } from 'lucide-react'
+import { Sparkles, Send, Loader2, ArrowRight, Check, X, CalendarPlus, Megaphone } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
@@ -285,11 +285,11 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
   }
 
   const input_cls =
-    'w-full rounded-xl border border-slate-800 bg-white px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#c6982f] focus:outline-none'
+    'w-full rounded-xl border border-slate-800 bg-white px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#2272eb] focus:outline-none'
 
   return (
     <div
-      className={compact ? 'relative flex flex-col gap-3.5 overflow-hidden rounded-[22px] border-2 border-[#c7d7f5] bg-white p-5 text-[#0e1e3a] shadow-[0_6px_24px_rgba(34,114,235,0.10)] sm:p-6' : 'mx-auto flex h-full max-w-3xl flex-col gap-4'}
+      className={compact ? 'relative flex flex-col gap-3.5 overflow-hidden rounded-[22px] border-2 border-[#c7d7f5] bg-white p-5 text-[#0e1e3a] shadow-[0_6px_24px_rgba(34,114,235,0.10)] sm:p-6' : 'flex h-full w-full flex-col gap-4 text-[#0e1e3a]'}
     >
       {compact ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -314,25 +314,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
             </button>
           ) : null}
         </div>
-      ) : (
-      /* 헤더 — 딥네이비 + 골드 */
-      <div
-        className="relative overflow-hidden rounded-2xl p-5 text-white"
-        style={{
-          background:
-            'radial-gradient(480px 180px at 90% -30%, rgba(198,152,47,0.2), rgba(198,152,47,0) 60%), linear-gradient(120deg, #0e1e3a 0%, #16294b 70%, #1d2f57 100%)'
-        }}
-      >
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#c6982f] to-transparent opacity-80" />
-        <div className="flex items-center gap-2">
-          <Sparkles className="h-5 w-5 text-[#e6c877]" />
-          <h1 className="text-lg font-bold">경영 비서</h1>
-        </div>
-        <p className="mt-1 text-xs text-white/60">
-          말하면 실행됩니다 — 사내 실시간 데이터로 답하고, 일정 등록·공지 발행·화면 이동까지 처리합니다.
-        </p>
-      </div>
-      )}
+      ) : null}
 
       {/* 대화 피드 */}
       <div
@@ -342,7 +324,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
             ? entries.length === 0 && !scheduleDraft && !annDraft && !busy
               ? 'order-3'
               : 'order-3 max-h-[460px] space-y-3 overflow-y-auto rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3'
-            : 'min-h-[320px] flex-1 space-y-3 overflow-y-auto rounded-2xl border border-slate-800 bg-white p-4'
+            : 'min-h-[360px] flex-1 space-y-3 overflow-y-auto rounded-[22px] border border-[#e2e8f0] bg-white p-5'
         }
       >
         {entries.length === 0 && compact ? (
@@ -360,18 +342,17 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
           </div>
         ) : entries.length === 0 ? (
           <div className="py-8 text-center">
-            <Sparkles className="mx-auto mb-2 h-8 w-8 text-[#c6982f]" />
-            <p className="text-sm font-semibold text-slate-300">
+            <p className="text-[17px] font-extrabold text-[#0e1e3a]">
               {session.name ? `${session.name}님, ` : ''}무엇을 도와드릴까요?
             </p>
-            <p className="mt-1 text-xs text-slate-500">아래 예시를 눌러보시거나, 자유롭게 명령해 주세요.</p>
+            <p className="mt-1 text-[14px] font-semibold text-[#64748b]">아래 예시를 눌러보시거나, 자유롭게 명령해 주세요.</p>
             <div className="mx-auto mt-4 flex max-w-md flex-wrap justify-center gap-1.5">
               {examples.map((ex) => (
                 <button
                   key={ex}
                   type="button"
                   onClick={() => void submit(ex)}
-                  className="rounded-full bg-slate-950 px-3 py-1.5 text-[12px] font-bold text-slate-300 ring-1 ring-slate-800 transition hover:text-[#8a6a1e] hover:ring-[#c6982f]/50"
+                  className="rounded-full border border-[#dbe4f3] bg-[#f4f7fc] px-3.5 py-2 text-[13.5px] font-bold text-[#334155] transition hover:border-[#2272eb] hover:text-[#1b64da]"
                 >
                   {ex}
                 </button>
@@ -384,9 +365,8 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
               <div
                 className={[
                   'max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm whitespace-pre-wrap',
-                  e.role === 'user' ? 'text-[#e6c877]' : compact ? 'border border-[#e2e8f0] bg-white leading-6 text-[#0e1e3a]' : 'bg-slate-950 text-slate-200'
+                  e.role === 'user' ? 'bg-[#2272eb] text-white' : compact ? 'border border-[#e2e8f0] bg-white leading-6 text-[#0e1e3a]' : 'border border-[#e2e8f0] bg-[#f8fafc] leading-6 text-[#0e1e3a]'
                 ].join(' ')}
-                style={e.role === 'user' ? { background: 'linear-gradient(120deg, #0e1e3a, #1d2f57)' } : undefined}
               >
                 {e.content}
                 {e.searched ? (
@@ -404,7 +384,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
                   <button
                     type="button"
                     onClick={() => navigate({ name: e.navView } as never)}
-                    className="mt-2 flex items-center gap-1 rounded-xl bg-[#c6982f] px-3 py-1.5 text-xs font-bold text-[#201603] transition hover:brightness-105"
+                    className="mt-2 flex items-center gap-1 rounded-xl bg-[#2272eb] px-3 py-1.5 text-[13px] font-bold text-white transition hover:brightness-110"
                   >
                     {e.navLabel ?? '화면 열기'} <ArrowRight className="h-3.5 w-3.5" />
                   </button>
@@ -416,7 +396,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
                         key={s}
                         type="button"
                         onClick={() => void submit(s)}
-                        className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-slate-400 ring-1 ring-slate-800 transition hover:text-[#8a6a1e] hover:ring-[#c6982f]/50"
+                        className="rounded-full bg-white px-2.5 py-1 text-[12.5px] font-bold text-[#475569] ring-1 ring-[#e2e8f0] transition hover:text-[#1b64da] hover:ring-[#2272eb]/50"
                       >
                         {s}
                       </button>
@@ -430,10 +410,10 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
 
         {/* 일정 등록 확인 카드 */}
         {scheduleDraft ? (
-          <div className="rounded-2xl border border-[#c6982f]/40 bg-white p-4">
+          <div className="rounded-[22px] border border-[#c7d7f5] bg-white p-5">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
-                <CalendarPlus className="h-4 w-4 text-[#c6982f]" /> 일정 등록 확인
+                <CalendarPlus className="h-4 w-4 text-[#2272eb]" /> 일정 등록 확인
               </h2>
               <button type="button" onClick={() => setScheduleDraft(null)} className="rounded-lg p-1 text-slate-400 hover:text-slate-200">
                 <X className="h-4 w-4" />
@@ -495,7 +475,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
               type="button"
               onClick={() => void confirmSchedule()}
               disabled={busy || !scheduleDraft.date || !scheduleDraft.time}
-              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#c6982f] px-4 py-2.5 text-sm font-bold text-[#201603] transition hover:brightness-105 disabled:opacity-40"
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[15px] font-bold text-white transition hover:brightness-110 disabled:opacity-40"
             >
               <Check className="h-4 w-4" /> {busy ? '등록 중…' : '이대로 일정 등록'}
             </button>
@@ -504,10 +484,10 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
 
         {/* 공지 발행 확인 카드 */}
         {annDraft ? (
-          <div className="rounded-2xl border border-[#c6982f]/40 bg-white p-4">
+          <div className="rounded-[22px] border border-[#c7d7f5] bg-white p-5">
             <div className="flex items-center justify-between">
               <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
-                <Megaphone className="h-4 w-4 text-[#c6982f]" /> 공지 발행 확인 <span className="text-[11px] font-normal text-slate-500">(전 직원)</span>
+                <Megaphone className="h-4 w-4 text-[#2272eb]" /> 공지 발행 확인 <span className="text-[11px] font-normal text-slate-500">(전 직원)</span>
               </h2>
               <button type="button" onClick={() => setAnnDraft(null)} className="rounded-lg p-1 text-slate-400 hover:text-slate-200">
                 <X className="h-4 w-4" />
@@ -532,7 +512,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
               type="button"
               onClick={() => void confirmAnnouncement()}
               disabled={busy || !annDraft.title.trim() || !annDraft.body.trim()}
-              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#c6982f] px-4 py-2.5 text-sm font-bold text-[#201603] transition hover:brightness-105 disabled:opacity-40"
+              className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[15px] font-bold text-white transition hover:brightness-110 disabled:opacity-40"
             >
               <Check className="h-4 w-4" /> {busy ? '발행 중…' : '전 직원에게 발행'}
             </button>
@@ -541,7 +521,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
 
         {busy && !scheduleDraft && !annDraft ? (
           <div className="flex items-center gap-2 text-xs text-slate-500">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#c6982f]" /> 처리 중…
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2272eb]" /> 처리 중…
           </div>
         ) : null}
         <div ref={feedEndRef} />
@@ -558,31 +538,30 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
           id={compact ? 'home-ai-input' : 'assistant-input'}
           autoComplete="off"
           placeholder={compact ? '무엇이든 물어보세요 — 예: 암보험 거절 화법 알려줘' : admin ? '명령을 입력하세요 — 예: 이번 달 실적 어때? / 공지: 내용' : '명령을 입력하세요 — 예: 오늘 브리핑해줘'}
-          className={compact ? 'h-14 min-w-0 flex-1 rounded-2xl border-2 border-[#dbe4f3] bg-[#f8fafc] px-5 text-[16px] font-semibold text-[#0e1e3a] placeholder:font-medium placeholder:text-[#94a3b8] focus:border-[#2272eb] focus:bg-white focus:outline-none' : 'flex-1 rounded-2xl border border-slate-800 bg-white px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#c6982f] focus:outline-none'}
+          className={'h-14 min-w-0 flex-1 rounded-2xl border-2 border-[#dbe4f3] bg-[#f8fafc] px-5 text-[16px] font-semibold text-[#0e1e3a] placeholder:font-medium placeholder:text-[#94a3b8] focus:border-[#2272eb] focus:bg-white focus:outline-none'}
         />
         <button
           type="button"
           onClick={() => void submit()}
           disabled={busy || !input.trim()}
-          className={compact ? 'flex h-14 shrink-0 items-center gap-1.5 rounded-2xl bg-[#2272eb] px-6 text-[15px] font-extrabold text-white transition hover:brightness-110 disabled:opacity-50' : 'flex items-center gap-1.5 rounded-2xl bg-[#c6982f] px-5 py-3 text-sm font-bold text-[#201603] transition hover:brightness-105 disabled:opacity-40'}
+          className={'flex h-14 shrink-0 items-center gap-1.5 rounded-2xl bg-[#2272eb] px-6 text-[15px] font-extrabold text-white transition hover:brightness-110 disabled:opacity-50'}
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          {compact ? <span className="hidden sm:inline">물어보기</span> : null}
+          <span className="hidden sm:inline">{compact ? '물어보기' : '보내기'}</span>
         </button>
       </div>
 
       {compact ? null : (
-      <div className="flex items-start gap-2 rounded-xl border border-dashed border-slate-700 bg-white/60 px-4 py-3 text-[12px] text-slate-500">
-        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <div className="flex items-start gap-2 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[13.5px] leading-6 text-[#64748b]">
         <span>
-          할 수 있는 일: <b className="text-slate-300">사내 데이터 질문</b>(오늘 일정·이번 달 실적·리드·소개 현황),{' '}
-          <b className="text-slate-300">자연어 일정 등록</b>(&quot;내일 2시 OOO 클로징 잡아줘&quot;),{' '}
+          할 수 있는 일: <b className="text-[#0e1e3a]">사내 데이터 질문</b>(오늘 일정·이번 달 실적·리드·소개 현황),{' '}
+          <b className="text-[#0e1e3a]">자연어 일정 등록</b>(&quot;내일 2시 OOO 클로징 잡아줘&quot;),{' '}
           {admin ? (
             <>
-              <b className="text-slate-300">공지 발행</b>(&quot;공지: 내용&quot;),{' '}
+              <b className="text-[#0e1e3a]">공지 발행</b>(&quot;공지: 내용&quot;),{' '}
             </>
           ) : null}
-          <b className="text-slate-300">화면 이동</b>, 보험 지식·화법 상담. 일정·공지는 확인 카드에서 승인해야 실제로 저장됩니다.
+          <b className="text-[#0e1e3a]">화면 이동</b>, 보험 지식·화법 상담. 일정·공지는 확인 카드에서 승인해야 실제로 저장됩니다.
         </span>
       </div>
       )}
