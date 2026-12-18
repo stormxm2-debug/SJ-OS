@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Upload, FileText, Trash2, Download, RotateCcw, FileSpreadsheet, CheckSquare, Square, Sparkles } from 'lucide-react'
 import { extractPdfPages, parseCoverageTable, REVIEW, type ParsedRow } from '@renderer/services/commercial/proposalParser'
+import { readConditions, mergeConditions, conditionChips, conditionDiffs, type CoverageConditions, type ConditionDiff } from '@renderer/services/commercial/coverageConditions'
+import { pageLinesOf, findPersonNames, findCoverageSnippet, maskPersonal, requestTermsAi, type TermsCoverageInput, type TermsCoverageResult } from '@renderer/services/commercial/proposalTermsAi'
 import { extractXlsxPages } from '@renderer/services/commercial/proposalXlsx'
 import {
   CATEGORIES,
@@ -109,6 +111,10 @@ interface ProposalDoc {
   paybackNote: PaybackNote | null
   warnings: string[]
   items: CoverageItem[]
+  /** 제안서 글자(줄 단위) — AI 조건 읽기에서 담보 설명 문구를 찾을 때만 쓴다. 메모리에만 둔다. */
+  lines: string[]
+  /** 제안서에 적힌 고객 이름 — AI로 보내기 전에 가리려고 */
+  personNames: string[]
 }
 
 interface TemplateState {
@@ -189,6 +195,7 @@ async function analyzeProposal(file: File, prefs: PlanPrefs): Promise<ProposalDo
   }
 
   const totalPremium = findTotalPremium(pages)
+  const lines = pageLinesOf(pages)
   // 읽어낸 담보 보험료 합이 제안서 총 보험료와 크게 다르면 일부 담보를 놓쳤을 수 있다.
   // 자동 추출이 빠뜨린 줄을 FC가 바로 알아채도록 스스로 불일치를 알린다(값은 고치지 않는다).
   const reviewCount = items.filter((it) => it.premium.includes(REVIEW)).length
@@ -214,7 +221,9 @@ async function analyzeProposal(file: File, prefs: PlanPrefs): Promise<ProposalDo
     payback: detectPayback(pages) || classified.some((c) => c.payback),
     paybackNote: describePayback(pages, company),
     warnings: allWarnings,
-    items
+    items,
+    lines,
+    personNames: findPersonNames(lines)
   }
 }
 
@@ -248,6 +257,12 @@ export interface VersusCardData {
   saving: number | null
   /** 단가 단위 이름 (1,000만원당 등) */
   basisLabel: string | null
+  /** 회사별 조건 표시(갱신형·만기·감액 등) — 제안서에 적힌 것만 */
+  condsOf: Record<string, string[]>
+  /** 회사끼리 조건이 다른 점 */
+  condDiffs: ConditionDiff[]
+  /** AI가 보장내용 문구를 읽어 정리한 조건 (누르기 전엔 없음) */
+  ai: TermsCoverageResult | null
   toggle: (next: boolean) => void
 }
 
@@ -268,6 +283,40 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
   const price = many ? (big ? 'text-[22px]' : 'text-[18px]') : big ? 'text-[28px]' : 'text-[22px]'
   const name = big ? 'text-[14px]' : 'text-[12px]'
 
+  const chips = (company: string): JSX.Element | null => {
+    const list = card.condsOf[company] ?? []
+    if (!list.length) return null
+    return (
+      <div className="mt-1.5 flex flex-wrap gap-1">
+        {list.map((c) => (
+          <span key={c} className={`rounded-md px-1.5 py-0.5 text-[10.5px] font-bold ${c.includes('갱신형') ? 'bg-[#fef3c7] text-[#92400e]' : 'bg-[#f1f5f9] text-[#475569]'}`}>
+            {c}
+          </span>
+        ))}
+      </div>
+    )
+  }
+  const aiLines = (company: string): JSX.Element | null => {
+    const r = card.ai?.companies.find((c) => c.company === company)
+    if (!r) return null
+    const rows = [
+      ['보장', r.scope],
+      ['감액', r.reduction],
+      ['면책', r.waiting],
+      ['한도', r.limit]
+    ].filter(([, v]) => v)
+    if (!rows.length) return null
+    return (
+      <dl className="mt-1.5 space-y-0.5 border-t border-[#e2e8f0] pt-1.5 text-[10.5px] leading-snug">
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex gap-1">
+            <dt className="shrink-0 font-bold text-[#5b21b6]">{k}</dt>
+            <dd className="text-[#334155]">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    )
+  }
   const box = (offer: VersusOffer): JSX.Element => {
     const win = offer.company === card.pick
     const scope = card.scopeOf[offer.company]
@@ -318,6 +367,8 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
           </div>
         ) : null}
         {card.scopesDiffer && scope ? <div className="mt-1 text-[10.5px] text-slate-500">{scope}</div> : null}
+        {chips(offer.company)}
+        {aiLines(offer.company)}
       </div>
     )
   }
@@ -375,6 +426,15 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
         )}
       </div>
 
+      {card.condDiffs.length || card.ai?.diff ? (
+        <ul className={['mt-2.5 space-y-1 rounded-xl bg-[#fef3c7] px-3 py-2 font-semibold leading-relaxed text-[#92400e]', big ? 'text-[13px]' : 'text-[11.5px]'].join(' ')}>
+          {card.condDiffs.map((d) => (
+            <li key={d.text}>⚠ {d.text}</li>
+          ))}
+          {card.ai?.diff ? <li className="text-[#5b21b6]">AI · {card.ai.diff}</li> : null}
+        </ul>
+      ) : null}
+
       {card.saving && card.pick ? (
         <p
           className={[
@@ -412,6 +472,10 @@ export default function HospitalCoveragePage(): JSX.Element {
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  /** AI가 읽은 담보별 조건 — 담보 줄 key 별로. 메모리에만 둔다. */
+  const [termsAi, setTermsAi] = useState<Record<string, TermsCoverageResult>>({})
+  // 제안서를 넣거나 빼면 AI가 읽은 조건은 지운다(회사 구성이 바뀌므로)
+  useEffect(() => setTermsAi({}), [docs.length])
   const [dragOver, setDragOver] = useState(false)
   const [summaryText, setSummaryText] = useState('')
   const [summarySource, setSummarySource] = useState<'ai' | 'basic' | 'edited' | null>(null)
@@ -714,6 +778,12 @@ export default function HospitalCoveragePage(): JSX.Element {
     amountManwon: number | null
     /** 이 회사가 실제로 넣은 담보 이름. 묶인 줄에서 회사마다 다를 때 보여준다. */
     scope: string
+    /** 제안서에 적힌 조건(갱신형·만기·감액 등) */
+    conds: CoverageConditions
+    /** 제안서 원래 담보 이름·납기 — AI 조건 읽기에서 설명 문구를 찾을 때 쓴다 */
+    rawName: string
+    term: string
+    docId: string
   }
 
   interface CompareRow {
@@ -778,7 +848,11 @@ export default function HospitalCoveragePage(): JSX.Element {
         row.byCompany[company] = {
           premium: (prev?.premium ?? 0) + (won ?? 0) || null,
           amountManwon: amount === null ? prev?.amountManwon ?? null : Math.max(prev?.amountManwon ?? 0, amount),
-          scope: prev?.scope || mixKey.label
+          scope: prev?.scope || mixKey.label,
+          conds: mergeConditions(prev?.conds, readConditions(it.coverageName, it.term)),
+          rawName: prev?.rawName || it.coverageName,
+          term: prev?.term || it.term,
+          docId: prev?.docId || doc.id
         }
         row.scopes.add(mixKey.label)
         if (amount !== null) row.amountManwon = Math.max(row.amountManwon ?? 0, amount)
@@ -896,6 +970,16 @@ export default function HospitalCoveragePage(): JSX.Element {
         const pickOffer = ranking.ranked.find((o) => o.company === pick)
         const scopeOf: Record<string, string> = {}
         for (const [company, cell] of Object.entries(row.byCompany)) if (cell?.scope) scopeOf[company] = cell.scope
+        const condsOf: Record<string, string[]> = {}
+        const condMap: Record<string, CoverageConditions | undefined> = {}
+        for (const [company, cell] of Object.entries(row.byCompany)) {
+          if (!cell?.premium) continue
+          condsOf[company] = conditionChips(cell.conds)
+          condMap[company] = cell.conds
+        }
+        const condDiffs = conditionDiffs(condMap)
+        // 갱신형 vs 비갱신, 보장 기간이 다르면 보험료만으로 '아낀다' 고 말하지 않는다
+        const blocked = condDiffs.some((d) => d.blocksSaving)
 
         return {
           key: row.key,
@@ -921,8 +1005,11 @@ export default function HospitalCoveragePage(): JSX.Element {
             }
           }),
           pick,
-          saving,
+          saving: blocked ? null : saving,
           basisLabel: basis?.label ?? null,
+          condsOf,
+          condDiffs,
+          ai: termsAi[row.key] ?? null,
           toggle: (next: boolean) => toggleCompareRow(row, next)
         }
       })
@@ -930,7 +1017,7 @@ export default function HospitalCoveragePage(): JSX.Element {
       .sort((a, b) => (b.saving ?? 0) - (a.saving ?? 0))
     // toggleCompareRow 는 setDocs 만 쓰므로 매 렌더 같은 일을 한다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [comparableRows, compareCompanies, mixPickByKey])
+  }, [comparableRows, compareCompanies, mixPickByKey, termsAi])
 
   /**
    * 왜 맞대결이 안 되는지 — 화면이 빈 채로 남지 않게 이유를 만든다.
@@ -1217,6 +1304,43 @@ export default function HospitalCoveragePage(): JSX.Element {
     setMixNotes((prev) => ({ ...prev, [plan]: explanation }))
     if (aiError) setNotice(`${aiError} 숫자로 만든 기본 설명을 사용합니다.`)
     return explanation
+  }
+
+  /**
+   * 약관 비교 2단계 — 담보마다 제안서의 설명 문구를 찾아(개인정보는 가리고) AI에게 조건을 읽게 한다.
+   * 보내는 것: 담보 이름·납기·설명 문구(담보당 회사별 최대 450자). 파일명·제안서 전체는 보내지 않는다.
+   */
+  const readTermsWithAi = async (): Promise<void> => {
+    setError(null)
+    const docById = new Map(docs.map((d) => [d.id, d]))
+    const inputs: TermsCoverageInput[] = []
+    for (const row of comparableRows) {
+      if (inputs.length >= 25) break
+      const companies = Object.entries(row.byCompany)
+        .filter(([, cell]) => cell?.premium)
+        .map(([company, cell]) => {
+          const doc = docById.get(cell!.docId)
+          const snippet = doc ? findCoverageSnippet(doc.lines, cell!.rawName) : null
+          return { company, name: cell!.rawName, term: cell!.term, text: snippet && doc ? maskPersonal(snippet, doc.personNames) : '' }
+        })
+      if (companies.some((c) => c.text)) inputs.push({ key: row.key, label: row.label, companies })
+    }
+    if (inputs.length === 0) {
+      setError('제안서에서 담보 설명(지급사유) 문구를 찾지 못했습니다. 보장내용 쪽이 들어 있는 제안서인지 확인해주세요.')
+      return
+    }
+    setBusy(`AI가 담보 ${inputs.length}개의 보장 조건을 읽는 중… (30초쯤 걸립니다)`)
+    try {
+      const r = await requestTermsAi(inputs)
+      if (!r.ok || !r.items) {
+        setError(r.error ?? 'AI 조건 읽기에 실패했습니다.')
+        return
+      }
+      setTermsAi(Object.fromEntries(r.items.map((it) => [it.key, it])))
+      setNotice(`AI가 담보 ${r.items.length}개의 보장 조건을 정리했습니다. 보라색 글씨가 AI가 읽은 내용입니다 — 중요한 건 제안서 원문으로 한 번 더 확인하세요.`)
+    } finally {
+      setBusy(null)
+    }
   }
 
   const explainPlan = async (): Promise<void> => {
@@ -1795,6 +1919,11 @@ export default function HospitalCoveragePage(): JSX.Element {
                     같은 보장금액으로 맞춰 비교하고, 회사마다 넣는 담보가 다른 자리(뇌혈관질환과 뇌졸중 등)는 한 줄에서 맞붙여
                     한 곳만 고릅니다 — 둘 다 더해 보험료가 부풀려지지 않게 합니다.
                   </p>
+                  {coverageCards.some((c) => c.condDiffs.some((d) => d.blocksSaving)) ? (
+                    <p className="mt-2 rounded-xl bg-[#fef3c7] px-3 py-2 text-[12px] font-bold leading-relaxed text-[#92400e]">
+                      ⚠ 갱신형/비갱신이나 보장 기간이 다른 담보가 {coverageCards.filter((c) => c.condDiffs.some((d) => d.blocksSaving)).length}개 섞여 있습니다. 보험료만 보고 고른 결과라 아래 노란 표시를 꼭 확인하세요.
+                    </p>
+                  ) : null}
 
                   {/* AI 설명 */}
                   {planNote ? (
@@ -1840,9 +1969,18 @@ export default function HospitalCoveragePage(): JSX.Element {
                     <div>
                       <h3 className="text-[14px] font-extrabold text-[#0e1e3a]">담보별 대결 · {compareCompanies.length}개 회사</h3>
                       <p className="text-[11.5px] text-[#64748b]">
-                        자리는 제안서 순서 그대로 ({compareCompanies.join(' · ')}) · 초록 ✓ 가 싼 쪽
+                        자리는 제안서 순서 그대로 ({compareCompanies.join(' · ')}) · 초록 ✓ 가 싼 쪽 · 회색·노란 표시는 제안서에 적힌 조건
                       </p>
                     </div>
+                    <button
+                      type="button"
+                      disabled={Boolean(busy)}
+                      onClick={() => void readTermsWithAi()}
+                      title="담보 설명 문구만 보내고 고객 이름·주민번호·전화번호·나이는 가립니다"
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#c4b5fd] bg-[#ede9fe] px-3 py-2 text-[12px] font-bold text-[#5b21b6] disabled:opacity-50"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" /> {Object.keys(termsAi).length ? 'AI 조건 다시 읽기' : 'AI로 보장 조건 읽기'}
+                    </button>
                     <button
                       type="button"
                       disabled={Boolean(busy)}
