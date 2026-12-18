@@ -9,6 +9,9 @@ import { buildPolicyCoverHtml, defaultCoverMessage, DEFAULT_FRIEND_TALK, type Fr
 import { loadObjections } from '@renderer/services/commercial/objectionService'
 import type { CustomerRecord } from '@shared/commercial/models'
 
+// 표지 위쪽 그림 (Higgsfield로 만든 그림, 글자 없음) — 인쇄 창에서도 보이도록 절대 주소로 넘긴다
+const HERO_IMAGE_URL = new URL('../assets/policy-cover-hero.jpg', import.meta.url).href
+
 /**
  * 증권 표지 만들기 — 증권 전달 때 함께 드리는 A4 '보장 안내서'.
  * 고객을 고르고 가입 내용만 채우면 표지가 완성되고, [인쇄 · PDF 저장]으로 출력한다.
@@ -21,7 +24,7 @@ function todayIso(): string {
 }
 
 const inputCls =
-  'w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[14.5px] text-[#0e1e3a] outline-none focus:border-[#2e4a74]'
+  'w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[14.5px] text-[#0e1e3a] outline-none focus:border-[#2272eb]'
 
 export default function PolicyCoverPage(): JSX.Element {
   const { session } = useSession()
@@ -101,7 +104,8 @@ export default function PolicyCoverPage(): JSX.Element {
         fcPhone,
         referralQr: qr,
         issuedOn: issuedOn || todayIso(),
-        friendTalk
+        friendTalk,
+        heroImageUrl: HERO_IMAGE_URL
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [customerName, insurer, productName, contractDate, issuedOn, monthlyPremium, coverages, message, session.name, fcTitle, fcPhone, qr, includeTalk, companyTalk]
@@ -133,7 +137,7 @@ export default function PolicyCoverPage(): JSX.Element {
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[15px] font-semibold text-slate-500 hover:text-[#0e1e3a]"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[15px] font-semibold text-[#64748b] hover:text-[#0e1e3a]"
           >
              새로 쓰기
           </button>
@@ -217,7 +221,7 @@ export default function PolicyCoverPage(): JSX.Element {
                 </span>
               </span>
             </label>
-            <p className="text-[12.5px] leading-5 text-slate-500">
+            <p className="text-[12.5px] leading-5 text-[#64748b]">
               표지 아래 QR은 <b>내 소개 신청 링크</b>입니다. 고객이 찍으면 소개 신청서가 열리고, 접수된 소개는 나에게 배정됩니다.
               인쇄 창에서 &quot;PDF로 저장&quot;을 고르면 카톡으로 보낼 파일도 만들 수 있어요.
             </p>
@@ -235,7 +239,7 @@ export default function PolicyCoverPage(): JSX.Element {
 function Field({ label, children }: { label: string; children: React.ReactNode }): JSX.Element {
   return (
     <label className="block">
-      <span className="mb-1 block text-[12.5px] font-semibold text-slate-500">{label}</span>
+      <span className="mb-1 block text-[12.5px] font-semibold text-[#64748b]">{label}</span>
       {children}
     </label>
   )
