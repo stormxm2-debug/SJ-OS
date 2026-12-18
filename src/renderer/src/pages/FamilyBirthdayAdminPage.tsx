@@ -50,16 +50,16 @@ export default function FamilyBirthdayAdminPage(): JSX.Element {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <div className="rounded-2xl bg-gradient-to-br from-[#0e1e3a] to-[#1b3a6b] p-5 text-white">
+      <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <Gift className="h-5 w-5 text-[#e6c877]" />
-          <h1 className="text-lg font-extrabold">직원 생일 복지</h1>
+          <Gift className="h-5 w-5 text-[#2272eb]" />
+          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">직원 생일 복지</h1>
         </div>
-        <p className="mt-1 text-[13px] leading-5 text-white/70">
-          직원이 등록한 <b className="text-[#e6c877]">본인·가족 생일</b>입니다. 3일 전부터 관리자에게 알림이 옵니다.
+        <p className="mt-1 text-[13px] font-semibold leading-5 text-[#64748b]">
+          직원이 등록한 <b className="text-[#2272eb]">본인·가족 생일</b>입니다. 3일 전부터 관리자에게 알림이 옵니다.
         </p>
         {upcoming.length > 0 ? (
-          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#c6982f] px-3 py-1 text-[12px] font-bold text-[#201603]">
+          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
             <PartyPopper className="h-3.5 w-3.5" /> 이번 주 생일 {upcoming.length}건
           </div>
         ) : null}

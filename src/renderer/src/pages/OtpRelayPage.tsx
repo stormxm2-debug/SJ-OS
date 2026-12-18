@@ -35,11 +35,11 @@ export default function OtpRelayPage(): JSX.Element {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <div className="flex items-center gap-2 rounded-2xl bg-[#0e1e3a] px-5 py-4">
-        <KeyRound className="h-5 w-5 text-[#e6c877]" />
+      <div className="flex items-center gap-2 px-1 text-[#0e1e3a]">
+        <KeyRound className="h-5 w-5 text-[#2272eb]" />
         <div className="min-w-0">
-          <div className="text-base font-extrabold text-white">인증번호 전달함</div>
-          <div className="mt-0.5 text-[12px] font-medium text-white/80">보험사 전산 로그인 인증번호를 폰에서 자동으로 받아옵니다.</div>
+          <div className="text-[22px] font-extrabold text-[#0e1e3a]">인증번호 전달함</div>
+          <div className="mt-0.5 text-[13px] font-semibold text-[#64748b]">보험사 전산 로그인 인증번호를 폰에서 자동으로 받아옵니다.</div>
         </div>
       </div>
 

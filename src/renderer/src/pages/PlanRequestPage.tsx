@@ -400,19 +400,12 @@ export default function PlanRequestPage(): JSX.Element {
     <div className="mx-auto max-w-3xl space-y-4">
       <InsuranceHubBar current="plan-request" />
       {/* 헤더 — 딥네이비 + 골드 */}
-      <div
-        className="relative overflow-hidden rounded-2xl p-5 text-white"
-        style={{
-          background:
-            'radial-gradient(480px 180px at 90% -30%, rgba(198,152,47,0.2), rgba(198,152,47,0) 60%), linear-gradient(120deg, #0e1e3a 0%, #16294b 70%, #1d2f57 100%)'
-        }}
-      >
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#c6982f] to-transparent opacity-80" />
+      <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <FileSignature className="h-5 w-5 text-[#e6c877]" />
-          <h1 className="text-lg font-bold">설계 요청서</h1>
+          <FileSignature className="h-5 w-5 text-[#2272eb]" />
+          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">설계 요청서</h1>
         </div>
-        <p className="mt-1 text-xs text-white/60">
+        <p className="mt-1 text-[13px] font-semibold text-[#64748b]">
           고객을 고르면 인적사항이 자동으로 채워지고, 특약만 체크하면 매니저에게 보낼 문자가 완성됩니다.
         </p>
       </div>

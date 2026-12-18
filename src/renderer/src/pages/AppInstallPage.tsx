@@ -140,25 +140,25 @@ export default function AppInstallPage(): JSX.Element {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {/* 히어로 */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#0e1e3a] to-[#1b3a6b] p-5 text-white">
+      <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <Download className="h-5 w-5 text-[#e6c877]" />
-          <h1 className="text-lg font-extrabold">앱 설치 · 배포</h1>
+          <Download className="h-5 w-5 text-[#2272eb]" />
+          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">앱 설치 · 배포</h1>
         </div>
         {/* 다크 네이비(명시적 hex) 위에서는 slate 토큰 금지 — 반전 리매핑으로 검정 글씨가 됨 */}
-        <p className="mt-1 text-[13px] leading-5 text-white/70">
-          폰에는 <b className="text-[#e6c877]">홈 화면 추가(설치)</b>로, PC에는 프로그램 또는 브라우저로 —
+        <p className="mt-1 text-[13px] font-semibold leading-5 text-[#64748b]">
+          폰에는 <b className="text-[#2272eb]">홈 화면 추가(설치)</b>로, PC에는 프로그램 또는 브라우저로 —
           같은 계정으로 어디서나 이어집니다.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[12px] font-semibold">
-            <Globe className="h-3.5 w-3.5 text-[#e6c877]" /> {url.replace(/^https?:\/\//, '')}
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e2e8f0] px-3 py-1 text-[12px] font-semibold">
+            <Globe className="h-3.5 w-3.5 text-[#2272eb]" /> {url.replace(/^https?:\/\//, '')}
           </span>
-          <button type="button" onClick={() => void copyUrl()} className="inline-flex items-center gap-1 rounded-full bg-[#c6982f] px-3 py-1 text-[12px] font-bold text-[#201603]">
+          <button type="button" onClick={() => void copyUrl()} className="inline-flex items-center gap-1 rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
             <Copy className="h-3 w-3" /> 주소 복사
           </button>
         </div>
-        {flash ? <p className="mt-2 text-[11px] text-[#e6c877]">{flash}</p> : null}
+        {flash ? <p className="mt-2 text-[11px] text-[#2272eb]">{flash}</p> : null}
       </div>
 
       {/* 폰 설치 (전 직원) */}

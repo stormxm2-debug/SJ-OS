@@ -65,22 +65,22 @@ export default function ObjectionRpPage(): JSX.Element {
 
   return (
     <div className="mx-auto max-w-3xl space-y-3 text-[#0e1e3a]">
-      <div className="rounded-2xl bg-[#0e1e3a] p-4 text-white">
-        <div className="flex items-center gap-2 text-[16px] font-extrabold">
-          <MessagesSquare className="h-5 w-5 text-[#e6c877]" /> 거절 대응 RP
+      <div className="px-1 text-[#0e1e3a]">
+        <div className="flex items-center gap-2 text-[22px] font-extrabold text-[#0e1e3a]">
+          <MessagesSquare className="h-5 w-5 text-[#2272eb]" /> 거절 대응 RP
         </div>
-        <p className="mt-1 text-[12px] leading-5 text-white/80">
-          증권분석 상담 때 고객이 하는 거절 멘트를 입에 붙게 외우고, AI 고객과 실전처럼 연습해 <b className="text-[#e6c877]">소개</b>까지 끌어오세요.
+        <p className="mt-1 text-[13px] font-semibold leading-5 text-[#64748b]">
+          증권분석 상담 때 고객이 하는 거절 멘트를 입에 붙게 외우고, AI 고객과 실전처럼 연습해 <b className="text-[#2272eb]">소개</b>까지 끌어오세요.
         </p>
         {items.length > 0 ? (
           <div className="mt-3">
-            <div className="flex justify-between text-[11px] text-white/80">
+            <div className="flex justify-between text-[11px] text-[#64748b]">
               <span>외운 멘트</span>
               <span>
                 {memorized}/{items.length}
               </span>
             </div>
-            <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/15">
+            <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#e2e8f0]">
               <div className="h-full rounded-full bg-[#e6c877]" style={{ width: `${items.length ? (memorized / items.length) * 100 : 0}%` }} />
             </div>
           </div>

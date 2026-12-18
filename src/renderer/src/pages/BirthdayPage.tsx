@@ -80,29 +80,22 @@ export default function BirthdayPage(): JSX.Element {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {/* 헤더 — 딥네이비 + 골드 */}
-      <div
-        className="relative overflow-hidden rounded-2xl p-5 text-white"
-        style={{
-          background:
-            'radial-gradient(480px 180px at 90% -30%, rgba(198,152,47,0.2), rgba(198,152,47,0) 60%), linear-gradient(120deg, #0e1e3a 0%, #16294b 70%, #1d2f57 100%)'
-        }}
-      >
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#c6982f] to-transparent opacity-80" />
+      <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <Cake className="h-5 w-5 text-[#e6c877]" />
-          <h1 className="text-lg font-bold">생일 챙기기</h1>
+          <Cake className="h-5 w-5 text-[#2272eb]" />
+          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">생일 챙기기</h1>
         </div>
-        <p className="mt-1 text-xs text-white/60">
+        <p className="mt-1 text-[13px] font-semibold text-[#64748b]">
           고객 정보의 주민번호·생년월일로 자동 계산됩니다. 카톡 버튼으로 축하 메시지를 바로 보내세요.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white ring-1 ring-white/20">
+          <span className="rounded-full bg-white px-3 py-1 text-[12.5px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">
             오늘 {todayList.length}명
           </span>
-          <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white ring-1 ring-white/20">
+          <span className="rounded-full bg-white px-3 py-1 text-[12.5px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">
             7일 내 {weekList.length}명
           </span>
-          <span className="rounded-full bg-[#c6982f] px-2.5 py-1 text-[11px] font-bold text-[#201603]">
+          <span className="rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
             {viewMonth}월 {monthList.length}명
           </span>
         </div>

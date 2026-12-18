@@ -61,17 +61,17 @@ export default function ExemptionsPage(): JSX.Element {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {/* 히어로 */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#0e1e3a] to-[#1b3a6b] p-5 text-white">
+      <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <Hourglass className="h-5 w-5 text-[#e6c877]" />
-          <h1 className="text-lg font-extrabold">면책기간 알람</h1>
+          <Hourglass className="h-5 w-5 text-[#2272eb]" />
+          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">면책기간 알람</h1>
         </div>
-        <p className="mt-1 text-[13px] leading-5 text-white/70">
-          보장개시일과 면책기간을 등록하면 <b className="text-[#e6c877]">면책 종료가 임박(D-7)·도래</b>할 때 담당자에게 알림이 갑니다.
+        <p className="mt-1 text-[13px] font-semibold leading-5 text-[#64748b]">
+          보장개시일과 면책기간을 등록하면 <b className="text-[#2272eb]">면책 종료가 임박(D-7)·도래</b>할 때 담당자에게 알림이 갑니다.
           면책이 끝나면 고객에게 “이제 보장이 시작됐다”고 안내할 좋은 타이밍입니다.
         </p>
         {soon.length > 0 ? (
-          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#c6982f] px-3 py-1 text-[12px] font-bold text-[#201603]">
+          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
             <AlertTriangle className="h-3.5 w-3.5" /> 임박 {soon.length}건
           </div>
         ) : null}

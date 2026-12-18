@@ -100,14 +100,14 @@ export default function KnowledgeBriefingPage(): JSX.Element {
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       {/* 히어로 */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#0e1e3a] to-[#1b3a6b] p-5 text-white">
+      <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <BookMarked className="h-5 w-5 text-[#e6c877]" />
-          <h1 className="text-lg font-extrabold">자료 브리핑</h1>
+          <BookMarked className="h-5 w-5 text-[#2272eb]" />
+          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">자료 브리핑</h1>
         </div>
         {/* 다크 네이비(명시 hex) 위에서는 slate 토큰 금지 — 반전 리매핑으로 검정이 됨 */}
-        <p className="mt-1 text-[13px] leading-5 text-white/70">
-          카톡방·카페에 흩어진 <b className="text-[#e6c877]">시책·상품개정·인수지침</b>을 AI가 정리해 모아둡니다.
+        <p className="mt-1 text-[13px] font-semibold leading-5 text-[#64748b]">
+          카톡방·카페에 흩어진 <b className="text-[#2272eb]">시책·상품개정·인수지침</b>을 AI가 정리해 모아둡니다.
           검색 한 번으로 찾으세요.
         </p>
         {admin ? (
