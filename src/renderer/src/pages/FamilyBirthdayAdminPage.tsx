@@ -51,11 +51,8 @@ export default function FamilyBirthdayAdminPage(): JSX.Element {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       <div className="px-1 text-[#0e1e3a]">
-        <div className="flex items-center gap-2">
-          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">직원 생일 복지</h1>
-        </div>
         {upcoming.length > 0 ? (
-          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
             <PartyPopper className="h-3.5 w-3.5" /> 이번 주 생일 {upcoming.length}건
           </div>
         ) : null}
@@ -82,7 +79,7 @@ export default function FamilyBirthdayAdminPage(): JSX.Element {
             const soon = r.daysUntil <= 3
             return (
               <div key={r.id} className="flex items-center gap-3 rounded-xl border border-slate-800 bg-white p-3">
-                <span className={['flex h-9 w-9 shrink-0 items-center justify-center rounded-full', soon ? 'bg-[#c6982f] text-[#0e1e3a]' : 'bg-slate-100 text-slate-400'].join(' ')}>
+                <span className={['flex h-9 w-9 shrink-0 items-center justify-center rounded-full', soon ? 'bg-[#2272eb] text-white' : 'bg-slate-100 text-slate-400'].join(' ')}>
                   <Cake className="h-4 w-4" />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -93,7 +90,7 @@ export default function FamilyBirthdayAdminPage(): JSX.Element {
                     직원: {r.staffName || '—'} · {r.label}{r.age != null ? ` · 만 ${r.age}세` : ''}
                   </div>
                 </div>
-                <span className={['shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold', soon ? 'bg-[#c6982f] text-[#201603]' : r.daysUntil <= 7 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'].join(' ')}>
+                <span className={['shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold', soon ? 'bg-[#2272eb] text-white' : r.daysUntil <= 7 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'].join(' ')}>
                   {r.daysUntil === 0 ? '오늘 🎂' : `D-${r.daysUntil}`}
                 </span>
               </div>

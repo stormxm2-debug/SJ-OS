@@ -382,12 +382,6 @@ export default function PlanRequestPage(): JSX.Element {
     <div className="mx-auto max-w-3xl space-y-4">
       <InsuranceHubBar current="plan-request" />
       {/* 헤더 — 딥네이비 + 골드 */}
-      <div className="px-1 text-[#0e1e3a]">
-        <div className="flex items-center gap-2">
-          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">설계 요청서</h1>
-        </div>
-      </div>
-
       {/* 1) 고객 선택 */}
       <div className="rounded-2xl border border-slate-800 bg-white p-4">
         <h2 className="text-sm font-bold text-slate-100">1. 고객</h2>
@@ -401,7 +395,7 @@ export default function PlanRequestPage(): JSX.Element {
                 {profile.insAge !== null ? (
                   <>
                     {' · '}
-                    <b className="text-[#8a6a1e]">보험연령 {profile.insAge}세</b>
+                    <b className="text-[#1b64da]">보험연령 {profile.insAge}세</b>
                   </>
                 ) : ''}
               </span>
@@ -451,7 +445,7 @@ export default function PlanRequestPage(): JSX.Element {
                     onClick={() => setManualGender((prev) => (prev === g ? '' : g))}
                     className={[
                       'flex-1 rounded-xl px-2 py-2 text-sm font-bold transition',
-                      manualGender === g ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
+                      manualGender === g ? 'bg-[#2272eb] text-white' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
                     ].join(' ')}
                   >
                     {g}
@@ -472,7 +466,7 @@ export default function PlanRequestPage(): JSX.Element {
               type="checkbox"
               checked={diffPolicyholder}
               onChange={(e) => setDiffPolicyholder(e.target.checked)}
-              className="h-4 w-4 accent-[#c6982f]"
+              className="h-4 w-4 accent-[#2272eb]"
             />
           </label>
           {diffPolicyholder ? (
@@ -494,7 +488,7 @@ export default function PlanRequestPage(): JSX.Element {
               onClick={() => setDriving(d)}
               className={[
                 'rounded-full px-3 py-1.5 text-[12px] font-bold transition',
-                driving === d ? 'bg-[#c6982f] text-[#201603]' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
+                driving === d ? 'bg-[#2272eb] text-white' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
               ].join(' ')}
             >
               {d}
@@ -506,7 +500,7 @@ export default function PlanRequestPage(): JSX.Element {
       {/* 2) 요청 대상 — 보험사(복수=비교견적) + 매니저 (연락처부 연동) */}
       <div className="rounded-2xl border border-slate-800 bg-white p-4">
         <div className="flex items-center gap-1.5">
-          <Building2 className="h-4 w-4 text-[#c6982f]" />
+          <Building2 className="h-4 w-4 text-[#2272eb]" />
           <h2 className="text-sm font-bold text-slate-100">2. 요청 대상 — 보험사 · 매니저</h2>
         </div>
         <p className="mt-0.5 text-[11px] text-slate-500">여러 회사를 고르면 문자에 비교견적 요청이 붙습니다. 안 골라도 됩니다.</p>
@@ -518,7 +512,7 @@ export default function PlanRequestPage(): JSX.Element {
               onClick={() => setInsurers((prev) => (prev.includes(ins) ? prev.filter((x) => x !== ins) : [...prev, ins]))}
               className={[
                 'rounded-full px-3 py-1.5 text-[12px] font-bold transition',
-                insurers.includes(ins) ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
+                insurers.includes(ins) ? 'bg-[#2272eb] text-white' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
               ].join(' ')}
             >
               {ins}
@@ -552,19 +546,19 @@ export default function PlanRequestPage(): JSX.Element {
           <button
             type="button"
             onClick={() => setTplOpen((v) => !v)}
-            className="flex items-center gap-1 text-[11px] font-bold text-[#8a6a1e] underline-offset-2 hover:underline"
+            className="flex items-center gap-1 text-[11px] font-bold text-[#1b64da] underline-offset-2 hover:underline"
           >
             <Bookmark className="h-3.5 w-3.5" /> 자주 쓰는 세트{templates.length > 0 ? ` ${templates.length}` : ''}
           </button>
         </div>
         {tplOpen ? (
-          <div className="mt-2 rounded-xl border border-[#c6982f]/30 bg-[#c6982f]/5 p-3">
+          <div className="mt-2 rounded-xl border border-[#2272eb]/30 bg-[#2272eb]/5 p-3">
             {templates.length > 0 ? (
               <div className="flex flex-wrap gap-1.5">
                 {templates.map((t) => (
                   <span
                     key={t.id}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#c6982f]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#8a6a1e]"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#2272eb]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#1b64da]"
                   >
                     <button type="button" onClick={() => applyTemplate(t)} className="underline-offset-2 hover:underline" title={`${t.insuranceKind} · 특약 ${t.coverages.length}개 불러오기`}>
                       {t.name}
@@ -592,7 +586,7 @@ export default function PlanRequestPage(): JSX.Element {
                 type="button"
                 onClick={() => void saveTemplate()}
                 disabled={tplSaving || !tplName.trim()}
-                className="shrink-0 rounded-xl bg-[#0e1e3a] px-3 text-[#e6c877] disabled:opacity-40"
+                className="shrink-0 rounded-xl bg-[#2272eb] px-3 text-white disabled:opacity-40"
                 aria-label="세트 저장"
               >
                 <BookmarkPlus className="h-4 w-4" />
@@ -608,7 +602,7 @@ export default function PlanRequestPage(): JSX.Element {
               onClick={() => setKind(k)}
               className={[
                 'rounded-full px-3 py-1.5 text-[12px] font-bold transition',
-                kind === k ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
+                kind === k ? 'bg-[#2272eb] text-white' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
               ].join(' ')}
             >
               {k}
@@ -622,9 +616,9 @@ export default function PlanRequestPage(): JSX.Element {
             return (
               <div key={group.category}>
                 <div className="mb-1 flex items-center gap-1.5">
-                  <span className="text-[11px] font-black tracking-wide text-[#8a6a1e]">{group.category}</span>
+                  <span className="text-[11px] font-black tracking-wide text-[#1b64da]">{group.category}</span>
                   {pickedCount > 0 ? (
-                    <span className="rounded-full bg-[#c6982f] px-1.5 py-0.5 text-[9px] font-bold text-[#201603]">{pickedCount}</span>
+                    <span className="rounded-full bg-[#2272eb] px-1.5 py-0.5 text-[9px] font-bold text-white">{pickedCount}</span>
                   ) : null}
                 </div>
                 <div className="space-y-1">
@@ -634,17 +628,17 @@ export default function PlanRequestPage(): JSX.Element {
                     return (
                       <div
                         key={covName}
-                        className={['rounded-xl border px-3 py-2', picked ? 'border-[#c6982f]/50 bg-[#c6982f]/5' : 'border-slate-800 bg-white'].join(' ')}
+                        className={['rounded-xl border px-3 py-2', picked ? 'border-[#2272eb]/50 bg-[#2272eb]/5' : 'border-slate-800 bg-white'].join(' ')}
                       >
                         <label className="flex cursor-pointer items-center gap-2">
                           <input
                             type="checkbox"
                             checked={!!picked}
                             onChange={() => toggleCoverage(group.category, covName)}
-                            className="h-4 w-4 accent-[#c6982f]"
+                            className="h-4 w-4 accent-[#2272eb]"
                           />
                           <span className={['text-sm font-semibold', picked ? 'text-slate-100' : 'text-slate-400'].join(' ')}>{covName}</span>
-                          {picked ? <span className="ml-auto text-[12px] font-bold text-[#8a6a1e]">{picked.amount}</span> : null}
+                          {picked ? <span className="ml-auto text-[12px] font-bold text-[#1b64da]">{picked.amount}</span> : null}
                         </label>
                         {picked ? (
                           <div className="mt-1.5 flex flex-wrap gap-1">
@@ -655,7 +649,7 @@ export default function PlanRequestPage(): JSX.Element {
                                 onClick={() => setAmount(group.category, covName, a)}
                                 className={[
                                   'rounded-full px-2 py-1 text-[11px] font-bold transition',
-                                  picked.amount === a ? 'bg-[#c6982f] text-[#201603]' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
+                                  picked.amount === a ? 'bg-[#2272eb] text-white' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
                                 ].join(' ')}
                               >
                                 {a}
@@ -664,7 +658,7 @@ export default function PlanRequestPage(): JSX.Element {
                             <input
                               value={picked.amount}
                               onChange={(e) => setAmount(group.category, covName, e.target.value)}
-                              className="w-24 rounded-full border border-slate-800 bg-white px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-[#c6982f]"
+                              className="w-24 rounded-full border border-slate-800 bg-white px-2 py-1 text-[11px] text-slate-100 outline-none focus:border-[#2272eb]"
                               aria-label={`${covName} 금액 직접 입력`}
                             />
                           </div>
@@ -687,7 +681,7 @@ export default function PlanRequestPage(): JSX.Element {
               placeholder="특약 직접 추가 (예: 치아 보철치료비)"
               className={input}
             />
-            <button type="button" onClick={addCustom} className="rounded-xl bg-slate-950 px-3 text-slate-300 ring-1 ring-slate-800 hover:text-[#8a6a1e]" aria-label="특약 추가">
+            <button type="button" onClick={addCustom} className="rounded-xl bg-slate-950 px-3 text-slate-300 ring-1 ring-slate-800 hover:text-[#1b64da]" aria-label="특약 추가">
               <Plus className="h-4 w-4" />
             </button>
           </div>
@@ -714,7 +708,7 @@ export default function PlanRequestPage(): JSX.Element {
                 onClick={() => setBudget((prev) => (prev === b ? '' : b))}
                 className={[
                   'rounded-full px-3 py-1.5 text-[12px] font-bold transition',
-                  budget === b ? 'bg-[#c6982f] text-[#201603]' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
+                  budget === b ? 'bg-[#2272eb] text-white' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
                 ].join(' ')}
               >
                 {b}
@@ -724,7 +718,7 @@ export default function PlanRequestPage(): JSX.Element {
               value={budget}
               onChange={(e) => setBudget(e.target.value)}
               placeholder="직접 입력 (예: 월 12만원 내)"
-              className="w-44 rounded-full border border-slate-800 bg-white px-3 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+              className="w-44 rounded-full border border-slate-800 bg-white px-3 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
             />
           </div>
         </div>
@@ -740,7 +734,7 @@ export default function PlanRequestPage(): JSX.Element {
                   onClick={() => setPaymentTerm((prev) => (prev === o ? '' : o))}
                   className={[
                     'rounded-full px-2.5 py-1 text-[11px] font-bold transition',
-                    paymentTerm === o ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
+                    paymentTerm === o ? 'bg-[#2272eb] text-white' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
                   ].join(' ')}
                 >
                   {o}
@@ -758,7 +752,7 @@ export default function PlanRequestPage(): JSX.Element {
                   onClick={() => setMaturity((prev) => (prev === o ? '' : o))}
                   className={[
                     'rounded-full px-2.5 py-1 text-[11px] font-bold transition',
-                    maturity === o ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
+                    maturity === o ? 'bg-[#2272eb] text-white' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
                   ].join(' ')}
                 >
                   {o}
@@ -776,7 +770,7 @@ export default function PlanRequestPage(): JSX.Element {
                   onClick={() => setRenewal((prev) => (prev === o ? '' : o))}
                   className={[
                     'rounded-full px-2.5 py-1 text-[11px] font-bold transition',
-                    renewal === o ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
+                    renewal === o ? 'bg-[#2272eb] text-white' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
                   ].join(' ')}
                 >
                   {o}
@@ -790,7 +784,7 @@ export default function PlanRequestPage(): JSX.Element {
         <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5">
           <label className="flex cursor-pointer items-center justify-between">
             <span className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-200">
-              <HeartPulse className="h-3.5 w-3.5 text-[#c6982f]" /> 병력 고지 포함
+              <HeartPulse className="h-3.5 w-3.5 text-[#2272eb]" /> 병력 고지 포함
               <span className="text-[10px] font-normal text-slate-500">(간편심사 선택 시 자동 포함 — 매니저가 되묻지 않게)</span>
             </span>
             <input
@@ -801,7 +795,7 @@ export default function PlanRequestPage(): JSX.Element {
                 setIncludeMedical(on)
                 if (on && !medicalNotes && customer?.medicalHistory) setMedicalNotes(customer.medicalHistory)
               }}
-              className="h-4 w-4 accent-[#c6982f]"
+              className="h-4 w-4 accent-[#2272eb]"
             />
           </label>
           {includeMedical ? (
@@ -822,11 +816,11 @@ export default function PlanRequestPage(): JSX.Element {
           <h2 className="text-sm font-bold text-slate-100">5. 문자 미리보기</h2>
           {editedMessage !== null ? (
             <span className="flex items-center gap-1.5">
-              <span className="rounded-full bg-[#c6982f]/15 px-2 py-0.5 text-[10px] font-bold text-[#8a6a1e]">직접 수정됨</span>
+              <span className="rounded-full bg-[#2272eb]/15 px-2 py-0.5 text-[10px] font-bold text-[#1b64da]">직접 수정됨</span>
               <button
                 type="button"
                 onClick={() => setEditedMessage(null)}
-                className="text-[11px] font-bold text-slate-500 underline-offset-2 hover:text-[#8a6a1e] hover:underline"
+                className="text-[11px] font-bold text-slate-500 underline-offset-2 hover:text-[#1b64da] hover:underline"
               >
                 자동 문안으로 되돌리기
               </button>
@@ -841,7 +835,7 @@ export default function PlanRequestPage(): JSX.Element {
           rows={14}
           spellCheck={false}
           aria-label="설계요청 문자 직접 수정"
-          className="mt-2 w-full resize-y rounded-xl p-4 font-mono text-[12.5px] leading-6 text-[#e6c877] outline-none focus:ring-1 focus:ring-[#c6982f]/60"
+          className="mt-2 w-full resize-y rounded-xl p-4 font-mono text-[12.5px] leading-6 text-[#2272eb] outline-none focus:ring-1 focus:ring-[#2272eb]/60"
           style={{ background: 'linear-gradient(150deg, #0b1830, #10233f)' }}
         />
         <div className="mt-3 grid grid-cols-3 gap-2">
@@ -850,7 +844,7 @@ export default function PlanRequestPage(): JSX.Element {
             onClick={() => void copyAndSave()}
             className={[
               'flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-bold transition',
-              flash === 'copied' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-[#c6982f] text-[#201603] hover:brightness-105'
+              flash === 'copied' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-[#2272eb] text-white hover:brightness-105'
             ].join(' ')}
           >
             {flash === 'copied' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} 텍스트 복사
@@ -871,7 +865,7 @@ export default function PlanRequestPage(): JSX.Element {
             disabled={busy || !name.trim()}
             className={[
               'flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-bold transition disabled:opacity-40',
-              flash === 'saved' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-[#0e1e3a] text-[#e6c877] hover:brightness-125'
+              flash === 'saved' ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' : 'bg-[#2272eb] text-white hover:brightness-110'
             ].join(' ')}
           >
             {flash === 'saved' ? <Check className="h-4 w-4" /> : <Save className="h-4 w-4" />} 이력 저장
@@ -879,7 +873,7 @@ export default function PlanRequestPage(): JSX.Element {
         </div>
         <p className="mt-2 flex items-center gap-1 text-[11px] text-slate-500">
           <Phone className="h-3 w-3" /> 복사 후 보낼 매니저는{' '}
-          <button type="button" onClick={() => navigate({ name: 'contacts' })} className="font-bold text-[#8a6a1e] underline-offset-2 hover:underline">
+          <button type="button" onClick={() => navigate({ name: 'contacts' })} className="font-bold text-[#1b64da] underline-offset-2 hover:underline">
             매니저 연락처
           </button>
           에서 바로 찾을 수 있습니다. 복사·공유하면 이력도 자동 저장됩니다.
@@ -892,10 +886,10 @@ export default function PlanRequestPage(): JSX.Element {
       {admin ? (
         <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-white px-4 py-3">
           <span className="flex items-center gap-2 text-sm font-semibold text-slate-200">
-            <Users className="h-4 w-4 text-[#c6982f]" /> 직원 요청 포함
+            <Users className="h-4 w-4 text-[#2272eb]" /> 직원 요청 포함
             <span className="text-[11px] font-normal text-slate-500">(기본은 내 것만)</span>
           </span>
-          <input type="checkbox" checked={includeStaff} onChange={(e) => setIncludeStaff(e.target.checked)} className="h-4 w-4 accent-[#c6982f]" />
+          <input type="checkbox" checked={includeStaff} onChange={(e) => setIncludeStaff(e.target.checked)} className="h-4 w-4 accent-[#2272eb]" />
         </label>
       ) : null}
 
@@ -922,7 +916,7 @@ export default function PlanRequestPage(): JSX.Element {
                         {PLAN_STATUS_LABEL[r.status]}
                       </span>
                       {others ? (
-                        <span className="rounded-full border border-[#c6982f]/40 bg-[#c6982f]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#8a6a1e]">
+                        <span className="rounded-full border border-[#2272eb]/40 bg-[#2272eb]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#1b64da]">
                           담당 {r.fcName || '직원'}
                         </span>
                       ) : null}
@@ -934,7 +928,7 @@ export default function PlanRequestPage(): JSX.Element {
                   <button
                     type="button"
                     onClick={() => void copyText(r.messageText)}
-                    className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-950 hover:text-[#8a6a1e]"
+                    className="rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-950 hover:text-[#1b64da]"
                     aria-label="문안 다시 복사"
                     title="문안 다시 복사"
                   >
@@ -956,7 +950,7 @@ export default function PlanRequestPage(): JSX.Element {
                         type="button"
                         onClick={() => void advance(r)}
                         disabled={busy}
-                        className="inline-flex items-center gap-1 rounded-xl bg-[#0e1e3a] px-3 py-1.5 text-xs font-bold text-[#e6c877] transition hover:brightness-125 disabled:opacity-40"
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#2272eb] px-3 py-1.5 text-xs font-bold text-white transition hover:brightness-110 disabled:opacity-40"
                       >
                         {PLAN_STATUS_LABEL[next]} 처리 <ChevronRight className="h-3.5 w-3.5" />
                       </button>

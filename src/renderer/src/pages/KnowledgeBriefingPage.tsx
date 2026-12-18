@@ -101,15 +101,11 @@ export default function KnowledgeBriefingPage(): JSX.Element {
     <div className="mx-auto max-w-4xl space-y-4">
       {/* 히어로 */}
       <div className="px-1 text-[#0e1e3a]">
-        <div className="flex items-center gap-2">
-          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">자료 브리핑</h1>
-        </div>
-        {/* 다크 네이비(명시 hex) 위에서는 slate 토큰 금지 — 반전 리매핑으로 검정이 됨 */}
         {admin ? (
           <button
             type="button"
             onClick={() => setComposeOpen((v) => !v)}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#e6c877] px-3.5 py-2 text-[12px] font-extrabold text-[#0e1e3a] hover:brightness-105"
+            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3.5 py-2 text-[12px] font-extrabold text-white hover:brightness-110"
           >
             {composeOpen ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
             {composeOpen ? '등록 닫기' : '자료 등록'}
@@ -128,7 +124,7 @@ export default function KnowledgeBriefingPage(): JSX.Element {
       ) : null}
 
       {!configured ? (
-        <div className="rounded-xl border border-[#c6982f]/40 bg-[#fdf7ea] p-3 text-[12px] leading-5 text-slate-600">
+        <div className="rounded-xl border border-[#2272eb]/40 bg-[#fdf7ea] p-3 text-[12px] leading-5 text-slate-600">
           자료 브리핑이 아직 준비되지 않았습니다. (서버 설정 전) 준비되면 이 화면에서 바로 이용하실 수 있습니다.
         </div>
       ) : null}
@@ -163,7 +159,7 @@ export default function KnowledgeBriefingPage(): JSX.Element {
                 onClick={() => setCat(c as KnowledgeCategory | '전체')}
                 className={[
                   'rounded-full px-2.5 py-1 text-[11px] font-bold transition',
-                  active ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+                  active ? 'bg-[#2272eb] text-white' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
                 ].join(' ')}
               >
                 {c} {n > 0 ? <span className="opacity-70">{n}</span> : null}
@@ -309,7 +305,7 @@ function PostCard({
           ) : null}
 
           {post.actionForFc ? (
-            <div className="rounded-xl border border-[#c6982f]/40 bg-[#fdf7ea] p-2.5">
+            <div className="rounded-xl border border-[#2272eb]/40 bg-[#fdf7ea] p-2.5">
               <div className="text-[10px] font-extrabold text-[#b0821f]">지금 할 일</div>
               <div className="mt-0.5 text-[12.5px] font-semibold leading-5 text-slate-700">{post.actionForFc}</div>
             </div>
@@ -348,7 +344,7 @@ function PostCard({
             <button
               type="button"
               onClick={() => void share()}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-2.5 py-1.5 text-[11px] font-extrabold text-[#e6c877]"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#2272eb] px-2.5 py-1.5 text-[11px] font-extrabold text-white"
             >
               카톡용 복사
             </button>
@@ -441,7 +437,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
   const canDigest = Boolean(bodyText.trim() || file)
 
   return (
-    <div className="rounded-2xl border border-[#c6982f]/40 bg-white p-4 shadow-sm">
+    <div className="rounded-2xl border border-[#2272eb]/40 bg-white p-4 shadow-sm">
       <h2 className="mb-2 flex items-center gap-1.5 text-sm font-extrabold text-slate-100">
         <Sparkles className="h-4 w-4 text-[#b0821f]" /> 자료 등록 (AI 정리)
       </h2>
@@ -455,7 +451,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
             onClick={() => setSource(s.key)}
             className={[
               'rounded-full px-2.5 py-1 text-[11px] font-bold transition',
-              source === s.key ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+              source === s.key ? 'bg-[#2272eb] text-white' : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
             ].join(' ')}
           >
             {s.label}
@@ -470,7 +466,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
           onChange={(e) => setBodyText(e.target.value)}
           rows={5}
           placeholder="카톡방에서 복사한 내용을 그대로 붙여넣으세요."
-          className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-[12.5px] leading-5 text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+          className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-[12.5px] leading-5 text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
         />
       </label>
 
@@ -512,7 +508,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
             value={titleHint}
             onChange={(e) => setTitleHint(e.target.value)}
             placeholder="예: 삼성화재 8월 시책"
-            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
           />
         </label>
         <label className="block">
@@ -521,7 +517,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
             value={sourceUrl}
             onChange={(e) => setSourceUrl(e.target.value)}
             placeholder="카페 글 주소 등"
-            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+            className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
           />
         </label>
       </div>
@@ -534,7 +530,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
           'mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-[13px] font-extrabold',
           busy || !canDigest
             ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
-            : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877]'
+            : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#2272eb]'
         ].join(' ')}
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
@@ -552,7 +548,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
             <input
               value={digest.title}
               onChange={(e) => setDigest({ ...digest, title: e.target.value })}
-              className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[12.5px] font-bold text-slate-100 outline-none focus:border-[#c6982f]"
+              className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[12.5px] font-bold text-slate-100 outline-none focus:border-[#2272eb]"
             />
           </label>
           <div className="flex flex-wrap gap-1.5">
@@ -563,7 +559,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
                 onClick={() => setDigest({ ...digest, category: c })}
                 className={[
                   'rounded-full px-2.5 py-1 text-[11px] font-bold transition',
-                  digest.category === c ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-600 hover:bg-slate-100'
+                  digest.category === c ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-600 hover:bg-slate-100'
                 ].join(' ')}
               >
                 {c}
@@ -576,7 +572,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
               value={digest.summary}
               onChange={(e) => setDigest({ ...digest, summary: e.target.value })}
               rows={3}
-              className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-2 text-[12.5px] leading-5 text-slate-100 outline-none focus:border-[#c6982f]"
+              className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-2 text-[12.5px] leading-5 text-slate-100 outline-none focus:border-[#2272eb]"
             />
           </label>
           {digest.keyPoints.length > 0 ? (
@@ -593,7 +589,7 @@ function ComposePanel({ creatorName, onSaved }: { creatorName: string; onSaved: 
             </div>
           ) : null}
           {digest.actionForFc ? (
-            <div className="rounded-lg border border-[#c6982f]/40 bg-[#fdf7ea] p-2 text-[12px] font-semibold text-slate-700">
+            <div className="rounded-lg border border-[#2272eb]/40 bg-[#fdf7ea] p-2 text-[12px] font-semibold text-slate-700">
               지금 할 일: {digest.actionForFc}
             </div>
           ) : null}

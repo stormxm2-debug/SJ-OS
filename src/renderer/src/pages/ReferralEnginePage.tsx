@@ -322,10 +322,7 @@ export default function ReferralEnginePage(): JSX.Element {
     <div className="mx-auto max-w-3xl space-y-4">
       {/* 헤더 — 딥네이비 + 골드 */}
       <div className="px-1 text-[#0e1e3a]">
-        <div className="flex items-center gap-2">
-          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">소개 영업</h1>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           <span className="rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
             골든타임 {golden.length}명
           </span>
@@ -357,11 +354,10 @@ export default function ReferralEnginePage(): JSX.Element {
               onClick={() => setTab(t.key)}
               className={[
                 'flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-sm font-bold transition',
-                active ? 'border-transparent text-[#e6c877]' : 'border-slate-800 bg-white text-slate-300 hover:text-slate-100'
+                active ? 'border-transparent bg-[#2272eb] text-white' : 'border-slate-800 bg-white text-slate-300 hover:text-slate-100'
               ].join(' ')}
-              style={active ? { background: 'linear-gradient(120deg, #0e1e3a, #1d2f57)' } : undefined}
             >
-              <Icon className={['h-4 w-4', active ? 'text-[#e6c877]' : 'text-[#c6982f]'].join(' ')} />
+              <Icon className={['h-4 w-4', active ? 'text-white' : 'text-[#2272eb]'].join(' ')} />
               {t.labelText}
             </button>
           )
@@ -372,14 +368,14 @@ export default function ReferralEnginePage(): JSX.Element {
       {admin && tab === 'pipeline' ? (
         <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-white px-4 py-3">
           <span className="flex items-center gap-2 text-sm font-semibold text-slate-200">
-            <Users className="h-4 w-4 text-[#c6982f]" /> 직원 소개 포함
+            <Users className="h-4 w-4 text-[#2272eb]" /> 직원 소개 포함
             <span className="text-[11px] font-normal text-slate-500">(기본은 내 것만)</span>
           </span>
           <input
             type="checkbox"
             checked={includeStaff}
             onChange={(e) => setIncludeStaff(e.target.checked)}
-            className="h-4 w-4 accent-[#c6982f]"
+            className="h-4 w-4 accent-[#2272eb]"
           />
         </label>
       ) : null}
@@ -405,8 +401,8 @@ export default function ReferralEnginePage(): JSX.Element {
                 const outcome = shared[m.customer.id]
                 return (
                   <li key={m.customer.id} className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-white p-3">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#0e1e3a]">
-                      <Sparkles className="h-5 w-5 text-[#e6c877]" />
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#2272eb]">
+                      <Sparkles className="h-5 w-5 text-[#2272eb]" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -476,10 +472,10 @@ export default function ReferralEnginePage(): JSX.Element {
         /* ───────── 소개 현황 ───────── */
         <>
           {showForm ? (
-            <div className="space-y-3 rounded-2xl border border-[#c6982f]/40 bg-white p-4">
+            <div className="space-y-3 rounded-2xl border border-[#2272eb]/40 bg-white p-4">
               <div className="flex items-center justify-between">
                 <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
-                  <UserPlus className="h-4 w-4 text-[#c6982f]" /> 소개받은 분 기록
+                  <UserPlus className="h-4 w-4 text-[#2272eb]" /> 소개받은 분 기록
                 </h2>
                 <button type="button" onClick={() => setShowForm(false)} className="rounded-lg p-1 text-slate-400 hover:text-slate-200">
                   <X className="h-4 w-4" />
@@ -548,7 +544,7 @@ export default function ReferralEnginePage(): JSX.Element {
                 type="button"
                 onClick={() => void submitForm()}
                 disabled={busy || !form.referrerName.trim() || !form.referredName.trim()}
-                className="w-full rounded-xl bg-[#c6982f] px-4 py-2.5 text-sm font-bold text-[#201603] transition hover:brightness-105 disabled:opacity-40"
+                className="w-full rounded-xl bg-[#2272eb] px-4 py-2.5 text-sm font-bold text-white transition hover:brightness-105 disabled:opacity-40"
               >
                 {busy ? '저장 중…' : '소개 기록 저장'}
               </button>
@@ -557,7 +553,7 @@ export default function ReferralEnginePage(): JSX.Element {
             <button
               type="button"
               onClick={() => setShowForm(true)}
-              className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[#c6982f]/50 bg-white px-4 py-3 text-sm font-bold text-[#8a6a1e] transition hover:bg-[#c6982f]/5"
+              className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[#2272eb]/50 bg-white px-4 py-3 text-sm font-bold text-[#1b64da] transition hover:bg-[#2272eb]/5"
             >
               <Plus className="h-4 w-4" /> 소개받은 분 기록하기
             </button>
@@ -588,7 +584,7 @@ export default function ReferralEnginePage(): JSX.Element {
                             {REFERRAL_STATUS_LABEL[r.status]}
                           </span>
                           {others ? (
-                            <span className="rounded-full border border-[#c6982f]/40 bg-[#c6982f]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#8a6a1e]">
+                            <span className="rounded-full border border-[#2272eb]/40 bg-[#2272eb]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#1b64da]">
                               담당 {r.fcName || '직원'}
                             </span>
                           ) : null}
@@ -646,7 +642,7 @@ export default function ReferralEnginePage(): JSX.Element {
                               type="button"
                               onClick={() => void submitConvert(r.id)}
                               disabled={busy || !convert.referredName.trim()}
-                              className="flex-1 rounded-xl bg-[#c6982f] px-3 py-2 text-xs font-bold text-[#201603] disabled:opacity-40"
+                              className="flex-1 rounded-xl bg-[#2272eb] px-3 py-2 text-xs font-bold text-white disabled:opacity-40"
                             >
                               소개받음으로 전환
                             </button>
@@ -678,7 +674,7 @@ export default function ReferralEnginePage(): JSX.Element {
                             type="button"
                             onClick={() => void advance(r)}
                             disabled={busy}
-                            className="inline-flex items-center gap-1 rounded-xl bg-[#0e1e3a] px-3 py-1.5 text-xs font-bold text-[#e6c877] transition hover:brightness-125 disabled:opacity-40"
+                            className="inline-flex items-center gap-1 rounded-xl bg-[#2272eb] px-3 py-1.5 text-xs font-bold text-white transition hover:brightness-110 disabled:opacity-40"
                           >
                             {withRo(REFERRAL_STATUS_LABEL[next])} 진행 <ChevronRight className="h-3.5 w-3.5" />
                           </button>
@@ -707,7 +703,7 @@ export default function ReferralEnginePage(): JSX.Element {
           {/* 내 퍼널 */}
           <div className="rounded-2xl border border-slate-800 bg-white p-4">
             <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
-              <Sparkles className="h-4 w-4 text-[#c6982f]" /> 내 소개 퍼널
+              <Sparkles className="h-4 w-4 text-[#2272eb]" /> 내 소개 퍼널
             </h2>
             <div className="mt-3 grid grid-cols-5 gap-1.5 text-center">
               {(
@@ -721,11 +717,10 @@ export default function ReferralEnginePage(): JSX.Element {
               ).map((s, i) => (
                 <div
                   key={s.label}
-                  className={['rounded-xl px-1 py-2.5', i === 4 ? '' : 'bg-slate-950'].join(' ')}
-                  style={i === 4 ? { background: 'linear-gradient(120deg, #0e1e3a, #1d2f57)' } : undefined}
+                  className={['rounded-xl px-1 py-2.5', i === 4 ? 'bg-[#2272eb]' : 'bg-slate-950'].join(' ')}
                 >
-                  <p className={['text-lg font-black leading-tight', i === 4 ? 'text-[#e6c877]' : 'text-slate-100'].join(' ')}>{s.value}</p>
-                  <p className={['text-[10px] font-bold', i === 4 ? 'text-[#e6c877]/70' : 'text-slate-500'].join(' ')}>{s.label}</p>
+                  <p className={['text-lg font-black leading-tight', i === 4 ? 'text-white' : 'text-slate-100'].join(' ')}>{s.value}</p>
+                  <p className={['text-[10px] font-bold', i === 4 ? 'text-white/80' : 'text-slate-500'].join(' ')}>{s.label}</p>
                 </div>
               ))}
             </div>
@@ -741,7 +736,7 @@ export default function ReferralEnginePage(): JSX.Element {
           {admin ? (
             <div className="rounded-2xl border border-slate-800 bg-white p-4">
               <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
-                <Trophy className="h-4 w-4 text-[#c6982f]" /> FC별 소개 성과 <span className="text-[11px] font-normal text-slate-500">(관리자)</span>
+                <Trophy className="h-4 w-4 text-[#2272eb]" /> FC별 소개 성과 <span className="text-[11px] font-normal text-slate-500">(관리자)</span>
               </h2>
               {leaderboard.length === 0 ? (
                 <p className="mt-3 text-center text-xs text-slate-500">아직 집계할 소개 기록이 없습니다.</p>
@@ -762,7 +757,7 @@ export default function ReferralEnginePage(): JSX.Element {
                         <tr key={s.fcId} className="border-b border-slate-800/50 last:border-0">
                           <td className="py-2 pr-2">
                             {i === 0 ? (
-                              <span className="font-black text-[#c6982f]">1위 👑</span>
+                              <span className="font-black text-[#2272eb]">1위 👑</span>
                             ) : (
                               <span className="font-bold text-slate-400">{i + 1}위</span>
                             )}
@@ -794,7 +789,7 @@ export default function ReferralEnginePage(): JSX.Element {
           {/* 내 개인 링크 */}
           <div className="rounded-2xl border border-slate-800 bg-white p-4">
             <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
-              <QrCode className="h-4 w-4 text-[#c6982f]" /> 내 신청 링크
+              <QrCode className="h-4 w-4 text-[#2272eb]" /> 내 신청 링크
               <span className="text-[11px] font-normal text-slate-500">— 이 QR로 신청하면 나에게 배정</span>
             </h2>
             <div className="mt-3 flex flex-col items-center gap-3">
@@ -814,7 +809,7 @@ export default function ReferralEnginePage(): JSX.Element {
                     'flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-bold transition',
                     linkFlash.my === 'copied'
                       ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                      : 'bg-[#0e1e3a] text-[#e6c877] hover:brightness-125'
+                      : 'bg-[#2272eb] text-white hover:brightness-110'
                   ].join(' ')}
                 >
                   {linkFlash.my === 'copied' ? (
@@ -859,7 +854,7 @@ export default function ReferralEnginePage(): JSX.Element {
           {admin ? (
             <div className="rounded-2xl border border-slate-800 bg-white p-4">
               <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
-                <Users className="h-4 w-4 text-[#c6982f]" /> 회사 공용 링크
+                <Users className="h-4 w-4 text-[#2272eb]" /> 회사 공용 링크
                 <span className="text-[11px] font-normal text-slate-500">— 신청 시 최소부하 자동배정 (관리자)</span>
               </h2>
               <div className="mt-3 flex flex-col items-center gap-3">
@@ -878,7 +873,7 @@ export default function ReferralEnginePage(): JSX.Element {
                     'flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-bold transition',
                     linkFlash.company === 'copied'
                       ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                      : 'bg-[#0e1e3a] text-[#e6c877] hover:brightness-125'
+                      : 'bg-[#2272eb] text-white hover:brightness-110'
                   ].join(' ')}
                 >
                   {linkFlash.company === 'copied' ? (

@@ -141,11 +141,7 @@ export default function AppInstallPage(): JSX.Element {
     <div className="mx-auto max-w-3xl space-y-4">
       {/* 히어로 */}
       <div className="px-1 text-[#0e1e3a]">
-        <div className="flex items-center gap-2">
-          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">앱 설치 · 배포</h1>
-        </div>
-        {/* 다크 네이비(명시적 hex) 위에서는 slate 토큰 금지 — 반전 리매핑으로 검정 글씨가 됨 */}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e2e8f0] px-3 py-1 text-[12px] font-semibold">
             <Globe className="h-3.5 w-3.5 text-[#2272eb]" /> {url.replace(/^https?:\/\//, '')}
           </span>
@@ -169,7 +165,7 @@ export default function AppInstallPage(): JSX.Element {
           <button
             type="button"
             onClick={() => void install()}
-            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[13px] font-extrabold text-[#e6c877] hover:brightness-125"
+            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[13px] font-extrabold text-[#2272eb] hover:brightness-125"
           >
             <Download className="h-4 w-4" /> 홈 화면에 앱 설치
           </button>
@@ -204,7 +200,7 @@ export default function AppInstallPage(): JSX.Element {
             href={desktopUrl}
             target="_blank"
             rel="noreferrer"
-            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[13px] font-extrabold text-[#e6c877] hover:brightness-125"
+            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[13px] font-extrabold text-[#2272eb] hover:brightness-125"
           >
             <Download className="h-4 w-4" /> PC 프로그램 받기 (설치파일)
           </a>
@@ -218,7 +214,7 @@ export default function AppInstallPage(): JSX.Element {
 
       {/* 관리자: 웹 링크 배포 */}
       {admin ? (
-        <div className="rounded-2xl border border-[#c6982f]/40 bg-white p-4">
+        <div className="rounded-2xl border border-[#2272eb]/40 bg-white p-4">
           <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-100">
             <QrCode className="h-4 w-4 text-[#b0821f]" /> 웹 링크 배포 <span className="text-[11px] font-normal text-slate-500">(관리자)</span>
           </h2>
@@ -243,14 +239,14 @@ export default function AppInstallPage(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => void shareInvite()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-2 text-[12px] font-bold text-[#e6c877] hover:brightness-125"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-2 text-[12px] font-bold text-white hover:brightness-110"
                 >
                   <Share2 className="h-3.5 w-3.5" /> 초대 문안 카톡 공유
                 </button>
                 <button
                   type="button"
                   onClick={() => void copyUrl()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[12px] font-bold text-slate-200 hover:border-[#c6982f]/60"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[12px] font-bold text-slate-200 hover:border-[#2272eb]/60"
                 >
                   <Copy className="h-3.5 w-3.5" /> 주소 복사
                 </button>
@@ -273,13 +269,13 @@ export default function AppInstallPage(): JSX.Element {
                     value={editUrl}
                     onChange={(e) => setEditUrl(e.target.value)}
                     placeholder="https://drive.google.com/..."
-                    className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+                    className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
                   />
                   <button
                     type="button"
                     disabled={saving || !settingsReady}
                     onClick={() => void saveDesktopUrl()}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-bold text-[#e6c877] hover:brightness-125 disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12px] font-bold text-white hover:brightness-110 disabled:opacity-50"
                   >
                     {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} 저장
                   </button>

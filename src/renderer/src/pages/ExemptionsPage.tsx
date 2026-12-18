@@ -62,11 +62,8 @@ export default function ExemptionsPage(): JSX.Element {
     <div className="mx-auto max-w-3xl space-y-4">
       {/* 히어로 */}
       <div className="px-1 text-[#0e1e3a]">
-        <div className="flex items-center gap-2">
-          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">면책기간 알람</h1>
-        </div>
         {soon.length > 0 ? (
-          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f3ff] px-3 py-1 text-[12.5px] font-bold text-[#1b64da]">
             <AlertTriangle className="h-3.5 w-3.5" /> 임박 {soon.length}건
           </div>
         ) : null}
@@ -119,7 +116,7 @@ function ExemptionCard({ e, onDeleted }: { e: PolicyExemption; onDeleted: () => 
     st.key === 'ended'
       ? 'bg-emerald-50 text-emerald-700'
       : st.key === 'soon'
-        ? 'bg-[#c6982f] text-[#201603]'
+        ? 'bg-[#2272eb] text-white'
         : 'bg-slate-100 text-slate-500'
   const remove = async (): Promise<void> => {
     if (typeof window !== 'undefined' && !window.confirm(`${e.customerName} · ${e.insurer} 면책 기록을 삭제할까요?`)) return
@@ -148,7 +145,7 @@ function ExemptionCard({ e, onDeleted }: { e: PolicyExemption; onDeleted: () => 
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-sm font-bold text-slate-100">{e.customerName || '고객'}</span>
-            <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[10px] font-bold text-[#e6c877]">{e.insurer}</span>
+            <span className="rounded-full bg-[#2272eb] px-2 py-0.5 text-[10px] font-bold text-white">{e.insurer}</span>
             {e.source === 'ai' ? <span className="rounded-full bg-violet-50 px-1.5 py-0.5 text-[9px] font-bold text-violet-700">AI 판독</span> : null}
           </div>
           <div className="mt-0.5 text-[12px] text-slate-500">
@@ -173,7 +170,7 @@ function ExemptionCard({ e, onDeleted }: { e: PolicyExemption; onDeleted: () => 
           <button
             type="button"
             onClick={() => void share()}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[11px] font-bold text-slate-200 hover:border-[#c6982f]/60"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[11px] font-bold text-slate-200 hover:border-[#2272eb]/60"
           >
             <Share2 className="h-3 w-3 text-[#b0821f]" /> 카톡 공유
           </button>
@@ -181,7 +178,7 @@ function ExemptionCard({ e, onDeleted }: { e: PolicyExemption; onDeleted: () => 
             type="button"
             disabled={notifyBusy}
             onClick={() => void alimtalk()}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-2.5 py-1.5 text-[11px] font-bold text-[#e6c877] hover:brightness-125 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg bg-[#2272eb] px-2.5 py-1.5 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-50"
           >
             {notifyBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Send className="h-3 w-3" />} 고객에게 카톡 안내
           </button>
@@ -265,7 +262,7 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
   }
 
   return (
-    <div className="rounded-2xl border border-[#c6982f]/40 bg-white p-4">
+    <div className="rounded-2xl border border-[#2272eb]/40 bg-white p-4">
       <div className="mb-2 flex items-center gap-2">
         <Sparkles className="h-4 w-4 text-[#b0821f]" />
         <h3 className="text-[13px] font-extrabold text-slate-100">증권 올리면 자동 등록</h3>
@@ -280,7 +277,7 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
 
       {/* 1) 고객 선택 */}
       {customer ? (
-        <div className="mb-2 flex items-center justify-between rounded-lg bg-[#0e1e3a] px-3 py-2">
+        <div className="mb-2 flex items-center justify-between rounded-lg bg-[#2272eb] px-3 py-2">
           <span className="text-[13px] font-bold text-white">
             {customer.name} <span className="text-[11px] text-white/60">{customer.phone ?? ''}</span>
           </span>
@@ -324,7 +321,7 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[12px] font-semibold text-slate-200 hover:border-[#c6982f]/60"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[12px] font-semibold text-slate-200 hover:border-[#2272eb]/60"
           >
             <UploadCloud className="h-3.5 w-3.5 text-[#b0821f]" /> 증권 파일 선택·드롭 (PDF·사진)
           </button>
@@ -354,7 +351,7 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
           disabled={busy || !customer || files.length === 0}
           className={[
             'ml-auto inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[12px] font-extrabold',
-            busy || !customer || files.length === 0 ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877] hover:brightness-125'
+            busy || !customer || files.length === 0 ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#2272eb] hover:brightness-125'
           ].join(' ')}
         >
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />} AI 판독
@@ -367,7 +364,7 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
       {extraction ? (
         <div className="mt-3 space-y-2 rounded-xl border border-slate-800 bg-slate-950 p-3">
           <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
-            <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[11px] font-bold text-[#e6c877]">{extraction.insurer}</span>
+            <span className="rounded-full bg-[#2272eb] px-2 py-0.5 text-[11px] font-bold text-white">{extraction.insurer}</span>
             {extraction.productName ? <span className="font-semibold text-slate-200">{extraction.productName}</span> : null}
             <label className="ml-auto inline-flex items-center gap-1 text-[11px] text-slate-500">
               보장개시일
@@ -375,7 +372,7 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="rounded-lg border border-slate-800 bg-white px-2 py-1 text-[12px] text-slate-100 outline-none focus:border-[#c6982f]"
+                className="rounded-lg border border-slate-800 bg-white px-2 py-1 text-[12px] text-slate-100 outline-none focus:border-[#2272eb]"
               />
             </label>
           </div>
@@ -389,7 +386,7 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
                   type="checkbox"
                   checked={checked[i] ?? true}
                   onChange={(e) => setChecked((prev) => prev.map((v, idx) => (idx === i ? e.target.checked : v)))}
-                  className="mt-0.5 h-3.5 w-3.5 accent-[#c6982f]"
+                  className="mt-0.5 h-3.5 w-3.5 accent-[#2272eb]"
                 />
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-1.5">
@@ -414,7 +411,7 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
               'inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-extrabold',
               saving || !startDate || checked.every((v) => !v)
                 ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
-                : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877] hover:brightness-125'
+                : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#2272eb] hover:brightness-125'
             ].join(' ')}
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hourglass className="h-4 w-4" />}
@@ -482,10 +479,10 @@ function ExemptionForm({ onSaved }: { onSaved: () => void }): JSX.Element {
   }
 
   return (
-    <div className="space-y-2.5 rounded-2xl border border-[#c6982f]/40 bg-white p-4">
+    <div className="space-y-2.5 rounded-2xl border border-[#2272eb]/40 bg-white p-4">
       {/* 고객 선택 */}
       {customer ? (
-        <div className="flex items-center justify-between rounded-lg bg-[#0e1e3a] px-3 py-2">
+        <div className="flex items-center justify-between rounded-lg bg-[#2272eb] px-3 py-2">
           <span className="text-[13px] font-bold text-white">{customer.name} <span className="text-[11px] text-white/60">{customer.phone ?? ''}</span></span>
           <button type="button" onClick={() => setCustomer(null)} className="text-[11px] text-white/60 hover:text-white">변경</button>
         </div>
@@ -522,15 +519,15 @@ function ExemptionForm({ onSaved }: { onSaved: () => void }): JSX.Element {
         </label>
         <label className="block">
           <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">보장개시일</span>
-          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none focus:border-[#c6982f]" />
+          <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none focus:border-[#2272eb]" />
         </label>
         <label className="block">
           <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">상품명(선택)</span>
-          <input value={product} onChange={(e) => setProduct(e.target.value)} placeholder="예: (무)건강종신" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]" />
+          <input value={product} onChange={(e) => setProduct(e.target.value)} placeholder="예: (무)건강종신" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]" />
         </label>
         <label className="block">
           <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">담보(선택)</span>
-          <input value={coverage} onChange={(e) => setCoverage(e.target.value)} placeholder="예: 암진단비" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]" />
+          <input value={coverage} onChange={(e) => setCoverage(e.target.value)} placeholder="예: 암진단비" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]" />
         </label>
       </div>
 
@@ -543,7 +540,7 @@ function ExemptionForm({ onSaved }: { onSaved: () => void }): JSX.Element {
               key={p.days}
               type="button"
               onClick={() => setWaitingDays(p.days)}
-              className={['rounded-full border px-2.5 py-1 text-[11px] font-bold', waitingDays === p.days ? 'border-[#c6982f] bg-[#0e1e3a] text-[#e6c877]' : 'border-slate-800 bg-white text-slate-400'].join(' ')}
+              className={['rounded-full border px-2.5 py-1 text-[11px] font-bold', waitingDays === p.days ? 'border-[#2272eb] bg-[#2272eb] text-white' : 'border-slate-800 bg-white text-slate-400'].join(' ')}
             >
               {p.label}
             </button>
@@ -554,21 +551,21 @@ function ExemptionForm({ onSaved }: { onSaved: () => void }): JSX.Element {
               type="number"
               value={waitingDays}
               onChange={(e) => setWaitingDays(Math.max(0, Number(e.target.value) || 0))}
-              className="w-16 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[12px] text-slate-100 outline-none focus:border-[#c6982f]"
+              className="w-16 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[12px] text-slate-100 outline-none focus:border-[#2272eb]"
             />
             일
           </span>
         </div>
       </div>
 
-      <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="메모(선택)" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]" />
+      <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="메모(선택)" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]" />
 
       {err ? <div className="text-[12px] font-medium text-rose-600">{err}</div> : null}
       <button
         type="button"
         onClick={() => void submit()}
         disabled={busy || !customer || !startDate}
-        className={['inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-extrabold', busy || !customer || !startDate ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877]'].join(' ')}
+        className={['inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-extrabold', busy || !customer || !startDate ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#2272eb]'].join(' ')}
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Hourglass className="h-4 w-4" />} 면책 등록
       </button>

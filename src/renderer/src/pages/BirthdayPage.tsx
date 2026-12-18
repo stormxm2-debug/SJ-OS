@@ -81,10 +81,7 @@ export default function BirthdayPage(): JSX.Element {
     <div className="mx-auto max-w-3xl space-y-4">
       {/* 헤더 — 딥네이비 + 골드 */}
       <div className="px-1 text-[#0e1e3a]">
-        <div className="flex items-center gap-2">
-          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">생일 챙기기</h1>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           <span className="rounded-full bg-white px-3 py-1 text-[12.5px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">
             오늘 {todayList.length}명
           </span>
@@ -101,14 +98,14 @@ export default function BirthdayPage(): JSX.Element {
       {admin ? (
         <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-800 bg-white px-4 py-3">
           <span className="flex items-center gap-2 text-sm font-semibold text-slate-200">
-            <Users className="h-4 w-4 text-[#c6982f]" /> 직원 고객 포함
+            <Users className="h-4 w-4 text-[#2272eb]" /> 직원 고객 포함
             <span className="text-[11px] font-normal text-slate-500">(기본은 내 고객만)</span>
           </span>
           <input
             type="checkbox"
             checked={includeStaff}
             onChange={(e) => setIncludeStaff(e.target.checked)}
-            className="h-4 w-4 accent-[#c6982f]"
+            className="h-4 w-4 accent-[#2272eb]"
           />
         </label>
       ) : null}
@@ -168,14 +165,14 @@ export default function BirthdayPage(): JSX.Element {
                 key={b.customer.id}
                 className={[
                   'flex items-center gap-3 rounded-2xl border bg-white p-3',
-                  isToday ? 'border-[#c6982f] shadow-[0_0_0_1px_#c6982f]' : 'border-slate-800'
+                  isToday ? 'border-[#2272eb] shadow-[0_0_0_1px_#c6982f]' : 'border-slate-800'
                 ].join(' ')}
               >
                 {/* 날짜 뱃지 */}
                 <div
                   className={[
                     'flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl',
-                    isToday ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-slate-950 text-slate-300'
+                    isToday ? 'bg-[#2272eb] text-white' : 'bg-slate-950 text-slate-300'
                   ].join(' ')}
                 >
                   <span className="text-[10px] font-bold leading-none">{b.month}월</span>
@@ -190,14 +187,14 @@ export default function BirthdayPage(): JSX.Element {
                       <span className="text-[11px] text-slate-500">만 {b.turningAge}세</span>
                     ) : null}
                     {isToday ? (
-                      <span className="rounded-full bg-[#c6982f] px-1.5 py-0.5 text-[10px] font-bold text-[#201603]">오늘 🎉</span>
+                      <span className="rounded-full bg-[#2272eb] px-1.5 py-0.5 text-[10px] font-bold text-white">오늘 🎉</span>
                     ) : soon ? (
                       <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold text-indigo-600 ring-1 ring-indigo-200">
                         D-{b.dDay}
                       </span>
                     ) : null}
                     {other ? (
-                      <span className="rounded-full border border-[#c6982f]/40 bg-[#c6982f]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#8a6a1e]">
+                      <span className="rounded-full border border-[#2272eb]/40 bg-[#2272eb]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#1b64da]">
                         담당 {b.customer.ownerStaffName || '직원'}
                       </span>
                     ) : null}

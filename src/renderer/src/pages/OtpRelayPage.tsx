@@ -35,12 +35,6 @@ export default function OtpRelayPage(): JSX.Element {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <div className="flex items-center gap-2 px-1 text-[#0e1e3a]"> 
-        <div className="min-w-0">
-          <div className="text-[22px] font-extrabold text-[#0e1e3a]">인증번호 전달함</div>
-        </div>
-      </div>
-
       {isBoard ? <Board /> : null}
       <ManualEntry />
       <DeviceConnect />
@@ -71,7 +65,7 @@ function ManualEntry(): JSX.Element {
   return (
     <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
       <div className="mb-1 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-        <Send className="h-4 w-4 text-[#c6982f]" /> 직접 입력
+        <Send className="h-4 w-4 text-[#2272eb]" /> 직접 입력
       </div>
       <p className="mb-3 text-[12px] leading-5 text-slate-500">
         아이폰이거나 카톡 인증번호를 손으로 올릴 때 사용하세요. 번호를 입력하면 <b className="text-slate-300">바로 총무 화면</b>에 뜹니다.
@@ -85,19 +79,19 @@ function ManualEntry(): JSX.Element {
             if (e.key === 'Enter') void send()
           }}
           placeholder="인증번호"
-          className="h-11 w-32 flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 font-mono text-lg tracking-widest text-slate-100 placeholder:text-slate-600 focus:border-[#c6982f] focus:outline-none"
+          className="h-11 w-32 flex-1 rounded-xl border border-slate-800 bg-slate-950 px-3 font-mono text-lg tracking-widest text-slate-100 placeholder:text-slate-600 focus:border-[#2272eb] focus:outline-none"
         />
         <input
           value={insurer}
           onChange={(e) => setInsurer(e.target.value)}
           placeholder="보험사(선택)"
-          className="h-11 w-28 rounded-xl border border-slate-800 bg-slate-950 px-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-[#c6982f] focus:outline-none"
+          className="h-11 w-28 rounded-xl border border-slate-800 bg-slate-950 px-3 text-sm text-slate-100 placeholder:text-slate-600 focus:border-[#2272eb] focus:outline-none"
         />
         <button
           type="button"
           onClick={() => void send()}
           disabled={busy || code.replace(/\D/g, '').length < 4}
-          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-4 text-sm font-bold text-[#e6c877] hover:brightness-125 disabled:opacity-50"
+          className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[#2272eb] px-4 text-sm font-bold text-white hover:brightness-110 disabled:opacity-50"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : done ? <Check className="h-4 w-4 text-emerald-400" /> : <Send className="h-4 w-4" />}
           {done ? '전송됨' : '전송'}
@@ -161,7 +155,7 @@ function Board(): JSX.Element {
   return (
     <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
       <div className="mb-2 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-        <Inbox className="h-4 w-4 text-[#c6982f]" /> 실시간 수신
+        <Inbox className="h-4 w-4 text-[#2272eb]" /> 실시간 수신
         <span className="text-[11px] font-medium text-slate-500">({live.length}건 · 3분 내)</span>
       </div>
       {loading ? (
@@ -181,7 +175,7 @@ function Board(): JSX.Element {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-[12px]">
                     <span className="font-bold text-slate-100">{c.staffName ?? '직원'}</span>
-                    {c.insurer ? <span className="rounded-full bg-[#0e1e3a] px-1.5 py-0.5 text-[10px] font-bold text-[#e6c877]">{c.insurer}</span> : null}
+                    {c.insurer ? <span className="rounded-full bg-[#2272eb] px-1.5 py-0.5 text-[10px] font-bold text-white">{c.insurer}</span> : null}
                     <span className="text-[10px] text-slate-500">{left}초 남음</span>
                   </div>
                   <div className="mt-0.5 font-mono text-2xl font-black tracking-widest text-slate-100">{c.code}</div>
@@ -189,7 +183,7 @@ function Board(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => void copy(c)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-2 text-[12px] font-bold text-[#e6c877] hover:brightness-125"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2272eb] px-3 py-2 text-[12px] font-bold text-white hover:brightness-110"
                 >
                   {copiedId === c.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {copiedId === c.id ? '복사됨' : '복사'}
                 </button>
@@ -238,9 +232,9 @@ function DeviceConnect(): JSX.Element {
   const url = ingestUrl()
 
   return (
-    <div className="rounded-2xl border border-[#c6982f]/40 bg-white p-4 shadow-sm">
+    <div className="rounded-2xl border border-[#2272eb]/40 bg-white p-4 shadow-sm">
       <div className="mb-1 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-        <Smartphone className="h-4 w-4 text-[#c6982f]" /> 내 폰 연결
+        <Smartphone className="h-4 w-4 text-[#2272eb]" /> 내 폰 연결
       </div>
       <p className="mb-3 text-[12px] leading-5 text-slate-500">
         폰에 설치한 <b className="text-slate-300">{BRAND_SHORT} 인증번호 앱</b>에 아래 두 값을 한 번만 입력하면, 이후 보험사 인증문자가 자동으로 총무에게 전달됩니다.

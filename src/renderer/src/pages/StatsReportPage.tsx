@@ -159,7 +159,6 @@ export default function StatsReportPage(): JSX.Element {
       <div className="px-1 text-[#0e1e3a]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">통계 리포트</h1>
             <span className="text-[13px] font-semibold text-[#64748b]">
               {yy}년 {Number(mm)}월
             </span>
@@ -210,7 +209,7 @@ export default function StatsReportPage(): JSX.Element {
           {/* 최근 6개월 매출 추이 */}
           <section className="rounded-2xl border border-slate-800 bg-white p-4">
             <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-              <TrendingUp className="h-4 w-4 text-[#c6982f]" /> 최근 6개월 매출 추이
+              <TrendingUp className="h-4 w-4 text-[#2272eb]" /> 최근 6개월 매출 추이
             </h2>
             <TrendChart points={trend.map((t) => ({ label: `${Number(t.month.slice(5))}월`, value: t.total, highlight: t.month === thisMonth }))} />
           </section>
@@ -218,7 +217,7 @@ export default function StatsReportPage(): JSX.Element {
           {/* 고객 단계 현황 */}
           <section className="rounded-2xl border border-slate-800 bg-white p-4">
             <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-              <Users className="h-4 w-4 text-[#c6982f]" /> 고객 단계 현황
+              <Users className="h-4 w-4 text-[#2272eb]" /> 고객 단계 현황
               <span className="text-[11px] font-normal text-slate-500">총 {scopeCustomers.length}명</span>
             </h2>
             <div className="space-y-2">
@@ -247,7 +246,7 @@ export default function StatsReportPage(): JSX.Element {
           {/* 이번 달 일정 활동 */}
           <section className="rounded-2xl border border-slate-800 bg-white p-4">
             <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-              <CalendarDays className="h-4 w-4 text-[#c6982f]" /> 이번 달 일정 활동
+              <CalendarDays className="h-4 w-4 text-[#2272eb]" /> 이번 달 일정 활동
               <span className="text-[11px] font-normal text-slate-500">
                 {monthEvents.length}건 중 {doneEvents}건 완료
               </span>
@@ -259,7 +258,7 @@ export default function StatsReportPage(): JSX.Element {
                 {typeCounts.map(([type, n]) => (
                   <span key={type} className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
                     {SCHEDULE_TYPE_LABEL[type as keyof typeof SCHEDULE_TYPE_LABEL] ?? type}
-                    <b className="text-[#8a6a1e]">{n}건</b>
+                    <b className="text-[#1b64da]">{n}건</b>
                   </span>
                 ))}
               </div>
@@ -270,7 +269,7 @@ export default function StatsReportPage(): JSX.Element {
           {admin && effScope === 'all' ? (
             <section className="rounded-2xl border border-slate-800 bg-white p-4">
               <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-                <Users className="h-4 w-4 text-[#c6982f]" /> 직원별 이번 달 실적
+                <Users className="h-4 w-4 text-[#2272eb]" /> 직원별 이번 달 실적
                 <span className="text-[11px] font-normal text-slate-500">매출 큰 순 · 엑셀 우선 반영</span>
               </h2>
               {staffRows.length === 0 ? (
@@ -292,7 +291,7 @@ export default function StatsReportPage(): JSX.Element {
                       {staffRows.map((r, i) => (
                         <tr key={r.staffId} className="border-b border-slate-900">
                           <td className="py-1.5 pr-2 font-semibold text-slate-100">
-                            {i < 3 ? <span className="mr-1 text-[#8a6a1e]">{i + 1}위</span> : null}
+                            {i < 3 ? <span className="mr-1 text-[#1b64da]">{i + 1}위</span> : null}
                             {r.staffName || '(이름 없음)'}
                             {r.staffId === session.id ? <span className="ml-1 rounded bg-indigo-50 px-1 text-[10px] font-bold text-indigo-600">나</span> : null}
                           </td>
@@ -330,8 +329,8 @@ function SummaryCard({
 }): JSX.Element {
   if (gold) {
     return (
-      <div className="rounded-2xl border border-[#c6982f]/40 bg-gradient-to-br from-[#0e1e3a] to-[#1b3a6b] p-3">
-        <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#e6c877]">
+      <div className="rounded-2xl border border-[#2272eb]/40 bg-gradient-to-br from-[#0e1e3a] to-[#1b3a6b] p-3">
+        <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#2272eb]">
           {icon}
           {label}
         </div>

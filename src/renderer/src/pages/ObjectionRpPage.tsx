@@ -56,7 +56,7 @@ export default function ObjectionRpPage(): JSX.Element {
       onClick={() => setTab(key)}
       className={[
         'inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-bold transition',
-        tab === key ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-[#475569]'
+        tab === key ? 'bg-[#2272eb] text-white' : 'bg-white text-[#475569]'
       ].join(' ')}
     >
       <Icon className="h-4 w-4" /> {label}
@@ -66,10 +66,8 @@ export default function ObjectionRpPage(): JSX.Element {
   return (
     <div className="mx-auto max-w-3xl space-y-3 text-[#0e1e3a]">
       <div className="px-1 text-[#0e1e3a]">
-        <div className="flex items-center gap-2 text-[22px] font-extrabold text-[#0e1e3a]">거절 대응 RP
-        </div>
         {items.length > 0 ? (
-          <div className="mt-3">
+          <div>
             <div className="flex justify-between text-[11px] text-[#64748b]">
               <span>외운 멘트</span>
               <span>
@@ -149,7 +147,7 @@ function MemorizePanel({
         <button
           type="button"
           onClick={() => setOnlyTodo((v) => !v)}
-          className={['rounded-full border px-2.5 py-1 text-[11px] font-bold', onlyTodo ? 'border-[#c6982f] bg-[#fdf7ea] text-[#8a6a1e]' : 'border-[#e2e8f0] bg-white text-[#475569]'].join(' ')}
+          className={['rounded-full border px-2.5 py-1 text-[11px] font-bold', onlyTodo ? 'border-[#2272eb] bg-[#fdf7ea] text-[#1b64da]' : 'border-[#e2e8f0] bg-white text-[#475569]'].join(' ')}
         >
           {onlyTodo ? '안 외운 것만' : '전체 보기'}
         </button>
@@ -181,7 +179,7 @@ function MemorizePanel({
                 <button type="button" onClick={() => void mark(false)} className="rounded-xl border border-[#e2e8f0] bg-white py-2.5 text-[13px] font-bold text-[#475569]">
                   아직 헷갈려요
                 </button>
-                <button type="button" onClick={() => void mark(true)} className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#0e1e3a] py-2.5 text-[13px] font-extrabold text-[#e6c877]">
+                <button type="button" onClick={() => void mark(true)} className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2.5 text-[13px] font-extrabold text-white">
                   <Check className="h-4 w-4" /> 외웠어요
                 </button>
               </div>
@@ -191,7 +189,7 @@ function MemorizePanel({
               <button type="button" onClick={next} className="rounded-xl border border-[#e2e8f0] bg-white py-2.5 text-[13px] font-bold text-[#475569]">
                 다음 카드
               </button>
-              <button type="button" onClick={() => setShown(true)} className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#0e1e3a] py-2.5 text-[13px] font-extrabold text-[#e6c877]">
+              <button type="button" onClick={() => setShown(true)} className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2.5 text-[13px] font-extrabold text-white">
                 <Eye className="h-4 w-4" /> 소리 내 답한 뒤 답 보기
               </button>
             </div>
@@ -289,14 +287,14 @@ function RpPanel({
                 key={n}
                 type="button"
                 onClick={() => setTarget(n)}
-                className={['rounded-full border px-2.5 py-0.5 font-bold', target === n ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : 'border-[#e2e8f0] bg-white text-[#334155]'].join(' ')}
+                className={['rounded-full border px-2.5 py-0.5 font-bold', target === n ? 'border-[#0e1e3a] bg-[#2272eb] text-white' : 'border-[#e2e8f0] bg-white text-[#334155]'].join(' ')}
               >
                 {n}개
               </button>
             ))}
             넘기고 소개 요청
           </div>
-          <button type="button" onClick={start} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-5 py-2.5 text-[14px] font-extrabold text-[#e6c877]">
+          <button type="button" onClick={start} className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-5 py-2.5 text-[14px] font-extrabold text-white">
             <Sparkles className="h-4 w-4" /> 연습 시작
           </button>
         </div>
@@ -313,7 +311,7 @@ function RpPanel({
                     <div
                       className={[
                         'max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-[14px] leading-6',
-                        l.role === 'fc' ? 'bg-[#0e1e3a] text-white' : 'border border-[#e2e8f0] bg-white text-[#0e1e3a]'
+                        l.role === 'fc' ? 'bg-[#2272eb] text-white' : 'border border-[#e2e8f0] bg-white text-[#0e1e3a]'
                       ].join(' ')}
                     >
                       {l.role === 'customer' ? <div className="mb-0.5 text-[10px] font-bold text-[#64748b]">고객</div> : null}
@@ -345,7 +343,7 @@ function RpPanel({
               <div className="inline-flex items-center gap-1.5 text-[15px] font-extrabold text-[#065f46]">
                 <Gift className="h-5 w-5" /> 소개까지 받아냈어요!
               </div>
-              <button type="button" onClick={start} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0e1e3a] py-2.5 text-[13px] font-extrabold text-[#e6c877]">
+              <button type="button" onClick={start} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] py-2.5 text-[13px] font-extrabold text-white">
                 <RotateCcw className="h-4 w-4" /> 새 고객과 다시
               </button>
             </div>
@@ -362,9 +360,9 @@ function RpPanel({
                 }}
                 rows={2}
                 placeholder={last?.phase === 'referral' ? '이제 소개를 요청해 보세요…' : '고객에게 답해 보세요 (소리 내 말하듯이)'}
-                className="min-w-0 flex-1 resize-none rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] text-[#0e1e3a] placeholder:text-[#94a3b8] focus:border-[#c6982f] focus:outline-none"
+                className="min-w-0 flex-1 resize-none rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] text-[#0e1e3a] placeholder:text-[#94a3b8] focus:border-[#2272eb] focus:outline-none"
               />
-              <button type="button" disabled={busy || !input.trim()} onClick={send} aria-label="보내기" className="rounded-xl bg-[#0e1e3a] p-3 text-[#e6c877] disabled:opacity-50">
+              <button type="button" disabled={busy || !input.trim()} onClick={send} aria-label="보내기" className="rounded-xl bg-[#2272eb] p-3 text-white disabled:opacity-50">
                 <Send className="h-4 w-4" />
               </button>
               <button type="button" onClick={start} aria-label="처음부터" className="rounded-xl border border-[#e2e8f0] bg-white p-3 text-[#475569]">
@@ -437,14 +435,14 @@ function ManagePanel({ items, onSaved }: { items: ObjectionItem[]; onSaved: () =
           onChange={(e) => setText(e.target.value)}
           rows={3}
           placeholder="(선택) 자료 글을 그대로 붙여 넣어도 됩니다"
-          className="mt-2 w-full rounded-xl border border-[#cbd5e1] px-3 py-2 text-[13px] text-[#0e1e3a] placeholder:text-[#94a3b8] focus:border-[#c6982f] focus:outline-none"
+          className="mt-2 w-full rounded-xl border border-[#cbd5e1] px-3 py-2 text-[13px] text-[#0e1e3a] placeholder:text-[#94a3b8] focus:border-[#2272eb] focus:outline-none"
         />
         <div className="mt-2 flex flex-wrap gap-2">
           <button
             type="button"
             disabled={!!busy}
             onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-3 py-2 text-[13px] font-bold text-[#e6c877] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-3 py-2 text-[13px] font-bold text-white disabled:opacity-50"
           >
             {busy === 'extract' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} 파일 올려 정리
           </button>
@@ -452,7 +450,7 @@ function ManagePanel({ items, onSaved }: { items: ObjectionItem[]; onSaved: () =
             type="button"
             disabled={!!busy || !text.trim()}
             onClick={() => void extract([])}
-            className="rounded-xl border border-[#c6982f] bg-[#fdf7ea] px-3 py-2 text-[13px] font-bold text-[#8a6a1e] disabled:opacity-50"
+            className="rounded-xl border border-[#2272eb] bg-[#fdf7ea] px-3 py-2 text-[13px] font-bold text-[#1b64da] disabled:opacity-50"
           >
             붙여 넣은 글 정리
           </button>
@@ -490,7 +488,7 @@ function ManagePanel({ items, onSaved }: { items: ObjectionItem[]; onSaved: () =
             type="button"
             disabled={busy === 'save'}
             onClick={() => void save()}
-            className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-extrabold text-[#e6c877] disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12px] font-extrabold text-white disabled:opacity-50"
           >
             {busy === 'save' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} 저장
           </button>

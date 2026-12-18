@@ -93,12 +93,6 @@ export default function ContentStudioPage(): JSX.Element {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {/* 헤더 — 딥네이비 + 골드 */}
-      <div className="px-1 text-[#0e1e3a]">
-        <div className="flex items-center gap-2">
-          <h1 className="text-[22px] font-extrabold text-[#0e1e3a]">AI 콘텐츠 스튜디오</h1>
-        </div>
-      </div>
-
       {/* 입력 폼 */}
       <section className="rounded-2xl border border-slate-800 bg-white p-4">
         <div className="mb-1.5 text-[11px] font-medium text-slate-500">콘텐츠 유형</div>
@@ -110,7 +104,7 @@ export default function ContentStudioPage(): JSX.Element {
               onClick={() => setKind(k)}
               className={[
                 'rounded-full border px-3 py-1.5 text-[12px] font-semibold transition',
-                kind === k ? 'border-[#c6982f] bg-[#fdf7ea] text-[#8a6a1f]' : 'border-slate-800 bg-white text-slate-400 hover:border-[#c6982f]/50'
+                kind === k ? 'border-[#2272eb] bg-[#fdf7ea] text-[#8a6a1f]' : 'border-slate-800 bg-white text-slate-400 hover:border-[#2272eb]/50'
               ].join(' ')}
             >
               {CONTENT_KIND_LABEL[k]}
@@ -126,7 +120,7 @@ export default function ContentStudioPage(): JSX.Element {
             if (e.key === 'Enter') void run()
           }}
           placeholder={TOPIC_PLACEHOLDER[kind]}
-          className="mb-3 w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-100 focus:border-[#c6982f] focus:outline-none"
+          className="mb-3 w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-100 focus:border-[#2272eb] focus:outline-none"
         />
 
         <div className="mb-1.5 text-[11px] font-medium text-slate-500">타깃 (선택)</div>
@@ -168,7 +162,7 @@ export default function ContentStudioPage(): JSX.Element {
           type="button"
           onClick={() => void run()}
           disabled={busy || !topic.trim()}
-          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-5 py-2.5 text-sm font-bold text-[#e6c877] shadow-sm transition hover:brightness-110 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-5 py-2.5 text-sm font-bold text-[#2272eb] shadow-sm transition hover:brightness-110 disabled:opacity-50"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
           {busy ? 'AI가 만드는 중…' : `${CONTENT_KIND_LABEL[kind]} 만들기`}
@@ -177,10 +171,10 @@ export default function ContentStudioPage(): JSX.Element {
 
       {/* 결과 */}
       {result ? (
-        <section className="rounded-2xl border border-[#c6982f]/40 bg-white p-4">
+        <section className="rounded-2xl border border-[#2272eb]/40 bg-white p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <span className="mr-1.5 rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[10px] font-bold text-[#e6c877]">
+              <span className="mr-1.5 rounded-full bg-[#2272eb] px-2 py-0.5 text-[10px] font-bold text-white">
                 {CONTENT_KIND_LABEL[resultKind]}
               </span>
               <span className="text-sm font-bold text-slate-100">{result.title}</span>
@@ -188,7 +182,7 @@ export default function ContentStudioPage(): JSX.Element {
             <button
               type="button"
               onClick={() => void copy('all', contentToText(result))}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#c6982f] px-3 py-1.5 text-[12px] font-bold text-[#201603] transition hover:brightness-110"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#2272eb] px-3 py-1.5 text-[12px] font-bold text-white transition hover:brightness-110"
             >
               {copied === 'all' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               {copied === 'all' ? '복사됨' : '전체 복사'}
@@ -247,13 +241,13 @@ export default function ContentStudioPage(): JSX.Element {
               key={t.name}
               type="button"
               onClick={() => window.open(t.href, '_blank', 'noopener')}
-              className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-left transition hover:border-[#c6982f]/60"
+              className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-left transition hover:border-[#2272eb]/60"
             >
               <span className="min-w-0">
                 <span className="block text-[13px] font-bold text-slate-100">{t.name}</span>
                 <span className="block truncate text-[11px] text-slate-500">{t.desc}</span>
               </span>
-              <ExternalLink className="h-4 w-4 shrink-0 text-[#c6982f]" />
+              <ExternalLink className="h-4 w-4 shrink-0 text-[#2272eb]" />
             </button>
           ))}
         </div>
@@ -264,7 +258,7 @@ export default function ContentStudioPage(): JSX.Element {
       {history.length > 0 ? (
         <section className="rounded-2xl border border-slate-800 bg-white p-4">
           <h2 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-            <History className="h-4 w-4 text-[#c6982f]" /> 최근 생성 <span className="text-[11px] font-normal text-slate-500">(이 기기, 최대 10건)</span>
+            <History className="h-4 w-4 text-[#2272eb]" /> 최근 생성 <span className="text-[11px] font-normal text-slate-500">(이 기기, 최대 10건)</span>
           </h2>
           <ul className="space-y-1">
             {history.map((h) => (
