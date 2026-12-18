@@ -1,18 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  Calculator,
-  ChevronLeft,
-  ChevronRight,
-  Loader2,
-  Plus,
-  RefreshCw,
-  Save,
-  Settings2,
-  Trash2,
-  AlertTriangle,
-  Hourglass,
-  Users
-} from 'lucide-react'
+import { Calculator, ChevronLeft, ChevronRight, Loader2, RefreshCw, Save, Trash2, AlertTriangle, Users } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
 import { INSURERS } from '@renderer/services/commercial/registrationService'
@@ -264,16 +251,16 @@ export default function SalaryCalculatorPage(): JSX.Element {
   }, [visible])
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="space-y-4">
       {/* 헤더 */}
-      <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0e1e3a]">
-            <Calculator className="h-5 w-5 text-[#e6c877]" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2272eb]">
+            <Calculator className="h-5 w-5 text-[#2272eb]" />
           </div>
           <div className="min-w-0 flex-1">
             <h1 className="text-lg font-bold text-slate-100">급여 계산기</h1>
-            <p className="text-[12px] text-slate-500">
+            <p className="text-[13.5px] text-slate-500">
               {mode === 'simple'
                 ? '생명·손해·단기납 매출에 회원별 요율(%)을 적용해 수당을 계산합니다'
                 : '모집자 + 상생시상 + 원수사시상 + 13개월시상 — 월납보험료 기준 %'}
@@ -284,14 +271,14 @@ export default function SalaryCalculatorPage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => switchMode('simple')}
-                className={['px-3 py-1.5 text-[11px] font-bold transition', mode === 'simple' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'].join(' ')}
+                className={['px-3 py-1.5 text-[12.5px] font-bold transition', mode === 'simple' ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-500'].join(' ')}
               >
                 심플
               </button>
               <button
                 type="button"
                 onClick={() => switchMode('detail')}
-                className={['px-3 py-1.5 text-[11px] font-bold transition', mode === 'detail' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'].join(' ')}
+                className={['px-3 py-1.5 text-[12.5px] font-bold transition', mode === 'detail' ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-500'].join(' ')}
               >
                 디테일
               </button>
@@ -304,7 +291,7 @@ export default function SalaryCalculatorPage(): JSX.Element {
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="min-w-[84px] text-center text-sm font-bold text-slate-100">{month.replace('-', '년 ')}월</span>
+            <span className="min-w-[84px] text-center text-[15px] font-bold text-slate-100">{month.replace('-', '년 ')}월</span>
             <button
               type="button"
               onClick={() => setMonth(shiftMonth(month, 1))}
@@ -326,18 +313,18 @@ export default function SalaryCalculatorPage(): JSX.Element {
                 type="button"
                 onClick={() => setShowRateAdmin((v) => !v)}
                 className={[
-                  'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition',
-                  showRateAdmin ? 'bg-[#0e1e3a] text-[#e6c877]' : 'border border-slate-800 bg-white text-slate-400 hover:text-indigo-600'
+                  'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12.5px] font-bold transition',
+                  showRateAdmin ? 'bg-[#2272eb] text-white' : 'border border-slate-800 bg-white text-slate-400 hover:text-indigo-600'
                 ].join(' ')}
               >
-                <Settings2 className="h-3.5 w-3.5" /> 요율표 관리
+                 요율표 관리
               </button>
             ) : null}
           </div>
         </div>
         {ratesError ? (
-          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-700">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {ratesError} 요율을 직접 입력해 계산할 수 있습니다.
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13.5px] text-amber-700">
+             {ratesError} 요율을 직접 입력해 계산할 수 있습니다.
           </div>
         ) : null}
       </div>
@@ -350,15 +337,15 @@ export default function SalaryCalculatorPage(): JSX.Element {
 
       {/* 계산기 (디테일) */}
       {mode === 'detail' ? (
-      <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
-        <div className="mb-3 text-sm font-bold text-slate-100">수당 계산</div>
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+        <div className="mb-3 text-[15px] font-bold text-slate-100">수당 계산</div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block">
-            <span className="mb-1.5 block text-[11px] font-medium text-slate-500">보험사 *</span>
+            <span className="mb-1.5 block text-[12.5px] font-medium text-slate-500">보험사 *</span>
             <select
               value={insurer}
               onChange={(e) => pickInsurer(e.target.value)}
-              className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-100 focus:outline-none"
+              className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-[15px] text-slate-100 focus:outline-none"
             >
               <option value="">선택하세요</option>
               {insurerOptions.map((i) => (
@@ -369,12 +356,12 @@ export default function SalaryCalculatorPage(): JSX.Element {
             </select>
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-[11px] font-medium text-slate-500">상품군</span>
+            <span className="mb-1.5 block text-[12.5px] font-medium text-slate-500">상품군</span>
             {groupOptions.length > 0 ? (
               <select
                 value={productGroup}
                 onChange={(e) => pickGroup(e.target.value)}
-                className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-100 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-[15px] text-slate-100 focus:outline-none"
               >
                 {groupOptions.map((g) => (
                   <option key={g} value={g}>
@@ -387,36 +374,36 @@ export default function SalaryCalculatorPage(): JSX.Element {
                 value={productGroup}
                 onChange={(e) => setProductGroup(e.target.value)}
                 placeholder="공통"
-                className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-100 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-[15px] text-slate-100 focus:outline-none"
               />
             )}
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-[11px] font-medium text-slate-500">월납보험료 (원) *</span>
+            <span className="mb-1.5 block text-[12.5px] font-medium text-slate-500">월납보험료 (원) *</span>
             <input
               value={premiumStr ? fmt(premiumOf(premiumStr)) : ''}
               onChange={(e) => setPremiumStr(e.target.value)}
               inputMode="numeric"
               placeholder="100,000"
-              className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm font-bold text-slate-100 focus:outline-none"
+              className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-[15px] font-bold text-slate-100 focus:outline-none"
             />
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-[11px] font-medium text-slate-500">계약자명 (선택)</span>
+            <span className="mb-1.5 block text-[12.5px] font-medium text-slate-500">계약자명 (선택)</span>
             <input
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="예: 김민준"
-              className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-100 focus:outline-none"
+              className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-[15px] text-slate-100 focus:outline-none"
             />
           </label>
         </div>
 
         {insurer ? (
-          <div className="mt-3 text-[11px] font-semibold text-slate-500">
+          <div className="mt-3 text-[12.5px] font-semibold text-slate-500">
             {appliedRate ? (
               appliedRate.effectiveMonth ? (
-                <span className="rounded-full bg-[#c6982f]/15 px-2 py-0.5 font-bold text-[#8a6a1f]">{appliedRate.effectiveMonth} 시책 요율 자동 적용</span>
+                <span className="rounded-full bg-[#2272eb]/15 px-2 py-0.5 font-bold text-[#8a6a1f]">{appliedRate.effectiveMonth} 시책 요율 자동 적용</span>
               ) : (
                 <span>기본 요율 자동 적용 ({month} 시책 없음)</span>
               )
@@ -436,42 +423,42 @@ export default function SalaryCalculatorPage(): JSX.Element {
             ] as const
           ).map(([label, key]) => (
             <label key={key} className="block">
-              <span className="mb-1.5 block text-[11px] font-medium text-slate-500">{label}</span>
+              <span className="mb-1.5 block text-[12.5px] font-medium text-slate-500">{label}</span>
               <input
                 value={pct[key]}
                 onChange={(e) => setPct((p) => ({ ...p, [key]: e.target.value.replace(/[^0-9.]/g, '') }))}
                 inputMode="decimal"
                 placeholder="0"
-                className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-100 focus:outline-none"
+                className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-[15px] text-slate-100 focus:outline-none"
               />
             </label>
           ))}
         </div>
 
         {/* 계산 결과 */}
-        <div className="mt-4 rounded-xl bg-[#0e1e3a] p-4">
+        <div className="mt-4 rounded-xl bg-[#2272eb] p-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <ResultCell label="모집자" value={amounts.recruiter} />
             <ResultCell label="상생시상" value={amounts.sangsaeng} />
             <ResultCell label="원수사시상" value={amounts.carrier} />
             <ResultCell label="13개월시상" value={amounts.month13} pending />
           </div>
-          <div className="mt-3 flex flex-wrap items-end justify-between gap-2 border-t border-[#c6982f]/30 pt-3">
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-2 border-t border-[#2272eb]/30 pt-3">
             <div>
-              <div className="text-[11px] font-medium text-[#8fa3c8]">즉시 예상 수당 (모집자+상생+원수사)</div>
-              <div className="text-xl font-extrabold text-[#e6c877]">{fmt(amounts.immediate)}원</div>
+              <div className="text-[12.5px] font-medium text-[#8fa3c8]">즉시 예상 수당 (모집자+상생+원수사)</div>
+              <div className="text-xl font-extrabold text-[#2272eb]">{fmt(amounts.immediate)}원</div>
             </div>
             <div className="text-right">
-              <div className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8fa3c8]">
-                <Hourglass className="h-3 w-3" /> 13회차 유지 시 합계
+              <div className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#8fa3c8]">
+                 13회차 유지 시 합계
               </div>
-              <div className="text-sm font-bold text-white">{fmt(amounts.total)}원</div>
+              <div className="text-[15px] font-bold text-white">{fmt(amounts.total)}원</div>
             </div>
           </div>
         </div>
 
         {saveMsg ? (
-          <div className={['mt-3 rounded-lg px-3 py-2 text-[12px] font-semibold', saveMsg.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'].join(' ')}>
+          <div className={['mt-3 rounded-lg px-3 py-2 text-[13.5px] font-semibold', saveMsg.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'].join(' ')}>
             {saveMsg.text}
           </div>
         ) : null}
@@ -479,7 +466,7 @@ export default function SalaryCalculatorPage(): JSX.Element {
           type="button"
           onClick={() => void submit()}
           disabled={saving}
-          className="mt-3 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
+          className="mt-3 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-[15px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
         >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} {month} 귀속으로 저장
         </button>
@@ -488,22 +475,22 @@ export default function SalaryCalculatorPage(): JSX.Element {
 
       {/* 월 요약 + 저장 목록 (디테일 전용) */}
       {mode === 'detail' ? (
-      <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <div className="text-sm font-bold text-slate-100">{month.replace('-', '년 ')}월 예상 급여</div>
+          <div className="text-[15px] font-bold text-slate-100">{month.replace('-', '년 ')}월 예상 급여</div>
           {admin ? (
             <div className="ml-auto flex overflow-hidden rounded-xl border border-slate-800">
               <button
                 type="button"
                 onClick={() => setScope('mine')}
-                className={['px-3 py-1.5 text-[11px] font-bold transition', scope === 'mine' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'].join(' ')}
+                className={['px-3 py-1.5 text-[12.5px] font-bold transition', scope === 'mine' ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-500'].join(' ')}
               >
                 내 계산 {mine.length}
               </button>
               <button
                 type="button"
                 onClick={() => setScope('staff')}
-                className={['px-3 py-1.5 text-[11px] font-bold transition', scope === 'staff' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'].join(' ')}
+                className={['px-3 py-1.5 text-[12.5px] font-bold transition', scope === 'staff' ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-500'].join(' ')}
               >
                 직원 계산 {staff.length}
               </button>
@@ -518,17 +505,17 @@ export default function SalaryCalculatorPage(): JSX.Element {
         </div>
 
         {calcsError ? (
-          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-700">
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13.5px] text-amber-700">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {calcsError}
           </div>
         ) : null}
 
         {loading ? (
-          <div className="flex items-center gap-2 py-6 text-sm text-slate-500">
+          <div className="flex items-center gap-2 py-6 text-[15px] text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
           </div>
         ) : visible.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-dashed border-slate-700 py-6 text-center text-[12px] text-slate-500">
+          <div className="mt-3 rounded-xl border border-dashed border-slate-700 py-6 text-center text-[13.5px] text-slate-500">
             {admin && scope === 'staff' ? '직원이 저장한 계산이 없습니다.' : '저장된 계산이 없습니다. 위에서 계산 후 저장해보세요.'}
           </div>
         ) : (
@@ -536,16 +523,16 @@ export default function SalaryCalculatorPage(): JSX.Element {
             {visible.map((c) => {
               const a = calcSalaryAmounts(c.monthlyPremium, c)
               return (
-                <div key={c.id} className="rounded-xl border border-slate-800 bg-white p-3">
+                <div key={c.id} className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-bold text-slate-100">{c.insurer}</span>
-                    <span className="rounded-full bg-slate-950 px-2 py-0.5 text-[10px] font-semibold text-slate-300">{c.productGroup}</span>
+                    <span className="text-[15px] font-bold text-slate-100">{c.insurer}</span>
+                    <span className="rounded-full bg-slate-950 px-2 py-0.5 text-[12px] font-semibold text-slate-300">{c.productGroup}</span>
                     {admin && scope === 'staff' && c.staffName ? (
-                      <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[10px] font-bold text-[#e6c877]">담당 {c.staffName}</span>
+                      <span className="rounded-full bg-[#2272eb] px-2 py-0.5 text-[12px] font-bold text-white">담당 {c.staffName}</span>
                     ) : null}
-                    {c.customerName ? <span className="text-[11px] text-slate-500">{c.customerName}</span> : null}
+                    {c.customerName ? <span className="text-[12.5px] text-slate-500">{c.customerName}</span> : null}
                     <span className="ml-auto flex items-center gap-2">
-                      <span className="text-sm font-extrabold text-[#b0821f]">{fmt(a.immediate)}원</span>
+                      <span className="text-[15px] font-extrabold text-[#b0821f]">{fmt(a.immediate)}원</span>
                       <button
                         type="button"
                         onClick={() => void removeCalc(c)}
@@ -556,13 +543,13 @@ export default function SalaryCalculatorPage(): JSX.Element {
                       </button>
                     </span>
                   </div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-slate-500">
                     <span>월납 {fmt(c.monthlyPremium)}원</span>
                     <span>모집자 {fmt(a.recruiter)}</span>
                     <span>상생 {fmt(a.sangsaeng)}</span>
                     <span>원수사 {fmt(a.carrier)}</span>
                     <span className="inline-flex items-center gap-0.5 text-amber-700">
-                      <Hourglass className="h-3 w-3" /> 13개월 {fmt(a.month13)}
+                       13개월 {fmt(a.month13)}
                     </span>
                   </div>
                 </div>
@@ -579,20 +566,20 @@ export default function SalaryCalculatorPage(): JSX.Element {
 function ResultCell({ label, value, pending }: { label: string; value: number; pending?: boolean }): JSX.Element {
   return (
     <div>
-      <div className="flex items-center gap-1 text-[11px] font-medium text-[#8fa3c8]">
+      <div className="flex items-center gap-1 text-[12.5px] font-medium text-[#8fa3c8]">
         {label}
-        {pending ? <span className="rounded-full bg-[#c6982f]/20 px-1.5 py-px text-[9px] font-bold text-[#e6c877]">유지 시</span> : null}
+        {pending ? <span className="rounded-full bg-[#2272eb]/20 px-1.5 py-px text-[11px] font-bold text-[#2272eb]">유지 시</span> : null}
       </div>
-      <div className="text-sm font-bold text-white">{fmt(value)}원</div>
+      <div className="text-[15px] font-bold text-white">{fmt(value)}원</div>
     </div>
   )
 }
 
 function SummaryTile({ label, value, strong }: { label: string; value: string; strong?: boolean }): JSX.Element {
   return (
-    <div className={['rounded-xl p-3', strong ? 'bg-[#0e1e3a]' : 'border border-slate-800 bg-white'].join(' ')}>
-      <div className={['text-[11px] font-medium', strong ? 'text-[#8fa3c8]' : 'text-slate-500'].join(' ')}>{label}</div>
-      <div className={['text-lg font-extrabold', strong ? 'text-[#e6c877]' : 'text-slate-100'].join(' ')}>{value}</div>
+    <div className={['rounded-xl p-3', strong ? 'bg-[#2272eb]' : 'border border-slate-800 bg-white'].join(' ')}>
+      <div className={['text-[12.5px] font-medium', strong ? 'text-[#8fa3c8]' : 'text-slate-500'].join(' ')}>{label}</div>
+      <div className={['text-lg font-extrabold', strong ? 'text-[#2272eb]' : 'text-slate-100'].join(' ')}>{value}</div>
     </div>
   )
 }
@@ -709,21 +696,21 @@ function RateAdmin({ rates, month, onChanged }: { rates: CommissionRate[]; month
   }
 
   return (
-    <div className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm">
+    <div className="rounded-[22px] border border-indigo-200 bg-white p-5">
       <div className="mb-1 flex flex-wrap items-center gap-2">
-        <span className="text-sm font-bold text-slate-100">요율표 관리 (관리자)</span>
+        <span className="text-[15px] font-bold text-slate-100">요율표 관리 (관리자)</span>
         <div className="flex overflow-hidden rounded-lg border border-slate-800">
           <button
             type="button"
             onClick={() => setScope('base')}
-            className={['px-2.5 py-1 text-[11px] font-bold transition', scope === 'base' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'].join(' ')}
+            className={['px-2.5 py-1 text-[12.5px] font-bold transition', scope === 'base' ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-500'].join(' ')}
           >
             기본 요율
           </button>
           <button
             type="button"
             onClick={() => setScope('month')}
-            className={['px-2.5 py-1 text-[11px] font-bold transition', scope === 'month' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'].join(' ')}
+            className={['px-2.5 py-1 text-[12.5px] font-bold transition', scope === 'month' ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-500'].join(' ')}
           >
             {month} 시책 {rates.filter((r) => r.effectiveMonth === month).length}
           </button>
@@ -733,23 +720,23 @@ function RateAdmin({ rates, month, onChanged }: { rates: CommissionRate[]; month
             type="button"
             onClick={() => void copyBaseToMonth()}
             disabled={busy}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/50 bg-[#c6982f]/10 px-2.5 py-1 text-[11px] font-bold text-[#8a6a1f] transition hover:bg-[#c6982f]/20 disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#2272eb]/50 bg-[#2272eb]/10 px-2.5 py-1 text-[12.5px] font-bold text-[#8a6a1f] transition hover:bg-[#2272eb]/20 disabled:opacity-50"
           >
-            <Plus className="h-3 w-3" /> 기본 요율 복사해 시책 만들기
+             기본 요율 복사해 시책 만들기
           </button>
         ) : null}
       </div>
-      <p className="mb-3 text-[11px] text-slate-500">
+      <p className="mb-3 text-[12.5px] text-slate-500">
         {scope === 'base'
           ? '평소 적용되는 보험사 × 상품군별 수당 % — 저장하면 전 직원 계산기에 바로 적용됩니다.'
           : `${month} 한 달에만 적용되는 시책 요율 — 이 달 계산에는 시책이 기본 요율보다 우선하고, 시책이 없는 보험사는 기본 요율로 계산됩니다. 시책은 다음 달로 이월되지 않습니다.`}
       </p>
       {msg ? (
-        <div className={['mb-2 rounded-lg px-3 py-2 text-[12px] font-semibold', msg.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'].join(' ')}>{msg.text}</div>
+        <div className={['mb-2 rounded-lg px-3 py-2 text-[13.5px] font-semibold', msg.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'].join(' ')}>{msg.text}</div>
       ) : null}
       <div className="overflow-x-auto">
         <div className="min-w-[720px] space-y-1.5">
-          <div className="grid grid-cols-[1.2fr_1fr_repeat(4,0.7fr)_auto] items-center gap-1.5 px-1 text-[10px] font-bold text-slate-500">
+          <div className="grid grid-cols-[1.2fr_1fr_repeat(4,0.7fr)_auto] items-center gap-1.5 px-1 text-[12px] font-bold text-slate-500">
             <span>보험사</span>
             <span>상품군</span>
             <span>모집자%</span>
@@ -759,19 +746,19 @@ function RateAdmin({ rates, month, onChanged }: { rates: CommissionRate[]; month
             <span />
           </div>
           {rows.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-700 py-4 text-center text-[11px] text-slate-500">
+            <div className="rounded-xl border border-dashed border-slate-700 py-4 text-center text-[12.5px] text-slate-500">
               {scope === 'month' ? `${month} 시책이 없습니다 — 위 [기본 요율 복사] 버튼으로 시작하세요.` : '등록된 요율이 없습니다. 아래 행 추가로 시작하세요.'}
             </div>
           ) : null}
           {rows.map((r, i) => (
             <div key={r.id ?? `new-${i}`} className="grid grid-cols-[1.2fr_1fr_repeat(4,0.7fr)_auto] items-center gap-1.5">
               {r.id ? (
-                <span className="truncate px-1 text-[12px] font-semibold text-slate-100">{r.insurer}</span>
+                <span className="truncate px-1 text-[13.5px] font-semibold text-slate-100">{r.insurer}</span>
               ) : (
                 <select
                   value={r.insurer}
                   onChange={(e) => setRow(i, { insurer: e.target.value })}
-                  className="rounded-lg border border-slate-800 bg-white px-1.5 py-1.5 text-[12px] text-slate-100 focus:outline-none"
+                  className="rounded-lg border border-slate-800 bg-white px-1.5 py-1.5 text-[13.5px] text-slate-100 focus:outline-none"
                 >
                   <option value="">보험사 선택</option>
                   {INSURERS.map((ins) => (
@@ -786,7 +773,7 @@ function RateAdmin({ rates, month, onChanged }: { rates: CommissionRate[]; month
                 onChange={(e) => setRow(i, { productGroup: e.target.value })}
                 placeholder="공통"
                 disabled={Boolean(r.id)}
-                className="rounded-lg border border-slate-800 bg-white px-1.5 py-1.5 text-[12px] text-slate-100 focus:outline-none disabled:text-slate-400"
+                className="rounded-lg border border-slate-800 bg-white px-1.5 py-1.5 text-[13.5px] text-slate-100 focus:outline-none disabled:text-slate-400"
               />
               {(
                 [
@@ -801,7 +788,7 @@ function RateAdmin({ rates, month, onChanged }: { rates: CommissionRate[]; month
                   value={val}
                   onChange={(e) => setRow(i, { [key]: e.target.value.replace(/[^0-9.]/g, '') } as Partial<RowDraft>)}
                   inputMode="decimal"
-                  className="rounded-lg border border-slate-800 bg-white px-1.5 py-1.5 text-[12px] text-slate-100 focus:outline-none"
+                  className="rounded-lg border border-slate-800 bg-white px-1.5 py-1.5 text-[13.5px] text-slate-100 focus:outline-none"
                 />
               ))}
               <span className="flex items-center gap-1">
@@ -809,7 +796,7 @@ function RateAdmin({ rates, month, onChanged }: { rates: CommissionRate[]; month
                   type="button"
                   onClick={() => void saveRow(r)}
                   disabled={busy}
-                  className="rounded-lg bg-[#0e1e3a] px-2 py-1.5 text-[11px] font-bold text-[#e6c877] disabled:opacity-50"
+                  className="rounded-lg bg-[#2272eb] px-2 py-1.5 text-[12.5px] font-bold text-white disabled:opacity-50"
                 >
                   저장
                 </button>
@@ -830,9 +817,9 @@ function RateAdmin({ rates, month, onChanged }: { rates: CommissionRate[]; month
       <button
         type="button"
         onClick={() => setRows((rs) => [...rs, { insurer: '', productGroup: '', recruiter: '', sangsaeng: '', carrier: '', month13: '' }])}
-        className="mt-2 inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-700 px-2.5 py-1.5 text-[11px] font-bold text-slate-500 hover:border-indigo-300 hover:text-indigo-600"
+        className="mt-2 inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-700 px-2.5 py-1.5 text-[12.5px] font-bold text-slate-500 hover:border-indigo-300 hover:text-indigo-600"
       >
-        <Plus className="h-3 w-3" /> 상품군/보험사 행 추가
+         상품군/보험사 행 추가
       </button>
     </div>
   )
@@ -895,16 +882,16 @@ function SimpleMemberSalary({ admin, month }: { admin: boolean; month: string })
   }
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+    <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="text-sm font-bold text-slate-100">매출별 수당 (심플)</div>
+        <div className="text-[15px] font-bold text-slate-100">매출별 수당 (심플)</div>
         {admin ? (
           <button
             type="button"
             onClick={() => setRateAdminOpen((v) => !v)}
-            className={['inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition', rateAdminOpen ? 'bg-[#0e1e3a] text-[#e6c877]' : 'border border-slate-800 bg-white text-slate-400 hover:text-indigo-600'].join(' ')}
+            className={['inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12.5px] font-bold transition', rateAdminOpen ? 'bg-[#2272eb] text-white' : 'border border-slate-800 bg-white text-slate-400 hover:text-indigo-600'].join(' ')}
           >
-            <Settings2 className="h-3.5 w-3.5" /> 회원 요율 관리
+             회원 요율 관리
           </button>
         ) : null}
       </div>
@@ -913,14 +900,14 @@ function SimpleMemberSalary({ admin, month }: { admin: boolean; month: string })
 
       {/* 회원(직원) 선택 — 관리자는 전 직원, 직원은 본인 고정 */}
       <div className="mb-3">
-        <span className="mb-1.5 block text-[11px] font-medium text-slate-500">회원 (직원)</span>
+        <span className="mb-1.5 block text-[12.5px] font-medium text-slate-500">회원 (직원)</span>
         {admin ? (
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 shrink-0 text-slate-400" />
             <select
               value={staffId}
               onChange={(e) => pickStaff(e.target.value)}
-              className="min-w-[10rem] flex-1 rounded-lg border border-slate-800 bg-white px-2.5 py-2 text-[13px] font-semibold text-slate-100 focus:outline-none"
+              className="min-w-[10rem] flex-1 rounded-lg border border-slate-800 bg-white px-2.5 py-2 text-[14.5px] font-semibold text-slate-100 focus:outline-none"
             >
               <option value={session.id}>{session.name || '나'} (나)</option>
               {staffList
@@ -933,17 +920,17 @@ function SimpleMemberSalary({ admin, month }: { admin: boolean; month: string })
             </select>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[13px] font-bold text-slate-100">
-            <Users className="h-4 w-4 text-[#c6982f]" /> {session.name || '나'}
+          <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[14.5px] font-bold text-slate-100">
+            <Users className="h-4 w-4 text-[#2272eb]" /> {session.name || '나'}
           </div>
         )}
       </div>
 
       {/* 이 회원의 요율 */}
-      <div className="mb-3 flex flex-wrap gap-1.5 text-[11px]">
+      <div className="mb-3 flex flex-wrap gap-1.5 text-[12.5px]">
         {([['생명', rate.lifePct], ['손해', rate.nonLifePct], ['단기납', rate.shortPct]] as const).map(([lbl, p]) => (
           <span key={lbl} className="rounded-full border border-slate-800 bg-slate-950 px-2.5 py-1 font-semibold text-slate-300">
-            {lbl} <span className="text-[#e6c877]">{p}%</span>
+            {lbl} <span className="text-[#2272eb]">{p}%</span>
           </span>
         ))}
         {rate.lifePct === 0 && rate.nonLifePct === 0 && rate.shortPct === 0 ? (
@@ -953,15 +940,15 @@ function SimpleMemberSalary({ admin, month }: { admin: boolean; month: string })
 
       {/* 매출 3종 — 실적 자동 + 수정 가능 */}
       <div className="mb-1.5 flex items-center justify-between">
-        <span className="text-[11px] font-medium text-slate-500">이 달 매출 (실적에서 불러옴 · 수정 가능)</span>
-        <button type="button" onClick={() => void doLoad()} className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 hover:text-indigo-600">
-          <RefreshCw className="h-3 w-3" /> 실적 다시 불러오기
+        <span className="text-[12.5px] font-medium text-slate-500">이 달 매출 (실적에서 불러옴 · 수정 가능)</span>
+        <button type="button" onClick={() => void doLoad()} className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-slate-400 hover:text-indigo-600">
+           실적 다시 불러오기
         </button>
       </div>
       <div className="grid grid-cols-3 gap-2">
         {([['생명', 'life'], ['손해', 'nonLife'], ['단기납', 'shortTerm']] as const).map(([lbl, key]) => (
           <label key={key} className="block">
-            <span className="mb-1 block text-[10px] font-semibold text-slate-500">{lbl} 매출(원)</span>
+            <span className="mb-1 block text-[12px] font-semibold text-slate-500">{lbl} 매출(원)</span>
             <input
               value={sales[key] ? fmt(sales[key]) : ''}
               onChange={(e) => setSale(key, e.target.value)}
@@ -972,19 +959,19 @@ function SimpleMemberSalary({ admin, month }: { admin: boolean; month: string })
           </label>
         ))}
       </div>
-      <p className="mt-1 text-[10px] text-slate-400">단기납은 회사 규칙상 60% 반영이 필요하면 매출을 조정하거나 단기납 %에 반영하세요.</p>
+      <p className="mt-1 text-[12px] text-slate-400">단기납은 회사 규칙상 60% 반영이 필요하면 매출을 조정하거나 단기납 %에 반영하세요.</p>
 
       {/* 결과 */}
-      <div className="mt-4 rounded-xl bg-[#0e1e3a] p-5 text-center">
+      <div className="mt-4 rounded-xl bg-[#2272eb] p-5 text-center">
         {loading ? (
-          <div className="flex items-center justify-center gap-2 text-[13px] text-[#8fa3c8]">
+          <div className="flex items-center justify-center gap-2 text-[14.5px] text-[#8fa3c8]">
             <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
           </div>
         ) : (
           <>
-            <div className="text-[12px] font-medium text-[#8fa3c8]">예상 수당 합계</div>
-            <div className="mt-1 text-3xl font-extrabold text-[#e6c877]">{fmt(bd.total)}원</div>
-            <div className="mt-3 border-t border-[#c6982f]/30 pt-2 text-[11px] text-[#8fa3c8]">
+            <div className="text-[13.5px] font-medium text-[#8fa3c8]">예상 수당 합계</div>
+            <div className="mt-1 text-3xl font-extrabold text-[#2272eb]">{fmt(bd.total)}원</div>
+            <div className="mt-3 border-t border-[#2272eb]/30 pt-2 text-[12.5px] text-[#8fa3c8]">
               생명 {fmt(bd.life)} · 손해 {fmt(bd.nonLife)} · 단기납 {fmt(bd.short)}
             </div>
           </>
@@ -992,16 +979,16 @@ function SimpleMemberSalary({ admin, month }: { admin: boolean; month: string })
       </div>
 
       <div className="mt-3 flex items-center justify-between gap-2">
-        <span className="text-[11px] text-slate-500">{staffName ? `${staffName} · ${month.replace('-', '년 ')}월` : ''}</span>
+        <span className="text-[12.5px] text-slate-500">{staffName ? `${staffName} · ${month.replace('-', '년 ')}월` : ''}</span>
         <button
           type="button"
           onClick={() => void save()}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-2 text-[12px] font-bold text-white"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-2 text-[13.5px] font-bold text-white"
         >
-          <Save className="h-3.5 w-3.5" /> 이 달 급여로 저장
+           이 달 급여로 저장
         </button>
       </div>
-      {saveNote ? <p className="mt-1.5 text-right text-[11px] font-semibold text-[#8a6a1f]">{saveNote}</p> : null}
+      {saveNote ? <p className="mt-1.5 text-right text-[12.5px] font-semibold text-[#8a6a1f]">{saveNote}</p> : null}
     </div>
   )
 }
@@ -1045,10 +1032,10 @@ function MemberRateAdmin({ staffList, onChanged }: { staffList: StaffDirectoryEn
   }
 
   return (
-    <div className="mb-3 rounded-xl border border-[#c6982f]/40 bg-[#fdf9f0] p-3">
-      <div className="mb-2 text-[12px] font-bold text-[#8a6a1f]">회원별 요율 (%) — 관리자 전용 (급여 민감정보)</div>
-      {err ? <div className="mb-2 text-[11px] font-semibold text-rose-600">{err}</div> : null}
-      <div className="grid grid-cols-[1.4fr_repeat(3,0.9fr)_auto] items-center gap-1.5 text-[10px] font-bold text-slate-500">
+    <div className="mb-3 rounded-xl border border-[#2272eb]/40 bg-[#fdf9f0] p-3">
+      <div className="mb-2 text-[13.5px] font-bold text-[#8a6a1f]">회원별 요율 (%) — 관리자 전용 (급여 민감정보)</div>
+      {err ? <div className="mb-2 text-[12.5px] font-semibold text-rose-600">{err}</div> : null}
+      <div className="grid grid-cols-[1.4fr_repeat(3,0.9fr)_auto] items-center gap-1.5 text-[12px] font-bold text-slate-500">
         <span className="px-1">직원</span>
         <span className="text-center">생명%</span>
         <span className="text-center">손해%</span>
@@ -1057,13 +1044,13 @@ function MemberRateAdmin({ staffList, onChanged }: { staffList: StaffDirectoryEn
       </div>
       <div className="mt-1 space-y-1">
         {staffList.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-300 py-3 text-center text-[11px] text-slate-500">직원 목록을 불러오는 중…</div>
+          <div className="rounded-lg border border-dashed border-slate-300 py-3 text-center text-[12.5px] text-slate-500">직원 목록을 불러오는 중…</div>
         ) : (
           staffList.map((s) => {
             const v = val(s.profileId)
             return (
               <div key={s.profileId} className="grid grid-cols-[1.4fr_repeat(3,0.9fr)_auto] items-center gap-1.5">
-                <span className="truncate px-1 text-[12px] font-semibold text-slate-100">{s.name}</span>
+                <span className="truncate px-1 text-[13.5px] font-semibold text-slate-100">{s.name}</span>
                 {(['life', 'nonLife', 'short'] as const).map((k) => (
                   <input
                     key={k}
@@ -1071,14 +1058,14 @@ function MemberRateAdmin({ staffList, onChanged }: { staffList: StaffDirectoryEn
                     onChange={(e) => setVal(s.profileId, { [k]: e.target.value.replace(/[^0-9.]/g, '') } as Partial<Row>)}
                     inputMode="decimal"
                     placeholder="0"
-                    className="rounded-lg border border-slate-800 bg-white px-1.5 py-1.5 text-center text-[12px] text-slate-100 focus:outline-none"
+                    className="rounded-lg border border-slate-800 bg-white px-1.5 py-1.5 text-center text-[13.5px] text-slate-100 focus:outline-none"
                   />
                 ))}
                 <button
                   type="button"
                   onClick={() => void saveOne(s.profileId)}
                   disabled={busy === s.profileId}
-                  className="rounded-lg bg-[#0e1e3a] px-2 py-1.5 text-[11px] font-bold text-[#e6c877] disabled:opacity-50"
+                  className="rounded-lg bg-[#2272eb] px-2 py-1.5 text-[12.5px] font-bold text-white disabled:opacity-50"
                 >
                   {busy === s.profileId ? '…' : '저장'}
                 </button>
