@@ -1,21 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import {
-  FolderOpen,
-  UploadCloud,
-  Loader2,
-  AlertTriangle,
-  RefreshCw,
-  Trash2,
-  ExternalLink,
-  FileText,
-  Image as ImageIcon,
-  FileSpreadsheet,
-  File as FileIcon,
-  PenLine,
-  RotateCcw,
-  ShieldAlert,
-  Archive
-} from 'lucide-react'
+import { UploadCloud, Loader2, AlertTriangle, RefreshCw, Trash2, ExternalLink, FileText, Image as ImageIcon, FileSpreadsheet, File as FileIcon, PenLine } from 'lucide-react'
 // PDF 편집기는 열 때만 내려받는다 — pdf-lib/폰트가 메인 번들에 실리지 않게 (첫 로딩 속도)
 const PdfFillEditor = lazy(() => import('@renderer/components/files/PdfFillEditor'))
 import Card from '@renderer/components/ui/Card'
@@ -189,7 +173,6 @@ export default function SharedFilesPage(): JSX.Element {
     <div className="space-y-4">
       <Card
         title="자료실"
-        icon={<FolderOpen className="h-4 w-4 text-indigo-600" />}
         action={
           <button
             type="button"
@@ -201,7 +184,7 @@ export default function SharedFilesPage(): JSX.Element {
           </button>
         }
       >
-        <p className="text-[12px] leading-5 text-slate-500">
+        <p className="text-[13.5px] leading-5 text-slate-500">
           컴퓨터에서 파일을 올리면 폰 앱에서 바로 열 수 있습니다. PDF·사진은 바로 열리고, 엑셀·워드·한글 파일은 다운로드됩니다.
         </p>
 
@@ -216,9 +199,9 @@ export default function SharedFilesPage(): JSX.Element {
           <button
             type="button"
             onClick={() => pdfPickRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#c6982f] bg-[#fdf7ea] px-3 py-2 text-xs font-bold text-[#8a6a1f] transition hover:brightness-95"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#2272eb] bg-[#fdf7ea] px-3 py-2 text-[13px] font-bold text-[#8a6a1f] transition hover:brightness-95"
           >
-            <PenLine className="h-3.5 w-3.5" /> 기기에서 PDF 열어 채우기 (드롭 가능)
+             기기에서 PDF 열어 채우기 (드롭 가능)
           </button>
         </FileDropZone>
         <input
@@ -240,7 +223,7 @@ export default function SharedFilesPage(): JSX.Element {
               setScope('company')
               setPersonalView('active')
             }}
-            className={['flex-1 px-3 py-2 text-xs font-bold transition', scope === 'company' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'].join(' ')}
+            className={['flex-1 px-3 py-2 text-[13px] font-bold transition', scope === 'company' ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-500'].join(' ')}
           >
             공유 자료
           </button>
@@ -250,12 +233,12 @@ export default function SharedFilesPage(): JSX.Element {
               setScope('personal')
               setPersonalView('active')
             }}
-            className={['flex-1 px-3 py-2 text-xs font-bold transition', scope === 'personal' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'].join(' ')}
+            className={['flex-1 px-3 py-2 text-[13px] font-bold transition', scope === 'personal' ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-500'].join(' ')}
           >
             {admin ? '회원 파일' : '내 파일'}
           </button>
         </div>
-        <p className="mt-1.5 text-[11px] text-slate-500">
+        <p className="mt-1.5 text-[12.5px] text-slate-500">
           {scope === 'company'
             ? '전 직원이 볼 수 있는 회사 자료입니다 · 업로드는 대표·관리자·총무, 삭제는 대표 승인'
             : admin
@@ -265,7 +248,7 @@ export default function SharedFilesPage(): JSX.Element {
 
         {/* 대표 전용: 활성 ↔ 삭제됨(보관) 전환 */}
         {scope === 'personal' && admin ? (
-          <div className="mt-2 flex overflow-hidden rounded-lg border border-slate-800 text-[11px]">
+          <div className="mt-2 flex overflow-hidden rounded-lg border border-slate-800 text-[12.5px]">
             <button
               type="button"
               onClick={() => setPersonalView('active')}
@@ -278,24 +261,24 @@ export default function SharedFilesPage(): JSX.Element {
               onClick={() => setPersonalView('deleted')}
               className={['flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 font-bold transition', personalView === 'deleted' ? 'bg-rose-900/40 text-rose-200' : 'bg-white text-slate-500'].join(' ')}
             >
-              <Archive className="h-3 w-3" /> 삭제됨 (보관)
+               삭제됨 (보관)
             </button>
           </div>
         ) : null}
 
         {error ? (
-          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+          <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13.5px] text-amber-800">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {error}
           </div>
         ) : null}
         {notes.map((n) => (
-          <div key={n} className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
+          <div key={n} className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[13.5px] text-rose-700">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {n}
           </div>
         ))}
 
         {admin && scope === 'company' && items.some((i) => i.deleteRequestedAt) ? (
-          <div className="mt-2 flex items-start gap-2 rounded-lg border border-[#fcd34d] bg-[#fef3c7] px-3 py-2 text-[12px] font-semibold text-[#92400e]">
+          <div className="mt-2 flex items-start gap-2 rounded-lg border border-[#fcd34d] bg-[#fef3c7] px-3 py-2 text-[13.5px] font-semibold text-[#92400e]">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             총무 삭제 요청 {items.filter((i) => i.deleteRequestedAt).length}건 — 아래 목록에서 [승인·삭제] 또는 [반려]를 눌러 주세요.
           </div>
@@ -326,17 +309,17 @@ export default function SharedFilesPage(): JSX.Element {
             ].join(' ')}
           >
             {uploading ? <Loader2 className="h-7 w-7 animate-spin text-indigo-600" /> : <UploadCloud className={['h-7 w-7', dragOver ? 'text-indigo-600' : 'text-slate-500'].join(' ')} />}
-            <div className="text-sm font-semibold text-slate-100">
+            <div className="text-[15px] font-semibold text-slate-100">
               {uploading ? '업로드 중…' : (
                 <>
                   파일을 드래그하거나 <span className="text-indigo-600">클릭해서 선택</span>
                 </>
               )}
             </div>
-            <div className="text-[11px] text-slate-500">PDF · 사진 · 엑셀 · 워드 · 한글 등 (파일당 최대 20MB, 여러 개 가능)</div>
+            <div className="text-[12.5px] text-slate-500">PDF · 사진 · 엑셀 · 워드 · 한글 등 (파일당 최대 20MB, 여러 개 가능)</div>
           </div>
         ) : (
-          <div className="mt-3 rounded-xl border border-dashed border-slate-700 bg-white/50 px-3 py-2.5 text-center text-[11px] text-slate-500">
+          <div className="mt-3 rounded-xl border border-dashed border-slate-700 bg-white/50 px-3 py-2.5 text-center text-[12.5px] text-slate-500">
             {isArchive
               ? '삭제되어 보관 중인 파일입니다. 복원하거나 영구삭제할 수 있어요.'
               : '공유 자료 업로드는 대표·관리자·총무만 가능합니다 — 개인 파일은 [내 파일] 탭에 올려주세요'}
@@ -357,11 +340,11 @@ export default function SharedFilesPage(): JSX.Element {
         {/* 파일 목록 */}
         <div className="mt-3 space-y-1.5">
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-6 text-sm text-slate-500">
+            <div className="flex items-center justify-center gap-2 py-6 text-[15px] text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" /> 파일 목록을 불러오는 중…
             </div>
           ) : items.length === 0 && !error ? (
-            <div className="rounded-xl border border-dashed border-slate-700 py-6 text-center text-[12px] text-slate-500">
+            <div className="rounded-xl border border-dashed border-slate-700 py-6 text-center text-[13.5px] text-slate-500">
               {isArchive
                 ? '삭제되어 보관 중인 파일이 없습니다.'
                 : scope === 'company'
@@ -375,8 +358,8 @@ export default function SharedFilesPage(): JSX.Element {
               <div key={item.id} className={['flex items-center gap-2.5 rounded-xl border px-3 py-2.5', isArchive ? 'border-rose-200 bg-rose-50/50' : 'border-slate-800 bg-white'].join(' ')}>
                 <span className="shrink-0">{iconFor(item.name)}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-semibold text-slate-100">{item.name}</div>
-                  <div className="flex flex-wrap items-center gap-2 text-[10px] text-slate-500">
+                  <div className="truncate text-[14.5px] font-semibold text-slate-100">{item.name}</div>
+                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-slate-500">
                     <span>{formatFileSize(item.sizeBytes)}</span>
                     <span>{item.createdAt ? new Date(item.createdAt).toLocaleDateString('ko-KR') : ''}</span>
                     {/* 소유 회원 (공유 자료 + 대표가 보는 개인 파일) */}
@@ -402,7 +385,7 @@ export default function SharedFilesPage(): JSX.Element {
                   type="button"
                   onClick={() => void open(item)}
                   disabled={opening === item.id}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-2.5 py-1.5 text-[11px] font-bold text-white disabled:opacity-60"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-2.5 py-1.5 text-[12.5px] font-bold text-white disabled:opacity-60"
                 >
                   {opening === item.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <ExternalLink className="h-3 w-3" />} 열기
                 </button>
@@ -411,7 +394,7 @@ export default function SharedFilesPage(): JSX.Element {
                     type="button"
                     onClick={() => void openFill(item)}
                     disabled={fillLoading === item.id}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#c6982f] bg-[#fdf7ea] px-2.5 py-1.5 text-[11px] font-bold text-[#8a6a1f] disabled:opacity-60"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#2272eb] bg-[#fdf7ea] px-2.5 py-1.5 text-[12.5px] font-bold text-[#8a6a1f] disabled:opacity-60"
                   >
                     {fillLoading === item.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <PenLine className="h-3 w-3" />} 채우기
                   </button>
@@ -421,17 +404,17 @@ export default function SharedFilesPage(): JSX.Element {
                     <button
                       type="button"
                       onClick={() => void doRestore(item)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-50"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-[12.5px] font-bold text-emerald-700 transition hover:bg-emerald-50"
                     >
-                      <RotateCcw className="h-3 w-3" /> 복원
+                       복원
                     </button>
                     <button
                       type="button"
                       onClick={() => void doPurge(item)}
                       aria-label={`${item.name} 영구삭제`}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-300 bg-white px-2 py-1.5 text-[11px] font-bold text-rose-600 transition hover:bg-rose-50"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-rose-300 bg-white px-2 py-1.5 text-[12.5px] font-bold text-rose-600 transition hover:bg-rose-50"
                     >
-                      <ShieldAlert className="h-3 w-3" /> 영구삭제
+                       영구삭제
                     </button>
                   </>
                 ) : item.scope === 'company' && backOffice ? (
@@ -439,7 +422,7 @@ export default function SharedFilesPage(): JSX.Element {
                     type="button"
                     onClick={() => void askDelete(item, Boolean(item.deleteRequestedAt))}
                     className={[
-                      'inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold',
+                      'inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12.5px] font-bold',
                       item.deleteRequestedAt ? 'border-[#e2e8f0] bg-[#f1f5f9] text-[#475569]' : 'border-[#fecdd3] bg-white text-[#be123c]'
                     ].join(' ')}
                   >
@@ -450,14 +433,14 @@ export default function SharedFilesPage(): JSX.Element {
                     <button
                       type="button"
                       onClick={() => void remove(item)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#be123c] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#be123c] px-2.5 py-1.5 text-[12.5px] font-bold text-white"
                     >
-                      <Trash2 className="h-3 w-3" /> 승인·삭제
+                       승인·삭제
                     </button>
                     <button
                       type="button"
                       onClick={() => void askDelete(item, true)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#475569]"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12.5px] font-bold text-[#475569]"
                     >
                       반려
                     </button>
@@ -482,7 +465,7 @@ export default function SharedFilesPage(): JSX.Element {
       {editing ? (
         <Suspense
           fallback={
-            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">
+            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/80 text-[15px] text-slate-300">
               <Loader2 className="mr-2 h-4 w-4 animate-spin" /> 편집기를 여는 중…
             </div>
           }

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode'
-import { FileHeart, Printer, RotateCcw } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { listCustomers } from '@renderer/services/commercial/customerService'
@@ -22,7 +21,7 @@ function todayIso(): string {
 }
 
 const inputCls =
-  'w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2e4a74]'
+  'w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[14.5px] text-[#0e1e3a] outline-none focus:border-[#2e4a74]'
 
 export default function PolicyCoverPage(): JSX.Element {
   const { session } = useSession()
@@ -129,28 +128,22 @@ export default function PolicyCoverPage(): JSX.Element {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-bold text-[#0e1e3a]">
-            <FileHeart className="h-5 w-5 text-[#c6982f]" /> 증권 표지 만들기
-          </h2>
-          <p className="text-[12px] text-slate-500">증권 전달 때 함께 드리는 보장 안내서 — 경각심·보장 요약·소개 요청까지 한 장에</p>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex gap-2">
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-sm font-semibold text-slate-500 hover:text-[#0e1e3a]"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[15px] font-semibold text-slate-500 hover:text-[#0e1e3a]"
           >
-            <RotateCcw className="h-4 w-4" /> 새로 쓰기
+             새로 쓰기
           </button>
           <button
             type="button"
             onClick={print}
             disabled={!customerName.trim()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:brightness-125 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2 text-[15px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-50"
           >
-            <Printer className="h-4 w-4" /> 인쇄 · PDF 저장
+             인쇄 · PDF 저장
           </button>
         </div>
       </div>
@@ -217,14 +210,14 @@ export default function PolicyCoverPage(): JSX.Element {
             </div>
             <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-[#a7f3d0] bg-[#d1fae5] p-3">
               <input type="checkbox" checked={includeTalk} onChange={(e) => setIncludeTalk(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#065f46]" />
-              <span className="text-[12px] leading-5 text-[#065f46]">
+              <span className="text-[13.5px] leading-5 text-[#065f46]">
                 <b>소개 대화 페이지 넣기</b> — 지인이 &quot;보험 이미 있어&quot;처럼 거절하면 고객이 어떻게 답하면 되는지 대화로 보여 줍니다.
-                <span className="block text-[11px] text-[#047857]">
+                <span className="block text-[12.5px] text-[#047857]">
                   {companyTalk.length ? `회사 거절 대응 멘트 ${companyTalk.length}개 사용 (영업 → 거절 대응 RP → 멘트 관리에서 수정)` : '기본 대화 4개 사용 — 회사 멘트를 등록하면 그 내용으로 바뀝니다'}
                 </span>
               </span>
             </label>
-            <p className="text-[11px] leading-5 text-slate-500">
+            <p className="text-[12.5px] leading-5 text-slate-500">
               표지 아래 QR은 <b>내 소개 신청 링크</b>입니다. 고객이 찍으면 소개 신청서가 열리고, 접수된 소개는 나에게 배정됩니다.
               인쇄 창에서 &quot;PDF로 저장&quot;을 고르면 카톡으로 보낼 파일도 만들 수 있어요.
             </p>
@@ -242,7 +235,7 @@ export default function PolicyCoverPage(): JSX.Element {
 function Field({ label, children }: { label: string; children: React.ReactNode }): JSX.Element {
   return (
     <label className="block">
-      <span className="mb-1 block text-[11px] font-semibold text-slate-500">{label}</span>
+      <span className="mb-1 block text-[12.5px] font-semibold text-slate-500">{label}</span>
       {children}
     </label>
   )

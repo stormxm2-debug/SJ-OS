@@ -1,22 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
-import {
-  BarChart3,
-  Wallet,
-  Loader2,
-  AlertTriangle,
-  CheckCircle2,
-  Download,
-  UploadCloud,
-  FileSpreadsheet,
-  Trophy,
-  Info,
-  ShieldCheck,
-  Plus,
-  Pencil,
-  Trash2,
-  X,
-  Columns3
-} from 'lucide-react'
+import { Loader2, AlertTriangle, CheckCircle2, UploadCloud, Info, ShieldCheck, Plus, Pencil, Trash2 } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
@@ -165,18 +148,17 @@ export default function PerformancePage(): JSX.Element {
       {/* 헤더: 월 선택 + 요약 */}
       <Card
         title="매출현황 (전체)"
-        icon={<BarChart3 className="h-4 w-4 text-indigo-600" />}
         action={
           <input
             type="month"
             value={month}
             onChange={(e) => setMonth(e.target.value)}
-            className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-200 focus:outline-none"
+            className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[13px] font-medium text-slate-200 focus:outline-none"
           />
         }
       >
         {loadErr ? (
-          <div className="mb-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
+          <div className="mb-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[13.5px] text-rose-700">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {loadErr}
           </div>
         ) : null}
@@ -193,7 +175,7 @@ export default function PerformancePage(): JSX.Element {
           <Metric label="계약 건수" value={`${totals.contractCount}건`} sub={`직원 ${totals.staffCount}명 집계`} tone="emerald" />
         </div>
         {entries.length > 0 ? (
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px]">
             <span className="font-semibold text-slate-300">계약 출처</span>
             {CHANNEL_OPTIONS.map((c) => (
               <span key={c} className={['rounded-full px-2 py-0.5 font-bold', CHANNEL_BADGE[c]].join(' ')}>
@@ -208,7 +190,7 @@ export default function PerformancePage(): JSX.Element {
             <span className="text-slate-500">(건별 입력 기준)</span>
           </div>
         ) : null}
-        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-500">
+        <p className="mt-3 flex items-center gap-1.5 text-[12.5px] text-slate-500">
           <Info className="h-3 w-3" />
           총 매출 = 생명보험 + 손해보험 + 단기납종신×{Math.round(SHORT_TERM_RATE * 100)}% · 관리자 엑셀 실적이 있으면 그 값이 우선 적용됩니다.
         </p>
@@ -219,16 +201,16 @@ export default function PerformancePage(): JSX.Element {
 
       {/* 직원별 실적 (전 직원 공개) */}
       {(
-        <Card title={`직원별 실적 · ${month}`} icon={<Trophy className="h-4 w-4 text-amber-500" />}>
+        <Card title={`직원별 실적 · ${month}`}>
           {ranking.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-700 py-6 text-center text-[12px] text-slate-500">
+            <div className="rounded-lg border border-dashed border-slate-700 py-6 text-center text-[13.5px] text-slate-500">
               아직 입력된 실적이 없습니다.
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-[15px]">
                 <thead>
-                  <tr className="border-b border-slate-800 text-left text-[11px] text-slate-500">
+                  <tr className="border-b border-slate-800 text-left text-[12.5px] text-slate-500">
                     <th className="py-2 pr-3 font-medium">#</th>
                     <th className="py-2 pr-3 font-medium">이름</th>
                     <th className="py-2 pr-3 text-right font-medium">생명보험</th>
@@ -243,19 +225,19 @@ export default function PerformancePage(): JSX.Element {
                 <tbody>
                   {ranking.map((e, i) => (
                     <tr key={e.id} className="border-b border-slate-800/60">
-                      <td className={['py-2 pr-3 text-xs font-semibold', i < 3 ? 'text-amber-600' : 'text-slate-500'].join(' ')}>{i + 1}</td>
+                      <td className={['py-2 pr-3 text-[13px] font-semibold', i < 3 ? 'text-amber-600' : 'text-slate-500'].join(' ')}>{i + 1}</td>
                       <td className="py-2 pr-3 font-medium text-slate-200">{e.staffName || '(이름 없음)'}</td>
                       <td className="py-2 pr-3 text-right tabular-nums text-slate-300">{comma(e.life)}</td>
                       <td className="py-2 pr-3 text-right tabular-nums text-slate-300">{comma(e.nonLife)}</td>
                       <td className="py-2 pr-3 text-right tabular-nums text-slate-300">
                         {comma(Math.round(e.shortTerm * SHORT_TERM_RATE))}
-                        <span className="ml-1 text-[10px] text-slate-500">/{comma(e.shortTerm)}</span>
+                        <span className="ml-1 text-[12px] text-slate-500">/{comma(e.shortTerm)}</span>
                       </td>
                       <td className="py-2 pr-3 text-right font-semibold tabular-nums" style={{ color: GOLD }}>
                         {comma(weightedTotal(e))}
                       </td>
                       <td className="py-2 pr-3 text-right tabular-nums text-slate-300">{e.contractCount}</td>
-                      <td className="py-2 pr-3 text-right text-xs tabular-nums" title="지인·소개·DB 계약 건수 (건별 입력 기준)">
+                      <td className="py-2 pr-3 text-right text-[13px] tabular-nums" title="지인·소개·DB 계약 건수 (건별 입력 기준)">
                         {(() => {
                           const c = channelByStaff.get(e.staffId)
                           if (!c) return <span className="text-slate-500">-</span>
@@ -407,9 +389,9 @@ function MyContractSection({
   }
 
   return (
-    <Card title={`내 실적 입력 · ${month}`} icon={<Wallet className="h-4 w-4 text-emerald-600" />}>
+    <Card title={`내 실적 입력 · ${month}`}>
       {excelOverride ? (
-        <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-800">
+        <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13.5px] leading-5 text-amber-800">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
             이 달은 <b>관리자 엑셀 실적이 우선 적용</b>되고 있습니다 (총 {comma(weightedTotal(excelOverride))}원). 아래 건별 입력은
@@ -421,20 +403,20 @@ function MyContractSection({
       {/* 빠른 추가: 계약 들어올 때마다 한 건씩 */}
       <div className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-800 bg-slate-950 p-3 sm:grid-cols-[150px_140px_110px_1fr_1fr_auto]">
         <label className="block">
-          <span className="mb-1 block text-[10px] font-medium text-slate-500">계약일</span>
+          <span className="mb-1 block text-[12px] font-medium text-slate-500">계약일</span>
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="w-full rounded-lg border border-slate-800 bg-white px-2 py-2 text-xs font-medium text-slate-200 focus:outline-none"
+            className="w-full rounded-lg border border-slate-800 bg-white px-2 py-2 text-[13px] font-medium text-slate-200 focus:outline-none"
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[10px] font-medium text-slate-500">분류</span>
+          <span className="mb-1 block text-[12px] font-medium text-slate-500">분류</span>
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value as PerformanceCategory)}
-            className="w-full rounded-lg border border-slate-800 bg-white px-2 py-2 text-xs font-medium text-slate-200 focus:outline-none"
+            className="w-full rounded-lg border border-slate-800 bg-white px-2 py-2 text-[13px] font-medium text-slate-200 focus:outline-none"
           >
             {CATEGORY_OPTIONS.map((c) => (
               <option key={c} value={c}>
@@ -445,11 +427,11 @@ function MyContractSection({
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-[10px] font-medium text-slate-500">출처 (필수)</span>
+          <span className="mb-1 block text-[12px] font-medium text-slate-500">출처 (필수)</span>
           <select
             value={channel}
             onChange={(e) => setChannel(e.target.value as ContractChannel | '')}
-            className="w-full rounded-lg border border-slate-800 bg-white px-2 py-2 text-xs font-medium text-slate-200 focus:outline-none"
+            className="w-full rounded-lg border border-slate-800 bg-white px-2 py-2 text-[13px] font-medium text-slate-200 focus:outline-none"
           >
             <option value="">선택</option>
             {CHANNEL_OPTIONS.map((c) => (
@@ -460,7 +442,7 @@ function MyContractSection({
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-[10px] font-medium text-slate-500">금액 (원)</span>
+          <span className="mb-1 block text-[12px] font-medium text-slate-500">금액 (원)</span>
           <input
             value={amount}
             onChange={(e) => {
@@ -469,16 +451,16 @@ function MyContractSection({
             }}
             inputMode="numeric"
             placeholder="예: 30,000"
-            className="w-full rounded-lg border border-slate-800 bg-white px-2 py-2 text-right text-xs font-semibold tabular-nums text-slate-100 focus:outline-none"
+            className="w-full rounded-lg border border-slate-800 bg-white px-2 py-2 text-right text-[13px] font-semibold tabular-nums text-slate-100 focus:outline-none"
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-[10px] font-medium text-slate-500">메모 (선택)</span>
+          <span className="mb-1 block text-[12px] font-medium text-slate-500">메모 (선택)</span>
           <input
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
             placeholder="고객명·상품 등"
-            className="w-full rounded-lg border border-slate-800 bg-white px-2 py-2 text-xs text-slate-200 focus:outline-none"
+            className="w-full rounded-lg border border-slate-800 bg-white px-2 py-2 text-[13px] text-slate-200 focus:outline-none"
           />
         </label>
         <div className="flex items-end">
@@ -486,7 +468,7 @@ function MyContractSection({
             type="button"
             onClick={() => void add()}
             disabled={busy}
-            className="inline-flex h-[34px] items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
+            className="inline-flex h-[34px] items-center gap-1.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 px-3.5 text-[13px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
           >
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} 추가
           </button>
@@ -494,7 +476,7 @@ function MyContractSection({
       </div>
 
       {msg ? (
-        <p className={['mt-2 flex items-center gap-1.5 text-[12px]', msg.ok ? 'text-emerald-600' : 'text-rose-600'].join(' ')}>
+        <p className={['mt-2 flex items-center gap-1.5 text-[13.5px]', msg.ok ? 'text-emerald-600' : 'text-rose-600'].join(' ')}>
           {msg.ok ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
           {msg.text}
         </p>
@@ -502,7 +484,7 @@ function MyContractSection({
 
       {/* 이번 달 내 계약 목록 */}
       <div className="mt-4">
-        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-slate-500">
           <span className="font-semibold text-slate-300">이번 달 내 계약 {mySummary.count}건</span>
           <span>
             생명 {won(mySummary.life)} · 손해 {won(mySummary.nonLife)} · 단기납 {won(mySummary.shortTerm)} →{' '}
@@ -510,7 +492,7 @@ function MyContractSection({
           </span>
         </div>
         {mySummary.count > 0 ? (
-          <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[12.5px]">
             <span className="text-slate-500">출처별</span>
             {CHANNEL_OPTIONS.map((c) => (
               <span key={c} className={['rounded-full px-2 py-0.5 font-bold', CHANNEL_BADGE[c]].join(' ')}>
@@ -525,7 +507,7 @@ function MyContractSection({
           </div>
         ) : null}
         {myEntries.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-700 py-5 text-center text-[12px] text-slate-500">
+          <div className="rounded-lg border border-dashed border-slate-700 py-5 text-center text-[13.5px] text-slate-500">
             아직 입력한 계약이 없습니다. 위에서 계약이 들어올 때마다 한 건씩 추가하세요.
           </div>
         ) : (
@@ -537,12 +519,12 @@ function MyContractSection({
                     type="date"
                     value={editDate}
                     onChange={(ev) => setEditDate(ev.target.value)}
-                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-xs text-slate-200 focus:outline-none"
+                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[13px] text-slate-200 focus:outline-none"
                   />
                   <select
                     value={editCategory}
                     onChange={(ev) => setEditCategory(ev.target.value as PerformanceCategory)}
-                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-xs text-slate-200 focus:outline-none"
+                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[13px] text-slate-200 focus:outline-none"
                   >
                     {CATEGORY_OPTIONS.map((c) => (
                       <option key={c} value={c}>
@@ -553,7 +535,7 @@ function MyContractSection({
                   <select
                     value={editChannel}
                     onChange={(ev) => setEditChannel(ev.target.value as ContractChannel | '')}
-                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-xs text-slate-200 focus:outline-none"
+                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[13px] text-slate-200 focus:outline-none"
                   >
                     <option value="">출처 선택</option>
                     {CHANNEL_OPTIONS.map((c) => (
@@ -569,50 +551,50 @@ function MyContractSection({
                       setEditAmount(raw ? comma(Number(raw)) : '')
                     }}
                     inputMode="numeric"
-                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-right text-xs font-semibold tabular-nums text-slate-100 focus:outline-none"
+                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-right text-[13px] font-semibold tabular-nums text-slate-100 focus:outline-none"
                   />
                   <input
                     value={editMemo}
                     onChange={(ev) => setEditMemo(ev.target.value)}
                     placeholder="메모"
-                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-xs text-slate-200 focus:outline-none"
+                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[13px] text-slate-200 focus:outline-none"
                   />
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => void saveEdit()}
                       disabled={busy}
-                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-500 disabled:opacity-60"
+                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[12.5px] font-bold text-white hover:bg-indigo-500 disabled:opacity-60"
                     >
-                      <CheckCircle2 className="h-3 w-3" /> 저장
+                       저장
                     </button>
                     <button
                       type="button"
                       onClick={() => setEditId(null)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-200"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12.5px] font-medium text-slate-400 hover:text-slate-200"
                     >
-                      <X className="h-3 w-3" /> 취소
+                       취소
                     </button>
                   </div>
                 </div>
               ) : (
                 <div key={e.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-white px-3 py-2">
-                  <span className="text-[11px] tabular-nums text-slate-500">{e.entryDate}</span>
-                  <span className={['rounded-full px-2 py-0.5 text-[10px] font-bold', CATEGORY_BADGE[e.category]].join(' ')}>
+                  <span className="text-[12.5px] tabular-nums text-slate-500">{e.entryDate}</span>
+                  <span className={['rounded-full px-2 py-0.5 text-[12px] font-bold', CATEGORY_BADGE[e.category]].join(' ')}>
                     {CATEGORY_LABEL[e.category]}
                   </span>
                   {e.channel ? (
-                    <span className={['rounded-full px-2 py-0.5 text-[10px] font-bold', CHANNEL_BADGE[e.channel]].join(' ')}>
+                    <span className={['rounded-full px-2 py-0.5 text-[12px] font-bold', CHANNEL_BADGE[e.channel]].join(' ')}>
                       {CHANNEL_LABEL[e.channel]}
                     </span>
                   ) : (
-                    <span className="rounded-full border border-slate-800 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-500">출처 미분류</span>
+                    <span className="rounded-full border border-slate-800 bg-white px-2 py-0.5 text-[12px] font-medium text-slate-500">출처 미분류</span>
                   )}
-                  <span className="text-sm font-semibold tabular-nums text-slate-100">{comma(e.amount)}원</span>
+                  <span className="text-[15px] font-semibold tabular-nums text-slate-100">{comma(e.amount)}원</span>
                   {e.category === 'short-term' ? (
-                    <span className="text-[10px] text-amber-700">→ {comma(Math.round(e.amount * SHORT_TERM_RATE))}원 반영</span>
+                    <span className="text-[12px] text-amber-700">→ {comma(Math.round(e.amount * SHORT_TERM_RATE))}원 반영</span>
                   ) : null}
-                  {e.memo ? <span className="truncate text-[11px] text-slate-500">· {e.memo}</span> : null}
+                  {e.memo ? <span className="truncate text-[12.5px] text-slate-500">· {e.memo}</span> : null}
                   <span className="ml-auto flex items-center gap-1">
                     <button
                       type="button"
@@ -729,13 +711,13 @@ function AdminExcelUpload({ month, onApplied }: { month: string; onApplied: () =
   }
 
   return (
-    <Card title="관리자 · 엑셀 실적 업로드" icon={<FileSpreadsheet className="h-4 w-4 text-indigo-600" />}>
-      <p className="text-[12px] leading-5 text-slate-500">
+    <Card title="관리자 · 엑셀 실적 업로드">
+      <p className="text-[13.5px] leading-5 text-slate-500">
         양식(이름·휴대폰·월·생명보험·손해보험·단기납종신·계약건수)에 맞춰 올리면 자동으로 직원과 매칭되어 반영됩니다.
         <b className="text-slate-300"> 엑셀로 반영된 실적은 직원 건별 입력보다 우선</b>합니다. 금액은 원 단위 숫자.
       </p>
       {dirErr ? (
-        <div className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
+        <div className="mt-2 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[13.5px] text-rose-700">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {dirErr}
         </div>
       ) : null}
@@ -745,11 +727,11 @@ function AdminExcelUpload({ month, onApplied }: { month: string; onApplied: () =
           type="button"
           onClick={() => directory && downloadTemplate(directory, month)}
           disabled={!directory}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-white px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-slate-950 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-white px-3 py-2 text-[13px] font-semibold text-slate-300 transition hover:bg-slate-950 disabled:opacity-50"
         >
-          <Download className="h-3.5 w-3.5" /> 양식 다운로드 (직원 {directory?.length ?? 0}명 포함)
+           양식 다운로드 (직원 {directory?.length ?? 0}명 포함)
         </button>
-        <span className="text-[11px] text-slate-500">→ 금액 채워서 아래에 업로드</span>
+        <span className="text-[12.5px] text-slate-500">→ 금액 채워서 아래에 업로드</span>
       </div>
 
       <div
@@ -776,42 +758,42 @@ function AdminExcelUpload({ month, onApplied }: { month: string; onApplied: () =
         ].join(' ')}
       >
         <UploadCloud className={['h-8 w-8', dragOver ? 'text-indigo-600' : 'text-slate-500'].join(' ')} />
-        <div className="text-sm font-semibold text-slate-100">
+        <div className="text-[15px] font-semibold text-slate-100">
           엑셀 파일을 드래그하거나 <span className="text-indigo-600">클릭해서 선택</span>
         </div>
-        <div className="text-[11px] text-slate-500">.xlsx · .xls · .csv {fileName ? `· 선택됨: ${fileName}` : ''}</div>
+        <div className="text-[12.5px] text-slate-500">.xlsx · .xls · .csv {fileName ? `· 선택됨: ${fileName}` : ''}</div>
       </div>
       <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" onChange={onPick} className="hidden" />
 
       {parsing ? (
-        <div className="mt-3 flex items-center gap-2 text-sm text-slate-500">
+        <div className="mt-3 flex items-center gap-2 text-[15px] text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin" /> 엑셀을 읽는 중…
         </div>
       ) : null}
 
       {parseWarnings.map((w) => (
-        <div key={w} className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-800">
+        <div key={w} className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[13.5px] leading-5 text-amber-800">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {w}
         </div>
       ))}
 
       {parseContext && colMap ? (
         <div className="mt-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
-          <div className="mb-1 flex items-center gap-1.5 text-[12px] font-extrabold text-slate-100">
-            <Columns3 className="h-3.5 w-3.5 text-[#b0821f]" /> 열 직접 지정
+          <div className="mb-1 flex items-center gap-1.5 text-[13.5px] font-extrabold text-slate-100">
+             열 직접 지정
           </div>
-          <p className="mb-2 text-[11px] leading-4 text-slate-500">
+          <p className="mb-2 text-[12.5px] leading-4 text-slate-500">
             각 항목이 엑셀의 어느 열인지 고르세요. 바꾸면 아래 미리보기에 바로 반영됩니다. (자동 인식된 열은 미리 선택돼 있습니다)
           </p>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {MAP_FIELDS.map((f) => (
               <label key={f.key} className="block">
-                <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">{f.label}</span>
+                <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">{f.label}</span>
                 <select
                   value={colMap[f.key]}
                   onChange={(e) => remap(f.key, Number(e.target.value))}
                   className={[
-                    'w-full rounded-lg border bg-white px-2 py-1.5 text-[12px] outline-none focus:border-[#c6982f]',
+                    'w-full rounded-lg border bg-white px-2 py-1.5 text-[13.5px] outline-none focus:border-[#c6982f]',
                     colMap[f.key] < 0 && (f.key === 'life' || f.key === 'nonLife' || f.key === 'shortTerm')
                       ? 'border-amber-400 text-amber-700'
                       : 'border-slate-800 text-slate-100'
@@ -832,7 +814,7 @@ function AdminExcelUpload({ month, onApplied }: { month: string; onApplied: () =
 
       {match ? (
         <div className="mt-4 space-y-3">
-          <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
             <span className="rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700">매칭 {match.matched.length}명</span>
             {match.unmatched.length > 0 ? (
               <span className="rounded-full bg-rose-50 px-2.5 py-1 font-semibold text-rose-600">미매칭 {match.unmatched.length}건</span>
@@ -841,9 +823,9 @@ function AdminExcelUpload({ month, onApplied }: { month: string; onApplied: () =
 
           {match.matched.length > 0 ? (
             <div className="overflow-x-auto rounded-xl border border-slate-800">
-              <table className="w-full text-[12px]">
+              <table className="w-full text-[13.5px]">
                 <thead>
-                  <tr className="border-b border-slate-800 bg-slate-950 text-left text-[11px] text-slate-500">
+                  <tr className="border-b border-slate-800 bg-slate-950 text-left text-[12.5px] text-slate-500">
                     <th className="px-2 py-1.5 font-medium">이름</th>
                     <th className="px-2 py-1.5 font-medium">월</th>
                     <th className="px-2 py-1.5 text-right font-medium">생명</th>
@@ -858,9 +840,9 @@ function AdminExcelUpload({ month, onApplied }: { month: string; onApplied: () =
                     <tr key={`${m.staffId}:${m.month}`} className="border-b border-slate-800/60">
                       <td className="px-2 py-1.5 font-medium text-slate-200">
                         {m.name}
-                        <span className="ml-1 text-[10px] text-slate-500">({m.matchedBy === 'phone' ? '번호' : '이름'})</span>
+                        <span className="ml-1 text-[12px] text-slate-500">({m.matchedBy === 'phone' ? '번호' : '이름'})</span>
                         {m.mergedRows ? (
-                          <span className="ml-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold text-amber-700">{m.mergedRows}행 합산</span>
+                          <span className="ml-1 rounded-full bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">{m.mergedRows}행 합산</span>
                         ) : null}
                       </td>
                       <td className="px-2 py-1.5 text-slate-400">{m.month}</td>
@@ -878,8 +860,8 @@ function AdminExcelUpload({ month, onApplied }: { month: string; onApplied: () =
 
           {match.unmatched.length > 0 ? (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-3">
-              <div className="mb-1 text-[12px] font-semibold text-rose-700">반영되지 않는 행</div>
-              <ul className="space-y-0.5 text-[11px] text-rose-600">
+              <div className="mb-1 text-[13.5px] font-semibold text-rose-700">반영되지 않는 행</div>
+              <ul className="space-y-0.5 text-[12.5px] text-rose-600">
                 {match.unmatched.map((u, i) => (
                   <li key={i}>
                     {u.rowNumber > 0 ? `${u.rowNumber}행 ` : ''}
@@ -895,7 +877,7 @@ function AdminExcelUpload({ month, onApplied }: { month: string; onApplied: () =
               type="button"
               onClick={() => void apply()}
               disabled={applying}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-[15px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
             >
               {applying ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
               {match.matched.length}명 실적 반영하기
@@ -905,7 +887,7 @@ function AdminExcelUpload({ month, onApplied }: { month: string; onApplied: () =
       ) : null}
 
       {applied ? (
-        <p className="mt-3 flex items-center gap-1.5 text-[12px] font-medium text-emerald-600">
+        <p className="mt-3 flex items-center gap-1.5 text-[13.5px] font-medium text-emerald-600">
           <CheckCircle2 className="h-4 w-4" /> {applied}
         </p>
       ) : null}
@@ -917,9 +899,9 @@ function AdminExcelUpload({ month, onApplied }: { month: string; onApplied: () =
 
 function SourceBadge({ source }: { source: PerformanceEntry['source'] }): JSX.Element {
   return source === 'excel' ? (
-    <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-600">엑셀</span>
+    <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[12px] font-bold text-indigo-600">엑셀</span>
   ) : (
-    <span className="rounded-full bg-slate-950 px-2 py-0.5 text-[10px] font-bold text-slate-400">직접</span>
+    <span className="rounded-full bg-slate-950 px-2 py-0.5 text-[12px] font-bold text-slate-400">직접</span>
   )
 }
 
@@ -953,14 +935,14 @@ function Metric({
         strong ? 'border-[#e2ce96] bg-[#faf6ea]' : 'border-slate-800 bg-white'
       ].join(' ')}
     >
-      <div className="text-[11px] font-medium text-slate-500">{label}</div>
+      <div className="text-[12.5px] font-medium text-slate-500">{label}</div>
       <div
         className={['mt-1 truncate text-lg font-bold tabular-nums tracking-tight', color].join(' ')}
         style={tone === 'gold' ? { color: GOLD } : undefined}
       >
         {value}
       </div>
-      {sub ? <div className="mt-0.5 truncate text-[10px] text-slate-500">{sub}</div> : null}
+      {sub ? <div className="mt-0.5 truncate text-[12px] text-slate-500">{sub}</div> : null}
     </div>
   )
 }

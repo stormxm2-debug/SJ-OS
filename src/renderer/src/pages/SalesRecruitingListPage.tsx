@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  ChevronLeft,
-  ChevronRight,
-  Plus,
-  Trash2,
-  Download,
-  CheckCircle2,
-  Archive,
-  ListChecks
-} from 'lucide-react'
+import { ChevronLeft, ChevronRight, Trash2, CheckCircle2, Archive, ListChecks } from 'lucide-react'
 import {
   FIELDS,
   EXAMPLE_ROWS,
@@ -164,21 +155,13 @@ export default function SalesRecruitingListPage(): JSX.Element {
   return (
     <div className="space-y-4">
       {/* 헤더 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-bold text-slate-100">
-            <ListChecks className="h-5 w-5 text-[#e6c877]" /> 영업 · 리쿠르팅 리스트
-          </h1>
-          <p className="mt-0.5 text-xs text-slate-400">
-            앱에서 바로 입력 · 완료 체크하면 보관함으로, 미완료는 다음 달로 자동 이월
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <button
           type="button"
           onClick={onExport}
-          className="flex items-center gap-2 rounded-xl bg-[#0e1e3a] px-3 py-2 text-sm font-semibold text-white transition hover:brightness-125"
+          className="flex items-center gap-2 rounded-xl bg-[#2272eb] px-3 py-2 text-[15px] font-semibold text-white transition hover:brightness-110"
         >
-          <Download className="h-4 w-4" /> 엑셀 다운로드
+           엑셀 다운로드
         </button>
       </div>
 
@@ -193,7 +176,7 @@ export default function SalesRecruitingListPage(): JSX.Element {
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <div className="min-w-[96px] text-center text-sm font-bold text-[#0e1e3a]">{month}</div>
+          <div className="min-w-[96px] text-center text-[15px] font-bold text-[#0e1e3a]">{month}</div>
           <button
             type="button"
             onClick={() => setMonth(shiftMonth(month, 1))}
@@ -205,7 +188,7 @@ export default function SalesRecruitingListPage(): JSX.Element {
           <button
             type="button"
             onClick={() => setMonth(currentMonth())}
-            className="ml-1 rounded-lg border border-[#cbd5e1] px-2 py-1.5 text-xs font-semibold text-slate-500 hover:bg-[#f1f5f9]"
+            className="ml-1 rounded-lg border border-[#cbd5e1] px-2 py-1.5 text-[13px] font-semibold text-slate-500 hover:bg-[#f1f5f9]"
           >
             이번 달
           </button>
@@ -220,8 +203,8 @@ export default function SalesRecruitingListPage(): JSX.Element {
               type="button"
               onClick={() => setTab(t)}
               className={[
-                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition',
-                tab === t ? 'bg-[#0e1e3a] text-white shadow-sm' : 'text-slate-500 hover:text-[#0e1e3a]'
+                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-bold transition',
+                tab === t ? 'bg-[#2272eb] text-white shadow-sm' : 'text-slate-500 hover:text-[#0e1e3a]'
               ].join(' ')}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -232,12 +215,12 @@ export default function SalesRecruitingListPage(): JSX.Element {
       </div>
 
       {!supa ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[15px] text-amber-700">
           전산(서버) 연동 환경에서만 동작합니다. 웹앱에서 로그인 후 이용하세요.
         </div>
       ) : null}
       {err ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{err}</div>
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[15px] text-rose-700">{err}</div>
       ) : null}
 
       <ListTable
@@ -303,34 +286,34 @@ function ListTable({
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-800 bg-white shadow-sm">
       <div className="flex items-center justify-between bg-[#1f3864] px-4 py-2">
-        <div className="text-sm font-bold text-white">{title}</div>
+        <div className="text-[15px] font-bold text-white">{title}</div>
         {!archive ? (
           <button
             type="button"
             onClick={onAdd}
-            className="flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/25"
+            className="flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1 text-[13px] font-semibold text-white hover:bg-white/25"
           >
-            <Plus className="h-3.5 w-3.5" /> 줄 추가
+             줄 추가
           </button>
         ) : null}
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-sm">
+        <table className="w-full border-collapse text-[15px]">
           <thead>
             <tr className="bg-[#2e4a74] text-white">
-              <th className="whitespace-nowrap px-2 py-2 text-xs font-bold">{archive ? '완료' : '완료'}</th>
+              <th className="whitespace-nowrap px-2 py-2 text-[13px] font-bold">{archive ? '완료' : '완료'}</th>
               {fields.map((f) => (
-                <th key={f.key} className="whitespace-nowrap px-2 py-2 text-xs font-bold">
+                <th key={f.key} className="whitespace-nowrap px-2 py-2 text-[13px] font-bold">
                   {f.label}
                 </th>
               ))}
-              <th className="px-2 py-2 text-xs font-bold">삭제</th>
+              <th className="px-2 py-2 text-[13px] font-bold">삭제</th>
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={fields.length + 2} className="px-3 py-6 text-center text-xs text-slate-400">
+                <td colSpan={fields.length + 2} className="px-3 py-6 text-center text-[13px] text-slate-400">
                   {loading ? (
                     '불러오는 중…'
                   ) : archive ? (
@@ -341,11 +324,11 @@ function ListTable({
                       <button
                         type="button"
                         onClick={onAddExample}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#2e4a74] bg-[#eef3fa] px-3 py-1.5 text-xs font-bold text-[#1f3864] transition hover:bg-[#dde7f5]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#2e4a74] bg-[#eef3fa] px-3 py-1.5 text-[13px] font-bold text-[#1f3864] transition hover:bg-[#dde7f5]"
                       >
-                        <Plus className="h-3.5 w-3.5" /> 예시로 1줄 채우기
+                         예시로 1줄 채우기
                       </button>
-                      <span className="text-[11px] text-slate-400">예시 줄은 그대로 수정하거나 삭제하면 됩니다.</span>
+                      <span className="text-[12.5px] text-slate-400">예시 줄은 그대로 수정하거나 삭제하면 됩니다.</span>
                     </div>
                   )}
                 </td>
@@ -382,7 +365,7 @@ function ListTable({
                           inputMode={f.key === 'contact' ? 'tel' : f.key === 'age' ? 'numeric' : undefined}
                           onChange={(e) => onEdit(kind, row.id, f.key, e.target.value)}
                           onBlur={(e) => onCommit(kind, row.id, f.key, e.target.value)}
-                          className="w-full min-w-[64px] rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-xs font-medium text-[#0e1e3a] outline-none focus:border-[#2e4a74] disabled:bg-[#f8fafc] disabled:text-[#475569]"
+                          className="w-full min-w-[64px] rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-[13px] font-medium text-[#0e1e3a] outline-none focus:border-[#2e4a74] disabled:bg-[#f8fafc] disabled:text-[#475569]"
                         />
                       </td>
                     )
@@ -404,7 +387,7 @@ function ListTable({
         </table>
       </div>
       {!archive ? (
-        <div className="flex items-center gap-1 border-t border-[#e2e8f0] px-4 py-2 text-[11px] text-slate-400">
+        <div className="flex items-center gap-1 border-t border-[#e2e8f0] px-4 py-2 text-[12.5px] text-slate-400">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
           완료 체크 → 보관함으로 이동 · 체크 안 하면 다음 달 리스트로 자동 이월 · 단계 칸은 날짜 + 간략 내용으로 적으세요
         </div>
@@ -431,7 +414,7 @@ function DatedCell({
   // 날짜 선택기는 'YYYY-MM-DD'만 인식 — 옛 '12/2' 등은 빈 값으로 보이되 내용은 보존된다.
   const dateForPicker = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ''
   const inputCls =
-    'w-full min-w-[84px] rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-xs text-[#0e1e3a] outline-none focus:border-[#2e4a74] disabled:bg-[#f8fafc] disabled:text-[#475569]'
+    'w-full min-w-[84px] rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2e4a74] disabled:bg-[#f8fafc] disabled:text-[#475569]'
   return (
     <div className="flex flex-col gap-1">
       {/* 날짜: 폰에서 날짜 선택기(달력) 자판이 뜨게 type="date" */}
