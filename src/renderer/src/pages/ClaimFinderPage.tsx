@@ -45,8 +45,8 @@ const STATUS_TONE: Record<ClaimStatus, string> = {
   CONFIRMED_CONDITIONS: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   POTENTIAL: 'bg-sky-50 text-sky-700 border-sky-200',
   NEED_DOCUMENTS: 'bg-amber-50 text-amber-700 border-amber-200',
-  EXCLUDED: 'bg-slate-100 text-slate-500 border-slate-200',
-  ALREADY_PAID: 'bg-slate-100 text-slate-500 border-slate-200'
+  EXCLUDED: 'bg-[#f1f5f9] text-[#64748b] border-slate-200',
+  ALREADY_PAID: 'bg-[#f1f5f9] text-[#64748b] border-slate-200'
 }
 const STATUS_ORDER: ClaimStatus[] = ['CONFIRMED_CONDITIONS', 'POTENTIAL', 'NEED_DOCUMENTS', 'ALREADY_PAID', 'EXCLUDED']
 const wonOrNull = (n: number | null): string => (n == null ? '미산정(null)' : `${n.toLocaleString('ko-KR')}원`)
@@ -492,47 +492,49 @@ export default function ClaimFinderPage(): JSX.Element {
   return (
     <div className="space-y-4">
       {/* 헤더 */}
-      <div className="rounded-2xl border border-slate-800 bg-[#0e1e3a] px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Compass className="h-4 w-4 text-[#e6c877]" />
-          <h1 className="text-sm font-extrabold text-white">보험금 발굴 (검토 지원)</h1>
-          <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/80">진료기록 × 보장분석 × 약관 · 규칙 {CLAIM_RULES_VERSION}</span>
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
+            <Compass className="h-5 w-5 text-[#2272eb]" />
+          </span>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">보험금 발굴 (검토 지원)</h1>
+          <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">진료기록 × 보장분석 × 약관 · 규칙 {CLAIM_RULES_VERSION}</span>
         </div>
-        <p className="mt-1 text-[11px] leading-relaxed text-white/60">
-          심평원 진료기록·보장분석·약관을 대조해 <b className="text-white/80">검토 후보</b>와 부족 서류를 제시합니다. 지급조건·금액은 검증된 약관/규칙으로만 판단하며, 약관/증빙이 없으면 금액은 <b className="text-white/80">미산정(null)</b>입니다. 이 화면의 결과는 <b className="text-white/80">「검토 전 후보」</b>이며 받을 수 있는 보험금·보험사 지급확정이 아닙니다.
+        <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">
+          심평원 진료기록·보장분석·약관을 대조해 <b className="text-[#0e1e3a]">검토 후보</b>와 부족 서류를 제시합니다. 지급조건·금액은 검증된 약관/규칙으로만 판단하며, 약관/증빙이 없으면 금액은 <b className="text-[#0e1e3a]">미산정(null)</b>입니다. 이 화면의 결과는 <b className="text-[#0e1e3a]">「검토 전 후보」</b>이며 받을 수 있는 보험금·보험사 지급확정이 아닙니다.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* ① 고객 + 동의 */}
-        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
-          <h2 className="text-sm font-bold text-slate-100">① 고객 · 동의</h2>
-          <label className="mt-2 block text-[11px] font-semibold text-slate-400">고객 선택</label>
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
+          <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">① 고객 · 동의</h2>
+          <label className="mt-2 block text-[11px] font-semibold text-[#475569]">고객 선택</label>
           <select value={customer?.id ?? ''} onChange={(e) => selectCustomer(e.target.value)} data-testid="customer-select"
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-white px-2 py-2 text-[13px] text-slate-100 outline-none focus:border-[#c6982f]">
+            className="mt-1 w-full rounded-lg border border-[#cbd5e1] bg-white px-2 py-2 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2272eb]">
             <option value="">— 고객 선택 —</option>
             {customers.map((c) => (
               <option key={c.id} value={c.id}>{c.name}{c.phone ? ` (${c.phone})` : ''}</option>
             ))}
           </select>
-          <label className="mt-3 flex items-start gap-2 text-[12px] text-slate-200">
+          <label className="mt-3 flex items-start gap-2 text-[12px] text-[#1e293b]">
             <input type="checkbox" checked={consent} onChange={(e) => onConsent(e.target.checked)} className="mt-0.5" data-testid="consent" />
-            <span>고객 동의 확인 — 본 고객의 진료기록·보장자료 대조 분석에 동의받았음. <span className="text-slate-500">(동의 없이는 분석 불가. 동의를 해제하면 표시된 결과·검토메모가 즉시 제거됩니다. 서버에서도 소유권·동의를 검증합니다.)</span></span>
+            <span>고객 동의 확인 — 본 고객의 진료기록·보장자료 대조 분석에 동의받았음. <span className="text-[#64748b]">(동의 없이는 분석 불가. 동의를 해제하면 표시된 결과·검토메모가 즉시 제거됩니다. 서버에서도 소유권·동의를 검증합니다.)</span></span>
           </label>
         </div>
 
         {/* ② 자료 연결 */}
-        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
-          <h2 className="text-sm font-bold text-slate-100">② 자료 연결</h2>
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
+          <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">② 자료 연결</h2>
           <div className="mt-2 flex gap-1.5 text-[11px]">
             <Chip active={source === 'record'} onClick={() => { setSource('record'); invalidateResult() }}>저장된 진료기록</Chip>
             <Chip active={source === 'upload'} onClick={() => { setSource('upload'); invalidateResult() }}>업로드 원본(검토용)</Chip>
           </div>
           {source === 'record' ? (
             <>
-              <label className="mt-2 block text-[11px] font-semibold text-slate-400">진료기록(건강기록 조회 결과)</label>
+              <label className="mt-2 block text-[11px] font-semibold text-[#475569]">진료기록(건강기록 조회 결과)</label>
               <select value={recordId} onChange={(e) => { setRecordId(e.target.value); setNameRecordConfirmed(false); invalidateResult() }} disabled={!customer} data-testid="record-select"
-                className="mt-1 w-full rounded-lg border border-slate-700 bg-white px-2 py-2 text-[13px] text-slate-100 outline-none focus:border-[#c6982f] disabled:opacity-50">
+                className="mt-1 w-full rounded-lg border border-[#cbd5e1] bg-white px-2 py-2 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2272eb] disabled:opacity-50">
                 <option value="">{customer ? (records.length ? '— 진료기록 선택 —' : '완료된 진료기록 없음(건강기록 조회에서 먼저 조회)') : '먼저 고객 선택'}</option>
                 {records.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -542,10 +544,10 @@ export default function ClaimFinderPage(): JSX.Element {
                 ))}
               </select>
               {(records.find((r) => r.id === recordId) as { byName?: boolean } | undefined)?.byName ? (
-                <label className="mt-1.5 flex items-start gap-2 text-[11px] text-slate-200">
+                <label className="mt-1.5 flex items-start gap-2 text-[11px] text-[#1e293b]">
                   <input type="checkbox" checked={nameRecordConfirmed} onChange={(e) => setNameRecordConfirmed(e.target.checked)} className="mt-0.5" data-testid="name-record-confirm" />
                   <span>
-                    이름으로 찾은 기록입니다 — <b>현재 고객</b>의 것임을 확인했습니다. <span className="text-slate-500">(분석할 때 이 고객에 연결됩니다)</span>
+                    이름으로 찾은 기록입니다 — <b>현재 고객</b>의 것임을 확인했습니다. <span className="text-[#64748b]">(분석할 때 이 고객에 연결됩니다)</span>
                   </span>
                 </label>
               ) : null}
@@ -554,14 +556,14 @@ export default function ClaimFinderPage(): JSX.Element {
                   <div className="text-[11px] font-bold text-[#8a6a1e]">올린 자료 {pending.length}건 — AI로 읽으면 위 목록에 추가됩니다</div>
                   {pending.map((u) => (
                     <div key={u.id} className="mt-1 flex items-center gap-2 text-[12px]">
-                      <span className="min-w-0 flex-1 truncate text-slate-300">
+                      <span className="min-w-0 flex-1 truncate text-[#334155]">
                         {u.kindLabel} · {new Date(u.createdAt).toLocaleDateString('ko-KR')} · 파일 {u.files.length}개
                       </span>
                       <button
                         type="button"
                         onClick={() => void readUpload(u)}
                         disabled={!!extracting}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#0e1e3a] px-2 py-1 text-[11px] font-bold text-white disabled:opacity-50"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#2272eb] px-2 py-1 text-[11px] font-bold text-white disabled:opacity-50"
                       >
                         {extracting === u.id ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
                         {extracting === u.id ? '읽는 중…' : 'AI로 읽어 넣기'}
@@ -584,19 +586,19 @@ export default function ClaimFinderPage(): JSX.Element {
             />
           )}
           {/* 증권 보관함 — 고객 증권의 담보(AI 판독 저장분)를 가입 담보로 사용 */}
-          <div className="mt-2 rounded-lg border border-slate-800 bg-slate-950 p-2" data-testid="vault-policies">
-            <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-300">
+          <div className="mt-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2" data-testid="vault-policies">
+            <label className="flex items-center gap-2 text-[11px] font-semibold text-[#334155]">
               <input type="checkbox" checked={useVault} onChange={(e) => { setUseVault(e.target.checked); invalidateResult() }} />
-              증권 보관함 담보 사용 <span className="text-slate-500">({vault.length}건)</span>
+              증권 보관함 담보 사용 <span className="text-[#64748b]">({vault.length}건)</span>
             </label>
             {vault.length === 0 ? (
-              <p className="mt-1 text-[11px] text-slate-500">{customer ? '이 고객의 보관 증권이 없습니다 (총무가 증권 보관함에 올리면 여기에 나옵니다).' : '먼저 고객 선택'}</p>
+              <p className="mt-1 text-[11px] text-[#64748b]">{customer ? '이 고객의 보관 증권이 없습니다 (총무가 증권 보관함에 올리면 여기에 나옵니다).' : '먼저 고객 선택'}</p>
             ) : (
               vault.map((p) => (
                 <div key={p.id} className="mt-1 flex items-center gap-2 text-[12px]">
-                  <span className="min-w-0 flex-1 truncate text-slate-300">
+                  <span className="min-w-0 flex-1 truncate text-[#334155]">
                     {[p.insurer, p.product].filter(Boolean).join(' · ') || p.fileName || '증권'}
-                    {p.policyDate ? <span className="text-slate-500"> · {p.policyDate}</span> : null}
+                    {p.policyDate ? <span className="text-[#64748b]"> · {p.policyDate}</span> : null}
                   </span>
                   {p.extracted ? (
                     <span className="shrink-0 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">담보 {p.extracted.coverages.length}개</span>
@@ -605,7 +607,7 @@ export default function ClaimFinderPage(): JSX.Element {
                       type="button"
                       onClick={() => void readVaultPolicy(p)}
                       disabled={!!vaultBusy}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#0e1e3a] px-2 py-1 text-[11px] font-bold text-white disabled:opacity-50"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#2272eb] px-2 py-1 text-[11px] font-bold text-white disabled:opacity-50"
                     >
                       {vaultBusy === p.id ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
                       {vaultBusy === p.id ? '읽는 중…' : 'AI로 담보 읽기'}
@@ -617,23 +619,23 @@ export default function ClaimFinderPage(): JSX.Element {
             {vaultMsg ? (
               <p className={['mt-1 text-[11px] font-semibold', vaultMsg.ok ? 'text-emerald-600' : 'text-rose-600'].join(' ')}>{vaultMsg.text}</p>
             ) : null}
-            <p className="mt-1 text-[10px] text-slate-500">※ 판독한 가입금액은 참고값입니다. 면책기간·지급액은 약관 확인 전까지 「확인 필요」로 표시됩니다.</p>
+            <p className="mt-1 text-[10px] text-[#64748b]">※ 판독한 가입금액은 참고값입니다. 면책기간·지급액은 약관 확인 전까지 「확인 필요」로 표시됩니다.</p>
           </div>
-          <label className="mt-2 block text-[11px] font-semibold text-slate-400">보장분석(KB 등 보유 담보) <span className="text-slate-500">· 선택</span></label>
+          <label className="mt-2 block text-[11px] font-semibold text-[#475569]">보장분석(KB 등 보유 담보) <span className="text-[#64748b]">· 선택</span></label>
           <select value={analysisId} onChange={(e) => { setAnalysisId(e.target.value); setAnalysisConfirmed(false); invalidateResult() }} data-testid="analysis-select"
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-white px-2 py-2 text-[13px] text-slate-100 outline-none focus:border-[#c6982f]">
+            className="mt-1 w-full rounded-lg border border-[#cbd5e1] bg-white px-2 py-2 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2272eb]">
             <option value="">— 미연결(약관/서류 필요로 표시) —</option>
             {custAnalyses.map((a) => (
               <option key={a.id} value={a.id}>{a.customerName || '무제'} · {new Date(a.updatedAt).toLocaleDateString('ko-KR')}</option>
             ))}
           </select>
           {analysisId ? (
-            <label className="mt-1.5 flex items-start gap-2 text-[11px] text-slate-200">
+            <label className="mt-1.5 flex items-start gap-2 text-[11px] text-[#1e293b]">
               <input type="checkbox" checked={analysisConfirmed} onChange={(e) => setAnalysisConfirmed(e.target.checked)} className="mt-0.5" data-testid="analysis-confirm" />
-              <span>이 보장분석이 <b>현재 고객</b>의 것임을 확인했습니다. <span className="text-slate-500">(보장분석에는 안정적 고객 ID가 없어 자동 연결하지 않습니다 — 동명이인·무명 자료 혼입 방지.)</span></span>
+              <span>이 보장분석이 <b>현재 고객</b>의 것임을 확인했습니다. <span className="text-[#64748b]">(보장분석에는 안정적 고객 ID가 없어 자동 연결하지 않습니다 — 동명이인·무명 자료 혼입 방지.)</span></span>
             </label>
           ) : null}
-          <p className="mt-1 text-[10px] text-slate-500">
+          <p className="mt-1 text-[10px] text-[#64748b]">
             약관 보관함: 계산용 {terms.filter((t) => t.summary?.structured).length}건 · 요약만 {terms.filter((t) => !t.summary?.structured && t.summary?.source !== 'web').length}건 · 웹 참고 {terms.filter((t) => t.summary?.source === 'web').length}건 —
             같은 보험사·담보명이면 자동 연결(웹 참고는 제외). 보험금 청구비서 화면의 약관 보관함에서 약관 PDF를 등록하세요.
           </p>
@@ -643,33 +645,33 @@ export default function ClaimFinderPage(): JSX.Element {
       {/* ③ 실행 */}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" onClick={() => void onAnalyze()} disabled={Boolean(busy)} data-testid="analyze"
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0e1e3a] px-4 py-2.5 text-[13px] font-bold text-white transition hover:opacity-90 disabled:opacity-50">
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[13px] font-bold text-white transition hover:opacity-90 disabled:opacity-50">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSearch className="h-4 w-4" />} 대조·분석 실행
         </button>
       </div>
 
-      {notice ? <div className="rounded-xl border border-slate-800 bg-white px-4 py-2.5 text-[12px] font-semibold text-emerald-700" data-testid="notice">{notice}</div> : null}
-      {error ? <div className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-[12px] font-semibold text-rose-700" data-testid="error">{error}</div> : null}
+      {notice ? <div className="rounded-xl border border-[#e2e8f0] bg-white px-4 py-2.5 text-[12px] font-semibold text-emerald-700" data-testid="notice">{notice}</div> : null}
+      {error ? <div className="rounded-xl border border-[#fda4af] bg-rose-50 px-4 py-2.5 text-[12px] font-semibold text-rose-700" data-testid="error">{error}</div> : null}
 
       {/* 저장된 분석 이력 — 불러오기(결과·검토 복원). 현재 고객(동의 시) 실데이터만 표시. */}
       {persistenceConfigured ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm" data-testid="history">
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4" data-testid="history">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-bold text-slate-100">저장된 분석 이력</h2>
-            <span className="text-[10px] text-slate-500">사용자 세션(JWT)·RLS 로 본인/관리자 것만 표시</span>
+            <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">저장된 분석 이력</h2>
+            <span className="text-[10px] text-[#64748b]">사용자 세션(JWT)·RLS 로 본인/관리자 것만 표시</span>
             <button type="button" onClick={refreshSavedRuns} disabled={listBusy} data-testid="history-refresh"
-              className="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-200 disabled:opacity-50">
+              className="ml-auto inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[11px] font-bold text-[#1e293b] disabled:opacity-50">
               {listBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}새로고침
             </button>
           </div>
           {listError ? <p className="mt-1 text-[11px] text-rose-700">{listError}</p> : null}
 
           <div className="mt-2">
-            <div className="text-[11px] font-semibold text-slate-400">현재 고객 {customer ? `· ${customer.name}` : ''}</div>
+            <div className="text-[11px] font-semibold text-[#475569]">현재 고객 {customer ? `· ${customer.name}` : ''}</div>
             {!customer || !consent ? (
-              <p className="mt-1 text-[11px] text-slate-500">고객 선택 + 동의 확인 시 해당 고객의 저장 분석이 표시됩니다.</p>
+              <p className="mt-1 text-[11px] text-[#64748b]">고객 선택 + 동의 확인 시 해당 고객의 저장 분석이 표시됩니다.</p>
             ) : customerSaved.length === 0 ? (
-              <p className="mt-1 text-[11px] text-slate-500">저장된 분석이 없습니다.</p>
+              <p className="mt-1 text-[11px] text-[#64748b]">저장된 분석이 없습니다.</p>
             ) : (
               <ul className="mt-1 space-y-1" data-testid="history-customer-list">
                 {customerSaved.map((r) => (
@@ -683,14 +685,14 @@ export default function ClaimFinderPage(): JSX.Element {
 
       {/* ④ 결과 */}
       {result ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm" data-testid="result">
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4" data-testid="result">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-slate-100">④ 검토 결과</h2>
+            <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">④ 검토 결과</h2>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-slate-500">규칙 {result.rulesVersion} · {new Date(result.generatedAt).toLocaleString('ko-KR')}</span>
+              <span className="text-[10px] text-[#64748b]">규칙 {result.rulesVersion} · {new Date(result.generatedAt).toLocaleString('ko-KR')}</span>
               {savable ? (
                 <button type="button" onClick={() => void onSave()} disabled={saveBusy || Boolean(savedRunId)} data-testid="save"
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-200 disabled:opacity-50">
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[11px] font-bold text-[#1e293b] disabled:opacity-50">
                   {saveBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
                   {savedRunId ? '저장됨' : '서버에 저장'}
                 </button>
@@ -702,7 +704,7 @@ export default function ClaimFinderPage(): JSX.Element {
             <p className="mt-1 text-[10px] text-amber-700">저장 비활성: 서버 미구성 또는 로그인 세션 없음. 현재는 화면에만 보관됩니다.</p>
           ) : null}
           {link?.kind === 'upload' ? (
-            <p className="mt-1 text-[10px] text-slate-500">업로드 원본 분석은 서버 동의 앵커가 없어 저장할 수 없습니다(검토용). 저장하려면 "저장된 진료기록" 을 연결해 분석하세요.</p>
+            <p className="mt-1 text-[10px] text-[#64748b]">업로드 원본 분석은 서버 동의 앵커가 없어 저장할 수 없습니다(검토용). 저장하려면 "저장된 진료기록" 을 연결해 분석하세요.</p>
           ) : null}
 
           {/* 합계(검토 전 후보) 경고 */}
@@ -723,7 +725,7 @@ export default function ClaimFinderPage(): JSX.Element {
           </div>
 
           {result.warnings.length ? (
-            <details className="mt-2 text-[11px] text-slate-500">
+            <details className="mt-2 text-[11px] text-[#64748b]">
               <summary className="cursor-pointer font-semibold">경고/미확인 {result.warnings.length}건</summary>
               <ul className="mt-1 list-disc pl-5">{result.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
             </details>
@@ -731,7 +733,7 @@ export default function ClaimFinderPage(): JSX.Element {
 
           <div className="mt-3 space-y-2.5">
             {shown.length === 0 ? (
-              <p className="text-[12px] text-slate-500">해당 상태의 후보가 없습니다.</p>
+              <p className="text-[12px] text-[#64748b]">해당 상태의 후보가 없습니다.</p>
             ) : (
               shown.map((c) => (
                 <CandidateCard
@@ -746,7 +748,7 @@ export default function ClaimFinderPage(): JSX.Element {
               ))
             )}
           </div>
-          <p className="mt-3 text-[10px] text-slate-500">
+          <p className="mt-3 text-[10px] text-[#64748b]">
             ※ 사람 검토(상태 수정·메모)는 화면에 즉시 반영됩니다. 서버 검토이력은 먼저 "서버에 저장" 후 후보별 "검토 저장" 으로 기록합니다(사용자 세션 JWT → RLS 가 소유권·동의·교차접근을 강제).
           </p>
         </div>
@@ -771,14 +773,14 @@ function IngestControls({
 }): JSX.Element {
   return (
     <div className="mt-2">
-      <p className="text-[11px] leading-relaxed text-slate-500">
+      <p className="text-[11px] leading-relaxed text-[#64748b]">
         심평원 진료 <b>JSON</b> 또는 KB 보장분석 <b>PDF</b> 원본의 형식·크기를 검증하고, 원본 해시(provenance)·추출 가능 여부를 확인합니다.
         JSON 은 관측된 필드만 매핑(추측 안 함), PDF 는 <b>자동 담보 추출 안 함</b>(페이지 원문만, 사람이 약관 대조·입력). 실포맷 정확도 미검증.
       </p>
       <input type="file" accept=".json,application/json,.pdf,application/pdf" data-testid="ingest-file"
         onChange={(e) => void onFile(e.target.files?.[0])}
-        className="mt-2 block w-full text-[12px] text-slate-300 file:mr-3 file:rounded-lg file:border file:border-slate-700 file:bg-white file:px-3 file:py-1.5 file:text-[12px] file:font-bold file:text-slate-200" />
-      {busy ? <p className="mt-2 text-[12px] text-slate-500"><Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin" />검증 중…</p> : null}
+        className="mt-2 block w-full text-[12px] text-[#334155] file:mr-3 file:rounded-lg file:border file:border-[#cbd5e1] file:bg-white file:px-3 file:py-1.5 file:text-[12px] file:font-bold file:text-[#1e293b]" />
+      {busy ? <p className="mt-2 text-[12px] text-[#64748b]"><Loader2 className="mr-1 inline h-3.5 w-3.5 animate-spin" />검증 중…</p> : null}
       {result ? (
         <div className={`mt-2 rounded-xl border px-3 py-2.5 text-[12px] ${result.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`} data-testid="ingest-result">
           <div className="font-bold">{result.ok ? '검증 통과' : '검증 실패/확인 필요'} — {result.fileName} ({result.bytes.toLocaleString('ko-KR')}B)</div>
@@ -808,13 +810,13 @@ function IngestControls({
 
 function SavedRunRow({ r, busy, active, onLoad }: { r: SavedRunSummary; busy: boolean; active: boolean; onLoad: () => void }): JSX.Element {
   return (
-    <li className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[11px]">
-      <span className="font-mono text-slate-400">{r.id.slice(0, 8)}…</span>
-      <span className="text-slate-500">규칙 {r.rulesVersion || '?'}</span>
-      <span className="text-slate-500">{r.createdAt ? new Date(r.createdAt).toLocaleString('ko-KR') : ''}</span>
+    <li className="flex flex-wrap items-center gap-2 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[11px]">
+      <span className="font-mono text-[#475569]">{r.id.slice(0, 8)}…</span>
+      <span className="text-[#64748b]">규칙 {r.rulesVersion || '?'}</span>
+      <span className="text-[#64748b]">{r.createdAt ? new Date(r.createdAt).toLocaleString('ko-KR') : ''}</span>
       {active ? <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">현재 로드됨</span> : null}
       <button type="button" onClick={onLoad} disabled={busy || active} data-testid="history-load"
-        className="ml-auto rounded border border-slate-700 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-200 disabled:opacity-50">
+        className="ml-auto rounded border border-[#cbd5e1] bg-white px-2 py-0.5 text-[11px] font-bold text-[#1e293b] disabled:opacity-50">
         {busy ? '불러오는 중…' : active ? '불러옴' : '불러오기'}
       </button>
     </li>
@@ -824,7 +826,7 @@ function SavedRunRow({ r, busy, active, onLoad }: { r: SavedRunSummary; busy: bo
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }): JSX.Element {
   return (
     <button type="button" onClick={onClick}
-      className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${active ? 'border-[#c6982f] bg-[#fdf7ea] text-[#8a6a1f]' : 'border-slate-700 bg-white text-slate-400'}`}>
+      className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${active ? 'border-[#2272eb] bg-[#fdf7ea] text-[#8a6a1f]' : 'border-[#cbd5e1] bg-white text-[#475569]'}`}>
       {children}
     </button>
   )
@@ -848,15 +850,15 @@ function CandidateCard({
   const [open, setOpen] = useState(false)
   const effStatus = review?.status ?? c.status
   return (
-    <div className="rounded-xl border border-slate-800 bg-white p-3">
+    <div className="rounded-xl border border-[#e2e8f0] bg-white p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${STATUS_TONE[effStatus]}`}>{STATUS_LABEL[effStatus]}</span>
-        <span className="text-[13px] font-bold text-slate-100">{c.coverageName}</span>
-        <span className="text-[11px] text-slate-500">{c.insurer} · {c.category}</span>
+        <span className="text-[13px] font-bold text-[#0e1e3a]">{c.coverageName}</span>
+        <span className="text-[11px] text-[#64748b]">{c.insurer} · {c.category}</span>
         <span className="ml-auto text-[12px] font-bold text-[#8a6a1f]">{wonOrNull(c.estimatedAmount)}</span>
       </div>
-      {c.amountBasis ? <p className="mt-1 text-[11px] text-slate-500">금액 근거: {c.amountBasis}</p> : <p className="mt-1 text-[11px] text-slate-500">금액 근거: 미산정(약관/증빙 필요)</p>}
-      <ul className="mt-1.5 list-disc pl-5 text-[11px] leading-relaxed text-slate-300">
+      {c.amountBasis ? <p className="mt-1 text-[11px] text-[#64748b]">금액 근거: {c.amountBasis}</p> : <p className="mt-1 text-[11px] text-[#64748b]">금액 근거: 미산정(약관/증빙 필요)</p>}
+      <ul className="mt-1.5 list-disc pl-5 text-[11px] leading-relaxed text-[#334155]">
         {c.reasons.map((r, i) => <li key={i}>{r}</li>)}
       </ul>
       {c.missingDocs.length ? (
@@ -866,15 +868,15 @@ function CandidateCard({
           ))}
         </div>
       ) : null}
-      {c.dedupeGroupId ? <p className="mt-1 text-[10px] text-slate-500">중복 합산 방지 그룹: {c.dedupeGroupId}</p> : null}
+      {c.dedupeGroupId ? <p className="mt-1 text-[10px] text-[#64748b]">중복 합산 방지 그룹: {c.dedupeGroupId}</p> : null}
 
-      <button type="button" onClick={() => setOpen((v) => !v)} className="mt-2 text-[11px] font-semibold text-slate-400 hover:text-slate-200">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="mt-2 text-[11px] font-semibold text-[#475569] hover:text-[#1e293b]">
         {open ? '원본 대조·검토 접기' : '원본 대조·검토 열기'}
       </button>
       {open ? (
-        <div className="mt-2 space-y-2 rounded-lg border border-slate-800 bg-slate-950 p-2.5 text-[11px] text-slate-200">
+        <div className="mt-2 space-y-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2.5 text-[11px] text-[#1e293b]">
           <div>
-            <div className="font-semibold text-slate-400">원본 대조(provenance)</div>
+            <div className="font-semibold text-[#475569]">원본 대조(provenance)</div>
             <ul className="mt-0.5 list-disc pl-5">
               {c.sources.map((s, i) => (
                 <li key={i}>
@@ -887,23 +889,23 @@ function CandidateCard({
                 </li>
               ))}
             </ul>
-            <div className="mt-0.5 text-slate-500">연결 진료: {c.treatmentEventIds.join(', ')} · 규칙 {c.rulesVersion}</div>
+            <div className="mt-0.5 text-[#64748b]">연결 진료: {c.treatmentEventIds.join(', ')} · 규칙 {c.rulesVersion}</div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-slate-400">사람 검토:</span>
+            <span className="font-semibold text-[#475569]">사람 검토:</span>
             <select value={review?.status ?? c.status} onChange={(e) => onReview({ status: e.target.value as ClaimStatus })} data-testid="review-status"
-              className="rounded border border-slate-700 bg-white px-1.5 py-1 text-[11px] text-slate-100">
+              className="rounded border border-[#cbd5e1] bg-white px-1.5 py-1 text-[11px] text-[#0e1e3a]">
               {STATUS_ORDER.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
             </select>
             <input value={review?.note ?? ''} onChange={(e) => onReview({ note: e.target.value })} placeholder="검토 메모" data-testid="review-note"
-              className="min-w-0 flex-1 rounded border border-slate-700 bg-white px-2 py-1 text-[11px] text-slate-100" />
+              className="min-w-0 flex-1 rounded border border-[#cbd5e1] bg-white px-2 py-1 text-[11px] text-[#0e1e3a]" />
             {canSaveReview ? (
               <button type="button" onClick={onSaveReview} disabled={reviewBusy}
-                className="rounded border border-slate-700 bg-white px-2 py-1 text-[11px] font-bold text-slate-200 disabled:opacity-50">
+                className="rounded border border-[#cbd5e1] bg-white px-2 py-1 text-[11px] font-bold text-[#1e293b] disabled:opacity-50">
                 {reviewBusy ? '저장 중…' : '검토 저장'}
               </button>
             ) : (
-              <span className="text-[10px] text-slate-500">검토 서버 저장은 "서버에 저장" 후 가능</span>
+              <span className="text-[10px] text-[#64748b]">검토 서버 저장은 "서버에 저장" 후 가능</span>
             )}
           </div>
         </div>

@@ -52,11 +52,11 @@ export default function FaxUsageCard(): JSX.Element {
   }
 
   return (
-    <div className="rounded-2xl border border-[#cbd5e1] bg-white p-4 shadow-sm">
+    <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="flex items-center gap-1.5 text-[14px] font-extrabold text-[#0e1e3a]">
-            <Receipt className="h-4 w-4 text-[#c6982f]" /> {manager ? 'FC별 팩스 사용료' : '내 팩스 사용료'}
+            <Receipt className="h-4 w-4 text-[#2272eb]" /> {manager ? 'FC별 팩스 사용료' : '내 팩스 사용료'}
           </h3>
           <p className="text-[11px] text-[#64748b]">자동청구 팩스 1장당 {FAX_PRICE_PER_PAGE}원(VAT 포함) · 발송 완료 건만 집계</p>
         </div>
@@ -113,7 +113,7 @@ export default function FaxUsageCard(): JSX.Element {
                 <td className="py-1.5 font-extrabold">합계</td>
                 <td className="py-1.5 text-right">{total.sends}건</td>
                 <td className="py-1.5 text-right">{total.pages}장</td>
-                <td className="py-1.5 text-right font-extrabold text-[#b0821f]">{formatWon(faxCost(total.pages))}</td>
+                <td className="py-1.5 text-right font-extrabold text-[#1b64da]">{formatWon(faxCost(total.pages))}</td>
               </tr>
             </tfoot>
           ) : null}

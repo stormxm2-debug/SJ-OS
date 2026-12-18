@@ -144,18 +144,18 @@ export default function ClaimFaxPanel({
   const noCompanies = plan.perCompany.length === 0
 
   return (
-    <div className="rounded-2xl border border-[#c6982f]/40 bg-white p-4 shadow-sm sm:p-5">
+    <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
       <div className="mb-1 flex items-center gap-1.5">
-        <Printer className="h-4 w-4 text-[#b0821f]" />
-        <h3 className="text-sm font-extrabold text-slate-100">자동청구 · 팩스 동시 접수</h3>
+        <Printer className="h-4 w-4 text-[#1b64da]" />
+        <h3 className="text-sm font-extrabold text-[#0e1e3a]">자동청구 · 팩스 동시 접수</h3>
       </div>
-      <p className="mb-3 text-[12px] leading-5 text-slate-500">
-        AI가 분석한 회사·담보에 맞춰 <b className="text-slate-300">회사별로 필요한 서류만</b> 자동 배정했습니다. 확인 후 최대{' '}
+      <p className="mb-3 text-[12px] leading-5 text-[#64748b]">
+        AI가 분석한 회사·담보에 맞춰 <b className="text-[#334155]">회사별로 필요한 서류만</b> 자동 배정했습니다. 확인 후 최대{' '}
         {MAX_TARGETS}개사에 동시에 팩스로 접수합니다.
       </p>
 
       {noCompanies ? (
-        <div className="rounded-xl border border-slate-800 bg-slate-950 p-3 text-[12px] text-slate-400">
+        <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[12px] text-[#475569]">
           분석에서 청구 대상 보험사를 찾지 못했습니다. 증권을 함께 올리면 회사별 자동 배정이 정확해집니다.
         </div>
       ) : (
@@ -169,7 +169,7 @@ export default function ClaimFaxPanel({
                 key={c.insurer}
                 className={[
                   'rounded-xl border p-3 transition',
-                  on ? 'border-[#c6982f] bg-[#faf6ec]' : 'border-slate-800 bg-slate-950'
+                  on ? 'border-[#2272eb] bg-[#faf6ec]' : 'border-[#e2e8f0] bg-[#f8fafc]'
                 ].join(' ')}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -179,13 +179,13 @@ export default function ClaimFaxPanel({
                       checked={on}
                       disabled={disabled}
                       onChange={() => toggleCompany(c.insurer)}
-                      className="h-4 w-4 accent-[#c6982f]"
+                      className="h-4 w-4 accent-[#2272eb]"
                     />
-                    <Building2 className="h-4 w-4 text-slate-500" />
-                    <span className="text-[13px] font-bold text-slate-100">{c.insurer}</span>
+                    <Building2 className="h-4 w-4 text-[#64748b]" />
+                    <span className="text-[13px] font-bold text-[#0e1e3a]">{c.insurer}</span>
                   </label>
                   {fax ? (
-                    <span className="text-[10px] font-semibold text-slate-500">FAX {fax.fax}</span>
+                    <span className="text-[10px] font-semibold text-[#64748b]">FAX {fax.fax}</span>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600">
                       <AlertTriangle className="h-3 w-3" /> 팩스번호 미등록
@@ -196,7 +196,7 @@ export default function ClaimFaxPanel({
                 {on ? (
                   <div className="mt-2 flex flex-wrap gap-1.5 pl-6">
                     {plan.faxableIndexes.length === 0 ? (
-                      <span className="text-[11px] text-slate-500">보낼 수 있는 서류가 없습니다 (증권·약관은 제외).</span>
+                      <span className="text-[11px] text-[#64748b]">보낼 수 있는 서류가 없습니다 (증권·약관은 제외).</span>
                     ) : (
                       plan.faxableIndexes.map((i) => {
                         const picked = (fileSel[c.insurer] ?? new Set()).has(i)
@@ -208,8 +208,8 @@ export default function ClaimFaxPanel({
                             className={[
                               'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition',
                               picked
-                                ? 'border-[#c6982f] bg-[#0e1e3a] text-[#e6c877]'
-                                : 'border-slate-800 bg-white text-slate-400'
+                                ? 'border-[#2272eb] bg-[#2272eb] text-white'
+                                : 'border-[#e2e8f0] bg-white text-[#475569]'
                             ].join(' ')}
                           >
                             <FileText className="h-3 w-3" />
@@ -253,13 +253,13 @@ export default function ClaimFaxPanel({
             onChange={(e) => setNote(e.target.value)}
             rows={2}
             placeholder="접수 메모(선택) — 예: 통원 3회분, 골절 부위 좌측 손목"
-            className="mt-3 w-full rounded-xl border border-slate-800 bg-slate-950 p-2.5 text-[12px] leading-5 text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+            className="mt-3 w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2.5 text-[12px] leading-5 text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
           />
-          <label className="mt-2 flex items-start gap-2 rounded-xl border border-slate-800 bg-slate-950 p-3 text-[12px] leading-5 text-slate-300">
-            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#c6982f]" />
+          <label className="mt-2 flex items-start gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[12px] leading-5 text-[#334155]">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#2272eb]" />
             <span>
-              고객에게 <b className="text-slate-100">청구 위임을 확인</b>받았으며, 위 서류를 선택한 보험사에 팩스로 접수하는 데 동의합니다.
-              <span className="mt-0.5 block text-[11px] text-slate-500">민감 정보가 포함된 서류입니다 — 회사·서류가 맞는지 한 번 더 확인하세요.</span>
+              고객에게 <b className="text-[#0e1e3a]">청구 위임을 확인</b>받았으며, 위 서류를 선택한 보험사에 팩스로 접수하는 데 동의합니다.
+              <span className="mt-0.5 block text-[11px] text-[#64748b]">민감 정보가 포함된 서류입니다 — 회사·서류가 맞는지 한 번 더 확인하세요.</span>
             </span>
           </label>
 
@@ -269,14 +269,14 @@ export default function ClaimFaxPanel({
             disabled={!canSend}
             className={[
               'mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-[13px] font-extrabold transition',
-              canSend ? 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877] hover:brightness-125' : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
+              canSend ? 'bg-[#2272eb] text-white hover:brightness-125' : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
             ].join(' ')}
           >
             {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
             {sending ? '팩스 접수 중…' : `팩스 동시 접수 (${targets.filter((t) => t.fileIndexes.length > 0).length}개사)`}
           </button>
           {estPages > 0 ? (
-            <p className="mt-1.5 text-center text-[11px] font-semibold text-slate-400">
+            <p className="mt-1.5 text-center text-[11px] font-semibold text-[#475569]">
               이번 발송 약 {estPages}장 · {formatWon(faxCost(estPages))} (내 팩스 사용료로 정산)
             </p>
           ) : null}
@@ -294,7 +294,7 @@ export default function ClaimFaxPanel({
 
 function NotConfiguredCard(): JSX.Element {
   return (
-    <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-[12px] leading-5 text-amber-800">
+    <div className="mt-3 rounded-xl border border-[#fcd34d] bg-amber-50 p-3 text-[12px] leading-5 text-amber-800">
       <div className="mb-1 flex items-center gap-1.5 font-extrabold">
         <AlertTriangle className="h-4 w-4" /> 자동청구(팩스) 설정 전입니다
       </div>
