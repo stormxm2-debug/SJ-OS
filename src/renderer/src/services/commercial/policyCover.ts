@@ -399,24 +399,24 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
 <html lang="ko"><head><meta charset="utf-8"/>
 <title>${who}님께 드리는 편지 · 보장 안내서</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Nanum+Pen+Script&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Noto+Serif+KR:wght@500;700;900&family=Nanum+Pen+Script&display=swap');
   :root{
-    --serif:'Gowun Batang','Nanum Myeongjo','Apple Myungjo','바탕',serif;
+    --serif:'Noto Serif KR','Nanum Myeongjo','Apple Myungjo','바탕',serif;
     --hand:'Nanum Pen Script','Gowun Batang',cursive;
     --sans:'Pretendard','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
-    /* 앱 새 디자인(D안)과 같은 색 — 흰 바탕 · 남색 글씨 · 파랑 강조 */
-    --paper:#ffffff; --card:#f6f9fe; --ink:#334155; --ink2:#0e1e3a;
-    --green:#163a73; --green2:#2272eb; --green-soft:#eef5ff; --green-line:#cfe3ff;
-    --gold:#2272eb; --gold2:#9cc3ff; --gold-soft:#e8f3ff;
-    --brick:#d92d4b; --muted:#64748b; --line:#e2e8f0;
+    /* 고급 안내서 색 — 미드나잇 남색 · 샴페인 금색 · 따뜻한 흰 바탕 */
+    --paper:#ffffff; --card:#faf8f4; --ink:#3a4150; --ink2:#0b1a33;
+    --green:#0b1a33; --green2:#a9844a; --green-soft:#f7f2e8; --green-line:#e8dcc4;
+    --gold:#b8925a; --gold2:#d9bf8c; --gold-soft:#f7f2e8;
+    --brick:#9e2a3a; --muted:#7a8191; --line:#e8e3d8;
   }
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  html, body { margin: 0; padding: 0; background: #e9eef5; }
+  html, body { margin: 0; padding: 0; background: #e7e3da; }
   body { font-family: var(--sans); color: var(--ink); line-height: 1.6; letter-spacing: -0.005em; }
   .page { width: 210mm; height: 297mm; margin: 0 auto; background: var(--paper); position: relative; overflow: hidden; display: flex; flex-direction: column; page-break-after: always; }
   .page:last-child { page-break-after: auto; }
-  .page.tint { background: linear-gradient(180deg, #ffffff 0%, #f3f7fd 100%); }
+  .page.tint { background: #faf8f4; }
 
   .ph { display: flex; justify-content: space-between; align-items: baseline; padding: 11mm 17mm 4mm; }
   .brand2 { font-family: var(--sans); font-size: 10.5pt; letter-spacing: 0.24em; color: var(--green); font-weight: 800; }
@@ -425,54 +425,56 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .pf i { color: var(--gold); font-style: normal; margin: 0 0.4mm; }
   .pc { padding: 7mm 17mm 0; flex: 1; display: flex; flex-direction: column; }
 
-  .lead-num { font-family: var(--sans); font-size: 10pt; font-weight: 800; letter-spacing: 0.12em; color: var(--green2); line-height: 1; margin-bottom: 3mm; }
+  .lead-num { font-family: var(--sans); font-size: 9pt; font-weight: 700; letter-spacing: 0.22em; color: var(--gold); line-height: 1; margin-bottom: 3mm; }
   .lead-num.gold { color: var(--gold); }
-  h2 { margin: 0; font-size: 23pt; line-height: 1.34; font-weight: 800; color: var(--ink2); letter-spacing: -0.01em; }
+  h2 { margin: 0 0 1mm; font-family: var(--serif); font-size: 23pt; line-height: 1.36; font-weight: 700; color: var(--ink2); letter-spacing: -0.01em; }
   h3.mini { margin: 7mm 0 3mm; font-size: 13pt; font-weight: 700; color: var(--green); display: flex; align-items: center; gap: 2.5mm; }
   h3.mini:before { content: ''; width: 5mm; height: 0.6mm; background: var(--gold); }
   .lead { margin: 4mm 0 5mm; font-size: 11.5pt; line-height: 1.85; color: #334155; }
   .lead b, .story b, .closing b, .cope b, .refer-p b, .promise b, .pullbox b, .sc-note b { color: var(--green); font-weight: 700; }
-  .weave { margin-top: auto; font-family: var(--sans); font-size: 10.5pt; font-weight: 700; color: var(--green2); line-height: 1.6; padding: 3.5mm 4.5mm; background: var(--gold-soft); border-radius: 2.5mm; margin-bottom: 2mm; }
+  .weave { margin-top: auto; font-family: var(--serif); font-size: 10.5pt; font-weight: 500; color: var(--ink2); line-height: 1.7; padding: 3.5mm 0 0; border-top: 0.3mm solid var(--gold2); margin-bottom: 2mm; }
 
-  /* 표지 — 위: 그림 + 제목, 아래: 인사 · 보장 한눈에 · 연락 시점 · 담당자 */
-  .cover { background: #ffffff; }
-  .hero { position: relative; height: 112mm; background: linear-gradient(180deg, #dceaff 0%, #eef5ff 60%, #ffffff 100%); overflow: hidden; }
-  .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 62%; }
-  .hero:after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 16mm; background: linear-gradient(180deg, rgba(255,255,255,0) 0%, #ffffff 100%); }
+  /* 표지 — 미드나잇 남색 한 장 + 실크·금선 그림 + 명조 제목 + 금색 가는 선 */
+  .cover { background: #0b1a33; color: #ffffff; }
+  .hero { position: relative; height: 118mm; background: #0b1a33; overflow: hidden; }
+  .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 70%; }
+  .hero:after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 22mm; background: linear-gradient(180deg, rgba(11,26,51,0) 0%, #0b1a33 100%); }
   .hero-top, .hero-title { position: relative; z-index: 1; }
-  .hero-top { display: flex; justify-content: space-between; align-items: baseline; padding: 11mm 17mm 0; }
-  .hero-top .brand2 { color: #0e1e3a; }
-  .hero-top .phr { color: #335; font-family: var(--sans); font-size: 7.5pt; letter-spacing: 0.2em; opacity: 0.7; }
-  .hero-title { padding: 9mm 17mm 0; }
-  .eyebrow { font-size: 10pt; font-weight: 700; letter-spacing: 0.08em; color: #1b64da; margin-bottom: 3mm; }
-  .cover h1 { margin: 0; font-size: 31pt; line-height: 1.25; font-weight: 900; letter-spacing: -0.02em; color: #0e1e3a; }
-  .cover h1 em { font-style: normal; color: #2272eb; }
-  .cover-body { padding: 0 17mm; display: flex; flex-direction: column; gap: 4.5mm; }
-  .cover-msg { margin: 0; font-size: 10.5pt; line-height: 1.8; color: #334155; }
-  .glance { border: 0.3mm solid #cfe3ff; background: #f6f9fe; border-radius: 3.5mm; padding: 4.5mm 5.5mm; }
-  .glance-h { font-size: 12.5pt; font-weight: 800; color: #0e1e3a; margin-bottom: 3mm; }
-  .glance-info { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 6mm; padding-bottom: 3mm; border-bottom: 0.25mm dashed #cfe3ff; }
-  .glance-info .kv { display: flex; justify-content: space-between; gap: 3mm; font-size: 10pt; }
-  .glance-info .kv span { color: #64748b; white-space: nowrap; }
-  .glance-info .kv b { color: #0e1e3a; font-weight: 700; text-align: right; }
-  .glance-cov { list-style: none; margin: 3mm 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1.6mm 6mm; }
-  .glance-cov li { position: relative; padding-left: 5mm; font-size: 10pt; line-height: 1.5; color: #0e1e3a; font-weight: 500; }
-  .glance-cov li:before { content: '✓'; position: absolute; left: 0; color: #2272eb; font-weight: 900; }
-  .glance-more { margin-top: 2mm; font-size: 8.5pt; color: #64748b; }
-  .glance .empty { font-size: 10pt; color: #64748b; }
-  .call { border-radius: 3.5mm; background: #0e1e3a; color: #ffffff; padding: 4mm 5.5mm; }
-  .call-h { font-size: 11.5pt; font-weight: 800; margin-bottom: 2mm; color: #ffffff; }
+  .hero-top { display: flex; justify-content: space-between; align-items: baseline; padding: 12mm 18mm 0; }
+  .hero-top .brand2 { color: #d9bf8c; letter-spacing: 0.32em; }
+  .hero-top .phr { color: rgba(217,191,140,0.75); font-family: var(--sans); font-size: 7pt; letter-spacing: 0.28em; }
+  .hero-title { padding: 15mm 18mm 0; }
+  .eyebrow { font-size: 8.5pt; font-weight: 500; letter-spacing: 0.32em; color: #d9bf8c; margin-bottom: 5mm; display: flex; align-items: center; gap: 3mm; }
+  .eyebrow:before { content: ''; width: 9mm; height: 0.3mm; background: #b8925a; }
+  .cover h1 { margin: 0; font-family: var(--serif); font-size: 32pt; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; color: #ffffff; }
+  .cover h1 em { font-style: normal; color: #e3cb98; }
+  .cover-body { padding: 0 18mm; display: flex; flex-direction: column; gap: 5mm; }
+  .cover-msg { margin: 0; font-family: var(--serif); font-size: 10.5pt; line-height: 1.9; color: rgba(255,255,255,0.82); padding-left: 4mm; border-left: 0.4mm solid #b8925a; }
+  .glance { background: #ffffff; color: #0b1a33; border-radius: 1.5mm; padding: 5mm 6mm 5mm; border-top: 1.2mm solid #b8925a; }
+  .glance-h { font-family: var(--serif); font-size: 13pt; font-weight: 700; color: #0b1a33; margin-bottom: 3.2mm; letter-spacing: -0.01em; }
+  .glance-info { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 7mm; padding-bottom: 3.2mm; border-bottom: 0.25mm solid #e8dcc4; }
+  .glance-info .kv { display: flex; justify-content: space-between; gap: 3mm; font-size: 9.8pt; }
+  .glance-info .kv span { color: #7a8191; white-space: nowrap; }
+  .glance-info .kv b { color: #0b1a33; font-weight: 700; text-align: right; }
+  .glance-cov { list-style: none; margin: 3.2mm 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1.8mm 7mm; }
+  .glance-cov li { position: relative; padding-left: 5mm; font-size: 9.8pt; line-height: 1.5; color: #0b1a33; font-weight: 500; }
+  .glance-cov li:before { content: '◆'; position: absolute; left: 0; top: 0.3mm; font-size: 6.5pt; color: #b8925a; }
+  .glance-more { margin-top: 2mm; font-size: 8.3pt; color: #7a8191; }
+  .glance .empty { font-size: 9.8pt; color: #7a8191; }
+  .call { border: 0.3mm solid rgba(217,191,140,0.55); border-radius: 1.5mm; padding: 4.2mm 6mm; }
+  .call-h { font-family: var(--serif); font-size: 11.5pt; font-weight: 700; margin-bottom: 2.4mm; color: #e3cb98; }
   .call ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.6mm; }
-  .call li { font-size: 9.8pt; line-height: 1.5; color: rgba(255,255,255,0.85); padding-left: 3.5mm; position: relative; }
-  .call li:before { content: ''; position: absolute; left: 0; top: 2mm; width: 1.4mm; height: 1.4mm; border-radius: 50%; background: #9cc3ff; }
+  .call li { font-size: 9.6pt; line-height: 1.5; color: rgba(255,255,255,0.8); padding-left: 4mm; position: relative; }
+  .call li:before { content: ''; position: absolute; left: 0; top: 2.1mm; width: 1.3mm; height: 0.3mm; background: #d9bf8c; }
   .call li b { color: #ffffff; font-weight: 700; }
-  .cover-bot { margin-top: auto; display: flex; align-items: center; gap: 10mm; padding: 5mm 17mm 11mm; border-top: 0.3mm solid #e2e8f0; }
-  .cover-bot small { display: block; font-size: 7.5pt; color: #64748b; letter-spacing: 0.06em; margin-bottom: 0.8mm; }
-  .cover-bot b { font-size: 11pt; color: #0e1e3a; font-weight: 800; }
-  .cb-fc { display: flex; align-items: center; gap: 3mm; flex: 1; }
-  .cb-fc span { display: block; font-size: 8.5pt; color: #64748b; }
-  .cb-fc .seal { width: 13mm; height: 13mm; color: #2272eb; }
-  .cb-tel b { color: #2272eb; font-size: 12pt; }
+  .cover-bot { margin-top: auto; display: flex; align-items: center; gap: 10mm; padding: 5.5mm 18mm 12mm; border-top: 0.3mm solid rgba(217,191,140,0.35); }
+  .cover-bot small { display: block; font-size: 7pt; color: rgba(217,191,140,0.8); letter-spacing: 0.18em; margin-bottom: 1mm; }
+  .cover-bot b { font-size: 11pt; color: #ffffff; font-weight: 700; }
+  .cb-fc { display: flex; align-items: center; gap: 3.5mm; flex: 1; }
+  .cb-fc b { font-family: var(--serif); font-size: 13pt; }
+  .cb-fc span { display: block; font-size: 8.3pt; color: rgba(255,255,255,0.65); }
+  .cb-fc .seal { width: 13mm; height: 13mm; color: #d9bf8c; }
+  .cb-tel b { color: #e3cb98; font-size: 12pt; letter-spacing: 0.02em; }
 
   /* 인장 seal */
   .seal { display: inline-block; width: 15mm; height: 15mm; color: var(--gold); flex-shrink: 0; }
@@ -494,7 +496,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .ages { width: 100%; border-collapse: separate; border-spacing: 0; border: 0.3mm solid var(--line); border-radius: 2mm; overflow: hidden; }
   .ages th, .ages td { padding: 3mm 3mm; text-align: left; vertical-align: top; font-size: 10pt; line-height: 1.5; border-bottom: 0.25mm solid var(--line); }
   .ages thead th { background: var(--green); color: #ffffff; font-weight: 700; font-size: 9pt; font-family: var(--sans); }
-  .ages tbody tr:nth-child(even) td { background: rgba(34,114,235,0.04); }
+  .ages tbody tr:nth-child(even) td { background: rgba(184,146,90,0.05); }
   .ages tbody tr:last-child td { border-bottom: none; }
   .ages .age { color: var(--green); font-weight: 700; white-space: nowrap; }
   .ages td.cost { color: var(--brick); font-weight: 700; white-space: nowrap; font-family: var(--sans); font-size: 9.5pt; }
@@ -531,7 +533,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .surg { width: 100%; border-collapse: separate; border-spacing: 0; border: 0.3mm solid var(--line); border-radius: 2mm; overflow: hidden; margin-top: 1mm; }
   .surg th, .surg td { padding: 2.7mm 4mm; text-align: left; font-size: 10pt; border-bottom: 0.25mm solid var(--line); vertical-align: baseline; }
   .surg thead th { background: var(--green); color: #ffffff; font-family: var(--sans); font-weight: 700; font-size: 8.8pt; }
-  .surg tbody tr:nth-child(even) td { background: rgba(34,114,235,0.04); }
+  .surg tbody tr:nth-child(even) td { background: rgba(184,146,90,0.05); }
   .surg tbody tr:last-child td { border-bottom: none; }
   .surg .nm { font-weight: 700; color: var(--ink2); }
   .surg .amt { color: var(--brick); font-weight: 700; font-family: var(--sans); font-size: 9.8pt; white-space: nowrap; text-align: right; }
@@ -541,8 +543,8 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .bars { display: grid; gap: 2.8mm; margin: 1mm 0 3mm; }
   .bar { display: grid; grid-template-columns: 33mm 1fr 17mm; align-items: center; gap: 3mm; }
   .bar .bl { font-family: var(--sans); font-size: 9pt; color: #334155; }
-  .bar .btrack { background: #e8eef6; border-radius: 1mm; height: 6.5mm; overflow: hidden; }
-  .bar .bfill { height: 100%; background: linear-gradient(90deg, #d92d4b, #fb7185); border-radius: 1mm; }
+  .bar .btrack { background: #efe9dd; border-radius: 1mm; height: 6.5mm; overflow: hidden; }
+  .bar .bfill { height: 100%; background: linear-gradient(90deg, #9e2a3a, #c9707c); border-radius: 1mm; }
   .bar .bv { font-family: var(--sans); font-weight: 800; color: var(--brick); font-size: 10pt; text-align: right; white-space: nowrap; }
   .bar.total { border-top: 0.3mm solid var(--line); padding-top: 2.5mm; margin-top: 0.5mm; }
   .bar.total .bl { font-weight: 800; color: var(--ink2); font-size: 10pt; }
@@ -587,7 +589,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .feelings { display: grid; gap: 2.6mm; margin: 4mm 0 5mm; }
   .feel { background: var(--card); border: 0.3mm solid var(--line); border-left: 1mm solid var(--gold2); border-radius: 0 2mm 2mm 0; padding: 3mm 4.5mm; font-size: 11pt; color: var(--ink2); }
   /* 숨은 보험금 와이드 스탯 */
-  .statwide { background: linear-gradient(135deg, #2272eb 0%, #163a73 100%); color: #ffffff; border-radius: 3mm; padding: 5mm 6mm; margin-bottom: 1mm; display: flex; align-items: baseline; gap: 5mm; flex-wrap: wrap; }
+  .statwide { background: linear-gradient(135deg, #1c3358 0%, #0b1a33 100%); color: #ffffff; border-radius: 3mm; padding: 5mm 6mm; margin-bottom: 1mm; display: flex; align-items: baseline; gap: 5mm; flex-wrap: wrap; }
   .statwide b { font-family: var(--sans); font-size: 25pt; font-weight: 800; color: #ffffff; line-height: 1; flex-shrink: 0; }
   .statwide .sw-t { flex: 1; min-width: 70mm; }
   .statwide .sw-t span { display: block; font-size: 10.5pt; line-height: 1.6; color: rgba(255,255,255,0.92); }
@@ -611,7 +613,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .cope li:before { content: '✓'; position: absolute; left: 0; color: var(--green2); font-weight: 800; }
 
   /* 리프레임 */
-  .bignum { background: linear-gradient(135deg, #2272eb 0%, #163a73 100%); color: #ffffff; border-radius: 4mm; padding: 9mm 6mm; text-align: center; margin-bottom: 5mm; }
+  .bignum { background: linear-gradient(135deg, #1c3358 0%, #0b1a33 100%); color: #ffffff; border-radius: 4mm; padding: 9mm 6mm; text-align: center; margin-bottom: 5mm; }
   .bn-cap { font-size: 10pt; color: var(--gold2); margin-bottom: 2mm; }
   .bn-main { font-family: var(--sans); font-size: 38pt; font-weight: 800; color: #ffffff; line-height: 1.05; letter-spacing: -0.02em; }
   .bn-sub { margin-top: 2.5mm; font-size: 10.5pt; color: rgba(255,255,255,0.85); font-family: var(--sans); }
