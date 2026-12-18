@@ -686,12 +686,36 @@ function FullView({ g }: { g: CoverageGrid }): JSX.Element {
   const seen = new Set<string>()
   // 칸 너비는 글자에 맞춰 좁게 — 표는 화면을 꽉 채우지 않고 필요한 만큼만
   const W = 96
-  const W_GROUP = 84
+  const W_GROUP = 98
+  const W_TOTAL = 122
   const W_LABEL = 168
-  const LINE = 'border-b border-[#94a3b8]'
+  const LINE = 'border-b border-[#cbd5e1]'
   const TD = `${LINE} overflow-hidden text-ellipsis whitespace-nowrap px-2.5 py-2.5 text-right text-[13.5px] tabular-nums`
   const dash = <span className="text-[#64748b]">–</span>
-  const cell = (v: GridValue | undefined): JSX.Element => (v != null && isVal(v) ? <>{fmtWonWords(v)}</> : dash)
+  /** 숫자는 크게, 단위(억·만원)는 작고 연하게 — 숫자가 먼저 눈에 들어오게 */
+  const amount = (v: GridValue | undefined, unit = 'text-[#64748b]'): JSX.Element => {
+    if (v == null || !isVal(v)) return dash
+    return (
+      <>
+        {fmtWonWords(v)
+          .split(/(억원|만원|억|원)/)
+          .filter(Boolean)
+          .map((part, i) => (/^(억원|만원|억|원)$/.test(part) ? <span key={i} className={`text-[11px] font-semibold ${unit}`}>{part}</span> : <span key={i}>{part}</span>))}
+      </>
+    )
+  }
+  const cell = (v: GridValue | undefined): JSX.Element => amount(v)
+  const num = (v: GridValue): number => (typeof v === 'number' && v > 0 ? v : 0)
+  /** 합계 칸 아래 막대 — 이전·이후 중 큰 쪽을 꽉 찬 길이로 */
+  const bar = (v: GridValue, other: GridValue, color: string): JSX.Element | null => {
+    const max = Math.max(num(v), num(other))
+    if (!max) return null
+    return (
+      <div className="mt-1 h-[5px] w-full rounded-full bg-white/70">
+        <div className="ml-auto h-full rounded-full" style={{ width: `${Math.max(6, Math.round((num(v) / max) * 100))}%`, background: color }} />
+      </div>
+    )
+  }
   const planTh = (p: (typeof tb.plans)[number], i: number, fallback: string): JSX.Element => (
     <th key={p.id} className="border-b-2 border-[#475569] px-2.5 py-2 text-right font-semibold">
       <div className="truncate text-[13px] font-bold text-[#0e1e3a]" title={p.label}>
@@ -705,16 +729,16 @@ function FullView({ g }: { g: CoverageGrid }): JSX.Element {
     </th>
   )
   const won = (n: number): JSX.Element => (n ? <>{n.toLocaleString('ko-KR')}원</> : dash)
-  const B_BG = 'bg-[#cbd5e1]'
-  const A_BG = 'bg-[#a7f3d0]'
+  const B_BG = 'bg-[#e2e8f0]'
+  const A_BG = 'bg-[#d1fae5]'
   return (
     <div className="-mx-1 overflow-x-auto px-1">
-      <table data-no-stack className="table-fixed border-collapse text-[#0e1e3a]" style={{ width: W_GROUP + W_LABEL + (tb.plans.length + ta.plans.length + 2) * W }}>
+      <table data-no-stack className="table-fixed border-collapse text-[#0e1e3a]" style={{ width: W_GROUP + W_LABEL + (tb.plans.length + ta.plans.length) * W + W_TOTAL * 2 }}>
         <colgroup>
           <col style={{ width: W_GROUP }} />
           <col style={{ width: W_LABEL }} />
           {[...tb.plans, null, null, ...ta.plans].map((p, i) => (
-            <col key={p?.id ?? `t${i}`} style={{ width: W }} />
+            <col key={p?.id ?? `t${i}`} style={{ width: p ? W : W_TOTAL }} />
           ))}
         </colgroup>
         <thead>
@@ -745,29 +769,36 @@ function FullView({ g }: { g: CoverageGrid }): JSX.Element {
             const at = x.a?.total ?? null
             const up = isVal(at) && (!isVal(bt) || (typeof at === 'number' && typeof bt === 'number' && at > bt))
             return (
-              <tr key={x.key}>
+              <tr key={x.key} className={first ? 'border-t-2 border-[#475569]' : undefined}>
                 {first ? (
-                  <td rowSpan={span.get(grp)} className={`${LINE} break-keep px-3 py-2.5 align-top text-[13.5px] font-extrabold text-[#0e1e3a]`}>
+                  <td rowSpan={span.get(grp)} className={`${LINE} break-keep px-3 py-2.5 align-top text-[14.5px] font-black text-[#0e1e3a]`}>
                     {(SIMPLE_GROUPS[grp] ?? SIMPLE_GROUPS['기타']).name}
                   </td>
                 ) : null}
                 <td className={`${LINE} break-keep px-3 py-2.5 text-[13.5px] font-bold`}>{(x.b ?? x.a)!.label}</td>
                 {tb.plans.map((p, i) => (
-                  <td key={p.id} className={`${TD} font-bold text-[#0e1e3a]`}>
+                  <td key={p.id} className={`${TD} font-medium text-[#334155]`}>
                     {cell(x.b?.values[i])}
                   </td>
                 ))}
-                <td className={`${TD} font-extrabold ${B_BG}`}>{cell(bt)}</td>
-                <td className={`${TD} font-extrabold ${A_BG} ${up ? 'text-[#065f46]' : ''}`}>{cell(at)}</td>
+                <td className={`${TD} text-[15.5px] font-extrabold ${B_BG}`}>
+                  {cell(bt)}
+                  {bar(bt, at, '#475569')}
+                </td>
+                <td className={`${TD} text-[15.5px] font-extrabold ${A_BG} ${up ? 'text-[#065f46]' : ''}`}>
+                  {up ? <span className="mr-0.5 text-[11px]">▲</span> : null}
+                  {amount(at, up ? 'text-[#047857]' : 'text-[#64748b]')}
+                  {bar(at, bt, up ? '#059669' : '#475569')}
+                </td>
                 {ta.plans.map((p, i) => (
-                  <td key={p.id} className={`${TD} font-bold text-[#0e1e3a]`}>
+                  <td key={p.id} className={`${TD} font-medium text-[#334155]`}>
                     {cell(x.a?.values[i])}
                   </td>
                 ))}
               </tr>
             )
           })}
-          <tr className="text-[13.5px] font-extrabold">
+          <tr className="border-t-2 border-[#475569] text-[14px] font-extrabold">
             <td colSpan={2} className="px-3 py-3">
               월 보험료
             </td>
