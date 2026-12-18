@@ -1,0 +1,192 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ChevronRight, Navigation } from 'lucide-react'
+import { useSession } from '@renderer/navigation/SessionContext'
+import { useNavigation } from '@renderer/navigation/NavigationContext'
+import type { View } from '@renderer/navigation/types'
+import { listScheduleEvents } from '@renderer/services/commercial/scheduleService'
+import type { ScheduleWithCustomer } from '@renderer/services/commercial/supabaseScheduleAdapter'
+import { SCHEDULE_TYPE_LABEL } from '@renderer/services/commercial/scheduleValidation'
+import { listMyLeads } from '@renderer/services/commercial/leadService'
+import { listCustomers } from '@renderer/services/commercial/customerService'
+import { listExemptions, exemptionStatus } from '@renderer/services/commercial/exemptionService'
+import { toBirthdays, upcomingBirthdays } from '@renderer/services/commercial/birthdayService'
+import { listEntriesMonth, listExcelMonth, buildEffectiveMonthly, weightedTotal, currentMonth } from '@renderer/services/commercial/performanceRecordsService'
+import { unrecorded } from '@renderer/services/meeting/meetingRecord'
+import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
+import { isBackOffice } from '@renderer/navigation/roleAccess'
+import { headline, nextEvent, todayProgress, untilLabel } from '@renderer/services/home/todayFocus'
+
+/**
+ * 홈 맨 위 '오늘 한눈에' (2026-12-18 UI 개편 D안).
+ * 한 줄로 내려 읽는 구성: ① 오늘 일정 문장 ② 다음 일정 카드(파란색) ③ 오늘 할 일 ④ 이번 달.
+ * 전부 "내 것"만 센다. 숫자가 0인 할 일은 줄을 숨기고, 다 0이면 "밀린 일이 없어요"를 보여 준다.
+ * 색은 고정 hex (밝은 테마 대비 규칙).
+ */
+
+const RT_TABLES = ['schedule_events', 'leads', 'performance_entries', 'performance_records']
+
+interface Todo {
+  key: string
+  label: string
+  hint?: string
+  count: number
+  unit: string
+  view: View
+}
+
+function hhmm(iso: string): string {
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }): JSX.Element {
+  const { session } = useSession()
+  const { navigate } = useNavigation()
+  const [events, setEvents] = useState<ScheduleWithCustomer[] | null>(null)
+  const [counts, setCounts] = useState<{ leads: number; exemptions: number; birthdays: number } | null>(null)
+  const [monthTotal, setMonthTotal] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const backOffice = isBackOffice(session.role)
+
+  const load = async (): Promise<void> => {
+    // 일정을 먼저 보여 주고, 나머지 숫자는 뒤따라 채운다(하나가 느려도 화면이 멈추지 않게).
+    void listScheduleEvents().then((sch) => setEvents(sch.ok ? sch.events.filter((e) => e.staffId === session.id) : []))
+    void Promise.all([listMyLeads(), listExemptions(), listCustomers({ mineOnly: true })]).then(([leads, ex, cust]) => {
+      setCounts({
+        leads: leads.ok ? leads.leads.filter((l) => l.status === 'new' && !l.firstCallAt).length : 0,
+        exemptions: ex.items.filter((i) => exemptionStatus(i.waitingEnd).key === 'soon').length,
+        birthdays: cust.ok ? upcomingBirthdays(toBirthdays(cust.customers), 7).length : 0
+      })
+    })
+    if (showMonth) {
+      const month = currentMonth()
+      void Promise.all([listEntriesMonth(month), listExcelMonth(month)]).then(([en, ex]) => {
+        const eff = buildEffectiveMonthly(ex.ok ? ex.data : [], en.ok ? en.data : [])
+        const rows = backOffice ? eff : eff.filter((e) => e.staffId === session.id)
+        setMonthTotal(rows.reduce((n, e) => n + weightedTotal({ life: e.life, nonLife: e.nonLife, shortTerm: e.shortTerm }), 0))
+      })
+    }
+  }
+  useEffect(() => {
+    void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.id])
+  useRealtimeSync(RT_TABLES, () => void load())
+  // "1시간 20분 뒤"가 저절로 줄어들게 1분마다 시각만 갱신
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 60000)
+    return () => window.clearInterval(t)
+  }, [])
+
+  const mine = events ?? []
+  const progress = useMemo(() => todayProgress(mine, now), [mine, now])
+  const next = useMemo(() => nextEvent(mine, now), [mine, now])
+  const noRecord = useMemo(() => unrecorded(mine, now).length, [mine, now])
+  const parts = headline(session.name ?? '', progress)
+
+  const allTodos: Todo[] = [
+    { key: 'leads', label: '미통화 신규 DB', hint: '아직 첫 통화 전', count: counts?.leads ?? 0, unit: '건', view: { name: 'leads' } },
+    { key: 'record', label: '아직 안 쓴 만남 기록', count: noRecord, unit: '건', view: { name: 'schedule' } },
+    { key: 'exempt', label: '면책 종료 임박 고객', hint: '7일 이내', count: counts?.exemptions ?? 0, unit: '건', view: { name: 'exemptions' } },
+    { key: 'birth', label: '이번 주 생일 고객', count: counts?.birthdays ?? 0, unit: '명', view: { name: 'birthdays' } }
+  ]
+  const todos = allTodos.filter((t) => t.count > 0)
+  const loadingTodos = events === null || counts === null
+
+  const nextName = next ? next.customerName || next.manualCustomerName || next.title || '일정' : ''
+  const nextType = next ? (SCHEDULE_TYPE_LABEL[next.type] ?? '') : ''
+
+  return (
+    <div className="grid grid-cols-1 gap-3 text-[#0e1e3a] lg:grid-cols-2 lg:gap-4">
+      <div className="space-y-3">
+        {/* ① 오늘 일정 문장 */}
+        <h2 className="px-1 text-[22px] font-extrabold leading-snug text-[#0e1e3a] sm:text-[26px]">
+          {events === null ? (
+            <span className="text-[#94a3b8]">오늘 일정을 확인하고 있어요…</span>
+          ) : (
+            parts.map((p, i) => (
+              <span key={i} className={p.strong ? 'text-[#3182f6]' : undefined}>
+                {p.text}
+              </span>
+            ))
+          )}
+        </h2>
+
+        {/* ② 다음 일정 */}
+        {next ? (
+          <div className="rounded-[22px] bg-[#3182f6] p-5 text-white">
+            <div className="text-[13px] font-semibold text-white/85">다음 일정 · {untilLabel(next.startsAt, now)}</div>
+            <button type="button" onClick={() => navigate({ name: 'schedule' })} className="mt-1 block w-full text-left">
+              <div className="break-words text-[20px] font-extrabold leading-snug text-white sm:text-[22px]">
+                {hhmm(next.startsAt)} {nextName}
+                {nextType ? <span className="ml-1.5 text-[15px] font-bold text-white/90">{nextType}</span> : null}
+              </div>
+              <div className="mt-0.5 break-words text-[13px] text-white/90">{next.location || '위치 미정'}</div>
+            </button>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {next.location ? (
+                <a
+                  href={`https://map.kakao.com/link/search/${encodeURIComponent(next.location)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-xl bg-white px-3.5 py-2 text-[13px] font-extrabold text-[#3182f6]"
+                >
+                  <Navigation className="h-3.5 w-3.5" /> 길찾기
+                </a>
+              ) : null}
+              <button type="button" onClick={() => navigate({ name: 'schedule' })} className="rounded-xl bg-white/20 px-3.5 py-2 text-[13px] font-extrabold text-white">
+                일정 보기
+              </button>
+            </div>
+          </div>
+        ) : events !== null ? (
+          <button type="button" onClick={() => navigate({ name: 'schedule' })} className="flex w-full items-center rounded-[22px] bg-[#e8f3ff] p-5 text-left text-[#1b64da]">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-semibold">다음 일정</span>
+              <span className="mt-0.5 block text-[18px] font-extrabold">잡힌 일정이 없어요. 일정을 등록해 보세요</span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0" />
+          </button>
+        ) : null}
+      </div>
+
+      <div className="space-y-3">
+        {/* ③ 오늘 할 일 */}
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+          <div className="mb-1 text-[13px] font-bold text-[#64748b]">오늘 할 일</div>
+          {loadingTodos ? (
+            <div className="py-3 text-[14px] font-semibold text-[#94a3b8]">확인하는 중…</div>
+          ) : todos.length === 0 ? (
+            <div className="py-3 text-[15px] font-bold text-[#065f46]">밀린 일이 없어요 👍</div>
+          ) : (
+            todos.map((t) => (
+              <button key={t.key} type="button" onClick={() => navigate(t.view)} className="flex w-full items-center gap-2 py-2.5 text-left">
+                <span className="min-w-0 flex-1 text-[16px] font-bold text-[#0e1e3a]">
+                  {t.label}
+                  {t.hint ? <span className="ml-2 text-[12px] font-semibold text-[#64748b]">{t.hint}</span> : null}
+                </span>
+                <span className="inline-flex shrink-0 items-center text-[15px] font-extrabold text-[#3182f6]">
+                  {t.count}
+                  {t.unit} <ChevronRight className="h-4 w-4" />
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+
+        {/* ④ 이번 달 */}
+        {showMonth ? (
+          <button type="button" onClick={() => navigate({ name: 'performance' })} className="flex w-full items-center gap-2 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-left text-[#0e1e3a]">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-bold text-[#64748b]">이번 달</span>
+              <span className="mt-0.5 block text-[16px] font-bold text-[#0e1e3a]">{backOffice ? '회사 매출' : '내 매출'}</span>
+            </span>
+            <span className="inline-flex shrink-0 items-center text-[15px] font-extrabold text-[#3182f6]">
+              {monthTotal === null ? '…' : `${Math.round(monthTotal).toLocaleString('ko-KR')}원`} <ChevronRight className="h-4 w-4" />
+            </span>
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
