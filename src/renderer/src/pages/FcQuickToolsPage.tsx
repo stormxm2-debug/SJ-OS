@@ -3,7 +3,7 @@ import { useDraft } from '@renderer/services/draft/draftStore'
 import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
 import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate, inferInsurerFromFileName, COMMON_INSURERS } from '@renderer/services/insurance-claim/claimFormDefaults'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ClipboardCheck, Coins, FileSignature, Loader2, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Zap, Upload, FileCheck2, Search, PencilLine, Check } from 'lucide-react'
+import { ClipboardCheck, Coins, FileSignature, Loader2, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Upload, Search, PencilLine, Check } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -58,7 +58,7 @@ const STATUS_STYLE: Record<DisclosureStatus, string> = {
   none: 'bg-[#d1fae5] text-[#065f46] border-[#6ee7b7]'
 }
 const inputCls =
-  'w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-sm text-[#0e1e3a] outline-none focus:border-[#4f46e5]'
+  'w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] text-[#0e1e3a] outline-none focus:border-[#4f46e5]'
 
 function todayIso(): string {
   const d = new Date()
@@ -73,12 +73,6 @@ export default function FcQuickToolsPage(): JSX.Element {
   useDraft<Tab>('fc-tools-tab', tabSession.id, tab, (t) => setTab(t))
   return (
     <div className="space-y-4 text-[#0e1e3a]">
-      <div>
-        <h1 className="flex items-center gap-2 text-xl font-bold text-[#0e1e3a]">
-          <Zap className="h-5 w-5 text-[#c6982f]" /> 설계사 1분 도구
-        </h1>
-        <p className="mt-0.5 text-xs text-[#64748b]">제일 귀찮은 3가지 — 고지의무 정리 · 숨은 보험금 찾기 · 보험금 청구서</p>
-      </div>
       <div className="grid grid-cols-3 gap-1 rounded-2xl border border-[#e2e8f0] bg-[#f1f5f9] p-1">
         {([
           ['disclosure', '① 고지의무 정리', ClipboardCheck],
@@ -90,8 +84,8 @@ export default function FcQuickToolsPage(): JSX.Element {
             type="button"
             onClick={() => setTab(t)}
             className={[
-              'flex items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-[12px] font-bold transition sm:text-[13px]',
-              tab === t ? 'bg-[#0e1e3a] text-white shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'
+              'flex items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-[13.5px] font-bold transition sm:text-[14.5px]',
+              tab === t ? 'bg-[#2272eb] text-white shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'
             ].join(' ')}
           >
             <Icon className="h-4 w-4 shrink-0" /> {label}
@@ -104,7 +98,7 @@ export default function FcQuickToolsPage(): JSX.Element {
 }
 
 function Panel({ children }: { children: ReactNode }): JSX.Element {
-  return <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] shadow-sm">{children}</div>
+  return <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5 text-[#0e1e3a]">{children}</div>
 }
 
 /* ─────────────── ① 고지의무 정리 ─────────────── */
@@ -130,7 +124,7 @@ function DisclosureTab(): JSX.Element {
   if (loading) {
     return (
       <Panel>
-        <div className="flex items-center gap-2 py-6 text-sm text-[#64748b]">
+        <div className="flex items-center gap-2 py-6 text-[15px] text-[#64748b]">
           <Loader2 className="h-4 w-4 animate-spin" /> 조회해 둔 진료내역을 불러오는 중…
         </div>
       </Panel>
@@ -141,14 +135,14 @@ function DisclosureTab(): JSX.Element {
     return (
       <Panel>
         <div className="py-6 text-center">
-          <p className="text-sm font-semibold text-[#0e1e3a]">아직 조회해 둔 진료내역이 없습니다.</p>
-          <p className="mt-1 text-[12px] text-[#64748b]">먼저 ‘고객 건강기록’에서 심평원 진료내역을 조회하면, 여기서 문항별로 자동 정리됩니다.</p>
+          <p className="text-[15px] font-semibold text-[#0e1e3a]">아직 조회해 둔 진료내역이 없습니다.</p>
+          <p className="mt-1 text-[13.5px] text-[#64748b]">먼저 ‘고객 건강기록’에서 심평원 진료내역을 조회하면, 여기서 문항별로 자동 정리됩니다.</p>
           <button
             type="button"
             onClick={() => navigate({ name: 'health-record' })}
-            className="mt-3 inline-flex items-center gap-1 rounded-xl bg-[#0e1e3a] px-4 py-2.5 text-sm font-bold text-white hover:brightness-125"
+            className="mt-3 inline-flex items-center gap-1 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[15px] font-bold text-white hover:brightness-110"
           >
-            진료내역 조회하러 가기 <ChevronRight className="h-4 w-4" />
+            진료내역 조회하러 가기 
           </button>
         </div>
       </Panel>
@@ -158,7 +152,7 @@ function DisclosureTab(): JSX.Element {
   return (
     <div className="space-y-3">
       <Panel>
-        <label className="mb-1 block text-[12px] font-bold text-[#475569]">진료내역 선택 (내가 조회한 고객)</label>
+        <label className="mb-1 block text-[13.5px] font-bold text-[#475569]">진료내역 선택 (내가 조회한 고객)</label>
         <select value={pickId} onChange={(e) => setPickId(e.target.value)} className={inputCls}>
           {records.map((r) => (
             <option key={r.id} value={r.id}>
@@ -170,7 +164,7 @@ function DisclosureTab(): JSX.Element {
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             {(['need', 'check', 'none'] as DisclosureStatus[]).map((s) => (
               <div key={s} className={['rounded-xl border px-2 py-2', STATUS_STYLE[s]].join(' ')}>
-                <div className="text-[11px] font-bold">{DISCLOSURE_STATUS_LABEL[s]}</div>
+                <div className="text-[12.5px] font-bold">{DISCLOSURE_STATUS_LABEL[s]}</div>
                 <div className="text-lg font-black">{report.questions.filter((q) => q.status === s).length}문항</div>
               </div>
             ))}
@@ -184,9 +178,9 @@ function DisclosureTab(): JSX.Element {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-[15px] font-extrabold text-[#0e1e3a]">{q.title}</div>
-                  <div className="mt-0.5 text-[12px] text-[#475569]">{q.detail}</div>
+                  <div className="mt-0.5 text-[13.5px] text-[#475569]">{q.detail}</div>
                 </div>
-                <span className={['inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-extrabold', STATUS_STYLE[q.status]].join(' ')}>
+                <span className={['inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[13.5px] font-extrabold', STATUS_STYLE[q.status]].join(' ')}>
                   {q.status === 'need' ? <AlertTriangle className="h-3.5 w-3.5" /> : q.status === 'check' ? <HelpCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                   {DISCLOSURE_STATUS_LABEL[q.status]}
                 </span>
@@ -194,27 +188,27 @@ function DisclosureTab(): JSX.Element {
               {q.hits.length > 0 ? (
                 <div className="mt-2.5 space-y-1.5">
                   {q.hits.map((h) => (
-                    <div key={h.key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2 text-[13px]">
-                      <span className={['shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-bold', STATUS_STYLE[h.status]].join(' ')}>
+                    <div key={h.key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2 text-[14.5px]">
+                      <span className={['shrink-0 rounded-full border px-1.5 py-0.5 text-[12px] font-bold', STATUS_STYLE[h.status]].join(' ')}>
                         {DISCLOSURE_STATUS_LABEL[h.status]}
                       </span>
                       <span className="shrink-0 font-bold tabular-nums text-[#0e1e3a]">{dotDate(h.date)}</span>
                       <span className="min-w-0 flex-1 break-words font-semibold text-[#0e1e3a]">{h.disease}</span>
-                      <span className="basis-full text-[12px] text-[#475569] sm:basis-auto">
+                      <span className="basis-full text-[13.5px] text-[#475569] sm:basis-auto">
                         {h.hospital} · <b className="text-[#334155]">{h.reason}</b>
                       </span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="mt-2 text-[12px] text-[#64748b]">이 문항에 해당하는 진료내역이 없습니다.</p>
+                <p className="mt-2 text-[13.5px] text-[#64748b]">이 문항에 해당하는 진료내역이 없습니다.</p>
               )}
             </Panel>
           ))
         : null}
 
       {report ? (
-        <div className="rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-3 text-[12px] leading-5 text-[#92400e]">
+        <div className="rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-3 text-[13.5px] leading-5 text-[#92400e]">
           <b>꼭 확인하세요.</b> 이 정리는 심평원 진료내역 {report.totalRecords}건을 기준으로 한 <b>고지 판단 참고용</b>입니다. 최종 고지는 청약서 문항과 대조해
           고객과 함께 확정하세요. 비급여 진료·건강검진 소견·심평원에 없는 기록은 잡히지 않고, 보험사·상품마다 문항이 다를 수 있습니다.
           {report.undatedCount > 0 ? ` 날짜를 읽지 못한 기록 ${report.undatedCount}건은 기간 판정에서 빠졌으니 직접 확인이 필요합니다.` : ''}
@@ -237,26 +231,26 @@ function HiddenClaimTab(): JSX.Element {
     <div className="space-y-3">
       <Panel>
         <div className="text-[15px] font-extrabold text-[#0e1e3a]">고객도 모르고 나도 놓치던 보험금</div>
-        <p className="mt-1 text-[13px] leading-6 text-[#334155]">수술이 몇 종인지, 입원이 며칠인지 — 진료내역과 가입 보장을 대조해 청구 검토 대상을 찾아 줍니다.</p>
+        <p className="mt-1 text-[14.5px] leading-6 text-[#334155]">수술이 몇 종인지, 입원이 며칠인지 — 진료내역과 가입 보장을 대조해 청구 검토 대상을 찾아 줍니다.</p>
       </Panel>
       {steps.map((s) => (
         <Panel key={s.title}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
               <div className="text-[14px] font-bold text-[#0e1e3a]">{s.title}</div>
-              <div className="mt-0.5 text-[12px] text-[#475569]">{s.desc}</div>
+              <div className="mt-0.5 text-[13.5px] text-[#475569]">{s.desc}</div>
             </div>
             <button
               type="button"
               onClick={() => navigate({ name: s.view })}
-              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#0e1e3a] px-3.5 py-2 text-[13px] font-bold text-white hover:brightness-125"
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#2272eb] px-3.5 py-2 text-[14.5px] font-bold text-white hover:brightness-110"
             >
               {s.cta} <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </Panel>
       ))}
-      <div className="rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-3 text-[12px] leading-5 text-[#92400e]">
+      <div className="rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-3 text-[13.5px] leading-5 text-[#92400e]">
         결과는 <b>청구 검토 후보</b>이며 지급 확정이 아닙니다. 실제 지급 여부와 금액은 보험사 심사로 결정됩니다.
       </div>
     </div>
@@ -268,7 +262,7 @@ function HiddenClaimTab(): JSX.Element {
 function Field({ label, children }: { label: string; children: ReactNode }): JSX.Element {
   return (
     <label className="block">
-      <span className="mb-1 block text-[12px] font-bold text-[#475569]">{label}</span>
+      <span className="mb-1 block text-[13.5px] font-bold text-[#475569]">{label}</span>
       {children}
     </label>
   )
@@ -503,7 +497,7 @@ function ClaimFormTab(): JSX.Element {
         <div className="space-y-2.5">
           {fromDraft ? <DraftNotice onReset={resetClaim} onClose={() => setFromDraft(false)} /> : null}
           <div ref={custRef} className="relative">
-            <span className="mb-1 block text-[12px] font-bold text-[#475569]">고객 이름 검색 (내 고객이면 이름·연락처 자동 입력)</span>
+            <span className="mb-1 block text-[13.5px] font-bold text-[#475569]">고객 이름 검색 (내 고객이면 이름·연락처 자동 입력)</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748b]" />
               <input
@@ -524,10 +518,10 @@ function ClaimFormTab(): JSX.Element {
                     key={c.id}
                     type="button"
                     onClick={() => pickCustomer(c.id)}
-                    className="flex w-full items-center justify-between gap-2 border-b border-[#f1f5f9] px-3 py-2.5 text-left text-sm hover:bg-[#eef2ff]"
+                    className="flex w-full items-center justify-between gap-2 border-b border-[#f1f5f9] px-3 py-2.5 text-left text-[15px] hover:bg-[#eef2ff]"
                   >
                     <span className="font-bold text-[#0e1e3a]">{c.name || '이름 미상'}</span>
-                    <span className="text-[12px] text-[#64748b]">{[c.birthDate, c.phone].filter(Boolean).join(' · ') || '연락처 없음'}</span>
+                    <span className="text-[13.5px] text-[#64748b]">{[c.birthDate, c.phone].filter(Boolean).join(' · ') || '연락처 없음'}</span>
                   </button>
                 ))}
                 <button
@@ -537,7 +531,7 @@ function ClaimFormTab(): JSX.Element {
                     setAccountHolder(custQuery.trim())
                     setCustOpen(false)
                   }}
-                  className="flex w-full items-center gap-1.5 bg-[#f8fafc] px-3 py-2.5 text-left text-[13px] font-bold text-[#4338ca] hover:bg-[#eef2ff]"
+                  className="flex w-full items-center gap-1.5 bg-[#f8fafc] px-3 py-2.5 text-left text-[14.5px] font-bold text-[#4338ca] hover:bg-[#eef2ff]"
                 >
                   <PencilLine className="h-3.5 w-3.5" />
                   {custMatches.length === 0 ? `등록된 고객이 없습니다 — "${custQuery.trim()}" 직접 입력` : `"${custQuery.trim()}" 직접 입력`}
@@ -546,7 +540,7 @@ function ClaimFormTab(): JSX.Element {
             ) : null}
           </div>
           <div>
-            <span className="mb-1 block text-[12px] font-bold text-[#475569]">보험사 체크 (여러 곳 선택 가능 · 📄 = 공식 양식 등록됨)</span>
+            <span className="mb-1 block text-[13.5px] font-bold text-[#475569]">보험사 체크 (여러 곳 선택 가능 · 📄 = 공식 양식 등록됨)</span>
             <div className="flex flex-wrap gap-1.5">
               {insurerChoices.map((name) => {
                 const on = picked.some((x) => norm(x) === norm(name)) || (picked.length === 0 && norm(insurer) === norm(name))
@@ -563,7 +557,7 @@ function ClaimFormTab(): JSX.Element {
                       setInsurer(on ? (next[next.length - 1] ?? '') : name)
                     }}
                     className={[
-                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[12px] font-bold',
+                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[13.5px] font-bold',
                       on ? 'border-[#4f46e5] bg-[#4f46e5] text-white' : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f1f5f9]'
                     ].join(' ')}
                   >
@@ -593,17 +587,17 @@ function ClaimFormTab(): JSX.Element {
               <input value={policyNo} onChange={(e) => setPolicyNo(e.target.value)} className={inputCls} />
             </Field>
           </div>
-          <div className={['rounded-xl border px-3 py-2 text-[13px] font-semibold', fax ? 'border-[#6ee7b7] bg-[#d1fae5] text-[#065f46]' : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'].join(' ')}>
+          <div className={['rounded-xl border px-3 py-2 text-[14.5px] font-semibold', fax ? 'border-[#6ee7b7] bg-[#d1fae5] text-[#065f46]' : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'].join(' ')}>
             {fax ? `📠 ${fax.insurer} 접수 팩스 ${fax.fax}${fax.label ? ` (${fax.label})` : ''}` : '보험사를 고르면 등록된 접수 팩스번호가 여기 뜹니다.'}
           </div>
           {/* 보험사 공식 양식 — 청구서는 각 보험사 양식으로만 작성한다 */}
           <div className={['rounded-xl border px-3 py-2.5', officialForm ? 'border-[#a5b4fc] bg-[#eef2ff]' : 'border-[#e2e8f0] bg-[#f8fafc]'].join(' ')}>
             {officialForm ? (
               <>
-                <div className="flex items-center gap-1.5 text-[13px] font-bold text-[#3730a3]">
-                  <FileCheck2 className="h-4 w-4" /> {officialForm.insurer} 공식 양식 등록됨
+                <div className="flex items-center gap-1.5 text-[14.5px] font-bold text-[#3730a3]">
+                   {officialForm.insurer} 공식 양식 등록됨
                 </div>
-                <p className="mt-0.5 text-[11px] text-[#4338ca]">
+                <p className="mt-0.5 text-[12.5px] text-[#4338ca]">
                   {officialForm.template.length > 0
                     ? `저장된 위치에 ${officialForm.template.length}개 항목이 자동으로 채워집니다.`
                     : defaultClaimTemplate(officialForm.insurer).length > 0
@@ -614,13 +608,13 @@ function ClaimFormTab(): JSX.Element {
                   type="button"
                   onClick={() => void openOfficial(officialForm)}
                   disabled={formBusy || !insuredName.trim()}
-                  className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#4f46e5] px-4 py-2.5 text-sm font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                  className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#4f46e5] px-4 py-2.5 text-[15px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                 >
                   {formBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSignature className="h-4 w-4" />} {officialForm.insurer} 양식으로 작성
                 </button>
               </>
             ) : (
-              <p className="text-[12px] text-[#64748b]">
+              <p className="text-[13.5px] text-[#64748b]">
                 {insurer.trim() ? `${insurer.trim()} 공식 양식이 아직 등록되지 않았습니다. ${canManageForms ? '아래에 그 보험사 청구서 PDF를 등록해 주세요.' : '총무·대표에게 양식 등록을 요청해 주세요.'}` : '보험사를 체크하면 등록된 공식 양식을 찾아 줍니다.'}
               </p>
             )}
@@ -639,19 +633,19 @@ function ClaimFormTab(): JSX.Element {
                 className={['mt-2 rounded-xl border-2 border-dashed px-3 py-3 text-center', dragOver ? 'border-[#4f46e5] bg-[#e0e7ff]' : 'border-[#cbd5e1] bg-white'].join(' ')}
               >
                 <input ref={uploadRef} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => void onUploadForms(e.target.files)} />
-                <p className="text-[12px] font-semibold text-[#334155]">공식 양식 PDF를 여기로 끌어다 놓으세요 (여러 개 가능)</p>
-                <p className="mt-0.5 text-[11px] text-[#64748b]">파일 이름에 보험사 이름이 있으면 자동으로 그 보험사 양식으로 등록됩니다. 예) 삼성화재_청구서.pdf</p>
+                <p className="text-[13.5px] font-semibold text-[#334155]">공식 양식 PDF를 여기로 끌어다 놓으세요 (여러 개 가능)</p>
+                <p className="mt-0.5 text-[12.5px] text-[#64748b]">파일 이름에 보험사 이름이 있으면 자동으로 그 보험사 양식으로 등록됩니다. 예) 삼성화재_청구서.pdf</p>
                 <button
                   type="button"
                   onClick={() => uploadRef.current?.click()}
                   disabled={formBusy}
-                  className="mt-2 inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[12px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-50"
+                  className="mt-2 inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[13.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-50"
                 >
                   {formBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} {formBusy ? '등록 중…' : '파일 선택'}
                 </button>
               </div>
             ) : null}
-            {formNote ? <p className="mt-1.5 text-[12px] font-semibold text-[#334155]">{formNote}</p> : null}
+            {formNote ? <p className="mt-1.5 text-[13.5px] font-semibold text-[#334155]">{formNote}</p> : null}
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Field label="피보험자 성명 *">
@@ -698,10 +692,10 @@ function ClaimFormTab(): JSX.Element {
         <div className="space-y-2.5">
           <div>
             <div className="text-[15px] font-extrabold text-[#0e1e3a]">보험사별 공식 청구서</div>
-            <p className="mt-0.5 text-[12px] text-[#64748b]">청구서는 각 보험사의 공식 양식으로만 작성합니다. 왼쪽에서 보험사를 체크하고 고객 정보를 넣으세요.</p>
+            <p className="mt-0.5 text-[13.5px] text-[#64748b]">청구서는 각 보험사의 공식 양식으로만 작성합니다. 왼쪽에서 보험사를 체크하고 고객 정보를 넣으세요.</p>
           </div>
           {targets.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-3 py-8 text-center text-[13px] text-[#64748b]">보험사를 체크하면 여기에 양식 목록이 나옵니다.</div>
+            <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-3 py-8 text-center text-[14.5px] text-[#64748b]">보험사를 체크하면 여기에 양식 목록이 나옵니다.</div>
           ) : (
             <ul className="space-y-2">
               {targets.map((name) => {
@@ -712,19 +706,19 @@ function ClaimFormTab(): JSX.Element {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className={['text-[14px] font-extrabold', form ? 'text-[#3730a3]' : 'text-[#92400e]'].join(' ')}>{name || '보험사 미상'}</div>
-                        <div className={['text-[12px]', form ? 'text-[#4338ca]' : 'text-[#92400e]'].join(' ')}>
+                        <div className={['text-[13.5px]', form ? 'text-[#4338ca]' : 'text-[#92400e]'].join(' ')}>
                           {form ? `공식 양식 등록됨${form.fileName ? ` · ${form.fileName}` : ''}` : `공식 양식 미등록 — ${canManageForms ? '왼쪽 점선 칸에 이 보험사 청구서 PDF를 등록하세요.' : '총무·대표에게 양식 등록을 요청하세요.'}`}
                         </div>
-                        {fx ? <div className="mt-0.5 text-[12px] font-semibold text-[#065f46]">📠 접수 팩스 {fx.fax}{fx.label ? ` (${fx.label})` : ''}</div> : null}
+                        {fx ? <div className="mt-0.5 text-[13.5px] font-semibold text-[#065f46]">📠 접수 팩스 {fx.fax}{fx.label ? ` (${fx.label})` : ''}</div> : null}
                       </div>
                       {form ? (
                         <button
                           type="button"
                           onClick={() => void openOfficial(form)}
                           disabled={formBusy || !insuredName.trim()}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#4f46e5] px-3 py-2 text-[13px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#4f46e5] px-3 py-2 text-[14.5px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
                         >
-                          <FileSignature className="h-4 w-4" /> 작성
+                           작성
                         </button>
                       ) : null}
                     </div>
@@ -738,22 +732,22 @@ function ClaimFormTab(): JSX.Element {
               type="button"
               onClick={() => void downloadOfficialBatch()}
               disabled={formBusy || !insuredName.trim()}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0e1e3a] px-4 py-3 text-sm font-extrabold text-white hover:brightness-125 disabled:opacity-50"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-3 text-[15px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
             >
               {formBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSignature className="h-4 w-4" />} 공식 양식 {officialTargets.length}곳 한 PDF로 받기
             </button>
           ) : null}
           {missingTargets.length > 0 && officialTargets.length > 0 ? (
-            <p className="text-[12px] font-semibold text-[#92400e]">양식 미등록 {missingTargets.length}곳({missingTargets.join(', ')})은 한꺼번에 받기에서 빠집니다.</p>
+            <p className="text-[13.5px] font-semibold text-[#92400e]">양식 미등록 {missingTargets.length}곳({missingTargets.join(', ')})은 한꺼번에 받기에서 빠집니다.</p>
           ) : null}
-          {!insuredName.trim() && targets.length > 0 ? <p className="text-[12px] text-[#64748b]">피보험자 성명을 입력하면 작성 버튼이 켜집니다.</p> : null}
-          <p className="text-[11px] leading-5 text-[#64748b]">체크·서명 칸은 비워서 나옵니다. 동의 표시와 서명은 고객이 직접 해야 합니다.</p>
+          {!insuredName.trim() && targets.length > 0 ? <p className="text-[13.5px] text-[#64748b]">피보험자 성명을 입력하면 작성 버튼이 켜집니다.</p> : null}
+          <p className="text-[12.5px] leading-5 text-[#64748b]">체크·서명 칸은 비워서 나옵니다. 동의 표시와 서명은 고객이 직접 해야 합니다.</p>
         </div>
       </Panel>
       {editing ? (
         <Suspense
           fallback={
-            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 text-sm text-white">
+            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 text-[15px] text-white">
               <Loader2 className="mr-2 h-4 w-4 animate-spin" /> 양식을 여는 중…
             </div>
           }

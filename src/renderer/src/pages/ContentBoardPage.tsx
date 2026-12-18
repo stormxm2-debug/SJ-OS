@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
+import { Loader2, RefreshCw, Save } from 'lucide-react'
 import {
   CONTENT_BODY_MAX,
   CONTENT_STATUSES,
@@ -126,16 +126,8 @@ export default function ContentBoardPage(): JSX.Element {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-3 p-3 sm:p-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h1 className="text-lg font-bold" style={{ color: NAVY }}>
-            콘텐츠 보드
-          </h1>
-          <p className="text-[12px]" style={{ color: MUTED }}>
-            대표 전용 · 자동 게시 없음 · 예약 목록을 보고 직접 올립니다
-          </p>
-        </div>
+    <div className="w-full space-y-3 p-3 sm:p-4">
+      <div className="flex items-center justify-end gap-2">
         <div className="flex items-center gap-1.5">
           <button type="button" onClick={() => void load()} aria-label="새로고침" className="rounded-lg border p-2" style={{ borderColor: LINE, color: MUTED }}>
             <RefreshCw className="h-4 w-4" />
@@ -146,16 +138,16 @@ export default function ContentBoardPage(): JSX.Element {
               setDraft({ ...EMPTY })
               setNotice(undefined)
             }}
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold text-white"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-bold text-white"
             style={{ backgroundColor: NAVY }}
           >
-            <Plus className="h-3.5 w-3.5" /> 새 콘텐츠
+             새 콘텐츠
           </button>
         </div>
       </div>
 
       {loadError ? (
-        <div className="rounded-lg border px-3 py-2 text-[13px]" style={{ borderColor: '#fecaca', backgroundColor: '#fef2f2', color: '#b91c1c' }}>
+        <div className="rounded-lg border px-3 py-2 text-[14.5px]" style={{ borderColor: '#fecaca', backgroundColor: '#fef2f2', color: '#b91c1c' }}>
           {loadError}
         </div>
       ) : null}
@@ -174,7 +166,7 @@ export default function ContentBoardPage(): JSX.Element {
               type="button"
               onClick={() => setFilter(s)}
               aria-pressed={on}
-              className="whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-semibold"
+              className="whitespace-nowrap rounded-full border px-3 py-1 text-[13.5px] font-semibold"
               style={{ borderColor: on ? NAVY : LINE, backgroundColor: on ? NAVY : '#ffffff', color: on ? '#ffffff' : NAVY }}
             >
               {label}
@@ -187,11 +179,11 @@ export default function ContentBoardPage(): JSX.Element {
         {/* 목록 */}
         <section className="rounded-2xl border bg-white p-2.5" style={{ borderColor: LINE }}>
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-[13px]" style={{ color: MUTED }}>
+            <div className="flex items-center justify-center gap-2 py-8 text-[14.5px]" style={{ color: MUTED }}>
               <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
             </div>
           ) : visible.length === 0 ? (
-            <p className="py-8 text-center text-[13px]" style={{ color: MUTED }}>
+            <p className="py-8 text-center text-[14.5px]" style={{ color: MUTED }}>
               콘텐츠가 없습니다. ‘새 콘텐츠’로 추가하세요.
             </p>
           ) : (
@@ -208,14 +200,14 @@ export default function ContentBoardPage(): JSX.Element {
                     className="w-full rounded-lg border px-2.5 py-2 text-left"
                     style={{ borderColor: draft?.id === c.id ? NAVY : LINE, backgroundColor: draft?.id === c.id ? '#f1f5f9' : '#ffffff' }}
                   >
-                    <span className="block text-[11px] font-semibold" style={{ color: MUTED }}>
+                    <span className="block text-[12.5px] font-semibold" style={{ color: MUTED }}>
                       {CONTENT_STATUS_LABEL[c.status]}
                       {c.scheduledAt ? ` · ${toLocalInput(c.scheduledAt).replace('T', ' ')}` : ' · 날짜 미정'}
                     </span>
-                    <span className="block truncate text-[13px] font-semibold" style={{ color: NAVY }}>
+                    <span className="block truncate text-[14.5px] font-semibold" style={{ color: NAVY }}>
                       {c.title}
                     </span>
-                    <span className="block truncate text-[11px]" style={{ color: MUTED }}>
+                    <span className="block truncate text-[12.5px]" style={{ color: MUTED }}>
                       {c.platforms.map((p) => PLATFORM_LABEL[p]).join(' · ') || '플랫폼 미정'}
                     </span>
                   </button>
@@ -226,9 +218,9 @@ export default function ContentBoardPage(): JSX.Element {
         </section>
 
         {/* 편집 */}
-        <section className="rounded-2xl border bg-white p-3" style={{ borderColor: LINE }}>
+        <section className="rounded-[22px] border bg-white p-5" style={{ borderColor: LINE }}>
           {!draft ? (
-            <p className="py-16 text-center text-[13px]" style={{ color: MUTED }}>
+            <p className="py-16 text-center text-[14.5px]" style={{ color: MUTED }}>
               콘텐츠를 선택하거나 ‘새 콘텐츠’를 누르세요.
             </p>
           ) : (
@@ -244,7 +236,7 @@ export default function ContentBoardPage(): JSX.Element {
               />
 
               <div>
-                <p className="mb-1 text-[12px] font-semibold" style={{ color: MUTED }}>
+                <p className="mb-1 text-[13.5px] font-semibold" style={{ color: MUTED }}>
                   플랫폼 (여러 개 선택)
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -256,7 +248,7 @@ export default function ContentBoardPage(): JSX.Element {
                         type="button"
                         onClick={() => togglePlatform(p)}
                         aria-pressed={on}
-                        className="whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-semibold"
+                        className="whitespace-nowrap rounded-full border px-2.5 py-1 text-[13.5px] font-semibold"
                         style={{ borderColor: on ? NAVY : LINE, backgroundColor: on ? NAVY : '#ffffff', color: on ? '#ffffff' : NAVY }}
                       >
                         {PLATFORM_LABEL[p]}
@@ -268,13 +260,13 @@ export default function ContentBoardPage(): JSX.Element {
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-[12px] font-semibold" style={{ color: MUTED }}>
+                  <span className="mb-1 block text-[13.5px] font-semibold" style={{ color: MUTED }}>
                     상태
                   </span>
                   <select
                     value={draft.status}
                     onChange={(e) => setDraft({ ...draft, status: e.target.value as ContentStatus })}
-                    className="w-full rounded-lg border px-2.5 py-2 text-[13px]"
+                    className="w-full rounded-lg border px-2.5 py-2 text-[14.5px]"
                     style={{ borderColor: LINE, color: NAVY }}
                   >
                     {CONTENT_STATUSES.map((s) => (
@@ -285,14 +277,14 @@ export default function ContentBoardPage(): JSX.Element {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[12px] font-semibold" style={{ color: MUTED }}>
+                  <span className="mb-1 block text-[13.5px] font-semibold" style={{ color: MUTED }}>
                     예약 날짜·시간 (비우면 미정)
                   </span>
                   <input
                     type="datetime-local"
                     value={draft.scheduledAt}
                     onChange={(e) => setDraft({ ...draft, scheduledAt: e.target.value })}
-                    className="w-full rounded-lg border px-2.5 py-2 text-[13px]"
+                    className="w-full rounded-lg border px-2.5 py-2 text-[14.5px]"
                     style={{ borderColor: LINE, color: NAVY }}
                   />
                 </label>
@@ -310,7 +302,7 @@ export default function ContentBoardPage(): JSX.Element {
               />
 
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px]" style={{ color: MUTED }}>
+                <span className="text-[12.5px]" style={{ color: MUTED }}>
                   {draft.title.length}/{CONTENT_TITLE_MAX} · {draft.body.length}/{CONTENT_BODY_MAX}
                 </span>
                 <div className="flex items-center gap-1.5">
@@ -319,17 +311,17 @@ export default function ContentBoardPage(): JSX.Element {
                       type="button"
                       onClick={() => void onDelete()}
                       disabled={busy}
-                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-2 text-xs font-semibold disabled:opacity-60"
+                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-2 text-[13px] font-semibold disabled:opacity-60"
                       style={{ borderColor: '#fecaca', color: '#b91c1c' }}
                     >
-                      <Trash2 className="h-3.5 w-3.5" /> 삭제
+                       삭제
                     </button>
                   ) : null}
                   <button
                     type="button"
                     onClick={() => void onSave()}
                     disabled={busy}
-                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-bold text-white disabled:opacity-60"
                     style={{ backgroundColor: NAVY }}
                   >
                     {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} 저장
@@ -337,7 +329,7 @@ export default function ContentBoardPage(): JSX.Element {
                 </div>
               </div>
               {notice ? (
-                <p className="text-[12px] font-semibold" style={{ color: notice.kind === 'ok' ? '#047857' : '#b91c1c' }} role="status">
+                <p className="text-[13.5px] font-semibold" style={{ color: notice.kind === 'ok' ? '#047857' : '#b91c1c' }} role="status">
                   {notice.text}
                 </p>
               ) : null}

@@ -1,6 +1,6 @@
 import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ShieldCheck, Send, RefreshCw, Loader2, Smartphone, AlertTriangle, Eye, EyeOff, ChevronDown, Link2, Copy, Check, Share2 } from 'lucide-react'
+import { ShieldCheck, Send, RefreshCw, Loader2, Smartphone, AlertTriangle, Eye, EyeOff, ChevronDown, Link2, Copy, Check } from 'lucide-react'
 import {
   startHealthRecord,
   confirmHealthRecord,
@@ -715,7 +715,7 @@ export default function HealthRecordPage(): JSX.Element {
     phase === 'done' ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
       : phase === 'failed' ? 'border-rose-300 bg-rose-50 text-rose-800'
         : phase === 'idle' ? 'border-[#e2e8f0] bg-[#f8fafc] text-[#334155]'
-          : 'border-[#c6982f] bg-[#fdf7ea] text-[#6b5216]'
+          : 'border-[#2272eb] bg-[#fdf7ea] text-[#6b5216]'
   const scrollToResult = (): void => document.getElementById('hr-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const secondaryBtn =
     'inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#cbd5e1] bg-white px-4 py-2 text-[14px] font-bold text-[#0e1e3a] transition hover:bg-[#f8fafc] disabled:opacity-50'
@@ -726,7 +726,7 @@ export default function HealthRecordPage(): JSX.Element {
   // 요청 진행 중에는 요청 변수(성함·연락처·식별번호·기간·인증수단·옵션)만 잠가 응답과 화면 입력이 어긋나지 않게 한다.
   // 고객·상품·입력방식 전환은 열어 두고, 전환 시 진행 중 응답은 표시용 가드로 분리한다.
   const lockParams = Boolean(busy) || inviteBusy
-  const labelCls = 'text-[12px] font-semibold text-slate-400'
+  const labelCls = 'text-[13.5px] font-semibold text-slate-400'
   const visibleHistory = history.slice(0, historyLimit)
   // 입력한 검색어와 화면 목록의 검색어가 다르면(검색 중/실패) 현재 검색 결과로 오인하지 않게 표시.
   const staleSearch = historyLoad.lastOkAt !== null && historyQuery.trim() !== historyLoad.shownQuery.trim()
@@ -735,16 +735,6 @@ export default function HealthRecordPage(): JSX.Element {
   return (
     <div className="space-y-4 overflow-x-hidden">
       {/* 헤더 */}
-      <div className="rounded-2xl border border-slate-800 bg-[#0e1e3a] px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-[#e6c877]" />
-          <h1 className="text-[16px] font-extrabold text-white">고객 건강기록 — 심평원 자료 올리기</h1>
-        </div>
-        <p className="mt-1 text-[13px] text-[#e6c877]">
-          고객이 심평원에서 받은 파일을 올리면 AI가 읽어 진료·투약 내역을 정리합니다. 결과는 {RETAIN_DAYS}일 후 자동 만료됩니다.
-        </p>
-      </div>
-
       {/* API 조회가 안 될 때 — 고객이 받은 PDF·캡처를 직접 올려 확인 */}
       <HealthUploadPanel
         customers={customers}
@@ -766,19 +756,19 @@ export default function HealthRecordPage(): JSX.Element {
         className="flex w-full items-center gap-2 rounded-2xl border border-[#e2e8f0] bg-white px-4 py-3 text-left text-[14px] font-bold text-[#475569] shadow-sm hover:bg-[#f8fafc]"
       >
         다른 방법: 고객 휴대폰 간편인증으로 직접 조회하기
-        <span className="ml-auto shrink-0 whitespace-nowrap text-[12.5px] font-semibold text-[#64748b]">{apiShown ? '접기 ▴' : '펼치기 ▾'}</span>
+        <span className="ml-auto shrink-0 whitespace-nowrap text-[14px] font-semibold text-[#64748b]">{apiShown ? '접기 ▴' : '펼치기 ▾'}</span>
       </button>
       {apiShown ? (
         <>
-          <div className="rounded-2xl bg-[#0e1e3a] px-4 pb-3 pt-0.5">
+          <div className="rounded-2xl bg-[#2272eb] px-4 pb-3 pt-0.5">
             <StepGuide current={currentStep} />
           </div>
       {configNote ? (
-        <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
+        <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[14.5px] text-amber-800">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
             <b className="font-bold">CODEF 연동 설정 필요</b> — {configNote}
-            <div className="mt-1 text-[12px] text-amber-700">
+            <div className="mt-1 text-[13.5px] text-amber-700">
               Supabase 시크릿에 CODEF_CLIENT_ID / CODEF_CLIENT_SECRET / CODEF_PUBLIC_KEY 를 등록하면 즉시 동작합니다.
             </div>
           </div>
@@ -787,7 +777,7 @@ export default function HealthRecordPage(): JSX.Element {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* 1 고객 선택 */}
-        <section aria-labelledby="hr-step1" className="min-w-0 rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+        <section aria-labelledby="hr-step1" className="min-w-0 rounded-[22px] border border-[#e2e8f0] bg-white p-5">
           <h2 id="hr-step1" className="text-[15px] font-bold text-slate-100">1. 고객 선택</h2>
           <label htmlFor="hr-customer" className={`mt-3 block ${labelCls}`}>내 고객</label>
           <select id="hr-customer" value={customerId} onChange={(e) => { onSelectCustomer(e.target.value); setEditContact(false) }}
@@ -798,17 +788,17 @@ export default function HealthRecordPage(): JSX.Element {
             ))}
           </select>
           {customers.length === 0 ? (
-            <p className="mt-1 text-[12px] text-slate-500">등록된 내 고객이 없습니다. 고객관리에서 등록하거나 아래에 직접 입력하세요.</p>
+            <p className="mt-1 text-[13.5px] text-slate-500">등록된 내 고객이 없습니다. 고객관리에서 등록하거나 아래에 직접 입력하세요.</p>
           ) : null}
 
           {customerId && !editContact ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5">
               <div className="min-w-0">
                 <div className="truncate text-[14px] font-bold text-[#0f172a]">{name || '이름 없음'}</div>
-                <div className="text-[13px] text-[#475569]">{phone ? formatPhone(phone) : '휴대폰 번호 없음'}</div>
+                <div className="text-[14.5px] text-[#475569]">{phone ? formatPhone(phone) : '휴대폰 번호 없음'}</div>
               </div>
               <button type="button" onClick={() => setEditContact(true)}
-                className="min-h-[36px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[12px] font-bold text-[#334155]">수정</button>
+                className="min-h-[36px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13.5px] font-bold text-[#334155]">수정</button>
             </div>
           ) : (
             <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -822,13 +812,13 @@ export default function HealthRecordPage(): JSX.Element {
               </div>
             </div>
           )}
-          {customerId ? <p className="mt-2 text-[12px] text-slate-500">조회 결과는 이 고객에 연결됩니다.</p> : null}
+          {customerId ? <p className="mt-2 text-[13.5px] text-slate-500">조회 결과는 이 고객에 연결됩니다.</p> : null}
         </section>
 
         {/* 2 본인인증 */}
-        <section aria-labelledby="hr-step2" className="min-w-0 rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+        <section aria-labelledby="hr-step2" className="min-w-0 rounded-[22px] border border-[#e2e8f0] bg-white p-5">
           <h2 id="hr-step2" className="text-[15px] font-bold text-slate-100">2. 본인인증</h2>
-          <p className="mt-1 text-[13px] text-slate-500">
+          <p className="mt-1 text-[14.5px] text-slate-500">
             {inputMode === 'customer' ? '고객이 링크에서 주민번호를 직접 입력하고 인증합니다.' : '직원이 식별번호를 입력하고 고객 휴대폰으로 인증을 요청합니다.'}
           </p>
 
@@ -837,12 +827,12 @@ export default function HealthRecordPage(): JSX.Element {
             <button type="button" onClick={() => setSettingsOpen((v) => !v)} aria-expanded={showSettings} aria-controls="hr-settings"
               className="flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left">
               <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-bold text-[#0f172a]">{selected.short} · {periodSummary}</span>
-                <span className="block text-[12px] text-[#475569]">
+                <span className="block text-[14.5px] font-bold text-[#0f172a]">{selected.short} · {periodSummary}</span>
+                <span className="block text-[13.5px] text-[#475569]">
                   {providerLabel}{needTelecom ? `(${telecomLabel})` : ''}{optionSummary ? ` · ${optionSummary}` : ''}
                 </span>
               </span>
-              <span className="shrink-0 text-[12px] font-bold text-[#8a6a1f]">조회 설정 변경</span>
+              <span className="shrink-0 text-[13.5px] font-bold text-[#8a6a1f]">조회 설정 변경</span>
               <ChevronDown aria-hidden className={`h-4 w-4 shrink-0 text-[#8a6a1f] transition ${showSettings ? 'rotate-180' : ''}`} />
             </button>
             {showSettings ? (
@@ -854,7 +844,7 @@ export default function HealthRecordPage(): JSX.Element {
                       <option key={p.key} value={p.key}>{p.label}</option>
                     ))}
                   </select>
-                  <p className="mt-1 text-[12px] leading-relaxed text-slate-500">{selected.note}</p>
+                  <p className="mt-1 text-[13.5px] leading-relaxed text-slate-500">{selected.note}</p>
                 </div>
                 {needDate ? (
                   <div>
@@ -877,19 +867,19 @@ export default function HealthRecordPage(): JSX.Element {
                   <div>
                     <div className="flex flex-wrap gap-x-4 gap-y-2">
                       {selected.supportsChild ? (
-                        <label className="inline-flex min-h-[36px] items-center gap-2 text-[13px] font-semibold text-slate-300">
-                          <input type="checkbox" checked={includeChild} onChange={(e) => setIncludeChild(e.target.checked)} disabled={lockParams} className="h-4 w-4 accent-[#c6982f]" />
+                        <label className="inline-flex min-h-[36px] items-center gap-2 text-[14.5px] font-semibold text-slate-300">
+                          <input type="checkbox" checked={includeChild} onChange={(e) => setIncludeChild(e.target.checked)} disabled={lockParams} className="h-4 w-4 accent-[#2272eb]" />
                           자녀 정보 포함
                         </label>
                       ) : null}
                       {selected.supportsSensitive ? (
-                        <label className="inline-flex min-h-[36px] items-center gap-2 text-[13px] font-semibold text-slate-300">
-                          <input type="checkbox" checked={includeSensitive} onChange={(e) => setIncludeSensitive(e.target.checked)} disabled={lockParams} className="h-4 w-4 accent-[#c6982f]" />
+                        <label className="inline-flex min-h-[36px] items-center gap-2 text-[14.5px] font-semibold text-slate-300">
+                          <input type="checkbox" checked={includeSensitive} onChange={(e) => setIncludeSensitive(e.target.checked)} disabled={lockParams} className="h-4 w-4 accent-[#2272eb]" />
                           민감상병 포함
                         </label>
                       ) : null}
                     </div>
-                    <p className="mt-1 text-[12px] text-slate-500">민감상병·자녀 정보를 포함하려면 고객에게 먼저 동의를 받으세요.</p>
+                    <p className="mt-1 text-[13.5px] text-slate-500">민감상병·자녀 정보를 포함하려면 고객에게 먼저 동의를 받으세요.</p>
                   </div>
                 ) : null}
               </div>
@@ -937,7 +927,7 @@ export default function HealthRecordPage(): JSX.Element {
                       {showRrn ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
-                  <p className="mt-1 text-[12px] text-slate-500">주민번호는 보안 연결로 전송되며 화면·앱에 저장되지 않습니다.</p>
+                  <p className="mt-1 text-[13.5px] text-slate-500">주민번호는 보안 연결로 전송되며 화면·앱에 저장되지 않습니다.</p>
                 </>
               )}
             </div>
@@ -948,20 +938,20 @@ export default function HealthRecordPage(): JSX.Element {
             {phase === 'requesting' || phase === 'fetching' ? <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" /> : <Smartphone className="mt-0.5 h-4 w-4 shrink-0" />}
             <div className="min-w-0">
               <div className="text-[14px] font-bold">{PHASE_TEXT[phase].title}{(phase === 'requesting' || phase === 'fetching') && busy ? ` · ${busySeconds}초` : ''}</div>
-              <div className="text-[13px]">{PHASE_TEXT[phase].desc}</div>
-              {phase === 'failed' && error ? <div className="mt-0.5 text-[12px] font-semibold">아래 오류 안내에서 원문을 확인할 수 있습니다.</div> : null}
+              <div className="text-[14.5px]">{PHASE_TEXT[phase].desc}</div>
+              {phase === 'failed' && error ? <div className="mt-0.5 text-[13.5px] font-semibold">아래 오류 안내에서 원문을 확인할 수 있습니다.</div> : null}
             </div>
           </div>
 
           <div className="mt-3">
             {checkFirst ? (
               <button type="button" onClick={checkHistory} aria-describedby="hr-phase" className={`${primaryBtn} mb-2`}>
-                <RefreshCw className="h-5 w-5" /> 최근 요청 확인 · 새로고침
+                 최근 요청 확인 · 새로고침
               </button>
             ) : null}
             {phase === 'done' ? (
               <button type="button" onClick={scrollToResult} className={primaryBtn}>
-                <Check className="h-5 w-5" /> 결과 보기
+                 결과 보기
               </button>
             ) : inputMode === 'staff' ? (
               twoWay ? (
@@ -974,18 +964,18 @@ export default function HealthRecordPage(): JSX.Element {
                 </button>
               )
             ) : invite ? (
-              <div className="rounded-xl border border-[#c6982f]/50 bg-[#fdf7ea] p-3">
-                <div className="text-[13px] font-bold text-[#6b5216]">{invite.smsSent ? '링크 발급됨 · 문자 발송 완료' : '링크 발급됨 · 문자 미발송 — 복사하거나 카톡으로 보내세요'}</div>
-                <input readOnly value={invite.url} aria-label="고객 인증 링크" className="mt-2 min-h-[40px] w-full min-w-0 rounded-lg border border-[#e2e8f0] bg-white px-2 text-[12px] text-[#334155]" />
+              <div className="rounded-xl border border-[#2272eb]/50 bg-[#fdf7ea] p-3">
+                <div className="text-[14.5px] font-bold text-[#6b5216]">{invite.smsSent ? '링크 발급됨 · 문자 발송 완료' : '링크 발급됨 · 문자 미발송 — 복사하거나 카톡으로 보내세요'}</div>
+                <input readOnly value={invite.url} aria-label="고객 인증 링크" className="mt-2 min-h-[40px] w-full min-w-0 rounded-lg border border-[#e2e8f0] bg-white px-2 text-[13.5px] text-[#334155]" />
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <button type="button" onClick={() => void copyInvite()} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white text-[13px] font-bold text-[#0e1e3a]">
+                  <button type="button" onClick={() => void copyInvite()} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#cbd5e1] bg-white text-[14.5px] font-bold text-[#0e1e3a]">
                     {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />} {copied ? '복사됨' : '링크 복사'}
                   </button>
-                  <button type="button" onClick={shareInvite} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#FEE500] text-[13px] font-bold text-[#3c1e1e]">
-                    <Share2 className="h-4 w-4" /> 카톡 보내기
+                  <button type="button" onClick={shareInvite} className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-[#FEE500] text-[14.5px] font-bold text-[#3c1e1e]">
+                     카톡 보내기
                   </button>
                 </div>
-                <p className="mt-2 text-[12px] text-[#6b5216]">링크는 30분 동안 1회만 쓸 수 있습니다. 아직 조회 완료가 아닙니다 — 진행은 「최근 요청」에서 확인하세요.</p>
+                <p className="mt-2 text-[13.5px] text-[#6b5216]">링크는 30분 동안 1회만 쓸 수 있습니다. 아직 조회 완료가 아닙니다 — 진행은 「최근 요청」에서 확인하세요.</p>
               </div>
             ) : (
               <button type="button" onClick={() => void onInvite()} disabled={inviteBusy || !canInvite} className={checkFirst ? secondaryBtn : primaryBtn}>
@@ -993,11 +983,11 @@ export default function HealthRecordPage(): JSX.Element {
               </button>
             )}
             {phase !== 'done' && missingMsg && !(inputMode === 'staff' && twoWay) && !(inputMode === 'customer' && invite) ? (
-              <p className="mt-1.5 text-[12px] text-slate-500">{missingMsg}</p>
+              <p className="mt-1.5 text-[13.5px] text-slate-500">{missingMsg}</p>
             ) : null}
 
             {/* 보조 행동(작은 글자) */}
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[13.5px]">
               {inputMode === 'staff' && (twoWay || phase === 'done') ? (
                 <button type="button" onClick={() => void onStart()} disabled={Boolean(busy) || !canStart}
                   className="min-h-[36px] font-semibold text-slate-500 underline underline-offset-2 disabled:opacity-50">인증 다시 요청</button>
@@ -1027,53 +1017,53 @@ export default function HealthRecordPage(): JSX.Element {
         </div>
       ) : null}
 
-      {notice && !error ? <div className="rounded-xl border border-slate-800 bg-white px-4 py-2.5 text-[13px] font-semibold text-emerald-700">{notice}</div> : null}
+      {notice && !error ? <div className="rounded-xl border border-slate-800 bg-white px-4 py-2.5 text-[14.5px] font-semibold text-emerald-700">{notice}</div> : null}
       {error ? (
-        <div id="hr-error" role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-[13px] text-rose-800">
+        <div id="hr-error" role="alert" className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-2.5 text-[14.5px] text-rose-800">
           <b>{errView.title}</b>
           <p className="mt-1">{errView.action}</p>
           {error.length > 80 ? (
-            <details className="mt-1"><summary className="min-h-[32px] cursor-pointer text-[13px] font-semibold">오류 원문 보기</summary><p className="mt-1 break-words">{error}</p></details>
-          ) : <p className="mt-1 break-words text-[13px]">오류: {error}</p>}
+            <details className="mt-1"><summary className="min-h-[32px] cursor-pointer text-[14.5px] font-semibold">오류 원문 보기</summary><p className="mt-1 break-words">{error}</p></details>
+          ) : <p className="mt-1 break-words text-[14.5px]">오류: {error}</p>}
         </div>
       ) : null}
 
       {/* 최근 요청 — 완료 건은 30일간 저장되어 다시 열람 가능 */}
-      <section aria-labelledby="hr-history" className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm">
+      <section aria-labelledby="hr-history" className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
         <div className="flex items-center justify-between gap-2">
           <h2 id="hr-history" className="text-[15px] font-bold text-slate-100">최근 요청</h2>
-          <button type="button" onClick={() => void refresh()} disabled={historyLoad.loading} aria-describedby="hr-history-status" className="inline-flex min-h-[44px] items-center gap-1 px-2 text-[13px] font-semibold text-slate-300 hover:text-slate-100 disabled:opacity-60">
+          <button type="button" onClick={() => void refresh()} disabled={historyLoad.loading} aria-describedby="hr-history-status" className="inline-flex min-h-[44px] items-center gap-1 px-2 text-[14.5px] font-semibold text-slate-300 hover:text-slate-100 disabled:opacity-60">
             {historyLoad.loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} 새로고침
           </button>
         </div>
-        <div id="hr-history-status" role="status" aria-live="polite" className="text-[12px] text-slate-400">
+        <div id="hr-history-status" role="status" aria-live="polite" className="text-[13.5px] text-slate-400">
           {historyLoad.loading ? '새로고침 중…' : historyLoad.failed ? null : historyLoad.lastOkAt ? `${new Date(historyLoad.lastOkAt).toLocaleTimeString('ko-KR')} 확인` : null}
         </div>
         {historyLoad.failed && !historyLoad.loading ? (
-          <div role="alert" className="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-[13px] text-rose-800">
+          <div role="alert" className="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-[14.5px] text-rose-800">
             <span>목록을 불러오지 못했습니다{historyLoad.lastOkAt ? ` — 아래는 ${new Date(historyLoad.lastOkAt).toLocaleTimeString('ko-KR')} 기준 이전 목록` : ''}.</span>
             <button type="button" onClick={() => void refresh()} className="min-h-[44px] px-2 font-bold underline underline-offset-2">다시 시도</button>
           </div>
         ) : null}
-        <p className="mt-0.5 text-[12px] text-slate-500">내가 조회한 건만 보입니다. 완료 결과는 {RETAIN_DAYS}일간 다시 열 수 있습니다.</p>
+        <p className="mt-0.5 text-[13.5px] text-slate-500">내가 조회한 건만 보입니다. 완료 결과는 {RETAIN_DAYS}일간 다시 열 수 있습니다.</p>
         <div className="relative mt-2">
           <input
             value={historyQuery}
             onChange={(e) => { onHistorySearch(e.target.value); setHistoryLimit(HISTORY_PAGE) }}
             placeholder="고객 이름으로 검색"
             aria-label="최근 요청 고객 이름 검색"
-            className="min-h-[44px] w-full rounded-lg border border-slate-700 bg-white py-2 pl-8 pr-10 text-[14px] text-[#0f172a] placeholder:text-[#94a3b8] outline-none focus:border-[#c6982f]"
+            className="min-h-[44px] w-full rounded-lg border border-slate-700 bg-white py-2 pl-8 pr-10 text-[14px] text-[#0f172a] placeholder:text-[#94a3b8] outline-none focus:border-[#2272eb]"
           />
           <svg className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94a3b8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3-3"/></svg>
-          {historyQuery ? <button type="button" onClick={() => { onHistorySearch(''); setHistoryLimit(HISTORY_PAGE) }} aria-label="검색어 지우기" className="absolute inset-y-0 right-0 w-10 text-[13px] font-semibold text-[#64748b]">✕</button> : null}
+          {historyQuery ? <button type="button" onClick={() => { onHistorySearch(''); setHistoryLimit(HISTORY_PAGE) }} aria-label="검색어 지우기" className="absolute inset-y-0 right-0 w-10 text-[14.5px] font-semibold text-[#64748b]">✕</button> : null}
         </div>
         {staleSearch ? (
-          <p className="mt-1 text-[13px] font-semibold text-[#6b5216]">
+          <p className="mt-1 text-[14.5px] font-semibold text-[#6b5216]">
             {historyLoad.loading ? `'${historyQuery.trim() || '전체'}' 검색 중…` : `'${historyQuery.trim() || '전체'}' 검색 실패.`} 아래는 {historyLoad.shownQuery.trim() ? `'${historyLoad.shownQuery.trim()}' 검색` : '전체'} 목록입니다.
           </p>
         ) : null}
         {history.length === 0 ? (
-          <p className="mt-2 text-[13px] text-slate-500">
+          <p className="mt-2 text-[14.5px] text-slate-500">
             {historyLoad.lastOkAt === null
               ? (historyLoad.failed ? '아직 목록을 확인하지 못했습니다.' : '불러오는 중…')
               : historyLoad.shownQuery.trim() ? `'${historyLoad.shownQuery.trim()}' 검색 결과가 없습니다.` : '아직 요청이 없습니다.'}
@@ -1091,18 +1081,18 @@ export default function HealthRecordPage(): JSX.Element {
                       <span className="truncate text-[14px] font-semibold text-slate-200">{h.customerName || '고객 미지정'}</span>
                       <StatusBadge status={h.status} />
                     </div>
-                    <div className="text-[12px] text-slate-500">
+                    <div className="text-[13.5px] text-slate-500">
                       {new Date(h.createdAt).toLocaleString('ko-KR')}
-                      {h.product.startsWith('upload') ? <span className="ml-1.5 rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-bold text-[#92400e]">올린 자료 · AI 판독</span> : null}
+                      {h.product.startsWith('upload') ? <span className="ml-1.5 rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[12px] font-bold text-[#92400e]">올린 자료 · AI 판독</span> : null}
                     </div>
                     <div className={`text-[13px] ${act.tone === 'error' ? 'text-rose-800' : act.tone === 'open' ? 'text-emerald-800' : act.tone === 'wait' ? 'text-[#6b5216]' : 'text-slate-400'}`}>{act.text}</div>
                     {h.status === 'failed' && h.error && h.error.length > 60 ? (
-                      <details className="text-[12px] text-slate-400"><summary className="min-h-[28px] cursor-pointer">오류 원문</summary><p className="break-words">{h.error}</p></details>
-                    ) : h.status === 'failed' && h.error ? <div className="break-words text-[12px] text-slate-400">오류: {h.error}</div> : null}
+                      <details className="text-[13.5px] text-slate-400"><summary className="min-h-[28px] cursor-pointer">오류 원문</summary><p className="break-words">{h.error}</p></details>
+                    ) : h.status === 'failed' && h.error ? <div className="break-words text-[13.5px] text-slate-400">오류: {h.error}</div> : null}
                   </div>
                   {canViewRow ? (
                     <button type="button" onClick={() => viewSaved(h)}
-                      className="min-h-[40px] shrink-0 rounded-lg border border-slate-700 bg-white px-3 text-[13px] font-bold text-slate-200 transition hover:bg-slate-950">
+                      className="min-h-[40px] shrink-0 rounded-lg border border-slate-700 bg-white px-3 text-[14.5px] font-bold text-slate-200 transition hover:bg-slate-950">
                       결과 열기
                     </button>
                   ) : null}
@@ -1115,13 +1105,13 @@ export default function HealthRecordPage(): JSX.Element {
           <div className="mt-2 flex gap-2">
             {hiddenCount > 0 ? (
               <button type="button" onClick={() => setHistoryLimit((n) => n + HISTORY_PAGE)}
-                className="min-h-[44px] flex-1 rounded-lg border border-[#cbd5e1] bg-white text-[13px] font-bold text-[#334155]">
+                className="min-h-[44px] flex-1 rounded-lg border border-[#cbd5e1] bg-white text-[14.5px] font-bold text-[#334155]">
                 더보기 (남은 {hiddenCount}건)
               </button>
             ) : null}
             {historyLimit > HISTORY_PAGE ? (
               <button type="button" onClick={() => setHistoryLimit(HISTORY_PAGE)}
-                className="min-h-[44px] rounded-lg px-3 text-[13px] font-semibold text-slate-500">접기</button>
+                className="min-h-[44px] rounded-lg px-3 text-[14.5px] font-semibold text-slate-500">접기</button>
             ) : null}
           </div>
         ) : null}
@@ -1142,7 +1132,7 @@ function StepGuide({ current }: { current: 1 | 2 | 3 }): JSX.Element {
         return (
           <li key={label} className="flex min-w-0 flex-1 items-center gap-1.5" aria-current={active ? 'step' : undefined}>
             <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[12px] font-extrabold ${
-              done ? 'bg-[#c6982f] text-[#0e1e3a]' : active ? 'bg-white text-[#0e1e3a]' : 'bg-white/15 text-white/70'}`}>
+              done ? 'bg-[#2272eb] text-white' : active ? 'bg-white text-[#0e1e3a]' : 'bg-white/15 text-white/70'}`}>
               {done ? <Check className="h-3.5 w-3.5" /> : n}
             </span>
             <span className={`truncate text-[12px] font-bold ${active || done ? 'text-white' : 'text-white/60'}`}>{label}</span>
@@ -1236,7 +1226,7 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
   ]
 
   return (
-    <div className="min-w-0 rounded-2xl border border-slate-800 bg-white p-3 shadow-sm sm:p-4">
+    <div className="min-w-0 rounded-[22px] border border-[#e2e8f0] bg-white p-5 sm:p-4">
       <h2 className="break-words text-[15px] font-bold text-slate-100">
         조회 결과
         {userNm ? <span className="text-slate-400"> · {userNm}</span> : null}
@@ -1247,15 +1237,15 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
         {tabs.map((t, i) => (
           <button key={t.id} id={`hr-tab-${t.id}`} type="button" role="tab" aria-selected={tab === t.id} aria-controls="hr-result-panel"
             tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)} onKeyDown={(e) => onTabKey(e, i)}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center rounded-xl border-2 px-1 py-1.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c6982f] ${tab === t.id ? 'border-[#0e1e3a] border-b-[#c6982f] bg-[#0e1e3a] text-white shadow-sm' : 'border-slate-800 bg-white text-slate-200 hover:bg-slate-950'}`}>
+            className={`flex min-h-14 min-w-0 flex-col items-center justify-center rounded-xl border-2 px-1 py-1.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c6982f] ${tab === t.id ? 'border-[#0e1e3a] border-b-[#c6982f] bg-[#2272eb] text-white shadow-sm' : 'border-slate-800 bg-white text-slate-200 hover:bg-slate-950'}`}>
             <span className="flex max-w-full flex-wrap items-center justify-center gap-x-1 gap-y-0.5">
               <span className="text-[14px] font-bold leading-tight">{t.label}</span>
             </span>
-            <span className={`mt-0.5 text-[11px] leading-tight ${tab === t.id ? 'text-[#e6c877]' : 'text-slate-500'}`}>{t.hint}</span>
+            <span className={`mt-0.5 text-[11px] leading-tight ${tab === t.id ? 'text-[#2272eb]' : 'text-slate-500'}`}>{t.hint}</span>
           </button>
         ))}
       </div>
-      {activeTab.guide ? <p className="mt-2 text-[13px] leading-snug text-slate-400">{activeTab.guide}</p> : null}
+      {activeTab.guide ? <p className="mt-2 text-[14.5px] leading-snug text-slate-400">{activeTab.guide}</p> : null}
 
       {/* 공통 기간 — 핵심 숫자·최근 진료·자세히 보기·청구·가입 검토·AI 입력에 같은 기간을 적용한다(저장된 결과의 표시 필터). */}
       <div className="mt-2 rounded-xl border border-[#e8d6a8] bg-[#fdf7ea]/60 px-3 py-2" role="group" aria-labelledby="hr-period-title">
@@ -1263,12 +1253,12 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
         <div className="flex flex-wrap items-center gap-1.5">
           {CARE_PERIODS.map((p) => (
             <button key={p.value} type="button" aria-pressed={carePeriod === p.value} onClick={() => changePeriod(p.value)}
-              className={`min-h-11 rounded-full border px-3.5 text-[13px] font-bold ${carePeriod === p.value ? 'border-[#c6982f] bg-[#fdf7ea] text-[#0e1e3a] ring-1 ring-[#c6982f]' : 'border-slate-700 bg-white text-slate-300'}`}>
+              className={`min-h-11 rounded-full border px-3.5 text-[13px] font-bold ${carePeriod === p.value ? 'border-[#2272eb] bg-[#fdf7ea] text-[#0e1e3a] ring-1 ring-[#2272eb]' : 'border-slate-700 bg-white text-slate-300'}`}>
               {p.label}
             </button>
           ))}
         </div>
-        <p className="mt-1 text-[12px] text-slate-500" aria-live="polite">{periodRange}</p>
+        <p className="mt-1 text-[13.5px] text-slate-500" aria-live="polite">{periodRange}</p>
       </div>
 
       <div id="hr-result-panel" role="tabpanel" aria-labelledby={`hr-tab-${tab}`}>
@@ -1288,14 +1278,14 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
                 className="flex min-h-12 w-full items-center gap-2 rounded-xl px-3 text-left text-[14px] font-bold text-slate-100 hover:bg-slate-950">
                 <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${detailOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
                 전체 상세 기록
-                <span className="ml-auto text-[12px] font-semibold text-slate-400">{detailOpen ? '접기' : '펼치기'}</span>
+                <span className="ml-auto text-[13.5px] font-semibold text-slate-400">{detailOpen ? '접기' : '펼치기'}</span>
               </button>
               {detailOpen ? (
                 <div id="hr-detail-body" className="border-t border-slate-800 p-3">
                   <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="상세 기록 보기 방식">
                     {detailOptions.map((o) => (
                       <button key={o.id} type="button" aria-pressed={detailView === o.id} onClick={() => setDetailView(o.id)}
-                        className={`min-h-11 rounded-lg border px-3 text-[13px] font-bold ${detailView === o.id ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : 'border-slate-700 bg-white text-slate-300'}`}>
+                        className={`min-h-11 rounded-lg border px-3 text-[13px] font-bold ${detailView === o.id ? 'border-[#0e1e3a] bg-[#2272eb] text-white' : 'border-slate-700 bg-white text-slate-300'}`}>
                         {o.label}
                       </button>
                     ))}
@@ -1309,11 +1299,11 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
                   </div>
                   {detailView === 'raw' ? (
                     <>
-                      <p className="mt-2 text-[12px] text-slate-500">원자료는 기간 선택과 관계없이 조회된 전체 응답입니다.</p>
-                      <pre className="mt-1 max-h-80 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 text-[12px] leading-relaxed text-slate-100">{raw}</pre>
+                      <p className="mt-2 text-[13.5px] text-slate-500">원자료는 기간 선택과 관계없이 조회된 전체 응답입니다.</p>
+                      <pre className="mt-1 max-h-80 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 text-[13.5px] leading-relaxed text-slate-100">{raw}</pre>
                     </>
                   ) : sections.length === 0 ? (
-                    <p className="mt-2 text-[13px] text-slate-500">선택한 기간에 조회된 기록이 없습니다.</p>
+                    <p className="mt-2 text-[14.5px] text-slate-500">선택한 기간에 조회된 기록이 없습니다.</p>
                   ) : detailView === 'episodes' ? (
                     <div className="mt-3"><EpisodeView episodes={episodes} records={careRecords} /></div>
                   ) : detailView === 'disease' ? (
@@ -1324,8 +1314,8 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
                         <div key={s.key}>
                           {sections.length > 1 ? (
                             <div className="mb-1.5 flex items-center gap-2">
-                              <span className="rounded-full bg-[#0e1e3a] px-2.5 py-0.5 text-[12px] font-bold text-white">{s.label}</span>
-                              <span className="text-[12px] font-semibold text-slate-400">{s.rows.length}건</span>
+                              <span className="rounded-full bg-[#2272eb] px-2.5 py-0.5 text-[13.5px] font-bold text-white">{s.label}</span>
+                              <span className="text-[13.5px] font-semibold text-slate-400">{s.rows.length}건</span>
                             </div>
                           ) : null}
                           {SECTION_SPECS[s.key] ? (
@@ -1345,8 +1335,8 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
 
             {/* 자료 안내 — 처리 방식·자료 범위 설명을 한곳에 접어 둔다. 값의 의미(추정·미확인)는 각 값 옆에 짧게 남긴다. */}
             <details className="mt-3 rounded-xl border border-slate-800 px-3 py-1">
-              <summary className="flex min-h-11 cursor-pointer items-center text-[13px] font-bold text-slate-300">자료 안내</summary>
-              <ul className="list-disc space-y-1 pb-2 pl-5 text-[13px] leading-relaxed text-slate-400">
+              <summary className="flex min-h-11 cursor-pointer items-center text-[14.5px] font-bold text-slate-300">자료 안내</summary>
+              <ul className="list-disc space-y-1 pb-2 pl-5 text-[14.5px] leading-relaxed text-slate-400">
                 <li>기간 버튼은 이미 조회된 자료를 나눠 보여줄 뿐 새로 조회하지 않으며, 해당 기간 자료가 모두 조회됐다는 뜻이 아닙니다.{careSpan ? ` 조회된 자료의 날짜: ${careSpan}.` : ''}</li>
                 <li>날짜가 확인되지 않은 기록은 ‘전체’에서만 보입니다.</li>
                 <li>기록이 없거나 적다는 것이 건강 이상 없음·가입 가능·수술 없음·청구 가능을 뜻하지 않습니다. 조회 기간·기관 범위가 부족할 수 있습니다.</li>
@@ -1360,45 +1350,45 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
         ) : null}
 
         {tab === 'review' ? (
-          <section className="mt-3 rounded-xl border border-slate-800 bg-white p-3" aria-label="AI 참고 요약">
+          <section className="mt-3 rounded-[22px] border border-[#e2e8f0] bg-white p-5" aria-label="AI 참고 요약">
             <h3 className="text-[14px] font-bold text-slate-100">3. AI 참고 요약</h3>
-            <p className="mt-1 text-[13px] leading-relaxed text-slate-400">선택 기간 건강기록과 2단계에서 연결된 기준을 함께 검토합니다. 버튼을 누를 때만 AI를 호출합니다.</p>
+            <p className="mt-1 text-[14.5px] leading-relaxed text-slate-400">선택 기간 건강기록과 2단계에서 연결된 기준을 함께 검토합니다. 버튼을 누를 때만 AI를 호출합니다.</p>
             {(() => {
               // 기준 상태 안내 — AI 실행을 막지 않고, 실제 AI에 전송되는 검수된 기준 수만 알린다(조회 중에는 끝난 뒤 실행).
               const note = aiGuideNote(guideStatus, underwritingContext)
               return <p data-ai-guide-note className={`mt-1 text-[13px] ${note.warn ? 'text-rose-700' : 'text-[#0e1e3a]'}`}>{note.text}</p>
             })()}
             {sections.length === 0 ? (
-              <p className="mt-2 text-[13px] text-slate-500">선택한 기간에 기록이 없어 AI 요약을 요청할 수 없습니다.</p>
+              <p className="mt-2 text-[14.5px] text-slate-500">선택한 기간에 기록이 없어 AI 요약을 요청할 수 없습니다.</p>
             ) : (
               <div className="mt-2 space-y-2">
                 <details className="rounded-lg border border-slate-800 px-3">
-                  <summary className="flex min-h-11 cursor-pointer items-center text-[13px] font-bold text-slate-300">질문 추가 (선택){aiQ.trim() ? ' · 입력됨' : ''}</summary>
+                  <summary className="flex min-h-11 cursor-pointer items-center text-[14.5px] font-bold text-slate-300">질문 추가 (선택){aiQ.trim() ? ' · 입력됨' : ''}</summary>
                   <input value={aiQ} onChange={(e) => setAiQ(e.target.value)} aria-label="AI에게 질문(선택)" placeholder="예: 최근 2년 입원·수술 정리해줘"
                     className="mb-2 min-h-11 w-full min-w-0 rounded-lg border border-slate-700 bg-white px-3 text-[14px] text-slate-100" />
                 </details>
                 <button type="button" onClick={() => void runAi()} disabled={aiBusy || guideStatus === 'loading'}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-lg bg-[#0e1e3a] px-4 text-[13px] font-bold text-white disabled:opacity-50 sm:w-auto">
-                  {aiBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ShieldCheck className="h-4 w-4 text-[#e6c877]" aria-hidden="true" />}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-lg bg-[#2272eb] px-4 text-[14.5px] font-bold text-white disabled:opacity-50 sm:w-auto">
+                  {aiBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ShieldCheck className="h-4 w-4 text-[#2272eb]" aria-hidden="true" />}
                   {aiBusy ? '분석 중…' : aiErr ? '다시 시도' : aiAnswer !== null ? 'AI 요약 다시 받기' : 'AI 참고 요약 받기'}
                 </button>
               </div>
             )}
-            {aiBusy ? <p role="status" className="mt-2 text-[13px] text-slate-500">AI가 분석 중입니다…</p> : null}
-            {aiErr && !aiBusy ? <p role="alert" className="mt-2 break-words text-[13px] font-semibold text-rose-700">AI 요약 실패: {aiErr} — ‘다시 시도’를 누르세요.</p> : null}
+            {aiBusy ? <p role="status" className="mt-2 text-[14.5px] text-slate-500">AI가 분석 중입니다…</p> : null}
+            {aiErr && !aiBusy ? <p role="alert" className="mt-2 break-words text-[14.5px] font-semibold text-rose-700">AI 요약 실패: {aiErr} — ‘다시 시도’를 누르세요.</p> : null}
             {aiAnswer !== null && !aiBusy ? (
               <div className="mt-2">
-                <p role="status" className="text-[12px] font-bold text-[#0e1e3a]">요약 완료 · 상담 참고용</p>
-                <div className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-slate-950 p-3 text-[13px] leading-relaxed text-slate-100">{aiAnswer || '(빈 응답)'}</div>
+                <p role="status" className="text-[13.5px] font-bold text-[#0e1e3a]">요약 완료 · 상담 참고용</p>
+                <div className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-slate-950 p-3 text-[14.5px] leading-relaxed text-slate-100">{aiAnswer || '(빈 응답)'}</div>
               </div>
             ) : null}
-            <p className="mt-2 text-[12px] leading-relaxed text-slate-500">식별자는 보내지 않고 비식별 요약만 전달합니다 · 병명·수술·투약 연결은 추정이며, 보험사 최종 심사·가입 가능 여부를 확정하지 않습니다.</p>
+            <p className="mt-2 text-[13.5px] leading-relaxed text-slate-500">식별자는 보내지 않고 비식별 요약만 전달합니다 · 병명·수술·투약 연결은 추정이며, 보험사 최종 심사·가입 가능 여부를 확정하지 않습니다.</p>
           </section>
         ) : null}
 
         {/* 실손 예상(시나리오) — 청구 탭의 접힌 영역. 항상 마운트해 탭 전환에도 입력·계산 상태를 유지한다. */}
         <details className="mt-3 rounded-xl border border-slate-800 p-3" hidden={tab !== 'claims'}>
-          <summary className="min-h-9 cursor-pointer py-1 text-[13px] font-bold text-slate-100">추가 확인: 실손 예상액</summary>
+          <summary className="min-h-9 cursor-pointer py-1 text-[14.5px] font-bold text-slate-100">추가 확인: 실손 예상액</summary>
           <SonsonEstimator />
         </details>
       </div>
@@ -1451,14 +1441,14 @@ function SurgeryRow({ occ }: { occ: SurgeryOccasion }): JSX.Element {
         <SurgeryIcon group={occ.partGroup} className="mt-0.5 h-9 w-5 shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1">
-            <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-extrabold text-white">수술</span>
-            {occ.bodyPart ? <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] font-bold text-amber-800">부위: {occ.bodyPart}</span> : null}
-            <span className="text-[12px] font-semibold text-slate-100">{occ.primaryName}</span>
-            {others.length ? <span className="text-[11px] text-slate-400">외 {others.length}건</span> : null}
+            <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[12.5px] font-extrabold text-white">수술</span>
+            {occ.bodyPart ? <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[12.5px] font-bold text-amber-800">부위: {occ.bodyPart}</span> : null}
+            <span className="text-[13.5px] font-semibold text-slate-100">{occ.primaryName}</span>
+            {others.length ? <span className="text-[12.5px] text-slate-400">외 {others.length}건</span> : null}
           </div>
-          <div className="mt-0.5 text-[12px] text-slate-500">{ymd(occ.date)}{occ.hospital ? ` · ${occ.hospital}` : ''}</div>
+          <div className="mt-0.5 text-[13.5px] text-slate-500">{ymd(occ.date)}{occ.hospital ? ` · ${occ.hospital}` : ''}</div>
         </div>
-        <span className="mt-0.5 shrink-0 text-[11px] font-semibold text-rose-600">{open ? '닫기' : '자세히'}</span>
+        <span className="mt-0.5 shrink-0 text-[12.5px] font-semibold text-rose-600">{open ? '닫기' : '자세히'}</span>
       </button>
 
       {open ? (
@@ -1467,32 +1457,32 @@ function SurgeryRow({ occ }: { occ: SurgeryOccasion }): JSX.Element {
             <div className="shrink-0 rounded-lg border border-slate-800 bg-[#f8fafc] p-1.5">
               <SurgeryIcon group={occ.partGroup} className="h-20 w-11" />
             </div>
-            <div className="min-w-0 flex-1 text-[12px]">
+            <div className="min-w-0 flex-1 text-[13.5px]">
               <div className="flex flex-wrap items-center gap-1">
                 <span className="text-slate-100"><b>수술명</b> · {occ.primaryName}</span>
-                {label ? <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[11px] font-bold text-rose-700">{label}</span> : null}
+                {label ? <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[12.5px] font-bold text-rose-700">{label}</span> : null}
               </div>
               <div className="mt-0.5 text-slate-300"><b>추정 부위</b> · {occ.bodyPart || '부위 추정 어려움(명칭 기반)'}</div>
-              <div className="mt-0.5 text-[12px] text-slate-500">{ymd(occ.date)}{occ.hospital ? ` · ${occ.hospital}` : ''}</div>
-              {others.length ? <div className="mt-0.5 text-[12px] text-slate-500">같은 날 항목: {others.join(', ')}</div> : null}
+              <div className="mt-0.5 text-[13.5px] text-slate-500">{ymd(occ.date)}{occ.hospital ? ` · ${occ.hospital}` : ''}</div>
+              {others.length ? <div className="mt-0.5 text-[13.5px] text-slate-500">같은 날 항목: {others.join(', ')}</div> : null}
             </div>
           </div>
 
           <div className="mt-2 rounded-lg border border-[#fde68a] bg-amber-50 p-2">
-            <div className="flex items-center gap-1 text-[12px] font-extrabold text-amber-800">
-              <AlertTriangle className="h-3.5 w-3.5" /> 후유장해 가능성{label ? ` · ${label}` : ''}(일반 참고)
+            <div className="flex items-center gap-1 text-[13.5px] font-extrabold text-amber-800">
+               후유장해 가능성{label ? ` · ${label}` : ''}(일반 참고)
             </div>
-            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[12px] text-amber-900">
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[13.5px] text-amber-900">
               {seq.risks.map((r, i) => (
                 <li key={i}>{r}</li>
               ))}
             </ul>
-            <div className="mt-1.5 rounded-md bg-white/70 px-2 py-1 text-[12px] font-semibold text-amber-800 ring-1 ring-[#fde68a]">
+            <div className="mt-1.5 rounded-md bg-white/70 px-2 py-1 text-[13.5px] font-semibold text-amber-800 ring-1 ring-[#fde68a]">
               💡 보험 확인: {seq.insurancePoint}
             </div>
           </div>
 
-          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+          <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-500">
             ※ 위 후유장해는 해당 수술에서 <b>일반적으로 거론되는 유형</b>일 뿐, 실제 발생 여부·정도는 개인·수술 범위에 따라 다릅니다. 보험상 후유장해는 <b>의료진 진단과 약관의 후유장해분류표(지급률)</b>로 확정되며, 수술명·부위도 <b>명칭 기반 추정</b>입니다. 의학적·보험적 확정이 아닙니다.
           </p>
         </div>
@@ -1504,7 +1494,7 @@ function SurgeryRow({ occ }: { occ: SurgeryOccasion }): JSX.Element {
 function HrChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }): JSX.Element {
   return (
     <button type="button" onClick={onClick}
-      className={`min-h-11 rounded-full border px-3 py-1 text-[13px] font-bold ${active ? 'border-[#c6982f] bg-[#fdf7ea] text-[#8a6a1f]' : 'border-slate-700 bg-white text-slate-400'}`}>
+      className={`min-h-11 rounded-full border px-3 py-1 text-[13px] font-bold ${active ? 'border-[#2272eb] bg-[#fdf7ea] text-[#8a6a1f]' : 'border-slate-700 bg-white text-slate-400'}`}>
       {children}
     </button>
   )
@@ -1512,11 +1502,11 @@ function HrChip({ active, onClick, children }: { active: boolean; onClick: () =>
 
 /** 상병(병명)별 추정 묶음 — 방문수·기간·병원·수술·투약을 카드로. */
 function DiseaseSummaryView({ diseases }: { diseases: DiseaseSummary[] }): JSX.Element {
-  if (!diseases.length) return <p className="text-[12px] text-slate-500">상병명이 있는 진료내역이 없어 상병별 요약을 만들 수 없습니다.</p>
+  if (!diseases.length) return <p className="text-[13.5px] text-slate-500">상병명이 있는 진료내역이 없어 상병별 요약을 만들 수 없습니다.</p>
   const period = (a: string, b: string): string => (a && b ? `${ymd(a)} ~ ${ymd(b)}` : a ? ymd(a) : '')
   return (
     <div className="space-y-2">
-      <p className="text-[12px] text-slate-500">같은 병명(표기 기준)으로 묶은 <b>추정</b> 요약 — 수술·투약은 (진료일·기관) 일치로 연결했습니다. 표기가 다르면 같은 질환도 분리될 수 있어요(의학적 확정 아님).</p>
+      <p className="text-[13.5px] text-slate-500">같은 병명(표기 기준)으로 묶은 <b>추정</b> 요약 — 수술·투약은 (진료일·기관) 일치로 연결했습니다. 표기가 다르면 같은 질환도 분리될 수 있어요(의학적 확정 아님).</p>
       <ul className="grid grid-cols-1 gap-2 lg:grid-cols-2">
         {diseases.map((d) => {
           const flags = diseaseFlags(d)
@@ -1525,22 +1515,22 @@ function DiseaseSummaryView({ diseases }: { diseases: DiseaseSummary[] }): JSX.E
           return (
           <li key={d.disease} className={`rounded-xl border bg-white p-3 shadow-sm ${emphasize ? 'border-rose-300 ring-1 ring-[#fecdd3]' : 'border-slate-800'}`}>
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[13px] font-bold text-slate-100">{d.disease}</span>
-              <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[11px] font-bold text-white">{d.visitCount}회 방문</span>
-              {d.inpatientVisits > 0 ? <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-extrabold text-white">입원 {d.inpatientVisits}</span> : null}
-              {occasions.length ? <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 ring-1 ring-[#fecdd3]">수술 {occasions.length}회</span> : null}
-              {d.outpatientVisits >= 7 ? <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] font-extrabold text-amber-800">통원 {d.outpatientVisits}회</span> : null}
+              <span className="text-[14.5px] font-bold text-slate-100">{d.disease}</span>
+              <span className="rounded-full bg-[#2272eb] px-2 py-0.5 text-[12.5px] font-bold text-white">{d.visitCount}회 방문</span>
+              {d.inpatientVisits > 0 ? <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[12.5px] font-extrabold text-white">입원 {d.inpatientVisits}</span> : null}
+              {occasions.length ? <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[12.5px] font-bold text-rose-700 ring-1 ring-[#fecdd3]">수술 {occasions.length}회</span> : null}
+              {d.outpatientVisits >= 7 ? <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[12.5px] font-extrabold text-amber-800">통원 {d.outpatientVisits}회</span> : null}
             </div>
-            <div className="mt-1 text-[12px] text-slate-500">
+            <div className="mt-1 text-[13.5px] text-slate-500">
               {period(d.firstDate, d.lastDate)}
               {d.departments.length ? ` · ${d.departments.join('/')}` : ''}
               {d.selfPayTotal ? ` · 본인부담 ${won(d.selfPayTotal)}` : ''}
             </div>
-            {d.hospitals.length ? <div className="mt-0.5 text-[12px] text-slate-400">병원: {d.hospitals.join(', ')}</div> : null}
+            {d.hospitals.length ? <div className="mt-0.5 text-[13.5px] text-slate-400">병원: {d.hospitals.join(', ')}</div> : null}
 
             {occasions.length ? (
               <div className="mt-1.5">
-                <div className="text-[11px] font-semibold text-slate-500">수술 {occasions.length}회(추정) — 누르면 부위·후유장해 안내. 단순 처치 제외, 같은 날 수술은 1회로 묶음.</div>
+                <div className="text-[12.5px] font-semibold text-slate-500">수술 {occasions.length}회(추정) — 누르면 부위·후유장해 안내. 단순 처치 제외, 같은 날 수술은 1회로 묶음.</div>
                 <ul className="mt-1 space-y-1.5">
                   {occasions.map((occ, i) => (
                     <SurgeryRow key={i} occ={occ} />
@@ -1551,14 +1541,14 @@ function DiseaseSummaryView({ diseases }: { diseases: DiseaseSummary[] }): JSX.E
 
             {d.medications.length ? (
               <div className="mt-1.5">
-                <div className="text-[11px] font-semibold text-slate-500">투약(추정)</div>
+                <div className="text-[12.5px] font-semibold text-slate-500">투약(추정)</div>
                 <ul className="mt-0.5 space-y-0.5">
                   {d.medications.map((x, i) => (
-                    <li key={i} className="text-[12px] text-slate-300">
+                    <li key={i} className="text-[13.5px] text-slate-300">
                       <span className="font-medium text-slate-200">{x.name}</span>
-                      {x.ingredient ? <span className="ml-1 text-[12px] text-slate-500">{x.ingredient}</span> : ''}
-                      {x.days ? <span className="ml-1 text-[12px] text-slate-500">· {x.days}일분</span> : ''}
-                      <span className="ml-1 text-[12px] text-slate-500">· {ymd(x.date)}</span>
+                      {x.ingredient ? <span className="ml-1 text-[13.5px] text-slate-500">{x.ingredient}</span> : ''}
+                      {x.days ? <span className="ml-1 text-[13.5px] text-slate-500">· {x.days}일분</span> : ''}
+                      <span className="ml-1 text-[13.5px] text-slate-500">· {ymd(x.date)}</span>
                     </li>
                   ))}
                 </ul>
@@ -1578,7 +1568,7 @@ function DiseaseSummaryView({ diseases }: { diseases: DiseaseSummary[] }): JSX.E
  */
 function EpisodeView({ episodes, records }: { episodes: DiseaseEpisode[]; records: CareRecord[] }): JSX.Element {
   const [open, setOpen] = useState<Set<string>>(() => new Set())
-  if (!episodes.length) return <p className="text-[12px] text-slate-500">상병명이 있는 진료내역이 없어 묶음을 만들 수 없습니다.</p>
+  if (!episodes.length) return <p className="text-[13.5px] text-slate-500">상병명이 있는 진료내역이 없어 묶음을 만들 수 없습니다.</p>
   const idOf = (e: DiseaseEpisode, i: number): string => `${e.disease}|${e.firstDate}|${e.lastDate}|${i}`
   const toggle = (id: string): void =>
     setOpen((prev) => {
@@ -1591,7 +1581,7 @@ function EpisodeView({ episodes, records }: { episodes: DiseaseEpisode[]; record
 
   return (
     <div className="space-y-2">
-      <p className="text-[12px] text-slate-500">
+      <p className="text-[13.5px] text-slate-500">
         같은 병명을 <b>비슷한 시기(약 {EPISODE_GAP_DAYS}일 이내)</b>로 묶었습니다. 카드를 <b>누르면</b> 방문·수술·투약 상세가 펼쳐져요. (추정 — 수술·투약은 진료일·기관 매칭, 의학적 확정 아님)
       </p>
       <ul className="space-y-2">
@@ -1608,38 +1598,38 @@ function EpisodeView({ episodes, records }: { episodes: DiseaseEpisode[]; record
                 <ChevronDown className={`mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[13px] font-bold text-slate-100">{e.disease}</span>
-                    <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[11px] font-bold text-white">방문 {e.visitCount}회</span>
-                    {e.inpatient ? <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-extrabold text-white">입원 {admission.knownDays?`${admission.knownDays}일`:'일수 확인 필요'}{admission.knownDays && admission.unknown?' + 미확인':''}</span> : null}
-                    {surgCount ? <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 ring-1 ring-[#fecdd3]">수술 {surgCount}회</span> : null}
-                    {e.selfPayTotal >= BIG_SELFPAY_THRESHOLD ? <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] font-extrabold text-amber-800">고액</span> : null}
+                    <span className="text-[14.5px] font-bold text-slate-100">{e.disease}</span>
+                    <span className="rounded-full bg-[#2272eb] px-2 py-0.5 text-[12.5px] font-bold text-white">방문 {e.visitCount}회</span>
+                    {e.inpatient ? <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[12.5px] font-extrabold text-white">입원 {admission.knownDays?`${admission.knownDays}일`:'일수 확인 필요'}{admission.knownDays && admission.unknown?' + 미확인':''}</span> : null}
+                    {surgCount ? <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[12.5px] font-bold text-rose-700 ring-1 ring-[#fecdd3]">수술 {surgCount}회</span> : null}
+                    {e.selfPayTotal >= BIG_SELFPAY_THRESHOLD ? <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[12.5px] font-extrabold text-amber-800">고액</span> : null}
                   </div>
-                  <div className="mt-0.5 text-[12px] text-slate-500">
+                  <div className="mt-0.5 text-[13.5px] text-slate-500">
                     {period(e.firstDate, e.lastDate)}
                     {e.departments.length ? ` · ${e.departments.join('/')}` : ''}
                     {e.selfPayTotal ? ` · 본인부담 ${won(e.selfPayTotal)}` : ''}
                   </div>
                 </div>
-                <span className="mt-0.5 shrink-0 text-[11px] font-semibold text-slate-400">{isOpen ? '접기' : '상세'}</span>
+                <span className="mt-0.5 shrink-0 text-[12.5px] font-semibold text-slate-400">{isOpen ? '접기' : '상세'}</span>
               </button>
 
               {isOpen ? (
                 <div className="border-t border-slate-800 px-3 pb-3 pt-2.5">
-                  {e.hospitals.length ? <div className="text-[12px] text-slate-400">병원: {e.hospitals.join(', ')}</div> : null}
+                  {e.hospitals.length ? <div className="text-[13.5px] text-slate-400">병원: {e.hospitals.join(', ')}</div> : null}
 
                   <div className="mt-1.5">
-                    <div className="text-[11px] font-semibold text-slate-500">방문 내역 ({e.visitCount}회)</div>
+                    <div className="text-[12.5px] font-semibold text-slate-500">방문 내역 ({e.visitCount}회)</div>
                     <ul className="mt-1 space-y-1">
                       {e.visits.map((v, vi) => (
-                        <li key={vi} className="flex flex-wrap items-center gap-1.5 text-[12px]">
-                          <span className="rounded-md bg-[#eef2f7] px-2 py-0.5 text-[12px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">{ymd(v.date) || '날짜미상'}</span>
+                        <li key={vi} className="flex flex-wrap items-center gap-1.5 text-[13.5px]">
+                          <span className="rounded-md bg-[#eef2f7] px-2 py-0.5 text-[13.5px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">{ymd(v.date) || '날짜미상'}</span>
                           {v.inpatient ? (
-                            <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[11px] font-extrabold text-white">입원</span>
+                            <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[12.5px] font-extrabold text-white">입원</span>
                           ) : v.type ? (
-                            <span className="rounded bg-[#eef2f7] px-1.5 py-0.5 text-[11px] font-semibold text-[#334155] ring-1 ring-[#e2e8f0]">{v.type}</span>
+                            <span className="rounded bg-[#eef2f7] px-1.5 py-0.5 text-[12.5px] font-semibold text-[#334155] ring-1 ring-[#e2e8f0]">{v.type}</span>
                           ) : null}
                           <span className="text-slate-200">{v.hospital || '-'}</span>
-                          {v.selfPay ? <span className="text-[12px] text-slate-500">· {won(v.selfPay)}</span> : null}
+                          {v.selfPay ? <span className="text-[13.5px] text-slate-500">· {won(v.selfPay)}</span> : null}
                         </li>
                       ))}
                     </ul>
@@ -1647,7 +1637,7 @@ function EpisodeView({ episodes, records }: { episodes: DiseaseEpisode[]; record
 
                   {occasions.length ? (
                     <div className="mt-2">
-                      <div className="text-[11px] font-semibold text-slate-500">수술 {occasions.length}회(추정) — 누르면 부위·후유장해 안내. 단순 처치 제외, 같은 날 수술은 1회로 묶음.</div>
+                      <div className="text-[12.5px] font-semibold text-slate-500">수술 {occasions.length}회(추정) — 누르면 부위·후유장해 안내. 단순 처치 제외, 같은 날 수술은 1회로 묶음.</div>
                       <ul className="mt-1 space-y-1.5">
                         {occasions.map((occ, xi) => (
                           <SurgeryRow key={xi} occ={occ} />
@@ -1658,14 +1648,14 @@ function EpisodeView({ episodes, records }: { episodes: DiseaseEpisode[]; record
 
                   {e.medications.length ? (
                     <div className="mt-2">
-                      <div className="text-[11px] font-semibold text-slate-500">투약(추정)</div>
+                      <div className="text-[12.5px] font-semibold text-slate-500">투약(추정)</div>
                       <ul className="mt-0.5 space-y-0.5">
                         {e.medications.map((x, mi) => (
-                          <li key={mi} className="text-[12px] text-slate-300">
+                          <li key={mi} className="text-[13.5px] text-slate-300">
                             <span className="font-medium text-slate-200">{x.name}</span>
-                            {x.ingredient ? <span className="ml-1 text-[12px] text-slate-500">{x.ingredient}</span> : ''}
-                            {x.days ? <span className="ml-1 text-[12px] text-slate-500">· {x.days}일분</span> : ''}
-                            <span className="ml-1 text-[12px] text-slate-500">· {ymd(x.date)}</span>
+                            {x.ingredient ? <span className="ml-1 text-[13.5px] text-slate-500">{x.ingredient}</span> : ''}
+                            {x.days ? <span className="ml-1 text-[13.5px] text-slate-500">· {x.days}일분</span> : ''}
+                            <span className="ml-1 text-[13.5px] text-slate-500">· {ymd(x.date)}</span>
                           </li>
                         ))}
                       </ul>
@@ -1687,9 +1677,9 @@ function TreatmentReport({ records }: { records: Row[] }): JSX.Element {
   return (
     <>
       <div className="mt-3">
-        <div className="mb-1 text-[12px] font-semibold text-slate-400">카테고리 보고서 · 진료형태별</div>
+        <div className="mb-1 text-[13.5px] font-semibold text-slate-400">카테고리 보고서 · 진료형태별</div>
         <div className="overflow-x-auto rounded-xl border border-slate-800">
-          <table className="w-full text-[12px]">
+          <table className="w-full text-[13.5px]">
             <thead>
               <tr className="bg-slate-950 text-slate-300">
                 <th className="px-3 py-2 text-left font-semibold">진료형태</th>
@@ -1719,9 +1709,9 @@ function TreatmentReport({ records }: { records: Row[] }): JSX.Element {
       </div>
 
       <div className="mt-4">
-        <div className="mb-1 text-[12px] font-semibold text-slate-400">진료 상세 내역 · 치료/투약</div>
+        <div className="mb-1 text-[13.5px] font-semibold text-slate-400">진료 상세 내역 · 치료/투약</div>
         <div className="overflow-x-auto rounded-xl border border-slate-800">
-          <table className="w-full whitespace-nowrap text-[12px]">
+          <table className="w-full whitespace-nowrap text-[13.5px]">
             <thead>
               <tr className="bg-slate-950 text-slate-300">
                 <th className="px-3 py-2 text-left font-semibold">병의원·약국</th>
@@ -1740,7 +1730,7 @@ function TreatmentReport({ records }: { records: Row[] }): JSX.Element {
                   <td className="px-3 py-2 font-medium">{String(r.resHospitalName ?? '') || '-'}</td>
                   <td className="px-3 py-2">{ymd(r.resTreatStartDate)}</td>
                   <td className="px-3 py-2">
-                    <span className="rounded-full bg-[#eef2f7] px-2 py-0.5 text-[12px] font-semibold text-[#334155] ring-1 ring-[#e2e8f0]">{String(r.resTreatType ?? '') || '-'}</span>
+                    <span className="rounded-full bg-[#eef2f7] px-2 py-0.5 text-[13.5px] font-semibold text-[#334155] ring-1 ring-[#e2e8f0]">{String(r.resTreatType ?? '') || '-'}</span>
                   </td>
                   <td className="px-3 py-2 text-right">{num(r.resPrescribeCnt)}회</td>
                   <td className="px-3 py-2 text-right font-semibold text-[#8a6a1f]">{num(r.resPrescribeDays)}일분</td>
@@ -1752,7 +1742,7 @@ function TreatmentReport({ records }: { records: Row[] }): JSX.Element {
             </tbody>
           </table>
         </div>
-        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+        <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-500">
           ※ 「진료받은 내용」(건강보험공단) 전 항목 — 진료형태(받은 치료 구분)·처방횟수·투약일수·방문(입원)일수·본인/공단 부담금. 개별 약품명은 「내가먹는약 한눈에」에서 확인하세요.
         </p>
       </div>
@@ -1832,9 +1822,9 @@ function GenericTable({ records }: { records: Row[] }): JSX.Element {
 
   return (
     <div className="mt-3">
-      <div className="mb-1 text-[12px] font-semibold text-slate-400">상세 내역 · 약품/투약</div>
+      <div className="mb-1 text-[13.5px] font-semibold text-slate-400">상세 내역 · 약품/투약</div>
       <div className="overflow-x-auto rounded-xl border border-slate-800">
-        <table className="w-full whitespace-nowrap text-[12px]">
+        <table className="w-full whitespace-nowrap text-[13.5px]">
           <thead>
             <tr className="bg-slate-950 text-slate-300">
               {columns.map((c) => (
@@ -1855,7 +1845,7 @@ function GenericTable({ records }: { records: Row[] }): JSX.Element {
           </tbody>
         </table>
       </div>
-      <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">※ CODEF 응답 전 항목을 표로 표시합니다. 컬럼명은 상품 스펙 확정 후 더 다듬을 수 있어요.</p>
+      <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-500">※ CODEF 응답 전 항목을 표로 표시합니다. 컬럼명은 상품 스펙 확정 후 더 다듬을 수 있어요.</p>
     </div>
   )
 }
@@ -1914,7 +1904,7 @@ export function SpecTable({ cols, records, groupBy = 'year' }: { cols: ColSpec[]
     <div className="space-y-3">
       {/* 요약(금액 섹션만) */}
       {wonCols.length ? (
-        <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-xl border border-[#fde68a] bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 rounded-xl border border-[#fde68a] bg-amber-50 px-3 py-2 text-[13.5px] text-amber-800">
           <span className="font-bold">합계 {records.length}건</span>
           {wonCols.map((c) => (
             <span key={c.key}>{c.label} <b>{won(totals[c.key])}</b></span>
@@ -1926,9 +1916,9 @@ export function SpecTable({ cols, records, groupBy = 'year' }: { cols: ColSpec[]
         <div key={g.ym}>
           {/* 월 헤더(날짜별 정리) */}
           <div className="sticky top-0 z-[1] -mx-1 mb-1.5 flex items-center gap-2 bg-white/95 px-1 py-1 backdrop-blur">
-            <span className="rounded-full bg-[#0e1e3a] px-2.5 py-0.5 text-[12px] font-bold text-white">{g.ym}</span>
-            <span className="text-[12px] font-semibold text-slate-400">{g.rows.length}건</span>
-            {wonCols.length && g.self ? <span className="text-[12px] text-slate-400">본인부담 {won(g.self)}</span> : null}
+            <span className="rounded-full bg-[#2272eb] px-2.5 py-0.5 text-[13.5px] font-bold text-white">{g.ym}</span>
+            <span className="text-[13.5px] font-semibold text-slate-400">{g.rows.length}건</span>
+            {wonCols.length && g.self ? <span className="text-[13.5px] text-slate-400">본인부담 {won(g.self)}</span> : null}
           </div>
 
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -1940,13 +1930,13 @@ export function SpecTable({ cols, records, groupBy = 'year' }: { cols: ColSpec[]
               return (
                 <li key={i} className={`rounded-xl border bg-white p-3 shadow-sm ${inpatient || surgeryRow ? 'border-rose-300 ring-1 ring-[#fecdd3]' : 'border-slate-800'}`}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="rounded-md bg-[#eef2f7] px-2 py-0.5 text-[12px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">{dayLabel(r[dateCol.key])}</span>
+                    <span className="rounded-md bg-[#eef2f7] px-2 py-0.5 text-[13.5px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">{dayLabel(r[dateCol.key])}</span>
                     <span className="flex items-center gap-1">
-                      {surgeryRow ? <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-700 ring-1 ring-[#fecdd3]">수술</span> : null}
+                      {surgeryRow ? <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[12.5px] font-bold text-rose-700 ring-1 ring-[#fecdd3]">수술</span> : null}
                       {type ? <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${inpatient ? 'bg-rose-600 text-white' : 'border border-slate-700 text-slate-400'}`}>{type}</span> : null}
                     </span>
                   </div>
-                  {hospitalKey && r[hospitalKey] ? <div className="mt-1 text-[13px] font-bold text-slate-100">{String(r[hospitalKey])}</div> : null}
+                  {hospitalKey && r[hospitalKey] ? <div className="mt-1 text-[14.5px] font-bold text-slate-100">{String(r[hospitalKey])}</div> : null}
 
                   <dl className="mt-1 space-y-0.5">
                     {fieldCols.map((c) => {
@@ -1955,7 +1945,7 @@ export function SpecTable({ cols, records, groupBy = 'year' }: { cols: ColSpec[]
                       if (!v) return null
                       const emphasize = c.key === 'resDiseaseName' || c.key === 'resDrugName'
                       return (
-                        <div key={c.key} className="flex gap-2 text-[12px]">
+                        <div key={c.key} className="flex gap-2 text-[13.5px]">
                           <dt className="shrink-0 text-slate-500">{c.label}</dt>
                           <dd className={`min-w-0 break-words ${emphasize ? 'font-semibold text-slate-200' : 'text-slate-300'}`}>{v}</dd>
                         </div>
@@ -1964,7 +1954,7 @@ export function SpecTable({ cols, records, groupBy = 'year' }: { cols: ColSpec[]
                   </dl>
 
                   {amounts.length ? (
-                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 border-t border-slate-800 pt-1.5 text-[12px]">
+                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 border-t border-slate-800 pt-1.5 text-[13.5px]">
                       {amounts.map((c) => (
                         <span key={c.key} className="text-slate-400">{c.label} <b className="text-[#8a6a1f]">{won(r[c.key])}</b></span>
                       ))}

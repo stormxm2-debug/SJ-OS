@@ -235,7 +235,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                   aria-pressed={kind === k.v}
                   className={[
                     'whitespace-nowrap rounded-xl border px-2 py-2.5 text-[13px] font-extrabold transition sm:px-4 sm:text-[14px]',
-                    kind === k.v ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : 'border-[#cbd5e1] bg-white text-[#0e1e3a] hover:bg-[#f1f5f9]'
+                    kind === k.v ? 'border-[#0e1e3a] bg-[#2272eb] text-white' : 'border-[#cbd5e1] bg-white text-[#0e1e3a] hover:bg-[#f1f5f9]'
                   ].join(' ')}
                 >
                   {k.label}
@@ -273,12 +273,12 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
               }}
               className={[
                 'mt-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-3 py-5 text-center transition',
-                dragging ? 'border-[#0e1e3a] bg-[#f4ecd6]' : 'border-[#c6982f] bg-[#fffaf0] hover:bg-[#fdf3dc]'
+                dragging ? 'border-[#0e1e3a] bg-[#e8f3ff]' : 'border-[#2272eb] bg-[#fffaf0] hover:bg-[#fdf3dc]'
               ].join(' ')}
             >
               <UploadCloud className="h-6 w-6 text-[#b0821f]" />
               <span className="text-[16px] font-extrabold text-[#0e1e3a]">여기를 눌러 파일 고르기</span>
-              <span className="text-[12px] text-[#8a6a1e]">PDF·사진 · 여러 개 가능 · 비밀번호 걸린 PDF는 생년월일로 바로 풀 수 있어요</span>
+              <span className="text-[12px] text-[#1b64da]">PDF·사진 · 여러 개 가능 · 비밀번호 걸린 PDF는 생년월일로 바로 풀 수 있어요</span>
               <input
                 id="health-upload-files"
                 type="file"
@@ -329,7 +329,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                               placeholder="PDF 비밀번호 (예: 850315)"
                               className="min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[13px] text-[#0e1e3a] placeholder:text-[#94a3b8] outline-none focus:border-[#b45309]"
                             />
-                            <button type="button" onClick={() => void unlock(f)} disabled={unlocking === fileKey(f)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12.5px] font-bold text-white disabled:opacity-60">
+                            <button type="button" onClick={() => void unlock(f)} disabled={unlocking === fileKey(f)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12.5px] font-bold text-white disabled:opacity-60">
                               {unlocking === fileKey(f) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} 잠금 풀기
                             </button>
                           </div>
@@ -347,7 +347,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
           type="button"
           onClick={() => void saveAndAnalyze()}
           disabled={working}
-          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0e1e3a] py-3.5 text-[16px] font-black text-[#e6c877] hover:brightness-125 disabled:opacity-60"
+          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] py-3.5 text-[16px] font-black text-white hover:brightness-110 disabled:opacity-60"
         >
           {working ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
           {busy ? '올리는 중…' : analyzingId ? `AI가 읽는 중…${progress ? ` ${progress}` : ''} (1~2분)` : '올리고 바로 분석하기'}
@@ -387,7 +387,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                         <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI가 읽는 중…{progress ? ` ${progress}` : ''}
                       </span>
                     ) : (
-                      <button type="button" onClick={() => void analyze(u)} disabled={working} className="rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12.5px] font-extrabold text-white hover:brightness-125 disabled:opacity-50">
+                      <button type="button" onClick={() => void analyze(u)} disabled={working} className="rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12.5px] font-extrabold text-white hover:brightness-110 disabled:opacity-50">
                         다시 분석
                       </button>
                     )}

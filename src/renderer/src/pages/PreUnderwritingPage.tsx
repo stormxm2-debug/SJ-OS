@@ -1,27 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import {
-  ShieldQuestion,
-  Loader2,
-  AlertTriangle,
-  Copy,
-  Check,
-  Sparkles,
-  Search,
-  User,
-  X,
-  RotateCcw,
-  History,
-  ChevronDown,
-  ChevronUp,
-  HeartPulse,
-  Scale,
-  BadgeCheck,
-  BookOpenCheck,
-  Lightbulb,
-  ListChecks,
-  Pencil,
-  FileSignature
-} from 'lucide-react'
+import { Loader2, AlertTriangle, Copy, Check, Sparkles, Search, User, X, ChevronDown, ChevronUp, Scale, BadgeCheck, ListChecks } from 'lucide-react'
 import {
   assessUnderwriting,
   collectKnownRules,
@@ -129,12 +107,12 @@ const ANALYZING_MESSAGES = [
 ]
 
 const inputCls =
-  'w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-[13px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]'
+  'w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-[14.5px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]'
 
 function chipCls(active: boolean): string {
   return [
     'rounded-full border px-3 py-1.5 text-[12px] font-semibold transition',
-    active ? 'border-[#c6982f] bg-[#c6982f]/10 text-[#b0821f]' : 'border-slate-800 bg-white text-slate-400 hover:border-[#c6982f]/50'
+    active ? 'border-[#2272eb] bg-[#2272eb]/10 text-[#b0821f]' : 'border-slate-800 bg-white text-slate-400 hover:border-[#2272eb]/50'
   ].join(' ')
 }
 
@@ -366,25 +344,18 @@ export default function PreUnderwritingPage(): JSX.Element {
     <div className="space-y-5">
       <InsuranceHubBar current="pre-underwriting" />
       {/* ── 히어로 (딥네이비 + 골드) ─────────────────────────────── */}
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0e1e3a] shadow-sm">
+      <div className="overflow-hidden rounded-[22px] border border-[#e2e8f0] bg-white">
         <div className="relative px-5 py-6 sm:px-7">
-          <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#c6982f]/15 blur-2xl" />
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6c877]/40 bg-[#c6982f]/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#e6c877]">
-              <ShieldQuestion className="h-3 w-3" /> AI 언더라이터 · Claude
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#c7d7f5] bg-[#e8f3ff] px-2.5 py-1 text-[12.5px] font-bold tracking-wide text-[#2272eb]">
+               AI 언더라이터 · Claude
             </span>
             {result && phase === 'result' ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-                <BadgeCheck className="h-3 w-3" /> 심사 예측 완료
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/30 bg-emerald-400/10 px-2.5 py-1 text-[12.5px] font-semibold text-[#047857]">
+                 심사 예측 완료
               </span>
             ) : null}
           </div>
-          <h1 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">AI 사전심사</h1>
-          <p className="mt-1.5 max-w-2xl text-[13px] leading-6" style={{ color: 'rgba(203,213,225,0.92)' }}>
-            청약 전에 <b className="text-[#e6c877]">"이 고객, 가입 되나?"</b>를 미리 확인하세요. 고지사항 문답만 하면 AI가{' '}
-            <b className="text-[#e6c877]">상품군별 예상 인수 결과와 부담보·할증 조건, 대안 상품</b>까지 정리합니다.
-            결과는 예상이며, 최종 인수는 보험사 심사로 결정됩니다.
-          </p>
           <div className="mt-4 flex items-center gap-2">
             {[
               { n: 1, label: '고객 정보 · 고지 문답' },
@@ -392,11 +363,11 @@ export default function PreUnderwritingPage(): JSX.Element {
               { n: 3, label: '결과 · 대안' }
             ].map((s, i) => (
               <div key={s.n} className="flex items-center gap-2">
-                {i > 0 ? <div className="h-px w-4 bg-white/20 sm:w-8" /> : null}
+                {i > 0 ? <div className="h-px w-4 bg-[#f1f5f9] sm:w-8" /> : null}
                 <div
                   className={[
-                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold',
-                    stepNow >= s.n ? 'bg-[#c6982f] text-[#0e1e3a]' : 'border border-white/20 text-white/50'
+                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-bold',
+                    stepNow >= s.n ? 'bg-[#2272eb] text-[#0e1e3a]' : 'border border-[#e2e8f0] text-[#64748b]'
                   ].join(' ')}
                 >
                   <span>{s.n}</span>
@@ -412,7 +383,7 @@ export default function PreUnderwritingPage(): JSX.Element {
       {phase === 'input' ? (
         <>
           {disabled ? (
-            <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-6 text-sky-800">
+            <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-[14.5px] leading-6 text-sky-800">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 AI 사전심사 서버(underwriting-expert)가 아직 준비되지 않았습니다. 관리자(대표님)가 엣지 함수 배포와
@@ -421,28 +392,28 @@ export default function PreUnderwritingPage(): JSX.Element {
             </div>
           ) : null}
           {error ? (
-            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] leading-6 text-rose-700">
+            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[14.5px] leading-6 text-rose-700">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
           ) : null}
 
           {/* 고객 선택 */}
-          <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5 sm:p-5">
             <div className="mb-3 flex items-center gap-2">
               <User className="h-4 w-4 text-[#b0821f]" />
-              <h2 className="text-sm font-bold text-slate-100">고객 선택 — 병력·나이 자동 입력</h2>
-              <span className="text-[11px] text-slate-500">(선택 시 결과가 고객 기록에 자동 저장)</span>
+              <h2 className="text-[15px] font-bold text-slate-100">고객 선택 — 병력·나이 자동 입력</h2>
+              <span className="text-[12.5px] text-slate-500">(선택 시 결과가 고객 기록에 자동 저장)</span>
             </div>
             {customer ? (
-              <div className="flex items-center justify-between rounded-xl border border-[#c6982f]/40 bg-[#c6982f]/5 px-3 py-2">
+              <div className="flex items-center justify-between rounded-xl border border-[#2272eb]/40 bg-[#2272eb]/5 px-3 py-2">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0e1e3a] text-[12px] font-bold text-[#e6c877]">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#2272eb] text-[13.5px] font-bold text-white">
                     {customer.name.slice(0, 1)}
                   </span>
                   <div>
-                    <div className="text-[13px] font-bold text-slate-100">{customer.name}</div>
-                    <div className="text-[11px] text-slate-500">{customer.phone ?? ''}</div>
+                    <div className="text-[14.5px] font-bold text-slate-100">{customer.name}</div>
+                    <div className="text-[12.5px] text-slate-500">{customer.phone ?? ''}</div>
                   </div>
                 </div>
                 <button type="button" onClick={() => setHubCustomer(null)} className="rounded p-1 text-slate-400 hover:text-rose-600" aria-label="고객 해제">
@@ -461,19 +432,19 @@ export default function PreUnderwritingPage(): JSX.Element {
                     }}
                     onFocus={() => setPickerOpen(true)}
                     placeholder="고객 이름/전화로 검색 (미등록 고객은 아래에 직접 입력)"
-                    className="w-full bg-transparent text-[13px] text-slate-100 outline-none placeholder:text-slate-500"
+                    className="w-full bg-transparent text-[14.5px] text-slate-100 outline-none placeholder:text-slate-500"
                   />
                 </div>
                 {custLoadErr ? (
-                  <p className="mt-1 text-[11px] text-rose-600">고객 목록을 불러오지 못했습니다 — 네트워크 확인 후 새로고침해 주세요.</p>
+                  <p className="mt-1 text-[12.5px] text-rose-600">고객 목록을 불러오지 못했습니다 — 네트워크 확인 후 새로고침해 주세요.</p>
                 ) : null}
                 {pickerOpen && filteredCustomers.length > 0 ? (
                   <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-slate-800 bg-white shadow-lg">
                     {filteredCustomers.map((c) => (
                       <button key={c.id} type="button" onClick={() => setHubCustomer(c)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-950">
                         <User className="h-3.5 w-3.5 text-slate-400" />
-                        <span className="text-[13px] font-medium text-slate-200">{c.name}</span>
-                        <span className="text-[11px] text-slate-500">{c.phone ?? ''}</span>
+                        <span className="text-[14.5px] font-medium text-slate-200">{c.name}</span>
+                        <span className="text-[12.5px] text-slate-500">{c.phone ?? ''}</span>
                       </button>
                     ))}
                   </div>
@@ -484,8 +455,8 @@ export default function PreUnderwritingPage(): JSX.Element {
             {/* 지난 심사 이력 */}
             {customer && past.length > 0 ? (
               <div className="mt-3">
-                <button type="button" onClick={() => setPastOpen((v) => !v)} className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-400 hover:text-[#b0821f]">
-                  <History className="h-3.5 w-3.5" /> 지난 심사 이력 {past.length}건
+                <button type="button" onClick={() => setPastOpen((v) => !v)} className="flex items-center gap-1.5 text-[13.5px] font-semibold text-slate-400 hover:text-[#b0821f]">
+                   지난 심사 이력 {past.length}건
                   {pastOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                 </button>
                 {pastOpen ? (
@@ -495,10 +466,10 @@ export default function PreUnderwritingPage(): JSX.Element {
                         key={p.id}
                         type="button"
                         onClick={() => openPast(p)}
-                        className="flex w-full items-center justify-between rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-left hover:border-[#c6982f]/50"
+                        className="flex w-full items-center justify-between rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-left hover:border-[#2272eb]/50"
                       >
-                        <span className="text-[12px] text-slate-300">{new Date(p.createdAt).toLocaleString('ko-KR')}</span>
-                        <span className={['rounded-full px-2 py-0.5 text-[11px] font-bold', VERDICT_CHIP[p.result.byArea[0]?.verdict ?? '정보필요']].join(' ')}>
+                        <span className="text-[13.5px] text-slate-300">{new Date(p.createdAt).toLocaleString('ko-KR')}</span>
+                        <span className={['rounded-full px-2 py-0.5 text-[12.5px] font-bold', VERDICT_CHIP[p.result.byArea[0]?.verdict ?? '정보필요']].join(' ')}>
                           {GRADE_META[p.result.overallGrade]?.label ?? '결과'}
                         </span>
                       </button>
@@ -510,18 +481,18 @@ export default function PreUnderwritingPage(): JSX.Element {
           </div>
 
           {/* 기본 정보 */}
-          <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5 sm:p-5">
             <div className="mb-3 flex items-center gap-2">
               <Scale className="h-4 w-4 text-[#b0821f]" />
-              <h2 className="text-sm font-bold text-slate-100">기본 정보</h2>
+              <h2 className="text-[15px] font-bold text-slate-100">기본 정보</h2>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <div>
-                <div className="mb-1 text-[11px] font-semibold text-slate-500">나이 (만) *</div>
+                <div className="mb-1 text-[12.5px] font-semibold text-slate-500">나이 (만) *</div>
                 <input value={age} onChange={(e) => setAge(e.target.value.replace(/[^0-9]/g, ''))} placeholder="예: 45" className={inputCls} inputMode="numeric" />
               </div>
               <div>
-                <div className="mb-1 text-[11px] font-semibold text-slate-500">성별 *</div>
+                <div className="mb-1 text-[12.5px] font-semibold text-slate-500">성별 *</div>
                 <div className="flex gap-1.5">
                   {(['남', '여'] as const).map((g) => (
                     <button key={g} type="button" onClick={() => setGender(g)} className={chipCls(gender === g)}>
@@ -531,23 +502,23 @@ export default function PreUnderwritingPage(): JSX.Element {
                 </div>
               </div>
               <div>
-                <div className="mb-1 text-[11px] font-semibold text-slate-500">키 (cm)</div>
+                <div className="mb-1 text-[12.5px] font-semibold text-slate-500">키 (cm)</div>
                 <input value={heightCm} onChange={(e) => setHeightCm(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="170" className={inputCls} inputMode="decimal" />
               </div>
               <div>
-                <div className="mb-1 text-[11px] font-semibold text-slate-500">
-                  몸무게 (kg) {bmi ? <span className="ml-1 rounded bg-[#c6982f]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#b0821f]">BMI {bmi}</span> : null}
+                <div className="mb-1 text-[12.5px] font-semibold text-slate-500">
+                  몸무게 (kg) {bmi ? <span className="ml-1 rounded bg-[#2272eb]/10 px-1.5 py-0.5 text-[12px] font-bold text-[#b0821f]">BMI {bmi}</span> : null}
                 </div>
                 <input value={weightKg} onChange={(e) => setWeightKg(e.target.value.replace(/[^0-9.]/g, ''))} placeholder="70" className={inputCls} inputMode="decimal" />
               </div>
             </div>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <div className="mb-1 text-[11px] font-semibold text-slate-500">직업 (구체적으로)</div>
+                <div className="mb-1 text-[12.5px] font-semibold text-slate-500">직업 (구체적으로)</div>
                 <input value={job} onChange={(e) => setJob(e.target.value)} placeholder="예: 사무직, 배달 라이더, 용접공" className={inputCls} />
               </div>
               <div>
-                <div className="mb-1 text-[11px] font-semibold text-slate-500">흡연</div>
+                <div className="mb-1 text-[12.5px] font-semibold text-slate-500">흡연</div>
                 <div className="flex flex-wrap gap-1.5">
                   {SMOKING_OPTIONS.map((o) => (
                     <button key={o} type="button" onClick={() => setSmoking(smoking === o ? '' : o)} className={chipCls(smoking === o)}>
@@ -557,7 +528,7 @@ export default function PreUnderwritingPage(): JSX.Element {
                 </div>
               </div>
               <div>
-                <div className="mb-1 text-[11px] font-semibold text-slate-500">음주</div>
+                <div className="mb-1 text-[12.5px] font-semibold text-slate-500">음주</div>
                 <div className="flex flex-wrap gap-1.5">
                   {DRINKING_OPTIONS.map((o) => (
                     <button key={o} type="button" onClick={() => setDrinking(drinking === o ? '' : o)} className={chipCls(drinking === o)}>
@@ -568,8 +539,8 @@ export default function PreUnderwritingPage(): JSX.Element {
               </div>
             </div>
             <div className="mt-3">
-              <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
-                <HeartPulse className="h-3.5 w-3.5" /> 병력 메모 (고객 DB에서 자동 입력 — 수정 가능)
+              <div className="mb-1 flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-500">
+                 병력 메모 (고객 DB에서 자동 입력 — 수정 가능)
               </div>
               <textarea
                 value={medicalHistory}
@@ -582,12 +553,12 @@ export default function PreUnderwritingPage(): JSX.Element {
           </div>
 
           {/* 고지 문답 */}
-          <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5 sm:p-5">
             <div className="mb-1 flex items-center gap-2">
               <ListChecks className="h-4 w-4 text-[#b0821f]" />
-              <h2 className="text-sm font-bold text-slate-100">계약전 알릴의무 (고지) 문답</h2>
+              <h2 className="text-[15px] font-bold text-slate-100">계약전 알릴의무 (고지) 문답</h2>
             </div>
-            <p className="mb-3 text-[11px] leading-5 text-slate-500">청약서 고지사항과 같은 구조입니다. 정확하게 답할수록 심사 예측이 정확해집니다.</p>
+            <p className="mb-3 text-[12.5px] leading-5 text-slate-500">청약서 고지사항과 같은 구조입니다. 정확하게 답할수록 심사 예측이 정확해집니다.</p>
             <div className="space-y-3">
               {DISCLOSURE_QUESTIONS.map((q) => {
                 const v = disclosureValues[q.key]
@@ -595,7 +566,7 @@ export default function PreUnderwritingPage(): JSX.Element {
                 return (
                   <div key={q.key} className="rounded-xl border border-slate-800 bg-slate-950 p-3">
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="text-[13px] leading-5 text-slate-200">
+                      <div className="text-[14.5px] leading-5 text-slate-200">
                         <b className="mr-1 text-[#b0821f]">{q.no}</b>
                         {q.text}
                       </div>
@@ -624,10 +595,10 @@ export default function PreUnderwritingPage(): JSX.Element {
           </div>
 
           {/* 상품군 + 실행 */}
-          <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5 sm:p-5">
             <div className="mb-3 flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-[#b0821f]" />
-              <h2 className="text-sm font-bold text-slate-100">심사할 상품군 * (복수 선택)</h2>
+              <h2 className="text-[15px] font-bold text-slate-100">심사할 상품군 * (복수 선택)</h2>
             </div>
             <div className="flex flex-wrap gap-2">
               {TARGET_AREAS.map((a) => (
@@ -642,17 +613,17 @@ export default function PreUnderwritingPage(): JSX.Element {
               ))}
             </div>
             <div className="mt-3">
-              <div className="mb-1 text-[11px] font-semibold text-slate-500">추가 메모 (선택)</div>
+              <div className="mb-1 text-[12.5px] font-semibold text-slate-500">추가 메모 (선택)</div>
               <input value={extraNotes} onChange={(e) => setExtraNotes(e.target.value)} placeholder="예: 삼성화재 위주로 검토, 월 보험료 10만원 예산" className={inputCls} />
             </div>
             <button
               type="button"
               onClick={() => void run()}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-3 text-sm font-bold text-[#e6c877] shadow-md transition hover:brightness-125"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-3 text-[15px] font-bold text-[#2272eb] shadow-md transition hover:brightness-125"
             >
-              <ShieldQuestion className="h-4 w-4" /> AI 사전심사 시작
+               AI 사전심사 시작
             </button>
-            <p className="mt-2 text-center text-[11px] text-slate-500">분석에 30초~1분 정도 걸립니다. 병력·고지 내용은 저장 전까지 서버에 남지 않습니다.</p>
+            <p className="mt-2 text-center text-[12.5px] text-slate-500">분석에 30초~1분 정도 걸립니다. 병력·고지 내용은 저장 전까지 서버에 남지 않습니다.</p>
           </div>
         </>
       ) : null}
@@ -661,8 +632,8 @@ export default function PreUnderwritingPage(): JSX.Element {
       {phase === 'analyzing' ? (
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-slate-800 bg-white px-4 py-14 shadow-sm">
           <Loader2 className="h-8 w-8 animate-spin text-[#b0821f]" />
-          <div className="text-sm font-bold text-slate-100">{ANALYZING_MESSAGES[analyzingMsg]}</div>
-          <div className="text-[12px] text-slate-500">AI 언더라이터가 국내 인수 관행 기준으로 정밀 검토 중입니다 (30초~1분)</div>
+          <div className="text-[15px] font-bold text-slate-100">{ANALYZING_MESSAGES[analyzingMsg]}</div>
+          <div className="text-[13.5px] text-slate-500">AI 언더라이터가 국내 인수 관행 기준으로 정밀 검토 중입니다 (30초~1분)</div>
         </div>
       ) : null}
 
@@ -670,43 +641,42 @@ export default function PreUnderwritingPage(): JSX.Element {
       {phase === 'result' && result ? (
         <>
           {/* 종합 결과 (딥네이비 카드) */}
-          <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0e1e3a] shadow-sm">
+          <div className="overflow-hidden rounded-[22px] border border-[#e2e8f0] bg-white">
             <div className="relative px-5 py-6 sm:px-7">
-              <div className="pointer-events-none absolute -left-10 -bottom-16 h-44 w-44 rounded-full bg-[#c6982f]/15 blur-2xl" />
               <div className="flex flex-wrap items-center gap-2">
-                <span className={['inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold', GRADE_META[result.overallGrade].chip].join(' ')}>
+                <span className={['inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13.5px] font-bold', GRADE_META[result.overallGrade].chip].join(' ')}>
                   <BadgeCheck className="h-3.5 w-3.5" /> {GRADE_META[result.overallGrade].label}
                 </span>
                 {usedRules > 0 ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#e6c877]/40 bg-[#c6982f]/15 px-2.5 py-1 text-[11px] font-semibold text-[#e6c877]">
-                    <BookOpenCheck className="h-3 w-3" /> 사내 인수기준 {usedRules}건 반영
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#c7d7f5] bg-[#e8f3ff] px-2.5 py-1 text-[12.5px] font-semibold text-[#2272eb]">
+                     사내 인수기준 {usedRules}건 반영
                   </span>
                 ) : null}
                 {customer ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/80">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#e2e8f0] bg-[#f1f5f9] px-2.5 py-1 text-[12.5px] font-semibold text-[#64748b]">
                     {saveState === 'saving' ? '저장 중…' : saveState === 'saved' ? `${customer.name} 고객 기록에 저장됨` : saveState === 'failed' ? '저장 실패' : customer.name}
                   </span>
                 ) : null}
               </div>
-              <h2 className="mt-3 text-lg font-extrabold text-white sm:text-xl">{result.headline || 'AI 사전심사 결과'}</h2>
-              <p className="mt-1.5 max-w-3xl text-[13px] leading-6" style={{ color: 'rgba(203,213,225,0.92)' }}>
+              <h2 className="mt-3 text-lg font-extrabold text-[#0e1e3a] sm:text-xl">{result.headline || 'AI 사전심사 결과'}</h2>
+              <p className="mt-1.5 text-[14.5px] leading-6" style={{ color: '#475569' }}>
                 {result.summary}
               </p>
             </div>
           </div>
 
           {/* 상품군별 예상 결과 */}
-          <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
-            <h3 className="mb-3 text-sm font-bold text-slate-100">상품군별 예상 인수 결과</h3>
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5 sm:p-5">
+            <h3 className="mb-3 text-[15px] font-bold text-slate-100">상품군별 예상 인수 결과</h3>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {result.byArea.map((a) => (
                 <div key={a.area} className="rounded-xl border border-slate-800 bg-slate-950 p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="text-[13px] font-bold text-slate-100">{a.area}</div>
-                    <span className={['rounded-full px-2.5 py-0.5 text-[11px] font-bold', VERDICT_CHIP[a.verdict]].join(' ')}>{a.verdict}</span>
+                    <div className="text-[14.5px] font-bold text-slate-100">{a.area}</div>
+                    <span className={['rounded-full px-2.5 py-0.5 text-[12.5px] font-bold', VERDICT_CHIP[a.verdict]].join(' ')}>{a.verdict}</span>
                   </div>
-                  {a.condition ? <div className="mt-1.5 text-[12px] font-semibold text-[#b0821f]">{a.condition}</div> : null}
-                  <div className="mt-1 text-[12px] leading-5 text-slate-400">{a.reason}</div>
+                  {a.condition ? <div className="mt-1.5 text-[13.5px] font-semibold text-[#b0821f]">{a.condition}</div> : null}
+                  <div className="mt-1 text-[13.5px] leading-5 text-slate-400">{a.reason}</div>
                 </div>
               ))}
             </div>
@@ -715,15 +685,15 @@ export default function PreUnderwritingPage(): JSX.Element {
           {/* 핵심 심사 포인트 + 고지 가이드 */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             {result.keyFactors.length > 0 ? (
-              <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
-                <h3 className="mb-3 text-sm font-bold text-slate-100">핵심 심사 포인트</h3>
+              <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5 sm:p-5">
+                <h3 className="mb-3 text-[15px] font-bold text-slate-100">핵심 심사 포인트</h3>
                 <div className="space-y-2">
                   {result.keyFactors.map((f, i) => (
                     <div key={i} className="flex items-start gap-2">
                       <span className={['mt-1.5 h-2 w-2 shrink-0 rounded-full', IMPACT_DOT[f.impact]].join(' ')} />
                       <div>
-                        <div className="text-[13px] font-semibold text-slate-200">{f.factor}</div>
-                        <div className="text-[12px] leading-5 text-slate-500">{f.note}</div>
+                        <div className="text-[14.5px] font-semibold text-slate-200">{f.factor}</div>
+                        <div className="text-[13.5px] leading-5 text-slate-500">{f.note}</div>
                       </div>
                     </div>
                   ))}
@@ -731,13 +701,13 @@ export default function PreUnderwritingPage(): JSX.Element {
               </div>
             ) : null}
             {result.disclosureGuide.length > 0 ? (
-              <div className="rounded-2xl border border-[#c6982f]/40 bg-gradient-to-r from-[#c6982f]/10 to-transparent p-4 shadow-sm sm:p-5">
-                <h3 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-                  <Lightbulb className="h-4 w-4 text-[#b0821f]" /> 고지 가이드 — 정확하고 유리하게
+              <div className="rounded-2xl border border-[#2272eb]/40 bg-gradient-to-r from-[#c6982f]/10 to-transparent p-4 shadow-sm sm:p-5">
+                <h3 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold text-slate-100">
+                   고지 가이드 — 정확하고 유리하게
                 </h3>
                 <ul className="space-y-1.5">
                   {result.disclosureGuide.map((g, i) => (
-                    <li key={i} className="flex items-start gap-1.5 text-[13px] leading-6 text-slate-300">
+                    <li key={i} className="flex items-start gap-1.5 text-[14.5px] leading-6 text-slate-300">
                       <Check className="mt-1 h-3.5 w-3.5 shrink-0 text-[#b0821f]" />
                       {g}
                     </li>
@@ -749,14 +719,14 @@ export default function PreUnderwritingPage(): JSX.Element {
 
           {/* 대안 상품 */}
           {result.alternatives.length > 0 ? (
-            <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
-              <h3 className="mb-3 text-sm font-bold text-slate-100">대안 — 이 고객에게 맞는 다른 길</h3>
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5 sm:p-5">
+              <h3 className="mb-3 text-[15px] font-bold text-slate-100">대안 — 이 고객에게 맞는 다른 길</h3>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {result.alternatives.map((alt, i) => (
-                  <div key={i} className="rounded-xl border border-[#c6982f]/30 bg-[#c6982f]/5 p-3">
-                    <div className="text-[13px] font-bold text-[#b0821f]">{alt.name}</div>
-                    <div className="mt-1 text-[12px] leading-5 text-slate-300">{alt.why}</div>
-                    {alt.note ? <div className="mt-1 text-[11px] text-slate-500">※ {alt.note}</div> : null}
+                  <div key={i} className="rounded-xl border border-[#2272eb]/30 bg-[#2272eb]/5 p-3">
+                    <div className="text-[14.5px] font-bold text-[#b0821f]">{alt.name}</div>
+                    <div className="mt-1 text-[13.5px] leading-5 text-slate-300">{alt.why}</div>
+                    {alt.note ? <div className="mt-1 text-[12.5px] text-slate-500">※ {alt.note}</div> : null}
                   </div>
                 ))}
               </div>
@@ -768,8 +738,8 @@ export default function PreUnderwritingPage(): JSX.Element {
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
               {result.neededInfo.length > 0 ? (
                 <div className="rounded-xl border border-sky-200 bg-sky-50 p-4">
-                  <h3 className="mb-2 text-[13px] font-bold text-sky-800">추가 확인하면 정확도가 올라갑니다</h3>
-                  <ul className="list-disc space-y-1 pl-4 text-[12px] leading-5 text-sky-800">
+                  <h3 className="mb-2 text-[14.5px] font-bold text-sky-800">추가 확인하면 정확도가 올라갑니다</h3>
+                  <ul className="list-disc space-y-1 pl-4 text-[13.5px] leading-5 text-sky-800">
                     {result.neededInfo.map((n, i) => (
                       <li key={i}>{n}</li>
                     ))}
@@ -778,8 +748,8 @@ export default function PreUnderwritingPage(): JSX.Element {
               ) : null}
               {result.cautions.length > 0 ? (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                  <h3 className="mb-2 text-[13px] font-bold text-amber-800">설계사 주의사항</h3>
-                  <ul className="list-disc space-y-1 pl-4 text-[12px] leading-5 text-amber-800">
+                  <h3 className="mb-2 text-[14.5px] font-bold text-amber-800">설계사 주의사항</h3>
+                  <ul className="list-disc space-y-1 pl-4 text-[13.5px] leading-5 text-amber-800">
                     {result.cautions.map((c, i) => (
                       <li key={i}>{c}</li>
                     ))}
@@ -791,26 +761,26 @@ export default function PreUnderwritingPage(): JSX.Element {
 
           {/* 고객 안내문 */}
           {result.customerMessage ? (
-            <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5 sm:p-5">
               <div className="mb-2 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-100">고객 안내문 (카톡용)</h3>
+                <h3 className="text-[15px] font-bold text-slate-100">고객 안내문 (카톡용)</h3>
                 <button
                   type="button"
                   onClick={() => void copyMessage()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-xs font-bold text-[#e6c877] hover:brightness-125"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-1.5 text-[13px] font-bold text-white hover:brightness-110"
                 >
                   {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                   {copied ? '복사됨' : '복사'}
                 </button>
               </div>
-              <div className="whitespace-pre-wrap rounded-xl border border-slate-800 bg-slate-950 p-3 text-[13px] leading-6 text-slate-100">
+              <div className="whitespace-pre-wrap rounded-xl border border-slate-800 bg-slate-950 p-3 text-[14.5px] leading-6 text-slate-100">
                 {result.customerMessage}
               </div>
             </div>
           ) : null}
 
           {/* 법적 고지 + 액션 */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950 px-4 py-3 text-[11px] leading-5 text-slate-500">
+          <div className="rounded-xl border border-slate-800 bg-slate-950 px-4 py-3 text-[12.5px] leading-5 text-slate-500">
             본 결과는 일반적인 인수 경향과 입력된 고지 내용에 기반한 <b>예상 참고자료</b>입니다. 실제 인수 여부·조건은 각 보험사의
             심사 기준과 시점에 따라 달라질 수 있으며, 청약 시에는 반드시 정확한 고지가 이루어져야 합니다.
           </div>
@@ -818,16 +788,16 @@ export default function PreUnderwritingPage(): JSX.Element {
             <button
               type="button"
               onClick={toPlanRequest}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[13px] font-bold text-[#e6c877] shadow-md transition hover:brightness-125"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[14.5px] font-bold text-[#2272eb] shadow-md transition hover:brightness-125"
             >
-              <FileSignature className="h-4 w-4" /> 이 조건으로 설계 요청
+               이 조건으로 설계 요청
             </button>
             <button
               type="button"
               onClick={() => setPhase('input')}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#c6982f]/50 bg-white px-4 py-2.5 text-[13px] font-bold text-[#b0821f] hover:bg-[#c6982f]/5"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#2272eb]/50 bg-white px-4 py-2.5 text-[14.5px] font-bold text-[#b0821f] hover:bg-[#2272eb]/5"
             >
-              <Pencil className="h-4 w-4" /> 조건 수정 후 다시 심사
+               조건 수정 후 다시 심사
             </button>
             <button
               type="button"
@@ -850,9 +820,9 @@ export default function PreUnderwritingPage(): JSX.Element {
                 setMajor(emptyAnswer)
                 setTargetAreas([])
               }}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-800 bg-white px-4 py-2.5 text-[13px] font-bold text-slate-300 hover:border-[#c6982f]/40"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-800 bg-white px-4 py-2.5 text-[14.5px] font-bold text-slate-300 hover:border-[#2272eb]/40"
             >
-              <RotateCcw className="h-4 w-4" /> 새 고객 심사
+               새 고객 심사
             </button>
           </div>
         </>
