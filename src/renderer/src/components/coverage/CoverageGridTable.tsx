@@ -594,6 +594,22 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
       </div>
       {err ? <p className="mb-2 text-[12px] font-semibold text-[#be123c]">{err}</p> : null}
 
+      {/* 요약 네 칸 — 조용한 회색 칸, 강조는 초록 한 가지 */}
+      <div className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+        {[
+          { label: '현재 월 보험료', value: won(g.beforePremium), tone: 'text-[#0e1e3a]' },
+          { label: '변경 후 월 보험료', value: won(after), tone: 'text-[#0e1e3a]' },
+          { label: diff <= 0 ? '매달 절약' : '매달 증가', value: won(Math.abs(diff)), tone: diff <= 0 ? 'text-[#059669]' : 'text-[#be123c]' },
+          { label: '좋아진 보장', value: `${cnt.up + cnt.new}개`, tone: 'text-[#059669]', sub: `늘어남 ${cnt.up} · 신규 ${cnt.new}` }
+        ].map((k) => (
+          <div key={k.label} className="rounded-2xl border border-[#e2e8f0] bg-white px-4 py-3">
+            <div className="text-[12.5px] font-semibold text-[#64748b]">{k.label}</div>
+            <div className={`mt-0.5 text-[21px] font-extrabold tabular-nums ${k.tone}`}>{k.value}</div>
+            {k.sub ? <div className="text-[11.5px] font-semibold text-[#64748b]">{k.sub}</div> : null}
+          </div>
+        ))}
+      </div>
+
       <div className="mb-4 inline-flex rounded-xl bg-[#f1f5f9] p-1 text-[13.5px] font-bold" role="tablist" aria-label="보기 고르기">
         {(
           [
@@ -612,21 +628,6 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
       ) : (
         // 넓은 모니터에서 담보 이름과 숫자가 멀리 떨어지지 않게 — 읽기 좋은 폭으로 묶어 가운데에 둔다
         <div className="mx-auto w-full max-w-[780px]">
-      {/* 요약 네 칸 — 조용한 회색 칸, 강조는 초록 한 가지 */}
-      <div className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-        {[
-          { label: '현재 월 보험료', value: won(g.beforePremium), tone: 'text-[#0e1e3a]' },
-          { label: '변경 후 월 보험료', value: won(after), tone: 'text-[#0e1e3a]' },
-          { label: diff <= 0 ? '매달 절약' : '매달 증가', value: won(Math.abs(diff)), tone: diff <= 0 ? 'text-[#059669]' : 'text-[#be123c]' },
-          { label: '좋아진 보장', value: `${cnt.up + cnt.new}개`, tone: 'text-[#059669]', sub: `늘어남 ${cnt.up} · 신규 ${cnt.new}` }
-        ].map((k) => (
-          <div key={k.label} className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3">
-            <div className="text-[12.5px] font-semibold text-[#64748b]">{k.label}</div>
-            <div className={`mt-0.5 text-[21px] font-extrabold tabular-nums ${k.tone}`}>{k.value}</div>
-            {k.sub ? <div className="text-[11.5px] font-semibold text-[#64748b]">{k.sub}</div> : null}
-          </div>
-        ))}
-      </div>
 
       {/* 표 — 가로 줄만, 색 칸·그림 없이 */}
       <div className="-mx-1 overflow-x-auto px-1">
@@ -778,25 +779,29 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
   const W_LABEL = 160
   const W_TOTAL = 98
   const W_CHANGE = 92
-  const width = W_GROUP + W_LABEL + (tb.plans.length + ta.plans.length) * W + W_TOTAL * 2 + (excel ? 0 : W_CHANGE)
+  const width = W_GROUP + W_LABEL + (tb.plans.length + ta.plans.length) * W + W_TOTAL * 2 + (excel ? 0 : W_CHANGE - 20)
   const dash = <span className="text-[#94a3b8]">–</span>
   const val = (v: GridValue | undefined): JSX.Element => (v != null && isVal(v) ? <>{fmtGrid(v)}</> : dash)
   const won = (n: number): JSX.Element => (n ? <>{n.toLocaleString('ko-KR')}원</> : dash)
   const num = (v: GridValue): number => (typeof v === 'number' && v > 0 ? v : 0)
-  const chip = (text: string): JSX.Element => <span className="inline-block whitespace-nowrap rounded-lg bg-[#059669] px-2 py-0.5 text-[12.5px] font-extrabold tabular-nums text-white">{text}</span>
+  const chip = (text: string): JSX.Element => <span className="ml-1.5 inline-block whitespace-nowrap rounded-md bg-[#d1fae5] px-1.5 py-0.5 text-[12px] font-extrabold tabular-nums text-[#047857]">{text}</span>
 
-  // 모드별 칸 모양
-  const BOX = excel ? 'border border-[#94a3b8]' : ''
-  const TH = excel ? `${BOX} bg-[#1f3864] px-2.5 py-2 text-[12.5px] font-bold text-white` : 'border-b-2 border-[#0e1e3a] px-2.5 py-2 text-[12.5px] font-bold text-[#475569]'
-  const TD_BASE = 'overflow-hidden text-ellipsis whitespace-nowrap px-2.5 py-2 text-right text-[13.5px] tabular-nums'
-  const tdPlan = excel ? `${TD_BASE} ${BOX} font-medium text-[#0e1e3a]` : `${TD_BASE} font-medium text-[#64748b]`
-  const tdBefore = excel ? `${TD_BASE} ${BOX} bg-[#f4cccc] text-[15px] font-extrabold text-[#0e1e3a]` : `${TD_BASE} text-[15.5px] font-extrabold text-[#0e1e3a]`
-  const tdAfter = (up: boolean): string => (excel ? `${TD_BASE} ${BOX} bg-[#d9ead3] text-[15px] font-extrabold text-[#0e1e3a]` : `${TD_BASE} text-[15.5px] font-extrabold ${up ? 'text-[#059669]' : 'text-[#0e1e3a]'}`)
-  const rowLine = (first: boolean): string => (excel ? '' : first ? 'border-t-2 border-[#64748b]' : 'border-t border-[#cbd5e1]')
+  // 칸 모양 — 엑셀 모드는 칸마다 얇은 테두리, 변화 모드는 가로 줄만. 색은 두 모드 같음(밝은 머리 · 이전 회색 · 이후 연초록)
+  const LINE = 'border-[#e2e8f0]'
+  const BOX = excel ? `border ${LINE}` : ''
+  const TH = `${excel ? BOX : `border-b ${LINE}`} bg-[#f8fafc] px-2.5 py-2 text-[12.5px] font-bold text-[#334155]`
+  const TD_BASE = 'overflow-hidden text-ellipsis whitespace-nowrap px-2.5 py-2.5 text-right text-[13.5px] tabular-nums'
+  const tdPlan = `${TD_BASE} ${BOX} font-medium text-[#334155]`
+  const B_BG = 'bg-[#f1f5f9]'
+  const A_BG = 'bg-[#ecfdf5]'
+  const tdBefore = `${TD_BASE} ${BOX} ${B_BG} text-[15px] font-extrabold text-[#0e1e3a]`
+  const tdAfter = (up: boolean): string => `${TD_BASE} ${BOX} ${A_BG} text-[15px] font-extrabold ${up ? 'text-[#047857]' : 'text-[#0e1e3a]'}`
+  const rowLine = (first: boolean): string => (excel ? '' : first ? 'border-t border-[#cbd5e1]' : `border-t ${LINE}`)
   const chipBtn = (p: GridPlan, st: 'keep' | 'cancel', light = !excel): JSX.Element => {
     const on = p.status === st
     const onCls = st === 'keep' ? 'border-[#059669] bg-[#059669] text-white' : 'border-[#be123c] bg-[#be123c] text-white'
-    const offCls = !light ? 'border-white/50 bg-transparent text-white/80 hover:bg-white/15' : 'border-[#cbd5e1] bg-white text-[#64748b] hover:border-[#64748b]'
+    const offCls = 'border-[#cbd5e1] bg-white text-[#64748b] hover:border-[#64748b]'
+    void light
     return (
       <button type="button" aria-pressed={on} onClick={() => onStatus(p.id, st)} title={st === 'keep' ? '이 보험을 그대로 유지 — 이후 보험에도 들어갑니다' : '해지할 보험으로 표시 — 아래에 연락처가 나옵니다'} className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-bold leading-none ${on ? onCls : offCls}`}>
         {st === 'keep' ? '유지' : '해지'}
@@ -918,7 +923,7 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
               ['change', '변화 모드']
             ] as const
           ).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)} className={['rounded-md px-3 py-1 transition', mode === k ? 'bg-[#1f3864] text-white' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
+            <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)} className={['rounded-md px-3 py-1 transition', mode === k ? 'bg-[#2272eb] text-white' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
               {label}
             </button>
           ))}
@@ -930,8 +935,8 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
           </button>
         ) : null}
       </div>
-      <div className="-mx-1 overflow-x-auto px-1 pb-1">
-        <table data-no-stack className="table-fixed border-collapse text-[#0e1e3a]" style={{ width }}>
+      <div className="overflow-x-auto rounded-[18px] border border-[#e2e8f0]">
+        <table data-no-stack className="w-full table-fixed border-collapse text-[#0e1e3a]" style={{ minWidth: width }}>
           <colgroup>
             <col style={{ width: W_GROUP }} />
             <col style={{ width: W_LABEL }} />
@@ -939,20 +944,21 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
               <col key={p.id} style={{ width: W }} />
             ))}
             <col style={{ width: W_TOTAL }} />
-            {excel ? null : <col style={{ width: W_CHANGE }} />}
-            <col style={{ width: W_TOTAL }} />
+            <col style={{ width: excel ? W_TOTAL : W_TOTAL + W_CHANGE - 20 }} />
             {ta.plans.map((p) => (
               <col key={p.id} style={{ width: W }} />
             ))}
           </colgroup>
           <thead>
             <tr>
-              <th className={`${TH} text-left align-bottom`}>구분</th>
-              <th className={`${TH} text-left align-bottom`}>담보</th>
+              <th rowSpan={2} colSpan={2} className={`${TH} text-left align-middle`}>구분 / 보장 담보</th>
+              {tb.plans.length ? <th colSpan={tb.plans.length} className={`${TH} text-center`}>기존 보험</th> : null}
+              <th rowSpan={2} className={`${TH} !bg-[#e2e8f0] text-right align-middle !text-[#0e1e3a]`}>이전 합계</th>
+              <th rowSpan={2} className={`${TH} !bg-[#d1fae5] text-right align-middle !text-[#065f46]`}>이후 합계</th>
+              {ta.plans.length ? <th colSpan={ta.plans.length} className={`${TH} text-center`}>변경 후</th> : null}
+            </tr>
+            <tr>
               {tb.plans.map((p, i) => planTh(p, i, '이전 보험', true))}
-              <th className={`${TH} text-right align-bottom ${excel ? '!bg-[#7f1d1d]' : '!text-[#0e1e3a]'}`}>이전 합계</th>
-              {excel ? null : <th className={`${TH} text-center align-bottom`}>변화</th>}
-              <th className={`${TH} text-right align-bottom ${excel ? '!bg-[#14532d]' : '!text-[#0e1e3a]'}`}>이후 합계</th>
               {ta.plans.map((p, i) => planTh(p, i, '이후 보험', false))}
             </tr>
           </thead>
@@ -983,8 +989,8 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
               return (
                 <tr key={x.key} onClick={() => onExplain(x.key)} title="눌러서 자세히 보기" className={`${rowLine(first)} cursor-pointer hover:brightness-95 [&>td]:transition`}>
                   {first ? (
-                    <td rowSpan={span.get(grp)} className={excel ? `${BOX} break-keep bg-[#f8fafc] px-2 py-2 text-center text-[14px] font-extrabold` : 'break-keep px-2.5 py-2 align-top text-[14.5px] font-extrabold'}>
-                      {(SIMPLE_GROUPS[grp] ?? SIMPLE_GROUPS['기타']).name}
+                    <td rowSpan={span.get(grp)} className={`${BOX} break-keep px-2 py-2 text-center align-middle`}>
+                      <span className="inline-block rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[13px] font-extrabold text-[#334155]">{(SIMPLE_GROUPS[grp] ?? SIMPLE_GROUPS['기타']).name}</span>
                     </td>
                   ) : null}
                   <td className={`${BOX} break-keep px-2.5 py-2 text-[13.5px] font-bold`}>
@@ -996,8 +1002,10 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
                     </td>
                   ))}
                   <td className={tdBefore}>{cv(bt)}</td>
-                  {excel ? null : <td className="px-1 py-1.5 text-center">{up && diff > 0 ? chip(`+${fmtGrid(diff)}`) : up ? chip('신규') : dash}</td>}
-                  <td className={tdAfter(up)}>{cv(at)}</td>
+                  <td className={tdAfter(up)}>
+                    {cv(at)}
+                    {excel ? null : up && diff > 0 ? chip(`+${fmtGrid(diff)}`) : up ? chip('신규') : null}
+                  </td>
                   {ta.plans.map((p, i) => (
                     <td key={p.id} className={tdPlan}>
                       {cv(x.a?.values[i])}
@@ -1006,7 +1014,7 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
                 </tr>
               )
             })}
-            <tr className={excel ? 'bg-[#e7e6e6] font-extrabold' : 'border-t-2 border-[#0e1e3a] font-extrabold'}>
+            <tr className={`bg-[#f8fafc] font-extrabold ${excel ? '' : 'border-t border-[#cbd5e1]'}`}>
               <td colSpan={2} className={`${BOX} px-2.5 py-2.5 text-[13.5px]`}>
                 월 보험료
               </td>
@@ -1015,9 +1023,11 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
                   {won(p.premium)}
                 </td>
               ))}
-              <td className={`${TD_BASE} ${BOX} text-[13.5px] ${excel ? 'bg-[#f4cccc]' : ''}`}>{won(tb.premium)}</td>
-              {excel ? null : <td className="px-1 py-1.5 text-center">{premDiff < 0 ? chip(`−${Math.abs(premDiff).toLocaleString('ko-KR')}원`) : premDiff > 0 ? <span className="text-[12.5px] font-bold text-[#be123c]">+{premDiff.toLocaleString('ko-KR')}원</span> : dash}</td>}
-              <td className={`${TD_BASE} ${BOX} text-[13.5px] ${excel ? 'bg-[#d9ead3]' : premDiff < 0 ? 'text-[#059669]' : ''}`}>{won(ta.premium)}</td>
+              <td className={`${TD_BASE} ${BOX} ${B_BG} text-[13.5px]`}>{won(tb.premium)}</td>
+              <td className={`${TD_BASE} ${BOX} ${A_BG} text-[13.5px] ${premDiff < 0 ? 'text-[#047857]' : ''}`}>
+                {won(ta.premium)}
+                {!excel && premDiff < 0 ? chip(`−${Math.abs(premDiff).toLocaleString('ko-KR')}원`) : null}
+              </td>
               {ta.plans.map((p) => (
                 <td key={p.id} className={`${TD_BASE} ${BOX} text-[13px]`}>
                   {won(p.premium)}
