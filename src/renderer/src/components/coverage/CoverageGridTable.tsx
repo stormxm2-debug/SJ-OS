@@ -545,6 +545,16 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
   }
   // 담보 칸을 누르면 뜨는 설명 창 — 좋아지는 점은 크게, 꼭 알려야 할 점은 짧게
   const [explainKey, setExplainKey] = useState<string | null>(null)
+  // 표 모양 — 엑셀 모드 / 변화 모드 (이 기기에 기억)
+  const [fullMode, setFullModeState] = useState<FullMode>(loadFullMode)
+  const setFullMode = (m: FullMode): void => {
+    setFullModeState(m)
+    try {
+      localStorage.setItem(FULL_MODE_KEY, m)
+    } catch {
+      /* 저장 못 해도 화면은 동작 */
+    }
+  }
   const explainData = useMemo((): { title: string; explain: Explain; beforeText: string; afterText: string; companies: ExplainCompany[]; terms: SilsonEntry[] | null } | null => {
     const row = explainKey ? g.rows.find((r) => r.key === explainKey) : undefined
     if (!row) return null
@@ -583,9 +593,9 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
           onClose={() => setExplainKey(null)}
         />
       ) : null}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h3 className="text-[19px] font-extrabold text-[#0e1e3a]">{customerName?.trim() ? `${customerName.trim()} 고객님 보장 비교` : '고객님 보장 비교'}</h3>
-        <div className="mr-auto inline-flex rounded-xl bg-[#f1f5f9] p-1 text-[13px] font-bold" role="tablist" aria-label="보기 고르기">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h3 className="text-[17px] font-extrabold text-[#0e1e3a]">{customerName?.trim() ? `${customerName.trim()} 고객님 보장 비교` : '고객님 보장 비교'}</h3>
+        <div className="inline-flex rounded-xl bg-[#f1f5f9] p-1 text-[13px] font-bold" role="tablist" aria-label="보기 고르기">
           {(
             [
               ['all', '전체 보기'],
@@ -597,6 +607,21 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
             </button>
           ))}
         </div>
+        {seg === 'all' ? (
+          <div className="inline-flex rounded-xl bg-[#f1f5f9] p-1 text-[13px] font-bold" role="tablist" aria-label="표 모양 고르기">
+            {(
+              [
+                ['excel', '엑셀 모드'],
+                ['change', '변화 모드']
+              ] as const
+            ).map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={fullMode === k} onClick={() => setFullMode(k)} className={['rounded-lg px-3 py-1 transition', fullMode === k ? 'bg-[#2272eb] text-white shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <span className="mr-auto text-[12px] font-semibold text-[#64748b]">단위 만원</span>
         <button type="button" onClick={onCompany} className="rounded-xl border border-[#cbd5e1] bg-white px-3.5 py-1.5 text-[13px] font-bold text-[#0e1e3a]">
           회사별 보기 · 고치기
         </button>
@@ -606,25 +631,10 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
       </div>
       {err ? <p className="mb-2 text-[12px] font-semibold text-[#be123c]">{err}</p> : null}
 
-      {/* 요약 네 칸 — 조용한 회색 칸, 강조는 초록 한 가지 */}
-      <div className="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-        {[
-          { label: '현재 월 보험료', value: won(g.beforePremium), tone: 'text-[#0e1e3a]' },
-          { label: '변경 후 월 보험료', value: won(after), tone: 'text-[#0e1e3a]' },
-          { label: diff <= 0 ? '매달 절약' : '매달 증가', value: won(Math.abs(diff)), tone: diff <= 0 ? 'text-[#059669]' : 'text-[#be123c]' },
-          { label: '좋아진 보장', value: `${cnt.up + cnt.new}개`, tone: 'text-[#059669]', sub: `늘어남 ${cnt.up} · 신규 ${cnt.new}` }
-        ].map((k) => (
-          <div key={k.label} className="rounded-2xl border border-[#e2e8f0] bg-white px-3.5 py-2">
-            <div className="text-[12.5px] font-semibold text-[#64748b]">{k.label}</div>
-            <div className={`text-[18px] font-extrabold leading-tight tabular-nums ${k.tone}`}>{k.value}</div>
-            {k.sub ? <div className="text-[11.5px] font-semibold text-[#64748b]">{k.sub}</div> : null}
-          </div>
-        ))}
-      </div>
 
 
       {seg !== 'sum' ? (
-        <FullView g={g} onStatus={onStatus} onExplain={setExplainKey} />
+        <FullView g={g} onStatus={onStatus} onExplain={setExplainKey} mode={fullMode} />
       ) : (
         // 넓은 모니터에서 담보 이름과 숫자가 멀리 떨어지지 않게 — 읽기 좋은 폭으로 묶어 가운데에 둔다
         <div className="mx-auto w-full max-w-[780px]">
@@ -749,19 +759,10 @@ function loadFullMode(): FullMode {
  * 전체 보기 — 이전 보험(회사별) · 이전 합계 · 이후 합계 · 이후 보험(회사별)을 한 표에.
  * 엑셀 모드(칸 테두리 + 분홍·초록 합계 칸)와 변화 모드(가운데 변화 칸, 합계만 진하게) 중에 고른다.
  */
-function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: string, st: 'keep' | 'cancel') => void; onExplain: (key: string) => void }): JSX.Element {
-  const [mode, setModeState] = useState<FullMode>(loadFullMode)
+function FullView({ g, onStatus, onExplain, mode }: { g: CoverageGrid; onStatus: (id: string, st: 'keep' | 'cancel') => void; onExplain: (key: string) => void; mode: FullMode }): JSX.Element {
   // 폰에서는 옆으로 밀지 않아도 보이는 간단한 표가 기본 — 회사별 칸은 [회사별 표로 보기]로 연다
   const phone = useIsMobile()
   const [wide, setWide] = useState(false)
-  const setMode = (m: FullMode): void => {
-    setModeState(m)
-    try {
-      localStorage.setItem(FULL_MODE_KEY, m)
-    } catch {
-      /* 저장 못 해도 화면은 동작 */
-    }
-  }
   const tb = buildSideTable(g, 'before')
   const ta = buildSideTable(g, 'after')
   const bMap = new Map(tb.rows.map((r) => [r.key, r]))
@@ -915,26 +916,13 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
   }
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-lg border border-[#cbd5e1] bg-white p-0.5 text-[12.5px] font-bold" role="tablist" aria-label="표 모양 고르기">
-          {(
-            [
-              ['excel', '엑셀 모드'],
-              ['change', '변화 모드']
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)} className={['rounded-md px-3 py-1 transition', mode === k ? 'bg-[#2272eb] text-white' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <span className="text-[12px] font-semibold text-[#64748b]">단위 만원</span>
-        {phone ? (
-          <button type="button" onClick={() => setWide(false)} className="ml-auto rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12.5px] font-bold text-[#0e1e3a]">
+      {phone ? (
+        <div className="mb-2 flex justify-end">
+          <button type="button" onClick={() => setWide(false)} className="rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12.5px] font-bold text-[#0e1e3a]">
             한눈에 보기
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       <div className="overflow-x-auto rounded-[18px] border border-[#94a3b8]">
         <table data-no-stack className="w-full table-fixed border-collapse text-[#0e1e3a]" style={{ minWidth: width }}>
           <colgroup>
