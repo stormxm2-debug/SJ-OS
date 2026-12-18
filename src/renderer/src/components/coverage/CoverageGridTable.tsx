@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { SilsonTermsModal, type SilsonEntry } from '@renderer/components/coverage/SilsonTermsModal'
 import { isSilsonGen } from '@renderer/services/commercial/silsonTerms'
 import { matchInsurerIndex } from '@renderer/services/commercial/insurerContact'
@@ -7,6 +7,7 @@ import { CoverageExplainModal, type ExplainCompany } from '@renderer/components/
 import { INSURER_LINKS } from '@renderer/data/insurerLinks'
 import { listInsurerFax, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
 import { Download, Plus, Undo2, X } from 'lucide-react'
+import { useIsMobile } from '@renderer/navigation/appTarget'
 import type { Comparison } from '@renderer/services/commercial/beforeAfterCoverageService'
 import {
   EMPTY_EDITS,
@@ -529,6 +530,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
   const cnt = simpleCounts(rows)
   // 전체(이전 보험 · 이전 합계 · 이후 합계 · 이후 보험을 한 표에) / 합계만
   const [seg, setSeg] = useState<'all' | 'sum'>('all')
+  const phone = useIsMobile()
   const span = new Map<string, number>()
   rows.forEach((r) => span.set(r.group, (span.get(r.group) ?? 0) + 1))
   const seen = new Set<string>()
@@ -628,21 +630,21 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
 
       {/* 표 — 가로 줄만, 색 칸·그림 없이 */}
       <div className="-mx-1 overflow-x-auto px-1">
-        <table data-no-stack className="w-full min-w-[600px] table-fixed border-collapse text-[#0e1e3a]">
+        <table data-no-stack className={`w-full table-fixed border-collapse text-[#0e1e3a] ${phone ? '' : 'min-w-[600px]'}`}>
           <colgroup>
-            <col style={{ width: 92 }} />
+            {phone ? null : <col style={{ width: 92 }} />}
             <col />
-            <col style={{ width: 136 }} />
-            <col style={{ width: 136 }} />
-            <col style={{ width: 128 }} />
+            <col style={{ width: phone ? 96 : 136 }} />
+            <col style={{ width: phone ? 104 : 136 }} />
+            {phone ? null : <col style={{ width: 128 }} />}
           </colgroup>
           <thead>
             <tr className="bg-[#f8fafc] text-[12.5px] font-semibold text-[#64748b]">
-              <th className="rounded-l-xl border-b border-[#cbd5e1] px-4 py-2.5 text-left font-semibold">구분</th>
-              <th className="border-b border-[#cbd5e1] px-3 py-2.5 text-left font-semibold">담보</th>
+              {phone ? null : <th className="rounded-l-xl border-b border-[#cbd5e1] px-4 py-2.5 text-left font-semibold">구분</th>}
+              <th className={`border-b border-[#cbd5e1] py-2.5 text-left font-semibold ${phone ? 'rounded-l-xl px-2' : 'px-3'}`}>담보</th>
               <th className="border-b border-[#cbd5e1] px-3 py-2.5 text-right font-semibold">현재</th>
               <th className="border-b border-[#cbd5e1] px-3 py-2.5 text-right font-semibold">변경 후</th>
-              <th className="rounded-r-xl border-b border-[#cbd5e1] px-4 py-2.5 text-right font-semibold">변화</th>
+              {phone ? null : <th className="rounded-r-xl border-b border-[#cbd5e1] px-4 py-2.5 text-right font-semibold">변화</th>}
             </tr>
           </thead>
           <tbody>
@@ -663,12 +665,12 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
                 ) : null
               return (
                 <tr key={r.key} onClick={r.pair ? undefined : () => setExplainKey(r.key)} title={r.pair ? undefined : '눌러서 자세히 보기'} className={r.pair ? undefined : 'cursor-pointer hover:bg-[#f8fafc]'}>
-                  {first ? (
+                  {first && !phone ? (
                     <td rowSpan={span.get(r.group)} className={`${LINE} break-keep px-4 py-2.5 align-top text-[13.5px] font-bold text-[#334155]`}>
                       {gm.name}
                     </td>
                   ) : null}
-                  <td className={`${LINE} break-keep px-3 py-2.5 text-[14px] font-medium`}>{r.label}</td>
+                  <td className={`${LINE} break-keep py-2.5 text-[14px] font-medium ${phone ? 'px-2' : 'px-3'}`}>{r.label}</td>
                   {r.pair ? (
                     <>
                       <td className={`${LINE} px-3 py-1.5`}>
@@ -677,13 +679,13 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
                       <td className={`${LINE} px-3 py-1.5`}>
                         <PairCells v={r.pair.after} tone="after" up={r.pair.change.map((c) => c.kind === 'up' || c.kind === 'new')} />
                       </td>
-                      <td className={`${LINE} px-4 py-1.5 text-right`}>
+                      {phone ? null : <td className={`${LINE} px-4 py-1.5 text-right`}>
                         {r.pair.change.some((c) => c.kind === 'up' || c.kind === 'new') ? (
                           <span className="inline-block whitespace-nowrap rounded-lg bg-[#ecfdf5] px-2 py-1 text-[12.5px] font-bold text-[#047857]">
                             ↑ {r.pair.change.map((c, i) => (c.kind === 'up' || c.kind === 'new' ? (i ? '상해' : '질병') : '')).filter(Boolean).join('·')}
                           </span>
                         ) : null}
-                      </td>
+                      </td>}
                     </>
                   ) : (
                     <>
@@ -701,26 +703,26 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
                           </button>
                         ) : hasA ? fmtWonWords(r.after) : r.change.kind === 'keep' ? '기존 유지' : '없음'}
                       </td>
-                      <td className={`${LINE} px-4 py-2 text-right`}>{badge(r.change.kind, r.change.text.replace(/^\+/, ''))}</td>
+                      {phone ? null : <td className={`${LINE} px-4 py-2 text-right`}>{badge(r.change.kind, r.change.text.replace(/^\+/, ''))}</td>}
                     </>
                   )}
                 </tr>
               )
             })}
             <tr className="text-[14.5px] font-extrabold">
-              <td colSpan={2} className="px-4 py-3">
+              <td colSpan={phone ? 1 : 2} className={phone ? 'px-2 py-3' : 'px-4 py-3'}>
                 월 보험료
               </td>
-              <td className="px-3 py-3 text-right tabular-nums text-[#334155]">{won(g.beforePremium)}</td>
-              <td className={`px-3 py-3 text-right tabular-nums ${diff < 0 ? 'text-[#059669]' : 'text-[#0e1e3a]'}`}>{won(after)}</td>
-              <td className="px-4 py-3 text-right">
+              <td className={`whitespace-nowrap py-3 text-right tabular-nums text-[#334155] ${phone ? 'px-1.5 text-[13px]' : 'px-3'}`}>{won(g.beforePremium)}</td>
+              <td className={`whitespace-nowrap py-3 text-right tabular-nums ${phone ? 'px-1.5 text-[13px]' : 'px-3'} ${diff < 0 ? 'text-[#059669]' : 'text-[#0e1e3a]'}`}>{won(after)}</td>
+              {phone ? null : <td className="px-4 py-3 text-right">
                 {diff ? (
                   <span className={`inline-block whitespace-nowrap rounded-lg px-2 py-1 text-[12.5px] font-bold tabular-nums ${diff < 0 ? 'bg-[#ecfdf5] text-[#047857]' : 'bg-[#ffe4e6] text-[#be123c]'}`}>
                     {diff < 0 ? '↓ −' : '↑ +'}
                     {won(Math.abs(diff))}
                   </span>
                 ) : null}
-              </td>
+              </td>}
             </tr>
           </tbody>
         </table>
@@ -748,6 +750,9 @@ function loadFullMode(): FullMode {
  */
 function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: string, st: 'keep' | 'cancel') => void; onExplain: (key: string) => void }): JSX.Element {
   const [mode, setModeState] = useState<FullMode>(loadFullMode)
+  // 폰에서는 옆으로 밀지 않아도 보이는 간단한 표가 기본 — 회사별 칸은 [회사별 표로 보기]로 연다
+  const phone = useIsMobile()
+  const [wide, setWide] = useState(false)
   const setMode = (m: FullMode): void => {
     setModeState(m)
     try {
@@ -788,10 +793,10 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
   const tdBefore = excel ? `${TD_BASE} ${BOX} bg-[#f4cccc] text-[15px] font-extrabold text-[#0e1e3a]` : `${TD_BASE} text-[15.5px] font-extrabold text-[#0e1e3a]`
   const tdAfter = (up: boolean): string => (excel ? `${TD_BASE} ${BOX} bg-[#d9ead3] text-[15px] font-extrabold text-[#0e1e3a]` : `${TD_BASE} text-[15.5px] font-extrabold ${up ? 'text-[#059669]' : 'text-[#0e1e3a]'}`)
   const rowLine = (first: boolean): string => (excel ? '' : first ? 'border-t-2 border-[#64748b]' : 'border-t border-[#cbd5e1]')
-  const chipBtn = (p: GridPlan, st: 'keep' | 'cancel'): JSX.Element => {
+  const chipBtn = (p: GridPlan, st: 'keep' | 'cancel', light = !excel): JSX.Element => {
     const on = p.status === st
     const onCls = st === 'keep' ? 'border-[#059669] bg-[#059669] text-white' : 'border-[#be123c] bg-[#be123c] text-white'
-    const offCls = excel ? 'border-white/50 bg-transparent text-white/80 hover:bg-white/15' : 'border-[#cbd5e1] bg-white text-[#64748b] hover:border-[#64748b]'
+    const offCls = !light ? 'border-white/50 bg-transparent text-white/80 hover:bg-white/15' : 'border-[#cbd5e1] bg-white text-[#64748b] hover:border-[#64748b]'
     return (
       <button type="button" aria-pressed={on} onClick={() => onStatus(p.id, st)} title={st === 'keep' ? '이 보험을 그대로 유지 — 이후 보험에도 들어갑니다' : '해지할 보험으로 표시 — 아래에 연락처가 나옵니다'} className={`whitespace-nowrap rounded border px-1.5 py-0.5 text-[11px] font-bold leading-none ${on ? onCls : offCls}`}>
         {st === 'keep' ? '유지' : '해지'}
@@ -817,6 +822,92 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
   )
   const cancelled = tb.plans.filter((p) => p.status === 'cancel')
   const premDiff = ta.premium - tb.premium
+  if (phone && !wide) {
+    const seenP = new Set<string>()
+    return (
+      <div>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <span className="text-[12px] font-semibold text-[#64748b]">단위 만원 · 합계 기준</span>
+          <button type="button" onClick={() => setWide(true)} className="rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12.5px] font-bold text-[#0e1e3a]">
+            회사별 표로 보기
+          </button>
+        </div>
+        {tb.plans.length ? (
+          <div className="mb-3 rounded-xl bg-[#f8fafc] p-2.5">
+            <div className="mb-1.5 text-[12px] font-bold text-[#64748b]">지금 가입한 보험 — 유지할지 해지할지 고르세요</div>
+            <div className="space-y-1.5">
+              {tb.plans.map((p, i) => (
+                <div key={p.id} className="flex items-center gap-2">
+                  <div className={`min-w-0 flex-1 truncate text-[13.5px] font-bold text-[#0e1e3a] ${p.status === 'cancel' ? 'line-through opacity-60' : ''}`}>{p.label || `이전 보험 ${i + 1}`}</div>
+                  {p.premium ? <div className="shrink-0 text-[12px] font-semibold tabular-nums text-[#64748b]">{p.premium.toLocaleString('ko-KR')}원</div> : null}
+                  <div className="flex shrink-0 gap-1">
+                    {chipBtn(p, 'keep', true)}
+                    {chipBtn(p, 'cancel', true)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <table data-no-stack className="w-full table-fixed border-collapse text-[#0e1e3a]">
+          <colgroup>
+            <col />
+            <col style={{ width: 76 }} />
+            <col style={{ width: 92 }} />
+          </colgroup>
+          <thead>
+            <tr className="text-[12px] font-bold text-[#64748b]">
+              <th className="border-b-2 border-[#0e1e3a] px-1.5 py-2 text-left">담보</th>
+              <th className="border-b-2 border-[#0e1e3a] px-1.5 py-2 text-right">지금</th>
+              <th className="border-b-2 border-[#0e1e3a] px-1.5 py-2 text-right">바꾼 뒤</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((x) => {
+              const grp = groupOf(x)
+              const first = !seenP.has(grp)
+              seenP.add(grp)
+              const bt = x.b?.total ?? null
+              const at = x.a?.total ?? null
+              const diff = num(at) - num(bt)
+              const up = isVal(at) && (!isVal(bt) || diff > 0)
+              const cell = (v: GridValue): JSX.Element => {
+                if (!isVal(v)) return x.key === 'waiver' ? <span className="text-[#94a3b8]">없음</span> : dash
+                if (x.key === 'silson' && typeof v === 'string' && v.includes(' · ')) return <>{v.split(' · ')[0]}</>
+                return <>{fmtGrid(v)}</>
+              }
+              return (
+                <Fragment key={x.key}>
+                  {first ? (
+                    <tr>
+                      <td colSpan={3} className="bg-[#f1f5f9] px-1.5 py-1 text-[12.5px] font-extrabold text-[#334155]">
+                        {(SIMPLE_GROUPS[grp] ?? SIMPLE_GROUPS['기타']).name}
+                      </td>
+                    </tr>
+                  ) : null}
+                  <tr onClick={() => onExplain(x.key)} className="cursor-pointer border-b border-[#e2e8f0] active:bg-[#f8fafc]">
+                    <td className="break-keep px-1.5 py-2 text-[13.5px] font-bold leading-snug">{(x.b ?? x.a)!.label}</td>
+                    <td className="px-1.5 py-2 text-right text-[13.5px] font-medium tabular-nums text-[#334155]">{cell(bt)}</td>
+                    <td className={`px-1.5 py-2 text-right text-[14px] font-extrabold tabular-nums ${up ? 'text-[#059669]' : 'text-[#0e1e3a]'}`}>
+                      {cell(at)}
+                      {up ? <div className="text-[11px] font-bold">{diff > 0 && isVal(bt) ? `+${fmtGrid(diff)}` : '신규'}</div> : null}
+                    </td>
+                  </tr>
+                </Fragment>
+              )
+            })}
+            <tr className="border-t-2 border-[#0e1e3a] font-extrabold">
+              <td className="px-1.5 py-2.5 text-[13.5px]">월 보험료</td>
+              <td className="whitespace-nowrap px-1 py-2.5 text-right text-[12px] tabular-nums">{won(tb.premium)}</td>
+              <td className={`whitespace-nowrap px-1 py-2.5 text-right text-[12.5px] tabular-nums ${premDiff < 0 ? 'text-[#059669]' : ''}`}>{won(ta.premium)}</td>
+            </tr>
+          </tbody>
+        </table>
+        <p className="mt-2 text-[11.5px] font-semibold text-[#64748b]">담보 줄을 누르면 회사별 금액과 바꾼 뒤 좋아지는 점이 뜹니다.</p>
+        {cancelled.length ? <CancelList plans={cancelled} /> : null}
+      </div>
+    )
+  }
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -833,6 +924,11 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
           ))}
         </div>
         <span className="text-[12px] font-semibold text-[#64748b]">단위 만원</span>
+        {phone ? (
+          <button type="button" onClick={() => setWide(false)} className="ml-auto rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12.5px] font-bold text-[#0e1e3a]">
+            한눈에 보기
+          </button>
+        ) : null}
       </div>
       <div className="-mx-1 overflow-x-auto px-1 pb-1">
         <table data-no-stack className="table-fixed border-collapse text-[#0e1e3a]" style={{ width }}>
