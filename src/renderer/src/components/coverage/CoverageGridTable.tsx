@@ -505,8 +505,8 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
   const after = gridPremiumAfter(g)
   const diff = after - g.beforePremium
   const cnt = simpleCounts(rows)
-  // 합계 비교 / 이전 보험(증권별) / 이후 보험(증권별)
-  const [seg, setSeg] = useState<'sum' | 'before' | 'after'>('sum')
+  // 전체(이전 보험 · 이전 합계 · 이후 합계 · 이후 보험을 한 표에) / 합계만
+  const [seg, setSeg] = useState<'all' | 'sum'>('all')
   const span = new Map<string, number>()
   rows.forEach((r) => span.set(r.group, (span.get(r.group) ?? 0) + 1))
   const seen = new Set<string>()
@@ -536,9 +536,8 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
       <div className="mb-4 inline-flex rounded-xl bg-[#f1f5f9] p-1 text-[13.5px] font-bold" role="tablist" aria-label="보기 고르기">
         {(
           [
-            ['sum', '합계 비교'],
-            ['before', '이전 보험'],
-            ['after', '이후 보험']
+            ['all', '전체 보기'],
+            ['sum', '합계만 보기']
           ] as const
         ).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={seg === k} onClick={() => setSeg(k)} className={['rounded-lg px-4 py-1.5 transition', seg === k ? 'bg-[#0e1e3a] text-white shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
@@ -548,7 +547,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
       </div>
 
       {seg !== 'sum' ? (
-        <SideView g={g} side={seg} />
+        <FullView g={g} />
       ) : (
         <>
       {/* 요약 네 칸 — 조용한 회색 칸, 강조는 초록 한 가지 */}
@@ -673,82 +672,114 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err }: { g: 
   )
 }
 
-/** 이전 보험 / 이후 보험을 증권(회사)별로 펼친 표 — 합계 비교 표와 같은 모양 */
-function SideView({ g, side }: { g: CoverageGrid; side: 'before' | 'after' }): JSX.Element {
-  const t = buildSideTable(g, side)
-  const name = side === 'before' ? '이전 보험' : '이후 보험'
-  if (t.rows.length === 0) {
-    return <p className="rounded-2xl bg-[#f8fafc] px-4 py-8 text-center text-[14px] font-semibold text-[#64748b]">{name}이 없습니다. [증권 올리기]에서 {side === 'before' ? '이전(기존)' : '이후(신규)'}으로 올려 주세요.</p>
-  }
+/** 전체 보기 — 이전 보험(회사별) · 이전 합계 · 이후 합계 · 이후 보험(회사별)을 한 표에. 합계만 보기와 같은 모양. */
+function FullView({ g }: { g: CoverageGrid }): JSX.Element {
+  const tb = buildSideTable(g, 'before')
+  const ta = buildSideTable(g, 'after')
+  const bMap = new Map(tb.rows.map((r) => [r.key, r]))
+  const aMap = new Map(ta.rows.map((r) => [r.key, r]))
+  const rows = g.rows.filter((r) => bMap.has(r.key) || aMap.has(r.key)).map((r) => ({ key: r.key, b: bMap.get(r.key), a: aMap.get(r.key) }))
+  if (rows.length === 0) return <p className="rounded-2xl bg-[#f8fafc] px-4 py-8 text-center text-[14px] font-semibold text-[#64748b]">보여 줄 보장이 없습니다. [증권 올리기]에서 증권을 올려 주세요.</p>
+  const groupOf = (x: (typeof rows)[number]): string => (x.b ?? x.a)!.group
   const span = new Map<string, number>()
-  t.rows.forEach((r) => span.set(r.group, (span.get(r.group) ?? 0) + 1))
+  rows.forEach((x) => span.set(groupOf(x), (span.get(groupOf(x)) ?? 0) + 1))
   const seen = new Set<string>()
+  const W = 104
   const LINE = 'border-b border-[#e2e8f0]'
-  const TH = 'border-b border-[#cbd5e1] px-3 py-2.5 font-semibold'
-  const cell = (v: GridValue): JSX.Element => (isVal(v) ? <>{fmtWonWords(v)}</> : <span className="text-[#cbd5e1]">–</span>)
-  // 증권이 하나면 합계 칸이 필요 없다 (증권별 자료가 없으면 합계만 보인다)
-  const multi = t.plans.length !== 1
+  const TD = `${LINE} overflow-hidden text-ellipsis whitespace-nowrap px-3 py-2.5 text-right text-[13.5px] tabular-nums`
+  const dash = <span className="text-[#cbd5e1]">–</span>
+  const cell = (v: GridValue | undefined): JSX.Element => (v != null && isVal(v) ? <>{fmtWonWords(v)}</> : dash)
+  const planTh = (p: (typeof tb.plans)[number], i: number, fallback: string): JSX.Element => (
+    <th key={p.id} className="border-b border-[#cbd5e1] px-3 py-2 text-right font-semibold">
+      <div className="truncate text-[13px] font-bold text-[#0e1e3a]" title={p.label}>
+        {p.label || `${fallback} ${i + 1}`}
+      </div>
+      {p.product ? (
+        <div className="truncate text-[11px] font-medium text-[#94a3b8]" title={p.product}>
+          {p.product}
+        </div>
+      ) : null}
+    </th>
+  )
+  const won = (n: number): JSX.Element => (n ? <>{n.toLocaleString('ko-KR')}원</> : dash)
+  const B_BG = 'bg-[#f1f5f9]'
+  const A_BG = 'bg-[#ecfdf5]'
   return (
     <div className="-mx-1 overflow-x-auto px-1">
-      <table data-no-stack className="w-full table-fixed border-collapse text-[#0e1e3a]" style={{ minWidth: 300 + (t.plans.length + (multi ? 1 : 0)) * 118 }}>
+      <table data-no-stack className="w-full table-fixed border-collapse text-[#0e1e3a]" style={{ minWidth: 92 + 150 + (tb.plans.length + ta.plans.length + 2) * W }}>
         <colgroup>
-          <col style={{ width: 104 }} />
-          <col />
-          {t.plans.map((p) => (
-            <col key={p.id} style={{ width: 118 }} />
+          <col style={{ width: 92 }} />
+          <col style={{ minWidth: 150 }} />
+          {[...tb.plans, null, null, ...ta.plans].map((p, i) => (
+            <col key={p?.id ?? `t${i}`} style={{ width: W }} />
           ))}
-          {multi ? <col style={{ width: 124 }} /> : null}
         </colgroup>
         <thead>
+          <tr className="text-[12px] font-bold">
+            <th colSpan={2} />
+            <th colSpan={tb.plans.length + 1} className="rounded-t-xl bg-[#e2e8f0] px-3 py-1.5 text-center text-[#334155]">
+              이전 보험
+            </th>
+            <th colSpan={ta.plans.length + 1} className="rounded-t-xl bg-[#a7f3d0] px-3 py-1.5 text-center text-[#065f46]">
+              이후 보험
+            </th>
+          </tr>
           <tr className="bg-[#f8fafc] text-[12.5px] text-[#64748b]">
-            <th className={`${TH} rounded-l-xl pl-4 text-left`}>구분</th>
-            <th className={`${TH} text-left`}>담보</th>
-            {t.plans.map((p, i) => (
-              <th key={p.id} className={`${TH} text-right ${!multi && i === t.plans.length - 1 ? 'rounded-r-xl pr-4' : ''}`}>
-                <div className="truncate text-[13px] font-bold text-[#0e1e3a]" title={p.label}>
-                  {p.label || `${name} ${i + 1}`}
-                </div>
-                {p.product ? (
-                  <div className="truncate text-[11px] font-medium text-[#94a3b8]" title={p.product}>
-                    {p.product}
-                  </div>
-                ) : null}
-              </th>
-            ))}
-            {multi ? <th className={`${TH} rounded-r-xl bg-[#f1f5f9] pr-4 text-right text-[13px] font-bold text-[#0e1e3a]`}>합계</th> : null}
+            <th className="border-b border-[#cbd5e1] px-4 py-2 text-left font-semibold">구분</th>
+            <th className="border-b border-[#cbd5e1] px-3 py-2 text-left font-semibold">담보</th>
+            {tb.plans.map((p, i) => planTh(p, i, '이전 보험'))}
+            <th className={`border-b border-[#cbd5e1] px-3 py-2 text-right text-[13px] font-bold text-[#0e1e3a] ${B_BG}`}>이전 합계</th>
+            <th className={`border-b border-[#cbd5e1] px-3 py-2 text-right text-[13px] font-bold text-[#065f46] ${A_BG}`}>이후 합계</th>
+            {ta.plans.map((p, i) => planTh(p, i, '이후 보험'))}
           </tr>
         </thead>
         <tbody>
-          {t.rows.map((r) => {
-            const first = !seen.has(r.group)
-            seen.add(r.group)
+          {rows.map((x) => {
+            const grp = groupOf(x)
+            const first = !seen.has(grp)
+            seen.add(grp)
+            const bt = x.b?.total ?? null
+            const at = x.a?.total ?? null
+            const up = isVal(at) && (!isVal(bt) || (typeof at === 'number' && typeof bt === 'number' && at > bt))
             return (
-              <tr key={r.key}>
+              <tr key={x.key}>
                 {first ? (
-                  <td rowSpan={span.get(r.group)} className={`${LINE} break-keep px-4 py-2.5 align-top text-[13.5px] font-bold text-[#334155]`}>
-                    {(SIMPLE_GROUPS[r.group] ?? SIMPLE_GROUPS['기타']).name}
+                  <td rowSpan={span.get(grp)} className={`${LINE} break-keep px-4 py-2.5 align-top text-[13.5px] font-bold text-[#334155]`}>
+                    {(SIMPLE_GROUPS[grp] ?? SIMPLE_GROUPS['기타']).name}
                   </td>
                 ) : null}
-                <td className={`${LINE} break-keep px-3 py-2.5 text-[14px] font-medium`}>{r.label}</td>
-                {t.plans.map((p, i) => (
-                  <td key={p.id} className={`${LINE} overflow-hidden text-ellipsis whitespace-nowrap px-3 py-2.5 text-right text-[14px] font-medium tabular-nums text-[#334155] ${!multi ? 'pr-4' : ''}`} title={isVal(r.values[i]) ? fmtWonWords(r.values[i]) : undefined}>
-                    {cell(r.values[i])}
+                <td className={`${LINE} break-keep px-3 py-2.5 text-[13.5px] font-medium`}>{(x.b ?? x.a)!.label}</td>
+                {tb.plans.map((p, i) => (
+                  <td key={p.id} className={`${TD} font-medium text-[#334155]`}>
+                    {cell(x.b?.values[i])}
                   </td>
                 ))}
-                {multi ? <td className={`${LINE} overflow-hidden text-ellipsis whitespace-nowrap bg-[#f8fafc] px-3 py-2.5 pr-4 text-right text-[14px] font-bold tabular-nums`}>{cell(r.total)}</td> : null}
+                <td className={`${TD} font-bold ${B_BG}`}>{cell(bt)}</td>
+                <td className={`${TD} font-bold ${A_BG} ${up ? 'text-[#059669]' : ''}`}>{cell(at)}</td>
+                {ta.plans.map((p, i) => (
+                  <td key={p.id} className={`${TD} font-medium text-[#334155]`}>
+                    {cell(x.a?.values[i])}
+                  </td>
+                ))}
               </tr>
             )
           })}
-          <tr className="text-[14.5px] font-extrabold">
+          <tr className="text-[13.5px] font-extrabold">
             <td colSpan={2} className="px-4 py-3">
               월 보험료
             </td>
-            {t.plans.map((p) => (
-              <td key={p.id} className={`px-3 py-3 text-right tabular-nums text-[#334155] ${!multi ? 'pr-4' : ''}`}>
-                {p.premium ? `${p.premium.toLocaleString('ko-KR')}원` : <span className="text-[#cbd5e1]">–</span>}
+            {tb.plans.map((p) => (
+              <td key={p.id} className="px-3 py-3 text-right tabular-nums text-[#334155]">
+                {won(p.premium)}
               </td>
             ))}
-            {multi ? <td className="bg-[#f8fafc] px-3 py-3 pr-4 text-right tabular-nums">{t.premium.toLocaleString('ko-KR')}원</td> : null}
+            <td className={`rounded-b-xl px-3 py-3 text-right tabular-nums ${B_BG}`}>{won(tb.premium)}</td>
+            <td className={`rounded-b-xl px-3 py-3 text-right tabular-nums ${A_BG} ${ta.premium < tb.premium ? 'text-[#059669]' : ''}`}>{won(ta.premium)}</td>
+            {ta.plans.map((p) => (
+              <td key={p.id} className="px-3 py-3 text-right tabular-nums text-[#334155]">
+                {won(p.premium)}
+              </td>
+            ))}
           </tr>
         </tbody>
       </table>
