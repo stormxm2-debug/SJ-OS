@@ -138,7 +138,7 @@ test('입원 일당: 한 증권의 기간별 금액은 더하지 않고, 실손 
   const c3 = { ...cmp, rows: [{ category: '입원비', before: [cell('질병입원일당(1-3일)', 2, '삼성'), cell('질병입원일당(4-180일)', 3, '삼성'), cell('질병입원일당', 1, '현대'), cell('질병입원의료비(실손 4세대)', 5000, '현대')], plans: [[], []] }] }
   const grid = g.buildGrid(c3)
   assert.equal(byLabel(grid, '질병 입원비').before, 4)
-  assert.equal(byLabel(grid, '실비').before, '4세대 · 입원 5,000만')
+  assert.equal(byLabel(grid, '실비').before, '4세대')
 })
 
 test('운전자: 자동차사고부상은 14급 기준 · 비용담보, 양식에 없는 담보는 기타로', () => {
@@ -196,7 +196,7 @@ test('실비: 세대(문서 표기 우선, 없으면 계약일) · 가입년도 
     { label: '질병입원의료비(실손)', amountText: '5천만원', amountManwon: 5000, insurer: 'A', contractDate: '2019-03-15' },
     { label: '질병통원의료비', amountText: '30만원', amountManwon: 30, insurer: 'A', contractDate: '2019-03-15' }
   ]
-  assert.equal(g.silsonValue(cells), '3세대 · 2019년 가입 · 입원 5,000만 · 통원 30만')
+  assert.equal(g.silsonValue(cells), '3세대 · 2019.03.15 가입')
   assert.equal(g.silsonValue([{ label: '실손의료비', amountText: '가입', amountManwon: null, insurer: 'A' }]), '가입')
 })
 
@@ -385,4 +385,24 @@ test('기존 보험 유지/해지 — 유지는 이후 보험에 같은 값으�
   assert.equal(g.gridPremiumAfter(out), 71200 + 25000 + 100000)
   // 표시가 없으면 예전과 같다
   assert.equal(g.applyEdits(grid, g.EMPTY_EDITS).plans.length, 2)
+})
+
+test('납입면제는 종류가 여러 개여도 한 줄로 모아 있음/없음만 적는다', () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt), docId })
+  const c = {
+    ...cmp,
+    beforeDocs: [
+      { id: 'b1', label: '삼성생명', insurer: '삼성생명', product: null, premium: 100000 },
+      { id: 'b2', label: '현대해상', insurer: '현대해상', product: null, premium: 50000 }
+    ],
+    rows: [{ category: '기타', before: [d('보험료납입면제(암)', null, 'b1'), d('보험료 납입면제대상보장(12대사유)', 100, 'b1')], plans: [[cell('보험료납입면제(암·뇌·심)', null, 'X', '가입')], []] }]
+  }
+  const grid = g.buildGrid(c)
+  const rows = grid.rows.filter((r) => r.group === '납입면제')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].key, 'waiver')
+  assert.equal(rows[0].label, '납입면제')
+  assert.equal(rows[0].before, '있음')
+  assert.deepEqual(rows[0].beforeBy, ['있음', null])
+  assert.deepEqual(rows[0].plans, ['있음', null])
 })

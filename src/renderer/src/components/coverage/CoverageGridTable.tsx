@@ -71,7 +71,7 @@ function silsonEntryFromText(title: string, v: GridValue): SilsonEntry | null {
   if (!isVal(v)) return null
   const text = String(v)
   const gen = Number(text.match(/([1-5])\s*세대/)?.[1] ?? 0)
-  return { title, gen: isSilsonGen(gen) ? gen : null, contractDate: text.match(/(\d{4})년/)?.[1] ?? null, items: [{ label: '표에 적힌 내용', amount: text }] }
+  return { title, gen: isSilsonGen(gen) ? gen : null, contractDate: text.match(/(\d{4})[.\-년]/)?.[1] ?? null, items: [{ label: '표에 적힌 내용', amount: text }] }
 }
 
 function EditCell({ value, onCommit, col, row, money, edited }: { value: GridValue | number; onCommit: (raw: string) => void; col: string; row: number; money?: boolean; edited?: boolean }): JSX.Element {
@@ -828,6 +828,21 @@ function FullView({ g, onStatus }: { g: CoverageGrid; onStatus: (id: string, st:
               const at = x.a?.total ?? null
               const diff = num(at) - num(bt)
               const up = isVal(at) && (!isVal(bt) || diff > 0)
+              // 납입면제 줄은 있음/없음으로만
+              const cv = (v: GridValue | undefined): JSX.Element => {
+                if (x.key === 'waiver' && !(v != null && isVal(v))) return <span className="text-[#94a3b8]">없음</span>
+                // 실비는 칸이 좁아도 다 보이게 두 줄로 — '2세대' / '2015.03.02'
+                if (x.key === 'silson' && typeof v === 'string' && v.includes(' · ')) {
+                  const [gen, date] = v.split(' · ')
+                  return (
+                    <span title={v}>
+                      <span className="block">{gen}</span>
+                      <span className="block text-[11px] font-semibold opacity-80">{date.replace(/\s*가입$/, '')}</span>
+                    </span>
+                  )
+                }
+                return val(v)
+              }
               return (
                 <tr key={x.key} className={rowLine(first)}>
                   {first ? (
@@ -838,15 +853,15 @@ function FullView({ g, onStatus }: { g: CoverageGrid; onStatus: (id: string, st:
                   <td className={`${BOX} break-keep px-2.5 py-2 text-[13.5px] font-bold`}>{(x.b ?? x.a)!.label}</td>
                   {tb.plans.map((p, i) => (
                     <td key={p.id} className={tdPlan}>
-                      {val(x.b?.values[i])}
+                      {cv(x.b?.values[i])}
                     </td>
                   ))}
-                  <td className={tdBefore}>{val(bt)}</td>
+                  <td className={tdBefore}>{cv(bt)}</td>
                   {excel ? null : <td className="px-1 py-1.5 text-center">{up && diff > 0 ? chip(`+${fmtGrid(diff)}`) : up ? chip('신규') : dash}</td>}
-                  <td className={tdAfter(up)}>{val(at)}</td>
+                  <td className={tdAfter(up)}>{cv(at)}</td>
                   {ta.plans.map((p, i) => (
                     <td key={p.id} className={tdPlan}>
-                      {val(x.a?.values[i])}
+                      {cv(x.a?.values[i])}
                     </td>
                   ))}
                 </tr>
