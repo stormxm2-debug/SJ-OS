@@ -379,7 +379,7 @@ function MoreMenuToggle({ open, onToggle }: { open: boolean; onToggle: () => voi
       type="button"
       onClick={onToggle}
       aria-expanded={open}
-      className="mt-1 flex w-full items-center justify-between rounded-lg border border-slate-200 px-3 py-2 text-left text-xs font-bold text-slate-600 hover:bg-slate-50"
+      className="mt-1 flex w-full items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-left text-[13px] font-bold text-[#475569] hover:bg-[#f1f5f9]"
     >
       <span>전체 메뉴</span>
       <span aria-hidden>{open ? '▾' : '▸'}</span>
@@ -451,13 +451,13 @@ export default function Sidebar(): JSX.Element {
           }
         }}
         className={[
-          'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition',
+          'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition',
           active
-            ? 'bg-gradient-to-r from-blue-600 to-indigo-600 font-semibold text-white shadow-sm shadow-indigo-500/30'
-            : 'font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-100'
+            ? 'bg-[#2272eb] font-extrabold text-white'
+            : 'font-bold text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0e1e3a]'
         ].join(' ')}
       >
-        <Icon className={['h-4 w-4 shrink-0', active ? 'text-white' : 'text-slate-500'].join(' ')} />
+        <Icon className={['h-[18px] w-[18px] shrink-0', active ? 'text-white' : 'text-[#64748b]'].join(' ')} />
         <span className="min-w-0 flex-1 truncate text-left">{label}</span>
         {view && isNewFeature(view.name) ? (
           <span className="shrink-0 rounded-full bg-[#e6c877] px-1.5 py-0.5 text-[9px] font-bold leading-none text-[#0e1e3a]">
@@ -517,7 +517,7 @@ export default function Sidebar(): JSX.Element {
 
 
   return (
-    <aside className={['flex flex-col border-r border-slate-800 bg-white shadow-sm transition-[width] duration-200', editNav ? 'w-80' : 'w-64'].join(' ')}>
+    <aside className={['flex flex-col border-r border-[#e2e8f0] bg-white text-[#0e1e3a] transition-[width] duration-200', editNav ? 'w-80' : 'w-64'].join(' ')}>
       <div className="flex items-center border-b border-slate-800 px-5 py-5">
         <BrandLogo markClassName="h-9" wordmarkClassName="text-lg" showTagline onClick={() => navigate({ name: 'staff-home' })} />
       </div>
@@ -533,10 +533,10 @@ export default function Sidebar(): JSX.Element {
                 onClick={() => switchMode(m)}
                 aria-pressed={mode === m}
                 className={[
-                  'rounded-lg px-2 py-1.5 text-xs font-semibold transition',
+                  'rounded-lg px-2 py-2 text-[13px] font-extrabold transition',
                   mode === m
-                    ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-indigo-500/30'
-                    : 'text-slate-500 hover:text-slate-200'
+                    ? 'bg-[#2272eb] text-white'
+                    : 'text-[#64748b] hover:text-[#0e1e3a]'
                 ].join(' ')}
               >
                 {MODE_LABEL[m]}
@@ -601,13 +601,13 @@ export default function Sidebar(): JSX.Element {
                     <button
                       type="button"
                       onClick={() => setCollapsed((c) => ({ ...c, [group.label]: !c[group.label] }))}
-                      className="flex w-full items-center justify-between rounded-lg px-3 pb-1 pt-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 transition hover:text-slate-300"
+                      className="flex w-full items-center justify-between rounded-lg px-3 pb-1 pt-0.5 text-[12px] font-bold text-[#64748b] transition hover:text-[#0e1e3a]"
                     >
                       <span>{group.label}</span>
                       {isCollapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                     </button>
                   ) : (
-                    <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                    <div className="px-3 pb-1 text-[12px] font-bold text-[#64748b]">
                       {group.label}
                     </div>
                   )}
@@ -641,8 +641,8 @@ export default function Sidebar(): JSX.Element {
       <div className="border-t border-slate-800 px-3 py-3">
         <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2">
           <div className="min-w-0">
-            <div className="truncate text-xs font-semibold text-slate-200">{session.name}</div>
-            <div className="text-[10px] text-slate-500">{ROLE_LABEL[session.role]}{session.teamName ? ` · ${session.teamName}` : ''}</div>
+            <div className="truncate text-[14px] font-extrabold text-[#0e1e3a]">{session.name}</div>
+            <div className="text-[12px] text-[#64748b]">{ROLE_LABEL[session.role]}{session.teamName ? ` · ${session.teamName}` : ''}</div>
           </div>
           <button type="button" onClick={logout} title="로그아웃" aria-label="로그아웃" className="shrink-0 rounded-lg border border-slate-700 p-1.5 text-slate-400 transition hover:text-rose-300">
             <LogOut className="h-3.5 w-3.5" />
