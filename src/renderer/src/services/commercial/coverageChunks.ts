@@ -72,3 +72,48 @@ export function mergeDocs<I extends ItemLike, D extends DocLike<I>>(docs: D[]): 
     items
   }
 }
+
+const normKey = (s: string | null | undefined): string => (s ?? '').replace(/[\s()（）\[\]·.,-]/g, '').toLowerCase()
+
+/**
+ * KB 보장분석표처럼 '여러 증권이 한 파일에' 있는 자료를 묶음별로 읽었을 때, 증권별로 다시 모은다.
+ * - 같은 보험사·상품·계약일이면 같은 증권으로 보고 담보를 합친다(겹친 줄은 한 번만).
+ * - 보험사·상품을 모르는 덩어리(앞 묶음에서 이어진 표)는 바로 앞 묶음의 마지막 증권에 붙인다.
+ * 원래 순서(문서에 나온 순서)를 지킨다.
+ */
+export function mergePolicyChunks<I extends ItemLike, D extends DocLike<I>>(chunks: D[][]): DocLike<I>[] {
+  const order: string[] = []
+  const groups = new Map<string, D[]>()
+  let lastKey: string | null = null
+  for (const chunk of chunks) {
+    let lastInChunk: string | null = null
+    for (const d of chunk) {
+      if (d.items.length === 0 && !d.insurer && !d.product) continue
+      const unknown = !normKey(d.insurer) && !normKey(d.product)
+      let key: string
+      if (unknown && lastKey) key = lastKey
+      else {
+        const exact = `${normKey(d.insurer)}|${normKey(d.product)}|${d.contractDate ?? ''}`
+        // 계약일이나 상품명이 한쪽에만 보이는 경우 — 같은 보험사의 같은 상품(또는 같은 날짜)이면 같은 증권
+        key =
+          order.find((k) => {
+            const [ins, prod, date] = k.split('|')
+            if (ins !== normKey(d.insurer)) return false
+            const sameProd = prod && normKey(d.product) ? prod === normKey(d.product) : false
+            const sameDate = date && d.contractDate ? date === d.contractDate : false
+            if (prod && normKey(d.product) && prod !== normKey(d.product)) return false
+            if (date && d.contractDate && date !== d.contractDate) return false
+            return sameProd || sameDate
+          }) ?? exact
+      }
+      if (!groups.has(key)) {
+        groups.set(key, [])
+        order.push(key)
+      }
+      groups.get(key)!.push(d)
+      lastInChunk = key
+    }
+    if (lastInChunk) lastKey = lastInChunk
+  }
+  return order.map((k) => mergeDocs(groups.get(k)!))
+}

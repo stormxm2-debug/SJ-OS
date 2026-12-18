@@ -39,3 +39,26 @@ test('합치기: 앞 값 우선, 겹친 담보는 한 번만', () => {
   assert.equal(m.contractDate, '2021-03')
   assert.equal(m.items.length, 3) // 같은 3천만원 한 번 + 2천만원(다른 증권) + 수술비
 })
+
+test('증권별로 다시 모으기: 같은 증권은 합치고, 이어진 표는 앞 증권에 붙이기', async () => {
+  const { mergePolicyChunks } = await import(pathToFileURL(outfile).href)
+  const it = (label, m) => ({ category: '암진단', label, amountText: `${m}만원`, amountManwon: m })
+  const chunks = [
+    [
+      { insurer: '삼성생명', product: '건강보험', monthlyPremium: 50000, contractDate: '2019-03-02', items: [it('일반암', 3000)] },
+      { insurer: '한화생명', product: '종신보험', monthlyPremium: 120000, contractDate: '2015-05-01', items: [it('사망', 10000)] }
+    ],
+    [
+      // 앞 묶음에서 이어진 표(보험사·상품이 안 보임) → 한화생명 종신보험에 붙는다
+      { insurer: null, product: null, monthlyPremium: null, contractDate: null, items: [it('뇌출혈', 2000)] },
+      // 같은 증권이 다시 나옴(계약일만 없음) → 삼성생명 건강보험에 합쳐진다
+      { insurer: '삼성생명', product: '건강 보험', monthlyPremium: null, contractDate: null, items: [it('일반암', 3000), it('유사암', 600)] },
+      { insurer: 'DB손해보험', product: '운전자', monthlyPremium: 9000, contractDate: '2024-01-10', items: [it('벌금', 2000)] }
+    ]
+  ]
+  const r = mergePolicyChunks(chunks)
+  assert.deepEqual(r.map((d) => d.insurer), ['삼성생명', '한화생명', 'DB손해보험'])
+  assert.equal(r[0].items.length, 2) // 일반암 한 번 + 유사암
+  assert.equal(r[0].monthlyPremium, 50000)
+  assert.equal(r[1].items.length, 2) // 사망 + 이어진 뇌출혈
+})
