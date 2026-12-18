@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Clock,
   LogIn,
   LogOut,
   RefreshCw,
@@ -256,7 +255,7 @@ export default function SupabaseAttendanceManager(): JSX.Element {
 
   const workState: 'before' | 'working' | 'done' = !hasCheckIn ? 'before' : hasCheckOut ? 'done' : 'working'
   const hour = now.getHours()
-  const greeting = hour < 6 ? '늦은 밤입니다' : hour < 12 ? '좋은 아침입니다' : hour < 18 ? '좋은 오후입니다' : '좋은 저녁입니다'
+  const greeting = hour < 6 ? '늦은 밤이에요' : hour < 12 ? '좋은 아침이에요' : hour < 18 ? '좋은 오후예요' : '좋은 저녁이에요'
   const hh = String(hour).padStart(2, '0')
   const mm = String(now.getMinutes()).padStart(2, '0')
   const ss = String(now.getSeconds()).padStart(2, '0')
@@ -332,79 +331,55 @@ export default function SupabaseAttendanceManager(): JSX.Element {
 
   return (
     <div className="space-y-4">
-      {/* ─── Premium hero — deep navy + gold (Direction A). Explicit hex so it is
-          reliably dark with white text regardless of the slate token remap. ─── */}
-      <div
-        className="relative overflow-hidden rounded-3xl p-5 text-white shadow-xl ring-1 ring-black/5"
-        style={{
-          background:
-            'radial-gradient(680px 240px at 88% -30%, rgba(198,152,47,0.20), rgba(198,152,47,0) 60%), linear-gradient(135deg, #0e1e3a 0%, #16294b 60%, #1d2f57 100%)'
-        }}
-      >
-        {/* gold top hairline */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#c6982f] to-transparent opacity-80" />
-        <div className="pointer-events-none absolute -bottom-24 -left-10 h-56 w-56 rounded-full bg-sky-400/10 blur-3xl" />
-
-        <div className="relative">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2 text-[11px] font-medium text-white/70">
-              <Clock className="h-3.5 w-3.5 shrink-0" /> 출퇴근 관리
-            </div>
-            <WorkStatePill state={workState} />
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-end gap-x-2 gap-y-2">
-            <span className="text-5xl font-bold tabular-nums tracking-tight text-white sm:text-6xl">
-              {hh}:{mm}
-            </span>
-            <span className="mb-1.5 text-lg font-semibold tabular-nums text-white/55">{ss}</span>
-            {worked.started ? (
-              <span className="mb-1 ml-auto inline-flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-[12px] font-semibold text-white ring-1 ring-white/15 backdrop-blur">
-                <Timer className="h-3.5 w-3.5 text-[#e6c877]" /> {worked.ended ? '오늘 근무' : '근무'}
-                <span className="tabular-nums">{worked.label}</span>
-              </span>
-            ) : null}
-          </div>
-
-          <div className="mt-2 flex items-center gap-1.5 text-sm text-white/75">
-            <CalendarDays className="h-3.5 w-3.5 shrink-0" />
-            {now.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}
-          </div>
-          <div className="mt-1 text-sm text-white/65">
-            {session.name || '직원'}님, {greeting}.
-          </div>
+      {/* ─── 맨 위 (2026-12-18 홈과 같은 단순한 스타일): 큰 인사 + 파란 시계 카드 ─── */}
+      <h2 className="px-1 text-[22px] font-extrabold leading-snug text-[#0e1e3a]">
+        {session.name || '직원'}님, {greeting}
+      </h2>
+      <div className="rounded-[22px] bg-[#2272eb] p-5 text-white">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[13px] font-semibold text-white/85">
+            {now.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' })}
+          </span>
+          <WorkStatePill state={workState} />
         </div>
-
-        <div className="relative mt-5 flex flex-wrap gap-3">
+        <div className="mt-1 flex flex-wrap items-end gap-x-2">
+          <span className="text-[44px] font-extrabold leading-none tabular-nums tracking-tight text-white">
+            {hh}:{mm}
+          </span>
+          <span className="mb-1 text-[16px] font-bold tabular-nums text-white/60">{ss}</span>
+          {worked.started ? (
+            <span className="mb-1 ml-auto inline-flex items-center gap-1 text-[13px] font-bold text-white">
+              <Timer className="h-3.5 w-3.5" /> {worked.ended ? '오늘 근무' : '근무'} <span className="tabular-nums">{worked.label}</span>
+            </span>
+          ) : null}
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={onCheckIn}
             disabled={busy}
-            className="inline-flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-emerald-400 to-emerald-600 px-6 py-3 text-base font-bold text-white shadow-lg shadow-emerald-900/30 transition hover:brightness-110 disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white py-3 text-[15px] font-extrabold text-[#2272eb] disabled:opacity-60"
           >
-            {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <LogIn className="h-5 w-5" />}
-            출근하기
-            <span className="ml-1 hidden items-center gap-1 rounded-full bg-black/15 px-2 py-0.5 text-[10px] font-semibold sm:inline-flex">
-              <Camera className="h-3 w-3" /> 사진
-            </span>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />} 출근하기
           </button>
           <button
             type="button"
             onClick={onCheckOut}
             disabled={busy}
-            className="inline-flex items-center gap-2.5 rounded-2xl border border-white/25 bg-white/10 px-6 py-3 text-base font-bold text-white backdrop-blur transition hover:bg-white/20 disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-white/20 py-3 text-[15px] font-extrabold text-white disabled:opacity-60"
           >
-            <LogOut className="h-5 w-5" /> 퇴근하기
-            <span className="ml-1 hidden items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold sm:inline-flex">
-              <Camera className="h-3 w-3" /> 사진
-            </span>
+            <LogOut className="h-4 w-4" /> 퇴근하기
           </button>
+        </div>
+        <div className="mt-2 flex items-center justify-center gap-1 text-[11px] font-semibold text-white/75">
+          <Camera className="h-3 w-3" /> 누르면 사진을 찍어 기록해요
         </div>
       </div>
 
       {/* ─── Body (bright surfaces + dark text) ───────────────────────────── */}
-      <div className="rounded-3xl border border-[#e6eaf2] bg-white p-5 shadow-sm">
-        <div className="mb-3 flex items-center justify-end">
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+        <div className="mb-1 flex items-center justify-between">
+          <span className="text-[13px] font-bold text-[#64748b]">오늘 기록</span>
           <button
             type="button"
             onClick={() => void load()}
@@ -430,7 +405,7 @@ export default function SupabaseAttendanceManager(): JSX.Element {
         ) : null}
 
         {/* Today snapshot */}
-        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="mb-4 divide-y divide-[#f1f5f9]">
           <Field label="오늘 출근" value={hasCheckIn ? '완료' : '미출근'} tone={hasCheckIn ? 'emerald' : 'amber'} />
           <Field label="오늘 퇴근" value={hasCheckOut ? '완료' : '-'} tone={hasCheckOut ? 'emerald' : 'slate'} />
           <Field label={worked.ended ? '근무 시간' : '근무 (진행)'} value={worked.label} tone={worked.started ? 'emerald' : 'slate'} />
@@ -447,12 +422,12 @@ export default function SupabaseAttendanceManager(): JSX.Element {
           </div>
         ) : null}
         <div className="mb-4">
-          <div className="mb-1 text-[11px] font-bold text-[#334155]">오늘의 다짐</div>
+          <div className="mb-1.5 text-[13px] font-bold text-[#64748b]">오늘의 다짐</div>
           <input
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
             placeholder="미리 적어도 되고, 비워두면 출근 직후 다짐 입력 화면이 뜹니다 (저장 전까지 잠금)."
-            className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] text-[#0f172a] placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-[14px] text-[#0f172a] placeholder:text-[#94a3b8] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           />
         </div>
         {confirm === 'checkin-dup' ? (
@@ -712,7 +687,7 @@ function WorkStatePill({ state }: { state: 'before' | 'working' | 'done' }): JSX
         ? { label: '퇴근 완료', dot: 'bg-sky-300' }
         : { label: '출근 전', dot: 'bg-amber-400' }
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-xs font-bold text-white ring-1 ring-white/20 backdrop-blur">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[12px] font-bold text-white">
       <span className={['h-2 w-2 rounded-full', cfg.dot, state === 'working' ? 'animate-pulse' : ''].join(' ')} />
       {cfg.label}
     </span>
@@ -743,11 +718,14 @@ const TILE_TONES = {
   slate: { bg: '#f8fafc', bd: '#e2e8f0', lbl: '#64748b', val: '#0f172a' }
 } as const
 function Field({ label, value, tone = 'slate' }: { label: string; value: string; tone?: keyof typeof TILE_TONES }): JSX.Element {
-  const c = TILE_TONES[tone]
+  // 홈 '오늘 할 일'과 같은 한 줄: 왼쪽 이름, 오른쪽 값(완료=파랑, 미출근=주황)
+  const color = tone === 'emerald' ? '#2272eb' : tone === 'amber' ? '#b45309' : tone === 'rose' ? '#be123c' : '#0e1e3a'
   return (
-    <div className="rounded-2xl border px-3.5 py-3" style={{ background: c.bg, borderColor: c.bd }}>
-      <div className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: c.lbl }}>{label}</div>
-      <div className="mt-1 text-[15px] font-extrabold leading-tight" style={{ color: c.val }}>{value}</div>
+    <div className="flex items-center gap-2 py-2.5">
+      <span className="text-[15px] font-bold text-[#0e1e3a]">{label}</span>
+      <span className="ml-auto text-[15px] font-extrabold tabular-nums" style={{ color }}>
+        {value}
+      </span>
     </div>
   )
 }

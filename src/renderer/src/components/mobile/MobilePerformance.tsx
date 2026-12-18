@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BarChart3, ChevronLeft, ChevronRight, Plus, Trash2, Pencil, Loader2, Crown, X, AlertTriangle } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Plus, Trash2, Pencil, Loader2, Crown, X, AlertTriangle } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useAppMode } from '@renderer/navigation/AppModeContext'
 import { getCompanyRevenueOverride } from '@renderer/services/commercial/displayOverrideService'
@@ -30,25 +30,12 @@ import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
  * 모바일 실적관리 v2 — 데스크톱과 같은 실데이터(performance_entries + 관리자 엑셀
  * performance_records)로 전면 재개발. 이전 화면은 서버 미연동 MVP 스텁이었다.
  *
- * - 골드 총매출 카드: 생보 + 손보 + 단기납×60% 자동 환산, 엑셀 확정/본인 입력 배지
+ * - 파란 내 매출 카드(2026-12-18 홈과 같은 단순한 스타일로 개편): 생보 + 손보 + 단기납×60% 환산
  * - 월 이동(◀ ▶), 건별 등록·삭제 (폰에서 바로 입력 — 대표 승인)
  * - 전사 평균 비교 칩 + 관리자 순위 보드(TOP, 금·은·동) — 대표 선택 기능
  */
 
 const RT_TABLES = ['performance_entries', 'performance_records']
-
-const CATEGORY_CHIP: Record<PerformanceCategory, string> = {
-  life: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  'non-life': 'bg-sky-50 text-sky-700 border-sky-200',
-  'short-term': 'bg-amber-50 text-amber-700 border-amber-200'
-}
-
-/** 계약 출처(지인/소개/DB) 칩 — 분류 칩과 겹치지 않는 색 계열. */
-const CHANNEL_CHIP: Record<ContractChannel, string> = {
-  acquaintance: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  referral: 'bg-violet-50 text-violet-700 border-violet-200',
-  db: 'bg-cyan-50 text-cyan-700 border-cyan-200'
-}
 
 function comma(n: number): string {
   return n.toLocaleString('ko-KR')
@@ -192,122 +179,100 @@ export default function MobilePerformance(): JSX.Element {
     void load()
   }
 
+  // 칩(분류·출처) — 홈과 같은 단순한 스타일: 고르면 파랑, 아니면 연회색
+  const chip = (on: boolean): string =>
+    ['rounded-full px-3.5 py-2 text-[13px] font-bold transition', on ? 'bg-[#2272eb] text-white' : 'bg-[#f1f5f9] text-[#475569]'].join(' ')
+
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <BarChart3 className="h-5 w-5 text-[#b0821f]" />
-        <h1 className="text-base font-extrabold text-slate-100">매출현황</h1>
+    <div className="space-y-3 text-[#0e1e3a]">
+      {/* ─── 제목 + 달 이동 (홈 '오늘 한눈에'와 같은 큰 제목) ─── */}
+      <div className="flex items-center justify-between gap-2 px-1">
+        <h1 className="text-[22px] font-extrabold leading-snug text-[#0e1e3a]">매출현황</h1>
+        <div className="flex items-center rounded-full bg-white px-1 py-0.5 ring-1 ring-[#e2e8f0]">
+          <button type="button" onClick={() => setMonth((m) => moveMonth(m, -1))} aria-label="이전 달" className="rounded-full p-1.5 text-[#64748b] active:bg-[#f1f5f9]">
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="px-1 text-[14px] font-bold text-[#0e1e3a]">{monthLabel(month)}</span>
+          <button type="button" onClick={() => setMonth((m) => moveMonth(m, 1))} aria-label="다음 달" className="rounded-full p-1.5 text-[#64748b] active:bg-[#f1f5f9]">
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {notice ? (
-        <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {notice}
+        <div className="flex items-start gap-2 rounded-2xl bg-[#fef3c7] px-4 py-3 text-[13px] text-[#92400e]">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {notice}
         </div>
       ) : null}
 
-      {/* ─── 골드 총매출 카드 ─── */}
-      <div className="overflow-hidden rounded-2xl border shadow-lg" style={{ backgroundColor: '#0e1e3a', borderColor: '#c6982f' }}>
-        <div className="flex items-center justify-between px-3 pt-3">
-          <button type="button" onClick={() => setMonth((m) => moveMonth(m, -1))} aria-label="이전 달" className="rounded-full p-1.5 text-white/70 active:bg-white/10">
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <div className="text-sm font-bold text-white">{monthLabel(month)}</div>
-          <button type="button" onClick={() => setMonth((m) => moveMonth(m, 1))} aria-label="다음 달" className="rounded-full p-1.5 text-white/70 active:bg-white/10">
-            <ChevronRight className="h-5 w-5" />
-          </button>
+      {/* ─── 내 매출 (홈 '다음 일정'과 같은 파란 카드) ─── */}
+      <div className="rounded-[22px] bg-[#2272eb] p-5 text-white">
+        <div className="flex items-center gap-2 text-[13px] font-semibold text-white/85">
+          <span>내 매출 · 단기납 {Math.round(SHORT_TERM_RATE * 100)}% 환산</span>
+          <span className="ml-auto rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold text-white">
+            {mine ? (mine.source === 'excel' ? '관리자 확정' : `직접 입력 ${mine.contractCount}건`) : '입력 없음'}
+          </span>
         </div>
-        <div className="px-4 pb-4 pt-1 text-center">
-          <div className="text-[11px] font-bold" style={{ color: '#e6c877' }}>
-            내 총매출 (단기납 {Math.round(SHORT_TERM_RATE * 100)}% 환산)
+        {loading ? (
+          <div className="flex items-center gap-2 py-3 text-[15px] font-semibold text-white/85">
+            <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
           </div>
-          {loading ? (
-            <div className="flex items-center justify-center gap-2 py-3 text-sm text-white/70">
-              <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
+        ) : (
+          <>
+            <div className="mt-1 text-[30px] font-extrabold tabular-nums leading-tight text-white">{comma(myTotal)}원</div>
+            <div className="mt-4 space-y-1.5 border-t border-white/25 pt-3">
+              {[
+                { label: '생명보험', value: mine?.life ?? 0, extra: null as string | null },
+                { label: '손해보험', value: mine?.nonLife ?? 0, extra: null as string | null },
+                {
+                  label: '단기납종신',
+                  value: mine?.shortTerm ?? 0,
+                  extra: mine && mine.shortTerm > 0 ? `${comma(Math.round(mine.shortTerm * SHORT_TERM_RATE))}원 반영` : null
+                }
+              ].map((r) => (
+                <div key={r.label} className="flex items-baseline gap-2">
+                  <span className="text-[14px] font-semibold text-white/85">{r.label}</span>
+                  {r.extra ? <span className="text-[11px] font-semibold text-white/70">{r.extra}</span> : null}
+                  <span className="ml-auto text-[16px] font-extrabold tabular-nums text-white">{comma(r.value)}원</span>
+                </div>
+              ))}
             </div>
-          ) : (
-            <>
-              <div className="mt-0.5 text-3xl font-black tabular-nums text-white">{comma(myTotal)}원</div>
-              <div className="mt-1 flex items-center justify-center gap-1.5 text-[10px]">
-                <span
-                  className="rounded-full px-2 py-0.5 font-bold"
-                  style={mine?.source === 'excel' ? { backgroundColor: '#c6982f', color: '#0e1e3a' } : { backgroundColor: 'rgba(255,255,255,0.15)', color: '#fff' }}
-                >
-                  {mine ? (mine.source === 'excel' ? '관리자 엑셀 확정' : `본인 입력 ${mine.contractCount}건`) : '입력 없음'}
-                </span>
+            {/* 전사 평균 비교 (데이터가 2명 이상 보일 때만) */}
+            {effective.length >= 2 ? (
+              <div className="mt-3 rounded-xl bg-white/15 px-3 py-2 text-[13px] font-semibold text-white">
+                평균({comma(avg)}원)보다 <span className="font-extrabold">{comma(Math.abs(diff))}원 {diff >= 0 ? '많아요' : '적어요'}</span>
               </div>
-              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl bg-white/10 px-1 py-2">
-                  <div className="text-[10px] text-white/60">생명보험</div>
-                  <div className="text-[13px] font-bold tabular-nums text-white">{comma(mine?.life ?? 0)}</div>
-                </div>
-                <div className="rounded-xl bg-white/10 px-1 py-2">
-                  <div className="text-[10px] text-white/60">손해보험</div>
-                  <div className="text-[13px] font-bold tabular-nums text-white">{comma(mine?.nonLife ?? 0)}</div>
-                </div>
-                <div className="rounded-xl bg-white/10 px-1 py-2">
-                  <div className="text-[10px] text-white/60">단기납종신</div>
-                  <div className="text-[13px] font-bold tabular-nums text-white">{comma(mine?.shortTerm ?? 0)}</div>
-                  {mine && mine.shortTerm > 0 ? (
-                    <div className="text-[9px]" style={{ color: '#e6c877' }}>
-                      →{comma(Math.round(mine.shortTerm * SHORT_TERM_RATE))} 반영
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-              {/* 전사 평균 비교 (데이터가 2명 이상 보일 때만) */}
-              {effective.length >= 2 ? (
-                <div className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-white/5 px-2 py-1.5 text-[11px]">
-                  <span className="text-white/60">전사 평균 {comma(avg)}원</span>
-                  <span className={['rounded-full px-2 py-0.5 font-bold', diff >= 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'].join(' ')}>
-                    평균 대비 {diff >= 0 ? '+' : '-'}
-                    {comma(Math.abs(diff))}원
-                  </span>
-                </div>
-              ) : null}
-            </>
-          )}
-        </div>
+            ) : null}
+          </>
+        )}
       </div>
 
-      {/* ─── 직원 순위 보드 — 전 직원 상호 공개 (대표 지시) ─── */}
+      {/* ─── 회사 전체 + 직원 순위 — 전 직원 상호 공개 (대표 지시) ─── */}
       {ranked.length > 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-3 shadow-sm">
-          {/* 회사 전체 총매출 (대표 지시: 순위 보드 상단, 전 직원 공개) */}
-          <div
-            className="mb-2 flex items-center justify-between rounded-xl border px-3 py-2"
-            style={{ backgroundColor: '#0e1e3a', borderColor: '#c6982f' }}
-          >
-            <span className="text-[11px] font-bold" style={{ color: '#e6c877' }}>
-              {monthLabel(month)} 회사 총매출
-            </span>
-            <span className="text-[15px] font-black tabular-nums text-white">{comma(companyTotalShown)}원</span>
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+          <div className="text-[13px] font-bold text-[#64748b]">회사 전체 매출</div>
+          <div className="mt-0.5 text-[22px] font-extrabold tabular-nums text-[#0e1e3a]">{comma(companyTotalShown)}원</div>
+          <div className="mb-1 mt-4 flex items-center gap-1 border-t border-[#e2e8f0] pt-3 text-[13px] font-bold text-[#64748b]">
+            직원 순위 <span className="font-semibold">· {ranked.length}명</span>
           </div>
-          <div className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-slate-100">
-            <Crown className="h-4 w-4 text-[#c6982f]" /> {monthLabel(month)} 직원 순위
-            <span className="font-medium text-slate-500">({ranked.length}명)</span>
-          </div>
-          <div className="space-y-1">
-            {(showAllRank ? ranked : ranked.slice(0, 5)).map((e, i) => {
-              const total = weightedTotal(e)
-              const medal = i === 0 ? 'text-[#c6982f]' : i === 1 ? 'text-slate-400' : i === 2 ? 'text-amber-700' : 'text-slate-500'
-              const isMe = e.staffId === session.id
-              return (
-                <div
-                  key={e.staffId}
-                  className={['flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px]', isMe ? 'bg-[#c6982f]/10 ring-1 ring-[#c6982f]/40' : 'bg-slate-950'].join(' ')}
-                >
-                  <span className={['w-6 shrink-0 text-center font-black tabular-nums', medal].join(' ')}>
-                    {i < 3 ? <Crown className="mx-auto h-3.5 w-3.5" /> : i + 1}
-                  </span>
-                  <span className="min-w-0 truncate font-semibold text-slate-100">{e.staffName}</span>
-                  {e.source === 'excel' ? <span className="shrink-0 rounded-full bg-[#c6982f]/15 px-1.5 py-0.5 text-[9px] font-bold text-[#b0821f]">엑셀</span> : null}
-                  <span className="ml-auto shrink-0 font-bold tabular-nums text-slate-100">{comma(total)}원</span>
-                </div>
-              )
-            })}
-          </div>
+          {(showAllRank ? ranked : ranked.slice(0, 5)).map((e, i) => {
+            const isMe = e.staffId === session.id
+            return (
+              <div key={e.staffId} className={['-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5', isMe ? 'bg-[#e8f3ff]' : ''].join(' ')}>
+                <span className={['w-6 shrink-0 text-center text-[16px] font-extrabold tabular-nums', i < 3 ? 'text-[#2272eb]' : 'text-[#94a3b8]'].join(' ')}>
+                  {i === 0 ? <Crown className="mx-auto h-4 w-4 text-[#c6982f]" /> : i + 1}
+                </span>
+                <span className="min-w-0 truncate text-[16px] font-bold text-[#0e1e3a]">
+                  {e.staffName || '이름 미상'}
+                  {isMe ? <span className="ml-1.5 text-[12px] font-bold text-[#2272eb]">나</span> : null}
+                </span>
+                {e.source === 'excel' ? <span className="shrink-0 text-[11px] font-semibold text-[#64748b]">확정</span> : null}
+                <span className="ml-auto shrink-0 text-[15px] font-extrabold tabular-nums text-[#0e1e3a]">{comma(weightedTotal(e))}원</span>
+              </div>
+            )
+          })}
           {ranked.length > 5 ? (
-            <button type="button" onClick={() => setShowAllRank((v) => !v)} className="mt-1.5 w-full text-center text-[11px] font-medium text-indigo-600">
+            <button type="button" onClick={() => setShowAllRank((v) => !v)} className="mt-1 w-full rounded-xl bg-[#f1f5f9] py-2.5 text-center text-[13px] font-bold text-[#2272eb]">
               {showAllRank ? '접기' : `전체 ${ranked.length}명 보기`}
             </button>
           ) : null}
@@ -322,49 +287,32 @@ export default function MobilePerformance(): JSX.Element {
             setFormOpen(true)
             setError(null)
           }}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 py-3 text-sm font-bold text-white shadow-sm active:brightness-110"
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] py-3.5 text-[16px] font-extrabold text-white active:brightness-110"
         >
-          <Plus className="h-4 w-4" /> 계약 실적 등록
+          <Plus className="h-5 w-5" /> 계약 실적 등록
         </button>
       ) : (
-        <div ref={formRef} className={['scroll-mt-3 rounded-2xl border bg-white p-3 shadow-sm', editId ? 'border-[#f59e0b] ring-2 ring-[#fde68a]' : 'border-indigo-200'].join(' ')}>
-          <div className="mb-2 flex items-center justify-between">
-            <div className="text-[13px] font-bold text-[#0e1e3a]">{editId ? '계약 실적 수정' : '계약 실적 등록'}</div>
-            <button type="button" onClick={closeForm} aria-label="닫기" className="text-slate-400">
-              <X className="h-4 w-4" />
+        <div ref={formRef} className={['scroll-mt-3 rounded-[22px] border bg-white px-5 py-4 text-[#0e1e3a]', editId ? 'border-[#f59e0b]' : 'border-[#e2e8f0]'].join(' ')}>
+          <div className="mb-3 flex items-center justify-between">
+            <div className="text-[16px] font-extrabold text-[#0e1e3a]">{editId ? '계약 실적 수정' : '계약 실적 등록'}</div>
+            <button type="button" onClick={closeForm} aria-label="닫기" className="rounded-full p-1 text-[#64748b]">
+              <X className="h-5 w-5" />
             </button>
           </div>
-          <div className="mb-2 flex flex-wrap gap-1.5">
+          <div className="mb-1.5 text-[13px] font-bold text-[#64748b]">종류</div>
+          <div className="mb-3 flex flex-wrap gap-1.5">
             {(Object.keys(CATEGORY_LABEL) as PerformanceCategory[]).map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setCategory(c)}
-                className={[
-                  'rounded-full border px-3 py-1.5 text-[12px] font-semibold transition',
-                  CATEGORY_CHIP[c],
-                  category === c ? 'ring-2 ring-indigo-400' : 'opacity-60'
-                ].join(' ')}
-              >
+              <button key={c} type="button" onClick={() => setCategory(c)} className={chip(category === c)}>
                 {CATEGORY_LABEL[c]}
               </button>
             ))}
           </div>
-          <div className="mb-1 text-[11px] font-semibold text-slate-300">
-            계약 출처 <span className="text-rose-600">*</span>
+          <div className="mb-1.5 text-[13px] font-bold text-[#64748b]">
+            계약 출처 <span className="text-[#be123c]">*</span>
           </div>
-          <div className="mb-2 flex flex-wrap gap-1.5">
+          <div className="mb-3 flex flex-wrap gap-1.5">
             {CHANNEL_OPTIONS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setChannel(c)}
-                className={[
-                  'rounded-full border px-3 py-1.5 text-[12px] font-semibold transition',
-                  CHANNEL_CHIP[c],
-                  channel === c ? 'ring-2 ring-indigo-400' : 'opacity-60'
-                ].join(' ')}
-              >
+              <button key={c} type="button" onClick={() => setChannel(c)} className={chip(channel === c)}>
                 {CHANNEL_LABEL[c]}계약
               </button>
             ))}
@@ -374,7 +322,7 @@ export default function MobilePerformance(): JSX.Element {
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="rounded-xl border border-slate-800 bg-white px-2.5 py-2 text-[13px] text-slate-100"
+              className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-[14px] text-[#0e1e3a]"
             />
             <input
               inputMode="numeric"
@@ -384,88 +332,72 @@ export default function MobilePerformance(): JSX.Element {
                 setAmount(raw ? comma(Number(raw)) : '')
               }}
               placeholder="보험료 (원)"
-              className="rounded-xl border border-slate-800 bg-white px-2.5 py-2 text-right text-[13px] tabular-nums text-slate-100 placeholder:text-slate-500"
+              className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-right text-[14px] tabular-nums text-[#0e1e3a] placeholder:text-[#94a3b8]"
             />
           </div>
           <input
             value={memo}
             onChange={(e) => setMemo(e.target.value)}
             placeholder="메모 (선택) — 고객명·상품명 등"
-            className="mb-2 w-full rounded-xl border border-slate-800 bg-white px-2.5 py-2 text-[13px] text-slate-100 placeholder:text-slate-500"
+            className="mb-2 w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-[14px] text-[#0e1e3a] placeholder:text-[#94a3b8]"
           />
           {category === 'short-term' ? (
-            <p className="mb-2 text-[10px] text-amber-700">단기납종신은 총매출에 {Math.round(SHORT_TERM_RATE * 100)}%로 환산 반영됩니다.</p>
+            <p className="mb-2 text-[12px] text-[#92400e]">단기납종신은 총매출에 {Math.round(SHORT_TERM_RATE * 100)}%로 환산 반영됩니다.</p>
           ) : null}
           <button
             type="button"
             onClick={() => void submit()}
             disabled={busy}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white active:brightness-110 disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] py-3 text-[15px] font-extrabold text-white active:brightness-110 disabled:opacity-60"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : editId ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {editId ? '수정 저장' : '등록'}
           </button>
         </div>
       )}
-      {error ? <p className="text-center text-[12px] text-rose-600">{error}</p> : null}
+      {error ? <p className="text-center text-[13px] font-semibold text-[#be123c]">{error}</p> : null}
 
       {/* ─── 내 건별 계약 목록 ─── */}
-      <div className="rounded-2xl border border-slate-800 bg-white p-3 shadow-sm">
-        <div className="mb-2 text-[12px] font-bold text-slate-100">
-          내 계약 내역 <span className="font-medium text-slate-500">({myEntries.length}건)</span>
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+        <div className="flex items-center gap-2">
+          <span className="text-[13px] font-bold text-[#64748b]">내 계약 내역</span>
+          <span className="text-[13px] font-extrabold text-[#2272eb]">{myEntries.length}건</span>
+          {myEntries.length > 0 ? (
+            <span className="ml-auto text-[12px] font-semibold text-[#64748b]">
+              {CHANNEL_OPTIONS.map((c) => `${CHANNEL_LABEL[c]} ${myChannels[c].count}`).join(' · ')}
+              {myChannels.unclassified.count > 0 ? ` · 미분류 ${myChannels.unclassified.count}` : ''}
+            </span>
+          ) : null}
         </div>
-        {myEntries.length > 0 ? (
-          <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-            {CHANNEL_OPTIONS.map((c) => (
-              <span key={c} className={['rounded-full border px-2 py-0.5 font-bold', CHANNEL_CHIP[c]].join(' ')}>
-                {CHANNEL_LABEL[c]} {myChannels[c].count}건
-              </span>
-            ))}
-            {myChannels.unclassified.count > 0 ? (
-              <span className="rounded-full border border-slate-800 bg-white px-2 py-0.5 font-medium text-slate-500">
-                미분류 {myChannels.unclassified.count}건
-              </span>
-            ) : null}
-          </div>
-        ) : null}
         {loading ? (
-          <div className="flex items-center gap-2 py-4 text-[12px] text-slate-500">
+          <div className="flex items-center gap-2 py-4 text-[14px] font-semibold text-[#94a3b8]">
             <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
           </div>
         ) : myEntries.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-700 py-6 text-center text-[12px] text-slate-500">
-            {monthLabel(month)} 등록한 계약이 없습니다.
-          </div>
+          <div className="py-4 text-[15px] font-semibold text-[#64748b]">{monthLabel(month)}에 등록한 계약이 없어요</div>
         ) : (
-          <div className="space-y-1">
+          <div className="mt-1 divide-y divide-[#f1f5f9]">
             {myEntries.map((e) => (
-              <div key={e.id} className={['flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12px]', editId === e.id ? 'bg-[#fef3c7] ring-1 ring-[#f59e0b]' : 'bg-slate-950'].join(' ')}>
-                <span className="w-12 shrink-0 tabular-nums text-slate-500">{e.entryDate.slice(5).replace('-', '/')}</span>
-                <span className={['shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold', CATEGORY_CHIP[e.category]].join(' ')}>
-                  {CATEGORY_LABEL[e.category]}
-                </span>
-                {e.channel ? (
-                  <span className={['shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold', CHANNEL_CHIP[e.channel]].join(' ')}>
-                    {CHANNEL_LABEL[e.channel]}
-                  </span>
-                ) : (
-                  <span className="shrink-0 rounded-full border border-slate-800 bg-white px-2 py-0.5 text-[10px] font-medium text-slate-500">미분류</span>
-                )}
+              <div key={e.id} className={['-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5', editId === e.id ? 'bg-[#fef3c7]' : ''].join(' ')}>
+                <span className="w-11 shrink-0 text-[13px] font-semibold tabular-nums text-[#64748b]">{e.entryDate.slice(5).replace('-', '/')}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-bold tabular-nums text-slate-100">{comma(e.amount)}원</span>
-                  {e.memo ? <span className="block truncate text-[10px] text-slate-500">{e.memo}</span> : null}
+                  <span className="block truncate text-[15px] font-extrabold tabular-nums text-[#0e1e3a]">{comma(e.amount)}원</span>
+                  <span className="block truncate text-[12px] font-semibold text-[#64748b]">
+                    {CATEGORY_LABEL[e.category]} · {e.channel ? CHANNEL_LABEL[e.channel] : '미분류'}
+                    {e.memo ? ` · ${e.memo}` : ''}
+                  </span>
                 </span>
-                <button type="button" onClick={() => startEdit(e)} aria-label="수정" className="shrink-0 rounded-lg p-1.5 text-[#64748b] active:text-[#4338ca]">
-                  <Pencil className="h-3.5 w-3.5" />
+                <button type="button" onClick={() => startEdit(e)} aria-label="수정" className="shrink-0 rounded-lg p-2 text-[#64748b] active:text-[#2272eb]">
+                  <Pencil className="h-4 w-4" />
                 </button>
-                <button type="button" onClick={() => void del(e)} aria-label="삭제" className="shrink-0 rounded-lg p-1.5 text-slate-400 active:text-rose-600">
-                  <Trash2 className="h-3.5 w-3.5" />
+                <button type="button" onClick={() => void del(e)} aria-label="삭제" className="shrink-0 rounded-lg p-2 text-[#94a3b8] active:text-[#be123c]">
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             ))}
           </div>
         )}
         {mine?.source === 'excel' ? (
-          <p className="mt-2 text-[10px] text-slate-500">이 달은 관리자 엑셀 확정치가 우선 적용 중입니다 (건별 내역은 참고용).</p>
+          <p className="mt-2 text-[12px] text-[#64748b]">이 달은 관리자 확정치가 먼저 적용돼요 (건별 내역은 참고용).</p>
         ) : null}
       </div>
     </div>

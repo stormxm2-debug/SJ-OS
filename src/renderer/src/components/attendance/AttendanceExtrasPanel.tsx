@@ -65,37 +65,37 @@ export function JikchulSubmitCard({ staffName, onChanged }: { staffName?: string
   }
 
   return (
-    <div className="mb-4 rounded-xl border border-slate-800 bg-slate-950 p-3">
-      <div className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-slate-100">
-        <MapPin className="h-3.5 w-3.5 text-[#b0821f]" /> 직출 보고
-        <span className="font-medium text-slate-500">(승인되면 그날 출근 면제)</span>
+    <div className="mb-4 border-t border-[#e2e8f0] pt-4 text-[#0e1e3a]">
+      <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-[#64748b]">
+        <MapPin className="h-4 w-4 text-[#2272eb]" /> 직출 보고
+        <span className="text-[12px] font-semibold">· 승인되면 그날 출근 면제</span>
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div>
-          <label className="text-[10px] font-semibold text-slate-400">직출 날짜</label>
+          <label className="text-[12px] font-semibold text-[#64748b]">직출 날짜</label>
           <input
             type="date"
             value={forDate}
             onChange={(e) => setForDate(e.target.value)}
-            className="mt-0.5 h-8 w-full rounded-lg border border-slate-800 bg-white px-2 text-[12px] font-semibold text-slate-100 outline-none"
+            className="mt-0.5 h-10 w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 text-[14px] font-semibold text-[#0e1e3a] outline-none"
           />
         </div>
         <div>
-          <label className="text-[10px] font-semibold text-slate-400">행선지</label>
+          <label className="text-[12px] font-semibold text-[#64748b]">행선지</label>
           <input
             value={dest}
             onChange={(e) => setDest(e.target.value)}
             placeholder="예: OO병원 / 고객 미팅"
-            className="mt-0.5 h-8 w-full rounded-lg border border-slate-800 bg-white px-2 text-[12px] text-slate-100 outline-none"
+            className="mt-0.5 h-10 w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 text-[14px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]"
           />
         </div>
         <div>
-          <label className="text-[10px] font-semibold text-slate-400">사유</label>
+          <label className="text-[12px] font-semibold text-[#64748b]">사유</label>
           <input
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="간단히"
-            className="mt-0.5 h-8 w-full rounded-lg border border-slate-800 bg-white px-2 text-[12px] text-slate-100 outline-none"
+            className="mt-0.5 h-10 w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 text-[14px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]"
           />
         </div>
       </div>
@@ -103,11 +103,11 @@ export function JikchulSubmitCard({ staffName, onChanged }: { staffName?: string
         type="button"
         onClick={() => void submit()}
         disabled={busy}
-        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50"
+        className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] py-3 text-[15px] font-extrabold text-white disabled:opacity-50"
       >
         <Send className="h-3.5 w-3.5" /> 직출 보고 제출
       </button>
-      {msg ? <div className="mt-1.5 text-[11px] font-semibold text-emerald-400">{msg}</div> : null}
+      {msg ? <div className="mt-1.5 text-[12px] font-semibold text-[#065f46]">{msg}</div> : null}
       {mine.length > 0 ? (
         <div className="mt-2 space-y-1">
           <div className="text-[10px] font-semibold text-slate-400">내 직출 보고</div>
