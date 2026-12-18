@@ -774,29 +774,29 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
   const seen = new Set<string>()
   const excel = mode === 'excel'
   // 칸 너비는 글자에 맞춰 좁게 — 표는 화면을 꽉 채우지 않고 필요한 만큼만
-  const W = 88
-  const W_GROUP = 84
-  const W_LABEL = 160
-  const W_TOTAL = 98
+  const W = 96
+  const W_GROUP = 86
+  const W_LABEL = 168
+  const W_TOTAL = 112
   const W_CHANGE = 92
-  const width = W_GROUP + W_LABEL + (tb.plans.length + ta.plans.length) * W + W_TOTAL * 2 + (excel ? 0 : W_CHANGE - 20)
+  const width = W_GROUP + W_LABEL + (tb.plans.length + ta.plans.length) * W + W_TOTAL * 2 + (excel ? 0 : 56)
   const dash = <span className="text-[#94a3b8]">–</span>
   const val = (v: GridValue | undefined): JSX.Element => (v != null && isVal(v) ? <>{fmtGrid(v)}</> : dash)
   const won = (n: number): JSX.Element => (n ? <>{n.toLocaleString('ko-KR')}원</> : dash)
   const num = (v: GridValue): number => (typeof v === 'number' && v > 0 ? v : 0)
-  const chip = (text: string): JSX.Element => <span className="ml-1.5 inline-block whitespace-nowrap rounded-md bg-[#d1fae5] px-1.5 py-0.5 text-[12px] font-extrabold tabular-nums text-[#047857]">{text}</span>
+  const chip = (text: string): JSX.Element => <span className="ml-1.5 inline-block whitespace-nowrap rounded-md bg-[#059669] px-1.5 py-0.5 text-[13px] font-extrabold tabular-nums text-white">{text}</span>
 
   // 칸 모양 — 엑셀 모드는 칸마다 얇은 테두리, 변화 모드는 가로 줄만. 색은 두 모드 같음(밝은 머리 · 이전 회색 · 이후 연초록)
-  const LINE = 'border-[#e2e8f0]'
+  const LINE = 'border-[#cbd5e1]'
   const BOX = excel ? `border ${LINE}` : ''
-  const TH = `${excel ? BOX : `border-b ${LINE}`} bg-[#f8fafc] px-2.5 py-2 text-[12.5px] font-bold text-[#334155]`
-  const TD_BASE = 'overflow-hidden text-ellipsis whitespace-nowrap px-2.5 py-2.5 text-right text-[13.5px] tabular-nums'
-  const tdPlan = `${TD_BASE} ${BOX} font-medium text-[#334155]`
-  const B_BG = 'bg-[#f1f5f9]'
-  const A_BG = 'bg-[#ecfdf5]'
-  const tdBefore = `${TD_BASE} ${BOX} ${B_BG} text-[15px] font-extrabold text-[#0e1e3a]`
-  const tdAfter = (up: boolean): string => `${TD_BASE} ${BOX} ${A_BG} text-[15px] font-extrabold ${up ? 'text-[#047857]' : 'text-[#0e1e3a]'}`
-  const rowLine = (first: boolean): string => (excel ? '' : first ? 'border-t border-[#cbd5e1]' : `border-t ${LINE}`)
+  const TH = `${excel ? BOX : `border-b ${LINE}`} bg-[#e2e8f0] px-2.5 py-2.5 text-[14px] font-extrabold text-[#0e1e3a]`
+  const TD_BASE = 'overflow-hidden text-ellipsis whitespace-nowrap px-2.5 py-3 text-right text-[15px] tabular-nums'
+  const tdPlan = `${TD_BASE} ${BOX} font-semibold text-[#1e293b]`
+  const B_BG = 'bg-[#e2e8f0]'
+  const A_BG = 'bg-[#d1fae5]'
+  const tdBefore = `${TD_BASE} ${BOX} ${B_BG} !text-[16.5px] font-extrabold text-[#0e1e3a]`
+  const tdAfter = (up: boolean): string => `${TD_BASE} ${BOX} ${A_BG} !text-[16.5px] font-extrabold ${up ? 'text-[#065f46]' : 'text-[#0e1e3a]'}`
+  const rowLine = (first: boolean): string => (excel ? '' : first ? 'border-t-2 border-[#94a3b8]' : `border-t ${LINE}`)
   const chipBtn = (p: GridPlan, st: 'keep' | 'cancel', light = !excel): JSX.Element => {
     const on = p.status === st
     const onCls = st === 'keep' ? 'border-[#059669] bg-[#059669] text-white' : 'border-[#be123c] bg-[#be123c] text-white'
@@ -935,7 +935,7 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
           </button>
         ) : null}
       </div>
-      <div className="overflow-x-auto rounded-[18px] border border-[#e2e8f0]">
+      <div className="overflow-x-auto rounded-[18px] border border-[#94a3b8]">
         <table data-no-stack className="w-full table-fixed border-collapse text-[#0e1e3a]" style={{ minWidth: width }}>
           <colgroup>
             <col style={{ width: W_GROUP }} />
@@ -944,7 +944,7 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
               <col key={p.id} style={{ width: W }} />
             ))}
             <col style={{ width: W_TOTAL }} />
-            <col style={{ width: excel ? W_TOTAL : W_TOTAL + W_CHANGE - 20 }} />
+            <col style={{ width: excel ? W_TOTAL : W_TOTAL + 56 }} />
             {ta.plans.map((p) => (
               <col key={p.id} style={{ width: W }} />
             ))}
@@ -953,8 +953,8 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
             <tr>
               <th rowSpan={2} colSpan={2} className={`${TH} text-left align-middle`}>구분 / 보장 담보</th>
               {tb.plans.length ? <th colSpan={tb.plans.length} className={`${TH} text-center`}>기존 보험</th> : null}
-              <th rowSpan={2} className={`${TH} !bg-[#e2e8f0] text-right align-middle !text-[#0e1e3a]`}>이전 합계</th>
-              <th rowSpan={2} className={`${TH} !bg-[#d1fae5] text-right align-middle !text-[#065f46]`}>이후 합계</th>
+              <th rowSpan={2} className={`${TH} !bg-[#cbd5e1] text-right align-middle !text-[#0e1e3a]`}>이전 합계</th>
+              <th rowSpan={2} className={`${TH} !bg-[#a7f3d0] text-right align-middle !text-[#064e3b]`}>이후 합계</th>
               {ta.plans.length ? <th colSpan={ta.plans.length} className={`${TH} text-center`}>변경 후</th> : null}
             </tr>
             <tr>
@@ -990,10 +990,10 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
                 <tr key={x.key} onClick={() => onExplain(x.key)} title="눌러서 자세히 보기" className={`${rowLine(first)} cursor-pointer hover:brightness-95 [&>td]:transition`}>
                   {first ? (
                     <td rowSpan={span.get(grp)} className={`${BOX} break-keep px-2 py-2 text-center align-middle`}>
-                      <span className="inline-block rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[13px] font-extrabold text-[#334155]">{(SIMPLE_GROUPS[grp] ?? SIMPLE_GROUPS['기타']).name}</span>
+                      <span className="inline-block rounded-full bg-[#e2e8f0] px-3 py-1 text-[14.5px] font-extrabold text-[#0e1e3a]">{(SIMPLE_GROUPS[grp] ?? SIMPLE_GROUPS['기타']).name}</span>
                     </td>
                   ) : null}
-                  <td className={`${BOX} break-keep px-2.5 py-2 text-[13.5px] font-bold`}>
+                  <td className={`${BOX} break-keep px-2.5 py-3 text-[15px] font-bold`}>
                     <span className="underline decoration-[#94a3b8] decoration-dotted underline-offset-4">{(x.b ?? x.a)!.label}</span>
                   </td>
                   {tb.plans.map((p, i) => (
@@ -1014,7 +1014,7 @@ function FullView({ g, onStatus, onExplain }: { g: CoverageGrid; onStatus: (id: 
                 </tr>
               )
             })}
-            <tr className={`bg-[#f8fafc] font-extrabold ${excel ? '' : 'border-t border-[#cbd5e1]'}`}>
+            <tr className={`bg-[#f1f5f9] font-extrabold ${excel ? '' : 'border-t-2 border-[#94a3b8]'}`}>
               <td colSpan={2} className={`${BOX} px-2.5 py-2.5 text-[13.5px]`}>
                 월 보험료
               </td>
