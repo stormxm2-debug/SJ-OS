@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Smartphone, Monitor, QrCode, Copy, Check, Share2, Download, Link2, Loader2, Save, Globe } from 'lucide-react'
+import { Loader2, Save, Globe } from 'lucide-react'
 import QRCode from 'qrcode'
 import { BRAND } from '@renderer/brand/brand'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -138,48 +138,39 @@ export default function AppInstallPage(): JSX.Element {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="space-y-4">
       {/* 히어로 */}
-      <div className="rounded-2xl bg-gradient-to-br from-[#0e1e3a] to-[#1b3a6b] p-5 text-white">
-        <div className="flex items-center gap-2">
-          <Download className="h-5 w-5 text-[#e6c877]" />
-          <h1 className="text-lg font-extrabold">앱 설치 · 배포</h1>
-        </div>
-        {/* 다크 네이비(명시적 hex) 위에서는 slate 토큰 금지 — 반전 리매핑으로 검정 글씨가 됨 */}
-        <p className="mt-1 text-[13px] leading-5 text-white/70">
-          폰에는 <b className="text-[#e6c877]">홈 화면 추가(설치)</b>로, PC에는 프로그램 또는 브라우저로 —
-          같은 계정으로 어디서나 이어집니다.
-        </p>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[12px] font-semibold">
-            <Globe className="h-3.5 w-3.5 text-[#e6c877]" /> {url.replace(/^https?:\/\//, '')}
+      <div className="px-1 text-[#0e1e3a]">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e2e8f0] px-3 py-1 text-[13.5px] font-semibold">
+            <Globe className="h-3.5 w-3.5 text-[#2272eb]" /> {url.replace(/^https?:\/\//, '')}
           </span>
-          <button type="button" onClick={() => void copyUrl()} className="inline-flex items-center gap-1 rounded-full bg-[#c6982f] px-3 py-1 text-[12px] font-bold text-[#201603]">
-            <Copy className="h-3 w-3" /> 주소 복사
+          <button type="button" onClick={() => void copyUrl()} className="inline-flex items-center gap-1 rounded-full bg-[#e8f3ff] px-3 py-1 text-[14px] font-bold text-[#1b64da]">
+             주소 복사
           </button>
         </div>
-        {flash ? <p className="mt-2 text-[11px] text-[#e6c877]">{flash}</p> : null}
+        {flash ? <p className="mt-2 text-[12.5px] text-[#2272eb]">{flash}</p> : null}
       </div>
 
       {/* 폰 설치 (전 직원) */}
-      <div className="rounded-2xl border border-slate-800 bg-white p-4">
-        <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-100">
-          <Smartphone className="h-4 w-4 text-[#b0821f]" /> 폰에 설치 (홈 화면 추가)
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+        <h2 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-100">
+           폰에 설치 (홈 화면 추가)
         </h2>
         {installed ? (
-          <p className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold text-emerald-600">
-            <Check className="h-4 w-4" /> 이미 앱으로 설치되어 있습니다.
+          <p className="mt-2 flex items-center gap-1.5 text-[14.5px] font-semibold text-emerald-600">
+             이미 앱으로 설치되어 있습니다.
           </p>
         ) : installEvt ? (
           <button
             type="button"
             onClick={() => void install()}
-            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[13px] font-extrabold text-[#e6c877] hover:brightness-125"
+            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[14.5px] font-extrabold text-[#2272eb] hover:brightness-125"
           >
-            <Download className="h-4 w-4" /> 홈 화면에 앱 설치
+             홈 화면에 앱 설치
           </button>
         ) : (
-          <div className="mt-2 space-y-1.5 text-[13px] leading-6 text-slate-300">
+          <div className="mt-2 space-y-1.5 text-[14.5px] leading-6 text-slate-300">
             {phone === 'ios' ? (
               <p>
                 아이폰: Safari에서 이 주소를 연 뒤 <b className="text-slate-100">공유 버튼(□↑) → 홈 화면에 추가</b>를 누르세요.
@@ -194,27 +185,27 @@ export default function AppInstallPage(): JSX.Element {
                 크롬/삼성인터넷에서 이 주소를 연 뒤 <b className="text-slate-100">브라우저 메뉴(⋮) → 홈 화면에 추가(앱 설치)</b>를 누르세요.
               </p>
             )}
-            <p className="text-[11px] text-slate-500">설치하면 아이콘·전체화면·알림까지 일반 앱과 똑같이 동작합니다.</p>
+            <p className="text-[12.5px] text-slate-500">설치하면 아이콘·전체화면·알림까지 일반 앱과 똑같이 동작합니다.</p>
           </div>
         )}
       </div>
 
       {/* PC 프로그램 (전 직원) */}
-      <div className="rounded-2xl border border-slate-800 bg-white p-4">
-        <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-100">
-          <Monitor className="h-4 w-4 text-[#b0821f]" /> PC 프로그램
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+        <h2 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-100">
+           PC 프로그램
         </h2>
         {desktopUrl ? (
           <a
             href={desktopUrl}
             target="_blank"
             rel="noreferrer"
-            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[13px] font-extrabold text-[#e6c877] hover:brightness-125"
+            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[14.5px] font-extrabold text-[#2272eb] hover:brightness-125"
           >
-            <Download className="h-4 w-4" /> PC 프로그램 받기 (설치파일)
+             PC 프로그램 받기 (설치파일)
           </a>
         ) : (
-          <p className="mt-2 text-[13px] text-slate-500">
+          <p className="mt-2 text-[14.5px] text-slate-500">
             설치파일 준비 중입니다 — PC에서는 브라우저(크롬/엣지)로 <b className="text-slate-300">{url.replace(/^https?:\/\//, '')}</b>를 열어
             동일하게 사용할 수 있습니다.
           </p>
@@ -223,9 +214,9 @@ export default function AppInstallPage(): JSX.Element {
 
       {/* 관리자: 웹 링크 배포 */}
       {admin ? (
-        <div className="rounded-2xl border border-[#c6982f]/40 bg-white p-4">
-          <h2 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-100">
-            <QrCode className="h-4 w-4 text-[#b0821f]" /> 웹 링크 배포 <span className="text-[11px] font-normal text-slate-500">(관리자)</span>
+        <div className="rounded-[22px] border border-[#2272eb]/40 bg-white p-5">
+          <h2 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-100">
+             웹 링크 배포 <span className="text-[12.5px] font-normal text-slate-500">(관리자)</span>
           </h2>
           <div className="mt-3 flex flex-col items-start gap-4 sm:flex-row">
             {qr ? (
@@ -234,42 +225,42 @@ export default function AppInstallPage(): JSX.Element {
                 <a
                   href={qr}
                   download={`${BRAND.isDefault ? 'sj-invest' : BRAND.id}-qr.png`}
-                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#b0821f] hover:underline"
+                  className="mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#b0821f] hover:underline"
                 >
-                  <Download className="h-3 w-3" /> QR 이미지 저장
+                   QR 이미지 저장
                 </a>
               </div>
             ) : null}
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-[12px] leading-5 text-slate-500">
+              <p className="text-[13.5px] leading-5 text-slate-500">
                 직원 초대는 셋 중 편한 방법으로: ① QR을 보여주고 폰으로 찍게 하기 ② 초대 문안을 카톡으로 보내기 ③ 주소 복사해서 전달.
               </p>
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
                   onClick={() => void shareInvite()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-2 text-[12px] font-bold text-[#e6c877] hover:brightness-125"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-2 text-[13.5px] font-bold text-white hover:brightness-110"
                 >
-                  <Share2 className="h-3.5 w-3.5" /> 초대 문안 카톡 공유
+                   초대 문안 카톡 공유
                 </button>
                 <button
                   type="button"
                   onClick={() => void copyUrl()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[12px] font-bold text-slate-200 hover:border-[#c6982f]/60"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[13.5px] font-bold text-slate-200 hover:border-[#2272eb]/60"
                 >
-                  <Copy className="h-3.5 w-3.5" /> 주소 복사
+                   주소 복사
                 </button>
               </div>
               {/* PC 설치파일 링크 등록 */}
               <div className="mt-2 rounded-xl border border-slate-800 bg-slate-950 p-3">
-                <div className="flex items-center gap-1.5 text-[12px] font-bold text-slate-200">
-                  <Link2 className="h-3.5 w-3.5 text-[#b0821f]" /> PC 설치파일 다운로드 링크
+                <div className="flex items-center gap-1.5 text-[13.5px] font-bold text-slate-200">
+                   PC 설치파일 다운로드 링크
                 </div>
-                <p className="mt-0.5 text-[11px] text-slate-500">
+                <p className="mt-0.5 text-[12.5px] text-slate-500">
                   설치파일(.exe)을 구글드라이브 등에 올리고 그 공유 링크를 등록하면, 위 [PC 프로그램 받기] 버튼이 전 직원에게 열립니다.
                 </p>
                 {!settingsReady ? (
-                  <p className="mt-1.5 text-[11px] font-semibold text-amber-600">
+                  <p className="mt-1.5 text-[12.5px] font-semibold text-amber-600">
                     설정 저장소 준비 전 — 총괄 세션에서 APP_SETTINGS SQL 적용 후 사용할 수 있습니다.
                   </p>
                 ) : null}
@@ -278,18 +269,18 @@ export default function AppInstallPage(): JSX.Element {
                     value={editUrl}
                     onChange={(e) => setEditUrl(e.target.value)}
                     placeholder="https://drive.google.com/..."
-                    className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+                    className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
                   />
                   <button
                     type="button"
                     disabled={saving || !settingsReady}
                     onClick={() => void saveDesktopUrl()}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-bold text-[#e6c877] hover:brightness-125 disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2272eb] px-3 py-1.5 text-[13.5px] font-bold text-white hover:brightness-110 disabled:opacity-50"
                   >
                     {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} 저장
                   </button>
                 </div>
-                {adminMsg ? <p className="mt-1 text-[11px] font-medium text-slate-400">{adminMsg}</p> : null}
+                {adminMsg ? <p className="mt-1 text-[12.5px] font-medium text-slate-400">{adminMsg}</p> : null}
               </div>
             </div>
           </div>

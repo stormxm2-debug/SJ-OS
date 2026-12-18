@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { TrendingUp, BarChart3, Users, CalendarDays, UserPlus, FileSignature } from 'lucide-react'
+import { UserPlus, FileSignature } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
 import {
@@ -154,34 +154,25 @@ export default function StatsReportPage(): JSX.Element {
   const [yy, mm] = thisMonth.split('-')
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="space-y-4">
       {/* 헤더 — 딥네이비 + 골드 */}
-      <div
-        className="relative overflow-hidden rounded-2xl p-5 text-white"
-        style={{
-          background:
-            'radial-gradient(480px 180px at 90% -30%, rgba(198,152,47,0.2), rgba(198,152,47,0) 60%), linear-gradient(120deg, #0e1e3a 0%, #16294b 70%, #1d2f57 100%)'
-        }}
-      >
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#c6982f] to-transparent opacity-80" />
+      <div className="px-1 text-[#0e1e3a]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5 text-[#e6c877]" />
-            <h1 className="text-lg font-bold">통계 리포트</h1>
-            <span className="text-xs text-white/60">
+            <span className="text-[14.5px] font-semibold text-[#64748b]">
               {yy}년 {Number(mm)}월
             </span>
           </div>
           {admin ? (
-            <div className="flex rounded-full bg-white/10 p-0.5 ring-1 ring-white/20">
+            <div className="flex rounded-full bg-[#e2e8f0] p-0.5 ring-1 ring-[#e2e8f0]">
               {(['mine', 'all'] as Scope[]).map((s) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => setScope(s)}
                   className={[
-                    'rounded-full px-3 py-1 text-[11px] font-bold transition',
-                    effScope === s ? 'bg-[#c6982f] text-[#201603]' : 'text-white/70'
+                    'rounded-full px-3 py-1 text-[12.5px] font-bold transition',
+                    effScope === s ? 'bg-white text-[#0e1e3a] shadow-sm' : 'text-[#64748b]'
                   ].join(' ')}
                 >
                   {s === 'mine' ? '내 통계' : '전체 (직원 포함)'}
@@ -190,52 +181,49 @@ export default function StatsReportPage(): JSX.Element {
             </div>
           ) : null}
         </div>
-        <p className="mt-1 text-xs text-white/60">실적·일정·고객 데이터를 자동 집계한 리포트입니다.</p>
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-8 text-center text-sm text-slate-500">집계 중…</div>
+        <div className="rounded-2xl border border-slate-800 bg-white p-8 text-center text-[15px] text-slate-500">집계 중…</div>
       ) : (
         <>
           {/* 요약 카드 */}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <SummaryCard
-              icon={<BarChart3 className="h-4 w-4" />}
               label="이번 달 매출"
               value={`${fmtShort(nowTotal)}원`}
               sub="단기납 60% 반영"
               gold
             />
-            <SummaryCard icon={<FileSignature className="h-4 w-4" />} label="계약 건수" value={`${nowContracts}건`} sub="이번 달" />
+            <SummaryCard label="계약 건수" value={`${nowContracts}건`} sub="이번 달" />
             <SummaryCard
-              icon={<CalendarDays className="h-4 w-4" />}
               label="일정 진행"
               value={`${doneEvents}/${monthEvents.length}건`}
               sub="완료/전체 (취소 제외)"
             />
-            <SummaryCard icon={<UserPlus className="h-4 w-4" />} label="신규 고객" value={`${newCustomers}명`} sub="이번 달 등록" />
+            <SummaryCard label="신규 고객" value={`${newCustomers}명`} sub="이번 달 등록" />
           </div>
 
           {/* 최근 6개월 매출 추이 */}
-          <section className="rounded-2xl border border-slate-800 bg-white p-4">
-            <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-              <TrendingUp className="h-4 w-4 text-[#c6982f]" /> 최근 6개월 매출 추이
+          <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+            <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold text-slate-100">
+               최근 6개월 매출 추이
             </h2>
             <TrendChart points={trend.map((t) => ({ label: `${Number(t.month.slice(5))}월`, value: t.total, highlight: t.month === thisMonth }))} />
           </section>
 
           {/* 고객 단계 현황 */}
-          <section className="rounded-2xl border border-slate-800 bg-white p-4">
-            <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-              <Users className="h-4 w-4 text-[#c6982f]" /> 고객 단계 현황
-              <span className="text-[11px] font-normal text-slate-500">총 {scopeCustomers.length}명</span>
+          <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+            <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold text-slate-100">
+               고객 단계 현황
+              <span className="text-[12.5px] font-normal text-slate-500">총 {scopeCustomers.length}명</span>
             </h2>
             <div className="space-y-2">
               {FUNNEL_ORDER.map((s) => {
                 const n = funnel.byStatus.get(s) ?? 0
                 return (
                   <div key={s} className="flex items-center gap-2">
-                    <span className="w-16 shrink-0 text-[11px] font-semibold text-slate-300">{CUSTOMER_STATUS_LABEL[s]}</span>
+                    <span className="w-16 shrink-0 text-[12.5px] font-semibold text-slate-300">{CUSTOMER_STATUS_LABEL[s]}</span>
                     <div className="h-4 flex-1 overflow-hidden rounded-full bg-slate-950">
                       <div
                         className="h-full rounded-full"
@@ -245,30 +233,30 @@ export default function StatsReportPage(): JSX.Element {
                         }}
                       />
                     </div>
-                    <span className="w-10 shrink-0 text-right text-[12px] font-bold text-slate-100">{n}명</span>
+                    <span className="w-10 shrink-0 text-right text-[13.5px] font-bold text-slate-100">{n}명</span>
                   </div>
                 )
               })}
-              {funnel.lost > 0 ? <p className="pt-1 text-right text-[11px] text-slate-500">이탈(가망없음) {funnel.lost}명</p> : null}
+              {funnel.lost > 0 ? <p className="pt-1 text-right text-[12.5px] text-slate-500">이탈(가망없음) {funnel.lost}명</p> : null}
             </div>
           </section>
 
           {/* 이번 달 일정 활동 */}
-          <section className="rounded-2xl border border-slate-800 bg-white p-4">
-            <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-              <CalendarDays className="h-4 w-4 text-[#c6982f]" /> 이번 달 일정 활동
-              <span className="text-[11px] font-normal text-slate-500">
+          <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+            <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold text-slate-100">
+               이번 달 일정 활동
+              <span className="text-[12.5px] font-normal text-slate-500">
                 {monthEvents.length}건 중 {doneEvents}건 완료
               </span>
             </h2>
             {typeCounts.length === 0 ? (
-              <p className="py-2 text-center text-[12px] text-slate-500">이번 달 등록된 일정이 없습니다.</p>
+              <p className="py-2 text-center text-[13.5px] text-slate-500">이번 달 등록된 일정이 없습니다.</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {typeCounts.map(([type, n]) => (
-                  <span key={type} className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
+                  <span key={type} className="inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-2.5 py-1 text-[12.5px] font-semibold text-slate-300">
                     {SCHEDULE_TYPE_LABEL[type as keyof typeof SCHEDULE_TYPE_LABEL] ?? type}
-                    <b className="text-[#8a6a1e]">{n}건</b>
+                    <b className="text-[#1b64da]">{n}건</b>
                   </span>
                 ))}
               </div>
@@ -277,18 +265,18 @@ export default function StatsReportPage(): JSX.Element {
 
           {/* 관리자 전용: 직원별 이번 달 실적 */}
           {admin && effScope === 'all' ? (
-            <section className="rounded-2xl border border-slate-800 bg-white p-4">
-              <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-                <Users className="h-4 w-4 text-[#c6982f]" /> 직원별 이번 달 실적
-                <span className="text-[11px] font-normal text-slate-500">매출 큰 순 · 엑셀 우선 반영</span>
+            <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+              <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold text-slate-100">
+                 직원별 이번 달 실적
+                <span className="text-[12.5px] font-normal text-slate-500">매출 큰 순 · 엑셀 우선 반영</span>
               </h2>
               {staffRows.length === 0 ? (
-                <p className="py-2 text-center text-[12px] text-slate-500">이번 달 실적 데이터가 없습니다.</p>
+                <p className="py-2 text-center text-[13.5px] text-slate-500">이번 달 실적 데이터가 없습니다.</p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[480px] text-left text-[12px]">
+                  <table className="w-full min-w-[480px] text-left text-[13.5px]">
                     <thead>
-                      <tr className="border-b border-slate-800 text-[11px] text-slate-500">
+                      <tr className="border-b border-slate-800 text-[12.5px] text-slate-500">
                         <th className="py-1.5 pr-2 font-semibold">직원</th>
                         <th className="py-1.5 pr-2 text-right font-semibold">생보</th>
                         <th className="py-1.5 pr-2 text-right font-semibold">손보</th>
@@ -301,9 +289,9 @@ export default function StatsReportPage(): JSX.Element {
                       {staffRows.map((r, i) => (
                         <tr key={r.staffId} className="border-b border-slate-900">
                           <td className="py-1.5 pr-2 font-semibold text-slate-100">
-                            {i < 3 ? <span className="mr-1 text-[#8a6a1e]">{i + 1}위</span> : null}
+                            {i < 3 ? <span className="mr-1 text-[#1b64da]">{i + 1}위</span> : null}
                             {r.staffName || '(이름 없음)'}
-                            {r.staffId === session.id ? <span className="ml-1 rounded bg-indigo-50 px-1 text-[10px] font-bold text-indigo-600">나</span> : null}
+                            {r.staffId === session.id ? <span className="ml-1 rounded bg-indigo-50 px-1 text-[12px] font-bold text-indigo-600">나</span> : null}
                           </td>
                           <td className="py-1.5 pr-2 text-right text-slate-300">{fmtShort(r.life)}</td>
                           <td className="py-1.5 pr-2 text-right text-slate-300">{fmtShort(r.nonLife)}</td>
@@ -331,32 +319,19 @@ function SummaryCard({
   sub,
   gold
 }: {
-  icon: JSX.Element
+  icon?: JSX.Element
   label: string
   value: string
   sub?: string
   gold?: boolean
 }): JSX.Element {
-  if (gold) {
-    return (
-      <div className="rounded-2xl border border-[#c6982f]/40 bg-gradient-to-br from-[#0e1e3a] to-[#1b3a6b] p-3">
-        <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#e6c877]">
-          {icon}
-          {label}
-        </div>
-        <div className="mt-1 truncate text-lg font-black text-white">{value}</div>
-        {sub ? <div className="text-[10px] text-slate-300">{sub}</div> : null}
-      </div>
-    )
-  }
+  // 홈과 같은 흰 카드 — 강조 칸(gold)은 숫자만 파랑으로
+  void icon
   return (
-    <div className="rounded-2xl border border-slate-800 bg-white p-3">
-      <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
-        {icon}
-        {label}
-      </div>
-      <div className="mt-1 truncate text-lg font-black text-slate-100">{value}</div>
-      {sub ? <div className="text-[10px] text-slate-500">{sub}</div> : null}
+    <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+      <div className="text-[13px] font-bold text-[#64748b]">{label}</div>
+      <div className={`mt-1 truncate text-[22px] font-extrabold tabular-nums ${gold ? 'text-[#2272eb]' : 'text-[#0e1e3a]'}`}>{value}</div>
+      {sub ? <div className="text-[12.5px] font-semibold text-[#64748b]">{sub}</div> : null}
     </div>
   )
 }
@@ -371,7 +346,7 @@ function TrendChart({ points }: { points: { label: string; value: number; highli
   const allZero = points.every((p) => p.value === 0)
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="최근 6개월 매출 추이">
+    <svg viewBox={`0 0 ${W} ${H}`} className="mx-auto h-auto max-h-[260px] w-full" role="img" aria-label="최근 6개월 매출 추이">
       {/* 기준선 */}
       <line x1={0} y1={118} x2={W} y2={118} stroke="#e2e8f0" strokeWidth={1} />
       {allZero ? (

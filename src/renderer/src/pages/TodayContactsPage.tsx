@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { PhoneCall, Phone, Check, Users, Info, Cake, Sparkles, History, ChevronRight, X } from 'lucide-react'
+import { Phone, Users, Info, Cake, Sparkles, History, X } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
 import { listCustomers, type CustomerDataMode } from '@renderer/services/commercial/customerService'
@@ -35,7 +35,7 @@ import {
  */
 
 const REASON_CHIP: Record<ContactItem['reason'], string> = {
-  'referral-call': 'bg-[#c6982f] text-[#201603]',
+  'referral-call': 'bg-[#2272eb] text-white',
   birthday: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',
   'referral-remind': 'bg-indigo-50 text-indigo-600 ring-1 ring-indigo-200',
   dormant: 'bg-rose-50 text-rose-600 ring-1 ring-rose-200'
@@ -169,45 +169,35 @@ export default function TodayContactsPage(): JSX.Element {
   const dateLabel = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(today)
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="space-y-4">
       {/* 헤더 — 딥네이비 + 골드 */}
-      <div
-        className="relative overflow-hidden rounded-2xl p-5 text-white"
-        style={{
-          background:
-            'radial-gradient(480px 180px at 90% -30%, rgba(198,152,47,0.2), rgba(198,152,47,0) 60%), linear-gradient(120deg, #0e1e3a 0%, #16294b 70%, #1d2f57 100%)'
-        }}
-      >
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#c6982f] to-transparent opacity-80" />
+      <div className="px-1 text-[#0e1e3a]">
         <div className="flex items-center gap-2">
-          <PhoneCall className="h-5 w-5 text-[#e6c877]" />
-          <h1 className="text-lg font-bold">오늘의 접촉</h1>
-          <span className="text-xs text-white/50">{dateLabel}</span>
+          <span className="text-[14.5px] font-semibold text-[#64748b]">{dateLabel}</span>
         </div>
-        <p className="mt-1 text-xs text-white/60">오늘 연락할 고객이 이유와 함께 준비되어 있습니다. 연락하고 한 번만 눌러 기록하세요.</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <span className="rounded-full bg-[#c6982f] px-2.5 py-1 text-[11px] font-bold text-[#201603]">오늘 할 연락 {todo.length}건</span>
-          <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white ring-1 ring-white/20">
+          <span className="rounded-full bg-[#e8f3ff] px-3 py-1 text-[14px] font-bold text-[#1b64da]">오늘 할 연락 {todo.length}건</span>
+          <span className="rounded-full bg-white px-3 py-1 text-[14px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">
             오늘 완료 {doneToday.length}건
           </span>
-          <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white ring-1 ring-white/20">
+          <span className="rounded-full bg-white px-3 py-1 text-[14px] font-bold text-[#334155] ring-1 ring-[#e2e8f0]">
             이번 달 {monthCount}건
           </span>
         </div>
       </div>
 
-      {error ? <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-center text-sm text-rose-600">{error}</div> : null}
+      {error ? <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-center text-[15px] text-rose-600">{error}</div> : null}
 
       {loading ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-8 text-center text-sm text-slate-500">불러오는 중…</div>
+        <div className="rounded-2xl border border-slate-800 bg-white p-8 text-center text-[15px] text-slate-500">불러오는 중…</div>
       ) : (
         <>
           {/* 오늘 할 연락 */}
           {todo.length === 0 ? (
             <div className="rounded-2xl border border-slate-800 bg-white p-8 text-center">
-              <Check className="mx-auto mb-2 h-8 w-8 text-emerald-500" />
-              <p className="text-sm font-semibold text-slate-300">오늘 연락할 고객이 없습니다.</p>
-              <p className="mt-1 text-xs text-slate-500">소개 첫 콜·생일·소개 리마인드·90일 무접촉 고객이 생기면 자동으로 올라옵니다.</p>
+              
+              <p className="text-[15px] font-semibold text-slate-300">오늘 연락할 고객이 없습니다.</p>
+              <p className="mt-1 text-[13px] text-slate-500">소개 첫 콜·생일·소개 리마인드·90일 무접촉 고객이 생기면 자동으로 올라옵니다.</p>
             </div>
           ) : (
             <ul className="space-y-2">
@@ -215,23 +205,23 @@ export default function TodayContactsPage(): JSX.Element {
                 const Icon = REASON_ICON[item.reason]
                 const isOpen = openKey === item.key
                 return (
-                  <li key={item.key} className="rounded-2xl border border-slate-800 bg-white p-3">
+                  <li key={item.key} className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#0e1e3a]">
-                        <Icon className="h-5 w-5 text-[#e6c877]" />
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#2272eb]">
+                        <Icon className="h-5 w-5 text-[#2272eb]" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sm font-bold text-slate-100">{item.name}</span>
-                          <span className={['rounded-full px-1.5 py-0.5 text-[10px] font-bold', REASON_CHIP[item.reason]].join(' ')}>
+                          <span className="text-[15px] font-bold text-slate-100">{item.name}</span>
+                          <span className={['rounded-full px-1.5 py-0.5 text-[12px] font-bold', REASON_CHIP[item.reason]].join(' ')}>
                             {CONTACT_REASON_LABEL[item.reason]}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[11px] text-slate-500">{item.detail}</p>
+                        <p className="mt-0.5 text-[12.5px] text-slate-500">{item.detail}</p>
                         {item.phone ? (
                           <a
                             href={`tel:${item.phone}`}
-                            className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-500 underline-offset-2 hover:underline"
+                            className="mt-0.5 inline-flex items-center gap-1 text-[12.5px] text-slate-500 underline-offset-2 hover:underline"
                           >
                             <Phone className="h-3 w-3" />
                             {item.phone}
@@ -243,9 +233,9 @@ export default function TodayContactsPage(): JSX.Element {
                           type="button"
                           onClick={() => void finishReferralCall(item)}
                           disabled={busy}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#0e1e3a] px-3 py-2 text-xs font-bold text-[#e6c877] transition hover:brightness-125 disabled:opacity-40"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#2272eb] px-3 py-2 text-[13px] font-bold text-white transition hover:brightness-110 disabled:opacity-40"
                         >
-                          콜 완료 <ChevronRight className="h-3.5 w-3.5" />
+                          콜 완료 
                         </button>
                       ) : isOpen ? (
                         <button
@@ -260,9 +250,9 @@ export default function TodayContactsPage(): JSX.Element {
                         <button
                           type="button"
                           onClick={() => openLogForm(item)}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#c6982f] px-3 py-2 text-xs font-bold text-[#201603] transition hover:brightness-105"
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#2272eb] px-3 py-2 text-[13px] font-bold text-white transition hover:brightness-105"
                         >
-                          <Check className="h-3.5 w-3.5" /> 연락함
+                           연락함
                         </button>
                       )}
                     </div>
@@ -277,8 +267,8 @@ export default function TodayContactsPage(): JSX.Element {
                               type="button"
                               onClick={() => setChannel(ch)}
                               className={[
-                                'flex-1 rounded-lg px-2 py-1.5 text-xs font-bold transition',
-                                channel === ch ? 'bg-[#c6982f] text-[#201603]' : 'bg-white text-slate-400 ring-1 ring-slate-800'
+                                'flex-1 rounded-lg px-2 py-1.5 text-[13px] font-bold transition',
+                                channel === ch ? 'bg-[#2272eb] text-white' : 'bg-white text-slate-400 ring-1 ring-slate-800'
                               ].join(' ')}
                             >
                               {CONTACT_CHANNEL_LABEL[ch]}
@@ -289,13 +279,13 @@ export default function TodayContactsPage(): JSX.Element {
                           value={note}
                           onChange={(e) => setNote(e.target.value)}
                           placeholder="한 줄 메모 (선택)"
-                          className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#c6982f] focus:outline-none"
+                          className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2 text-[15px] text-slate-100 placeholder:text-slate-500 focus:border-[#2272eb] focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => void submitLog(item)}
                           disabled={busy}
-                          className="w-full rounded-xl bg-[#c6982f] px-3 py-2 text-xs font-bold text-[#201603] disabled:opacity-40"
+                          className="w-full rounded-xl bg-[#2272eb] px-3 py-2 text-[13px] font-bold text-white disabled:opacity-40"
                         >
                           {busy ? '기록 중…' : '접촉 기록 저장'}
                         </button>
@@ -309,21 +299,21 @@ export default function TodayContactsPage(): JSX.Element {
 
           {/* 오늘 완료 */}
           {doneToday.length > 0 ? (
-            <div className="rounded-2xl border border-slate-800 bg-white p-4">
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
-                <Check className="h-4 w-4 text-emerald-500" /> 오늘 완료 {doneToday.length}건
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+              <h2 className="flex items-center gap-1.5 text-[15px] font-bold text-slate-100">
+                 오늘 완료 {doneToday.length}건
               </h2>
               <ul className="mt-2 space-y-1.5">
                 {doneToday.map((l) => (
                   <li key={l.id} className="flex items-center gap-2 rounded-xl bg-slate-950 px-3 py-2">
-                    <span className="text-xs font-bold text-slate-200">{l.customerName}</span>
-                    <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                    <span className="text-[13px] font-bold text-slate-200">{l.customerName}</span>
+                    <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[12px] font-bold text-emerald-700 ring-1 ring-emerald-200">
                       {CONTACT_CHANNEL_LABEL[l.channel]}
                     </span>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[12.5px] text-slate-500">
                       {new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(Date.parse(l.contactedAt)))}
                     </span>
-                    {l.note ? <span className="min-w-0 flex-1 truncate text-[11px] text-slate-500">{l.note}</span> : null}
+                    {l.note ? <span className="min-w-0 flex-1 truncate text-[12.5px] text-slate-500">{l.note}</span> : null}
                   </li>
                 ))}
               </ul>
@@ -332,14 +322,14 @@ export default function TodayContactsPage(): JSX.Element {
 
           {/* 관리자: 직원 접촉 현황 */}
           {admin && staffStats.length > 0 ? (
-            <div className="rounded-2xl border border-slate-800 bg-white p-4">
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
-                <Users className="h-4 w-4 text-[#c6982f]" /> 직원 접촉 현황 <span className="text-[11px] font-normal text-slate-500">(관리자)</span>
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+              <h2 className="flex items-center gap-1.5 text-[15px] font-bold text-slate-100">
+                 직원 접촉 현황 <span className="text-[12.5px] font-normal text-slate-500">(관리자)</span>
               </h2>
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-left text-xs">
+                <table className="w-full text-left text-[13px]">
                   <thead>
-                    <tr className="border-b border-slate-800 text-[11px] text-slate-500">
+                    <tr className="border-b border-slate-800 text-[12.5px] text-slate-500">
                       <th className="py-1.5 pr-2">이름</th>
                       <th className="py-1.5 pr-2 text-right">오늘</th>
                       <th className="py-1.5 text-right">이번 달</th>
@@ -359,7 +349,7 @@ export default function TodayContactsPage(): JSX.Element {
             </div>
           ) : null}
 
-          <div className="flex items-start gap-2 rounded-xl border border-dashed border-slate-700 bg-white/60 px-4 py-3 text-[12px] text-slate-500">
+          <div className="flex items-start gap-2 rounded-xl border border-dashed border-slate-700 bg-white/60 px-4 py-3 text-[13.5px] text-slate-500">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             <span>
               올라오는 기준: <b className="text-slate-300">소개 첫 콜 대기</b> → <b className="text-slate-300">생일 D-0~7</b> →{' '}
