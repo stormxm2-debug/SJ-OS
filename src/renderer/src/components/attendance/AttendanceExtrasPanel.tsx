@@ -22,9 +22,9 @@ function dayKey(offset = 0): string {
 }
 const statusLabel: Record<JikchulReport['status'], string> = { pending: '승인 대기', approved: '승인됨', rejected: '반려됨' }
 const statusCls: Record<JikchulReport['status'], string> = {
-  pending: 'bg-amber-50 text-amber-700',
-  approved: 'bg-emerald-50 text-emerald-700',
-  rejected: 'bg-rose-50 text-rose-700'
+  pending: 'bg-[#fef3c7] text-[#92400e]',
+  approved: 'bg-[#d1fae5] text-[#065f46]',
+  rejected: 'bg-[#ffe4e6] text-[#be123c]'
 }
 
 /** FC(및 전 직원)용 — 직출 보고 제출 + 내 최근 보고. */
@@ -110,12 +110,12 @@ export function JikchulSubmitCard({ staffName, onChanged }: { staffName?: string
       {msg ? <div className="mt-1.5 text-[12px] font-semibold text-[#065f46]">{msg}</div> : null}
       {mine.length > 0 ? (
         <div className="mt-2 space-y-1">
-          <div className="text-[10px] font-semibold text-slate-400">내 직출 보고</div>
+          <div className="text-[13px] font-bold text-[#64748b]">내 직출 보고</div>
           {mine.map((m) => (
-            <div key={m.id} className="flex items-center gap-2 rounded-lg bg-white px-2.5 py-1 text-[11px]">
-              <span className="font-semibold text-slate-100">{m.forDate}</span>
-              <span className="truncate text-slate-500">{m.destination || m.reason || ''}</span>
-              <span className={`ml-auto shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${statusCls[m.status]}`}>{statusLabel[m.status]}</span>
+            <div key={m.id} className="flex items-center gap-2 rounded-xl bg-[#f8fafc] px-3 py-2 text-[13px]">
+              <span className="font-bold tabular-nums text-[#0e1e3a]">{m.forDate}</span>
+              <span className="truncate text-[#475569]">{m.destination || m.reason || ''}</span>
+              <span className={`ml-auto shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold ${statusCls[m.status]}`}>{statusLabel[m.status]}</span>
             </div>
           ))}
         </div>
@@ -165,27 +165,27 @@ export function AttendanceManageCard({ staff, paused, onChanged }: { staff: Staf
   const pausable = staff.filter((s) => !pausedIds.has(s.id))
 
   return (
-    <div className="mb-4 space-y-3">
+    <>
       {/* 직출 승인 */}
-      <div className="rounded-xl border border-slate-800 bg-white p-3">
-        <div className="mb-2 text-[12px] font-bold text-slate-100">
-          직출 보고 승인 <span className="font-medium text-slate-500">(대기 {pending.length}건)</span>
+      <div className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5 text-[#0e1e3a]">
+        <div className="mb-2 text-[15px] font-extrabold text-[#0e1e3a]">
+          직출 보고 승인 <span className="text-[13px] font-extrabold text-[#2272eb]">대기 {pending.length}건</span>
         </div>
         {pending.length === 0 ? (
-          <div className="text-[11px] text-slate-500">승인 대기중인 직출 보고가 없습니다.</div>
+          <div className="rounded-xl bg-white px-3 py-2.5 text-[13px] font-semibold text-[#94a3b8]">승인 대기중인 직출 보고가 없습니다.</div>
         ) : (
           <div className="space-y-1">
             {pending.map((r) => (
-              <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12px]">
-                <span className="font-semibold text-slate-100">{r.staffName || '직원'}</span>
-                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700">{r.forDate}</span>
-                <span className="min-w-0 truncate text-slate-400">{[r.destination, r.reason].filter(Boolean).join(' · ')}</span>
+              <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl bg-white px-3 py-2 text-[14px]">
+                <span className="font-bold text-[#0e1e3a]">{r.staffName || '직원'}</span>
+                <span className="rounded-full bg-[#e8f3ff] px-2 py-0.5 text-[12px] font-bold text-[#1b64da]">{r.forDate}</span>
+                <span className="min-w-0 truncate text-[13px] text-[#475569]">{[r.destination, r.reason].filter(Boolean).join(' · ')}</span>
                 <div className="ml-auto flex shrink-0 gap-1">
                   <button
                     type="button"
                     onClick={() => void review(r.id, 'approved')}
                     disabled={busyId === r.id}
-                    className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[10px] font-bold text-white disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#059669] px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50"
                   >
                     <Check className="h-3 w-3" /> 승인
                   </button>
@@ -193,7 +193,7 @@ export function AttendanceManageCard({ staff, paused, onChanged }: { staff: Staf
                     type="button"
                     onClick={() => void review(r.id, 'rejected')}
                     disabled={busyId === r.id}
-                    className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-2.5 py-1 text-[10px] font-bold text-white disabled:opacity-50"
+                    className="inline-flex items-center gap-1 rounded-full bg-[#e11d48] px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50"
                   >
                     <X className="h-3 w-3" /> 반려
                   </button>
@@ -205,15 +205,15 @@ export function AttendanceManageCard({ staff, paused, onChanged }: { staff: Staf
       </div>
 
       {/* 잠시 멈춤 관리 */}
-      <div className="rounded-xl border border-slate-800 bg-white p-3">
-        <div className="mb-2 text-[12px] font-bold text-slate-100">
-          잠시 멈춤 <span className="font-medium text-slate-500">(멈춤 중 {paused.length}명 — 출근현황 제외)</span>
+      <div className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5 text-[#0e1e3a]">
+        <div className="mb-2 text-[15px] font-extrabold text-[#0e1e3a]">
+          잠시 멈춤 <span className="text-[12px] font-semibold text-[#64748b]">멈춤 중 {paused.length}명 · 출근현황 제외</span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <select
             value={pauseSel}
             onChange={(e) => setPauseSel(e.target.value)}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-slate-800 bg-white px-2 text-[12px] font-semibold text-slate-100 outline-none"
+            className="h-10 min-w-0 flex-1 rounded-xl border border-[#e2e8f0] bg-white px-3 text-[14px] font-semibold text-[#0e1e3a] outline-none"
           >
             <option value="">— 멈출 직원 선택 —</option>
             {pausable.map((s) => (
@@ -226,7 +226,7 @@ export function AttendanceManageCard({ staff, paused, onChanged }: { staff: Staf
             type="button"
             onClick={() => void doPause()}
             disabled={!pauseSel || busyId === pauseSel}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#475569] px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#475569] px-3.5 py-2.5 text-[13px] font-bold text-white disabled:opacity-50"
           >
             <Pause className="h-3.5 w-3.5" /> 멈춤
           </button>
@@ -234,14 +234,14 @@ export function AttendanceManageCard({ staff, paused, onChanged }: { staff: Staf
         {paused.length > 0 ? (
           <div className="mt-2 space-y-1">
             {paused.map((p) => (
-              <div key={p.staffId} className="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12px]">
-                <span className="font-semibold text-slate-100">{p.staffName || '직원'}</span>
-                <span className="text-[10px] text-slate-500">멈춤 중</span>
+              <div key={p.staffId} className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-[14px]">
+                <span className="font-bold text-[#0e1e3a]">{p.staffName || '직원'}</span>
+                <span className="text-[12px] text-[#64748b]">멈춤 중</span>
                 <button
                   type="button"
                   onClick={() => void doResume(p.staffId)}
                   disabled={busyId === p.staffId}
-                  className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-1 text-[10px] font-bold text-white disabled:opacity-50"
+                  className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-[#059669] px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-50"
                 >
                   <Play className="h-3 w-3" /> 재개
                 </button>
@@ -250,6 +250,6 @@ export function AttendanceManageCard({ staff, paused, onChanged }: { staff: Staf
           </div>
         ) : null}
       </div>
-    </div>
+    </>
   )
 }
