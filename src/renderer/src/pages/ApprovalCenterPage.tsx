@@ -32,7 +32,7 @@ const PRIORITY_STYLES: Record<ApprovalPriority, string> = {
   P0: 'border-rose-500/30 bg-rose-500/10 text-rose-300',
   P1: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
   P2: 'border-sky-500/30 bg-sky-500/10 text-sky-300',
-  P3: 'border-slate-600/40 bg-slate-700/20 text-slate-300'
+  P3: 'border-[#e2e8f0] bg-[#f1f5f9] text-[#334155]'
 }
 
 const RISK_STYLES: Record<ApprovalRiskLevel, string> = {
@@ -43,13 +43,13 @@ const RISK_STYLES: Record<ApprovalRiskLevel, string> = {
 }
 
 const LOG_STYLES: Record<ApprovalLogType, { label: string; className: string }> = {
-  created: { label: '생성됨', className: 'text-slate-300' },
+  created: { label: '생성됨', className: 'text-[#334155]' },
   approved: { label: '승인됨', className: 'text-emerald-300' },
   rejected: { label: '반려됨', className: 'text-rose-300' },
   deferred: { label: '연기됨', className: 'text-sky-300' },
-  'reason-added': { label: '사유 추가', className: 'text-indigo-300' },
+  'reason-added': { label: '사유 추가', className: 'text-[#b3d4ff]' },
   'reason-cleared': { label: '사유 삭제', className: 'text-amber-300' },
-  imported: { label: '가져옴', className: 'text-indigo-300' },
+  imported: { label: '가져옴', className: 'text-[#b3d4ff]' },
   reset: { label: '초기화', className: 'text-amber-300' }
 }
 
@@ -167,10 +167,10 @@ export default function ApprovalCenterPage(): JSX.Element {
           key={status}
           title={`${STATUS_LABELS[status]} 승인`}
           icon={STATUS_SECTION_ICON[status]}
-          action={<span className="text-[13px] text-slate-500">{grouped[status].length}건</span>}
+          action={<span className="text-[13px] text-[#64748b]">{grouped[status].length}건</span>}
         >
           {grouped[status].length === 0 ? (
-            <p className="text-[15px] text-slate-500">{STATUS_LABELS[status]} 항목이 없습니다.</p>
+            <p className="text-[15px] text-[#64748b]">{STATUS_LABELS[status]} 항목이 없습니다.</p>
           ) : (
             <div className="space-y-3">
               {grouped[status].map((item) => (
@@ -183,10 +183,10 @@ export default function ApprovalCenterPage(): JSX.Element {
 
       <Card
         title="의사결정 이력"
-        action={<span className="text-[13px] text-slate-500">이벤트 {snapshot.eventLog.length}건</span>}
+        action={<span className="text-[13px] text-[#64748b]">이벤트 {snapshot.eventLog.length}건</span>}
       >
         {snapshot.eventLog.length === 0 ? (
-          <p className="text-[15px] text-slate-500">아직 의사결정이 없습니다. 항목을 승인, 반려 또는 연기하면 이력이 기록됩니다.</p>
+          <p className="text-[15px] text-[#64748b]">아직 의사결정이 없습니다. 항목을 승인, 반려 또는 연기하면 이력이 기록됩니다.</p>
         ) : (
           <ol className="space-y-2">
             {snapshot.eventLog.map((entry) => {
@@ -194,13 +194,13 @@ export default function ApprovalCenterPage(): JSX.Element {
               return (
                 <li
                   key={entry.id}
-                  className="flex items-start justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2"
+                  className="flex items-start justify-between gap-3 rounded-lg border border-[#e2e8f0] bg-white/40 px-3 py-2"
                 >
                   <div className="min-w-0">
                     <div className={['text-[13px] font-medium', meta.className].join(' ')}>{meta.label}</div>
-                    <div className="truncate text-[15px] text-slate-300">{entry.message}</div>
+                    <div className="truncate text-[15px] text-[#334155]">{entry.message}</div>
                   </div>
-                  <span className="shrink-0 text-[13px] text-slate-600">{formatTimestamp(entry.createdAt)}</span>
+                  <span className="shrink-0 text-[13px] text-[#94a3b8]">{formatTimestamp(entry.createdAt)}</span>
                 </li>
               )
             })}
@@ -229,21 +229,21 @@ function ApprovalCard({ item }: { item: ApprovalItem }): JSX.Element {
   ].filter(Boolean) as Array<{ icon: ReactNode; label: string }>
 
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/40 p-3">
+    <div className="rounded-lg border border-[#e2e8f0] bg-white/40 p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[15px] font-semibold text-slate-100">{item.title}</span>
+            <span className="text-[15px] font-semibold text-[#0e1e3a]">{item.title}</span>
             <StatusBadge status={item.status} />
             <PriorityBadge priority={item.priority} />
             <RiskBadge risk={item.riskLevel} />
             <Chip>{item.category}</Chip>
           </div>
-          {item.description ? <p className="mt-1 text-[15px] text-slate-400">{item.description}</p> : null}
+          {item.description ? <p className="mt-1 text-[15px] text-[#475569]">{item.description}</p> : null}
         </div>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-slate-500">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-[#64748b]">
         <span className="flex items-center gap-1">
           <User className="h-3 w-3" />
           {item.requestedByRole} · {item.source}
@@ -253,16 +253,16 @@ function ApprovalCard({ item }: { item: ApprovalItem }): JSX.Element {
       </div>
 
       {item.impactSummary ? (
-        <p className="mt-2 text-[13px] text-slate-400">
-          <span className="text-slate-500">영향: </span>
+        <p className="mt-2 text-[13px] text-[#475569]">
+          <span className="text-[#64748b]">영향: </span>
           {item.impactSummary}
         </p>
       ) : null}
 
       {related.length > 0 ? (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-slate-500">
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-[#64748b]">
           {related.map((r, i) => (
-            <span key={i} className="flex items-center gap-1 rounded-md border border-slate-800 bg-slate-950/40 px-2 py-0.5">
+            <span key={i} className="flex items-center gap-1 rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2 py-0.5">
               {r.icon}
               {r.label}
             </span>
@@ -272,15 +272,15 @@ function ApprovalCard({ item }: { item: ApprovalItem }): JSX.Element {
 
       {/* Decision reason */}
       {item.decisionReason ? (
-        <div className="mt-2 flex items-start justify-between gap-2 rounded-md border border-indigo-500/20 bg-indigo-500/10 px-2.5 py-1.5 text-[13px] text-indigo-200">
+        <div className="mt-2 flex items-start justify-between gap-2 rounded-md border border-[#cfe3ff] bg-[#e8f3ff] px-2.5 py-1.5 text-[13px] text-[#1957c2]">
           <span>
-            <span className="text-indigo-300/70">사유: </span>
+            <span className="text-[#b3d4ff]/70">사유: </span>
             {item.decisionReason}
           </span>
           <button
             type="button"
             onClick={() => approvalRepository.clearDecisionReason(item.approvalId)}
-            className="shrink-0 text-indigo-300/70 transition hover:text-indigo-200"
+            className="shrink-0 text-[#7ab0f5] transition hover:text-[#1b64da]"
             aria-label="결정 사유 삭제"
           >
             <Eraser className="h-3.5 w-3.5" />
@@ -294,12 +294,12 @@ function ApprovalCard({ item }: { item: ApprovalItem }): JSX.Element {
             onChange={(e) => setReasonDraft(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submitReason()}
             placeholder="결정 사유 추가…"
-            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1 text-[13px] text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+            className="min-w-0 flex-1 rounded-md border border-[#cbd5e1] bg-white/60 px-2 py-1 text-[13px] text-[#1e293b] placeholder:text-[#94a3b8] focus:border-[#2272eb]/50 focus:outline-none"
           />
           <button
             type="button"
             onClick={submitReason}
-            className="inline-flex items-center rounded-md border border-slate-700 bg-slate-800/60 px-2 py-1 text-slate-300 transition hover:bg-slate-700/60"
+            className="inline-flex items-center rounded-md border border-[#cbd5e1] bg-[#f1f5f9] px-2 py-1 text-[#334155] transition hover:bg-[#e2e8f0]"
             aria-label="결정 사유 추가"
           >
             <MessageSquarePlus className="h-3.5 w-3.5" />
@@ -375,7 +375,7 @@ function NewApprovalForm(): JSX.Element {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="승인 제목…"
-            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-[15px] text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+            className="min-w-0 flex-1 rounded-md border border-[#cbd5e1] bg-white/60 px-2 py-1.5 text-[15px] text-[#1e293b] placeholder:text-[#94a3b8] focus:border-[#2272eb]/50 focus:outline-none"
           />
           <Select value={category} onChange={(v) => setCategory(v as ApprovalCategory)} options={CATEGORIES} />
           <Select value={priority} onChange={(v) => setPriority(v as ApprovalPriority)} options={PRIORITIES} />
@@ -392,7 +392,7 @@ function NewApprovalForm(): JSX.Element {
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="설명 (선택)"
-            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-[15px] text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+            className="min-w-0 flex-1 rounded-md border border-[#cbd5e1] bg-white/60 px-2 py-1.5 text-[15px] text-[#1e293b] placeholder:text-[#94a3b8] focus:border-[#2272eb]/50 focus:outline-none"
           />
           <input
             type="text"
@@ -400,7 +400,7 @@ function NewApprovalForm(): JSX.Element {
             onChange={(e) => setImpactSummary(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && submit()}
             placeholder="영향 요약 (선택)"
-            className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-[15px] text-slate-200 placeholder:text-slate-600 focus:border-indigo-500/50 focus:outline-none"
+            className="min-w-0 flex-1 rounded-md border border-[#cbd5e1] bg-white/60 px-2 py-1.5 text-[15px] text-[#1e293b] placeholder:text-[#94a3b8] focus:border-[#2272eb]/50 focus:outline-none"
           />
           <ActionButton variant="primary" onClick={submit}>
             요청 생성
@@ -428,7 +428,7 @@ function Select({
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="rounded-md border border-slate-700 bg-slate-900/60 px-2 py-1.5 text-[13px] text-slate-200 focus:border-indigo-500/50 focus:outline-none"
+      className="rounded-md border border-[#cbd5e1] bg-white/60 px-2 py-1.5 text-[13px] text-[#1e293b] focus:border-[#2272eb]/50 focus:outline-none"
     >
       {options.map((o) => (
         <option key={o} value={o}>
@@ -442,12 +442,12 @@ function Select({
 
 function StatTile({ icon, label, value }: { icon?: ReactNode; label: string; value: ReactNode }): JSX.Element {
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900/40 px-3 py-2.5">
-      <div className="flex items-center gap-1.5 text-[13px] text-slate-500">
-        <span className="text-slate-400">{icon}</span>
+    <div className="rounded-lg border border-[#e2e8f0] bg-white/40 px-3 py-2.5">
+      <div className="flex items-center gap-1.5 text-[13px] text-[#64748b]">
+        <span className="text-[#475569]">{icon}</span>
         {label}
       </div>
-      <div className="mt-1 text-lg font-semibold text-slate-200">{value}</div>
+      <div className="mt-1 text-lg font-semibold text-[#1e293b]">{value}</div>
     </div>
   )
 }
@@ -478,7 +478,7 @@ function RiskBadge({ risk }: { risk: ApprovalRiskLevel }): JSX.Element {
 
 function Chip({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <span className="rounded-full border border-slate-700 bg-slate-800/40 px-2 py-0.5 text-[12.5px] font-medium text-slate-400">
+    <span className="rounded-full border border-[#cbd5e1] bg-[#f1f5f9] px-2 py-0.5 text-[12.5px] font-medium text-[#475569]">
       {children}
     </span>
   )
@@ -487,8 +487,8 @@ function Chip({ children }: { children: ReactNode }): JSX.Element {
 type ButtonVariant = 'default' | 'primary' | 'danger'
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  default: 'border-slate-700 bg-slate-800/60 text-slate-200 hover:bg-slate-700/60',
-  primary: 'border-indigo-500/30 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25',
+  default: 'border-[#cbd5e1] bg-white text-[#1e293b] hover:bg-[#f1f5f9]',
+  primary: 'border-[#2272eb] bg-[#2272eb] text-white hover:bg-[#1b64da]',
   danger: 'border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
 }
 

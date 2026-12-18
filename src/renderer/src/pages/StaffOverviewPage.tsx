@@ -84,23 +84,23 @@ export default function StaffOverviewPage(): JSX.Element {
       {/* 직원 목록 — 모바일: 전체 폭, 직원 선택 시 숨김(2단계) / 데스크톱: 왼쪽 고정 열 */}
       <div
         className={[
-          'w-full shrink-0 flex-col rounded-2xl border border-slate-800 bg-white shadow-sm lg:flex lg:w-64',
+          'w-full shrink-0 flex-col rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] lg:flex lg:w-64',
           selected ? 'hidden' : 'flex'
         ].join(' ')}
       >
-        <div className="border-b border-slate-800 p-3">
+        <div className="border-b border-[#e2e8f0] p-3">
           <div className="mb-2 flex items-center gap-2">
-            <Users className="h-4 w-4 text-[#b0821f]" />
-            <h2 className="text-[15px] font-extrabold text-slate-100">직원 현황</h2>
-            <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[12px] font-bold text-slate-500">{staff.length}명</span>
+            <Users className="h-4 w-4 text-[#1b64da]" />
+            <h2 className="text-[15px] font-extrabold text-[#0e1e3a]">직원 현황</h2>
+            <span className="ml-auto rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[12px] font-bold text-[#64748b]">{staff.length}명</span>
           </div>
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5">
-            <Search className="h-3.5 w-3.5 text-slate-500" />
+          <div className="flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2 py-1.5">
+            <Search className="h-3.5 w-3.5 text-[#64748b]" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="이름/전화 검색"
-              className="w-full bg-transparent text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500"
+              className="w-full bg-transparent text-[13.5px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]"
             />
           </div>
         </div>
@@ -112,36 +112,36 @@ export default function StaffOverviewPage(): JSX.Element {
               onClick={() => void pick(s)}
               className={[
                 'flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left transition',
-                selected?.id === s.id ? 'bg-[#2272eb] text-white' : 'hover:bg-slate-950'
+                selected?.id === s.id ? 'bg-[#2272eb] text-white' : 'hover:bg-[#f8fafc]'
               ].join(' ')}
             >
               <span
                 className={[
                   'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13.5px] font-bold',
-                  selected?.id === s.id ? 'bg-[#2272eb] text-white' : 'bg-slate-100 text-slate-500'
+                  selected?.id === s.id ? 'bg-[#2272eb] text-white' : 'bg-[#f1f5f9] text-[#64748b]'
                 ].join(' ')}
               >
                 {s.name.slice(0, 1)}
               </span>
               <span className="min-w-0">
-                <span className={['block truncate text-[14.5px] font-bold', selected?.id === s.id ? 'text-white' : 'text-slate-100'].join(' ')}>{s.name}</span>
-                <span className={['block text-[12px]', selected?.id === s.id ? 'text-slate-300' : 'text-slate-500'].join(' ')}>
+                <span className={['block truncate text-[14.5px] font-bold', selected?.id === s.id ? 'text-white' : 'text-[#0e1e3a]'].join(' ')}>{s.name}</span>
+                <span className={['block text-[12px]', selected?.id === s.id ? 'text-[#334155]' : 'text-[#64748b]'].join(' ')}>
                   {ROLE_LABEL[s.role as keyof typeof ROLE_LABEL] ?? s.role}
                 </span>
               </span>
             </button>
           ))}
-          {filtered.length === 0 ? <p className="p-3 text-center text-[13.5px] text-slate-500">검색 결과 없음</p> : null}
+          {filtered.length === 0 ? <p className="p-3 text-center text-[13.5px] text-[#64748b]">검색 결과 없음</p> : null}
         </div>
       </div>
 
       {/* 선택 직원 상세 — 모바일: 선택 시 전체 화면(2단계) / 데스크톱: 오른쪽 열 */}
       <div className={['min-w-0 flex-1', selected ? '' : 'hidden lg:block'].join(' ')}>
         {!selected ? (
-          <div className="flex h-full items-center justify-center rounded-2xl border border-dashed border-slate-700 bg-slate-950/50">
+          <div className="flex h-full items-center justify-center rounded-2xl border border-dashed border-[#cbd5e1] bg-[#f8fafc]/50">
             <div className="text-center">
               
-              <p className="mt-2 text-[15px] font-semibold text-slate-400">왼쪽에서 직원을 선택하세요</p>
+              <p className="mt-2 text-[15px] font-semibold text-[#475569]">왼쪽에서 직원을 선택하세요</p>
             </div>
           </div>
         ) : (
@@ -160,12 +160,12 @@ export default function StaffOverviewPage(): JSX.Element {
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2272eb] text-[15px] font-black text-[#0e1e3a]">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#2272eb] text-[15px] font-black text-white">
                   {selected.name.slice(0, 1)}
                 </span>
                 <div>
                   <div className="text-[15px] font-extrabold text-[#0e1e3a]">{selected.name}</div>
-                  <div className="text-[12.5px] text-slate-300">
+                  <div className="text-[12.5px] text-[#334155]">
                     {ROLE_LABEL[selected.role as keyof typeof ROLE_LABEL] ?? selected.role}
                     {selected.phone ? (
                       <span className="ml-2 inline-flex items-center gap-1">
@@ -186,7 +186,7 @@ export default function StaffOverviewPage(): JSX.Element {
             </div>
 
             {loading ? (
-              <div className="flex items-center gap-2 rounded-2xl border border-slate-800 bg-white p-6 text-[15px] text-slate-500">
+              <div className="flex items-center gap-2 rounded-2xl border border-[#e2e8f0] bg-white p-6 text-[15px] text-[#64748b]">
                 <Loader2 className="h-4 w-4 animate-spin" /> {selected.name} 님의 데이터를 불러오는 중…
               </div>
             ) : overview ? (
@@ -200,8 +200,8 @@ export default function StaffOverviewPage(): JSX.Element {
                 </div>
 
                 {/* 탭 */}
-                <div className="rounded-2xl border border-slate-800 bg-white shadow-sm">
-                  <div className="flex border-b border-slate-800">
+                <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]">
+                  <div className="flex border-b border-[#e2e8f0]">
                     {TABS.map((t) => {
                       const Icon = t.icon
                       return (
@@ -211,7 +211,7 @@ export default function StaffOverviewPage(): JSX.Element {
                           onClick={() => setTab(t.key)}
                           className={[
                             'flex flex-1 items-center justify-center gap-1 whitespace-nowrap px-1 py-2.5 text-[13.5px] font-bold transition sm:gap-1.5 sm:px-2',
-                            tab === t.key ? 'border-b-2 border-[#2272eb] text-[#b0821f]' : 'text-slate-500 hover:text-slate-300'
+                            tab === t.key ? 'border-b-2 border-[#2272eb] text-[#1b64da]' : 'text-[#64748b] hover:text-[#334155]'
                           ].join(' ')}
                         >
                           <Icon className="h-3.5 w-3.5" /> {t.label}
@@ -225,10 +225,10 @@ export default function StaffOverviewPage(): JSX.Element {
                         <Empty text="등록된 고객이 없습니다." />
                       ) : (
                         <>
-                          <p className="mb-1.5 text-[12.5px] text-slate-500">행을 누르면 주민번호·주소·병력·첨부서류까지 전체 정보를 볼 수 있습니다.</p>
+                          <p className="mb-1.5 text-[12.5px] text-[#64748b]">행을 누르면 주민번호·주소·병력·첨부서류까지 전체 정보를 볼 수 있습니다.</p>
                           <table className="w-full text-left text-[13.5px]">
                             <thead>
-                              <tr className="text-[12.5px] text-slate-500">
+                              <tr className="text-[12.5px] text-[#64748b]">
                                 <th className="py-1.5 font-semibold">이름</th>
                                 <th className="font-semibold">전화</th>
                                 <th className="font-semibold">유입</th>
@@ -236,18 +236,18 @@ export default function StaffOverviewPage(): JSX.Element {
                                 <th></th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-800/50">
+                            <tbody className="divide-y divide-[#e2e8f0]/50">
                               {overview.customers.map((c) => (
                                 <tr
                                   key={c.id}
                                   onClick={() => setDetailId(c.id)}
-                                  className="cursor-pointer transition hover:bg-slate-950"
+                                  className="cursor-pointer transition hover:bg-[#f8fafc]"
                                 >
-                                  <td className="py-2 font-bold text-slate-100">{c.name}</td>
-                                  <td className="text-slate-300">{c.phone ?? '-'}</td>
-                                  <td className="text-slate-400">{c.source ?? '-'}</td>
-                                  <td className="text-slate-400">{new Date(c.createdAt).toLocaleDateString('ko-KR')}</td>
-                                  <td className="text-right text-slate-400">
+                                  <td className="py-2 font-bold text-[#0e1e3a]">{c.name}</td>
+                                  <td className="text-[#334155]">{c.phone ?? '-'}</td>
+                                  <td className="text-[#475569]">{c.source ?? '-'}</td>
+                                  <td className="text-[#475569]">{new Date(c.createdAt).toLocaleDateString('ko-KR')}</td>
+                                  <td className="text-right text-[#475569]">
                                     <ChevronRight className="ml-auto h-3.5 w-3.5" />
                                   </td>
                                 </tr>
@@ -272,15 +272,15 @@ export default function StaffOverviewPage(): JSX.Element {
                       ) : (
                         <ul className="space-y-2">
                           {overview.consultations.map((c) => (
-                            <li key={c.id} className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+                            <li key={c.id} className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
                               <div className="flex items-center justify-between">
-                                <span className="text-[13.5px] font-bold text-slate-100">
+                                <span className="text-[13.5px] font-bold text-[#0e1e3a]">
                                   {c.customerName ?? '고객'}
-                                  {c.type ? <span className="ml-1.5 text-[12px] font-medium text-slate-500">{c.type}</span> : null}
+                                  {c.type ? <span className="ml-1.5 text-[12px] font-medium text-[#64748b]">{c.type}</span> : null}
                                 </span>
-                                <span className="text-[12px] text-slate-500">{dt(c.createdAt)}</span>
+                                <span className="text-[12px] text-[#64748b]">{dt(c.createdAt)}</span>
                               </div>
-                              <p className="mt-1 line-clamp-2 text-[13.5px] leading-5 text-slate-300">{c.summary}</p>
+                              <p className="mt-1 line-clamp-2 text-[13.5px] leading-5 text-[#334155]">{c.summary}</p>
                             </li>
                           ))}
                         </ul>
@@ -295,10 +295,10 @@ export default function StaffOverviewPage(): JSX.Element {
                           <PerfCell label={`${CATEGORY_LABEL['short-term']} (60% 반영)`} value={krw(overview.perf.shortTerm)} />
                         </div>
                         <div className="flex items-center justify-between rounded-xl border border-[#e2e8f0] bg-white px-4 py-3">
-                          <span className="text-[13.5px] font-bold text-slate-300">{month} 총매출 (생보+손보+단기납×60%)</span>
+                          <span className="text-[13.5px] font-bold text-[#334155]">{month} 총매출 (생보+손보+단기납×60%)</span>
                           <span className="text-lg font-black text-[#2272eb]">{krw(overview.perf.total)}</span>
                         </div>
-                        <p className="text-[12.5px] text-slate-500">
+                        <p className="text-[12.5px] text-[#64748b]">
                           {overview.perf.source === 'excel' ? '관리자 엑셀 업로드 값 기준 (본인 입력보다 우선)' : overview.perf.source === 'self' ? `본인 건별 입력 ${overview.perf.contractCount}건 집계` : '이번 달 입력된 실적이 없습니다.'}
                         </p>
                       </div>
@@ -311,7 +311,7 @@ export default function StaffOverviewPage(): JSX.Element {
                           <PerfCell label="지각" value={`${overview.attendance.lateDays}회`} />
                           <PerfCell label="벌금 누적" value={krw(overview.attendance.lateFee)} />
                         </div>
-                        <p className="text-[12.5px] text-slate-500">최근 출근: {dt(overview.attendance.lastCheckIn)} · 상세 기록은 출퇴근 관리 화면에서 확인하세요.</p>
+                        <p className="text-[12.5px] text-[#64748b]">최근 출근: {dt(overview.attendance.lastCheckIn)} · 상세 기록은 출퇴근 관리 화면에서 확인하세요.</p>
                       </div>
                     ) : null}
                   </div>
@@ -340,7 +340,7 @@ function ScheduleList({ schedules }: { schedules: StaffOverview['schedules'] }):
     <div className="space-y-3">
       {upcoming.length > 0 ? (
         <div>
-          <div className="mb-1.5 text-[12.5px] font-bold text-[#b0821f]">예정 {upcoming.length}건</div>
+          <div className="mb-1.5 text-[12.5px] font-bold text-[#1b64da]">예정 {upcoming.length}건</div>
           <ul className="space-y-2">
             {upcoming.map((s) => (
               <ScheduleItem key={s.id} s={s} past={false} />
@@ -350,7 +350,7 @@ function ScheduleList({ schedules }: { schedules: StaffOverview['schedules'] }):
       ) : null}
       {past.length > 0 ? (
         <div>
-          <div className="mb-1.5 text-[12.5px] font-bold text-slate-500">지난 일정 {past.length}건</div>
+          <div className="mb-1.5 text-[12.5px] font-bold text-[#64748b]">지난 일정 {past.length}건</div>
           <ul className="space-y-2">
             {past.map((s) => (
               <ScheduleItem key={s.id} s={s} past />
@@ -366,21 +366,21 @@ const SCHEDULE_STATUS_LABEL: Record<string, string> = { planned: '예정', compl
 
 function ScheduleItem({ s, past }: { s: StaffOverview['schedules'][number]; past: boolean }): JSX.Element {
   return (
-    <li className={['flex items-center gap-3 rounded-xl border border-slate-800 px-3 py-2', past ? 'bg-white opacity-80' : 'bg-slate-950'].join(' ')}>
+    <li className={['flex items-center gap-3 rounded-xl border border-[#e2e8f0] px-3 py-2', past ? 'bg-white opacity-80' : 'bg-[#f8fafc]'].join(' ')}>
       <span className="rounded-lg bg-[#2272eb] px-2 py-1 text-[12px] font-bold text-white">
         {SCHEDULE_TYPE_LABEL[s.type as keyof typeof SCHEDULE_TYPE_LABEL] ?? s.type}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14.5px] font-bold text-slate-100">{s.customerName ?? s.title ?? '일정'}</span>
+        <span className="block truncate text-[14.5px] font-bold text-[#0e1e3a]">{s.customerName ?? s.title ?? '일정'}</span>
         {s.location ? (
-          <span className="flex items-center gap-1 text-[12px] text-slate-500">
+          <span className="flex items-center gap-1 text-[12px] text-[#64748b]">
             <MapPin className="h-3 w-3" />
             {s.location}
           </span>
         ) : null}
       </span>
       <span className="shrink-0 text-right">
-        <span className="block text-[13.5px] font-semibold text-slate-300">{dt(s.startsAt)}</span>
+        <span className="block text-[13.5px] font-semibold text-[#334155]">{dt(s.startsAt)}</span>
         {s.status && s.status !== 'planned' ? (
           <span className={['text-[12px] font-bold', s.status === 'cancelled' ? 'text-rose-500' : 'text-emerald-600'].join(' ')}>
             {SCHEDULE_STATUS_LABEL[s.status] ?? s.status}
@@ -507,11 +507,11 @@ function CustomerDetailModal({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div
-        className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-slate-800 bg-white p-4 shadow-xl sm:rounded-2xl sm:p-5"
+        className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-[#e2e8f0] bg-white p-4 shadow-xl sm:rounded-2xl sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-100">
+          <h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-[#0e1e3a]">
              고객 상세{editing ? ' · 수정' : ''}
           </h3>
           <div className="flex items-center gap-1.5">
@@ -519,14 +519,14 @@ function CustomerDetailModal({
               <button
                 type="button"
                 onClick={startEdit}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1 text-[13.5px] font-bold text-[#b0821f] hover:bg-slate-950"
+                className="inline-flex items-center gap-1 rounded-lg border border-[#e2e8f0] px-2.5 py-1 text-[13.5px] font-bold text-[#1b64da] hover:bg-[#f8fafc]"
               >
                  수정
               </button>
             ) : null}
             {editing ? (
               <>
-                <button type="button" onClick={cancelEdit} disabled={saving} className="rounded-lg px-2.5 py-1 text-[13.5px] font-semibold text-slate-500 hover:text-slate-100">
+                <button type="button" onClick={cancelEdit} disabled={saving} className="rounded-lg px-2.5 py-1 text-[13.5px] font-semibold text-[#64748b] hover:text-[#0e1e3a]">
                   취소
                 </button>
                 <button
@@ -539,21 +539,21 @@ function CustomerDetailModal({
                 </button>
               </>
             ) : null}
-            <button type="button" onClick={onClose} aria-label="닫기" className="rounded-lg p-1 text-slate-400 hover:text-slate-100">
+            <button type="button" onClick={onClose} aria-label="닫기" className="rounded-lg p-1 text-[#475569] hover:text-[#0e1e3a]">
               <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
         {loading ? (
-          <div className="flex items-center gap-2 py-8 text-[15px] text-slate-500">
+          <div className="flex items-center gap-2 py-8 text-[15px] text-[#64748b]">
             <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
           </div>
         ) : !customer ? (
           <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-[14.5px] text-rose-700">고객 정보를 찾을 수 없습니다.</div>
         ) : editing && form ? (
           <div className="space-y-2.5">
-            <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] leading-4 text-amber-800">
+            <p className="rounded-lg border border-[#fcd34d] bg-amber-50 px-3 py-2 text-[12.5px] leading-4 text-amber-800">
               관리자 수정입니다. 저장하면 담당 직원 화면에도 즉시 반영됩니다.
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -571,13 +571,13 @@ function CustomerDetailModal({
             <EditField label="병력" value={form.medicalHistory} onChange={(v) => setField('medicalHistory', v)} wide multiline />
             <EditField label="메모" value={form.memo} onChange={(v) => setField('memo', v)} wide multiline />
             {editErr ? <div className="text-[13.5px] font-medium text-rose-600">{editErr}</div> : null}
-            <p className="text-[12.5px] text-slate-500">첨부 서류는 담당 직원이 관리합니다(여기서 수정 불가).</p>
+            <p className="text-[12.5px] text-[#64748b]">첨부 서류는 담당 직원이 관리합니다(여기서 수정 불가).</p>
           </div>
         ) : (
           <div className="space-y-3">
             <div className="rounded-xl border border-[#e2e8f0] bg-white px-4 py-3">
               <div className="text-[16px] font-extrabold text-[#0e1e3a]">{customer.name}</div>
-              <div className="mt-0.5 text-[13.5px] text-slate-300">
+              <div className="mt-0.5 text-[13.5px] text-[#334155]">
                 {customer.phone ?? '전화 없음'}
                 {rrn ? <span className="ml-2">· 만 {rrn.age}세 · {rrn.gender}</span> : null}
               </div>
@@ -596,10 +596,10 @@ function CustomerDetailModal({
             <DetailField label="메모" value={customer.memo} wide />
             {customer.registeredInsurers.length > 0 ? (
               <div>
-                <div className="mb-1 text-[12.5px] font-semibold text-slate-500">등록 보험사</div>
+                <div className="mb-1 text-[12.5px] font-semibold text-[#64748b]">등록 보험사</div>
                 <div className="flex flex-wrap gap-1.5">
                   {customer.registeredInsurers.map((n) => (
-                    <span key={n} className="rounded-full border border-slate-800 bg-slate-950 px-2.5 py-1 text-[12.5px] font-medium text-slate-300">{n}</span>
+                    <span key={n} className="rounded-full border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1 text-[12.5px] font-medium text-[#334155]">{n}</span>
                   ))}
                 </div>
               </div>
@@ -607,11 +607,11 @@ function CustomerDetailModal({
 
             {/* 첨부서류 */}
             <div>
-              <div className="mb-1.5 flex items-center gap-1 text-[12.5px] font-semibold text-slate-500">
+              <div className="mb-1.5 flex items-center gap-1 text-[12.5px] font-semibold text-[#64748b]">
                  첨부 서류 {customer.attachments.length}건
               </div>
               {customer.attachments.length === 0 ? (
-                <p className="text-[13.5px] text-slate-500">첨부된 서류가 없습니다.</p>
+                <p className="text-[13.5px] text-[#64748b]">첨부된 서류가 없습니다.</p>
               ) : (
                 <div className="grid grid-cols-3 gap-2">
                   {customer.attachments.map((a) => {
@@ -622,14 +622,14 @@ function CustomerDetailModal({
                         href={url ?? undefined}
                         target="_blank"
                         rel="noreferrer"
-                        className={['group relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950 text-center', url ? 'cursor-pointer hover:border-[#2272eb]' : 'cursor-not-allowed opacity-60'].join(' ')}
+                        className={['group relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border border-[#e2e8f0] bg-[#f8fafc] text-center', url ? 'cursor-pointer hover:border-[#2272eb]' : 'cursor-not-allowed opacity-60'].join(' ')}
                       >
                         {a.kind === 'image' && url ? (
                           <img src={url} alt={a.name} className="h-full w-full object-cover" />
                         ) : a.kind === 'image' ? (
-                          <ImageIcon className="h-6 w-6 text-slate-400" />
+                          <ImageIcon className="h-6 w-6 text-[#475569]" />
                         ) : (
-                          <FileText className="h-6 w-6 text-slate-400" />
+                          <FileText className="h-6 w-6 text-[#475569]" />
                         )}
                         <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 truncate bg-black/60 px-1 py-0.5 text-[11px] text-white">
                           {url ? <ExternalLink className="h-2.5 w-2.5" /> : null}
@@ -650,9 +650,9 @@ function CustomerDetailModal({
 
 function DetailField({ label, value, wide }: { label: string; value?: string; wide?: boolean }): JSX.Element {
   return (
-    <div className={['rounded-xl border border-slate-800 bg-slate-950 px-3 py-2', wide ? 'col-span-2' : ''].join(' ')}>
-      <div className="text-[12px] font-semibold text-slate-500">{label}</div>
-      <div className="mt-0.5 whitespace-pre-wrap text-[13.5px] font-medium text-slate-100">{value?.trim() ? value : '-'}</div>
+    <div className={['rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2', wide ? 'col-span-2' : ''].join(' ')}>
+      <div className="text-[12px] font-semibold text-[#64748b]">{label}</div>
+      <div className="mt-0.5 whitespace-pre-wrap text-[13.5px] font-medium text-[#0e1e3a]">{value?.trim() ? value : '-'}</div>
     </div>
   )
 }
@@ -676,14 +676,14 @@ function EditField({
 }): JSX.Element {
   return (
     <label className={['block', wide ? 'col-span-2' : ''].join(' ')}>
-      <span className="mb-0.5 block text-[12px] font-semibold text-slate-500">{label}</span>
+      <span className="mb-0.5 block text-[12px] font-semibold text-[#64748b]">{label}</span>
       {multiline ? (
         <textarea
           value={value}
           onChange={(e) => onChange(e.target.value)}
           rows={2}
           placeholder={placeholder}
-          className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[13.5px] leading-5 text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
+          className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-[13.5px] leading-5 text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
         />
       ) : (
         <input
@@ -691,7 +691,7 @@ function EditField({
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           inputMode={inputMode}
-          className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
+          className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-[13.5px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
         />
       )}
     </label>
@@ -704,23 +704,23 @@ function truncate(s: string, n: number): string {
 
 function SummaryCard({ label, value, sub, gold, warn }: { label: string; value: string; sub?: string; gold?: boolean; warn?: boolean }): JSX.Element {
   return (
-    <div className={['rounded-2xl border p-3.5 shadow-sm', gold ? 'border-[#2272eb]/40 bg-gradient-to-br from-[#c6982f]/10 to-white' : 'border-slate-800 bg-white'].join(' ')}>
-      <div className="text-[12.5px] font-semibold text-slate-500">{label}</div>
-      <div className={['mt-1 text-xl font-black', gold ? 'text-[#b0821f]' : 'text-slate-100'].join(' ')}>{value}</div>
-      {sub ? <div className={['mt-0.5 text-[12px]', warn ? 'font-bold text-rose-600' : 'text-slate-500'].join(' ')}>{sub}</div> : null}
+    <div className={['rounded-2xl border p-3.5', gold ? 'border-[#b3d4ff] bg-[#e8f3ff]' : 'border-[#e2e8f0] bg-white'].join(' ')}>
+      <div className="text-[12.5px] font-semibold text-[#64748b]">{label}</div>
+      <div className={['mt-1 text-xl font-black', gold ? 'text-[#1b64da]' : 'text-[#0e1e3a]'].join(' ')}>{value}</div>
+      {sub ? <div className={['mt-0.5 text-[12px]', warn ? 'font-bold text-rose-600' : 'text-[#64748b]'].join(' ')}>{sub}</div> : null}
     </div>
   )
 }
 
 function PerfCell({ label, value }: { label: string; value: string }): JSX.Element {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5">
-      <div className="text-[12px] font-semibold text-slate-500">{label}</div>
-      <div className="mt-0.5 text-[14px] font-extrabold text-slate-100">{value}</div>
+    <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5">
+      <div className="text-[12px] font-semibold text-[#64748b]">{label}</div>
+      <div className="mt-0.5 text-[14px] font-extrabold text-[#0e1e3a]">{value}</div>
     </div>
   )
 }
 
 function Empty({ text }: { text: string }): JSX.Element {
-  return <p className="py-8 text-center text-[13.5px] text-slate-500">{text}</p>
+  return <p className="py-8 text-center text-[13.5px] text-[#64748b]">{text}</p>
 }

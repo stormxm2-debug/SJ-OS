@@ -157,10 +157,10 @@ export default function StaffManagePage(): JSX.Element {
       {/* 헤더 */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0e1e3a] text-white"><Users className="h-4 w-4" /></span>
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#2272eb] text-white"><Users className="h-4 w-4" /></span>
           <div>
-            <h1 className="text-[15px] font-bold text-slate-100">직원관리</h1>
-            <p className="text-[11px] text-slate-500">활동/비활동 전환은 전산 전체(출퇴근·로그인·현황)에 바로 반영됩니다.</p>
+            <h1 className="text-[15px] font-bold text-[#0e1e3a]">직원관리</h1>
+            <p className="text-[11px] text-[#64748b]">활동/비활동 전환은 전산 전체(출퇴근·로그인·현황)에 바로 반영됩니다.</p>
           </div>
         </div>
         <button
@@ -181,8 +181,8 @@ export default function StaffManagePage(): JSX.Element {
       {/* 1) 새 아이디 등록 */}
       <section className="rounded-2xl border border-[#e6eaf2] bg-white p-4 shadow-sm">
         <div className="mb-3 flex items-center gap-2">
-          <UserPlus className="h-4 w-4 text-indigo-600" />
-          <h2 className="text-[13px] font-bold text-slate-100">새 직원 아이디 등록</h2>
+          <UserPlus className="h-4 w-4 text-[#2272eb]" />
+          <h2 className="text-[13px] font-bold text-[#0e1e3a]">새 직원 아이디 등록</h2>
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -192,7 +192,7 @@ export default function StaffManagePage(): JSX.Element {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="직원 이름"
-              className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] text-[#0f172a] placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] text-[#0f172a] placeholder:text-[#475569] focus:border-[#7ab0f5] focus:outline-none focus:ring-2 focus:ring-[#2272eb]/20"
             />
           </label>
           <label className="block">
@@ -204,7 +204,7 @@ export default function StaffManagePage(): JSX.Element {
             <select
               value={role}
               onChange={(e) => setRole(e.target.value as StaffRole)}
-              className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] font-semibold text-[#0f172a] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] font-semibold text-[#0f172a] focus:border-[#7ab0f5] focus:outline-none focus:ring-2 focus:ring-[#2272eb]/20"
             >
               {roleOptions.map((r) => (
                 <option key={r} value={r}>{ROLE_LABEL[r]}</option>
@@ -217,7 +217,7 @@ export default function StaffManagePage(): JSX.Element {
               value={team}
               onChange={(e) => setTeam(e.target.value)}
               placeholder="예: 1팀 (선택)"
-              className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] text-[#0f172a] placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] text-[#0f172a] placeholder:text-[#475569] focus:border-[#7ab0f5] focus:outline-none focus:ring-2 focus:ring-[#2272eb]/20"
             />
           </label>
           <label className="block sm:col-span-2">
@@ -227,9 +227,9 @@ export default function StaffManagePage(): JSX.Element {
                 value={newPw}
                 onChange={(e) => setNewPw(e.target.value.replace(/\s/g, ''))}
                 placeholder="영문+숫자 8자 이상 (비우면 초대코드 방식)"
-                className="min-w-0 flex-1 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 font-mono text-[13px] text-[#0f172a] placeholder:font-sans placeholder:text-[#94a3b8] focus:border-indigo-400 focus:outline-none"
+                className="min-w-0 flex-1 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 font-mono text-[13px] text-[#0f172a] placeholder:font-sans placeholder:text-[#94a3b8] focus:border-[#7ab0f5] focus:outline-none"
               />
-              <button type="button" onClick={() => setNewPw(makeEasyPassword())} className="shrink-0 whitespace-nowrap rounded-xl border border-[#c6982f] bg-[#fdf7ea] px-3 text-[12px] font-bold text-[#8a6a1f]">
+              <button type="button" onClick={() => setNewPw(makeEasyPassword())} className="shrink-0 whitespace-nowrap rounded-xl border border-[#2272eb] bg-[#fdf7ea] px-3 text-[12px] font-bold text-[#8a6a1f]">
                 자동 만들기
               </button>
             </div>
@@ -240,12 +240,12 @@ export default function StaffManagePage(): JSX.Element {
           type="button"
           onClick={() => void register()}
           disabled={registering}
-          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-indigo-600 px-4 py-3 text-[14px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60 sm:w-auto"
+          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-3 text-[14px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60 sm:w-auto"
         >
           {registering ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
           {newPw.trim() ? '등록하고 비밀번호 정하기' : '등록하고 초대코드 발급'}
         </button>
-        <p className="mt-2 text-[11px] text-slate-500">
+        <p className="mt-2 text-[11px] text-[#64748b]">
           비밀번호를 정하면 직원은 <b>본인 휴대폰 번호 + 그 비밀번호</b>로 바로 로그인합니다. 비워 두면 초대코드로 직원이 직접 정합니다.
         </p>
 
@@ -265,13 +265,13 @@ export default function StaffManagePage(): JSX.Element {
             {pendingResets.map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3 py-2">
                 <div className="min-w-0">
-                  <div className="text-[12px] font-bold text-slate-100">{maskKoreanPhoneDisplay(r.normalizedPhone)}</div>
-                  <div className="text-[10px] text-slate-500">{r.requestedAt ? new Date(r.requestedAt).toLocaleString('ko-KR') : ''}</div>
+                  <div className="text-[12px] font-bold text-[#0e1e3a]">{maskKoreanPhoneDisplay(r.normalizedPhone)}</div>
+                  <div className="text-[10px] text-[#64748b]">{r.requestedAt ? new Date(r.requestedAt).toLocaleString('ko-KR') : ''}</div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPwTarget({ phone: r.normalizedPhone, name: staff.find((x) => x.phoneMasked === maskKoreanPhoneDisplay(r.normalizedPhone))?.name ?? maskKoreanPhoneDisplay(r.normalizedPhone) })}
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#0e1e3a] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#2272eb] px-2.5 py-1.5 text-[11px] font-bold text-white"
                 >
                   <KeyRound className="h-3 w-3" /> 비밀번호 정해주기
                 </button>
@@ -297,14 +297,14 @@ export default function StaffManagePage(): JSX.Element {
       {/* 2) 직원 목록 + 활동/비활동 */}
       <section className="rounded-2xl border border-[#e6eaf2] bg-white p-4 shadow-sm">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-[13px] font-bold text-slate-100">직원 목록 <span className="text-slate-400">· 활동 {activeCount}/{staff.length}</span></h2>
+          <h2 className="text-[13px] font-bold text-[#0e1e3a]">직원 목록 <span className="text-[#475569]">· 활동 {activeCount}/{staff.length}</span></h2>
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#475569]" />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="이름·연락처 검색"
-              className="w-44 rounded-lg border border-[#e2e8f0] bg-white py-1.5 pl-8 pr-2 text-[12px] text-[#0f172a] placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none"
+              className="w-44 rounded-lg border border-[#e2e8f0] bg-white py-1.5 pl-8 pr-2 text-[12px] text-[#0f172a] placeholder:text-[#475569] focus:border-[#7ab0f5] focus:outline-none"
             />
           </div>
         </div>
@@ -315,7 +315,7 @@ export default function StaffManagePage(): JSX.Element {
               key={key}
               type="button"
               onClick={() => setRoleFilter(key)}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${roleFilter === key ? 'border-[#c6982f] bg-[#fdf7ea] text-[#8a6a1f]' : 'border-[#e2e8f0] bg-white text-[#475569]'}`}
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${roleFilter === key ? 'border-[#2272eb] bg-[#fdf7ea] text-[#8a6a1f]' : 'border-[#e2e8f0] bg-white text-[#475569]'}`}
             >
               {label}
             </button>
@@ -323,9 +323,9 @@ export default function StaffManagePage(): JSX.Element {
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center gap-2 py-8 text-[12px] text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…</div>
+          <div className="flex items-center justify-center gap-2 py-8 text-[12px] text-[#64748b]"><Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…</div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[#e2e8f0] py-8 text-center text-[12px] text-slate-500">표시할 직원이 없습니다.</div>
+          <div className="rounded-xl border border-dashed border-[#e2e8f0] py-8 text-center text-[12px] text-[#64748b]">표시할 직원이 없습니다.</div>
         ) : (
           <ul className="space-y-2">
             {filtered.map((s) => {
@@ -339,7 +339,7 @@ export default function StaffManagePage(): JSX.Element {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[13px] font-bold text-slate-100">{s.name}</span>
+                      <span className="text-[13px] font-bold text-[#0e1e3a]">{s.name}</span>
                       <span className="rounded-full bg-[#eef2f7] px-1.5 py-0.5 text-[10px] font-bold text-[#334155]">{ROLE_LABEL[s.role]}</span>
                       {joined ? (
                         <span className="rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">가입완료</span>
@@ -347,7 +347,7 @@ export default function StaffManagePage(): JSX.Element {
                         <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-amber-200">초대 대기</span>
                       )}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-slate-500">{s.phoneMasked}</div>
+                    <div className="mt-0.5 text-[11px] text-[#64748b]">{s.phoneMasked}</div>
                   </div>
 
                   {!isAdminRole && mode === 'supabase' ? (
@@ -361,7 +361,7 @@ export default function StaffManagePage(): JSX.Element {
                   ) : null}
                   {joined ? (
                     isAdminRole ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-400 ring-1 ring-[#e2e8f0]">
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f8fafc] px-2 py-1 text-[10px] font-semibold text-[#475569] ring-1 ring-[#e2e8f0]">
                         <Lock className="h-3 w-3" /> 관리자
                       </span>
                     ) : (
@@ -420,16 +420,16 @@ function SetPasswordDialog({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
       <div className="w-full max-w-sm rounded-t-2xl bg-white p-4 text-[#0e1e3a] shadow-xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-1.5 text-[15px] font-extrabold">
-          <KeyRound className="h-4 w-4 text-[#b0821f]" /> {target.name || '직원'}님 비밀번호 정하기
+          <KeyRound className="h-4 w-4 text-[#1b64da]" /> {target.name || '직원'}님 비밀번호 정하기
         </div>
         <p className="mt-1 text-[12px] text-[#475569]">정하면 바로 적용됩니다. 승인·확인코드 없이 직원이 이 비밀번호로 로그인합니다.</p>
         <div className="mt-3 flex gap-1.5">
           <input
             value={pw}
             onChange={(e) => setPw(e.target.value.replace(/\s/g, ''))}
-            className="min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 font-mono text-[16px] font-bold tracking-wider text-[#0e1e3a] focus:border-[#c6982f] focus:outline-none"
+            className="min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 font-mono text-[16px] font-bold tracking-wider text-[#0e1e3a] focus:border-[#2272eb] focus:outline-none"
           />
-          <button type="button" onClick={() => setPw(makeEasyPassword())} className="shrink-0 whitespace-nowrap rounded-xl border border-[#c6982f] bg-[#fdf7ea] px-3 text-[12px] font-bold text-[#8a6a1f]">
+          <button type="button" onClick={() => setPw(makeEasyPassword())} className="shrink-0 whitespace-nowrap rounded-xl border border-[#2272eb] bg-[#fdf7ea] px-3 text-[12px] font-bold text-[#8a6a1f]">
             다시 만들기
           </button>
         </div>
@@ -443,7 +443,7 @@ function SetPasswordDialog({
             type="button"
             disabled={busy || pw.trim().length < 8}
             onClick={() => void save()}
-            className="inline-flex flex-[2] items-center justify-center gap-1.5 rounded-xl bg-[#0e1e3a] py-2.5 text-[13px] font-extrabold text-[#e6c877] disabled:opacity-50"
+            className="inline-flex flex-[2] items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] py-2.5 text-[13px] font-extrabold text-white disabled:opacity-50"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />} 이 비밀번호로 정하기
           </button>
@@ -496,7 +496,7 @@ function PasswordDoneBox({ name, password, onClose }: { name: string; password: 
 function StatusToggle({ active, busy, onToggle }: { active: boolean; busy: boolean; onToggle: () => void }): JSX.Element {
   return (
     <div className="flex shrink-0 items-center gap-2">
-      <span className={`text-[11px] font-bold ${active ? 'text-emerald-600' : 'text-slate-400'}`}>{active ? '활동' : '비활동'}</span>
+      <span className={`text-[11px] font-bold ${active ? 'text-emerald-600' : 'text-[#475569]'}`}>{active ? '활동' : '비활동'}</span>
       <button
         type="button"
         role="switch"
@@ -504,10 +504,10 @@ function StatusToggle({ active, busy, onToggle }: { active: boolean; busy: boole
         aria-label="활동/비활동 전환"
         onClick={onToggle}
         disabled={busy}
-        className={`relative inline-flex h-6 w-11 items-center rounded-full transition disabled:opacity-60 ${active ? 'bg-emerald-500' : 'bg-slate-300'}`}
+        className={`relative inline-flex h-6 w-11 items-center rounded-full transition disabled:opacity-60 ${active ? 'bg-emerald-500' : 'bg-[#cbd5e1]'}`}
       >
         <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${active ? 'translate-x-5' : 'translate-x-0.5'}`}>
-          {busy ? <Loader2 className="h-5 w-5 animate-spin p-1 text-slate-400" /> : null}
+          {busy ? <Loader2 className="h-5 w-5 animate-spin p-1 text-[#475569]" /> : null}
         </span>
       </button>
     </div>
@@ -536,21 +536,21 @@ function InviteBox({ name, code, onClose }: { name: string; code: string; onClos
     }
   }
   return (
-    <div className="mt-3 rounded-xl border border-indigo-200 bg-indigo-50 p-3">
+    <div className="mt-3 rounded-xl border border-[#cfe3ff] bg-[#e8f3ff] p-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="text-[11px] font-bold text-indigo-700">{name}님 초대코드가 발급되었습니다</div>
-        <button type="button" onClick={onClose} className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-slate-400 hover:text-slate-600">닫기</button>
+        <div className="text-[11px] font-bold text-[#1b64da]">{name}님 초대코드가 발급되었습니다</div>
+        <button type="button" onClick={onClose} className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-[#475569] hover:text-[#94a3b8]">닫기</button>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <span className="rounded-lg bg-white px-3 py-1.5 text-[22px] font-extrabold tracking-[0.2em] text-indigo-700 ring-1 ring-indigo-200">{code}</span>
-        <button type="button" onClick={() => void copy()} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-indigo-600">
+        <span className="rounded-lg bg-white px-3 py-1.5 text-[22px] font-extrabold tracking-[0.2em] text-[#1b64da] ring-1 ring-[#cfe3ff]">{code}</span>
+        <button type="button" onClick={() => void copy()} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#cfe3ff] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#2272eb]">
           {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />} {copied ? '복사됨' : '복사'}
         </button>
         <button type="button" onClick={() => void shareMeetingText(guide)} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#FEE500] px-2.5 py-1.5 text-[11px] font-bold text-[#3c1e1e]">
           <Share2 className="h-3.5 w-3.5" /> 안내 보내기
         </button>
       </div>
-      <p className="mt-2 text-[10px] leading-relaxed text-indigo-700/70">
+      <p className="mt-2 text-[10px] leading-relaxed text-[#1b64da]/70">
         직원이 <b>본인 번호 + 이 코드</b>로 비밀번호를 직접 설정하면 바로 로그인됩니다. 코드는 1회용입니다.
       </p>
     </div>
@@ -572,7 +572,7 @@ function ResetCodeBox({ phone, code, onClose }: { phone: string; code: string; o
     <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
       <div className="flex items-center justify-between gap-2">
         <div className="text-[11px] font-bold text-emerald-800">재설정 확인코드 · {phone}</div>
-        <button type="button" onClick={onClose} className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-slate-400 hover:text-slate-600">닫기</button>
+        <button type="button" onClick={onClose} className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-[#475569] hover:text-[#94a3b8]">닫기</button>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <span className="rounded-lg bg-white px-3 py-1.5 text-[22px] font-extrabold tracking-[0.2em] text-emerald-700 ring-1 ring-emerald-200">{code}</span>

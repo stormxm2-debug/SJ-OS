@@ -74,32 +74,32 @@ export default function ConfigStatusPage(): JSX.Element {
       ) : null}
 
       {health ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-2 shadow-sm">
-          <div className="px-3 py-2 text-[13.5px] font-semibold text-slate-500">
-            작동 준비 완료 <span className="font-extrabold text-slate-100">{readyCount}</span> / {FEATURES.length}
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-2">
+          <div className="px-3 py-2 text-[13.5px] font-semibold text-[#64748b]">
+            작동 준비 완료 <span className="font-extrabold text-[#0e1e3a]">{readyCount}</span> / {FEATURES.length}
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[#f1f5f9]">
             {FEATURES.map((f) => {
               const ok = groupOk(f)
               const missing = f.keys.filter((k) => !health.present?.[k])
               return (
                 <div key={f.group} className="flex items-start gap-3 px-3 py-2.5">
-                  <span className={['mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full', ok ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'].join(' ')}>
+                  <span className={['mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full', ok ? 'bg-[#d1fae5] text-emerald-600' : 'bg-[#ffe4e6] text-rose-600'].join(' ')}>
                     {ok ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-[14.5px] font-bold text-slate-100">{f.label}</span>
+                      <span className="text-[14.5px] font-bold text-[#0e1e3a]">{f.label}</span>
                       <span className={['rounded-full px-2 py-0.5 text-[12px] font-bold', ok ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'].join(' ')}>
                         {ok ? '작동' : '미설정'}
                       </span>
                     </div>
-                    <div className="mt-0.5 text-[13.5px] text-slate-500">{f.unlocks}</div>
+                    <div className="mt-0.5 text-[13.5px] text-[#64748b]">{f.unlocks}</div>
                     {!ok && missing.length > 0 ? (
-                      <div className="mt-1 flex flex-wrap items-center gap-1 text-[12px] text-slate-400">
+                      <div className="mt-1 flex flex-wrap items-center gap-1 text-[12px] text-[#475569]">
                          누락:
                         {missing.map((k) => (
-                          <code key={k} className="rounded bg-slate-950 px-1.5 py-0.5 font-mono text-[12px] text-slate-300">{k}</code>
+                          <code key={k} className="rounded bg-[#f8fafc] px-1.5 py-0.5 font-mono text-[12px] text-[#334155]">{k}</code>
                         ))}
                       </div>
                     ) : null}
@@ -111,7 +111,7 @@ export default function ConfigStatusPage(): JSX.Element {
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-[#2272eb]/40 bg-[#fdf9ef] px-4 py-3 text-[13.5px] leading-5 text-slate-600">
+      <div className="rounded-xl border border-[#2272eb]/40 bg-[#fdf9ef] px-4 py-3 text-[13.5px] leading-5 text-[#94a3b8]">
         키 등록은 보안상 여기서 하지 않고 <b className="text-[#0e1e3a]">Supabase 대시보드 → Edge Functions → Secrets</b> 에서 직접 추가합니다.
         이 화면은 등록 여부(있음/없음)만 보여주며, 키 값은 서버가 반환하지 않습니다.
       </div>
