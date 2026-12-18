@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Copy, Download, FileText, Loader2, Plus, Share2, Trash2, X } from 'lucide-react'
-import { extractPdfPages, parseCoverageTable } from '@renderer/services/commercial/proposalParser'
+import { extractPdfPages, parseCoverageTable, type RowBox } from '@renderer/services/commercial/proposalParser'
 import { detectCompany } from '@renderer/services/commercial/hospitalCoverage'
 import { comboLines, comboRowsOf, decideCombo, docTotals, uniqueCompanies, type ComboRow } from '@renderer/services/commercial/comboDesign'
-import { contentBottom, copyImage, markedImage, markRect, renderPages, saveImage, shareImage, type PageImage } from '@renderer/services/commercial/comboRender'
+import { copyImage, markedImage, markRect, renderPages, saveImage, shareImage, type PageImage } from '@renderer/services/commercial/comboRender'
 
 /**
  * 복합 설계 (2026-12-18 대표 요청 · 시안 승인).
@@ -50,6 +50,8 @@ export default function ComboDesignPage(): JSX.Element {
   const [override, setOverride] = useState<Record<string, boolean>>({})
   const [images, setImages] = useState<Record<number, PageImage[] | 'loading' | 'error'>>({})
   const [toast, setToast] = useState<string | null>(null)
+  // 손으로 친 X (자동으로 못 읽은 줄·스캔 PDF) — 문서 순번별
+  const [manual, setManual] = useState<Record<number, { id: string; pageNum: number; box: RowBox }[]>>({})
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   const companies = useMemo(() => uniqueCompanies(docs.map((d) => d.company)), [docs])
@@ -100,36 +102,43 @@ export default function ComboDesignPage(): JSX.Element {
     setDocs((prev) => prev.filter((_, j) => j !== i))
     setOverride({})
     setImages({})
+    setManual({})
     setPdfDoc(0)
   }
 
-  // X 표시 PDF 탭을 열면 그 회사의 특약 표가 있는 쪽만 그림으로 그린다
+  // 비교는 회사 2곳 이상을 읽었을 때만. 그 전에는 PDF에 손으로 X 치기만 보여 준다.
+  const view = ready ? tab : 'pdf'
+
+  // X 표시 PDF 를 열면 그 회사 PDF 의 모든 쪽을 원본 그대로 그린다 (대표 지시: 쪽 전체·모든 쪽)
   useEffect(() => {
-    if (tab !== 'pdf' || !docs[pdfDoc] || images[pdfDoc]) return
-    const pageNums = [...new Set(rows.filter((r) => r.doc === pdfDoc && r.box).map((r) => r.pageNum))].sort((a, b) => a - b)
+    if (view !== 'pdf' || !docs[pdfDoc] || images[pdfDoc]) return
     setImages((m) => ({ ...m, [pdfDoc]: 'loading' }))
-    renderPages(docs[pdfDoc].file, pageNums)
+    renderPages(docs[pdfDoc].file)
       .then((imgs) => setImages((m) => ({ ...m, [pdfDoc]: imgs })))
       .catch(() => setImages((m) => ({ ...m, [pdfDoc]: 'error' })))
-  }, [tab, pdfDoc, docs, rows, images])
+  }, [view, pdfDoc, docs, images])
 
-  const docRemovedMarks = (d: number): { pageNum: number; box: NonNullable<ComboRow['box']> }[] =>
-    rows.filter((r) => r.doc === d && r.box && removed.has(r.id)).map((r) => ({ pageNum: r.pageNum, box: r.box! }))
+  const docRemovedMarks = (d: number): { pageNum: number; box: RowBox }[] => [
+    ...rows.filter((r) => r.doc === d && r.box && removed.has(r.id)).map((r) => ({ pageNum: r.pageNum, box: r.box! })),
+    ...(manual[d] ?? [])
+  ]
+  const markCount = (d: number): number => (totals[d]?.removedCount ?? 0) + (manual[d]?.length ?? 0)
+
+  /** 쪽 빈 곳을 누르면 그 높이의 줄에 X 를 친다 (자동으로 못 읽은 줄·스캔 PDF 용) */
+  const addManual = (d: number, p: PageImage, e: React.MouseEvent<HTMLDivElement>): void => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    const y = ((e.clientY - rect.top) / rect.height) * p.height
+    const box: RowBox = { top: y - 8, bottom: y + 5, left: p.width * 0.05, right: p.width * 0.95 }
+    setManual((m) => ({ ...m, [d]: [...(m[d] ?? []), { id: `m${Date.now()}`, pageNum: p.pageNum, box }] }))
+  }
+  const removeManual = (d: number, id: string): void => setManual((m) => ({ ...m, [d]: (m[d] ?? []).filter((x) => x.id !== id) }))
 
   const makeImage = async (d: number): Promise<Blob> => {
     const imgs = images[d]
     if (!Array.isArray(imgs) || imgs.length === 0) throw new Error('그림이 아직 준비되지 않았어요.')
-    const marks = docRemovedMarks(d)
-    const crop = Object.fromEntries(imgs.map((p) => [p.pageNum, cropOf(d, p)]))
-    const t = totals[d]
-    return markedImage(imgs, marks, `${companies[d]} · 뺄 특약 ${t?.removedCount ?? 0}개 (월 ${won(t?.removed ?? 0)}) → 남는 보험료 월 ${won(t?.kept ?? 0)}`, crop)
+    // PDF 원본 그대로 — 쪽 전체, 머리줄 없이
+    return markedImage(imgs, docRemovedMarks(d))
   }
-  /** 쪽마다 담보표 아래 빈 곳은 잘라 보여 준다 (화면·그림 같게) */
-  const cropOf = (d: number, p: PageImage): number =>
-    contentBottom(
-      p,
-      rows.filter((r) => r.doc === d && r.pageNum === p.pageNum && r.box).map((r) => r.box!)
-    )
   const fileName = (d: number): string => `복합설계_${companies[d]}_${stamp()}.png`
 
   const onCopy = async (): Promise<void> => {
@@ -212,11 +221,13 @@ export default function ComboDesignPage(): JSX.Element {
           {busy ? '읽는 중…' : docs.length === 0 ? '가입제안서 PDF 올리기' : '다른 회사 제안서 추가'}
         </button>
         {error ? <p className="mt-2 text-[13px] font-semibold text-[#be123c]">{error}</p> : null}
-        {!ready && docs.length > 0 ? <p className="mt-2 text-[13px] text-[#64748b]">회사가 다른 제안서를 2개 이상 올리면 비교해 드려요.</p> : null}
+        {!ready && docs.length > 0 ? <p className="mt-2 text-[13px] text-[#64748b]">회사가 다른 제안서를 2개 이상 올리면 비교해 드려요. 그 전에도 아래 PDF에 직접 눌러 X를 칠 수 있어요.</p> : null}
       </div>
 
-      {ready ? (
+      {docs.length > 0 ? (
         <>
+          {ready ? (
+            <>
           {/* ─── 요약 (홈과 같은 파란 카드) ─── */}
           <div className="rounded-[22px] bg-[#2272eb] p-5 text-white">
             <div className="text-[13px] font-semibold text-white/85">더 싼 특약만 골랐어요</div>
@@ -254,8 +265,10 @@ export default function ComboDesignPage(): JSX.Element {
               </button>
             ))}
           </div>
+            </>
+          ) : null}
 
-          {tab === 'compare' ? (
+          {view === 'compare' ? (
             <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-4">
               <p className="mb-2 px-1 text-[12px] text-[#64748b]">칸을 누르면 뺄지 남길지 바꿀 수 있어요. 가입금액이 다르면 1천만원당 보험료로 비교했어요.</p>
               <div className="grid items-center gap-x-2 border-b border-[#e2e8f0] pb-2 text-[12px] font-bold text-[#64748b]" style={{ gridTemplateColumns: `minmax(0,1.3fr) repeat(${docs.length}, minmax(0,1fr))` }}>
@@ -288,11 +301,11 @@ export default function ComboDesignPage(): JSX.Element {
                     onClick={() => setPdfDoc(i)}
                     className={['shrink-0 rounded-full px-3.5 py-2 text-[14px] font-bold', pdfDoc === i ? 'bg-[#2272eb] text-white' : 'bg-[#f1f5f9] text-[#475569]'].join(' ')}
                   >
-                    {c} · 뺌 {totals[i]?.removedCount ?? 0}
+                    {c} · X {markCount(i)}
                   </button>
                 ))}
               </div>
-              <p className="mb-2 text-[12px] text-[#64748b]">줄을 누르면 X를 넣거나 지울 수 있어요.</p>
+              <p className="mb-2 text-[12px] text-[#64748b]">PDF 원본 그대로예요. 줄을 누르면 X를 넣거나 지울 수 있고, 자동으로 못 읽은 곳도 누르면 X가 생겨요.</p>
               {pdfImgs === 'loading' || pdfImgs === undefined ? (
                 <div className="flex items-center gap-2 py-10 text-[14px] font-semibold text-[#94a3b8]">
                   <Loader2 className="h-4 w-4 animate-spin" /> PDF를 그리는 중…
@@ -304,8 +317,9 @@ export default function ComboDesignPage(): JSX.Element {
                   {pdfImgs.map((p) => (
                     <div
                       key={p.pageNum}
-                      className="relative overflow-hidden rounded-lg border border-[#e2e8f0] bg-white"
-                      style={{ aspectRatio: `${p.width} / ${cropOf(pdfDoc, p)}` }}
+                      className="relative cursor-crosshair overflow-hidden rounded-lg border border-[#e2e8f0] bg-white"
+                      style={{ aspectRatio: `${p.width} / ${p.height}` }}
+                      onClick={(e) => addManual(pdfDoc, p, e)}
                     >
                       <img src={p.url} alt={`${p.pageNum}쪽`} className="absolute left-0 top-0 block w-full select-none" draggable={false} />
                       {rows
@@ -317,11 +331,14 @@ export default function ComboDesignPage(): JSX.Element {
                             <button
                               key={r.id}
                               type="button"
-                              onClick={() => toggle(r.id)}
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                toggle(r.id)
+                              }}
                               title={`${r.name} ${r.premium}`}
                               aria-label={`${r.name} ${on ? 'X 지우기' : 'X 넣기'}`}
                               className={['absolute', on ? 'bg-[rgba(225,29,72,0.12)]' : 'active:bg-[rgba(34,114,235,0.12)]'].join(' ')}
-                              style={{ left: `${(m.x / p.width) * 100}%`, top: `${(m.y / cropOf(pdfDoc, p)) * 100}%`, width: `${(m.w / p.width) * 100}%`, height: `${(m.h / cropOf(pdfDoc, p)) * 100}%` }}
+                              style={{ left: `${(m.x / p.width) * 100}%`, top: `${(m.y / p.height) * 100}%`, width: `${(m.w / p.width) * 100}%`, height: `${(m.h / p.height) * 100}%` }}
                             >
                               {on ? (
                                 <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
@@ -329,6 +346,29 @@ export default function ComboDesignPage(): JSX.Element {
                                   <line x1="0" y1="100" x2="100" y2="0" stroke="#e11d48" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
                                 </svg>
                               ) : null}
+                            </button>
+                          )
+                        })}
+                      {(manual[pdfDoc] ?? [])
+                        .filter((x) => x.pageNum === p.pageNum)
+                        .map((x) => {
+                          const m = markRect(x.box)
+                          return (
+                            <button
+                              key={x.id}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                removeManual(pdfDoc, x.id)
+                              }}
+                              aria-label="손으로 친 X 지우기"
+                              className="absolute bg-[rgba(225,29,72,0.12)]"
+                              style={{ left: `${(m.x / p.width) * 100}%`, top: `${(m.y / p.height) * 100}%`, width: `${(m.w / p.width) * 100}%`, height: `${(m.h / p.height) * 100}%` }}
+                            >
+                              <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+                                <line x1="0" y1="0" x2="100" y2="100" stroke="#e11d48" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+                                <line x1="0" y1="100" x2="100" y2="0" stroke="#e11d48" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+                              </svg>
                             </button>
                           )
                         })}
