@@ -111,8 +111,9 @@ export default function Router(): JSX.Element {
       return (
         <div className="space-y-6">
           {/* 오늘 한눈에 — 일정·할 일·이번 달 매출을 한 곳에 (예전 '내 하루'·생일·소개 카드를 여기로 합침) */}
-          <TodayFocus />
-          <StaffMvpDashboard />
+          {/* AI 비서 칸은 인사 문장 바로 아래 맨 위에 — 홈의 중심 */}
+          <TodayFocus afterHeadline={<CommandCenterPage compact />} />
+          <StaffMvpDashboard showAssistant={false} />
           <StaffHomePage />
         </div>
       )

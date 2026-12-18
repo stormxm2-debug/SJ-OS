@@ -40,7 +40,7 @@ export default function RecentAnnouncementsWidget(): JSX.Element {
   useRealtimeSync(RT_TABLES, load)
 
   return (
-    <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+    <div className="h-full rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
       <div className="mb-1.5 flex items-center gap-1.5 text-[13px] font-bold text-[#64748b]">
         <Megaphone className="h-4 w-4 text-[#2272eb]" /> 최근 공지
         {unread > 0 ? <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">{unread}</span> : null}

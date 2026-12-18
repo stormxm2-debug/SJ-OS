@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ChevronRight, Navigation } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -42,7 +42,8 @@ function hhmm(iso: string): string {
   return Number.isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }): JSX.Element {
+/** afterHeadline: 인사 문장 바로 아래에 넣을 것 (PC 홈은 AI 비서 칸) */
+export default function TodayFocus({ showMonth = true, afterHeadline }: { showMonth?: boolean; afterHeadline?: ReactNode }): JSX.Element {
   const { session } = useSession()
   const { navigate } = useNavigation()
   const [events, setEvents] = useState<ScheduleWithCustomer[] | null>(null)
@@ -133,6 +134,8 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
             ))
           )}
         </h2>
+
+        {afterHeadline}
 
         {/* 넓은 화면: 다음 일정 · 오늘 할 일 · 이번 달을 한 줄에 같은 높이로 (오와 열 맞춤) */}
         <div className={`grid grid-cols-1 gap-3 lg:gap-4 ${cols === 3 ? 'lg:grid-cols-3' : cols === 2 ? 'lg:grid-cols-2' : ''}`}>

@@ -48,7 +48,7 @@ function hhmm(iso: string): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-export default function StaffMvpDashboard(): JSX.Element {
+export default function StaffMvpDashboard({ showAssistant = true }: { showAssistant?: boolean } = {}): JSX.Element {
   const { session } = useSession()
   const { navigate } = useNavigation()
   const role = session.role
@@ -111,12 +111,12 @@ export default function StaffMvpDashboard(): JSX.Element {
       <MyTargetStatusCard />
       {/* 인사 배너는 뺐다 — 홈 맨 위 '오늘 한눈에' 문장(TodayFocus)이 인사를 대신한다 (2026-12-18 UI 개편 2단계) */}
       {/* AI 비서 채팅창 — 홈에서 바로 묻고 시킨다 */}
-      <CommandCenterPage compact />
+      {showAssistant ? <CommandCenterPage compact /> : null}
 
       {/* 현황 숫자 + 최근 공지 — 위 '오늘 한눈에'와 같은 두 칸 배치 (2026-12-18 홈 정리).
           '직원별 상세 현황 보기'는 따로 줄을 두지 않고 현황 칸 제목 옆 링크로 합쳤다. */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
-        <section className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-4">
+        <section className="h-full rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a] lg:col-span-2">
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <span className="text-[13px] font-bold text-[#64748b]">{admin ? '오늘 회사 현황' : role === 'team-leader' ? '오늘 팀 현황' : '내 현황'}</span>
             {admin ? (
