@@ -83,7 +83,11 @@ function nextId(): string {
   return `fe-${Date.now().toString(36)}-${seq}`
 }
 
-export default function CommandCenterPage(): JSX.Element {
+/**
+ * compact=true 면 홈 화면에 들어가는 작은 채팅창 모양(제목 한 줄 + 입력칸 + 대화)으로 그린다.
+ * 기능(Claude 답변·일정 등록·공지·화면 이동)은 큰 화면과 똑같다.
+ */
+export default function CommandCenterPage({ compact = false }: { compact?: boolean } = {}): JSX.Element {
   const { session } = useSession()
   const { navigate } = useNavigation()
   const admin = isAdminRole(session.role)
@@ -95,6 +99,7 @@ export default function CommandCenterPage(): JSX.Element {
   const [scheduleDraft, setScheduleDraft] = useState<ScheduleDraft | null>(null)
   const [annDraft, setAnnDraft] = useState<AnnouncementDraft | null>(null)
   const feedEndRef = useRef<HTMLDivElement | null>(null)
+  const feedBoxRef = useRef<HTMLDivElement | null>(null)
 
   const examples = useMemo(() => {
     const base = ['오늘 브리핑해줘', '이번 달 실적 어때?', '내일 오후 2시 김민준 클로징 일정 잡아줘', '오늘의 접촉 열어줘']
@@ -109,8 +114,14 @@ export default function CommandCenterPage(): JSX.Element {
   }, [session.id])
 
   useEffect(() => {
+    // 홈 화면(작은 창)에서는 페이지 전체가 아니라 대화 칸 안에서만 아래로 내린다
+    if (compact) {
+      const box = feedBoxRef.current
+      if (box) box.scrollTop = box.scrollHeight
+      return
+    }
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [entries, scheduleDraft, annDraft, busy])
+  }, [entries, scheduleDraft, annDraft, busy, compact])
 
   const push = (entry: Omit<FeedEntry, 'id'>): void => {
     setEntries((prev) => [...prev, { ...entry, id: nextId() }])
@@ -264,8 +275,30 @@ export default function CommandCenterPage(): JSX.Element {
     'w-full rounded-xl border border-slate-800 bg-white px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#c6982f] focus:outline-none'
 
   return (
-    <div className="mx-auto flex h-full max-w-3xl flex-col gap-4">
-      {/* 헤더 — 딥네이비 + 골드 */}
+    <div className={compact ? 'flex flex-col gap-2.5 rounded-2xl border border-[#e2e8f0] bg-white p-3.5 text-[#0e1e3a] shadow-sm sm:p-4' : 'mx-auto flex h-full max-w-3xl flex-col gap-4'}>
+      {compact ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#0e1e3a]">
+            <Sparkles className="h-4 w-4 text-[#e6c877]" />
+          </span>
+          <h2 className="text-[15px] font-extrabold text-[#0e1e3a]">AI 비서에게 물어보기</h2>
+          <span className="hidden text-[12px] text-[#64748b] sm:inline">궁금한 것을 물어보거나 일정 등록·화면 이동을 시켜 보세요</span>
+          {entries.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setEntries([])
+                setScheduleDraft(null)
+                setAnnDraft(null)
+              }}
+              className="ml-auto rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12px] font-bold text-[#475569] hover:bg-[#f1f5f9]"
+            >
+              대화 지우기
+            </button>
+          ) : null}
+        </div>
+      ) : (
+      /* 헤더 — 딥네이비 + 골드 */
       <div
         className="relative overflow-hidden rounded-2xl p-5 text-white"
         style={{
@@ -282,10 +315,33 @@ export default function CommandCenterPage(): JSX.Element {
           말하면 실행됩니다 — 사내 실시간 데이터로 답하고, 일정 등록·공지 발행·화면 이동까지 처리합니다.
         </p>
       </div>
+      )}
 
       {/* 대화 피드 */}
-      <div className="min-h-[320px] flex-1 space-y-3 overflow-y-auto rounded-2xl border border-slate-800 bg-white p-4">
-        {entries.length === 0 ? (
+      <div
+        ref={feedBoxRef}
+        className={
+          compact
+            ? entries.length === 0 && !scheduleDraft && !annDraft && !busy
+              ? 'order-3'
+              : 'order-3 max-h-[460px] space-y-3 overflow-y-auto rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3'
+            : 'min-h-[320px] flex-1 space-y-3 overflow-y-auto rounded-2xl border border-slate-800 bg-white p-4'
+        }
+      >
+        {entries.length === 0 && compact ? (
+          <div className="flex flex-wrap gap-1.5">
+            {examples.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                onClick={() => void submit(ex)}
+                className="rounded-full border border-[#e2e8f0] bg-[#f1f5f9] px-3 py-1.5 text-[12.5px] font-bold text-[#334155] hover:border-[#c6982f] hover:text-[#8a6a1e]"
+              >
+                {ex}
+              </button>
+            ))}
+          </div>
+        ) : entries.length === 0 ? (
           <div className="py-8 text-center">
             <Sparkles className="mx-auto mb-2 h-8 w-8 text-[#c6982f]" />
             <p className="text-sm font-semibold text-slate-300">
@@ -474,15 +530,17 @@ export default function CommandCenterPage(): JSX.Element {
         <div ref={feedEndRef} />
       </div>
 
-      {/* 입력창 */}
-      <div className="flex gap-2">
+      {/* 입력창 (홈 화면에서는 대화 위에 둔다) */}
+      <div className={compact ? 'order-2 flex gap-2' : 'flex gap-2'}>
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing) void submit()
           }}
-          placeholder={admin ? '명령을 입력하세요 — 예: 이번 달 실적 어때? / 공지: 내용' : '명령을 입력하세요 — 예: 오늘 브리핑해줘'}
+          id={compact ? 'home-ai-input' : 'assistant-input'}
+          autoComplete="off"
+          placeholder={compact ? '여기에 물어보세요 — 예: 이번 달 실적 어때?' : admin ? '명령을 입력하세요 — 예: 이번 달 실적 어때? / 공지: 내용' : '명령을 입력하세요 — 예: 오늘 브리핑해줘'}
           className="flex-1 rounded-2xl border border-slate-800 bg-white px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#c6982f] focus:outline-none"
         />
         <button
@@ -495,6 +553,7 @@ export default function CommandCenterPage(): JSX.Element {
         </button>
       </div>
 
+      {compact ? null : (
       <div className="flex items-start gap-2 rounded-xl border border-dashed border-slate-700 bg-white/60 px-4 py-3 text-[12px] text-slate-500">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
@@ -508,6 +567,7 @@ export default function CommandCenterPage(): JSX.Element {
           <b className="text-slate-300">화면 이동</b>, 보험 지식·화법 상담. 일정·공지는 확인 카드에서 승인해야 실제로 저장됩니다.
         </span>
       </div>
+      )}
     </div>
   )
 }
