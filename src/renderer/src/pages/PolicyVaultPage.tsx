@@ -237,11 +237,11 @@ export default function PolicyVaultPage(): JSX.Element {
             </div>
             {filtered.length === 0 ? <div className="rounded-xl border border-dashed border-[#cbd5e1] py-6 text-center text-[12px] text-[#64748b]">찾는 증권이 없습니다.</div> : null}
             {visible.map((g) => (
-              <div key={g.customerId} className="rounded-xl border border-slate-800 bg-white p-3">
+              <div key={g.customerId} className="rounded-[20px] border border-[#e2e8f0] bg-white p-3.5 text-[#0e1e3a]">
                 <div className="mb-1.5 flex items-center gap-1.5">
                   <ShieldCheck className="h-3.5 w-3.5 text-[#0e1e3a]" />
-                  <span className="text-[13px] font-bold text-slate-100">{g.name}</span>
-                  <span className="text-[11px] text-slate-500">· {g.items.length}건</span>
+                  <span className="text-[17px] font-extrabold text-[#0e1e3a]">{g.name}</span>
+                  <span className="text-[14px] font-extrabold text-[#2272eb]">{g.items.length}건</span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {g.items.map((p) => (
@@ -731,17 +731,17 @@ function parseNotice(summary: string): { start?: string; groups: NoticeGroup[] }
 }
 
 const CHIP_TONE: Record<NoticeGroup['tone'], string> = {
-  amber: 'border-amber-200 bg-amber-50 text-[#b0821f]',
-  sky: 'border-sky-200 bg-sky-50 text-sky-700',
-  rose: 'border-rose-200 bg-rose-50 text-rose-700'
+  amber: 'border-[#fde68a] bg-[#fef3c7] text-[#92400e]',
+  sky: 'border-[#bae6fd] bg-[#e0f2fe] text-[#075985]',
+  rose: 'border-[#fecdd3] bg-[#ffe4e6] text-[#be123c]'
 }
 
 /** 라벨 + 값 작은 pill(날짜 등). */
 function MetaPill({ label, value }: { label: string; value: string }): JSX.Element {
   return (
-    <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10.5px]">
-      <span className="font-semibold text-slate-500">{label}</span>
-      <span className="font-bold text-slate-100">{value}</span>
+    <span className="inline-flex items-center gap-1 rounded-md border border-[#e2e8f0] bg-white px-1.5 py-0.5 text-[11.5px]">
+      <span className="font-semibold text-[#64748b]">{label}</span>
+      <span className="font-bold text-[#0e1e3a]">{value}</span>
     </span>
   )
 }
@@ -771,7 +771,7 @@ const PolicyCard = memo(function PolicyCard({
   const notice = useMemo(() => (p.exemptionSummary ? parseNotice(p.exemptionSummary) : null), [p.exemptionSummary])
 
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
+    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] text-[#0e1e3a]">
       {/* 헤더 */}
       <div className="flex items-start gap-2 px-3 pt-2.5">
         <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
@@ -779,18 +779,18 @@ const PolicyCard = memo(function PolicyCard({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate text-[13px] font-bold text-slate-100">{p.insurer || '증권'}</span>
+            <span className="truncate text-[15px] font-extrabold text-[#0e1e3a]">{p.insurer || '증권'}</span>
             <span
               className={[
                 'rounded-full px-1.5 py-0.5 text-[9.5px] font-bold',
-                p.policyKind === 'ours' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-200 text-slate-600'
+                p.policyKind === 'ours' ? 'bg-[#e8f3ff] text-[#1b64da]' : 'bg-[#f1f5f9] text-[#475569]'
               ].join(' ')}
             >
               {p.policyKind === 'ours' ? '자사' : '기존'}
             </span>
           </div>
-          {p.product ? <div className="truncate text-[11px] text-slate-500">{p.product}</div> : null}
-          <div className="truncate text-[10px] text-slate-400">{p.fileName || '증권.pdf'}</div>
+          {p.product ? <div className="truncate text-[13px] text-[#475569]">{p.product}</div> : null}
+          <div className="truncate text-[11px] text-[#64748b]">{p.fileName || '증권.pdf'}</div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <button
@@ -816,7 +816,7 @@ const PolicyCard = memo(function PolicyCard({
               type="button"
               onClick={() => onRemove(p)}
               disabled={busy}
-              className="inline-flex items-center rounded-lg border border-slate-300 bg-white p-1.5 text-slate-400 hover:text-rose-600 disabled:opacity-50"
+              className="inline-flex items-center rounded-lg border border-[#e2e8f0] bg-white p-1.5 text-[#64748b] hover:text-rose-600 disabled:opacity-50"
               aria-label="삭제"
             >
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
@@ -837,7 +837,7 @@ const PolicyCard = memo(function PolicyCard({
 
       {/* 알릴의무 — 구조화 */}
       {notice ? (
-        <div className="mx-3 mb-2.5 mt-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5">
+        <div className="mx-3 mb-2.5 mt-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] p-2.5">
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <span className="flex items-center gap-1 text-[10.5px] font-bold text-[#b0821f]">
               <ShieldCheck className="h-3.5 w-3.5" /> 알릴의무 (고객에게 안내)
