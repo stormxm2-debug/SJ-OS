@@ -542,7 +542,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
     <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] shadow-sm sm:p-6">
       {silsonModal ? <SilsonTermsModal entries={silsonModal.entries} initial={silsonModal.initial} onClose={() => setSilsonModal(null)} /> : null}
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <h3 className="mr-auto text-[19px] font-extrabold text-[#0e1e3a]">{customerName || '고객'} 고객님 보장 비교</h3>
+        <h3 className="mr-auto text-[19px] font-extrabold text-[#0e1e3a]">{customerName?.trim() ? `${customerName.trim()} 고객님 보장 비교` : '고객님 보장 비교'}</h3>
         <button type="button" onClick={onCompany} className="rounded-xl border border-[#cbd5e1] bg-white px-3.5 py-1.5 text-[13px] font-bold text-[#0e1e3a]">
           회사별 보기 · 고치기
         </button>
