@@ -184,7 +184,7 @@ export default function TrainingStudioPage(): JSX.Element {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="교육자료 제목 (비우면 AI가 지어줍니다)"
-            className="w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] text-[#0e1e3a] outline-none focus:border-[#4f46e5]"
+            className="w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
           />
 
           {tab === 'video' ? (
@@ -193,7 +193,7 @@ export default function TrainingStudioPage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-6 text-[15px] font-semibold text-[#475569] hover:border-[#4f46e5] hover:text-[#4f46e5]"
+                className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-6 text-[15px] font-semibold text-[#475569] hover:border-[#2272eb] hover:text-[#2272eb]"
               >
                 <Upload className="h-5 w-5" />
                 {file ? `${file.name} (${(file.size / 1024 / 1024).toFixed(1)}MB)` : '영상 파일 선택 (최대 25MB · 릴스 다운로드본도 OK)'}
@@ -206,14 +206,14 @@ export default function TrainingStudioPage(): JSX.Element {
                 value={ytUrl}
                 onChange={(e) => setYtUrl(e.target.value)}
                 placeholder="유튜브 링크 (선택)"
-                className="w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] text-[#0e1e3a] outline-none focus:border-[#4f46e5]"
+                className="w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
               />
               <textarea
                 value={ytScript}
                 onChange={(e) => setYtScript(e.target.value)}
                 rows={6}
                 placeholder="영상 자막/대본을 붙여넣어 주세요. (유튜브 '스크립트 표시'에서 복사)"
-                className="w-full resize-y rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] leading-6 text-[#0e1e3a] outline-none focus:border-[#4f46e5]"
+                className="w-full resize-y rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] leading-6 text-[#0e1e3a] outline-none focus:border-[#2272eb]"
               />
               <p className="text-[12.5px] text-[#94a3b8]">유튜브는 자막을 붙여넣으면 분석됩니다. 자막이 없으면 영상 파일을 ‘영상 업로드’로 올려주세요.</p>
             </div>
@@ -223,7 +223,7 @@ export default function TrainingStudioPage(): JSX.Element {
               onChange={(e) => setPlainText(e.target.value)}
               rows={7}
               placeholder="교육할 글·대본·메모를 붙여넣어 주세요."
-              className="w-full resize-y rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] leading-6 text-[#0e1e3a] outline-none focus:border-[#4f46e5]"
+              className="w-full resize-y rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] leading-6 text-[#0e1e3a] outline-none focus:border-[#2272eb]"
             />
           )}
 
@@ -233,7 +233,7 @@ export default function TrainingStudioPage(): JSX.Element {
             type="button"
             onClick={() => void run()}
             disabled={busy}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#4f46e5] px-4 py-3 text-[15px] font-extrabold text-white transition hover:brightness-110 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-3 text-[15px] font-extrabold text-white transition hover:brightness-110 disabled:opacity-60"
           >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
             {busy ? step || '처리 중…' : 'AI 교육자료 만들기'}
@@ -292,19 +292,19 @@ function AnalysisView({
   if (!analysis) return <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5 text-[14.5px] text-[#64748b]">분석 내용이 없습니다.</div>
   const a = analysis
   return (
-    <div className="space-y-3 rounded-[22px] border border-[#c7d2fe] bg-white p-5">
-      {fresh ? <div className="inline-flex items-center gap-1 rounded-full bg-[#eef2ff] px-2.5 py-1 text-[12.5px] font-bold text-[#4338ca]"><Sparkles className="h-3 w-3" /> 방금 생성됨 · 라이브러리에 저장됨</div> : null}
+    <div className="space-y-3 rounded-[22px] border border-[#cfe3ff] bg-white p-5">
+      {fresh ? <div className="inline-flex items-center gap-1 rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[12.5px] font-bold text-[#1b64da]"><Sparkles className="h-3 w-3" /> 방금 생성됨 · 라이브러리에 저장됨</div> : null}
       <div>
         <h2 className="text-lg font-extrabold text-[#0e1e3a]">{title}</h2>
         {meta ? <div className="text-[12.5px] text-[#94a3b8]">{meta}</div> : null}
         {a.oneLine ? <p className="mt-1 rounded-lg bg-[#f1f5f9] px-3 py-2 text-[14.5px] font-semibold text-[#334155]">💡 {a.oneLine}</p> : null}
       </div>
 
-      <Section title="핵심 요약" color="#4f46e5">
+      <Section title="핵심 요약" color="#2272eb">
         {a.summary?.length ? (
           <ul className="space-y-1">
             {a.summary.map((s, i) => (
-              <li key={i} className="flex gap-1.5 text-[14.5px] text-[#0e1e3a]"><span className="font-bold text-[#4f46e5]">{i + 1}.</span> {s}</li>
+              <li key={i} className="flex gap-1.5 text-[14.5px] text-[#0e1e3a]"><span className="font-bold text-[#2272eb]">{i + 1}.</span> {s}</li>
             ))}
           </ul>
         ) : <Empty />}
@@ -372,7 +372,7 @@ function AnalysisView({
         <Section title="구간별 요점" color="#475569">
           <div className="space-y-1">
             {a.timeline.map((t, i) => (
-              <div key={i} className="flex gap-2 text-[14.5px]"><span className="shrink-0 font-bold tabular-nums text-[#4f46e5]">{t.time}</span><span className="text-[#334155]">{t.point}</span></div>
+              <div key={i} className="flex gap-2 text-[14.5px]"><span className="shrink-0 font-bold tabular-nums text-[#2272eb]">{t.time}</span><span className="text-[#334155]">{t.point}</span></div>
             ))}
           </div>
         </Section>
@@ -380,7 +380,7 @@ function AnalysisView({
 
       {transcript ? (
         <div>
-          <button type="button" onClick={() => setShowScript((v) => !v)} className="text-[13.5px] font-semibold text-[#4f46e5] hover:underline">
+          <button type="button" onClick={() => setShowScript((v) => !v)} className="text-[13.5px] font-semibold text-[#2272eb] hover:underline">
             {showScript ? '전사 원문 접기' : '전사 원문 보기'}
           </button>
           {showScript ? <pre className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2.5 text-[13.5px] leading-5 text-[#475569]">{transcript}</pre> : null}

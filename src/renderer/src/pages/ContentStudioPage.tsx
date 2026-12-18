@@ -95,7 +95,7 @@ export default function ContentStudioPage(): JSX.Element {
       {/* 헤더 — 딥네이비 + 골드 */}
       {/* 입력 폼 */}
       <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
-        <div className="mb-1.5 text-[12.5px] font-medium text-slate-500">콘텐츠 유형</div>
+        <div className="mb-1.5 text-[12.5px] font-medium text-[#64748b]">콘텐츠 유형</div>
         <div className="mb-3 flex flex-wrap gap-1.5">
           {KINDS.map((k) => (
             <button
@@ -104,7 +104,7 @@ export default function ContentStudioPage(): JSX.Element {
               onClick={() => setKind(k)}
               className={[
                 'rounded-full border px-3 py-1.5 text-[13.5px] font-semibold transition',
-                kind === k ? 'border-[#2272eb] bg-[#f4f8ff] text-[#8a6a1f]' : 'border-slate-800 bg-white text-slate-400 hover:border-[#2272eb]/50'
+                kind === k ? 'border-[#2272eb] bg-[#f4f8ff] text-[#8a6a1f]' : 'border-[#e2e8f0] bg-white text-[#475569] hover:border-[#2272eb]/50'
               ].join(' ')}
             >
               {CONTENT_KIND_LABEL[k]}
@@ -112,7 +112,7 @@ export default function ContentStudioPage(): JSX.Element {
           ))}
         </div>
 
-        <div className="mb-1.5 text-[12.5px] font-medium text-slate-500">주제 (구체적일수록 좋아요)</div>
+        <div className="mb-1.5 text-[12.5px] font-medium text-[#64748b]">주제 (구체적일수록 좋아요)</div>
         <input
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
@@ -120,10 +120,10 @@ export default function ContentStudioPage(): JSX.Element {
             if (e.key === 'Enter') void run()
           }}
           placeholder={TOPIC_PLACEHOLDER[kind]}
-          className="mb-3 w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-[15px] text-slate-100 focus:border-[#2272eb] focus:outline-none"
+          className="mb-3 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[15px] text-[#0e1e3a] focus:border-[#2272eb] focus:outline-none"
         />
 
-        <div className="mb-1.5 text-[12.5px] font-medium text-slate-500">타깃 (선택)</div>
+        <div className="mb-1.5 text-[12.5px] font-medium text-[#64748b]">타깃 (선택)</div>
         <div className="mb-3 flex flex-wrap gap-1.5">
           {TARGETS.map((t) => (
             <button
@@ -132,7 +132,7 @@ export default function ContentStudioPage(): JSX.Element {
               onClick={() => setTarget((cur) => (cur === t ? undefined : t))}
               className={[
                 'rounded-full border px-2.5 py-1 text-[12.5px] font-medium transition',
-                target === t ? 'border-indigo-400 bg-indigo-50 font-bold text-indigo-700' : 'border-slate-800 bg-white text-slate-400'
+                target === t ? 'border-[#7ab0f5] bg-[#e8f3ff] font-bold text-[#1b64da]' : 'border-[#e2e8f0] bg-white text-[#475569]'
               ].join(' ')}
             >
               {t}
@@ -140,7 +140,7 @@ export default function ContentStudioPage(): JSX.Element {
           ))}
         </div>
 
-        <div className="mb-1.5 text-[12.5px] font-medium text-slate-500">톤 (선택)</div>
+        <div className="mb-1.5 text-[12.5px] font-medium text-[#64748b]">톤 (선택)</div>
         <div className="mb-4 flex flex-wrap gap-1.5">
           {TONES.map((t) => (
             <button
@@ -149,7 +149,7 @@ export default function ContentStudioPage(): JSX.Element {
               onClick={() => setTone((cur) => (cur === t ? undefined : t))}
               className={[
                 'rounded-full border px-2.5 py-1 text-[12.5px] font-medium transition',
-                tone === t ? 'border-indigo-400 bg-indigo-50 font-bold text-indigo-700' : 'border-slate-800 bg-white text-slate-400'
+                tone === t ? 'border-[#7ab0f5] bg-[#e8f3ff] font-bold text-[#1b64da]' : 'border-[#e2e8f0] bg-white text-[#475569]'
               ].join(' ')}
             >
               {t}
@@ -162,7 +162,7 @@ export default function ContentStudioPage(): JSX.Element {
           type="button"
           onClick={() => void run()}
           disabled={busy || !topic.trim()}
-          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-5 py-2.5 text-[15px] font-bold text-[#2272eb] shadow-sm transition hover:brightness-110 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#2272eb] px-5 py-2.5 text-[15px] font-bold text-white transition hover:brightness-110 disabled:opacity-50"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
           {busy ? 'AI가 만드는 중…' : `${CONTENT_KIND_LABEL[kind]} 만들기`}
@@ -177,7 +177,7 @@ export default function ContentStudioPage(): JSX.Element {
               <span className="mr-1.5 rounded-full bg-[#2272eb] px-2 py-0.5 text-[12px] font-bold text-white">
                 {CONTENT_KIND_LABEL[resultKind]}
               </span>
-              <span className="text-[15px] font-bold text-slate-100">{result.title}</span>
+              <span className="text-[15px] font-bold text-[#0e1e3a]">{result.title}</span>
             </div>
             <button
               type="button"
@@ -197,13 +197,13 @@ export default function ContentStudioPage(): JSX.Element {
                   <button
                     type="button"
                     onClick={() => void copy(`s-${i}`, s.text)}
-                    className="text-slate-400 transition hover:text-slate-200"
+                    className="text-[#475569] transition hover:text-[#0e1e3a]"
                     aria-label={`${s.label} 복사`}
                   >
                     {copied === `s-${i}` ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
                   </button>
                 </div>
-                <p className="whitespace-pre-wrap text-[14.5px] leading-relaxed text-slate-100">{s.text}</p>
+                <p className="whitespace-pre-wrap text-[14.5px] leading-relaxed text-[#0e1e3a]">{s.text}</p>
               </div>
             ))}
           </div>
@@ -211,7 +211,7 @@ export default function ContentStudioPage(): JSX.Element {
           {result.hashtags.length > 0 ? (
             <div className="mt-3 flex flex-wrap gap-1.5">
               {result.hashtags.map((h) => (
-                <span key={h} className="rounded-full bg-slate-950 px-2 py-0.5 text-[12.5px] font-medium text-indigo-600">
+                <span key={h} className="rounded-full bg-[#f8fafc] px-2 py-0.5 text-[12.5px] font-medium text-[#2272eb]">
                   {h}
                 </span>
               ))}
@@ -221,7 +221,7 @@ export default function ContentStudioPage(): JSX.Element {
       ) : null}
 
       {/* 광고심의 고지 */}
-      <div className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13.5px] text-amber-800">
+      <div className="flex items-start gap-2 rounded-xl border border-[#fcd34d] bg-amber-50 px-4 py-3 text-[13.5px] text-amber-800">
         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span>
           AI가 만든 <b>초안</b>입니다. 보험 관련 광고물은 게시 전 <b>협회 광고심의·준법감시 확인</b>이 필요합니다 — 수치·보장 내용은
@@ -234,31 +234,31 @@ export default function ContentStudioPage(): JSX.Element {
 
       {/* 영상 제작 도구 바로가기 */}
       <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
-        <h2 className="mb-3 text-[15px] font-bold text-slate-100">영상 제작 도구 바로가기</h2>
+        <h2 className="mb-3 text-[15px] font-bold text-[#0e1e3a]">영상 제작 도구 바로가기</h2>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {TOOLS.map((t) => (
             <button
               key={t.name}
               type="button"
               onClick={() => window.open(t.href, '_blank', 'noopener')}
-              className="flex items-center justify-between gap-2 rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-left transition hover:border-[#2272eb]/60"
+              className="flex items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-left transition hover:border-[#2272eb]/60"
             >
               <span className="min-w-0">
-                <span className="block text-[14.5px] font-bold text-slate-100">{t.name}</span>
-                <span className="block truncate text-[12.5px] text-slate-500">{t.desc}</span>
+                <span className="block text-[14.5px] font-bold text-[#0e1e3a]">{t.name}</span>
+                <span className="block truncate text-[12.5px] text-[#64748b]">{t.desc}</span>
               </span>
               <ExternalLink className="h-4 w-4 shrink-0 text-[#2272eb]" />
             </button>
           ))}
         </div>
-        <p className="mt-2 text-[12px] text-slate-500">외부 서비스는 별도 계정·요금이 필요할 수 있습니다. 대본을 복사해 붙여넣어 사용하세요.</p>
+        <p className="mt-2 text-[12px] text-[#64748b]">외부 서비스는 별도 계정·요금이 필요할 수 있습니다. 대본을 복사해 붙여넣어 사용하세요.</p>
       </section>
 
       {/* 최근 생성 이력 */}
       {history.length > 0 ? (
         <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
-          <h2 className="mb-2 flex items-center gap-1.5 text-[15px] font-bold text-slate-100">
-             최근 생성 <span className="text-[12.5px] font-normal text-slate-500">(이 기기, 최대 10건)</span>
+          <h2 className="mb-2 flex items-center gap-1.5 text-[15px] font-bold text-[#0e1e3a]">
+             최근 생성 <span className="text-[12.5px] font-normal text-[#64748b]">(이 기기, 최대 10건)</span>
           </h2>
           <ul className="space-y-1">
             {history.map((h) => (
@@ -266,13 +266,13 @@ export default function ContentStudioPage(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => openHistory(h)}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-slate-950"
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[#f8fafc]"
                 >
-                  <span className="shrink-0 rounded bg-slate-950 px-1.5 py-0.5 text-[12px] font-bold text-slate-400">
+                  <span className="shrink-0 rounded bg-[#f8fafc] px-1.5 py-0.5 text-[12px] font-bold text-[#475569]">
                     {CONTENT_KIND_LABEL[h.kind]}
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[13.5px] text-slate-300">{h.topic}</span>
-                  <span className="shrink-0 text-[12px] text-slate-500">{h.createdAt.slice(5, 10)}</span>
+                  <span className="min-w-0 flex-1 truncate text-[13.5px] text-[#334155]">{h.topic}</span>
+                  <span className="shrink-0 text-[12px] text-[#64748b]">{h.createdAt.slice(5, 10)}</span>
                 </button>
               </li>
             ))}
