@@ -5,6 +5,7 @@ import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import { Clock, Users, CalendarDays, UserRound, Bot, Sparkles, PhoneCall, ChevronRight } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
+import { useAppMode } from '@renderer/navigation/AppModeContext'
 import { ROLE_LABEL, isAdminRole } from '@renderer/navigation/roleAccess'
 import RecentAnnouncementsWidget from '@renderer/components/home/RecentAnnouncementsWidget'
 import MyTargetStatusCard from '@renderer/components/home/MyTargetStatusCard'
@@ -47,11 +48,13 @@ function hhmm(iso: string): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-export default function StaffMvpDashboard(): JSX.Element {
+export default function StaffMvpDashboard({ showAssistant = true }: { showAssistant?: boolean } = {}): JSX.Element {
   const { session } = useSession()
   const { navigate } = useNavigation()
   const role = session.role
-  const admin = isAdminRole(role)
+  const { mode } = useAppMode()
+  // 직원 모드에서는 대표도 직원과 같은 홈 — 전 직원 출근 같은 회사 숫자는 대표 모드에서만
+  const admin = isAdminRole(role) && mode !== 'staff'
   const [stats, setStats] = useState<DashStats | null>(null)
 
   const load = async (): Promise<void> => {
@@ -108,12 +111,12 @@ export default function StaffMvpDashboard(): JSX.Element {
       <MyTargetStatusCard />
       {/* 인사 배너는 뺐다 — 홈 맨 위 '오늘 한눈에' 문장(TodayFocus)이 인사를 대신한다 (2026-12-18 UI 개편 2단계) */}
       {/* AI 비서 채팅창 — 홈에서 바로 묻고 시킨다 */}
-      <CommandCenterPage compact />
+      {showAssistant ? <CommandCenterPage compact /> : null}
 
       {/* 현황 숫자 + 최근 공지 — 위 '오늘 한눈에'와 같은 두 칸 배치 (2026-12-18 홈 정리).
           '직원별 상세 현황 보기'는 따로 줄을 두지 않고 현황 칸 제목 옆 링크로 합쳤다. */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-4">
-        <section className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-4">
+        <section className="h-full rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a] lg:col-span-2">
           <div className="mb-2.5 flex items-center justify-between gap-2">
             <span className="text-[13px] font-bold text-[#64748b]">{admin ? '오늘 회사 현황' : role === 'team-leader' ? '오늘 팀 현황' : '내 현황'}</span>
             {admin ? (
@@ -134,12 +137,12 @@ export default function StaffMvpDashboard(): JSX.Element {
               </>
             ) : role === 'team-leader' ? (
               <>
-                <Stat icon={<Clock />} label="내 출근" value={stats?.myAttendance ?? '…'} tone={stats?.myAttendanceDone ? 'emerald' : 'amber'} onClick={() => go({ name: 'attendance' })} />
+                <Stat icon={<UserRound />} label="내 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
                 <Stat icon={<Users />} label="오늘 팀 출근" value={stats ? `${stats.presentStaff}${stats.totalStaff > 0 ? `/${stats.totalStaff}` : ''}명` : '…'} tone="indigo" onClick={() => go({ name: 'attendance' })} />
               </>
             ) : (
               <>
-                <Stat icon={<Clock />} label="오늘 출근" value={stats?.myAttendance ?? '…'} tone={stats?.myAttendanceDone ? 'emerald' : 'amber'} onClick={() => go({ name: 'attendance' })} />
+                <Stat icon={<PhoneCall />} label="내 미콜 DB" value={`${dash(stats?.uncalledLeads)}건`} tone={stats && stats.uncalledLeads > 0 ? 'amber' : 'emerald'} onClick={() => go({ name: 'leads' })} />
                 <Stat icon={<UserRound />} label="내 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
               </>
             )}

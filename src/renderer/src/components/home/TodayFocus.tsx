@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ChevronRight, Navigation } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -42,7 +42,8 @@ function hhmm(iso: string): string {
   return Number.isNaN(d.getTime()) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }): JSX.Element {
+/** afterHeadline: 인사 문장 바로 아래에 넣을 것 (PC 홈은 AI 비서 칸) */
+export default function TodayFocus({ showMonth = true, afterHeadline }: { showMonth?: boolean; afterHeadline?: ReactNode }): JSX.Element {
   const { session } = useSession()
   const { navigate } = useNavigation()
   const [events, setEvents] = useState<ScheduleWithCustomer[] | null>(null)
@@ -114,12 +115,13 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
   const todos = allTodos.filter((t) => t.count > 0)
   const loadingTodos = events === null || counts === null
 
+  // 한 줄에 놓을 칸 수 — 다음 일정(사무직 제외) · 오늘 할 일 · 이번 달
+  const cols = (backOffice ? 0 : 1) + 1 + (showMonth ? 1 : 0)
   const nextName = next ? next.customerName || next.manualCustomerName || next.title || '일정' : ''
   const nextType = next ? (SCHEDULE_TYPE_LABEL[next.type] ?? '') : ''
 
   return (
-    <div className="grid grid-cols-1 gap-3 text-[#0e1e3a] lg:grid-cols-2 lg:gap-4">
-      <div className="space-y-3">
+    <div className="space-y-3 text-[#0e1e3a]">
         {/* ① 오늘 일정 문장 */}
         <h2 className="px-1 text-[22px] font-extrabold leading-snug text-[#0e1e3a] sm:text-[26px]">
           {events === null ? (
@@ -133,9 +135,13 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
           )}
         </h2>
 
+        {afterHeadline}
+
+        {/* 넓은 화면: 다음 일정 · 오늘 할 일 · 이번 달을 한 줄에 같은 높이로 (오와 열 맞춤) */}
+        <div className={`grid grid-cols-1 gap-3 lg:gap-4 ${cols === 3 ? 'lg:grid-cols-3' : cols === 2 ? 'lg:grid-cols-2' : ''}`}>
         {/* ② 다음 일정 (+ 그다음 일정 두 줄) */}
         {backOffice ? null : next ? (
-          <div className="rounded-[22px] bg-[#2272eb] p-5 text-white">
+          <div className="flex h-full flex-col rounded-[22px] bg-[#2272eb] p-5 text-white">
             <div className="text-[13px] font-semibold text-white/85">다음 일정 · {untilLabel(next.startsAt, now)}</div>
             <button type="button" onClick={() => navigate({ name: 'schedule' })} className="mt-1 block w-full text-left">
               <div className="break-words text-[20px] font-extrabold leading-snug text-white sm:text-[22px]">
@@ -181,7 +187,7 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
             ) : null}
           </div>
         ) : events !== null && !backOffice ? (
-          <button type="button" onClick={() => navigate({ name: 'schedule' })} className="flex w-full items-center rounded-[22px] bg-[#e8f3ff] p-5 text-left text-[#1b64da]">
+          <button type="button" onClick={() => navigate({ name: 'schedule' })} className="flex h-full w-full items-center rounded-[22px] bg-[#e8f3ff] p-5 text-left text-[#1b64da]">
             <span className="min-w-0 flex-1">
               <span className="block text-[13px] font-semibold">다음 일정</span>
               <span className="mt-0.5 block text-[18px] font-extrabold">잡힌 일정이 없어요. 일정을 등록해 보세요</span>
@@ -189,11 +195,8 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
             <ChevronRight className="h-5 w-5 shrink-0" />
           </button>
         ) : null}
-      </div>
-
-      <div className="space-y-3">
         {/* ③ 오늘 할 일 */}
-        <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+        <div className="h-full rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
           <div className="mb-1 text-[13px] font-bold text-[#64748b]">오늘 할 일</div>
           {loadingTodos ? (
             <div className="py-3 text-[14px] font-semibold text-[#94a3b8]">확인하는 중…</div>
@@ -215,20 +218,18 @@ export default function TodayFocus({ showMonth = true }: { showMonth?: boolean }
           )}
         </div>
 
-        {/* ④ 이번 달 */}
+        {/* ④ 이번 달 — 다른 칸과 같은 모양(제목 → 큰 숫자 → 설명) */}
         {showMonth ? (
-          <button type="button" onClick={() => navigate({ name: 'performance' })} className="flex w-full items-center gap-2 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-left text-[#0e1e3a]">
-            <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-bold text-[#64748b]">이번 달</span>
-              <span className="mt-0.5 block text-[16px] font-bold text-[#0e1e3a]">{backOffice ? '회사 매출' : '내 매출'}</span>
-              {month ? (
-                <span className="mt-0.5 block text-[12px] font-semibold text-[#64748b]">
-                  생보 {won(month.life)} · 손보 {won(month.nonLife)} · 단기납 {won(month.shortTerm)}
-                </span>
-              ) : null}
-            </span>
-            <span className="inline-flex shrink-0 items-center text-[18px] font-extrabold text-[#2272eb]">
-              {month === null ? '…' : `${won(month.total)}원`} <ChevronRight className="h-4 w-4" />
+          <button type="button" onClick={() => navigate({ name: 'performance' })} className="flex h-full w-full flex-col rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-left text-[#0e1e3a]">
+            <span className="text-[13px] font-bold text-[#64748b]">이번 달 {backOffice ? '회사 매출' : '내 매출'}</span>
+            <span className="mt-1.5 text-[28px] font-extrabold leading-tight tabular-nums text-[#2272eb]">{month === null ? '…' : `${won(month.total)}원`}</span>
+            {month ? (
+              <span className="mt-1 text-[13px] font-semibold text-[#475569]">
+                생보 {won(month.life)} · 손보 {won(month.nonLife)} · 단기납 {won(month.shortTerm)}
+              </span>
+            ) : null}
+            <span className="mt-auto inline-flex items-center pt-3 text-[13px] font-bold text-[#2272eb]">
+              매출 자세히 <ChevronRight className="h-4 w-4" />
             </span>
           </button>
         ) : null}

@@ -288,14 +288,18 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
     'w-full rounded-xl border border-slate-800 bg-white px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#c6982f] focus:outline-none'
 
   return (
-    <div className={compact ? 'flex flex-col gap-2.5 rounded-2xl border border-[#e2e8f0] bg-white p-3.5 text-[#0e1e3a] shadow-sm sm:p-4' : 'mx-auto flex h-full max-w-3xl flex-col gap-4'}>
+    <div
+      className={compact ? 'relative flex flex-col gap-3.5 overflow-hidden rounded-[22px] border-2 border-[#c7d7f5] bg-white p-5 text-[#0e1e3a] shadow-[0_6px_24px_rgba(34,114,235,0.10)] sm:p-6' : 'mx-auto flex h-full max-w-3xl flex-col gap-4'}
+    >
       {compact ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#0e1e3a]">
-            <Sparkles className="h-4 w-4 text-[#e6c877]" />
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#2272eb]">
+            <Sparkles className="h-6 w-6 text-white" />
           </span>
-          <h2 className="text-[15px] font-extrabold text-[#0e1e3a]">AI 비서 (Claude) 와 대화하기</h2>
-          <span className="hidden text-[12px] text-[#64748b] sm:inline">무엇이든 물어보세요 — 보험·화법·글쓰기·요약, 일정 등록·화면 이동까지</span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[20px] font-extrabold leading-tight text-[#0e1e3a] sm:text-[24px]">AI 비서에게 무엇이든 물어보세요</h2>
+            <p className="mt-0.5 text-[13px] font-semibold text-[#64748b]">보험·화법·글쓰기·요약부터 일정 등록·실적 확인·화면 이동까지 말로 시키세요</p>
+          </div>
           {entries.length > 0 ? (
             <button
               type="button"
@@ -304,7 +308,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
                 setScheduleDraft(null)
                 setAnnDraft(null)
               }}
-              className="ml-auto rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12px] font-bold text-[#475569] hover:bg-[#f1f5f9]"
+              className="ml-auto rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[12px] font-bold text-[#475569] hover:bg-[#f1f5f9]"
             >
               대화 지우기
             </button>
@@ -348,7 +352,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
                 key={ex}
                 type="button"
                 onClick={() => void submit(ex)}
-                className="rounded-full border border-[#e2e8f0] bg-[#f1f5f9] px-3 py-1.5 text-[12.5px] font-bold text-[#334155] hover:border-[#c6982f] hover:text-[#8a6a1e]"
+                className="rounded-full border border-[#dbe4f3] bg-[#f4f7fc] px-3.5 py-2 text-[13.5px] font-bold text-[#334155] transition hover:border-[#2272eb] hover:text-[#1b64da]"
               >
                 {ex}
               </button>
@@ -554,15 +558,16 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
           id={compact ? 'home-ai-input' : 'assistant-input'}
           autoComplete="off"
           placeholder={compact ? '무엇이든 물어보세요 — 예: 암보험 거절 화법 알려줘' : admin ? '명령을 입력하세요 — 예: 이번 달 실적 어때? / 공지: 내용' : '명령을 입력하세요 — 예: 오늘 브리핑해줘'}
-          className="flex-1 rounded-2xl border border-slate-800 bg-white px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#c6982f] focus:outline-none"
+          className={compact ? 'h-14 min-w-0 flex-1 rounded-2xl border-2 border-[#dbe4f3] bg-[#f8fafc] px-5 text-[16px] font-semibold text-[#0e1e3a] placeholder:font-medium placeholder:text-[#94a3b8] focus:border-[#2272eb] focus:bg-white focus:outline-none' : 'flex-1 rounded-2xl border border-slate-800 bg-white px-4 py-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#c6982f] focus:outline-none'}
         />
         <button
           type="button"
           onClick={() => void submit()}
           disabled={busy || !input.trim()}
-          className="flex items-center gap-1.5 rounded-2xl bg-[#c6982f] px-5 py-3 text-sm font-bold text-[#201603] transition hover:brightness-105 disabled:opacity-40"
+          className={compact ? 'flex h-14 shrink-0 items-center gap-1.5 rounded-2xl bg-[#2272eb] px-6 text-[15px] font-extrabold text-white transition hover:brightness-110 disabled:opacity-50' : 'flex items-center gap-1.5 rounded-2xl bg-[#c6982f] px-5 py-3 text-sm font-bold text-[#201603] transition hover:brightness-105 disabled:opacity-40'}
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          {compact ? <span className="hidden sm:inline">물어보기</span> : null}
         </button>
       </div>
 

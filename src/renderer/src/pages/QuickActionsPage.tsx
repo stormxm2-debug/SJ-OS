@@ -72,7 +72,7 @@ export default function QuickActionsPage(): JSX.Element {
   // 메뉴에서 숨긴 화면은 빠른 실행에서도 뺀다
   const actions = QUICK_ACTIONS.filter((a) => !REMOVED_MENU_KEYS.includes(a.key) && canAccessRoute(session.role, a.view.name))
   return (
-    <Card title="빠른 실행" icon={<Sparkles className="h-4 w-4 text-indigo-600" />}>
+    <Card title="즐겨찾기" icon={<Sparkles className="h-4 w-4 text-indigo-600" />}>
       <p className="mb-3 text-xs text-slate-500">자주 쓰는 업무를 빠르게 실행하세요.</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
         {actions.map((a) => (
