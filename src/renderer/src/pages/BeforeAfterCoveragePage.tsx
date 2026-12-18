@@ -367,14 +367,14 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
   // AI 총평 카드 (단일안·회사별 비교 공통)
   const verdictCard = (
-    <Card title="AI 총평 — 어디가 싸고 어디가 좋은지" icon={<Sparkles className="h-4 w-4 text-[#4f46e5]" />}>
+    <Card title="AI 총평 — 어디가 싸고 어디가 좋은지" icon={<Sparkles className="h-4 w-4 text-[#2272eb]" />}>
       <div className="space-y-2.5 p-1 text-[#0e1e3a]">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void runVerdict()}
             disabled={verdictBusy}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#4f46e5] px-4 py-2 text-[13px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2 text-[13px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
           >
             {verdictBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {verdictBusy ? '비교 중… (20~40초)' : verdict ? '총평 다시 받기' : 'AI 총평 받기'}
           </button>
@@ -393,8 +393,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               {verdict.bestCoverage ? <span className="rounded-full bg-[#e0f2fe] px-2.5 py-1 text-[12px] font-bold text-[#075985]">보장 우세 · {verdict.bestCoverage}</span> : null}
             </div>
             {verdict.recommendation ? (
-              <div className="rounded-xl border border-[#c7d2fe] bg-[#eef2ff] px-3 py-2.5">
-                <div className="mb-0.5 text-[11px] font-extrabold text-[#4338ca]">추천</div>
+              <div className="rounded-xl border border-[#b3d4ff] bg-[#e8f3ff] px-3 py-2.5">
+                <div className="mb-0.5 text-[11px] font-extrabold text-[#1b64da]">추천</div>
                 <p className="text-[13px] font-semibold leading-relaxed text-[#0e1e3a]">{verdict.recommendation}</p>
               </div>
             ) : null}
@@ -514,7 +514,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               key={c}
               type="button"
               onClick={() => setDailyCause(c)}
-              className={['px-3 py-1 text-[12px] font-bold transition', dailyCause === c ? 'bg-[#4f46e5] text-white' : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'].join(' ')}
+              className={['px-3 py-1 text-[12px] font-bold transition', dailyCause === c ? 'bg-[#2272eb] text-white' : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'].join(' ')}
             >
               {c}으로 입원
             </button>
@@ -662,7 +662,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               return (
                 <div key={r.key}>
                   {newGroup ? (
-                    <div className={['border-t-2 border-[#cbd5e1] bg-[#eef2ff] font-extrabold text-[#4338ca]', isMobile ? 'px-1.5 py-1 text-[11px]' : 'px-2 py-1.5 text-[12.5px]'].join(' ')}>{groups[r.cause] ?? r.cause}</div>
+                    <div className={['border-t-2 border-[#cbd5e1] bg-[#e8f3ff] font-extrabold text-[#1b64da]', isMobile ? 'px-1.5 py-1 text-[11px]' : 'px-2 py-1.5 text-[12.5px]'].join(' ')}>{groups[r.cause] ?? r.cause}</div>
                   ) : null}
                   <div className="grid border-t border-[#e2e8f0]" style={grid}>
                     <div className={['border-r border-[#e2e8f0] font-bold text-[#0e1e3a]', isMobile ? 'break-words px-1 py-1.5 text-[11px] leading-tight' : 'break-words px-2 py-2 text-[14px]'].join(' ')}>{r.label}</div>
@@ -723,7 +723,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           key={c}
           type="button"
           onClick={() => setDailyCause(c)}
-          className={['px-3 py-1 text-[12px] font-bold transition', dailyCause === c ? 'bg-[#4f46e5] text-white' : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'].join(' ')}
+          className={['px-3 py-1 text-[12px] font-bold transition', dailyCause === c ? 'bg-[#2272eb] text-white' : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'].join(' ')}
         >
           {c}으로 입원
         </button>
@@ -820,7 +820,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   }
   const ovCols = { gridTemplateColumns: `170px repeat(${cmp.plans.length + (cmp.hasBefore ? 1 : 0)}, minmax(104px, 1fr))` }
   const overviewCard = (
-    <Card title="담보 상세 — 보장별로 무엇에 가입했나" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+    <Card title="담보 상세 — 보장별로 무엇에 가입했나" icon={<ArrowRightLeft className="h-4 w-4 text-[#2272eb]" />}>
       <div className="space-y-2 p-1 text-[#0e1e3a]">
         {/* 회사별 한 줄 요약 */}
         <div className="flex flex-wrap gap-1.5">
@@ -901,10 +901,10 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                 const open = openCat === row.category
                 return (
                   <div key={row.category} className="border-b border-[#e2e8f0] last:border-b-0">
-                    <button type="button" onClick={() => setOpenCat(open ? null : row.category)} className={['grid w-full text-left hover:bg-[#f8fafc]', open ? 'bg-[#eef2ff]' : ''].join(' ')} style={ovCols}>
+                    <button type="button" onClick={() => setOpenCat(open ? null : row.category)} className={['grid w-full text-left hover:bg-[#f8fafc]', open ? 'bg-[#e8f3ff]' : ''].join(' ')} style={ovCols}>
                       <div className="px-2 py-2 text-[14px] font-extrabold text-[#0e1e3a]">
                         {row.category}
-                        <span className="ml-1.5 whitespace-nowrap text-[11.5px] font-semibold text-[#4338ca]">{open ? '접기 ▾' : '담보 보기 ▸'}</span>
+                        <span className="ml-1.5 whitespace-nowrap text-[11.5px] font-semibold text-[#1b64da]">{open ? '접기 ▾' : '담보 보기 ▸'}</span>
                       </div>
                       {cmp.hasBefore ? <div className="px-2 py-2 text-right">{ovCell(row.before, row.mode, false, false, valColor('before'))}</div> : null}
                       {row.plans.map((c, i) => (
@@ -916,7 +916,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                         <div className="px-2 py-2 text-[12px] font-semibold text-[#64748b]">
                           담보 목록
                           {row.category === '실손의료비' ? (
-                            <button type="button" onClick={() => openSilson(src, cmp.hasBefore && src.before.length ? -1 : 0)} className="mt-1 block rounded-lg border border-[#c7d2fe] bg-[#eef2ff] px-2 py-1 text-left text-[11.5px] font-bold text-[#3730a3]">
+                            <button type="button" onClick={() => openSilson(src, cmp.hasBefore && src.before.length ? -1 : 0)} className="mt-1 block rounded-lg border border-[#b3d4ff] bg-[#e8f3ff] px-2 py-1 text-left text-[11.5px] font-bold text-[#1957c2]">
                               약관 상세 ›
                             </button>
                           ) : null}
@@ -1016,7 +1016,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       {KINDS.map((k) => {
         const open = kindsOpen.has(k.key)
         return (
-          <section key={k.key} className="overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white shadow-sm">
+          <section key={k.key} className="overflow-hidden rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]">
             <button type="button" onClick={() => toggleKind(k.key)} aria-expanded={open} className={['flex w-full items-center gap-3 px-4 py-3 text-left transition', open ? 'bg-[#f1f5f9]' : 'bg-white hover:bg-[#f8fafc]'].join(' ')}>
               <span className="min-w-0 flex-1">
                 <span className="block text-[16px] font-black text-[#0e1e3a]">{k.name}</span>
@@ -1042,7 +1042,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       {tab === 'summary' ? (
       <>
       {/* 월 보험료 — 회사별 */}
-      <Card title={`월 보험료 비교 (${cmp.plans.length}개 회사안)`} icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+      <Card title={`월 보험료 비교 (${cmp.plans.length}개 회사안)`} icon={<ArrowRightLeft className="h-4 w-4 text-[#2272eb]" />}>
         <div className="grid grid-cols-1 gap-2 p-1 text-[#0e1e3a] sm:grid-cols-2 lg:grid-cols-3">
           {cmp.hasBefore ? (
             <div className="rounded-xl border border-[#e2e8f0] bg-[#f1f5f9] p-3">
@@ -1106,11 +1106,11 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       {hasResult ? tabBar : null}
       {onFiles ? (
       <>
-      <Card title="보장분석 이전이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+      <Card title="보장분석 이전이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#2272eb]" />}>
         <div className="space-y-3 p-1">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative w-full sm:max-w-xs">
-              <div className="flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 focus-within:border-[#4f46e5]">
+              <div className="flex items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 focus-within:border-[#2272eb]">
                 <UserRound className="h-4 w-4 shrink-0 text-[#94a3b8]" />
                 <input
                   value={custQuery}
@@ -1137,7 +1137,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                         e.preventDefault()
                         pickCustomer(c)
                       }}
-                      className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-[#eef2ff]"
+                      className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-[#e8f3ff]"
                     >
                       <span className="truncate text-[13px] font-semibold text-[#0e1e3a]">{c.name || '이름 미상'}</span>
                       {c.phone ? <span className="shrink-0 text-[11px] text-[#64748b]">{c.phone}</span> : null}
@@ -1147,13 +1147,13 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               ) : null}
             </div>
             <span className="text-[12px] font-semibold text-[#64748b]">
-              기존 보험 = <b className="text-[#475569]">이전</b> · 새로 가입시킬 제안서 = <b className="text-[#4338ca]">이후</b> 로 지정하세요. 이후를 여러 회사 올리면 <b className="text-[#4338ca]">회사별로 따로</b> 비교합니다.
+              기존 보험 = <b className="text-[#475569]">이전</b> · 새로 가입시킬 제안서 = <b className="text-[#1b64da]">이후</b> 로 지정하세요. 이후를 여러 회사 올리면 <b className="text-[#1b64da]">회사별로 따로</b> 비교합니다.
             </span>
           </div>
 
           <FileDropZone onFiles={addFiles} accept="application/pdf,image/*" multiple dropLabel="여기에 제안서·증권 PDF를 놓으세요">
-            <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-[#cbd5e1] bg-[#f8fafc] py-7 text-center hover:border-[#4f46e5] hover:bg-[#eef2ff]">
-              <UploadCloud className="h-6 w-6 text-[#4f46e5]" />
+            <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-[#cbd5e1] bg-[#f8fafc] py-7 text-center hover:border-[#2272eb] hover:bg-[#e8f3ff]">
+              <UploadCloud className="h-6 w-6 text-[#2272eb]" />
               <span className="text-[13px] font-bold text-[#0e1e3a]">제안서·증권 PDF를 올리거나 여기로 끌어다 놓으세요</span>
               <span className="text-[11px] font-semibold text-[#64748b]">PDF·사진(JPG·PNG), 여러 개 가능 · 가입제안서의 담보·가입금액을 자동으로 읽습니다</span>
               <input
@@ -1191,7 +1191,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                         disabled={analyzing}
                         className={[
                           'px-2.5 py-1 text-[12px] font-bold transition',
-                          it.kind === k ? (k === 'before' ? 'bg-[#475569] text-white' : 'bg-[#4f46e5] text-white') : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'
+                          it.kind === k ? (k === 'before' ? 'bg-[#475569] text-white' : 'bg-[#2272eb] text-white') : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'
                         ].join(' ')}
                       >
                         {k === 'before' ? '이전(기존)' : '이후(신규)'}
@@ -1201,7 +1201,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                   {/* 상태 */}
                   <span className="shrink-0 text-[12px] font-semibold">
                     {it.status === 'running' ? (
-                      <span className="inline-flex items-center gap-1 text-[#4338ca]">
+                      <span className="inline-flex items-center gap-1 text-[#1b64da]">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" /> {it.progress ? `긴 문서 나눠 읽는 중 ${it.progress}` : '판독 중…'}
                       </span>
                     ) : it.status === 'done' ? (
@@ -1227,7 +1227,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               type="button"
               onClick={() => void analyze()}
               disabled={analyzing || pendingCount === 0}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#4f46e5] px-4 py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
             >
               {analyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {analyzing ? '판독 중…' : `AI 보장분석 (${pendingCount}건)`}
             </button>
@@ -1257,7 +1257,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             ) : null}
           </div>
           {saveMsg ? (
-            <div className="flex items-start gap-1.5 rounded-xl border border-[#c7d2fe] bg-[#eef2ff] px-3 py-2 text-[12px] font-semibold text-[#4338ca]">
+            <div className="flex items-start gap-1.5 rounded-xl border border-[#b3d4ff] bg-[#e8f3ff] px-3 py-2 text-[12px] font-semibold text-[#1b64da]">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {saveMsg}
             </div>
           ) : null}
@@ -1266,14 +1266,14 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       </Card>
 
       {saved.length > 0 ? (
-        <Card title={`저장된 분석 (${saved.length})`} icon={<FolderOpen className="h-4 w-4 text-[#4f46e5]" />}>
+        <Card title={`저장된 분석 (${saved.length})`} icon={<FolderOpen className="h-4 w-4 text-[#2272eb]" />}>
           <div className="space-y-1.5 p-1">
             {saved.map((s) => (
               <div
                 key={s.id}
                 className={[
                   'flex flex-wrap items-center gap-2 rounded-xl border p-2',
-                  currentId === s.id ? 'border-[#4f46e5] bg-[#eef2ff]' : 'border-[#e2e8f0] bg-white'
+                  currentId === s.id ? 'border-[#2272eb] bg-[#e8f3ff]' : 'border-[#e2e8f0] bg-white'
                 ].join(' ')}
               >
                 <UserRound className="h-4 w-4 shrink-0 text-[#64748b]" />
@@ -1282,7 +1282,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => loadSaved(s)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12px] font-bold text-[#4338ca] hover:bg-[#eef2ff]"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[12px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
                 >
                   <FolderOpen className="h-3.5 w-3.5" /> 다시 열기
                 </button>
@@ -1328,7 +1328,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       ) : null}
 
       {allPlans.length >= 2 ? (
-        <Card title="비교할 회사 선택" icon={<CheckCircle2 className="h-4 w-4 text-[#4f46e5]" />}>
+        <Card title="비교할 회사 선택" icon={<CheckCircle2 className="h-4 w-4 text-[#2272eb]" />}>
           <div className="space-y-1.5 p-1 text-[#0e1e3a]">
             <div className="flex flex-wrap gap-1.5">
               {allPlans.map((p) => {
@@ -1336,9 +1336,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                 return (
                   <label
                     key={p.id}
-                    className={['inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[13px] font-bold', on ? 'border-[#4f46e5] bg-[#eef2ff] text-[#4338ca]' : 'border-[#cbd5e1] bg-white text-[#64748b]'].join(' ')}
+                    className={['inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[13px] font-bold', on ? 'border-[#2272eb] bg-[#e8f3ff] text-[#1b64da]' : 'border-[#cbd5e1] bg-white text-[#64748b]'].join(' ')}
                   >
-                    <input type="checkbox" checked={on} onChange={() => togglePlan(p.id)} className="h-4 w-4 accent-[#4f46e5]" />
+                    <input type="checkbox" checked={on} onChange={() => togglePlan(p.id)} className="h-4 w-4 accent-[#2272eb]" />
                     {p.label}
                     {p.premium > 0 ? <span className="text-[11px] font-semibold text-[#64748b]">{fmtWon(p.premium)}</span> : null}
                   </label>
@@ -1361,12 +1361,12 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           {tab === 'summary' ? (
           <>
           {/* 히어로 — 보험료 절감/증가 */}
-          <Card title="월 보험료 이전 → 이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+          <Card title="월 보험료 이전 → 이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#2272eb]" />}>
             <div className="flex flex-col items-center gap-1.5 p-2 text-center">
               <div className="flex items-center gap-3 text-[14px]">
                 <span className="text-[#475569]">이전 <b className="text-[#334155]">{fmtWon(ba.beforePremium)}</b></span>
                 <ArrowRightLeft className="h-4 w-4 text-[#94a3b8]" />
-                <span className="text-[#4338ca]">이후 <b>{fmtWon(ba.afterPremium)}</b></span>
+                <span className="text-[#1b64da]">이후 <b>{fmtWon(ba.afterPremium)}</b></span>
               </div>
               <div
                 className={[
@@ -1384,16 +1384,16 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
           {/* 보장 변화 강조 */}
           {added.length > 0 || removed.length > 0 ? (
-            <Card title="보장 변화" icon={<Sparkles className="h-4 w-4 text-[#4f46e5]" />}>
+            <Card title="보장 변화" icon={<Sparkles className="h-4 w-4 text-[#2272eb]" />}>
               <div className="grid grid-cols-1 gap-2 p-1 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#c7d2fe] bg-[#eef2ff] p-2.5">
-                  <div className="mb-1.5 flex items-center gap-1 text-[12px] font-bold text-[#4338ca]">
+                <div className="rounded-xl border border-[#b3d4ff] bg-[#e8f3ff] p-2.5">
+                  <div className="mb-1.5 flex items-center gap-1 text-[12px] font-bold text-[#1b64da]">
                     <PlusCircle className="h-4 w-4" /> 새로 채워진 보장 {added.length}
                   </div>
                   {added.length ? (
                     <div className="flex flex-wrap gap-1">
                       {added.map((r) => (
-                        <span key={r.category} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#4338ca]">{r.category}</span>
+                        <span key={r.category} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-[#1b64da]">{r.category}</span>
                       ))}
                     </div>
                   ) : (
@@ -1419,7 +1419,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           ) : null}
 
           {/* 담보 보장금액 막대 그래프 */}
-          <Card title="담보 보장금액 이전 → 이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#4f46e5]" />}>
+          <Card title="담보 보장금액 이전 → 이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#2272eb]" />}>
             <div className="space-y-2.5 p-1">
               {rowsVis.length === 0 ? <p className="text-[12px] font-semibold text-[#64748b]">진단비·입원비·수술비·골절은 금액을 더하지 않고 각 탭에서 종류별로 보여줍니다.</p> : null}
               {rowsVis.map((v) => (
@@ -1429,7 +1429,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                     <span className="font-semibold">
                       <span className="text-[#94a3b8]">{fmtManwon(v.beforeSum) || '없음'}</span>
                       <span className="mx-1 text-[#cbd5e1]">→</span>
-                      <span className="text-[#4338ca]">{fmtManwon(v.afterSum) || '—'}</span>
+                      <span className="text-[#1b64da]">{fmtManwon(v.afterSum) || '—'}</span>
                     </span>
                   </div>
                   <div className="space-y-1">
@@ -1440,9 +1440,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="w-7 shrink-0 text-[10px] font-bold text-[#4338ca]">이후</span>
-                      <div className="h-3 flex-1 rounded-full bg-[#eef2ff]">
-                        <div className="h-3 rounded-full bg-[#4f46e5]" style={{ width: `${v.afterSum > 0 ? Math.max(4, (v.afterSum / maxSum) * 100) : 0}%` }} />
+                      <span className="w-7 shrink-0 text-[10px] font-bold text-[#1b64da]">이후</span>
+                      <div className="h-3 flex-1 rounded-full bg-[#e8f3ff]">
+                        <div className="h-3 rounded-full bg-[#2272eb]" style={{ width: `${v.afterSum > 0 ? Math.max(4, (v.afterSum / maxSum) * 100) : 0}%` }} />
                       </div>
                     </div>
                   </div>
