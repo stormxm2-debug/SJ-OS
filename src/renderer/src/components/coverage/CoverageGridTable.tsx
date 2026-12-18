@@ -568,7 +568,8 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
       {seg !== 'sum' ? (
         <FullView g={g} onStatus={onStatus} />
       ) : (
-        <>
+        // 넓은 모니터에서 담보 이름과 숫자가 멀리 떨어지지 않게 — 읽기 좋은 폭으로 묶어 가운데에 둔다
+        <div className="mx-auto w-full max-w-[960px]">
       {/* 요약 네 칸 — 조용한 회색 칸, 강조는 초록 한 가지 */}
       <div className="mb-5 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         {[
@@ -684,7 +685,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
           </tbody>
         </table>
       </div>
-        </>
+        </div>
       )}
       <p className="mt-2 text-[11.5px] text-[#64748b]">숫자를 고치거나 증권을 넣고 빼려면 [회사별 보기 · 고치기]를 누르세요. 비어 있는 담보는 여기서 빠집니다.</p>
     </div>
