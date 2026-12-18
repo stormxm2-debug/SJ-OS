@@ -8,6 +8,7 @@ import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import RecentAnnouncementsWidget from '@renderer/components/home/RecentAnnouncementsWidget'
 import MyDayWidgets from '@renderer/components/home/MyDayWidgets'
+import TodayFocus from '@renderer/components/home/TodayFocus'
 import SalesListHomeCard from '@renderer/components/home/SalesListHomeCard'
 import { findMenuItem, listFavorites, subscribeFavorites } from './mobileMenu'
 import { REMOVED_MENU_KEYS } from '@renderer/navigation/menuVisibility'
@@ -40,6 +41,9 @@ export default function MobileHome(): JSX.Element {
 
   return (
     <div className="space-y-3">
+      {/* 오늘 한눈에 — 오늘 일정 문장 + 다음 일정 + 오늘 할 일 (이번 달 매출은 바로 아래 카드에 있어 여기선 뺀다) */}
+      <TodayFocus showMonth={false} />
+
       {/* 내 하루 — 본인 일정 + 본인 이번 달 매출 (자기 것만) */}
       <MyDayWidgets />
 

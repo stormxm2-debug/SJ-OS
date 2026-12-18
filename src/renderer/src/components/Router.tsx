@@ -9,6 +9,7 @@ import SupabaseScheduleManager from './schedule/SupabaseScheduleManager'
 import SupabaseAttendanceManager from './attendance/SupabaseAttendanceManager'
 import CommandCenterPage from '@renderer/pages/CommandCenterPage'
 import BoardMeetingPage from '@renderer/pages/BoardMeetingPage'
+import TodayFocus from '@renderer/components/home/TodayFocus'
 import AiRoomPage from '@renderer/pages/AiRoomPage'
 import DevRequestsPage from '@renderer/pages/DevRequestsPage'
 import StaffHomePage from '@renderer/pages/StaffHomePage'
@@ -109,6 +110,7 @@ export default function Router(): JSX.Element {
     case 'staff-home':
       return (
         <div className="space-y-6">
+          <TodayFocus />
           <StaffMvpDashboard />
           <StaffHomePage />
         </div>
