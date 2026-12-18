@@ -335,6 +335,7 @@ export default function SupabaseAttendanceManager(): JSX.Element {
       <h2 className="px-1 text-[22px] font-extrabold leading-snug text-[#0e1e3a]">
         {session.name || '직원'}님, {greeting}
       </h2>
+      <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
       <div className="rounded-[22px] bg-[#2272eb] p-5 text-white">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[13px] font-semibold text-white/85">
@@ -440,21 +441,27 @@ export default function SupabaseAttendanceManager(): JSX.Element {
         {/* 직출 보고 — 전 직원이 제출(승인되면 그날 출근 면제) */}
         <JikchulSubmitCard staffName={session.name || '직원'} onChanged={() => void loadExtras()} />
 
-        {/* 관리자/팀장 — 출근 현황판 (날짜 이동 가능) + 월별 벌금 정산 */}
-        {admin ? (
-          <div className="mb-4 space-y-3">
+      </div>
+      </div>
+
+      {/* 관리자/팀장 — 출근 현황판 (날짜 이동 가능) + 월별 벌금 정산 — 한눈에 보이게 별도 카드 */}
+      {admin ? (
+          <div className="space-y-4 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-5 text-[#0e1e3a]">
             {/* 조회 날짜 이동 — ◀ 이전날 / 달력 / 다음날 ▶ / 오늘 복귀 */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-              <div className="flex items-center gap-1.5 text-[12px] font-bold text-slate-100">
-                <CalendarDays className="h-3.5 w-3.5 text-[#b0821f]" /> 출근 현황판
-                {boardIsWeekend ? <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-600">주말 — 미출근 표시는 참고용</span> : null}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[18px] font-extrabold text-[#0e1e3a]">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e8f3ff]">
+                  <CalendarDays className="h-4 w-4 text-[#2272eb]" />
+                </span>
+                출근 현황판
+                {boardIsWeekend ? <span className="rounded-full bg-[#fef3c7] px-2.5 py-1 text-[12px] font-bold text-[#92400e]">주말 — 미출근 표시는 참고용</span> : null}
               </div>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setBoardDate(shiftDateKey(boardDate, -1))}
                   aria-label="이전 날짜"
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-white text-slate-300 hover:bg-slate-950"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f8fafc]"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -465,14 +472,14 @@ export default function SupabaseAttendanceManager(): JSX.Element {
                   onChange={(e) => {
                     if (e.target.value && e.target.value <= toDateKey(now)) setBoardDate(e.target.value)
                   }}
-                  className="h-7 rounded-lg border border-slate-800 bg-white px-2 text-[12px] font-semibold text-slate-100 outline-none"
+                  className="h-9 rounded-xl border border-[#e2e8f0] bg-white px-3 text-[14px] font-bold text-[#0e1e3a] outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setBoardDate(shiftDateKey(boardDate, 1))}
                   disabled={boardIsToday}
                   aria-label="다음 날짜"
-                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-800 bg-white text-slate-300 hover:bg-slate-950 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f8fafc] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -480,7 +487,7 @@ export default function SupabaseAttendanceManager(): JSX.Element {
                   <button
                     type="button"
                     onClick={() => setBoardDate(toDateKey(new Date()))}
-                    className="h-7 rounded-lg bg-[#0e1e3a] px-2.5 text-[11px] font-bold text-[#e6c877] hover:brightness-125"
+                    className="h-9 rounded-xl bg-[#2272eb] px-3 text-[13px] font-bold text-white hover:bg-[#1b64da]"
                   >
                     오늘
                   </button>
@@ -488,62 +495,65 @@ export default function SupabaseAttendanceManager(): JSX.Element {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <Stat label={`${boardLabel} 출근`} value={boardCheckIns.length} tone="emerald" />
-              <Stat label={`${boardLabel} 지각`} value={boardLate.length} tone="rose" />
-              <Stat label="미출근" value={boardAbsent.length} tone="amber" />
-              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5">
-                <div className="text-[10px] font-medium text-rose-500">{boardLabel} 벌금 합계</div>
-                <div className="text-lg font-bold tabular-nums text-rose-600">{feeLabel(boardFeeSum)}</div>
-              </div>
+            {/* 요약 한 줄 — 상태별 인원은 아래 칸 머리에 있으므로 여기서는 합계만 */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-[#e8f3ff] px-3 py-1.5 text-[14px] font-extrabold text-[#1b64da]">
+                {boardLabel} 출근 <span className="tabular-nums">{boardCheckIns.length}</span>명
+              </span>
+              {roster.length === 0 ? (
+                <>
+                  <span className="rounded-full bg-[#fef3c7] px-3 py-1.5 text-[14px] font-extrabold text-[#92400e]">지각 {boardLate.length}명</span>
+                  <span className="rounded-full bg-[#ffe4e6] px-3 py-1.5 text-[14px] font-extrabold text-[#be123c]">미출근 {boardAbsent.length}명</span>
+                </>
+              ) : null}
+              <span className="rounded-full bg-[#ffe4e6] px-3 py-1.5 text-[14px] font-extrabold text-[#be123c]">
+                {boardLabel} 벌금 합계 <span className="tabular-nums">{feeLabel(boardFeeSum)}</span>
+              </span>
             </div>
 
-            {/* 출근 현황 명단 — 전 직원 자동 대조 (미출근이 맨 위) */}
+            {/* 출근 현황 — 상태별 칸으로 한눈에 (미출근·지각이 왼쪽) */}
             {roster.length > 0 ? (
-              <div className="rounded-xl border border-slate-800 bg-white p-3">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
-                  <div className="text-[12px] font-bold text-slate-100">
-                    {boardLabel} 출근 현황 <span className="font-medium text-slate-500">(자동 체크 · {roster.length}명)</span>
-                  </div>
-                  <div className="flex flex-wrap gap-1 text-[10px] font-bold">
-                    <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-600">미출근 {roster.filter((r) => r.state === 'absent').length}</span>
-                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-600">지각 {roster.filter((r) => r.state === 'late').length}</span>
-                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-600">{boardIsToday ? '근무중' : '출근'} {roster.filter((r) => r.state === 'in').length}</span>
-                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-sky-600">퇴근 {roster.filter((r) => r.state === 'out').length}</span>
-                    <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-indigo-600">직출 {roster.filter((r) => r.state === 'jikchul').length}</span>
-                  </div>
+              <div>
+                <div className="mb-2 text-[13px] font-bold text-[#64748b]">
+                  {boardLabel} 출근 현황 · 자동 체크 {roster.length}명
                 </div>
-                <div className="space-y-1">
-                  {roster.map(({ staff, rin, rout, state }) => {
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+                  {ROSTER_GROUPS.map((g) => {
+                    const people = roster.filter((r) => r.state === g.state)
                     const t = (r?: AttendanceWithStaff): string =>
                       r ? new Date(r.timestamp).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }) : ''
-                    const rowTone =
-                      state === 'absent' ? 'border-rose-200 bg-rose-50/70' : state === 'late' ? 'border-amber-200 bg-amber-50/60' : 'border-slate-800 bg-slate-950'
                     return (
-                      <div key={staff.id} className={['flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[12px]', rowTone].join(' ')}>
-                        <span
-                          className={[
-                            'inline-flex w-14 shrink-0 justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white',
-                            state === 'absent' ? 'bg-rose-500' : state === 'late' ? 'bg-amber-500' : state === 'in' ? 'bg-emerald-500' : state === 'jikchul' ? 'bg-indigo-500' : 'bg-sky-500'
-                          ].join(' ')}
-                        >
-                          {state === 'absent' ? '미출근' : state === 'late' ? '지각' : state === 'in' ? (boardIsToday ? '근무중' : '출근') : state === 'jikchul' ? '직출' : '퇴근'}
-                        </span>
-                        <span className="min-w-0 truncate font-semibold text-slate-100">{staff.name}</span>
-                        {rin ? (
-                          <span className="text-slate-500">
-                            {t(rin)} 출근{rout ? ` → ${t(rout)} 퇴근` : ''}
+                      <div key={g.state} className="overflow-hidden rounded-2xl border" style={{ borderColor: g.bd, background: people.length ? g.bg : '#f8fafc' }}>
+                        <div className="flex items-center justify-between px-3 py-2" style={{ background: people.length ? g.head : '#f1f5f9' }}>
+                          <span className="text-[14px] font-extrabold" style={{ color: people.length ? g.text : '#64748b' }}>
+                            {g.state === 'in' && !boardIsToday ? '출근' : g.label}
                           </span>
-                        ) : null}
-                        {state === 'late' ? <span className="ml-auto shrink-0 font-bold text-rose-600">벌금 {feeLabel(rin?.lateFee ?? 0)}</span> : null}
-                        {state === 'absent' && staff.phone && boardIsToday ? (
-                          <a
-                            href={`tel:${staff.phone}`}
-                            className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-500 px-2.5 py-1 text-[10px] font-bold text-white active:brightness-110"
-                          >
-                            <Phone className="h-3 w-3" /> 전화
-                          </a>
-                        ) : null}
+                          <span className="text-[18px] font-extrabold tabular-nums" style={{ color: people.length ? g.text : '#94a3b8' }}>{people.length}</span>
+                        </div>
+                        <div className="space-y-1 p-2">
+                          {people.length === 0 ? <div className="px-1 py-1 text-[12px] font-semibold text-[#94a3b8]">없음</div> : null}
+                          {people.map(({ staff, rin, rout }) => (
+                            <div key={staff.id} className="flex items-center gap-2 rounded-xl bg-white px-2.5 py-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-[15px] font-bold text-[#0e1e3a]">{staff.name || '이름 미상'}</div>
+                                {rin ? (
+                                  <div className="text-[12px] font-semibold tabular-nums text-[#64748b]">
+                                    {t(rin)}{rout ? ` → ${t(rout)}` : ''}
+                                  </div>
+                                ) : null}
+                                {g.state === 'late' ? <div className="text-[12px] font-bold text-[#be123c]">벌금 {feeLabel(rin?.lateFee ?? 0)}</div> : null}
+                              </div>
+                              {g.state === 'absent' && staff.phone && boardIsToday ? (
+                                <a
+                                  href={`tel:${staff.phone}`}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#e11d48] px-2.5 py-1.5 text-[12px] font-bold text-white active:brightness-110"
+                                >
+                                  <Phone className="h-3.5 w-3.5" /> 전화
+                                </a>
+                              ) : null}
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )
                   })}
@@ -551,6 +561,7 @@ export default function SupabaseAttendanceManager(): JSX.Element {
               </div>
             ) : null}
 
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:items-start">
             {/* 직출 승인/반려 + 잠시 멈춤 관리 (관리자) */}
             <AttendanceManageCard
               staff={staffList.map((s) => ({ id: s.id, name: s.name }))}
@@ -562,32 +573,34 @@ export default function SupabaseAttendanceManager(): JSX.Element {
             />
 
             {monthlyFines.length > 0 ? (
-              <div className="rounded-xl border border-slate-800 bg-slate-950 p-3">
-                <div className="mb-1.5 text-[12px] font-bold text-slate-200">
-                  {now.getMonth() + 1}월 벌금 정산 <span className="font-medium text-slate-500">(지각 횟수 · 누적 벌금)</span>
+              <div className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5">
+                <div className="mb-2 text-[15px] font-extrabold text-[#0e1e3a]">
+                  {now.getMonth() + 1}월 벌금 정산 <span className="text-[12px] font-semibold text-[#64748b]">지각 횟수 · 누적 벌금</span>
                 </div>
                 <div className="space-y-1">
                   {monthlyFines.map((f) => (
-                    <div key={f.name} className="flex items-center gap-2 rounded-lg bg-white px-2.5 py-1.5 text-[12px]">
-                      <span className="font-semibold text-slate-100">{f.name}</span>
-                      <span className="text-slate-500">{f.count}회</span>
+                    <div key={f.name} className="flex items-center gap-2 rounded-xl bg-white px-3 py-2 text-[14px]">
+                      <span className="font-bold text-[#0e1e3a]">{f.name || '이름 미상'}</span>
+                      <span className="text-[13px] text-[#64748b]">{f.count}회</span>
                       <span className="ml-auto font-bold tabular-nums text-rose-600">{feeLabel(f.sum)}</span>
                     </div>
                   ))}
-                  <div className="flex items-center justify-between rounded-lg bg-white px-2.5 py-1.5 text-[12px] font-bold">
-                    <span className="text-slate-200">합계</span>
+                  <div className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-[14px] font-extrabold">
+                    <span className="text-[#0e1e3a]">합계</span>
                     <span className="tabular-nums text-rose-600">{feeLabel(monthlyFines.reduce((s, f) => s + f.sum, 0))}</span>
                   </div>
                 </div>
               </div>
             ) : null}
+            </div>
           </div>
         ) : null}
 
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
         {/* Records — photo cards */}
-        <div className="mb-2 flex items-center gap-2 text-[12px] font-bold text-slate-100">
-          <Camera className="h-4 w-4 text-indigo-600" /> 출퇴근 기록
-          {!loading ? <span className="text-[11px] font-medium text-slate-500">({records.length})</span> : null}
+        <div className="mb-3 flex items-center gap-2 text-[17px] font-extrabold text-[#0e1e3a]">
+          <Camera className="h-5 w-5 text-[#2272eb]" /> 출퇴근 기록
+          {!loading ? <span className="text-[14px] font-extrabold text-[#2272eb]">{records.length}</span> : null}
         </div>
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
@@ -709,6 +722,14 @@ function ConfirmBar({ text, onYes, onNo }: { text: string; onYes: () => void; on
     </div>
   )
 }
+// 출근 현황판 상태별 칸 — 미출근·지각을 왼쪽에 두어 먼저 보이게
+const ROSTER_GROUPS = [
+  { state: 'absent', label: '미출근', bg: '#fff1f2', bd: '#fecdd3', head: '#ffe4e6', text: '#be123c' },
+  { state: 'late', label: '지각', bg: '#fffbeb', bd: '#fde68a', head: '#fef3c7', text: '#92400e' },
+  { state: 'in', label: '근무중', bg: '#f0fdf4', bd: '#bbf7d0', head: '#dcfce7', text: '#166534' },
+  { state: 'jikchul', label: '직출', bg: '#f5f3ff', bd: '#ddd6fe', head: '#ede9fe', text: '#5b21b6' },
+  { state: 'out', label: '퇴근', bg: '#f0f9ff', bd: '#bae6fd', head: '#e0f2fe', text: '#075985' }
+] as const
 // 반전 slate 팔레트에 영향받지 않도록 톤별 색을 명시(고정 hex). 은은한 배경 틴트 + 또렷한 값.
 const TILE_TONES = {
   emerald: { bg: '#ecfdf5', bd: '#a7f3d0', lbl: '#059669', val: '#047857' },
@@ -726,15 +747,6 @@ function Field({ label, value, tone = 'slate' }: { label: string; value: string;
       <span className="ml-auto text-[15px] font-extrabold tabular-nums" style={{ color }}>
         {value}
       </span>
-    </div>
-  )
-}
-function Stat({ label, value, tone = 'slate' }: { label: string; value: number; tone?: keyof typeof TILE_TONES }): JSX.Element {
-  const c = TILE_TONES[tone]
-  return (
-    <div className="rounded-2xl border p-2.5 text-center" style={{ background: c.bg, borderColor: c.bd }}>
-      <div className="text-2xl font-extrabold tabular-nums leading-none" style={{ color: c.val }}>{value}</div>
-      <div className="mt-1 text-[10px] font-semibold" style={{ color: c.lbl }}>{label}</div>
     </div>
   )
 }
