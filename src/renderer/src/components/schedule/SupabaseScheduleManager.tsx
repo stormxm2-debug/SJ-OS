@@ -1298,7 +1298,9 @@ export default function SupabaseScheduleManager(): JSX.Element {
         </div>
       ) : null}
 
-      {/* 하루 일정표 — 시간·이름·위치 목록 (관리자: FC 전체) */}
+      {/* 하루 일정표 — 시간·이름·위치 목록. 대표 모드(FC 전체)에서만 — 직원은 아래
+          '선택한 날의 일정 카드'와 내용이 같아 두 번 보이므로 뺀다. */}
+      {admin ? (
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
         <div className="mb-1 flex items-center justify-between gap-2">
           <div className="text-[18px] font-extrabold text-[#0e1e3a]">
@@ -1309,6 +1311,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
         </div>
         {renderDayRows(fcDayEvents, admin)}
       </div>
+      ) : null}
       {renderEventPopover()}
 
       {/* 자동 확정 카톡 결과 안내 (등록 직후 잠깐 표시) */}
@@ -1403,8 +1406,9 @@ export default function SupabaseScheduleManager(): JSX.Element {
         /* ─── 선택한 날의 일정 카드 ─── */
         <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
           <div className="mb-3 flex items-center justify-between">
-            <div className="text-sm font-bold text-slate-100">
-              {selectedDay.getMonth() + 1}월 {selectedDay.getDate()}일 ({DAY_NAMES[selectedDay.getDay()]}) · {dayEvents.length}건
+            <div className="text-[18px] font-extrabold text-[#0e1e3a]">
+              {selectedDay.getMonth() + 1}월 {selectedDay.getDate()}일 ({DAY_NAMES[selectedDay.getDay()]}) 내 일정
+              <span className="ml-2 text-[16px] font-extrabold text-[#2272eb]">{dayEvents.length}건</span>
             </div>
             {sameDay(selectedDay, today) ? <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-600">오늘</span> : null}
           </div>
