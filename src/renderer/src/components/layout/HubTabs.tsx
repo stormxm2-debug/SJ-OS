@@ -8,7 +8,7 @@ import { openPasswordGate } from '@renderer/services/commercial/passwordService'
 /**
  * 묶음 탭 줄 — 지금 화면이 속한 메뉴 묶음(고객·영업·보험금 …)의 다른 화면으로
  * 바로 넘어가는 탭. 묶음 안에 열 수 있는 화면이 2개 이상일 때만 보인다.
- * PC·폰 공통. 가로로 넘치면 옆으로 밀어서 본다.
+ * PC는 한 줄(넘치면 옆으로 밀기), 폰(compact)은 여러 줄로 감싸 옆으로 밀지 않아도 다 보이게 (2026-12-19).
  */
 export default function HubTabs({
   compact = false,
@@ -33,10 +33,10 @@ export default function HubTabs({
   }
 
   return (
-    <div className={['-mx-1 mb-3 overflow-x-auto px-1', compact ? '' : 'pb-0.5'].join(' ')}>
-      <div className="flex w-max items-center gap-1 rounded-2xl border border-[#d6deea] bg-white/90 p-1 shadow-sm">
-        {members.some((m) => m.label === hub.label) ? null : (
-          <span className="shrink-0 px-2 text-[11px] font-extrabold text-[#8a6a1e]">{hub.label}</span>
+    <div className={compact ? 'mb-3' : '-mx-1 mb-3 overflow-x-auto px-1 pb-0.5'}>
+      <div className={['items-center gap-1 rounded-2xl border border-[#e2e8f0] bg-white p-1', compact ? 'flex flex-wrap' : 'flex w-max'].join(' ')}>
+        {compact || members.some((m) => m.label === hub.label) ? null : (
+          <span className="shrink-0 px-2 text-[11px] font-extrabold text-[#64748b]">{hub.label}</span>
         )}
         {members.map((m) => {
           const active = hubTabActive(hub, m, route.name)
@@ -48,8 +48,8 @@ export default function HubTabs({
               aria-current={active ? 'page' : undefined}
               className={[
                 'shrink-0 whitespace-nowrap rounded-xl font-semibold transition',
-                compact ? 'px-2.5 py-1.5 text-[12px]' : 'px-3 py-1.5 text-[13px]',
-                active ? 'bg-[#0e1e3a] text-white shadow-sm' : 'text-[#475569] hover:bg-[#eef2f8] hover:text-[#0e1e3a]'
+                compact ? 'px-2.5 py-1.5 text-[13px]' : 'px-3 py-1.5 text-[13px]',
+                active ? 'bg-[#2272eb] text-white' : 'text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0e1e3a]'
               ].join(' ')}
             >
               {m.group ?? m.label}

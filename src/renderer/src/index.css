@@ -139,3 +139,16 @@ table[data-sj-stack] td > * {
 table[data-sj-stack] td:empty {
   display: none;
 }
+
+/* 폰에서 글씨가 너무 작아 안 보이던 곳 — 8~10.5px 글씨는 폰에서만 11px로 올린다 (2026-12-19, 대표 요청).
+   PC 화면과 인쇄물(A4 미리보기는 iframe이라 영향 없음)은 그대로. */
+@media (max-width: 767px) {
+  .text-\[8px\],
+  .text-\[8\.5px\],
+  .text-\[9px\],
+  .text-\[9\.5px\],
+  .text-\[10px\],
+  .text-\[10\.5px\] {
+    font-size: 11px;
+  }
+}
