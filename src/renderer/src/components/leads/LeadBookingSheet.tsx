@@ -111,14 +111,14 @@ export default function LeadBookingSheet({
   }
 
   const chip = (on: boolean): string =>
-    ['rounded-xl border px-3 py-2.5 text-[14px] font-bold transition', on ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : 'border-[#cbd5e1] bg-white text-[#0e1e3a]'].join(' ')
+    ['rounded-xl border px-3 py-2.5 text-[14px] font-bold transition', on ? 'border-[#0e1e3a] bg-[#2272eb] text-white' : 'border-[#cbd5e1] bg-white text-[#0e1e3a]'].join(' ')
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
       <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-4 text-[#0e1e3a] shadow-xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
           <h3 className="flex items-center gap-1.5 text-[16px] font-extrabold text-[#0e1e3a]">
-            <CalendarPlus className="h-5 w-5 text-[#b0821f]" /> {lead.name}님 상담 잡기
+            <CalendarPlus className="h-5 w-5 text-[#1b64da]" /> {lead.name}님 상담 잡기
           </h3>
           <button type="button" onClick={onClose} aria-label="닫기" className="rounded-lg p-1 text-[#64748b]">
             <X className="h-5 w-5" />
@@ -181,7 +181,7 @@ export default function LeadBookingSheet({
                     onClick={() => setDate(v)}
                     className={[
                       'rounded-xl border px-2 py-2 text-[13px] font-bold',
-                      date === v ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : wk ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-[#cbd5e1] bg-white text-[#0e1e3a]'
+                      date === v ? 'border-[#0e1e3a] bg-[#2272eb] text-white' : wk ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-[#cbd5e1] bg-white text-[#0e1e3a]'
                     ].join(' ')}
                   >
                     {d.getMonth() + 1}/{d.getDate()}({WD[d.getDay()]})
@@ -200,7 +200,7 @@ export default function LeadBookingSheet({
                   key={t}
                   type="button"
                   onClick={() => setTime(t)}
-                  className={['rounded-xl border px-2 py-2 text-[13px] font-bold', time === t ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : 'border-[#cbd5e1] bg-white text-[#0e1e3a]'].join(' ')}
+                  className={['rounded-xl border px-2 py-2 text-[13px] font-bold', time === t ? 'border-[#0e1e3a] bg-[#2272eb] text-white' : 'border-[#cbd5e1] bg-white text-[#0e1e3a]'].join(' ')}
                 >
                   {timeLabel(t)}
                 </button>
@@ -214,7 +214,7 @@ export default function LeadBookingSheet({
           value={place}
           onChange={(e) => setPlace(e.target.value)}
           placeholder="예) 고객 자택 / 근처 카페"
-          className="mt-1.5 w-full rounded-xl border border-[#cbd5e1] px-3 py-2.5 text-[14px] text-[#0e1e3a] outline-none focus:border-[#c6982f]"
+          className="mt-1.5 w-full rounded-xl border border-[#cbd5e1] px-3 py-2.5 text-[14px] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
         />
 
         {err ? <p className="mt-2 text-[12px] font-semibold text-rose-600">{err}</p> : null}
@@ -222,7 +222,7 @@ export default function LeadBookingSheet({
           type="button"
           disabled={busy || !date || !time}
           onClick={() => void save()}
-          className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0e1e3a] py-3 text-[15px] font-extrabold text-[#e6c877] disabled:opacity-50"
+          className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] py-3 text-[15px] font-extrabold text-white disabled:opacity-50"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CalendarPlus className="h-4 w-4" />}
           {date && time ? `${date.slice(5).replace('-', '/')} ${timeLabel(time)} 내 일정에 등록` : '날짜·시간을 고르면 등록'}

@@ -68,7 +68,7 @@ export default function ConsultationScriptModal({ canEdit, onClose }: Props): JS
       >
         <div className="flex items-center justify-between border-b border-[#e2e8f0] px-4 py-3">
           <div className="flex items-center gap-1.5 text-[14px] font-extrabold text-[#0e1e3a]">
-            <MessageSquareText className="h-4 w-4 shrink-0 text-[#4f46e5]" /> 관리 제도 설명 멘트
+            <MessageSquareText className="h-4 w-4 shrink-0 text-[#2272eb]" /> 관리 제도 설명 멘트
           </div>
           <button type="button" onClick={onClose} aria-label="닫기" className="rounded-lg p-1 text-[#64748b] hover:bg-[#f1f5f9]">
             <X className="h-4 w-4" />
@@ -87,13 +87,13 @@ export default function ConsultationScriptModal({ canEdit, onClose }: Props): JS
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 rows={14}
-                className="w-full resize-y rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] leading-7 text-[#0e1e3a] outline-none focus:border-[#4f46e5]"
+                className="w-full resize-y rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] leading-7 text-[#0e1e3a] outline-none focus:border-[#2272eb]"
               />
             </>
           ) : (
             <div className="whitespace-pre-wrap break-words text-[15px] leading-7 text-[#0e1e3a]">{content}</div>
           )}
-          {msg ? <div className="mt-2 text-[12px] font-bold text-[#4338ca]">{msg}</div> : null}
+          {msg ? <div className="mt-2 text-[12px] font-bold text-[#1b64da]">{msg}</div> : null}
         </div>
 
         <div className="flex items-center gap-2 border-t border-[#e2e8f0] px-4 py-3">
@@ -113,7 +113,7 @@ export default function ConsultationScriptModal({ canEdit, onClose }: Props): JS
                 type="button"
                 disabled={busy}
                 onClick={() => void save()}
-                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#4f46e5] py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 저장 (전 직원 공유)
               </button>
@@ -131,7 +131,7 @@ export default function ConsultationScriptModal({ canEdit, onClose }: Props): JS
                 <button
                   type="button"
                   onClick={startEdit}
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#c6982f] py-2.5 text-[14px] font-extrabold text-[#201603] hover:brightness-105"
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2.5 text-[14px] font-extrabold text-[#201603] hover:brightness-105"
                 >
                   <Pencil className="h-4 w-4" /> 수정
                 </button>

@@ -126,9 +126,9 @@ import FileDropZone from '@renderer/components/ui/FileDropZone'
 const RT_TABLES = ['leads', 'lead_db_types', 'lead_vendors', 'lead_transfers']
 
 const STATUS_CHIP: Record<LeadStatus, string> = {
-  new: 'bg-slate-800 text-slate-300',
+  new: 'bg-[#f1f5f9] text-[#334155]',
   absent: 'bg-amber-50 text-amber-700',
-  recall: 'bg-indigo-50 text-indigo-600',
+  recall: 'bg-[#e8f3ff] text-[#2272eb]',
   called: 'bg-sky-50 text-sky-700',
   appointment: 'bg-violet-50 text-violet-700',
   consulting: 'bg-cyan-50 text-cyan-700',
@@ -159,13 +159,13 @@ const CONVERTIBLE = new Set<LeadStatus>(['called', 'appointment', 'consulting', 
 
 /** 남은 콜 시간 표시 문구. */
 function remainLabel(lead: Lead): { text: string; tone: string } {
-  if (lead.status !== 'new') return { text: LEAD_STATUS_LABEL[lead.status], tone: 'text-slate-500' }
+  if (lead.status !== 'new') return { text: LEAD_STATUS_LABEL[lead.status], tone: 'text-[#64748b]' }
   const ms = callDeadlineRemainingMs(lead)
-  if (ms === null) return { text: '배정 대기', tone: 'text-slate-500' }
+  if (ms === null) return { text: '배정 대기', tone: 'text-[#64748b]' }
   if (ms <= 0) return { text: `미콜 ${Math.floor(-ms / 3_600_000)}시간 초과`, tone: 'text-rose-600 font-bold' }
   const h = Math.floor(ms / 3_600_000)
   const m = Math.floor((ms % 3_600_000) / 60_000)
-  return { text: `콜 마감 ${h}시간 ${m}분 남음`, tone: h < 3 ? 'text-amber-600 font-semibold' : 'text-slate-500' }
+  return { text: `콜 마감 ${h}시간 ${m}분 남음`, tone: h < 3 ? 'text-amber-600 font-semibold' : 'text-[#64748b]' }
 }
 
 /** "이름, 전화, 유입경로" 줄(엑셀 탭 또는 콤마) → LeadInput[]. */
@@ -911,7 +911,7 @@ export default function LeadDistributionPage(): JSX.Element {
             type="button"
             onClick={() => setFocus(true)}
             title="메뉴를 숨기고 왼쪽 DB · 오른쪽 월간 일정으로 전화하며 상담잡기"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#c6982f]/50 bg-[#fdf7ea] px-3.5 py-2 text-[13px] font-bold text-[#8a6a1e] hover:brightness-95"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#2272eb]/50 bg-[#fdf7ea] px-3.5 py-2 text-[13px] font-bold text-[#8a6a1e] hover:brightness-95"
           >
             <CalendarDays className="h-4 w-4" /> 상담 집중 모드
           </button>
@@ -919,7 +919,7 @@ export default function LeadDistributionPage(): JSX.Element {
             <button
               type="button"
               onClick={() => setInputOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-3.5 py-2 text-[13px] font-bold text-[#e6c877] shadow-sm hover:brightness-125"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-3.5 py-2 text-[13px] font-bold text-white shadow-sm hover:brightness-125"
             >
               {inputOpen ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {inputOpen ? 'DB 넣기 닫기' : 'DB 넣기 · 배정'}
             </button>
@@ -954,7 +954,7 @@ export default function LeadDistributionPage(): JSX.Element {
             ['overdue', '24시간 초과', 'text-rose-600'],
             ['progress', '진행 중', 'text-amber-700'],
             ['contracted', '계약', 'text-emerald-700'],
-            ['closed', '종료', 'text-slate-500']
+            ['closed', '종료', 'text-[#64748b]']
           ] as [StatusTab, string, string][]
         ).map(([t, label, tone]) => {
           const on = statusTab === t
@@ -966,7 +966,7 @@ export default function LeadDistributionPage(): JSX.Element {
               aria-pressed={on}
               className={[
                 'rounded-[20px] border bg-white px-3.5 py-3 text-left transition',
-                on ? 'border-[#0e1e3a] ring-2 ring-[#0e1e3a]/15' : 'border-[#e2e8f0] hover:border-[#c6982f]/60'
+                on ? 'border-[#0e1e3a] ring-2 ring-[#0e1e3a]/15' : 'border-[#e2e8f0] hover:border-[#7ab0f5]'
               ].join(' ')}
             >
               <div className="text-[11px] font-semibold text-[#64748b]">{label}</div>
@@ -987,12 +987,12 @@ export default function LeadDistributionPage(): JSX.Element {
       {admin && (inputOpen || (!loading && leads.length === 0)) ? (
         <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
           <div className="mb-3 flex items-center gap-2">
-            <UploadCloud className="h-4 w-4 text-[#b0821f]" />
-            <h2 className="text-sm font-bold text-slate-100">DB 넣기 — ① 파일·붙여넣기 → ② 종류·업체 고르기 → ③ 배정</h2>
+            <UploadCloud className="h-4 w-4 text-[#1b64da]" />
+            <h2 className="text-sm font-bold text-[#0e1e3a]">DB 넣기 — ① 파일·붙여넣기 → ② 종류·업체 고르기 → ③ 배정</h2>
             <button
               type="button"
               onClick={() => setSettingsOpen((v) => !v)}
-              className="ml-auto rounded-lg border border-slate-700 px-2 py-1 text-[11px] font-semibold text-slate-400 hover:text-slate-100"
+              className="ml-auto rounded-lg border border-[#cbd5e1] px-2 py-1 text-[11px] font-semibold text-[#475569] hover:text-[#0e1e3a]"
             >
               {settingsOpen ? '설정 닫기' : '⚙ 종류·업체 관리'}
             </button>
@@ -1001,18 +1001,18 @@ export default function LeadDistributionPage(): JSX.Element {
           {settingsOpen || dbTypes.length === 0 ? (
           <>
           {/* DB 종류 관리 + 이번 배정에 적용할 종류 */}
-          <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-            <div className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-slate-200">
-              <Tag className="h-3.5 w-3.5 text-[#c6982f]" /> DB 종류 관리
+          <div className="mb-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]/60 p-3">
+            <div className="mb-2 flex items-center gap-1.5 text-[12px] font-bold text-[#1e293b]">
+              <Tag className="h-3.5 w-3.5 text-[#2272eb]" /> DB 종류 관리
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {dbTypes.length === 0 ? (
-                <span className="text-[11px] text-slate-500">등록된 종류가 없습니다. 아래에서 추가하세요 (예: 소상공인DB · 여성일반DB · 실버DB).</span>
+                <span className="text-[11px] text-[#64748b]">등록된 종류가 없습니다. 아래에서 추가하세요 (예: 소상공인DB · 여성일반DB · 실버DB).</span>
               ) : (
                 dbTypes.map((t) => (
-                  <span key={t.id} className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-200">
+                  <span key={t.id} className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 text-[11px] text-[#1e293b]">
                     {t.name}
-                    <button type="button" onClick={() => void removeType(t)} className="text-slate-500 hover:text-rose-400" aria-label={`${t.name} 삭제`}>
+                    <button type="button" onClick={() => void removeType(t)} className="text-[#64748b] hover:text-rose-400" aria-label={`${t.name} 삭제`}>
                       <X className="h-3 w-3" />
                     </button>
                   </span>
@@ -1030,9 +1030,9 @@ export default function LeadDistributionPage(): JSX.Element {
                   }
                 }}
                 placeholder="새 DB종류 입력 (예: 여성일반DB)"
-                className="w-52 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+                className="w-52 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2 py-1 text-[12px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
               />
-              <button type="button" onClick={() => void addType()} className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
+              <button type="button" onClick={() => void addType()} className="inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-[#f1f5f9] px-2 py-1 text-[11px] font-semibold text-[#1e293b] hover:bg-[#e2e8f0]">
                 <Plus className="h-3 w-3" /> 추가
               </button>
               {typeMsg ? <span className="text-[11px] text-rose-400">{typeMsg}</span> : null}
@@ -1040,16 +1040,16 @@ export default function LeadDistributionPage(): JSX.Element {
           </div>
 
           {/* DB 업체(회사) 관리 */}
-          <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-            <div className="mb-2 text-[12px] font-bold text-slate-200">DB 업체(회사) 관리</div>
+          <div className="mb-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]/60 p-3">
+            <div className="mb-2 text-[12px] font-bold text-[#1e293b]">DB 업체(회사) 관리</div>
             <div className="flex flex-wrap items-center gap-1.5">
               {vendors.length === 0 ? (
-                <span className="text-[11px] text-slate-500">등록된 업체가 없습니다. 아래에서 DB를 보내 주는 회사 이름을 추가하세요.</span>
+                <span className="text-[11px] text-[#64748b]">등록된 업체가 없습니다. 아래에서 DB를 보내 주는 회사 이름을 추가하세요.</span>
               ) : (
                 vendors.map((v) => (
-                  <span key={v.id} className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-200">
+                  <span key={v.id} className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 text-[11px] text-[#1e293b]">
                     {v.name}
-                    <button type="button" onClick={() => void removeVendor(v)} className="text-slate-500 hover:text-rose-400" aria-label={`${v.name} 삭제`}>
+                    <button type="button" onClick={() => void removeVendor(v)} className="text-[#64748b] hover:text-rose-400" aria-label={`${v.name} 삭제`}>
                       <X className="h-3 w-3" />
                     </button>
                   </span>
@@ -1067,9 +1067,9 @@ export default function LeadDistributionPage(): JSX.Element {
                   }
                 }}
                 placeholder="새 업체 이름 (예: ○○디비)"
-                className="w-52 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+                className="w-52 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2 py-1 text-[12px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
               />
-              <button type="button" onClick={() => void addVendorName()} className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700">
+              <button type="button" onClick={() => void addVendorName()} className="inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-[#f1f5f9] px-2 py-1 text-[11px] font-semibold text-[#1e293b] hover:bg-[#e2e8f0]">
                 <Plus className="h-3 w-3" /> 추가
               </button>
               {vendorMsg ? <span className="text-[11px] text-rose-400">{vendorMsg}</span> : null}
@@ -1077,21 +1077,21 @@ export default function LeadDistributionPage(): JSX.Element {
           </div>
 
           {/* FC별 현재 보유 개수 */}
-          <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+          <div className="mb-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]/60 p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-[12px] font-bold text-slate-200">FC별 현재 DB 개수</span>
-              <button type="button" onClick={() => navigate({ name: 'lead-sheets' })} className="text-[11px] font-semibold text-[#b0821f] hover:underline">
+              <span className="text-[12px] font-bold text-[#1e293b]">FC별 현재 DB 개수</span>
+              <button type="button" onClick={() => navigate({ name: 'lead-sheets' })} className="text-[11px] font-semibold text-[#1b64da] hover:underline">
                 업체별 시트 보기 →
               </button>
             </div>
             {staff.length === 0 ? (
-              <span className="text-[11px] text-slate-500">활성 직원이 없습니다.</span>
+              <span className="text-[11px] text-[#64748b]">활성 직원이 없습니다.</span>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {staff.map((st) => (
-                  <span key={st.id} className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-[11px] text-slate-200">
-                    {st.name} <b className="text-[#e6c877]">{fcCounts[st.id]?.total ?? 0}</b>
-                    <span className="text-slate-500"> · 미콜 {fcCounts[st.id]?.uncalled ?? 0}</span>
+                  <span key={st.id} className="rounded-full border border-[#cbd5e1] bg-white px-2.5 py-0.5 text-[11px] text-[#1e293b]">
+                    {st.name} <b className="text-white">{fcCounts[st.id]?.total ?? 0}</b>
+                    <span className="text-[#64748b]"> · 미콜 {fcCounts[st.id]?.uncalled ?? 0}</span>
                   </span>
                 ))}
               </div>
@@ -1108,10 +1108,10 @@ export default function LeadDistributionPage(): JSX.Element {
             dropLabel="놓으면 DB 파일을 판독합니다 (여러 개 가능)"
             onFiles={(fs) => void importFiles(fs)}
           >
-            <label className="mb-3 flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-slate-700 bg-slate-950 px-4 py-5 text-center transition hover:border-[#c6982f]/60 hover:bg-[#c6982f]/5">
-              <UploadCloud className="h-6 w-6 text-[#b0821f]" />
-              <span className="text-[13px] font-semibold text-slate-200">DB 파일을 드래그하거나 클릭해서 선택 (.xlsx · .xls · .csv · 여러 개 한꺼번에 가능)</span>
-              <span className="text-[11px] text-slate-500">이름·전화 열을 자동으로 찾고(시트가 여러 장이어도 모두 읽음), 나머지 열은 메모로 보존됩니다</span>
+            <label className="mb-3 flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-5 text-center transition hover:border-[#7ab0f5] hover:bg-[#f5f9ff]">
+              <UploadCloud className="h-6 w-6 text-[#1b64da]" />
+              <span className="text-[13px] font-semibold text-[#1e293b]">DB 파일을 드래그하거나 클릭해서 선택 (.xlsx · .xls · .csv · 여러 개 한꺼번에 가능)</span>
+              <span className="text-[11px] text-[#64748b]">이름·전화 열을 자동으로 찾고(시트가 여러 장이어도 모두 읽음), 나머지 열은 메모로 보존됩니다</span>
               <input
                 type="file"
                 accept=".xlsx,.xls,.csv"
@@ -1127,23 +1127,23 @@ export default function LeadDistributionPage(): JSX.Element {
           </FileDropZone>
 
           {imported.length > 0 ? (
-            <div className="mb-3 rounded-xl border border-[#c6982f]/40 bg-slate-950/60 p-3">
+            <div className="mb-3 rounded-xl border border-[#b3d4ff] bg-[#f8fafc]/60 p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[12px] font-bold text-slate-200">
-                  📄 {importSummary} · 배정할 행 <b className="text-[#e6c877]">{imported.filter((i) => i.checked).length}</b>/{imported.length}
+                <span className="text-[12px] font-bold text-[#1e293b]">
+                  📄 {importSummary} · 배정할 행 <b className="text-white">{imported.filter((i) => i.checked).length}</b>/{imported.length}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setImported((prev) => prev.map((i) => ({ ...i, checked: true })))}
-                    className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+                    className="rounded-lg border border-[#cbd5e1] px-2 py-1 text-[11px] text-[#334155] hover:bg-[#f1f5f9]"
                   >
                     전체 선택
                   </button>
                   <button
                     type="button"
                     onClick={() => setImported((prev) => prev.map((i) => ({ ...i, checked: false })))}
-                    className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+                    className="rounded-lg border border-[#cbd5e1] px-2 py-1 text-[11px] text-[#334155] hover:bg-[#f1f5f9]"
                   >
                     전체 해제
                   </button>
@@ -1153,7 +1153,7 @@ export default function LeadDistributionPage(): JSX.Element {
                       setImported([])
                       setImportSummary('')
                     }}
-                    className="rounded-lg border border-rose-300/40 px-2 py-1 text-[11px] text-rose-400 hover:bg-rose-500/10"
+                    className="rounded-lg border border-[#fda4af]/40 px-2 py-1 text-[11px] text-rose-400 hover:bg-rose-500/10"
                   >
                     비우기
                   </button>
@@ -1161,24 +1161,24 @@ export default function LeadDistributionPage(): JSX.Element {
               </div>
               {/* 분석 요약 */}
               <div className="mb-2 flex flex-wrap gap-1.5 text-[11px]">
-                <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-200">전체 {analysis.total}건</span>
-                <span className="rounded-full border border-slate-700 bg-slate-900 px-2 py-0.5 text-slate-200">전화 있음 {analysis.withPhone}건</span>
+                <span className="rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 text-[#1e293b]">전체 {analysis.total}건</span>
+                <span className="rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 text-[#1e293b]">전화 있음 {analysis.withPhone}건</span>
                 {analysis.invalidPhone > 0 ? (
-                  <span className="rounded-full border border-amber-300/50 bg-amber-500/10 px-2 py-0.5 text-amber-300">전화 형식 확인 {analysis.invalidPhone}건</span>
+                  <span className="rounded-full border border-[#fcd34d]/50 bg-amber-500/10 px-2 py-0.5 text-amber-300">전화 형식 확인 {analysis.invalidPhone}건</span>
                 ) : null}
                 {imported.some((i) => i.dup) ? (
-                  <span className="rounded-full border border-rose-300/40 bg-rose-500/10 px-2 py-0.5 text-rose-300">동일인 추정 {imported.filter((i) => i.dup).length}건</span>
+                  <span className="rounded-full border border-[#fda4af]/40 bg-rose-500/10 px-2 py-0.5 text-rose-300">동일인 추정 {imported.filter((i) => i.dup).length}건</span>
                 ) : null}
                 {analysis.regions.slice(0, 8).map((r) => (
-                  <span key={r.region} className="rounded-full border border-[#c6982f]/40 bg-[#c6982f]/10 px-2 py-0.5 text-[#e6c877]">{r.region} {r.count}</span>
+                  <span key={r.region} className="rounded-full border border-[#b3d4ff] bg-[#e8f3ff] px-2 py-0.5 text-white">{r.region} {r.count}</span>
                 ))}
-                {analysis.regions.length > 8 ? <span className="px-1 py-0.5 text-slate-500">외 {analysis.regions.length - 8}개 지역</span> : null}
-                {analysis.regions.length === 0 ? <span className="px-1 py-0.5 text-slate-500">지역 열을 찾지 못했습니다</span> : null}
+                {analysis.regions.length > 8 ? <span className="px-1 py-0.5 text-[#64748b]">외 {analysis.regions.length - 8}개 지역</span> : null}
+                {analysis.regions.length === 0 ? <span className="px-1 py-0.5 text-[#64748b]">지역 열을 찾지 못했습니다</span> : null}
               </div>
-              <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-800">
+              <div className="max-h-56 overflow-y-auto rounded-lg border border-[#e2e8f0]">
                 <table className="w-full text-left text-[12px]">
-                  <thead className="sticky top-0 bg-slate-900">
-                    <tr className="text-[11px] text-slate-500">
+                  <thead className="sticky top-0 bg-white">
+                    <tr className="text-[11px] text-[#64748b]">
                       <th className="w-8 px-2 py-1.5"></th>
                       <th className="px-2 py-1.5">이름</th>
                       <th className="px-2 py-1.5">전화</th>
@@ -1188,7 +1188,7 @@ export default function LeadDistributionPage(): JSX.Element {
                   </thead>
                   <tbody>
                     {imported.map((item, idx) => (
-                      <tr key={idx} className={['border-t border-slate-800/60', item.checked ? '' : 'opacity-40'].join(' ')}>
+                      <tr key={idx} className={['border-t border-[#e2e8f0]/60', item.checked ? '' : 'opacity-40'].join(' ')}>
                         <td className="px-2 py-1.5">
                           <input
                             type="checkbox"
@@ -1200,13 +1200,13 @@ export default function LeadDistributionPage(): JSX.Element {
                             aria-label={`${item.row.name} 배정 포함`}
                           />
                         </td>
-                        <td className="px-2 py-1.5 font-semibold text-slate-100">
+                        <td className="px-2 py-1.5 font-semibold text-[#0e1e3a]">
                           {item.row.name}
                           {item.dup ? <span title={item.dupReason} className="ml-1 rounded bg-rose-500/15 px-1 text-[10px] font-bold text-rose-300">동일인 추정{item.dupReason ? ` · ${item.dupReason}` : ''}</span> : null}
                         </td>
-                        <td className="px-2 py-1.5 text-slate-300">{item.row.phone ?? ''}</td>
-                        <td className="max-w-[280px] truncate px-2 py-1.5 text-slate-500">{item.row.memo ?? ''}</td>
-                        <td className="max-w-[180px] truncate px-2 py-1.5 text-slate-500" title={item.row.origin ?? ''}>{item.row.origin ?? ''}</td>
+                        <td className="px-2 py-1.5 text-[#334155]">{item.row.phone ?? ''}</td>
+                        <td className="max-w-[280px] truncate px-2 py-1.5 text-[#64748b]">{item.row.memo ?? ''}</td>
+                        <td className="max-w-[180px] truncate px-2 py-1.5 text-[#64748b]" title={item.row.origin ?? ''}>{item.row.origin ?? ''}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1216,44 +1216,44 @@ export default function LeadDistributionPage(): JSX.Element {
           ) : null}
 
           {assignMode === 'region-one' ? (
-            <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+            <div className="mb-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]/60 p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[12px] font-bold text-slate-200">지역마다 담당 FC 한 명 고르기</span>
+                <span className="text-[12px] font-bold text-[#1e293b]">지역마다 담당 FC 한 명 고르기</span>
                 <button
                   type="button"
                   onClick={() => {
                     const top = affinityTop(affinity, analysis.regions.map((r) => r.region), staffIds, 1)
                     setRegionOne((prev) => ({ ...prev, ...Object.fromEntries(analysis.regions.map((r) => [r.region, top[r.region]?.[0] ?? prev[r.region] ?? ''])) }))
                   }}
-                  className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+                  className="rounded-lg border border-[#cbd5e1] px-2 py-1 text-[11px] text-[#334155] hover:bg-[#f1f5f9]"
                 >
                   기존 고객 지역 기준으로 채우기
                 </button>
               </div>
-              <p className="mb-2 text-[11px] text-slate-500">
+              <p className="mb-2 text-[11px] text-[#64748b]">
                 {custLoaded ? `기존 고객 ${custAddr.length}명의 주소를 기준으로, 그 지역에 고객이 가장 많은 FC가 기본으로 선택됩니다.` : '기존 고객 위치를 불러오는 중…'}
               </p>
-              <label className="mb-2 flex items-center gap-2 text-[11px] text-slate-400">
+              <label className="mb-2 flex items-center gap-2 text-[11px] text-[#475569]">
                 지역 나누는 단위
                 <select
                   value={regionLevel}
                   onChange={(e) => setRegionLevel(e.target.value as RegionLevel)}
-                  className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-[12px] text-slate-100 outline-none focus:border-[#c6982f]"
+                  className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1 text-[12px] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
                 >
                   <option value="sigungu">시·군·구 (전남 화순군)</option>
                   <option value="sido">시·도 (전남)</option>
                 </select>
               </label>
               {analysis.regions.length === 0 ? (
-                <p className="text-[11px] text-slate-500">DB 파일에서 지역(지역·시도·주소) 열을 찾지 못했습니다. 파일에 지역 열이 있어야 합니다.</p>
+                <p className="text-[11px] text-[#64748b]">DB 파일에서 지역(지역·시도·주소) 열을 찾지 못했습니다. 파일에 지역 열이 있어야 합니다.</p>
               ) : (
                 <div className="max-h-80 space-y-1.5 overflow-y-auto">
                   {analysis.regions.map((r) => (
-                    <label key={r.region} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[12px] text-slate-200">
+                    <label key={r.region} className="flex items-center justify-between gap-2 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] text-[#1e293b]">
                       <span>
-                        {r.region} <span className="text-slate-500">{r.count}건</span>
+                        {r.region} <span className="text-[#64748b]">{r.count}건</span>
                       </span>
-                      <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                      <span className="flex items-center gap-1 text-[11px] text-[#64748b]">
                         배정
                         <input
                           type="number"
@@ -1262,14 +1262,14 @@ export default function LeadDistributionPage(): JSX.Element {
                           value={regionLimit[r.region] ?? ''}
                           onChange={(e) => setRegionLimit((prev) => ({ ...prev, [r.region]: e.target.value }))}
                           placeholder="전부"
-                          className="w-16 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-[12px] text-slate-100 outline-none focus:border-[#c6982f]"
+                          className="w-16 rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1 text-right text-[12px] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
                         />
                         건 · 남음 {Math.max(0, r.count - (regionPreview?.byRegion?.find((x) => x.region === r.region)?.assigned ?? 0))}
                       </span>
                       <select
                         value={regionOne[r.region] ?? ''}
                         onChange={(e) => setRegionOne((prev) => ({ ...prev, [r.region]: e.target.value }))}
-                        className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-[12px] text-slate-100 outline-none focus:border-[#c6982f]"
+                        className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1 text-[12px] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
                       >
                         <option value="">배정 안 함</option>
                         {staff.map((st) => {
@@ -1286,12 +1286,12 @@ export default function LeadDistributionPage(): JSX.Element {
                   ))}
                 </div>
               )}
-              <label className="mt-2 flex items-center gap-2 text-[11px] text-slate-400">
+              <label className="mt-2 flex items-center gap-2 text-[11px] text-[#475569]">
                 <input type="checkbox" checked={saveLeftover} onChange={(e) => setSaveLeftover(e.target.checked)} className="h-3.5 w-3.5 accent-[#c6982f]" />
                 배정 안 한 지역·지역 없는 DB도 미배정으로 저장 (끄면 목록에 그대로 남아 다음에 배정)
               </label>
               {regionPreview ? (
-                <p className="mt-2 text-[11px] text-slate-500">
+                <p className="mt-2 text-[11px] text-[#64748b]">
                   {regionPreview.ok
                     ? `배정 ${regionPreview.groups.reduce((a, g) => a + g.rows.length, 0)}건 · 남는 ${regionPreview.leftover.length}건`
                     : regionPreview.error}
@@ -1301,16 +1301,16 @@ export default function LeadDistributionPage(): JSX.Element {
           ) : null}
 
           {assignMode === 'region' ? (
-            <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+            <div className="mb-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]/60 p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[12px] font-bold text-slate-200">지역별 담당 FC</span>
+                <span className="text-[12px] font-bold text-[#1e293b]">지역별 담당 FC</span>
                 <button
                   type="button"
                   onClick={() => {
                     const top = affinityTop(affinity, analysis.regions.map((r) => r.region), staffIds, 3)
                     setRegionMap((prev) => ({ ...prev, ...Object.fromEntries(analysis.regions.map((r) => [r.region, top[r.region]?.length ? top[r.region] : prev[r.region] ?? []])) }))
                   }}
-                  className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+                  className="rounded-lg border border-[#cbd5e1] px-2 py-1 text-[11px] text-[#334155] hover:bg-[#f1f5f9]"
                 >
                   기존 고객 지역 기준으로 채우기 (상위 3명)
                 </button>
@@ -1323,33 +1323,33 @@ export default function LeadDistributionPage(): JSX.Element {
                     if (res.ok) setSavedMap(await listRegionMapping())
                   }}
                   disabled={analysis.regions.length === 0}
-                  className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+                  className="rounded-lg border border-[#cbd5e1] px-2 py-1 text-[11px] text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-40"
                 >
                   담당 지역 저장
                 </button>
               </div>
-              <label className="mb-2 flex items-center gap-2 text-[11px] text-slate-400">
+              <label className="mb-2 flex items-center gap-2 text-[11px] text-[#475569]">
                 지역 나누는 단위
                 <select
                   value={regionLevel}
                   onChange={(e) => setRegionLevel(e.target.value as RegionLevel)}
-                  className="rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-[12px] text-slate-100 outline-none focus:border-[#c6982f]"
+                  className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1 text-[12px] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
                 >
                   <option value="sigungu">시·군·구 (전남 화순군)</option>
                   <option value="sido">시·도 (전남)</option>
                 </select>
               </label>
               {analysis.regions.length === 0 ? (
-                <p className="text-[11px] text-slate-500">DB 파일에서 지역(지역·시도·주소) 열을 찾지 못했습니다. 지역별 배정은 파일에 지역 열이 있어야 합니다.</p>
+                <p className="text-[11px] text-[#64748b]">DB 파일에서 지역(지역·시도·주소) 열을 찾지 못했습니다. 지역별 배정은 파일에 지역 열이 있어야 합니다.</p>
               ) : (
                 <div className="max-h-80 space-y-1.5 overflow-y-auto">
                   {analysis.regions.map((r) => (
-                    <div key={r.region} className="rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5">
-                      <div className="mb-1 flex items-center justify-between gap-2 text-[12px] font-semibold text-slate-100">
+                    <div key={r.region} className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5">
+                      <div className="mb-1 flex items-center justify-between gap-2 text-[12px] font-semibold text-[#0e1e3a]">
                         <span>
-                          {r.region} <span className="font-normal text-slate-500">{r.count}건</span>
+                          {r.region} <span className="font-normal text-[#64748b]">{r.count}건</span>
                         </span>
-                        <span className="flex items-center gap-1 text-[11px] text-slate-500">
+                        <span className="flex items-center gap-1 text-[11px] text-[#64748b]">
                         배정
                         <input
                           type="number"
@@ -1358,7 +1358,7 @@ export default function LeadDistributionPage(): JSX.Element {
                           value={regionLimit[r.region] ?? ''}
                           onChange={(e) => setRegionLimit((prev) => ({ ...prev, [r.region]: e.target.value }))}
                           placeholder="전부"
-                          className="w-16 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-[12px] text-slate-100 outline-none focus:border-[#c6982f]"
+                          className="w-16 rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1 text-right text-[12px] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
                         />
                         건 · 남음 {Math.max(0, r.count - (regionPreview?.byRegion?.find((x) => x.region === r.region)?.assigned ?? 0))}
                       </span>
@@ -1378,7 +1378,7 @@ export default function LeadDistributionPage(): JSX.Element {
                               }
                               className={[
                                 'rounded-full px-2 py-0.5 text-[11px] font-semibold transition',
-                                on ? 'bg-[#c6982f]/20 text-[#e6c877] ring-1 ring-[#c6982f]/60' : 'border border-slate-700 text-slate-400 hover:text-slate-200'
+                                on ? 'bg-[#2272eb]/20 text-white ring-1 ring-[#c6982f]/60' : 'border border-[#cbd5e1] text-[#475569] hover:text-[#0e1e3a]'
                               ].join(' ')}
                             >
                               {st.name}
@@ -1390,7 +1390,7 @@ export default function LeadDistributionPage(): JSX.Element {
                   ))}
                 </div>
               )}
-              <label className="mt-2 flex items-center gap-2 text-[11px] text-slate-400">
+              <label className="mt-2 flex items-center gap-2 text-[11px] text-[#475569]">
                 FC당 최대
                 <input
                   type="number"
@@ -1399,12 +1399,12 @@ export default function LeadDistributionPage(): JSX.Element {
                   value={regionCap}
                   onChange={(e) => setRegionCap(e.target.value)}
                   placeholder="제한 없음"
-                  className="w-20 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-[12px] text-slate-100 outline-none focus:border-[#c6982f]"
+                  className="w-20 rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1 text-right text-[12px] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
                 />
                 건 (넘치는 건은 미배정으로 저장)
               </label>
               {regionPreview ? (
-                <p className="mt-2 text-[11px] text-slate-500">
+                <p className="mt-2 text-[11px] text-[#64748b]">
                   {regionPreview.ok
                     ? `배정 ${regionPreview.groups.reduce((a, g) => a + g.rows.length, 0)}건 · 미배정 ${regionPreview.leftover.length}건 예상`
                     : regionPreview.error}
@@ -1415,26 +1415,26 @@ export default function LeadDistributionPage(): JSX.Element {
           ) : null}
 
           {assignMode === 'counts' ? (
-            <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+            <div className="mb-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]/60 p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[12px] font-bold text-slate-200">직원별 배정 개수</span>
+                <span className="text-[12px] font-bold text-[#1e293b]">직원별 배정 개수</span>
                 <button
                   type="button"
                   onClick={() => {
                     const eq = equalCounts(pendingRows.length, staffIds)
                     setCounts(Object.fromEntries(Object.entries(eq).map(([k, v]) => [k, String(v)])))
                   }}
-                  className="rounded-lg border border-slate-700 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
+                  className="rounded-lg border border-[#cbd5e1] px-2 py-1 text-[11px] text-[#334155] hover:bg-[#f1f5f9]"
                 >
                   균등으로 채우기
                 </button>
               </div>
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                 {staff.map((st) => (
-                  <label key={st.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-[12px] text-slate-200">
+                  <label key={st.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] text-[#1e293b]">
                     <span className="truncate">
                       {st.name}{' '}
-                      <span className="text-[10px] text-slate-500">
+                      <span className="text-[10px] text-[#64748b]">
                         보유 {fcCounts[st.id]?.total ?? 0}
                         {toCount(counts[st.id]) > 0 ? ` → ${(fcCounts[st.id]?.total ?? 0) + toCount(counts[st.id])}` : ''}
                       </span>
@@ -1447,14 +1447,14 @@ export default function LeadDistributionPage(): JSX.Element {
                         value={counts[st.id] ?? ''}
                         onChange={(e) => setCounts((prev) => ({ ...prev, [st.id]: e.target.value }))}
                         placeholder="0"
-                        className="w-16 rounded-md border border-slate-700 bg-slate-950 px-2 py-1 text-right text-[12px] text-slate-100 outline-none focus:border-[#c6982f]"
+                        className="w-16 rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1 text-right text-[12px] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
                       />
-                      <span className="text-slate-500">건</span>
+                      <span className="text-[#64748b]">건</span>
                     </span>
                   </label>
                 ))}
               </div>
-              <p className={['mt-2 text-[11px]', countSum > pendingRows.length ? 'text-rose-400' : 'text-slate-500'].join(' ')}>
+              <p className={['mt-2 text-[11px]', countSum > pendingRows.length ? 'text-rose-400' : 'text-[#64748b]'].join(' ')}>
                 합계 {countSum}건 / 배정할 DB {pendingRows.length}건
                 {countSum > pendingRows.length
                   ? ' — 합계가 DB 건수를 넘습니다'
@@ -1470,13 +1470,13 @@ export default function LeadDistributionPage(): JSX.Element {
             onChange={(e) => setPaste(e.target.value)}
             rows={3}
             placeholder={'또는 직접 붙여넣기 — 한 줄에 한 명씩:  이름, 전화번호, 유입경로\n예) 홍길동, 010-1234-5678, 페북광고'}
-            className="w-full rounded-xl border border-slate-800 bg-slate-950 p-3 font-mono text-[12px] leading-5 text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+            className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 font-mono text-[12px] leading-5 text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
           />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
-              className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-[#c6982f]"
+              className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-sm text-[#0e1e3a] outline-none focus:border-[#2272eb]"
               title="이번에 배정할 DB종류"
             >
               <option value="">DB종류 선택(선택 안 함)</option>
@@ -1487,7 +1487,7 @@ export default function LeadDistributionPage(): JSX.Element {
             <select
               value={selectedVendor}
               onChange={(e) => setSelectedVendor(e.target.value)}
-              className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-[#c6982f]"
+              className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-sm text-[#0e1e3a] outline-none focus:border-[#2272eb]"
               title="이번 DB를 보내 준 업체(회사)"
             >
               <option value="">업체 선택(선택 안 함)</option>
@@ -1498,7 +1498,7 @@ export default function LeadDistributionPage(): JSX.Element {
             <select
               value={assignMode}
               onChange={(e) => setAssignMode(e.target.value)}
-              className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-[#c6982f]"
+              className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-sm text-[#0e1e3a] outline-none focus:border-[#2272eb]"
               title="배정 방식 — 자동 또는 직원 직접 선택"
             >
               <option value="auto">자동 배정 (최소부하 균등)</option>
@@ -1515,12 +1515,12 @@ export default function LeadDistributionPage(): JSX.Element {
               type="button"
               onClick={() => void distribute()}
               disabled={busy || pendingRows.length === 0}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-sm font-bold text-[#e6c877] shadow-md transition hover:brightness-125 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#2272eb] px-4 py-2.5 text-sm font-bold text-white shadow-md transition hover:brightness-125 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRightLeft className="h-4 w-4" />}
               {pendingRows.length > 0 ? `${pendingRows.length}건 배정` : '배정'}
             </button>
-            <span className="text-[12px] text-slate-500">
+            <span className="text-[12px] text-[#64748b]">
               {assignMode === 'auto'
                 ? `활성 직원 ${staff.length}명에게 최소부하 순으로 균등 배정`
                 : assignMode === 'region-one'
@@ -1533,25 +1533,25 @@ export default function LeadDistributionPage(): JSX.Element {
               {selectedType ? ` · [${selectedType}]` : ''}
             </span>
           </div>
-          {distMsg ? <p className="mt-2 whitespace-pre-line text-[12px] leading-5 text-slate-300">{distMsg}</p> : null}
+          {distMsg ? <p className="mt-2 whitespace-pre-line text-[12px] leading-5 text-[#334155]">{distMsg}</p> : null}
           {lastSummary ? (
-            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2">
-              <span className="text-[12px] font-semibold text-slate-200">배분 결과 요약 이미지 (고객 개인정보 없음)</span>
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]/60 px-3 py-2">
+              <span className="text-[12px] font-semibold text-[#1e293b]">배분 결과 요약 이미지 (고객 개인정보 없음)</span>
               <button
                 type="button"
                 onClick={async () => setImgMsg((await downloadSummaryPng(lastSummary)) ? '이미지를 저장했습니다.' : '이미지를 만들지 못했습니다.')}
-                className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                className="rounded-lg border border-[#cbd5e1] bg-[#f1f5f9] px-2.5 py-1 text-[11px] font-semibold text-[#1e293b] hover:bg-[#e2e8f0]"
               >
                 이미지 저장
               </button>
               <button
                 type="button"
                 onClick={async () => setImgMsg((await copySummaryPng(lastSummary)) ? '이미지를 복사했습니다. 카톡에 붙여넣으세요.' : '이 브라우저는 이미지 복사를 지원하지 않습니다. 저장을 이용해 주세요.')}
-                className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                className="rounded-lg border border-[#cbd5e1] bg-[#f1f5f9] px-2.5 py-1 text-[11px] font-semibold text-[#1e293b] hover:bg-[#e2e8f0]"
               >
                 이미지 복사
               </button>
-              {imgMsg ? <span className="text-[11px] text-slate-400">{imgMsg}</span> : null}
+              {imgMsg ? <span className="text-[11px] text-[#475569]">{imgMsg}</span> : null}
             </div>
           ) : null}
         </div>
@@ -1562,10 +1562,10 @@ export default function LeadDistributionPage(): JSX.Element {
         <div>
           <div className="mb-2 flex items-center justify-between">
             <h3 className="flex items-center gap-1.5 text-[13px] font-bold text-[#0e1e3a]">
-              <Users className="h-4 w-4 text-[#b0821f]" /> FC별 현황
+              <Users className="h-4 w-4 text-[#1b64da]" /> FC별 현황
             </h3>
             {fcFilter !== 'all' ? (
-              <button type="button" onClick={() => setFcFilter('all')} className="text-[12px] font-semibold text-[#b0821f] hover:underline">
+              <button type="button" onClick={() => setFcFilter('all')} className="text-[12px] font-semibold text-[#1b64da] hover:underline">
                 전체 FC 보기
               </button>
             ) : null}
@@ -1583,7 +1583,7 @@ export default function LeadDistributionPage(): JSX.Element {
                   onKeyDown={(e) => (e.key === 'Enter' ? setFcFilter(on ? 'all' : st.fcId) : undefined)}
                   className={[
                     'cursor-pointer rounded-[20px] border bg-white p-3.5 transition',
-                    on ? 'border-[#0e1e3a] ring-2 ring-[#0e1e3a]/15' : st.overdue > 0 ? 'border-rose-200' : 'border-[#e2e8f0] hover:border-[#c6982f]/60'
+                    on ? 'border-[#0e1e3a] ring-2 ring-[#0e1e3a]/15' : st.overdue > 0 ? 'border-rose-200' : 'border-[#e2e8f0] hover:border-[#7ab0f5]'
                   ].join(' ')}
                 >
                   <div className="flex items-center gap-1.5">
@@ -1641,8 +1641,8 @@ export default function LeadDistributionPage(): JSX.Element {
                     className={[
                       'rounded-lg px-2.5 py-1 text-[12px] font-bold transition',
                       listView === v
-                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm shadow-indigo-500/30'
-                        : 'text-slate-500 hover:text-slate-800'
+                        ? 'bg-[#2272eb] text-white shadow-sm shadow-[#2272eb]/30'
+                        : 'text-[#64748b] hover:text-[#0e1e3a]'
                     ].join(' ')}
                   >
                     {label}
@@ -1669,7 +1669,7 @@ export default function LeadDistributionPage(): JSX.Element {
                 }}
                 className={[
                   'inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[12px] font-bold',
-                  transferOpen ? 'bg-[#0e1e3a] text-white' : 'border border-[#c6982f]/50 bg-[#fdf7ea] text-[#8a6a1e]'
+                  transferOpen ? 'bg-[#2272eb] text-white' : 'border border-[#2272eb]/50 bg-[#fdf7ea] text-[#8a6a1e]'
                 ].join(' ')}
               >
                 <ArrowRightLeft className="h-3.5 w-3.5" /> {transferOpen ? '선택 끝내기' : admin ? '선택 · 넘기기 · 삭제' : 'DB 넘기기'}
@@ -1679,7 +1679,7 @@ export default function LeadDistributionPage(): JSX.Element {
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
-                className="rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[11px] text-slate-200 outline-none"
+                className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2 py-1 text-[11px] text-[#1e293b] outline-none"
                 title="DB종류 필터"
               >
                 <option value="all">종류 전체</option>
@@ -1692,15 +1692,15 @@ export default function LeadDistributionPage(): JSX.Element {
         </div>
         {/* DB 넘기기 — 체크한 DB를 다른 FC에게 (일정 때문에 소화 못 할 때) */}
         {transferOpen ? (
-          <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#c6982f]/40 bg-[#fdf7ea] px-3 py-2 shadow-sm">
-            <ArrowRightLeft className="h-4 w-4 text-[#b0821f]" />
+          <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#b3d4ff] bg-[#fdf7ea] px-3 py-2 shadow-sm">
+            <ArrowRightLeft className="h-4 w-4 text-[#1b64da]" />
             <span className="text-[12px] font-bold text-[#6b5216]">DB 넘기기</span>
             <button
               type="button"
               onClick={() =>
                 setPicked(new Set(filteredLeads.filter((l) => l.status === 'new' && (admin || l.assignedFcId === session.id)).map((l) => l.id)))
               }
-              className="rounded-lg border border-[#c6982f]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]"
+              className="rounded-lg border border-[#b3d4ff] bg-white px-2 py-1 text-[11px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]"
             >
               미콜 전체 선택
             </button>
@@ -1708,7 +1708,7 @@ export default function LeadDistributionPage(): JSX.Element {
               <button
                 type="button"
                 onClick={() => setPicked(new Set(filteredLeads.map((l) => l.id)))}
-                className="rounded-lg border border-[#c6982f]/40 bg-white px-2 py-1 text-[11px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]"
+                className="rounded-lg border border-[#b3d4ff] bg-white px-2 py-1 text-[11px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]"
               >
                 전체 선택 ({filteredLeads.length})
               </button>
@@ -1743,7 +1743,7 @@ export default function LeadDistributionPage(): JSX.Element {
               type="button"
               disabled={transferBusy || picked.size === 0 || !transferTo}
               onClick={() => void doTransfer()}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-bold text-white hover:brightness-125 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12px] font-bold text-white hover:brightness-125 disabled:opacity-50"
             >
               {transferBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowRightLeft className="h-3.5 w-3.5" />} 넘기기
             </button>
@@ -1760,11 +1760,11 @@ export default function LeadDistributionPage(): JSX.Element {
           </div>
         ) : null}
         {loading ? (
-          <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
+          <div className="flex items-center gap-2 py-8 text-sm text-[#64748b]">
             <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
           </div>
         ) : dedupedLeads.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-700 py-8 text-center text-[12px] text-slate-500">
+          <div className="rounded-xl border border-dashed border-[#cbd5e1] py-8 text-center text-[12px] text-[#64748b]">
             {leads.length > 0
               ? '해당 DB종류의 DB가 없습니다.'
               : admin
@@ -1785,7 +1785,7 @@ export default function LeadDistributionPage(): JSX.Element {
                   className={[
                     'flex min-w-0 flex-col rounded-[22px] border bg-white p-3.5', // min-w-0: 긴 한 줄 요약이 카드를 화면 밖으로 밀지 않게
                     l.fcDoneAt ? 'opacity-60' : '',
-                    isOverdue(l) && !l.fcDoneAt ? 'border-rose-300' : picked.has(l.id) ? 'border-[#0e1e3a]' : 'border-[#e2e8f0]'
+                    isOverdue(l) && !l.fcDoneAt ? 'border-[#fda4af]' : picked.has(l.id) ? 'border-[#0e1e3a]' : 'border-[#e2e8f0]'
                   ].join(' ')}
                 >
                   {/* 1줄: (선택) 이름 · 상태 · 남은 시간 */}
@@ -1815,7 +1815,7 @@ export default function LeadDistributionPage(): JSX.Element {
                   {/* 2줄: 종류·업체·담당·남은 시간 */}
                   <div className="mt-1 flex flex-wrap items-center gap-1 text-[12px]">
                     {l.dbType ? (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#c6982f]/15 px-1.5 py-0.5 font-bold text-[#8a6a1e]">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-[#e8f3ff] px-1.5 py-0.5 font-bold text-[#8a6a1e]">
                         <Tag className="h-2.5 w-2.5" /> {l.dbType}
                       </span>
                     ) : null}
@@ -1890,7 +1890,7 @@ export default function LeadDistributionPage(): JSX.Element {
                           const v = (label: string): string => rows.find((x) => x.label === label)?.value ?? ''
                           const birth = rows.find((x) => x.label && /나이|생년|생일/.test(x.label))?.value ?? ''
                           const tiles: { key: string; title: string; main: string; sub?: string; tone: string }[] = []
-                          if (info.age != null) tiles.push({ key: 'age', title: '만 나이', main: `${info.age}세`, sub: [gender, birth].filter(Boolean).join(' · '), tone: 'bg-[#0e1e3a] text-white border-[#0e1e3a]' })
+                          if (info.age != null) tiles.push({ key: 'age', title: '만 나이', main: `${info.age}세`, sub: [gender, birth].filter(Boolean).join(' · '), tone: 'bg-[#2272eb] text-white border-[#0e1e3a]' })
                           if (info.rrn || info.rrnFront) tiles.push({ key: 'rrn', title: '주민번호', main: info.rrn ?? `${info.rrnFront}`, sub: info.rrn ? undefined : '●●●●●●', tone: 'bg-[#f1f5f9] text-[#0e1e3a] border-[#cbd5e1]' })
                           const gu = v('구군/동읍면') || rows.find((x) => x.label && /구군|시군구/.test(x.label))?.value || ''
                           if (gu) tiles.push({ key: 'gu', title: '구군/동읍면', main: gu, sub: v('시/도') || undefined, tone: 'bg-[#e0f2fe] text-[#075985] border-[#7dd3fc]' })
@@ -1915,13 +1915,13 @@ export default function LeadDistributionPage(): JSX.Element {
                           <div className="mt-2">
                             <div className="mb-0.5 flex items-center justify-between px-1">
                               <span className="text-[11px] font-bold text-[#94a3b8]">
-                                받은 정보{editsDirty ? <span className="ml-1 text-[#b0821f]">· 저장 안 됨</span> : null}
+                                받은 정보{editsDirty ? <span className="ml-1 text-[#1b64da]">· 저장 안 됨</span> : null}
                               </span>
                               {mine ? (
                                 <button
                                   type="button"
                                   onClick={() => setEditLead(l)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/50 bg-[#fdf7ea] px-2 py-0.5 text-[12px] font-bold text-[#8a6a1e] hover:brightness-95"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#2272eb]/50 bg-[#fdf7ea] px-2 py-0.5 text-[12px] font-bold text-[#8a6a1e] hover:brightness-95"
                                 >
                                   <Pencil className="h-3.5 w-3.5" /> 수정
                                 </button>
@@ -1935,16 +1935,16 @@ export default function LeadDistributionPage(): JSX.Element {
                                 return (
                                   <div
                                     key={f.label}
-                                    className={['flex items-start gap-2 rounded-lg border px-2 py-1', edited ? 'border-[#c6982f]/50 bg-[#fdf7ea]' : 'border-[#e2e8f0] bg-white'].join(' ')}
+                                    className={['flex items-start gap-2 rounded-lg border px-2 py-1', edited ? 'border-[#2272eb]/50 bg-[#fdf7ea]' : 'border-[#e2e8f0] bg-white'].join(' ')}
                                   >
                                     <span className="shrink-0 pt-0.5 text-[11px] font-bold text-[#64748b]">
                                       {f.label}
-                                      {info.age != null && /나이|생년|생일/.test(f.label) ? <span className="ml-1 text-[#b0821f]">만 {info.age}세</span> : null}
+                                      {info.age != null && /나이|생년|생일/.test(f.label) ? <span className="ml-1 text-[#1b64da]">만 {info.age}세</span> : null}
                                     </span>
                                     <span className="min-w-0 flex-1 break-words text-right text-[13px] font-semibold leading-5 text-[#0e1e3a]">
                                       {f.label === '주소' ? <MapPin className="mr-0.5 inline h-3.5 w-3.5 text-[#94a3b8]" /> : null}
                                       {shown}
-                                      {edited ? <span className="ml-1 inline-block rounded bg-[#c6982f] px-1 align-middle text-[9px] font-bold text-white">수정</span> : null}
+                                      {edited ? <span className="ml-1 inline-block rounded bg-[#2272eb] px-1 align-middle text-[9px] font-bold text-white">수정</span> : null}
                                     </span>
                                   </div>
                                 )
@@ -2072,7 +2072,7 @@ export default function LeadDistributionPage(): JSX.Element {
                                       <button
                                         type="button"
                                         onClick={() => setBookingLead(l)}
-                                        className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#0e1e3a] py-1.5 text-[13px] font-bold text-[#e6c877] hover:brightness-125"
+                                        className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#2272eb] py-1.5 text-[13px] font-bold text-white hover:brightness-125"
                                       >
                                         <CalendarPlus className="h-4 w-4" /> 상담 잡기
                                       </button>
@@ -2081,7 +2081,7 @@ export default function LeadDistributionPage(): JSX.Element {
                                 )
                               })()}
                               {swapDue ? (
-                                <div className="mt-2 rounded-xl border border-rose-300 bg-rose-50 p-2">
+                                <div className="mt-2 rounded-xl border border-[#fda4af] bg-rose-50 p-2">
                                   <div className="text-[13px] font-bold text-rose-700">3차까지 연결 안 됨 — 다른 FC와 교환하세요</div>
                                   <div className="mt-1.5 flex gap-1.5">
                                     <select
@@ -2147,14 +2147,14 @@ export default function LeadDistributionPage(): JSX.Element {
                               onChange={(e) => setDrafts((d) => ({ ...d, [l.id]: e.target.value }))}
                               rows={Math.min(6, Math.max(2, draft.split('\n').length))}
                               placeholder="통화 내용·다음 약속을 적고 [저장]"
-                              className="w-full resize-y rounded-lg border border-[#e8dcc0] bg-white px-2 py-1.5 text-[14px] leading-5 text-[#0e1e3a] outline-none focus:border-[#c6982f]"
+                              className="w-full resize-y rounded-lg border border-[#e8dcc0] bg-white px-2 py-1.5 text-[14px] leading-5 text-[#0e1e3a] outline-none focus:border-[#2272eb]"
                             />
                             {dirty ? (
                               <button
                                 type="button"
                                 disabled={noteBusyId === l.id}
                                 onClick={() => void saveNote(l)}
-                                className="mt-1.5 inline-flex w-full items-center justify-center gap-1 rounded-lg bg-[#0e1e3a] py-2 text-[14px] font-bold text-[#e6c877] disabled:opacity-50"
+                                className="mt-1.5 inline-flex w-full items-center justify-center gap-1 rounded-lg bg-[#2272eb] py-2 text-[14px] font-bold text-white disabled:opacity-50"
                               >
                                 {noteBusyId === l.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 메모 저장
                               </button>
@@ -2201,20 +2201,20 @@ export default function LeadDistributionPage(): JSX.Element {
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {converted[l.id] ? (
                         <>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#b0821f]">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1b64da]">
                             <CheckCircle2 className="h-3 w-3" /> 고객 연결됨
                           </span>
                           <button
                             type="button"
                             onClick={() => goTool(converted[l.id], { name: 'pre-underwriting' })}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/40 px-2 py-1 text-[11px] font-semibold text-[#b0821f] hover:bg-[#c6982f]/10"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#b3d4ff] px-2 py-1 text-[11px] font-semibold text-[#1b64da] hover:bg-[#e8f3ff]"
                           >
                             <ShieldQuestion className="h-3 w-3" /> 사전심사
                           </button>
                           <button
                             type="button"
                             onClick={() => goTool(converted[l.id], { name: 'insurance-analysis' })}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/40 px-2 py-1 text-[11px] font-semibold text-[#b0821f] hover:bg-[#c6982f]/10"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#b3d4ff] px-2 py-1 text-[11px] font-semibold text-[#1b64da] hover:bg-[#e8f3ff]"
                           >
                             <FileSearch className="h-3 w-3" /> 보장분석
                           </button>
@@ -2224,7 +2224,7 @@ export default function LeadDistributionPage(): JSX.Element {
                           type="button"
                           disabled={convertBusyId === l.id}
                           onClick={() => void convertLead(l)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#c6982f]/40 px-2 py-1 text-[11px] font-semibold text-[#b0821f] hover:bg-[#c6982f]/10 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#b3d4ff] px-2 py-1 text-[11px] font-semibold text-[#1b64da] hover:bg-[#e8f3ff] disabled:opacity-50"
                         >
                           {convertBusyId === l.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserPlus className="h-3 w-3" />}
                           {l.assignedFcId === session.id ? ' 고객 전환' : ` 고객 전환 → ${l.assignedFcName ?? 'FC'}`}
@@ -2286,7 +2286,7 @@ export default function LeadDistributionPage(): JSX.Element {
                         type="button"
                         onClick={() => void doDelete([l.id], `${l.name}님 DB`)}
                         aria-label={`${l.name} DB 삭제`}
-                        className="shrink-0 rounded-lg border border-[#e2e8f0] p-1 text-[#94a3b8] hover:border-rose-300 hover:text-rose-600"
+                        className="shrink-0 rounded-lg border border-[#e2e8f0] p-1 text-[#94a3b8] hover:border-[#fda4af] hover:text-rose-600"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -2305,21 +2305,21 @@ export default function LeadDistributionPage(): JSX.Element {
           <div className="fixed inset-0 z-30 bg-[#f4f6fb]" />
           <div className="fixed inset-x-0 top-0 z-40 flex h-12 items-center justify-between gap-2 border-b border-[#e2e8f0] bg-white px-4">
             <b className="flex min-w-0 items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
-              <PhoneCall className="h-4 w-4 shrink-0 text-[#4f46e5]" /> 상담 집중 모드
+              <PhoneCall className="h-4 w-4 shrink-0 text-[#2272eb]" /> 상담 집중 모드
               <span className="truncate font-medium text-[#64748b]">— 왼쪽에서 전화·상담잡기 → 오른쪽 월간 일정에 등록</span>
             </b>
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={() => setScriptOpen(true)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#c6982f]/50 bg-[#fdf7ea] px-2.5 py-1 text-[12px] font-bold text-[#8a6a1e] hover:brightness-95"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#2272eb]/50 bg-[#fdf7ea] px-2.5 py-1 text-[12px] font-bold text-[#8a6a1e] hover:brightness-95"
               >
                 <MessageSquareText className="h-3.5 w-3.5" /> 관리 제도 멘트
               </button>
               <button
                 type="button"
                 onClick={() => setAddrSearch({})}
-                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#4f46e5]/40 bg-[#eef2ff] px-2.5 py-1 text-[12px] font-bold text-[#4338ca] hover:brightness-95"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#2272eb]/40 bg-[#e8f3ff] px-2.5 py-1 text-[12px] font-bold text-[#1b64da] hover:brightness-95"
               >
                 <Search className="h-3.5 w-3.5" /> 주소 검색
               </button>
@@ -2334,7 +2334,7 @@ export default function LeadDistributionPage(): JSX.Element {
           </div>
           <div className="fixed right-0 bottom-0 top-12 z-40 w-[78%] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
             <div className="mb-2 flex items-center gap-1.5 text-[13px] font-bold text-[#0e1e3a]">
-              <CalendarDays className="h-4 w-4 text-[#4f46e5]" /> 내 월간 일정
+              <CalendarDays className="h-4 w-4 text-[#2272eb]" /> 내 월간 일정
             </div>
             <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-[12.5px] text-[#334155]">
               <b className="text-[#0e1e3a]">이번 달 만남</b>
@@ -2389,7 +2389,7 @@ export default function LeadDistributionPage(): JSX.Element {
                 >
                   <div className="flex items-center justify-between border-b border-[#e2e8f0] px-4 py-3">
                     <div className="flex min-w-0 items-center gap-1.5 text-[14px] font-extrabold text-[#0e1e3a]">
-                      <Pencil className="h-4 w-4 shrink-0 text-[#c6982f]" />
+                      <Pencil className="h-4 w-4 shrink-0 text-[#2272eb]" />
                       <span className="truncate">{l.name || '이름 미상'} 정보 수정</span>
                     </div>
                     <button type="button" onClick={() => setEditLead(null)} aria-label="닫기" className="rounded-lg p-1 text-[#64748b] hover:bg-[#f1f5f9]">
@@ -2402,11 +2402,11 @@ export default function LeadDistributionPage(): JSX.Element {
                       const ev = editVal(f.label)
                       const edited = ev.trim() !== '' && ev.trim() !== f.value
                       return (
-                        <div key={f.label} className={['rounded-xl border bg-white p-2', edited ? 'border-[#c6982f]/60' : 'border-[#e2e8f0]'].join(' ')}>
+                        <div key={f.label} className={['rounded-xl border bg-white p-2', edited ? 'border-[#b3d4ff]' : 'border-[#e2e8f0]'].join(' ')}>
                           <div className="mb-1 flex items-center justify-between gap-2">
                             <span className="text-[11px] font-bold text-[#64748b]">
                               {f.label}
-                              {info.age != null && /나이|생년|생일/.test(f.label) ? <span className="ml-1 text-[#b0821f]">만 {info.age}세</span> : null}
+                              {info.age != null && /나이|생년|생일/.test(f.label) ? <span className="ml-1 text-[#1b64da]">만 {info.age}세</span> : null}
                             </span>
                             {/주소|거주지|주소지/.test(f.label) ? (
                               <button
@@ -2417,7 +2417,7 @@ export default function LeadDistributionPage(): JSX.Element {
                                       setEditDrafts((d) => ({ ...d, [l.id]: { ...(d[l.id] ?? {}), [f.label]: formatPickedAddress(a) } }))
                                   })
                                 }
-                                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#4f46e5]/40 bg-[#eef2ff] px-1.5 py-0.5 text-[11px] font-bold text-[#4338ca] hover:brightness-95"
+                                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#2272eb]/40 bg-[#e8f3ff] px-1.5 py-0.5 text-[11px] font-bold text-[#1b64da] hover:brightness-95"
                               >
                                 <Search className="h-3 w-3" /> 주소 검색
                               </button>
@@ -2434,8 +2434,8 @@ export default function LeadDistributionPage(): JSX.Element {
                               onChange={(e) => setEditDrafts((d) => ({ ...d, [l.id]: { ...(d[l.id] ?? {}), [f.label]: e.target.value } }))}
                               placeholder="고칠 내용"
                               className={[
-                                'min-w-0 resize-none rounded-lg border px-2 py-1.5 text-[13px] leading-6 outline-none focus:border-[#c6982f]',
-                                edited ? 'border-[#c6982f]/60 bg-[#fdf7ea] font-semibold text-[#0e1e3a]' : 'border-[#e2e8f0] bg-white text-[#0e1e3a]'
+                                'min-w-0 resize-none rounded-lg border px-2 py-1.5 text-[13px] leading-6 outline-none focus:border-[#2272eb]',
+                                edited ? 'border-[#b3d4ff] bg-[#fdf7ea] font-semibold text-[#0e1e3a]' : 'border-[#e2e8f0] bg-white text-[#0e1e3a]'
                               ].join(' ')}
                             />
                           </div>
@@ -2458,7 +2458,7 @@ export default function LeadDistributionPage(): JSX.Element {
                         await saveEdits(l)
                         setEditLead(null)
                       }}
-                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#c6982f] py-2.5 text-[14px] font-extrabold text-[#201603] disabled:opacity-50"
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2.5 text-[14px] font-extrabold text-[#201603] disabled:opacity-50"
                     >
                       {editBusyId === l.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 저장
                     </button>
@@ -2541,7 +2541,7 @@ export default function LeadDistributionPage(): JSX.Element {
                           setSchedDetail(null)
                           setRecordTarget({ event: ev })
                         }}
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0e1e3a] py-2.5 text-[14px] font-extrabold text-[#e6c877] hover:brightness-125"
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] py-2.5 text-[14px] font-extrabold text-white hover:brightness-125"
                       >
                         <StickyNote className="h-4 w-4" /> {recordNoteOf(ev) ? '만남 기록 고치기' : '만남 기록 쓰기'}
                       </button>
@@ -2605,9 +2605,9 @@ export default function LeadDistributionPage(): JSX.Element {
       {/* 넘긴·받은 기록 — 몇 건을 누구에게 넘겼는지 */}
       {transfers.length > 0 ? (
         <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
-          <h3 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-slate-100">
-            <ArrowRightLeft className="h-4 w-4 text-[#b0821f]" /> DB 넘긴·받은 기록
-            <span className="text-[12px] font-medium text-slate-500">
+          <h3 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-[#0e1e3a]">
+            <ArrowRightLeft className="h-4 w-4 text-[#1b64da]" /> DB 넘긴·받은 기록
+            <span className="text-[12px] font-medium text-[#64748b]">
               {admin
                 ? `최근 ${transfers.length}회 · 총 ${transfers.reduce((a, t) => a + t.count, 0)}건`
                 : `넘긴 ${transfers.filter((t) => t.fromFcId === session.id).reduce((a, t) => a + t.count, 0)}건 · 받은 ${transfers.filter((t) => t.toFcId === session.id).reduce((a, t) => a + t.count, 0)}건`}
@@ -2618,21 +2618,21 @@ export default function LeadDistributionPage(): JSX.Element {
               const sent = t.fromFcId === session.id
               const got = t.toFcId === session.id
               return (
-                <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[12px]">
+                <li key={t.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[12px]">
                   <span
                     className={[
                       'rounded-full px-2 py-0.5 text-[10px] font-bold',
-                      sent ? 'bg-amber-50 text-amber-700' : got ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700'
+                      sent ? 'bg-amber-50 text-amber-700' : got ? 'bg-emerald-50 text-emerald-700' : 'bg-[#e8f3ff] text-[#1b64da]'
                     ].join(' ')}
                   >
                     {sent ? '넘김' : got ? '받음' : '이동'}
                   </span>
-                  <span className="font-semibold text-slate-100">
+                  <span className="font-semibold text-[#0e1e3a]">
                     {t.fromFcName} → {t.toFcName}
                   </span>
-                  <span className="font-bold text-[#b0821f]">{t.count}건</span>
-                  {t.note ? <span className="text-slate-500">· {t.note}</span> : null}
-                  <span className="ml-auto text-[11px] text-slate-500">
+                  <span className="font-bold text-[#1b64da]">{t.count}건</span>
+                  {t.note ? <span className="text-[#64748b]">· {t.note}</span> : null}
+                  <span className="ml-auto text-[11px] text-[#64748b]">
                     {new Date(t.createdAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                   </span>
                 </li>
