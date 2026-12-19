@@ -115,9 +115,10 @@ export default function MobileShell(): JSX.Element {
   const { session, logout } = useSession()
   const { mode, setMode } = useAppMode()
   // 대표·관리자만: 상단바에서 바로 대표↔직원 모드 전환 (기존엔 전체메뉴 안에만 있었음)
-  const canSwitchMode = isAdminRole(session.role)
+  // 직원 모드에서는 role 이 'fc' 로 보이므로 전환 버튼은 실제 역할(realRole)로 판단
+  const canSwitchMode = isAdminRole(session.realRole ?? session.role)
   // 대표·관리자의 직원 모드 = FC와 같은 화면 → 고객 검색·선택 목록은 내 고객만 (렌더마다 맞춘다)
-  setCustomerOwnOnlyDefault(isAdminRole(session.role) && mode === 'staff')
+  setCustomerOwnOnlyDefault(isAdminRole(session.realRole ?? session.role) && mode === 'staff')
   const [moreOpen, setMoreOpen] = useState(false)
   // 화면 배율(축소·확대) — 폰에서 넓은 표를 한눈에 보거나 글자를 키울 때. 기기에 저장.
   const [zoomPct, setZoomPct] = useState<number>(() => {

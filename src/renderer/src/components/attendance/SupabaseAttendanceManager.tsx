@@ -194,6 +194,8 @@ export default function SupabaseAttendanceManager(): JSX.Element {
   const lastRecord = myToday[0]
   const worked = useMemo(() => getTodayWorkedDuration(myToday), [myToday])
   const summary = useMemo(() => getAttendanceSummary(records), [records])
+  // 관리자·팀장이 아니면 내 기록만 (대표가 직원 모드일 때도 직원과 똑같이 — 서버는 대표에게 전원 기록을 준다)
+  const shownRecords = useMemo(() => (admin ? records : records.filter((r) => r.staffId === session.id)), [admin, records, session.id])
 
   // ─── 지각·벌금 리포트 + 현황판 (조회 날짜 기준 — 기본 오늘, 지난 날짜 조회 가능) ──
   const boardObj = useMemo(() => parseDateKey(boardDate), [boardDate])
@@ -588,13 +590,13 @@ export default function SupabaseAttendanceManager(): JSX.Element {
         {/* Records — photo cards */}
         <div className="mb-3 flex items-center gap-2 text-[17px] font-extrabold text-[#0e1e3a]">
           <Camera className="h-5 w-5 text-[#2272eb]" /> 출퇴근 기록
-          {!loading ? <span className="text-[14px] font-extrabold text-[#2272eb]">{records.length}</span> : null}
+          {!loading ? <span className="text-[14px] font-extrabold text-[#2272eb]">{shownRecords.length}</span> : null}
         </div>
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" /> 출퇴근 기록을 불러오는 중입니다.
           </div>
-        ) : records.length === 0 ? (
+        ) : shownRecords.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-700 py-10 text-center">
             <Camera className="mx-auto mb-2 h-7 w-7 text-slate-600" />
             <div className="text-sm text-slate-300">아직 출퇴근 기록이 없습니다.</div>
@@ -602,7 +604,7 @@ export default function SupabaseAttendanceManager(): JSX.Element {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {records.slice(0, 24).map((r) => (
+            {shownRecords.slice(0, 24).map((r) => (
               <RecordCard key={r.id} record={r} />
             ))}
           </div>

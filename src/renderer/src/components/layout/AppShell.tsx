@@ -34,7 +34,7 @@ export default function AppShell(): JSX.Element {
   // 대표·관리자의 직원 모드 = FC와 같은 화면 → 고객 검색·선택 목록은 내 고객만 (렌더마다 맞춘다)
   const { session } = useSession()
   const { mode } = useAppMode()
-  setCustomerOwnOnlyDefault(isAdminRole(session.role) && mode === 'staff')
+  setCustomerOwnOnlyDefault(isAdminRole(session.realRole ?? session.role) && mode === 'staff')
 
   // Interaction watchdog (long-session stability). A single 5s interval that
   // guarantees the app can never be left unclickable: if anything ever leaves

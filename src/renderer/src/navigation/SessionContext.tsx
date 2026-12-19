@@ -1,5 +1,6 @@
 import { clearAllDrafts } from '@renderer/services/draft/draftStore'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useAppMode } from './AppModeContext'
 import { DEMO_USERS, type DemoUser, type UserRole } from './roleAccess'
 import type { AuthMode } from '@shared/commercial/apiContract'
 import { getSupabaseConfigStatus } from '@renderer/services/commercial/supabaseClient'
@@ -33,6 +34,11 @@ export interface UserSession {
   position?: string
   isLoggedIn: boolean
   lastLoginAt?: string
+  /**
+   * 실제 로그인 역할. 대표·관리자가 '직원 모드'를 켜면 role 은 'fc'(일반 직원)로 보이고
+   * 이 값에 원래 역할이 남는다 — 대표/직원 모드 전환 버튼만 이 값을 본다.
+   */
+  realRole?: UserRole
 }
 
 export type AuthUiState = 'loading' | 'logged-out' | 'logged-in' | 'profile-missing' | 'blocked'
@@ -273,6 +279,25 @@ export function SessionProvider({ children }: { children: ReactNode }): JSX.Elem
     }
   }, [session, authMode, supabaseConfigured, authState, authError])
 
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
+}
+
+/**
+ * 직원 모드 = 직원 화면 그대로 (2026-12-19 대표 지시: "내 아이디로 로그인해도 직원 누를 경우
+ * 직원이랑 똑같이 뜨게"). 대표·관리자가 직원 모드를 켜면 앱 전체에 역할을 'fc'로 보여 준다 —
+ * 메뉴·화면 접근·출근 현황판 같은 관리자 칸이 일반 직원과 똑같아진다.
+ * 화면 표시만 바꾸는 것이고 서버 권한(로그인 토큰)은 그대로다. AppModeProvider 안에 둔다.
+ */
+export function StaffModeSession({ children }: { children: ReactNode }): JSX.Element {
+  const ctx = useContext(SessionContext)
+  if (!ctx) throw new Error('StaffModeSession must be used within SessionProvider')
+  const { mode } = useAppMode()
+  const real = ctx.session.role
+  const staffView = mode === 'staff' && (real === 'owner' || real === 'admin')
+  const value = useMemo<SessionValue>(
+    () => ({ ...ctx, session: { ...ctx.session, role: staffView ? 'fc' : real, realRole: real } }),
+    [ctx, staffView, real]
+  )
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>
 }
 

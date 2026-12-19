@@ -64,7 +64,7 @@ export default function MobileMenuPage({
   const [prefs, setPrefs] = useState(() => loadMenuPrefs())
   // 대표·관리자: 대표 모드 / 직원 모드 (직원 모드 = FC와 같은 메뉴·DB 화면)
   const { mode, setMode } = useAppMode()
-  const canSwitch = isAdminRole(session.role)
+  const canSwitch = isAdminRole(session.realRole ?? session.role)
   const staffView = canSwitch && mode === 'staff'
   useEffect(() => subscribeMenuPrefs(() => setPrefs(loadMenuPrefs())), [])
 
