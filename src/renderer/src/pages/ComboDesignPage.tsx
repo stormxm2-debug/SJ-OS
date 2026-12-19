@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Copy, Download, FileText, Loader2, Plus, Share2, Trash2, X } from 'lucide-react'
-import { extractPdfPages, parseCoverageTable, type RowBox } from '@renderer/services/commercial/proposalParser'
+import { documentLines, extractPdfPages, parseCoverageTable, type RowBox } from '@renderer/services/commercial/proposalParser'
 import { detectCompany } from '@renderer/services/commercial/hospitalCoverage'
 import { comboLines, comboRowsOf, decideCombo, docTotals, uniqueCompanies, type ComboRow } from '@renderer/services/commercial/comboDesign'
 import { copyImage, markedImage, markRect, renderPages, saveImage, shareImage, type PageImage } from '@renderer/services/commercial/comboRender'
@@ -18,6 +18,8 @@ interface ComboDoc {
   file: File
   company: string
   rawRows: ReturnType<typeof parseCoverageTable>['rows']
+  /** 문서 글자 줄 — 기준금액형 일당 특약의 '1일당 N만원'을 찾는 데 쓴다 */
+  lines: string[]
   warning?: string
 }
 
@@ -36,7 +38,7 @@ async function readDoc(file: File): Promise<ComboDoc> {
   let warning: string | undefined
   if (pages.length > 0 && scannedPages.length === pages.length) warning = '사진·스캔 PDF라 글자를 읽지 못했어요.'
   else if (rows.length === 0) warning = warnings[0] ?? '특약 표를 찾지 못했어요.'
-  return { file, company, rawRows: rows, warning }
+  return { file, company, rawRows: rows, lines: documentLines(pages), warning }
 }
 
 export default function ComboDesignPage(): JSX.Element {
@@ -56,7 +58,7 @@ export default function ComboDesignPage(): JSX.Element {
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   const companies = useMemo(() => uniqueCompanies(docs.map((d) => d.company)), [docs])
-  const rows: ComboRow[] = useMemo(() => docs.flatMap((d, i) => comboRowsOf(i, companies[i], d.rawRows)), [docs, companies])
+  const rows: ComboRow[] = useMemo(() => docs.flatMap((d, i) => comboRowsOf(i, companies[i], d.rawRows, d.lines)), [docs, companies])
   const decision = useMemo(() => decideCombo(rows), [rows])
   const removed = useMemo(() => {
     const out = new Set(decision.removed)
@@ -90,7 +92,7 @@ export default function ComboDesignPage(): JSX.Element {
       try {
         read.push(await readDoc(f))
       } catch {
-        read.push({ file: f, company: '', rawRows: [], warning: '파일을 열지 못했어요. 비밀번호가 걸린 PDF인지 확인해 주세요.' })
+        read.push({ file: f, company: '', rawRows: [], lines: [], warning: '파일을 열지 못했어요. 비밀번호가 걸린 PDF인지 확인해 주세요.' })
       }
     }
     setDocs((prev) => [...prev, ...read])
@@ -438,7 +440,9 @@ function LineRow({
                     {off ? <X className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
                     {r.premiumWon !== null ? r.premiumWon.toLocaleString('ko-KR') : r.premium || '?'}
                   </span>
-                  <span className="max-w-full truncate text-[11px] text-[#64748b]">{r.amount || ''}</span>
+                  <span className="max-w-full truncate text-[11px] text-[#64748b]">
+                    {r.compareAmount && r.compareAmount !== r.amount ? `일 ${r.compareAmount.replace(/원$/, '')}` : r.amount || ''}
+                  </span>
                 </button>
               )
             })
