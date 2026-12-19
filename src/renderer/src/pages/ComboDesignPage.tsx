@@ -43,7 +43,8 @@ export default function ComboDesignPage(): JSX.Element {
   const [docs, setDocs] = useState<ComboDoc[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'compare' | 'pdf'>('compare')
+  // 2026-12-19 대표 지시: 비교가 끝나면 탭을 안 눌러도 바로 X 친 PDF 가 보이게 — 기본 탭이 PDF
+  const [tab, setTab] = useState<'compare' | 'pdf'>('pdf')
   const [pdfDoc, setPdfDoc] = useState(0)
   const [showSole, setShowSole] = useState(false)
   // 자동 결과에서 FC 가 손으로 바꾼 것 (행 id → 뺄지)
@@ -93,6 +94,7 @@ export default function ComboDesignPage(): JSX.Element {
       }
     }
     setDocs((prev) => [...prev, ...read])
+    setTab('pdf')
     setOverride({})
     setImages({})
     setBusy(false)
@@ -251,8 +253,8 @@ export default function ComboDesignPage(): JSX.Element {
           <div className="grid grid-cols-2 gap-1 rounded-2xl bg-[#e2e8f0] p-1">
             {(
               [
-                ['compare', '특약 비교'],
-                ['pdf', 'X 표시한 PDF']
+                ['pdf', 'X 표시한 PDF'],
+                ['compare', '특약 비교']
               ] as const
             ).map(([k, label]) => (
               <button
