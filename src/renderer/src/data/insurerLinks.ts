@@ -32,7 +32,7 @@ export interface InsurerLink {
   color: string
   /** 로고용 공식 홈페이지 도메인 — 전산 주소와 브랜드 도메인이 다를 때만 지정(로고서비스 정확도↑). */
   homepage?: string
-  /** 번들된 로고 파일명 — public/insurer-logos/ 에 둔 공식 로고(대표 제공 또는 위키미디어 공용의 공식 CI 파일). 지정 시 최우선 사용. */
+  /** 번들된 로고 파일명 — public/insurer-logos/ 에 둔 공식 로고(대표 제공, 위키미디어 공용의 공식 CI 파일, 또는 각 사 공식 홈페이지 로고). 지정 시 최우선 사용. */
   logo?: string
   /** ARS 메뉴 한 줄 요약 — 공식 확인된 회사만 */
   ars?: string
@@ -144,12 +144,12 @@ export const INSURER_LINKS: InsurerLink[] = [
   },
   {
     name: '라이나생명', portal: 'GA업무지원시스템', url: 'https://ga.lina.co.kr/', group: '생명보험',
-    csPhone: '1588-0058', chrome: true, edge: true, color: '#111111',
+    csPhone: '1588-0058', chrome: true, edge: true, color: '#111111', logo: 'linalife.png',
     disclosure: 'https://www.lina.co.kr/disclosure/product_list.htm?productState=01&productKind=01'
   },
   {
     name: 'KDB생명', portal: '설계사 전산', url: 'https://kss.kdblife.co.kr/', group: '생명보험',
-    csPhone: '1588-4040', chrome: true, edge: false, color: '#005EB8',
+    csPhone: '1588-4040', chrome: true, edge: false, color: '#005EB8', logo: 'kdblife.png',
     disclosure: 'https://www.kdblife.co.kr/ajax.do?scrId=HDLMA002M02P'
   },
   {
@@ -201,7 +201,7 @@ export const INSURER_LINKS: InsurerLink[] = [
   },
   {
     name: 'IBK연금보험', portal: '설계사 전산', url: 'https://sf.ibki.co.kr/', group: '생명보험',
-    csPhone: '1577-4117', chrome: true, edge: true, color: '#0086D4',
+    csPhone: '1577-4117', chrome: true, edge: true, color: '#0086D4', logo: 'ibkannuity.png',
     disclosure: 'https://www.ibki.co.kr/process/HP_PBANO_PDT_SP_INDV'
   },
   {
@@ -227,7 +227,7 @@ export const INSURER_LINKS: InsurerLink[] = [
   },
   {
     name: 'BNP파리바카디프', portal: 'GA 전산', url: 'https://ga.cardif.co.kr/', group: '생명보험',
-    csPhone: '1688-1118', chrome: false, edge: true, color: '#00915A',
+    csPhone: '1688-1118', chrome: false, edge: true, color: '#00915A', logo: 'cardiflife.png',
     ars: '1 거래고객 · 2 65세 이상 · 3 변액상담 · 0 비고객',
     disclosure: 'https://www.cardif.co.kr/disclosure/papag101.do'
   },
