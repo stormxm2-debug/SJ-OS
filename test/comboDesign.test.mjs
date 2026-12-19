@@ -93,3 +93,36 @@ test('비교표: 두 회사 이상 가진 담보가 먼저', () => {
   assert.equal(lines[0].byDoc[1].length, 1)
   assert.equal(lines.at(-1).compared, false)
 })
+
+test('같은 특약끼리만 짝: 뇌혈관은 뇌혈관끼리 (2026-12-19 대표 지시)', () => {
+  const rows = [
+    ...m.comboRowsOf(0, 'A', [
+      parsed('뇌혈관질환진단비', '1,000만원', '4,100'),
+      parsed('허혈성심장질환진단비', '1,000만원', '3,900'),
+      parsed('질병수술비', '30만원', '2,450'),
+      parsed('암진단비(유사암제외)', '3,000만원', '12,000')
+    ]),
+    ...m.comboRowsOf(1, 'B', [
+      parsed('뇌졸중진단비', '1,000만원', '2,000'),
+      parsed('급성심근경색증진단비', '1,000만원', '1,000'),
+      parsed('질병1~5종수술비', '30만원', '1,500'),
+      parsed('고액암진단비', '3,000만원', '5,000')
+    ])
+  ]
+  const { removed } = m.decideCombo(rows)
+  assert.equal(removed.size, 0, '이름이 다른 특약끼리는 비교하지 않는다')
+  assert.ok(m.comboLines(rows, m.decideCombo(rows).mix, 2).every((l) => !l.compared))
+})
+
+test('꾸밈말만 다른 같은 특약은 짝이 된다', () => {
+  assert.equal(m.strictKey('(무)뇌혈관질환 진단비Ⅱ'), m.strictKey('뇌혈관질환진단비'))
+  assert.equal(m.strictKey('3. 뇌혈관질환진단특약'), m.strictKey('뇌혈관질환진단비'))
+  assert.equal(m.strictKey('암 진단비(유사암 제외)'), m.strictKey('암진단비(유사암제외)'))
+  assert.notEqual(m.strictKey('암진단비'), m.strictKey('암진단비(유사암제외)'))
+  assert.notEqual(m.strictKey('뇌혈관질환진단비(갱신형)'), m.strictKey('뇌혈관질환진단비'))
+  const rows = [
+    ...m.comboRowsOf(0, 'A', [parsed('(무)뇌혈관질환 진단비Ⅱ', '1,000만원', '4,100')]),
+    ...m.comboRowsOf(1, 'B', [parsed('뇌혈관질환진단비', '1,000만원', '5,200')])
+  ]
+  assert.ok(m.decideCombo(rows).removed.has('1-0'))
+})
