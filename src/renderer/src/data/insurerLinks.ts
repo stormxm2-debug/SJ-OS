@@ -32,7 +32,7 @@ export interface InsurerLink {
   color: string
   /** 로고용 공식 홈페이지 도메인 — 전산 주소와 브랜드 도메인이 다를 때만 지정(로고서비스 정확도↑). */
   homepage?: string
-  /** 번들된 로고 파일명 — public/insurer-logos/ 에 둔 파일(대표가 제공한 공식 로고). 지정 시 최우선 사용. */
+  /** 번들된 로고 파일명 — public/insurer-logos/ 에 둔 공식 로고(대표 제공 또는 위키미디어 공용의 공식 CI 파일). 지정 시 최우선 사용. */
   logo?: string
   /** ARS 메뉴 한 줄 요약 — 공식 확인된 회사만 */
   ars?: string
@@ -68,7 +68,7 @@ export const INSURER_LINKS: InsurerLink[] = [
   },
   {
     name: '현대해상', portal: '영업포탈 (Hi Portal)', url: 'https://sp.hi.co.kr/', group: '손해보험',
-    csPhone: '1588-5656', chrome: true, edge: true, color: '#F26822',
+    csPhone: '1588-5656', chrome: true, edge: true, color: '#F26822', logo: 'hyundaihaesang.png',
     ars: '1 고장출동 · 2 사고접수 · 3 보험금청구 · 4 장기보험관리 · 5 자동차보험관리 · 6 가입상담 · 7 대출·연금·펀드 · 8 증권·증명서 · 0 상담사',
     disclosure: 'https://www.hi.co.kr/serviceAction.do?view=bin/PA/03/HHPA03010M'
   },
@@ -120,7 +120,7 @@ export const INSURER_LINKS: InsurerLink[] = [
   // 생명보험 (21)
   {
     name: '한화생명', portal: 'FP월드 GA', url: 'https://hmp.hanwhalife.com/online/ga', group: '생명보험',
-    csPhone: '1588-6363', chrome: true, edge: true, color: '#F37321',
+    csPhone: '1588-6363', chrome: true, edge: true, color: '#F37321', logo: 'hanwhalife.png',
     ars: '0 상담사 · 1 계약대출 · 2 보험금·해지 · 3 보험료납입 · 4 부동산·신용대출 · 6 변액 · 7 증명서 · 8 사고보험금',
     disclosure: 'https://www.hanwhalife.com/main/disclosure/goods/disclosurenotice/DF_GDDN000_P10000.do?MENU_ID1=DF_GDGL000'
   },
@@ -132,13 +132,13 @@ export const INSURER_LINKS: InsurerLink[] = [
   },
   {
     name: '교보생명', portal: 'GA영업포탈', url: 'https://ga.kyobo.com/', group: '생명보험',
-    csPhone: '1588-1001', chrome: true, edge: true, color: '#036B3F',
+    csPhone: '1588-1001', chrome: true, edge: true, color: '#036B3F', logo: 'kyobolife.png',
     ars: '1 계약대출 · 2 보험금청구·해지환급 · 3 보험료납입 · 4 증명서·비밀번호 · 0 상담사(1 대출·2 사고보험금·3 변액·4 일반)',
     disclosure: 'https://www.kyobo.com/dgt/web/product-official/all-product/search'
   },
   {
     name: '삼성생명', portal: 'GA영업포탈', url: 'https://ga.samsunglife.com/', group: '생명보험',
-    csPhone: '1588-3114', chrome: false, edge: true, color: '#1428A0',
+    csPhone: '1588-3114', chrome: false, edge: true, color: '#1428A0', logo: 'samsunglife.png',
     ars: '0 상담사연결(2 납입·3 대출·4 사고보험금·5 일반문의·6 변액) · 1 ARS 셀프처리 · 2 AI 음성봇',
     disclosure: 'https://www.samsunglife.com/individual/products/disclosure/sales/PDO-PRPRI010110M'
   },
@@ -160,25 +160,25 @@ export const INSURER_LINKS: InsurerLink[] = [
   },
   {
     name: '미래에셋생명', portal: '설계사 전산', url: 'https://www.loveageplan.com/', group: '생명보험',
-    csPhone: '1588-0220', chrome: true, edge: true, color: '#F58220', homepage: 'miraeasset.com',
+    csPhone: '1588-0220', chrome: true, edge: true, color: '#F58220', homepage: 'miraeasset.com', logo: 'miraeassetlife.png',
     ars: '1 사고보험금 접수 · 2 가상계좌 발급 · 3 빠른조회·지급 · 4 변액상담 · 5 장애인·고령 상담 · 0 상담원',
     disclosure: 'https://life.miraeasset.com/micro/disclosure/product/PC-HO-080301-000000.do'
   },
   {
     name: '신한라이프', portal: 'GA 전산', url: 'https://ga.shinhanlife.co.kr/', group: '생명보험',
-    csPhone: '1588-5580', chrome: true, edge: false, color: '#0046FF',
+    csPhone: '1588-5580', chrome: true, edge: false, color: '#0046FF', logo: 'shinhanlife.png',
     ars: '1 계약대출 · 2 보험료납입 · 3 휴면·만기보험금 · 4 사고보험금 · 5 증명서 · 7 변액·연금 · 0 상담사',
     disclosure: 'https://www.shinhanlife.co.kr/hp/cdhi0010.do'
   },
   {
     name: 'KB라이프', portal: 'SFA 영업지원', url: 'https://sfa.kblife.co.kr/', group: '생명보험',
-    csPhone: '1588-3374', chrome: true, edge: true, color: '#B8860B',
+    csPhone: '1588-3374', chrome: true, edge: true, color: '#B8860B', logo: 'kblife.png',
     ars: '1 거래고객 · 2 65세 이상 · 3 변액상담 · 4 은행·영업직원 · 5 기타 → 상담사연결',
     disclosure: 'https://www.kblife.co.kr/?tab=currently-selling'
   },
   {
     name: 'DB생명', portal: '이토피아 전산', url: 'https://etopia.idblife.com/', group: '생명보험',
-    csPhone: '1588-3131', chrome: true, edge: true, color: '#009490',
+    csPhone: '1588-3131', chrome: true, edge: true, color: '#009490', logo: 'dblife.png',
     ars: '1 계약대출 · 2 사고보험금 · 3 계약확인 · 4 보험료납입 · 5 변액상담 · 6 증권·증명서 · 0 상담사',
     disclosure: 'https://www.idblife.com/notice/product/sale'
   },
@@ -206,12 +206,12 @@ export const INSURER_LINKS: InsurerLink[] = [
   },
   {
     name: 'NH농협생명', portal: 'SFA 영업지원', url: 'https://sfa.nhlife.co.kr:8443/', group: '생명보험',
-    csPhone: '1544-4000', chrome: true, edge: true, color: '#0079C1',
+    csPhone: '1544-4000', chrome: true, edge: true, color: '#0079C1', logo: 'nhlife.png',
     disclosure: 'https://www.nhlife.co.kr/ho/on/HOON0004M00.nhl'
   },
   {
     name: '메트라이프', portal: 'MetPlus', url: 'https://metplus.metlife.co.kr/', group: '생명보험',
-    csPhone: '1588-9600', chrome: true, edge: false, color: '#0090DA',
+    csPhone: '1588-9600', chrome: true, edge: false, color: '#0090DA', logo: 'metlife.png',
     disclosure: 'https://brand.metlife.co.kr/pn/paReal/insuProductDisclMain.do'
   },
   {
@@ -233,7 +233,7 @@ export const INSURER_LINKS: InsurerLink[] = [
   },
   {
     name: 'AIA생명', portal: 'iMAP 전산', url: 'https://imap.aia.co.kr/', group: '생명보험',
-    csPhone: '1588-9898', chrome: true, edge: true, color: '#D31145',
+    csPhone: '1588-9898', chrome: true, edge: true, color: '#D31145', logo: 'aialife.png',
     ars: '1 납입·이체·가상계좌 · 2 계약확인 · 3 중도인출·휴면보험금 · 4 계약대출 · 5 보험금청구·보장 · 6 변액·펀드 · 9 소득공제증명서',
     disclosure: 'https://www.aia.co.kr/ko/our-products.html'
   },
@@ -250,18 +250,18 @@ export const INSURER_LINKS: InsurerLink[] = [
   },
   {
     name: '우체국보험', portal: '우체국 보험', url: 'https://epostlife.go.kr/LNLNDM10DM.do', group: '공제·우체국',
-    csPhone: '1599-0100', chrome: false, edge: true, color: '#D6001C',
+    csPhone: '1599-0100', chrome: false, edge: true, color: '#D6001C', logo: 'epostlife.png',
     ars: '조회 #1~#8 · 보험금신청 11~14 · 2 사고보험금 · 대출 31~33 · 납입·이체 41~45 · 상담사 10/30/40',
     disclosure: 'https://mall.epostbank.go.kr/IPPSKE0000.do'
   },
   {
     name: '수협공제', portal: '수협은행', url: 'https://www.suhyup-bank.com/', group: '공제·우체국',
-    csPhone: '1588-4119', chrome: false, edge: true, color: '#0083CB',
+    csPhone: '1588-4119', chrome: false, edge: true, color: '#0083CB', logo: 'suhyup.png',
     disclosure: 'https://www.suhyup-bank.com/ib20/mnu/FPD00127'
   },
   {
     name: '신협공제', portal: '신협 공제', url: 'https://openbank.cu.co.kr/?sub=6000', group: '공제·우체국',
-    csPhone: '1544-3030', chrome: false, edge: true, color: '#0072BC'
+    csPhone: '1544-3030', chrome: false, edge: true, color: '#0072BC', logo: 'shinhyup.png'
   }
 ]
 
