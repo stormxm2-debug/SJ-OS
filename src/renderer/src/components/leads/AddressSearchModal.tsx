@@ -132,7 +132,7 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
       >
         <div className="flex items-center justify-between border-b border-[#e2e8f0] px-4 py-3">
           <div className="flex items-center gap-1.5 text-[14px] font-extrabold text-[#0e1e3a]">
-            <Search className="h-4 w-4 shrink-0 text-[#4f46e5]" /> 주소 검색
+            <Search className="h-4 w-4 shrink-0 text-[#2272eb]" /> 주소 검색
           </div>
           <button type="button" onClick={onClose} aria-label="닫기" className="rounded-lg p-1 text-[#64748b] hover:bg-[#f1f5f9]">
             <X className="h-4 w-4" />
@@ -150,13 +150,13 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
               }}
               autoFocus
               placeholder="도로명·동·건물명 등 (예: 목포시 수문로 20번길)"
-              className="min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#4f46e5]"
+              className="min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
             />
             <button
               type="button"
               onClick={() => void search()}
               disabled={!query.trim() || status === 'loading'}
-              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#4f46e5] px-3.5 py-2 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#2272eb] px-3.5 py-2 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
             >
               {status === 'loading' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} 검색
             </button>
@@ -168,7 +168,7 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
         {picked ? (
           <div className="border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-3">
             <div className="flex items-start gap-2">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#4f46e5]" />
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#2272eb]" />
               <div className="min-w-0 flex-1">
                 <div className="break-words text-[15px] font-extrabold leading-6 text-[#0e1e3a]">{formatPickedAddress(picked)}</div>
                 {picked.zonecode ? <div className="mt-0.5 text-[12px] font-semibold text-[#64748b]">우편번호 · {picked.zonecode}</div> : null}
@@ -189,7 +189,7 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
                     onPick(picked)
                     onClose()
                   }}
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#4f46e5] py-2 text-[13px] font-extrabold text-white hover:brightness-110"
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2 text-[13px] font-extrabold text-white hover:brightness-110"
                 >
                   이 주소 쓰기
                 </button>
@@ -234,7 +234,7 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
                         setPicked(pk)
                         setCopied(false)
                       }}
-                      className="flex w-full items-start gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-left hover:border-[#4f46e5]/50 hover:bg-[#eef2ff]"
+                      className="flex w-full items-start gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-left hover:border-[#2272eb]/50 hover:bg-[#e8f3ff]"
                     >
                       <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#94a3b8]" />
                       <span className="min-w-0 flex-1">

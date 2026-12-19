@@ -166,12 +166,12 @@ export default function SalesRecruitingListPage(): JSX.Element {
       </div>
 
       {/* 월 이동 + 탭 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-white p-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e2e8f0] bg-white p-2">
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => setMonth(shiftMonth(month, -1))}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#cbd5e1] text-slate-500 hover:bg-[#f1f5f9]"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#cbd5e1] text-[#64748b] hover:bg-[#f1f5f9]"
             aria-label="이전 달"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -180,7 +180,7 @@ export default function SalesRecruitingListPage(): JSX.Element {
           <button
             type="button"
             onClick={() => setMonth(shiftMonth(month, 1))}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#cbd5e1] text-slate-500 hover:bg-[#f1f5f9]"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#cbd5e1] text-[#64748b] hover:bg-[#f1f5f9]"
             aria-label="다음 달"
           >
             <ChevronRight className="h-4 w-4" />
@@ -188,7 +188,7 @@ export default function SalesRecruitingListPage(): JSX.Element {
           <button
             type="button"
             onClick={() => setMonth(currentMonth())}
-            className="ml-1 rounded-lg border border-[#cbd5e1] px-2 py-1.5 text-[13px] font-semibold text-slate-500 hover:bg-[#f1f5f9]"
+            className="ml-1 rounded-lg border border-[#cbd5e1] px-2 py-1.5 text-[13px] font-semibold text-[#64748b] hover:bg-[#f1f5f9]"
           >
             이번 달
           </button>
@@ -204,7 +204,7 @@ export default function SalesRecruitingListPage(): JSX.Element {
               onClick={() => setTab(t)}
               className={[
                 'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-bold transition',
-                tab === t ? 'bg-[#2272eb] text-white shadow-sm' : 'text-slate-500 hover:text-[#0e1e3a]'
+                tab === t ? 'bg-[#2272eb] text-white shadow-sm' : 'text-[#64748b] hover:text-[#0e1e3a]'
               ].join(' ')}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -284,7 +284,7 @@ function ListTable({
 }): JSX.Element {
   const fields = FIELDS[kind]
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-800 bg-white shadow-sm">
+    <section className="overflow-hidden rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]">
       <div className="flex items-center justify-between bg-[#1f3864] px-4 py-2">
         <div className="text-[15px] font-bold text-white">{title}</div>
         {!archive ? (
@@ -313,7 +313,7 @@ function ListTable({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={fields.length + 2} className="px-3 py-6 text-center text-[13px] text-slate-400">
+                <td colSpan={fields.length + 2} className="px-3 py-6 text-center text-[13px] text-[#475569]">
                   {loading ? (
                     '불러오는 중…'
                   ) : archive ? (
@@ -328,7 +328,7 @@ function ListTable({
                       >
                          예시로 1줄 채우기
                       </button>
-                      <span className="text-[12.5px] text-slate-400">예시 줄은 그대로 수정하거나 삭제하면 됩니다.</span>
+                      <span className="text-[12.5px] text-[#475569]">예시 줄은 그대로 수정하거나 삭제하면 됩니다.</span>
                     </div>
                   )}
                 </td>
@@ -374,7 +374,7 @@ function ListTable({
                     <button
                       type="button"
                       onClick={() => onDelete(kind, row.id)}
-                      className="text-slate-400 transition hover:text-rose-500"
+                      className="text-[#475569] transition hover:text-rose-500"
                       aria-label="삭제"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -387,7 +387,7 @@ function ListTable({
         </table>
       </div>
       {!archive ? (
-        <div className="flex items-center gap-1 border-t border-[#e2e8f0] px-4 py-2 text-[12.5px] text-slate-400">
+        <div className="flex items-center gap-1 border-t border-[#e2e8f0] px-4 py-2 text-[12.5px] text-[#475569]">
           <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
           완료 체크 → 보관함으로 이동 · 체크 안 하면 다음 달 리스트로 자동 이월 · 단계 칸은 날짜 + 간략 내용으로 적으세요
         </div>

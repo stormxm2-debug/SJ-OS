@@ -250,10 +250,10 @@ export default function LeadSheetsPage(): JSX.Element {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-end gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" onClick={() => void load()} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[12.5px] font-medium text-slate-300 hover:bg-slate-950">
+          <button type="button" onClick={() => void load()} className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12.5px] font-medium text-[#334155] hover:bg-[#f8fafc]">
              새로고침
           </button>
-          <button type="button" onClick={() => navigate({ name: 'leads' })} className="rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[12.5px] font-medium text-slate-300 hover:bg-slate-950">
+          <button type="button" onClick={() => navigate({ name: 'leads' })} className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12.5px] font-medium text-[#334155] hover:bg-[#f8fafc]">
             DB 배정으로
           </button>
           <button
@@ -270,7 +270,7 @@ export default function LeadSheetsPage(): JSX.Element {
       {error ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[13.5px] text-rose-700">{error}</div> : null}
 
       {loading ? (
-        <div className="flex items-center gap-2 py-8 text-[15px] text-slate-500">
+        <div className="flex items-center gap-2 py-8 text-[15px] text-[#64748b]">
           <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
         </div>
       ) : (
@@ -288,7 +288,7 @@ export default function LeadSheetsPage(): JSX.Element {
                 }}
                 className={[
                   'shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[13.5px] font-semibold transition',
-                  tab === t.name ? 'bg-[#2272eb] text-white' : 'border border-slate-700 bg-white text-slate-400 hover:text-slate-200'
+                  tab === t.name ? 'bg-[#2272eb] text-white' : 'border border-[#cbd5e1] bg-white text-[#475569] hover:text-[#0e1e3a]'
                 ].join(' ')}
               >
                 {t.name === '__all__' ? '전체' : t.name} <span className="opacity-70">{t.count}</span>
@@ -296,7 +296,7 @@ export default function LeadSheetsPage(): JSX.Element {
             ))}
           </div>
           {registered.length === 0 && leads.length > 0 ? (
-            <p className="text-[12.5px] text-slate-500">등록된 업체가 없습니다. DB 배정 화면의 "DB 업체(회사) 관리"에서 업체를 추가하면 탭이 생깁니다.</p>
+            <p className="text-[12.5px] text-[#64748b]">등록된 업체가 없습니다. DB 배정 화면의 "DB 업체(회사) 관리"에서 업체를 추가하면 탭이 생깁니다.</p>
           ) : null}
 
           {/* 요약 */}
@@ -443,9 +443,9 @@ export default function LeadSheetsPage(): JSX.Element {
 
           {/* FC별 개수 */}
           <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
-            <div className="mb-2 text-[14.5px] font-bold text-slate-100">FC별 개수 — {tabLabel}</div>
+            <div className="mb-2 text-[14.5px] font-bold text-[#0e1e3a]">FC별 개수 — {tabLabel}</div>
             {fcs.length === 0 ? (
-              <p className="text-[13.5px] text-slate-500">표시할 DB가 없습니다.</p>
+              <p className="text-[13.5px] text-[#64748b]">표시할 DB가 없습니다.</p>
             ) : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
                 {fcs.map((r) => (
@@ -482,17 +482,17 @@ export default function LeadSheetsPage(): JSX.Element {
           {/* 시트 */}
           <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <span className="text-[14.5px] font-bold text-slate-100">
-                시트 — {tabLabel} <span className="font-normal text-slate-500">{filtered.length}건</span>
+              <span className="text-[14.5px] font-bold text-[#0e1e3a]">
+                시트 — {tabLabel} <span className="font-normal text-[#64748b]">{filtered.length}건</span>
               </span>
               <div className="ml-auto flex flex-wrap items-center gap-1.5">
                 <label className="relative">
-                  <Search className="pointer-events-none absolute left-2 top-1.5 h-3.5 w-3.5 text-slate-500" />
+                  <Search className="pointer-events-none absolute left-2 top-1.5 h-3.5 w-3.5 text-[#64748b]" />
                   <input
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
                     placeholder="이름·전화·메모 검색"
-                    className="w-44 rounded-lg border border-slate-800 bg-slate-950 py-1 pl-7 pr-2 text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
+                    className="w-44 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] py-1 pl-7 pr-2 text-[13.5px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
                   />
                 </label>
                 <button
@@ -500,14 +500,14 @@ export default function LeadSheetsPage(): JSX.Element {
                   onClick={() => setMoreFilters((v) => !v)}
                   className={[
                     'rounded-lg border px-2.5 py-1 text-[12.5px] font-semibold',
-                    moreFilters || fcFilter || bucketFilter || typeFilter || batchFilter ? 'border-[#0e1e3a] text-[#0e1e3a]' : 'border-slate-700 text-slate-400'
+                    moreFilters || fcFilter || bucketFilter || typeFilter || batchFilter ? 'border-[#0e1e3a] text-[#0e1e3a]' : 'border-[#cbd5e1] text-[#475569]'
                   ].join(' ')}
                 >
                   필터{fcFilter || bucketFilter || typeFilter || batchFilter ? ' ●' : ''} {moreFilters ? '▴' : '▾'}
                 </button>
                 {moreFilters ? (
                 <>
-                <select value={fcFilter} onChange={(e) => setFcFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[13.5px] text-slate-100 outline-none">
+                <select value={fcFilter} onChange={(e) => setFcFilter(e.target.value)} className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2 py-1 text-[13.5px] text-[#0e1e3a] outline-none">
                   <option value="">FC 전체</option>
                   {fcs.map((r) => (
                     <option key={r.fcId || 'none'} value={r.fcId || '__none__'}>
@@ -515,7 +515,7 @@ export default function LeadSheetsPage(): JSX.Element {
                     </option>
                   ))}
                 </select>
-                <select value={bucketFilter} onChange={(e) => setBucketFilter(e.target.value as '' | StatusBucket)} className="rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[13.5px] text-slate-100 outline-none">
+                <select value={bucketFilter} onChange={(e) => setBucketFilter(e.target.value as '' | StatusBucket)} className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2 py-1 text-[13.5px] text-[#0e1e3a] outline-none">
                   <option value="">상태 전체</option>
                   {(Object.keys(BUCKET_LABEL) as StatusBucket[]).map((b) => (
                     <option key={b} value={b}>
@@ -524,7 +524,7 @@ export default function LeadSheetsPage(): JSX.Element {
                   ))}
                 </select>
                 {types.length > 0 ? (
-                  <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[13.5px] text-slate-100 outline-none">
+                  <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2 py-1 text-[13.5px] text-[#0e1e3a] outline-none">
                     <option value="">DB종류 전체</option>
                     {types.map((t) => (
                       <option key={t} value={t}>
@@ -533,7 +533,7 @@ export default function LeadSheetsPage(): JSX.Element {
                     ))}
                   </select>
                 ) : null}
-                <select value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-950 px-2 py-1 text-[13.5px] text-slate-100 outline-none" title="같은 시각에 올린 DB만 보기">
+                <select value={batchFilter} onChange={(e) => setBatchFilter(e.target.value)} className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2 py-1 text-[13.5px] text-[#0e1e3a] outline-none" title="같은 시각에 올린 DB만 보기">
                   <option value="">올린 시각 전체</option>
                   {batches.map((b) => (
                     <option key={b.key} value={b.key}>
@@ -547,20 +547,20 @@ export default function LeadSheetsPage(): JSX.Element {
                   type="button"
                   onClick={() => downloadLeadList(filtered, tabLabel)}
                   disabled={filtered.length === 0}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[12.5px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-[#f1f5f9] px-2.5 py-1 text-[12.5px] font-semibold text-[#1e293b] hover:bg-[#e2e8f0] disabled:opacity-50"
                 >
                    현재 목록 엑셀
                 </button>
               </div>
             </div>
 
-            {msg ? <p className="mb-2 text-[13.5px] text-slate-300">{msg}</p> : null}
+            {msg ? <p className="mb-2 text-[13.5px] text-[#334155]">{msg}</p> : null}
 
             {/* 선택한 DB 한꺼번에 고치기·지우기 */}
             {selectedIds.length > 0 ? (
-              <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#2272eb]/40 bg-slate-950/60 px-3 py-2">
+              <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-[#2272eb]/40 bg-[#f8fafc]/60 px-3 py-2">
                 <span className="text-[13.5px] font-bold text-[#2272eb]">선택 {selectedIds.length}건</span>
-                <select value={bulkVendor} onChange={(e) => setBulkVendor(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[13.5px] text-slate-100 outline-none">
+                <select value={bulkVendor} onChange={(e) => setBulkVendor(e.target.value)} className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1 text-[13.5px] text-[#0e1e3a] outline-none">
                   <option value="">업체 바꾸기…</option>
                   <option value="__none__">(업체 없음)</option>
                   {registered.map((v) => (
@@ -569,10 +569,10 @@ export default function LeadSheetsPage(): JSX.Element {
                     </option>
                   ))}
                 </select>
-                <button type="button" disabled={busy || bulkVendor === ''} onClick={() => void applyBulk('vendor')} className="rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[12.5px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-40">
+                <button type="button" disabled={busy || bulkVendor === ''} onClick={() => void applyBulk('vendor')} className="rounded-lg border border-[#cbd5e1] bg-[#f1f5f9] px-2 py-1 text-[12.5px] font-semibold text-[#1e293b] hover:bg-[#e2e8f0] disabled:opacity-40">
                   적용
                 </button>
-                <select value={bulkType} onChange={(e) => setBulkType(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[13.5px] text-slate-100 outline-none">
+                <select value={bulkType} onChange={(e) => setBulkType(e.target.value)} className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1 text-[13.5px] text-[#0e1e3a] outline-none">
                   <option value="">DB종류 바꾸기…</option>
                   <option value="__none__">(종류 없음)</option>
                   {dbTypes.map((t) => (
@@ -581,10 +581,10 @@ export default function LeadSheetsPage(): JSX.Element {
                     </option>
                   ))}
                 </select>
-                <button type="button" disabled={busy || bulkType === ''} onClick={() => void applyBulk('type')} className="rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[12.5px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-40">
+                <button type="button" disabled={busy || bulkType === ''} onClick={() => void applyBulk('type')} className="rounded-lg border border-[#cbd5e1] bg-[#f1f5f9] px-2 py-1 text-[12.5px] font-semibold text-[#1e293b] hover:bg-[#e2e8f0] disabled:opacity-40">
                   적용
                 </button>
-                <select value={bulkFc} onChange={(e) => setBulkFc(e.target.value)} className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[13.5px] text-slate-100 outline-none">
+                <select value={bulkFc} onChange={(e) => setBulkFc(e.target.value)} className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1 text-[13.5px] text-[#0e1e3a] outline-none">
                   <option value="">담당 FC 바꾸기…</option>
                   <option value="__none__">(미배정으로)</option>
                   {staff.map((st) => (
@@ -593,13 +593,13 @@ export default function LeadSheetsPage(): JSX.Element {
                     </option>
                   ))}
                 </select>
-                <button type="button" disabled={busy || bulkFc === ''} onClick={() => void applyBulk('fc')} className="rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-[12.5px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-40">
+                <button type="button" disabled={busy || bulkFc === ''} onClick={() => void applyBulk('fc')} className="rounded-lg border border-[#cbd5e1] bg-[#f1f5f9] px-2 py-1 text-[12.5px] font-semibold text-[#1e293b] hover:bg-[#e2e8f0] disabled:opacity-40">
                   적용
                 </button>
-                <button type="button" disabled={busy} onClick={() => void removeSelected()} className="ml-auto inline-flex items-center gap-1 rounded-lg border border-rose-300/50 px-2.5 py-1 text-[12.5px] font-bold text-rose-400 hover:bg-rose-500/10 disabled:opacity-40">
+                <button type="button" disabled={busy} onClick={() => void removeSelected()} className="ml-auto inline-flex items-center gap-1 rounded-lg border border-[#fda4af]/50 px-2.5 py-1 text-[12.5px] font-bold text-rose-400 hover:bg-rose-500/10 disabled:opacity-40">
                    삭제
                 </button>
-                <button type="button" onClick={() => setSelected(new Set())} className="text-[12.5px] text-slate-500 hover:text-slate-300">
+                <button type="button" onClick={() => setSelected(new Set())} className="text-[12.5px] text-[#64748b] hover:text-[#334155]">
                   선택 해제
                 </button>
               </div>
@@ -607,12 +607,12 @@ export default function LeadSheetsPage(): JSX.Element {
 
             {/* 한 건 수정 */}
             {editing ? (
-              <div className="mb-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
-                <div className="mb-2 text-[13.5px] font-bold text-slate-200">DB 수정</div>
+              <div className="mb-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]/60 p-3">
+                <div className="mb-2 text-[13.5px] font-bold text-[#1e293b]">DB 수정</div>
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                  <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="이름" className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[13.5px] text-slate-100 outline-none focus:border-[#2272eb]" />
-                  <input value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} placeholder="전화" className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[13.5px] text-slate-100 outline-none focus:border-[#2272eb]" />
-                  <select value={editing.vendor} onChange={(e) => setEditing({ ...editing, vendor: e.target.value })} className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[13.5px] text-slate-100 outline-none">
+                  <input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} placeholder="이름" className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1.5 text-[13.5px] text-[#0e1e3a] outline-none focus:border-[#2272eb]" />
+                  <input value={editing.phone} onChange={(e) => setEditing({ ...editing, phone: e.target.value })} placeholder="전화" className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1.5 text-[13.5px] text-[#0e1e3a] outline-none focus:border-[#2272eb]" />
+                  <select value={editing.vendor} onChange={(e) => setEditing({ ...editing, vendor: e.target.value })} className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1.5 text-[13.5px] text-[#0e1e3a] outline-none">
                     <option value="">(업체 없음)</option>
                     {[...new Set([...registered, editing.vendor].filter(Boolean))].map((v) => (
                       <option key={v} value={v}>
@@ -620,7 +620,7 @@ export default function LeadSheetsPage(): JSX.Element {
                       </option>
                     ))}
                   </select>
-                  <select value={editing.dbType} onChange={(e) => setEditing({ ...editing, dbType: e.target.value })} className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[13.5px] text-slate-100 outline-none">
+                  <select value={editing.dbType} onChange={(e) => setEditing({ ...editing, dbType: e.target.value })} className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1.5 text-[13.5px] text-[#0e1e3a] outline-none">
                     <option value="">(종류 없음)</option>
                     {[...new Set([...dbTypes.map((t) => t.name), editing.dbType].filter(Boolean))].map((t) => (
                       <option key={t} value={t}>
@@ -628,10 +628,10 @@ export default function LeadSheetsPage(): JSX.Element {
                       </option>
                     ))}
                   </select>
-                  <textarea value={editing.memo} onChange={(e) => setEditing({ ...editing, memo: e.target.value })} rows={2} placeholder="메모" className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[13.5px] text-slate-100 outline-none focus:border-[#2272eb] sm:col-span-2" />
+                  <textarea value={editing.memo} onChange={(e) => setEditing({ ...editing, memo: e.target.value })} rows={2} placeholder="메모" className="rounded-lg border border-[#cbd5e1] bg-[#f8fafc] px-2 py-1.5 text-[13.5px] text-[#0e1e3a] outline-none focus:border-[#2272eb] sm:col-span-2" />
                 </div>
                 <div className="mt-2 flex justify-end gap-1.5">
-                  <button type="button" onClick={() => setEditing(null)} className="rounded-lg border border-slate-700 px-3 py-1 text-[12.5px] text-slate-300 hover:bg-slate-800">
+                  <button type="button" onClick={() => setEditing(null)} className="rounded-lg border border-[#cbd5e1] px-3 py-1 text-[12.5px] text-[#334155] hover:bg-[#f1f5f9]">
                     취소
                   </button>
                   <button type="button" disabled={busy} onClick={() => void saveEdit()} className="rounded-lg bg-[#2272eb] px-3 py-1 text-[12.5px] font-bold text-white hover:brightness-110 disabled:opacity-50">
@@ -676,10 +676,10 @@ export default function LeadSheetsPage(): JSX.Element {
             </div>
 
             {/* PC: 표 */}
-            <div className="hidden max-h-[60vh] overflow-auto rounded-lg border border-slate-800 md:block">
+            <div className="hidden max-h-[60vh] overflow-auto rounded-lg border border-[#e2e8f0] md:block">
               <table className="w-full min-w-[860px] text-left text-[13.5px]">
-                <thead className="sticky top-0 bg-slate-900">
-                  <tr className="text-[12.5px] text-slate-500">
+                <thead className="sticky top-0 bg-white">
+                  <tr className="text-[12.5px] text-[#64748b]">
                     <th className="w-8 px-2 py-1.5">
                       <input type="checkbox" checked={allSelected} onChange={toggleAll} className="h-3.5 w-3.5 accent-[#2272eb]" aria-label="필터 결과 전체 선택" />
                     </th>
@@ -697,26 +697,26 @@ export default function LeadSheetsPage(): JSX.Element {
                 </thead>
                 <tbody>
                   {filtered.slice(0, shown).map((l) => (
-                    <tr key={l.id} className="border-t border-slate-800/60">
+                    <tr key={l.id} className="border-t border-[#e2e8f0]/60">
                       <td className="px-2 py-1.5">
                         <input type="checkbox" checked={selected.has(l.id)} onChange={() => toggleOne(l.id)} className="h-3.5 w-3.5 accent-[#2272eb]" aria-label={`${l.name} 선택`} />
                       </td>
-                      <td className="px-2 py-1.5 font-semibold text-slate-100">{l.name}</td>
-                      <td className="px-2 py-1.5 text-slate-300">{l.phone ?? ''}</td>
-                      <td className="px-2 py-1.5 text-slate-400">{vendorOf(l)}</td>
-                      <td className="px-2 py-1.5 text-slate-400">{l.dbType ?? ''}</td>
-                      <td className="px-2 py-1.5 text-slate-300">{l.assignedFcName ?? NO_FC}</td>
-                      <td className="px-2 py-1.5 text-slate-300">{LEAD_STATUS_LABEL[l.status] ?? l.status}</td>
-                      <td className="px-2 py-1.5 text-slate-500">{fmt(l.assignedAt)}</td>
+                      <td className="px-2 py-1.5 font-semibold text-[#0e1e3a]">{l.name}</td>
+                      <td className="px-2 py-1.5 text-[#334155]">{l.phone ?? ''}</td>
+                      <td className="px-2 py-1.5 text-[#475569]">{vendorOf(l)}</td>
+                      <td className="px-2 py-1.5 text-[#475569]">{l.dbType ?? ''}</td>
+                      <td className="px-2 py-1.5 text-[#334155]">{l.assignedFcName ?? NO_FC}</td>
+                      <td className="px-2 py-1.5 text-[#334155]">{LEAD_STATUS_LABEL[l.status] ?? l.status}</td>
+                      <td className="px-2 py-1.5 text-[#64748b]">{fmt(l.assignedAt)}</td>
                       <td className="max-w-[240px] truncate px-2 py-1.5 font-semibold text-[#065f46]" title={recordLine(l.id)}>
                         {recordLine(l.id)}
                       </td>
-                      <td className="max-w-[220px] truncate px-2 py-1.5 text-slate-500">{l.memo ?? ''}</td>
+                      <td className="max-w-[220px] truncate px-2 py-1.5 text-[#64748b]">{l.memo ?? ''}</td>
                       <td className="px-2 py-1.5">
                         <button
                           type="button"
                           onClick={() => setEditing({ id: l.id, name: l.name, phone: l.phone ?? '', memo: l.memo ?? '', vendor: l.vendor ?? '', dbType: l.dbType ?? '' })}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-1.5 py-0.5 text-[12.5px] text-slate-300 hover:bg-slate-800"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] px-1.5 py-0.5 text-[12.5px] text-[#334155] hover:bg-[#f1f5f9]"
                         >
                            수정
                         </button>
@@ -725,7 +725,7 @@ export default function LeadSheetsPage(): JSX.Element {
                   ))}
                   {filtered.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="px-2 py-8 text-center text-slate-500">
+                      <td colSpan={11} className="px-2 py-8 text-center text-[#64748b]">
                         조건에 맞는 DB가 없습니다.
                       </td>
                     </tr>
@@ -734,11 +734,11 @@ export default function LeadSheetsPage(): JSX.Element {
               </table>
             </div>
             {filtered.length > shown ? (
-              <button type="button" onClick={() => setShown((n) => n + PAGE)} className="mt-2 w-full rounded-lg border border-slate-800 py-1.5 text-[13.5px] text-slate-300 hover:bg-slate-950">
+              <button type="button" onClick={() => setShown((n) => n + PAGE)} className="mt-2 w-full rounded-lg border border-[#e2e8f0] py-1.5 text-[13.5px] text-[#334155] hover:bg-[#f8fafc]">
                 더 보기 ({filtered.length - shown}건 남음)
               </button>
             ) : null}
-            <p className="mt-2 text-[12.5px] text-slate-500">엑셀 파일에는 고객 이름·전화가 들어 있습니다. 외부에 공유하지 마세요.</p>
+            <p className="mt-2 text-[12.5px] text-[#64748b]">엑셀 파일에는 고객 이름·전화가 들어 있습니다. 외부에 공유하지 마세요.</p>
           </div>
         </>
       )}

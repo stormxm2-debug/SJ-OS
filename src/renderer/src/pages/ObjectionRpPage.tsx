@@ -75,7 +75,7 @@ export default function ObjectionRpPage(): JSX.Element {
               </span>
             </div>
             <div className="mt-1 h-2 overflow-hidden rounded-full bg-[#e2e8f0]">
-              <div className="h-full rounded-full bg-[#e6c877]" style={{ width: `${items.length ? (memorized / items.length) * 100 : 0}%` }} />
+              <div className="h-full rounded-full bg-[#2272eb]" style={{ width: `${items.length ? (memorized / items.length) * 100 : 0}%` }} />
             </div>
           </div>
         ) : null}
@@ -527,7 +527,7 @@ function ManagePanel({ items, onSaved }: { items: ObjectionItem[]; onSaved: () =
             onChange={(e) => edit(i, { friend: e.target.value })}
             rows={2}
             placeholder="예: 나도 처음엔 그랬는데, 점검받아 보니 빠진 게 있더라. 무료니까 한번 받아 봐."
-            className="mt-0.5 w-full rounded-lg bg-[#d1fae5] px-2.5 py-1.5 text-[14.5px] text-[#065f46] placeholder:text-[#64748b] focus:outline-none"
+            className="mt-0.5 w-full rounded-lg bg-[#d1fae5] px-2.5 py-1.5 text-[14.5px] text-[#065f46] placeholder:text-[#94a3b8] focus:outline-none"
           />
         </div>
       ))}
