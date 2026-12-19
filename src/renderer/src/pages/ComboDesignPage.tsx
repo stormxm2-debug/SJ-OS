@@ -3,7 +3,7 @@ import { Check, Copy, Download, FileText, Loader2, Plus, Share2, Trash2, X } fro
 import { documentLines, extractPdfPages, parseCoverageTable, type RowBox } from '@renderer/services/commercial/proposalParser'
 import { detectCompany } from '@renderer/services/commercial/hospitalCoverage'
 import { comboLines, comboRowsOf, decideCombo, docTotals, uniqueCompanies, type ComboRow } from '@renderer/services/commercial/comboDesign'
-import { copyImage, markedImage, markRect, renderPages, saveImage, shareImage, type PageImage } from '@renderer/services/commercial/comboRender'
+import { copyImage, croppedImage, markedImage, markRect, renderPages, saveImage, shareImages, tableRegions, type PageImage } from '@renderer/services/commercial/comboRender'
 
 /**
  * 복합 설계 (2026-12-18 대표 요청 · 시안 승인).
@@ -53,6 +53,9 @@ export default function ComboDesignPage(): JSX.Element {
   const [override, setOverride] = useState<Record<string, boolean>>({})
   const [images, setImages] = useState<Record<number, PageImage[] | 'loading' | 'error'>>({})
   const [toast, setToast] = useState<string | null>(null)
+  // 보낼 그림: 담보 부분만(기본, 선명하게) / PDF 전체(쪽마다 한 장) — 2026-12-19 대표 지시
+  const [sendMode, setSendMode] = useState<'table' | 'full'>('table')
+  const [sending, setSending] = useState(false)
   // 손으로 친 X (자동으로 못 읽은 줄·스캔 PDF) — 문서 순번별
   const [manual, setManual] = useState<Record<number, { id: string; pageNum: number; box: RowBox }[]>>({})
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -137,42 +140,61 @@ export default function ComboDesignPage(): JSX.Element {
   }
   const removeManual = (d: number, id: string): void => setManual((m) => ({ ...m, [d]: (m[d] ?? []).filter((x) => x.id !== id) }))
 
-  const makeImage = async (d: number): Promise<Blob> => {
+  /** 보낼 그림들. 담보 부분만: 담보 표만 잘라 선명하게 한 장 / PDF 전체: 쪽마다 한 장 (긴 한 장은 카톡이 잘라 버린다) */
+  const makeImages = async (d: number, mode: 'table' | 'full'): Promise<Blob[]> => {
     const imgs = images[d]
     if (!Array.isArray(imgs) || imgs.length === 0) throw new Error('그림이 아직 준비되지 않았어요.')
-    // PDF 원본 그대로 — 쪽 전체, 머리줄 없이
-    return markedImage(imgs, docRemovedMarks(d))
+    const marks = docRemovedMarks(d)
+    if (mode === 'table') {
+      const boxesByPage: Record<number, RowBox[]> = {}
+      for (const r of rows) if (r.doc === d && r.box) (boxesByPage[r.pageNum] ??= []).push(r.box)
+      for (const m of manual[d] ?? []) (boxesByPage[m.pageNum] ??= []).push(m.box)
+      const blob = await croppedImage(docs[d].file, tableRegions(imgs, boxesByPage), marks)
+      if (blob) return [blob]
+      // 담보표를 못 읽은 PDF 는 X 친 쪽만 통째로
+    }
+    const pagesWithMarks = mode === 'table' ? imgs.filter((p) => marks.some((m) => m.pageNum === p.pageNum)) : imgs
+    const list = pagesWithMarks.length > 0 ? pagesWithMarks : imgs
+    return Promise.all(list.map((p) => markedImage([p], marks)))
   }
-  const fileName = (d: number): string => `복합설계_${companies[d]}_${stamp()}.png`
+  const baseName = (d: number): string => `복합설계_${companies[d]}_${stamp()}`
 
-  const onCopy = async (): Promise<void> => {
-    const ok = await copyImage(() => makeImage(pdfDoc))
-    if (ok) say('복사했어요. 카톡 대화창에 붙여넣기 하세요.')
-    else {
-      try {
-        const blob = await makeImage(pdfDoc)
-        say(saveImage(blob, fileName(pdfDoc)) ? '이 기기는 복사가 안 돼서 그림으로 저장했어요.' : '복사하지 못했어요.')
-      } catch (e) {
-        say(e instanceof Error ? e.message : '복사하지 못했어요.')
-      }
+  const run = async (job: () => Promise<void>): Promise<void> => {
+    if (sending) return
+    setSending(true)
+    try {
+      await job()
+    } catch (e) {
+      say(e instanceof Error ? e.message : '그림을 만들지 못했어요.')
+    } finally {
+      setSending(false)
     }
   }
-  const onShare = async (): Promise<void> => {
-    try {
-      const r = await shareImage(await makeImage(pdfDoc), fileName(pdfDoc))
+
+  const onCopy = (): Promise<void> =>
+    run(async () => {
+      // 클립보드에는 한 장만 — PDF 전체면 쪽들을 이어 붙인 한 장
+      const one = async (): Promise<Blob> => {
+        if (sendMode === 'table') return (await makeImages(pdfDoc, 'table'))[0]
+        const imgs = images[pdfDoc]
+        if (!Array.isArray(imgs)) throw new Error('그림이 아직 준비되지 않았어요.')
+        return markedImage(imgs, docRemovedMarks(pdfDoc))
+      }
+      if (await copyImage(one)) say('복사했어요. 카톡 대화창에 붙여넣기 하세요.')
+      else say(saveImage(await one(), `${baseName(pdfDoc)}.png`) ? '이 기기는 복사가 안 돼서 그림으로 저장했어요.' : '복사하지 못했어요.')
+    })
+  const onShare = (): Promise<void> =>
+    run(async () => {
+      const r = await shareImages(await makeImages(pdfDoc, sendMode), baseName(pdfDoc))
       if (r === 'saved') say('공유창이 없어 그림으로 저장했어요. 카톡에 첨부해 보내세요.')
       else if (r === 'failed') say('보내지 못했어요.')
-    } catch (e) {
-      say(e instanceof Error ? e.message : '보내지 못했어요.')
-    }
-  }
-  const onSave = async (): Promise<void> => {
-    try {
-      say(saveImage(await makeImage(pdfDoc), fileName(pdfDoc)) ? '그림으로 저장했어요.' : '저장하지 못했어요.')
-    } catch (e) {
-      say(e instanceof Error ? e.message : '저장하지 못했어요.')
-    }
-  }
+    })
+  const onSave = (): Promise<void> =>
+    run(async () => {
+      const blobs = await makeImages(pdfDoc, sendMode)
+      const ok = blobs.every((b, i) => saveImage(b, blobs.length > 1 ? `${baseName(pdfDoc)}_${i + 1}.png` : `${baseName(pdfDoc)}.png`))
+      say(ok ? `그림 ${blobs.length}장을 저장했어요.` : '저장하지 못했어요.')
+    })
 
   const compared = lines.filter((l) => l.compared)
   const sole = lines.filter((l) => !l.compared)
@@ -381,7 +403,28 @@ export default function ComboDesignPage(): JSX.Element {
                 </div>
               )}
               {Array.isArray(pdfImgs) && pdfImgs.length > 0 ? (
-                <div className="sticky bottom-2 mt-3 grid grid-cols-3 gap-2 rounded-2xl bg-white/95 p-1 backdrop-blur">
+                <div className="sticky bottom-2 mt-3 space-y-2 rounded-2xl bg-white/95 p-1 backdrop-blur">
+                <div className="flex items-center gap-2">
+                  <span className="shrink-0 text-[12px] font-bold text-[#64748b]">보낼 그림</span>
+                  <div className="grid flex-1 grid-cols-2 gap-1 rounded-xl bg-[#f1f5f9] p-1">
+                    {(
+                      [
+                        ['table', '담보 부분만'],
+                        ['full', 'PDF 전체']
+                      ] as const
+                    ).map(([k, label]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setSendMode(k)}
+                        className={['rounded-lg py-1.5 text-[13px] font-bold', sendMode === k ? 'bg-white text-[#0e1e3a] shadow-sm' : 'text-[#64748b]'].join(' ')}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
                   <button type="button" onClick={() => void onCopy()} className="flex items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] py-3 text-[14px] font-extrabold text-white">
                     <Copy className="h-4 w-4" /> 이미지 복사
                   </button>
@@ -391,6 +434,12 @@ export default function ComboDesignPage(): JSX.Element {
                   <button type="button" onClick={() => void onSave()} className="flex items-center justify-center gap-1.5 rounded-xl bg-[#f1f5f9] py-3 text-[14px] font-extrabold text-[#475569]">
                     <Download className="h-4 w-4" /> 저장
                   </button>
+                </div>
+                {sending ? (
+                  <div className="flex items-center justify-center gap-1.5 text-[12px] font-semibold text-[#64748b]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> 선명한 그림으로 만드는 중…
+                  </div>
+                ) : null}
                 </div>
               ) : null}
             </div>
