@@ -216,7 +216,7 @@ export const INSURER_LINKS: InsurerLink[] = [
   },
   {
     name: '처브라이프', portal: 'e-Smart 전산', url: 'https://esmart.chubblife.co.kr/', group: '생명보험',
-    csPhone: '1599-4600', chrome: false, edge: true, color: '#1B2A4A',
+    csPhone: '1599-4600', chrome: false, edge: true, color: '#1B2A4A', logo: 'chubblife.png',
     ars: '1 자동조회(환급금·대출·납입·지급내역) · 2 보험금청구 문의 · 0 상담사',
     disclosure: 'https://www.chubblife.co.kr/front/official/sale/list.do'
   },
