@@ -126,3 +126,76 @@ test('꾸밈말만 다른 같은 특약은 짝이 된다', () => {
   ]
   assert.ok(m.decideCombo(rows).removed.has('1-0'))
 })
+
+test('간병·입원 특약: 회사마다 이름이 달라도 보장 내용이 같으면 짝 (2026-12-19 간병인 제안서 4개)', () => {
+  const k = m.careKey
+  // 간병인사용 · 요양병원 제외
+  assert.equal(k('(무)질병및재해(치매포함)간병인사용입원S(요양병원제외)(기본형)(사망시적립액미지급형)'), 'care:use')
+  assert.equal(k('간병인사용입원(요양병원제외)특약(무)_DW 해약미지급형 2형(간편형Ⅲ)'), 'care:use')
+  assert.equal(k('입원간병인사용(180일한도,요양병원제외)특약AC(무배당,무해약환급금형)'), 'care:use')
+  // 간병인사용 · 요양병원
+  assert.equal(k('(무)질병및재해(치매포함)간병인사용입원S(요양병원)(기본형)'), 'care:use-yoyang')
+  assert.equal(k('간병인사용요양병원입원특약(무배당)_DW'), 'care:use-yoyang')
+  assert.equal(k('입원간병인사용(180일한도,요양병원)특약AC(무배당)'), 'care:use-yoyang')
+  // 181일 이상
+  assert.equal(k('(무)질병및재해(치매포함)간병인사용입원(181일이상)S(요양병원제외)'), 'care:use-181')
+  assert.equal(k('간병사용입원(181일이상요양정신한방제외)특약(무)_DW'), 'care:use-181')
+  assert.equal(k('입원간병인사용(181일이상,요양/정신/한방병원제외)특약A(무배당)'), 'care:use-181')
+  // 간호간병통합 · 간병인 지원금은 따로
+  assert.equal(k('간호간병사용입원(181일이상요양정신한방제외)특약(무)'), 'care:nursing-181')
+  assert.equal(k('입원간호간병통합서비스보장(180일한도,요양병원제외)특약AC'), 'care:nursing')
+  assert.equal(k('간병인사용입원지원금특약(무배당)_DW'), 'care:support')
+  // 병실: 글자 순서가 달라도 같은 병원 등급·인실끼리
+  assert.equal(k('(무)첫날부터상급종합병원1인실입원(1일-30일)S'), 'room:s1')
+  assert.equal(k('상급병실(1인실)입원(상급종합병원)특약A(무배당)'), 'room:s1')
+  assert.equal(k('(무)첫날부터종합병원2-3인실입원(1일-30일)S'), 'room:g23')
+  assert.equal(k('2-3인실입원(종합병원이상)특약AC(무배당)'), 'room:g23')
+  assert.equal(k('뇌혈관질환진단비'), null)
+})
+
+test('기준금액형 일당 특약(농협)은 보장내용의 1일당 금액으로 비교', () => {
+  const lines = [
+    '간병인사용입원(요양병원제외)특약(무)_DW 해약미지급형 2형(간편형Ⅲ) 750 90세 30년 16,650',
+    '■ 선택특약 보장내용',
+    '간병인사용입원(요양병원제외)특약(무)_DW 해약미지급형 2형(간편형Ⅲ)',
+    '급부명 지급사유 지급금액',
+    '간병인 사용금액이 1일당 7만원 미만인 경우',
+    '피보험자가 ... 사용일수 1일당',
+    '입원간병인사용급여금 ... 75,000원',
+    '(요양병원 제외) 계속하여 입원하여 간병인을 사용하였을 때 간병인 사용금액이 1일당 7만원 이상인 경우',
+    '15만원',
+    '※ 이 특약의 보험료 납입기간 중 ...'
+  ]
+  assert.equal(m.dailyFromText('간병인사용입원(요양병원제외)특약(무)_DW 해약미지급형 2형(간편형Ⅲ)', lines), 15)
+  const rows = [
+    ...m.comboRowsOf(0, '흥국생명', [parsed('간병인사용입원S(요양병원제외)', '15만원', '22,142원')]),
+    ...m.comboRowsOf(1, '농협생명', [parsed('간병인사용입원(요양병원제외)특약(무)_DW 해약미지급형 2형(간편형Ⅲ)', '750만원', '16,650')], lines)
+  ]
+  assert.equal(rows[1].compareAmount, '15만원')
+  const { removed } = m.decideCombo(rows)
+  assert.ok(removed.has('0-0') && !removed.has('1-0'), '같은 1일당 15만원이면 보험료 싼 농협')
+})
+
+test('하루 금액을 못 읽은 기준금액형 특약이 섞이면 그 묶음은 자동으로 빼지 않는다', () => {
+  const rows = [
+    ...m.comboRowsOf(0, 'A', [parsed('간병인사용입원(요양병원제외)', '15만원', '22,000')]),
+    ...m.comboRowsOf(1, 'B', [parsed('간병인사용입원(요양병원제외)특약', '750만원', '9,000')], [])
+  ]
+  assert.equal(m.decideCombo(rows).removed.size, 0)
+})
+
+test('주계약: 특약이 아닌 상품명 줄은 빼지 않는다', () => {
+  assert.equal(m.isMandatory('NH올원더풀간병안심요양보험(무) 해약미지급형 2형(간편Ⅲ)', ''), true)
+  assert.equal(m.isMandatory('주보험[ 3종2형(간편고지형3.5.5) ]', ''), true)
+  assert.equal(m.isMandatory('간병인사용입원특약(무배당)', ''), false)
+})
+
+test('비교표 이름: 간병·입원은 짧은 이름, 그 밖은 상품형 꼬리를 뗀 이름', () => {
+  assert.equal(m.careLabel('care:use'), '간병인사용 (요양병원 제외)')
+  assert.equal(m.careLabel('care:nursing-181'), '간호간병통합 181일 이상')
+  assert.equal(m.careLabel('room:s1'), '상급종합병원 1인실')
+  assert.equal(m.careLabel('room:g23'), '종합병원 2~3인실')
+  assert.equal(m.careLabel('abc'), null)
+  assert.equal(m.shortName('첫날부터입원특약(무배당)_DW 해약미지급형 2형(간편Ⅱ)'), '첫날부터입원')
+  assert.equal(m.shortName('150 신입원특약AC(무배당,무해약환급금형)_사망시계약자적립액미지급형'), '신입원')
+})
