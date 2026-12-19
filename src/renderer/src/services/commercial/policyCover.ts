@@ -36,8 +36,12 @@ export interface PolicyCoverInput {
    * 비우면 기본 4개. 빈 배열([])이면 이 페이지를 빼고 만든다.
    */
   friendTalk?: FriendTalk[]
-  /** 표지 위쪽 그림(앱 안의 그림 파일 주소). 없으면 파란 바탕만 그린다. */
+  /** 표지 위쪽 그림(앱 안의 그림 파일 주소). 없으면 그림 없이 그린다. */
   heroImageUrl?: string
+  /** 소개 쪽 그림 — 마을 사람들이 하트 선으로 이어진 그림 */
+  referImageUrl?: string
+  /** 담당 설계사 약속 칸 그림 — 상담 장면 */
+  promiseImageUrl?: string
 }
 
 export interface FriendTalk {
@@ -61,7 +65,7 @@ function esc(s: string): string {
 
 export function defaultCoverMessage(customerName: string): string {
   const who = customerName.trim() || '고객'
-  return `${who}님, 이 작은 책자는 보험 설명서가 아니라\n제가 ${who}님께 드리는 한 통의 편지입니다.\n오늘의 결정이 왜 소중한지, 그리고 아끼는 분들을 위해\n무엇을 함께 할 수 있는지 천천히 읽어 주셨으면 합니다.`
+  return `${who}님, 이 작은 책자는 보험 설명서가 아니라 제가 드리는 편지입니다.\n오늘 지키신 것이 얼마나 소중한지, 그리고 ${who}님이 아끼는 분들께도\n같은 든든함을 나눌 수 있는 방법을 담았습니다. 편하게 읽어 주세요.`
 }
 
 function fmtDate(iso: string): string {
@@ -130,8 +134,8 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
     <div class="hero">${hero}
       <div class="hero-top"><span class="brand2">${BRAND.name}</span><span class="phr">${BRAND.tagline}</span></div>
       <div class="hero-title">
-        <div class="eyebrow">보장 안내서 · ${issued}</div>
-        <h1><em>${who}</em>님께 드리는 약속</h1>
+        <div class="eyebrow">${who}님만을 위한 보장 안내서 · ${issued}</div>
+        <h1><em>${who}</em>님,<br/>믿고 맡겨 주셔서 고맙습니다</h1>
       </div>
     </div>
     <div class="cover-body">
@@ -188,7 +192,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <div class="stat"><b>하루 234명</b><span>암으로 세상을 떠납니다<br/>(연 85,271명)</span><small>통계청 · 2023 사망원인통계</small></div>
       </div>
       <div class="pullbox warn">
-        <b>그리고, 가장 잔인한 사실</b>
+        <b>그래서, 꼭 알아 두실 한 가지</b>
         <p>보험은 <b>건강할 때만</b> 가입할 수 있습니다. 진단을 받은 뒤엔 아무리 돈이 많아도 들 수 없습니다. 준비할 수 있는 시간은 오직 <b>&lsquo;지금, 아프기 전&rsquo;</b>뿐입니다 — ${who}님은 그 시간을 놓치지 않으셨습니다.</p>
       </div>
       <p class="lead" style="margin:6mm 0 0">그렇다면 — 내 또래는 지금 어떤 수술을, <b>얼마에</b> 받고 있을까요? 바로 다음 장에서 숫자로 확인해 보세요.</p>
@@ -295,6 +299,17 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
           <p>아플 때 치료받을 자유, 쉬어도 무너지지 않는 생활. 돈으로 못 사는 것입니다.</p>
         </div>
       </div>
+      <div class="promise-box">
+        ${input.promiseImageUrl ? `<img class="promise-img" src="${esc(input.promiseImageUrl)}" alt=""/>` : ''}
+        <div class="promise-t">
+          <div class="promise-h">담당 설계사 ${fcName}의 약속</div>
+          <ol>
+            <li><b>청구는 제가 챙깁니다</b> — 병원 서류 사진만 보내 주세요.</li>
+            <li><b>1년에 한 번, 제가 먼저 연락드립니다</b> — 빠진 보장·새는 보험료를 함께 봅니다.</li>
+            <li><b>필요 없는 건 권하지 않습니다</b> — ${who}님 집 형편에 맞는 것만 말씀드립니다.</li>
+          </ol>
+        </div>
+      </div>
       <p class="closing">${who}님은 이 큰돈을 차 한 대가 아니라 <b>'내일의 나와 가족'</b>을 지키는 데 쓰기로 결정하셨습니다. 차는 또 사면 되지만, 건강과 가정은 두 번 살 수 없습니다. 그래서 더 소중한 선택입니다.</p>
     </div>
     ${pageFoot(6)}
@@ -304,14 +319,16 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   const page5 = `<div class="page tint">${pageHead}
     <div class="pc">
       <div class="lead-num gold">네 번째 이야기</div>
-      <h2>혹시, 이런 마음<br/>드신 적 없으세요?</h2>
-      <div class="feelings">
-        <div class="feel">&ldquo;매달 나가는 보험료, 솔직히 좀 아까울 때가 있어…&rdquo;</div>
-        <div class="feel">&ldquo;가입은 했는데, 내가 뭘 든 건지 잘 모르겠어.&rdquo;</div>
-        <div class="feel">&ldquo;막상 아프면, 이게 진짜 보장이 되긴 할까?&rdquo;</div>
-        <div class="feel">&ldquo;청구는 복잡하고 번거로울 것 같아.&rdquo;</div>
+      <h2>${who}님 주변에도,<br/>이런 분 꼭 계시죠?</h2>
+      <p class="lead">아래를 읽다가 <b>떠오르는 얼굴</b>이 있다면, 그분이 바로 점검이 필요한 분입니다.</p>
+      <div class="people">
+        <div class="person"><b>보험료가 부담된다</b>는 친구<small>새는 보험료부터 찾아 드립니다</small></div>
+        <div class="person"><b>무슨 보험을 들었는지 모르는</b> 부모님<small>흩어진 보험을 한 장으로 정리해 드립니다</small></div>
+        <div class="person"><b>아기가 태어난·결혼한</b> 동생, 후배<small>가족이 늘 때가 점검 1순위입니다</small></div>
+        <div class="person"><b>실비 하나만</b> 있는 동료<small>큰 병 진단비가 비어 있는 경우가 많습니다</small></div>
+        <div class="person"><b>사회 초년생</b> 조카·자녀<small>첫 보험, 적은 돈으로 제대로 시작하게</small></div>
+        <div class="person"><b>예전에 든 보험</b>을 그냥 두는 분<small>오래된 보험일수록 지금과 안 맞습니다</small></div>
       </div>
-      <p class="lead">누구나 한 번쯤 드는 아주 자연스러운 마음입니다. 그런데 이 마음을 <b>'그냥 두면'</b> 진짜 손해로 이어집니다.</p>
       <div class="statwide">
         <b>11조 2,000억 원</b>
         <div class="sw-t">
@@ -319,7 +336,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
           <small>금융감독원 '내보험찾아줌' · 2025.6</small>
         </div>
       </div>
-      <h3 class="mini">그래서, 1년에 한 번 '점검'이 필요합니다</h3>
+      <h3 class="mini">그분께는 이렇게 해 드립니다 — 모두 무료</h3>
       <div class="steps">
         <div class="step"><em>1</em><p><b>무료 보장 점검</b> — 지금 든 보험에서 중복·누락·새는 보험료를 찾아냅니다.</p></div>
         <div class="step"><em>2</em><p><b>필요한 것만 비교</b> — 회사·상품 가리지 않고 가장 유리한 쪽으로 정리합니다.</p></div>
@@ -327,8 +344,8 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
         <div class="step"><em>4</em><p><b>평생 사후관리</b> — 청구·변경·숨은 보험금까지 끝까지 챙깁니다.</p></div>
       </div>
       <div class="pullbox soft center">
-        <b>점검은 공짜, 손해 볼 게 없습니다.</b>
-        <p>'아깝던 보험'이 '왜 꼭 필요한지 아는 보험'으로 바뀝니다. 무슨 일이 생기면, 가장 먼저 저를 찾아 주세요.</p>
+        <b>점검은 무료, 가입은 그분이 원할 때만.</b>
+        <p>${who}님이 소개해 주신 분께는 무리하게 권하지 않습니다. ${who}님 얼굴에 누가 되지 않게 모시겠습니다.</p>
       </div>
     </div>
     ${pageFoot(7)}
@@ -365,18 +382,13 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
       <div class="lead-num gold">마지막, 가장 하고 싶은 이야기</div>
       <h2>아끼는 분일수록,<br/>꼭 소개해 주세요</h2>
       <p class="story">친한 분이 <b>“500만원만 빌려줄 수 있어?”</b> 하면, 드릴 수는 있어도 마음이 불편합니다. 하지만 <b>소개는 다릅니다.</b> 내 돈 한 푼 들이지 않고, 그분이 ${who}님처럼 <b>제대로 점검받을 기회</b>를 선물하는 것이니까요.</p>
-      <div class="vs">
-        <div class="vs-card bad">
-          <div class="vs-h">돈을 빌려주면</div>
-          <ul><li>내 돈이 나가고</li><li>관계가 불편해지고</li><li>그마저도 임시방편</li></ul>
-        </div>
-        <div class="vs-mid">하지만<br/><b>소개는<br/>다릅니다</b></div>
-        <div class="vs-card good">
-          <div class="vs-h">소개를 하면</div>
-          <ul><li>내 돈은 그대로</li><li>관계는 더 깊어지고</li><li>만약의 순간 평생 든든</li></ul>
-        </div>
+      ${input.referImageUrl ? `<img class="refer-img" src="${esc(input.referImageUrl)}" alt=""/>` : ''}
+      <h3 class="mini">소개는 이렇게 쉬워요</h3>
+      <div class="easy">
+        <div class="easy-s"><em>1</em><b>이름과 연락처만</b><span>아래 칸에 적어 사진을 보내 주시거나, QR을 찍어 주세요</span></div>
+        <div class="easy-s"><em>2</em><b>제가 먼저, 정중하게</b><span>&lsquo;${who}님 소개로 연락드렸습니다&rsquo; 하고 인사드립니다</span></div>
+        <div class="easy-s"><em>3</em><b>무료 점검만 해 드려요</b><span>가입 권유 없이, 그분 보험을 쉽게 정리해 드립니다</span></div>
       </div>
-      <p class="story">가입은 강요하지 않습니다 — 점검만 받아도 그분은 이득입니다. 정말 아끼는 분일수록, 돈보다 <b>'제대로 된 점검'</b>을 선물해 주세요.</p>
       <h3 class="mini">${who}님이 아끼는 그 한 분을 적어 주세요</h3>
       <div class="refer">
         <div class="lines">
@@ -399,24 +411,24 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
 <html lang="ko"><head><meta charset="utf-8"/>
 <title>${who}님께 드리는 편지 · 보장 안내서</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Noto+Serif+KR:wght@500;700;900&family=Nanum+Pen+Script&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&family=Gowun+Dodum&family=Nanum+Pen+Script&display=swap');
   :root{
-    --serif:'Noto Serif KR','Nanum Myeongjo','Apple Myungjo','바탕',serif;
+    --serif:'Gowun Dodum','Noto Sans KR','Apple SD Gothic Neo',sans-serif;
     --hand:'Nanum Pen Script','Gowun Batang',cursive;
     --sans:'Pretendard','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
-    /* 고급 안내서 색 — 미드나잇 남색 · 샴페인 금색 · 따뜻한 흰 바탕 */
-    --paper:#ffffff; --card:#faf8f4; --ink:#3a4150; --ink2:#0b1a33;
-    --green:#0b1a33; --green2:#a9844a; --green-soft:#f7f2e8; --green-line:#e8dcc4;
-    --gold:#b8925a; --gold2:#d9bf8c; --gold-soft:#f7f2e8;
-    --brick:#9e2a3a; --muted:#7a8191; --line:#e8e3d8;
+    /* 친근한 안내서 색 — 크림 바탕 · 진한 남색 글씨 · 코랄(살구) 강조 · 하늘·민트 보조 */
+    --paper:#fffaf3; --card:#ffffff; --ink:#3d4456; --ink2:#22304a;
+    --green:#22304a; --green2:#e2725b; --green-soft:#fdece6; --green-line:#f7cfc3;
+    --gold:#e2725b; --gold2:#f4a58f; --gold-soft:#fdece6;
+    --brick:#d4553f; --muted:#7b8294; --line:#efe5d8;
   }
   @page { size: A4; margin: 0; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  html, body { margin: 0; padding: 0; background: #e7e3da; }
+  html, body { margin: 0; padding: 0; background: #ece4d8; }
   body { font-family: var(--sans); color: var(--ink); line-height: 1.6; letter-spacing: -0.005em; }
   .page { width: 210mm; height: 297mm; margin: 0 auto; background: var(--paper); position: relative; overflow: hidden; display: flex; flex-direction: column; page-break-after: always; }
   .page:last-child { page-break-after: auto; }
-  .page.tint { background: #faf8f4; }
+  .page.tint { background: #fdf3ea; }
 
   .ph { display: flex; justify-content: space-between; align-items: baseline; padding: 11mm 17mm 4mm; }
   .brand2 { font-family: var(--sans); font-size: 10.5pt; letter-spacing: 0.24em; color: var(--green); font-weight: 800; }
@@ -427,54 +439,75 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
 
   .lead-num { font-family: var(--sans); font-size: 9pt; font-weight: 700; letter-spacing: 0.22em; color: var(--gold); line-height: 1; margin-bottom: 3mm; }
   .lead-num.gold { color: var(--gold); }
-  h2 { margin: 0 0 1mm; font-family: var(--serif); font-size: 23pt; line-height: 1.36; font-weight: 700; color: var(--ink2); letter-spacing: -0.01em; }
+  h2 { margin: 0 0 1mm; font-family: var(--serif); font-size: 24pt; line-height: 1.38; font-weight: 400; color: var(--ink2); letter-spacing: -0.01em; }
   h3.mini { margin: 7mm 0 3mm; font-size: 13pt; font-weight: 700; color: var(--green); display: flex; align-items: center; gap: 2.5mm; }
   h3.mini:before { content: ''; width: 5mm; height: 0.6mm; background: var(--gold); }
   .lead { margin: 4mm 0 5mm; font-size: 11.5pt; line-height: 1.85; color: #334155; }
   .lead b, .story b, .closing b, .cope b, .refer-p b, .promise b, .pullbox b, .sc-note b { color: var(--green); font-weight: 700; }
-  .weave { margin-top: auto; font-family: var(--serif); font-size: 10.5pt; font-weight: 500; color: var(--ink2); line-height: 1.7; padding: 3.5mm 0 0; border-top: 0.3mm solid var(--gold2); margin-bottom: 2mm; }
+  .weave { margin-top: auto; font-family: var(--hand); font-size: 15pt; color: var(--gold); line-height: 1.45; padding: 3mm 4.5mm; background: var(--gold-soft); border-radius: 3mm; margin-bottom: 2mm; }
 
-  /* 표지 — 미드나잇 남색 한 장 + 실크·금선 그림 + 명조 제목 + 금색 가는 선 */
-  .cover { background: #0b1a33; color: #ffffff; }
-  .hero { position: relative; height: 118mm; background: #0b1a33; overflow: hidden; }
-  .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 70%; }
-  .hero:after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 22mm; background: linear-gradient(180deg, rgba(11,26,51,0) 0%, #0b1a33 100%); }
+  /* 표지 — 크림 바탕 · 가족 그림 · 둥근 제목체 · 둥근 카드 (친근하게, 2026-12-19) */
+  .cover { background: #fffaf3; color: #22304a; }
+  /* 제목이 그림 속 사람을 가리지 않게 — 제목 먼저, 그림은 그 아래 둥근 칸으로 */
+  .hero { display: flex; flex-direction: column; }
+  .hero-img { order: 3; display: block; width: calc(100% - 34mm); margin: 4mm 17mm 3mm; height: 64mm; object-fit: cover; object-position: center 62%; border-radius: 5mm; }
   .hero-top, .hero-title { position: relative; z-index: 1; }
-  .hero-top { display: flex; justify-content: space-between; align-items: baseline; padding: 12mm 18mm 0; }
-  .hero-top .brand2 { color: #d9bf8c; letter-spacing: 0.32em; }
-  .hero-top .phr { color: rgba(217,191,140,0.75); font-family: var(--sans); font-size: 7pt; letter-spacing: 0.28em; }
-  .hero-title { padding: 15mm 18mm 0; }
-  .eyebrow { font-size: 8.5pt; font-weight: 500; letter-spacing: 0.32em; color: #d9bf8c; margin-bottom: 5mm; display: flex; align-items: center; gap: 3mm; }
-  .eyebrow:before { content: ''; width: 9mm; height: 0.3mm; background: #b8925a; }
-  .cover h1 { margin: 0; font-family: var(--serif); font-size: 32pt; line-height: 1.3; font-weight: 700; letter-spacing: -0.01em; color: #ffffff; }
-  .cover h1 em { font-style: normal; color: #e3cb98; }
-  .cover-body { padding: 0 18mm; display: flex; flex-direction: column; gap: 5mm; }
-  .cover-msg { margin: 0; font-family: var(--serif); font-size: 10.5pt; line-height: 1.9; color: rgba(255,255,255,0.82); padding-left: 4mm; border-left: 0.4mm solid #b8925a; }
-  .glance { background: #ffffff; color: #0b1a33; border-radius: 1.5mm; padding: 5mm 6mm 5mm; border-top: 1.2mm solid #b8925a; }
-  .glance-h { font-family: var(--serif); font-size: 13pt; font-weight: 700; color: #0b1a33; margin-bottom: 3.2mm; letter-spacing: -0.01em; }
-  .glance-info { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 7mm; padding-bottom: 3.2mm; border-bottom: 0.25mm solid #e8dcc4; }
+  .hero-top { display: flex; justify-content: space-between; align-items: baseline; padding: 11mm 17mm 0; }
+  .hero-top .brand2 { color: #22304a; }
+  .hero-top .phr { color: #7b8294; font-family: var(--sans); font-size: 7.5pt; letter-spacing: 0.2em; }
+  .hero-title { padding: 6mm 17mm 0; }
+  .eyebrow { display: inline-block; font-size: 9.5pt; font-weight: 700; color: #ffffff; background: #e2725b; border-radius: 20mm; padding: 1.2mm 4mm; margin-bottom: 3.5mm; }
+  .cover h1 { margin: 0; font-family: var(--serif); font-size: 27pt; line-height: 1.3; font-weight: 400; color: #22304a; }
+  .cover h1 em { font-style: normal; color: #e2725b; }
+  .cover-body { padding: 0 17mm; display: flex; flex-direction: column; gap: 3.2mm; }
+  .cover-msg { margin: 0; font-size: 10.3pt; line-height: 1.85; color: #3d4456; }
+  .glance { background: #ffffff; border: 0.3mm solid #efe5d8; border-radius: 4mm; padding: 4.5mm 5.5mm; box-shadow: 0 1mm 3mm rgba(34,48,74,0.06); }
+  .glance-h { font-family: var(--serif); font-size: 13.5pt; color: #22304a; margin-bottom: 3mm; }
+  .glance-info { display: grid; grid-template-columns: 1fr 1fr; gap: 2mm 6mm; padding-bottom: 3mm; border-bottom: 0.25mm dashed #f1d9cd; }
   .glance-info .kv { display: flex; justify-content: space-between; gap: 3mm; font-size: 9.8pt; }
-  .glance-info .kv span { color: #7a8191; white-space: nowrap; }
-  .glance-info .kv b { color: #0b1a33; font-weight: 700; text-align: right; }
-  .glance-cov { list-style: none; margin: 3.2mm 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1.8mm 7mm; }
-  .glance-cov li { position: relative; padding-left: 5mm; font-size: 9.8pt; line-height: 1.5; color: #0b1a33; font-weight: 500; }
-  .glance-cov li:before { content: '◆'; position: absolute; left: 0; top: 0.3mm; font-size: 6.5pt; color: #b8925a; }
-  .glance-more { margin-top: 2mm; font-size: 8.3pt; color: #7a8191; }
-  .glance .empty { font-size: 9.8pt; color: #7a8191; }
-  .call { border: 0.3mm solid rgba(217,191,140,0.55); border-radius: 1.5mm; padding: 4.2mm 6mm; }
-  .call-h { font-family: var(--serif); font-size: 11.5pt; font-weight: 700; margin-bottom: 2.4mm; color: #e3cb98; }
-  .call ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.6mm; }
-  .call li { font-size: 9.6pt; line-height: 1.5; color: rgba(255,255,255,0.8); padding-left: 4mm; position: relative; }
-  .call li:before { content: ''; position: absolute; left: 0; top: 2.1mm; width: 1.3mm; height: 0.3mm; background: #d9bf8c; }
-  .call li b { color: #ffffff; font-weight: 700; }
-  .cover-bot { margin-top: auto; display: flex; align-items: center; gap: 10mm; padding: 5.5mm 18mm 12mm; border-top: 0.3mm solid rgba(217,191,140,0.35); }
-  .cover-bot small { display: block; font-size: 7pt; color: rgba(217,191,140,0.8); letter-spacing: 0.18em; margin-bottom: 1mm; }
-  .cover-bot b { font-size: 11pt; color: #ffffff; font-weight: 700; }
+  .glance-info .kv span { color: #7b8294; white-space: nowrap; }
+  .glance-info .kv b { color: #22304a; font-weight: 700; text-align: right; }
+  .glance-cov { list-style: none; margin: 3mm 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1.6mm 6mm; }
+  .glance-cov li { position: relative; padding-left: 5.5mm; font-size: 9.8pt; line-height: 1.5; color: #22304a; font-weight: 500; }
+  .glance-cov li:before { content: '✓'; position: absolute; left: 0; top: -0.2mm; width: 4mm; height: 4mm; border-radius: 50%; background: #fdece6; color: #e2725b; font-weight: 900; font-size: 7.5pt; display: flex; align-items: center; justify-content: center; }
+  .glance-more { margin-top: 2mm; font-size: 8.3pt; color: #7b8294; }
+  .glance .empty { font-size: 9.8pt; color: #7b8294; }
+  .call { background: #e8f3fb; border-radius: 4mm; padding: 4mm 5.5mm; }
+  .call-h { font-family: var(--serif); font-size: 12.5pt; margin-bottom: 2mm; color: #22304a; }
+  .call ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1.5mm; }
+  .call li { font-size: 9.6pt; line-height: 1.5; color: #3d4456; padding-left: 5mm; position: relative; }
+  .call li:before { content: '☎'; position: absolute; left: 0; top: 0; font-size: 8pt; color: #4a90c8; }
+  .call li b { color: #22304a; font-weight: 700; }
+  .cover-bot { margin-top: auto; display: flex; align-items: center; gap: 10mm; padding: 5mm 17mm 11mm; border-top: 0.3mm dashed #efd8cc; }
+  .cover-bot small { display: block; font-size: 7.5pt; color: #7b8294; margin-bottom: 0.8mm; }
+  .cover-bot b { font-size: 11pt; color: #22304a; font-weight: 800; }
   .cb-fc { display: flex; align-items: center; gap: 3.5mm; flex: 1; }
-  .cb-fc b { font-family: var(--serif); font-size: 13pt; }
-  .cb-fc span { display: block; font-size: 8.3pt; color: rgba(255,255,255,0.65); }
-  .cb-fc .seal { width: 13mm; height: 13mm; color: #d9bf8c; }
-  .cb-tel b { color: #e3cb98; font-size: 12pt; letter-spacing: 0.02em; }
+  .cb-fc b { font-family: var(--serif); font-weight: 400; font-size: 14pt; }
+  .cb-fc span { display: block; font-size: 8.3pt; color: #7b8294; }
+  .cb-fc .seal { width: 13mm; height: 13mm; color: #e2725b; }
+  .cb-tel b { color: #e2725b; font-size: 12.5pt; }
+
+  /* 담당 설계사의 약속 (6쪽) */
+  .promise-box { display: flex; gap: 5mm; align-items: center; background: #ffffff; border: 0.3mm solid #efe5d8; border-radius: 4mm; padding: 4mm; margin: 5mm 0 4mm; }
+  .promise-img { width: 52mm; height: 39mm; object-fit: cover; border-radius: 3mm; flex-shrink: 0; }
+  .promise-h { font-family: var(--serif); font-size: 13pt; color: #22304a; margin-bottom: 2mm; }
+  .promise-t ol { margin: 0; padding-left: 4.5mm; }
+  .promise-t li { font-size: 9.8pt; line-height: 1.6; color: #3d4456; margin-bottom: 1mm; }
+  .promise-t li b { color: #e2725b; }
+
+  /* 주변에 이런 분 (7쪽) */
+  .people { display: grid; grid-template-columns: 1fr 1fr; gap: 2.6mm; margin: 2mm 0 5mm; }
+  .person { background: #ffffff; border: 0.3mm solid #f1d9cd; border-radius: 3.5mm; padding: 3mm 4mm; font-size: 10.5pt; line-height: 1.45; color: #22304a; }
+  .person b { color: #e2725b; }
+  .person small { display: block; margin-top: 0.8mm; font-size: 8.6pt; color: #7b8294; }
+
+  /* 소개는 이렇게 쉬워요 (9쪽) */
+  .refer-img { width: 100%; height: 58mm; object-fit: cover; border-radius: 4mm; margin: 3mm 0 0; }
+  .easy { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3mm; margin-bottom: 1mm; }
+  .easy-s { background: #ffffff; border: 0.3mm solid #f1d9cd; border-radius: 3.5mm; padding: 3.2mm 3.5mm; }
+  .easy-s em { font-style: normal; display: inline-flex; width: 6mm; height: 6mm; border-radius: 50%; background: #e2725b; color: #fff; font-weight: 800; font-size: 9pt; align-items: center; justify-content: center; margin-bottom: 1.5mm; }
+  .easy-s b { display: block; font-size: 10.5pt; color: #22304a; margin-bottom: 0.8mm; }
+  .easy-s span { display: block; font-size: 8.8pt; line-height: 1.5; color: #7b8294; }
 
   /* 인장 seal */
   .seal { display: inline-block; width: 15mm; height: 15mm; color: var(--gold); flex-shrink: 0; }
@@ -496,7 +529,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .ages { width: 100%; border-collapse: separate; border-spacing: 0; border: 0.3mm solid var(--line); border-radius: 2mm; overflow: hidden; }
   .ages th, .ages td { padding: 3mm 3mm; text-align: left; vertical-align: top; font-size: 10pt; line-height: 1.5; border-bottom: 0.25mm solid var(--line); }
   .ages thead th { background: var(--green); color: #ffffff; font-weight: 700; font-size: 9pt; font-family: var(--sans); }
-  .ages tbody tr:nth-child(even) td { background: rgba(184,146,90,0.05); }
+  .ages tbody tr:nth-child(even) td { background: rgba(226,114,91,0.05); }
   .ages tbody tr:last-child td { border-bottom: none; }
   .ages .age { color: var(--green); font-weight: 700; white-space: nowrap; }
   .ages td.cost { color: var(--brick); font-weight: 700; white-space: nowrap; font-family: var(--sans); font-size: 9.5pt; }
@@ -533,7 +566,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .surg { width: 100%; border-collapse: separate; border-spacing: 0; border: 0.3mm solid var(--line); border-radius: 2mm; overflow: hidden; margin-top: 1mm; }
   .surg th, .surg td { padding: 2.7mm 4mm; text-align: left; font-size: 10pt; border-bottom: 0.25mm solid var(--line); vertical-align: baseline; }
   .surg thead th { background: var(--green); color: #ffffff; font-family: var(--sans); font-weight: 700; font-size: 8.8pt; }
-  .surg tbody tr:nth-child(even) td { background: rgba(184,146,90,0.05); }
+  .surg tbody tr:nth-child(even) td { background: rgba(226,114,91,0.05); }
   .surg tbody tr:last-child td { border-bottom: none; }
   .surg .nm { font-weight: 700; color: var(--ink2); }
   .surg .amt { color: var(--brick); font-weight: 700; font-family: var(--sans); font-size: 9.8pt; white-space: nowrap; text-align: right; }
@@ -543,8 +576,8 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .bars { display: grid; gap: 2.8mm; margin: 1mm 0 3mm; }
   .bar { display: grid; grid-template-columns: 33mm 1fr 17mm; align-items: center; gap: 3mm; }
   .bar .bl { font-family: var(--sans); font-size: 9pt; color: #334155; }
-  .bar .btrack { background: #efe9dd; border-radius: 1mm; height: 6.5mm; overflow: hidden; }
-  .bar .bfill { height: 100%; background: linear-gradient(90deg, #9e2a3a, #c9707c); border-radius: 1mm; }
+  .bar .btrack { background: #f6e8dc; border-radius: 1mm; height: 6.5mm; overflow: hidden; }
+  .bar .bfill { height: 100%; background: linear-gradient(90deg, #d4553f, #f0a08c); border-radius: 1mm; }
   .bar .bv { font-family: var(--sans); font-weight: 800; color: var(--brick); font-size: 10pt; text-align: right; white-space: nowrap; }
   .bar.total { border-top: 0.3mm solid var(--line); padding-top: 2.5mm; margin-top: 0.5mm; }
   .bar.total .bl { font-weight: 800; color: var(--ink2); font-size: 10pt; }
@@ -589,7 +622,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .feelings { display: grid; gap: 2.6mm; margin: 4mm 0 5mm; }
   .feel { background: var(--card); border: 0.3mm solid var(--line); border-left: 1mm solid var(--gold2); border-radius: 0 2mm 2mm 0; padding: 3mm 4.5mm; font-size: 11pt; color: var(--ink2); }
   /* 숨은 보험금 와이드 스탯 */
-  .statwide { background: linear-gradient(135deg, #1c3358 0%, #0b1a33 100%); color: #ffffff; border-radius: 3mm; padding: 5mm 6mm; margin-bottom: 1mm; display: flex; align-items: baseline; gap: 5mm; flex-wrap: wrap; }
+  .statwide { background: linear-gradient(135deg, #2f4a74 0%, #22304a 100%); color: #ffffff; border-radius: 3mm; padding: 5mm 6mm; margin-bottom: 1mm; display: flex; align-items: baseline; gap: 5mm; flex-wrap: wrap; }
   .statwide b { font-family: var(--sans); font-size: 25pt; font-weight: 800; color: #ffffff; line-height: 1; flex-shrink: 0; }
   .statwide .sw-t { flex: 1; min-width: 70mm; }
   .statwide .sw-t span { display: block; font-size: 10.5pt; line-height: 1.6; color: rgba(255,255,255,0.92); }
@@ -613,7 +646,7 @@ export function buildPolicyCoverHtml(input: PolicyCoverInput): string {
   .cope li:before { content: '✓'; position: absolute; left: 0; color: var(--green2); font-weight: 800; }
 
   /* 리프레임 */
-  .bignum { background: linear-gradient(135deg, #1c3358 0%, #0b1a33 100%); color: #ffffff; border-radius: 4mm; padding: 9mm 6mm; text-align: center; margin-bottom: 5mm; }
+  .bignum { background: linear-gradient(135deg, #2f4a74 0%, #22304a 100%); color: #ffffff; border-radius: 4mm; padding: 9mm 6mm; text-align: center; margin-bottom: 5mm; }
   .bn-cap { font-size: 10pt; color: var(--gold2); margin-bottom: 2mm; }
   .bn-main { font-family: var(--sans); font-size: 38pt; font-weight: 800; color: #ffffff; line-height: 1.05; letter-spacing: -0.02em; }
   .bn-sub { margin-top: 2.5mm; font-size: 10.5pt; color: rgba(255,255,255,0.85); font-family: var(--sans); }

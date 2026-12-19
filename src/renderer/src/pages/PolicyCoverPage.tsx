@@ -9,14 +9,20 @@ import { buildPolicyCoverHtml, defaultCoverMessage, DEFAULT_FRIEND_TALK, type Fr
 import { loadObjections } from '@renderer/services/commercial/objectionService'
 import type { CustomerRecord } from '@shared/commercial/models'
 
-// 표지 위쪽 그림 (Higgsfield로 만든 그림, 글자 없음) — 인쇄 창에서도 보이도록 절대 주소로 넘긴다
+// 표지·소개·약속 그림 (Higgsfield로 만든 그림, 글자 없음) — 인쇄 창에서도 보이도록 절대 주소로 넘긴다
 const HERO_IMAGE_URL = new URL('../assets/policy-cover-hero.jpg', import.meta.url).href
+const REFER_IMAGE_URL = new URL('../assets/policy-cover-refer.jpg', import.meta.url).href
+const PROMISE_IMAGE_URL = new URL('../assets/policy-cover-promise.jpg', import.meta.url).href
 
 /**
  * 증권 표지 만들기 — 증권 전달 때 함께 드리는 A4 '보장 안내서'.
  * 고객을 고르고 가입 내용만 채우면 표지가 완성되고, [인쇄 · PDF 저장]으로 출력한다.
  * 표지에는 경각심(통계) · 보장 요약 · 연락 시점 안내 · 소개 요청(내 소개 QR)이 들어간다.
  */
+
+/** 미리보기 A4 한 장 폭·높이(px) */
+const PREVIEW_W = 820
+const PREVIEW_H = 1180
 
 function todayIso(): string {
   const d = new Date()
@@ -52,6 +58,18 @@ export default function PolicyCoverPage(): JSX.Element {
   }, [])
   const friendTalk = includeTalk ? (companyTalk.length ? companyTalk : DEFAULT_FRIEND_TALK) : []
   const frameRef = useRef<HTMLIFrameElement>(null)
+  // 미리보기 크기 맞춤 — 상자 폭이 A4보다 좁으면(폰) 비율대로 줄인다
+  const previewBoxRef = useRef<HTMLDivElement>(null)
+  const [previewScale, setPreviewScale] = useState(1)
+  useEffect(() => {
+    const el = previewBoxRef.current
+    if (!el) return
+    const fit = (): void => setPreviewScale(Math.min(1, (el.clientWidth - 16) / PREVIEW_W))
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   useEffect(() => {
     void listCustomers({ mineOnly: true }).then((r) => setCustomers(r.customers))
@@ -105,7 +123,9 @@ export default function PolicyCoverPage(): JSX.Element {
         referralQr: qr,
         issuedOn: issuedOn || todayIso(),
         friendTalk,
-        heroImageUrl: HERO_IMAGE_URL
+        heroImageUrl: HERO_IMAGE_URL,
+        referImageUrl: REFER_IMAGE_URL,
+        promiseImageUrl: PROMISE_IMAGE_URL
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [customerName, insurer, productName, contractDate, issuedOn, monthlyPremium, coverages, message, session.name, fcTitle, fcPhone, qr, includeTalk, companyTalk]
@@ -228,8 +248,17 @@ export default function PolicyCoverPage(): JSX.Element {
           </div>
         </Card>
 
-        <div className="rounded-2xl border border-[#cbd5e1] bg-[#e9edf3] p-2">
-          <iframe ref={frameRef} title="증권 표지 미리보기" srcDoc={html} className="h-[1180px] w-full rounded-xl bg-[#e9edf3]" />
+        {/* 미리보기 — A4(약 820px) 폭으로 그리고 화면 폭에 맞춰 줄인다. 폰에서 오른쪽이 잘리던 문제(2026-12-19). 인쇄는 원래 크기 그대로. */}
+        <div ref={previewBoxRef} className="overflow-hidden rounded-2xl border border-[#cbd5e1] bg-[#e9edf3] p-2">
+          <div style={{ height: PREVIEW_H * previewScale }}>
+            <iframe
+              ref={frameRef}
+              title="증권 표지 미리보기"
+              srcDoc={html}
+              className="rounded-xl bg-[#e9edf3]"
+              style={{ width: PREVIEW_W, height: PREVIEW_H, transform: `scale(${previewScale})`, transformOrigin: 'top left' }}
+            />
+          </div>
         </div>
       </div>
     </div>
