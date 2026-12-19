@@ -192,3 +192,106 @@ export function saveImage(blob: Blob, fileName: string): boolean {
     return false
   }
 }
+
+/** 보낼 그림의 한 조각 — 쪽 번호와 PDF 기준(scale 1) 자를 영역 */
+export interface CropRegion {
+  pageNum: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/**
+ * 담보 부분만 자를 영역 (2026-12-19 대표 지시: "X 친 거 보낼 때는 담보 부분만").
+ * 쪽마다 담보 줄들을 감싸고, 위로는 표 머리글(가입금액·보험료 줄)까지 조금 더 넣는다.
+ */
+export function tableRegions(
+  pages: { pageNum: number; width: number; height: number }[],
+  boxesByPage: Record<number, RowBox[]>
+): CropRegion[] {
+  const out: CropRegion[] = []
+  for (const p of pages) {
+    const boxes = boxesByPage[p.pageNum] ?? []
+    if (boxes.length === 0) continue
+    const top = Math.max(0, Math.min(...boxes.map((b) => b.top)) - 36)
+    // 아래로는 합계 줄까지 보이게
+    const bottom = Math.min(p.height, Math.max(...boxes.map((b) => b.bottom)) + 30)
+    const left = Math.max(0, Math.min(...boxes.map((b) => b.left)) - 12)
+    const right = Math.min(p.width, Math.max(...boxes.map((b) => b.right)) + 12)
+    out.push({ pageNum: p.pageNum, x: left, y: top, w: right - left, h: bottom - top })
+  }
+  return out
+}
+
+/** 보낼 그림은 화면용보다 선명하게 다시 그린다 (카톡이 줄여도 글자가 읽히게) */
+const SEND_SCALE = 3.2
+
+/**
+ * 영역들을 PDF에서 새로 선명하게 그려 자르고, X를 그려 위아래로 이어 붙인 PNG.
+ * 영역이 없으면(담보표를 못 읽은 PDF) null.
+ */
+export async function croppedImage(file: File, regions: CropRegion[], marks: { pageNum: number; box: RowBox }[]): Promise<Blob | null> {
+  if (regions.length === 0) return null
+  const pdfjs = await loadPdfjs()
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) })
+  const doc = await task.promise
+  const pieces: HTMLCanvasElement[] = []
+  try {
+    for (const r of regions) {
+      if (r.pageNum < 1 || r.pageNum > doc.numPages) continue
+      const page = await doc.getPage(r.pageNum)
+      const vp = page.getViewport({ scale: SEND_SCALE })
+      const full = document.createElement('canvas')
+      full.width = Math.ceil(vp.width)
+      full.height = Math.ceil(vp.height)
+      const fctx = full.getContext('2d')
+      if (!fctx) continue
+      fctx.fillStyle = '#ffffff'
+      fctx.fillRect(0, 0, full.width, full.height)
+      await page.render({ canvasContext: fctx, viewport: vp, canvas: full } as Parameters<typeof page.render>[0]).promise
+      for (const m of marks) if (m.pageNum === r.pageNum) drawMark(fctx, m.box, SEND_SCALE)
+      const piece = document.createElement('canvas')
+      piece.width = Math.round(r.w * SEND_SCALE)
+      piece.height = Math.round(r.h * SEND_SCALE)
+      piece.getContext('2d')?.drawImage(full, r.x * SEND_SCALE, r.y * SEND_SCALE, piece.width, piece.height, 0, 0, piece.width, piece.height)
+      pieces.push(piece)
+      page.cleanup()
+    }
+  } finally {
+    await task.destroy()
+  }
+  if (pieces.length === 0) return null
+  const gap = 24
+  const out = document.createElement('canvas')
+  out.width = Math.max(...pieces.map((p) => p.width))
+  out.height = pieces.reduce((n, p) => n + p.height, 0) + gap * (pieces.length - 1)
+  const ctx = out.getContext('2d')
+  if (!ctx) return null
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, out.width, out.height)
+  let y = 0
+  for (const p of pieces) {
+    ctx.drawImage(p, 0, y)
+    y += p.height + gap
+  }
+  return new Promise<Blob | null>((res) => out.toBlob(res, 'image/png'))
+}
+
+/** 공유창으로 여러 장 보내기 (PDF 전체는 쪽마다 한 장씩 — 긴 한 장은 카톡이 잘라 버린다) */
+export async function shareImages(blobs: Blob[], baseName: string): Promise<'shared' | 'saved' | 'failed'> {
+  const files = blobs.map((b, i) => new File([b], blobs.length > 1 ? `${baseName}_${i + 1}.png` : `${baseName}.png`, { type: 'image/png' }))
+  if (typeof navigator.share === 'function' && navigator.canShare?.({ files })) {
+    try {
+      await navigator.share({ files })
+      return 'shared'
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'shared'
+    }
+  }
+  let ok = true
+  files.forEach((f) => {
+    ok = saveImage(f, f.name) && ok
+  })
+  return ok ? 'saved' : 'failed'
+}
