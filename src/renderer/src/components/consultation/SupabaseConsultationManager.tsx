@@ -312,7 +312,7 @@ export default function SupabaseConsultationManager(): JSX.Element {
         <Search className="h-4 w-4 shrink-0 text-slate-500" />
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="고객명 검색" className="w-full py-2.5 text-sm text-slate-100 focus:outline-none" />
       </div>
-      <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1 [-webkit-overflow-scrolling:touch]">
+      <div className="mb-3 flex flex-wrap gap-1.5">
         <FilterChip label="전체" on={typeFilter === 'all'} onClick={() => setTypeFilter('all')} />
         {CONSULTATION_TYPES.map((t) => (
           <FilterChip key={t} label={CONSULTATION_TYPE_LABEL[t]} on={typeFilter === t} onClick={() => setTypeFilter(typeFilter === t ? 'all' : t)} />

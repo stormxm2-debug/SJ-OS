@@ -2129,14 +2129,14 @@ export default function LeadDistributionPage(): JSX.Element {
                                 </span>
                               ) : null}
                             </div>
-                            {/* 빠른 문구 — 한 줄(옆으로 밀어서 더 보기) */}
-                            <div className="-mx-0.5 mb-1 flex gap-1 overflow-x-auto px-0.5 pb-0.5">
+                            {/* 빠른 문구 — 폰에서도 다 보이게 여러 줄로 감싼다 */}
+                            <div className="mb-1 flex flex-wrap gap-1">
                               {['재통화 요청', '관심 있음', '가족과 상의', '실손만 있음', '거절'].map((q) => (
                                 <button
                                   key={q}
                                   type="button"
                                   onClick={() => addQuick(l, q)}
-                                  className="shrink-0 whitespace-nowrap rounded-full border border-[#e8dcc0] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#8a6a1e] hover:bg-[#f4ecd6]"
+                                  className="shrink-0 whitespace-nowrap rounded-full border border-[#cfe3ff] bg-white px-2.5 py-1 text-[12.5px] font-semibold text-[#1b64da] hover:bg-[#e8f3ff]"
                                 >
                                   + {q}
                                 </button>
