@@ -54,7 +54,10 @@ function brandAssetsPlugin(): Plugin {
         // 이미지 등 공개 파일만 복사한다 (설정 파일 brand.env 는 올리지 않는다)
         cpSync(src, resolve(dist, 'brand'), { recursive: true, filter: (f) => !f.endsWith('.env') })
         const icon = resolve(src, 'icon-512.png')
-        if (existsSync(icon)) cpSync(icon, resolve(dist, 'sj-icon-512.png'))
+        // 회사 아이콘으로 SJ 아이콘 3종(일반·192·마스크용)을 모두 덮어쓴다
+        if (existsSync(icon)) {
+          for (const f of ['sj-icon-512.png', 'sj-icon-192.png', 'sj-icon-maskable-512.png']) cpSync(icon, resolve(dist, f))
+        }
       }
     }
   }
