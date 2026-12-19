@@ -1,6 +1,6 @@
 import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useRef, useState } from 'react'
-import { Building2, ChevronDown, ExternalLink, Phone, X, FileText, ClipboardList, AlertTriangle, ChevronRight, Check, Loader2, Video, Share2 } from 'lucide-react'
+import { Building2, ChevronDown, ExternalLink, Phone, X, FileText, ClipboardList, AlertTriangle, ChevronRight, Check, Loader2, Video, Share2, Search } from 'lucide-react'
 import {
   INSURER_LINKS,
   INSURER_GROUPS,
@@ -102,7 +102,7 @@ function InsurerLogo({ l, px, fill = false }: { l: InsurerLink; px: number; fill
   if (idx >= sources.length) {
     return fill ? (
       <span
-        className="flex w-full items-center justify-center rounded-lg font-extrabold"
+        className="flex w-fit items-center justify-center rounded-lg px-2.5 font-extrabold"
         style={{ height: px, fontSize: px * 0.42, background: `${l.color}14`, color: l.color }}
       >
         {monogram(l.name)}
@@ -122,7 +122,7 @@ function InsurerLogo({ l, px, fill = false }: { l: InsurerLink; px: number; fill
       alt={`${l.name} 로고`}
       loading="lazy"
       onError={() => setIdx((i) => i + 1)}
-      className={fill ? 'w-full bg-white object-contain' : 'shrink-0 rounded-full border-2 bg-white object-contain p-0.5'}
+      className={fill ? 'w-full bg-white object-contain object-left' : 'shrink-0 rounded-full border-2 bg-white object-contain p-0.5'}
       style={fill ? { height: px } : { width: px, height: px, borderColor: l.color }}
     />
   )
@@ -441,6 +441,7 @@ export default function InsurerLinksMenu({ compact = false }: { compact?: boolea
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState<InsurerLink | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const rootRef = useRef<HTMLDivElement | null>(null)
 
   // 브라우저 호환 안내는 몇 초 뒤 자동으로 사라진다.
@@ -545,158 +546,107 @@ export default function InsurerLinksMenu({ compact = false }: { compact?: boolea
         <ChevronDown className={`${compact ? 'h-3 w-3' : 'h-3.5 w-3.5'} transition ${open ? 'rotate-180' : ''}`} />
       </button>
 
-      {open && compact ? (
-        /* 모바일: 풀스크린 새 창 — 고객센터 정사각형 타일 */
-        <div className="fixed inset-0 z-[80] flex flex-col bg-slate-950">
-          <div className="flex shrink-0 items-center justify-between border-b border-slate-800 bg-white px-4 py-3">
-            <div>
-              <div className="text-[15px] font-bold text-slate-100">보험사 고객센터</div>
-              <div className="text-[10px] text-slate-500">회사를 누르면 ARS 통화 화면이 열립니다</div>
+      {open ? (
+        /* 보험사 바로가기 — 검색칸 + 손해·생명·공제를 한 화면에 차례로 (탭 없음).
+           모바일은 풀스크린(카드 누르면 ARS 통화 화면), PC는 드롭다운(카드 누르면 전산). */
+        <div
+          className={
+            compact
+              ? 'fixed inset-0 z-[80] flex flex-col bg-white text-[#0e1e3a]'
+              : 'absolute right-0 z-[70] mt-2 flex max-h-[80vh] w-[46rem] max-w-[calc(100vw-2rem)] flex-col rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] shadow-xl'
+          }
+        >
+          <div className="shrink-0 px-5 pb-3 pt-4">
+            <div className="flex items-center justify-between">
+              <div className="text-[19px] font-extrabold text-[#0e1e3a]">보험사 바로가기</div>
+              <button
+                type="button"
+                onClick={close}
+                aria-label="닫기"
+                className="rounded-full p-2 text-[#475569] transition hover:bg-[#f1f5f9]"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={close}
-              aria-label="닫기"
-              className="rounded-full border border-slate-800 bg-white p-2 text-slate-300 active:bg-slate-900"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="mt-3 flex items-center gap-2 rounded-2xl border border-[#e2e8f0] bg-white px-3.5">
+              <Search className="h-4 w-4 shrink-0 text-[#64748b]" />
+              <input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="보험사 검색"
+                className="w-full bg-transparent py-2.5 text-[15px] text-[#0e1e3a] placeholder:text-[#94a3b8] focus:outline-none"
+              />
+            </div>
+            {notice ? (
+              <div className="mt-2 rounded-xl bg-[#fef3c7] px-3 py-2 text-[12.5px] font-semibold text-[#92400e]">{notice}</div>
+            ) : null}
           </div>
 
-          <div className="flex-1 overflow-y-auto pb-10">
-            {INSURER_GROUPS.map((group: InsurerGroup) => {
-              const items = INSURER_LINKS.filter((l) => l.group === group)
-              if (items.length === 0) return null
-              return (
-                <div key={group}>
-                  <div className="bg-slate-900 px-4 py-1.5 text-[10px] font-bold tracking-wide text-[#8a6a1f]">
-                    {group}
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5 p-2">
+          <div className="flex-1 overflow-y-auto px-5 pb-6">
+            {(() => {
+              const q = query.trim().replace(/\s/g, '')
+              const shown = INSURER_GROUPS.map((group: InsurerGroup) => ({
+                group,
+                items: INSURER_LINKS.filter((l) => l.group === group && (!q || l.name.replace(/\s/g, '').includes(q)))
+              })).filter((g) => g.items.length > 0)
+              if (shown.length === 0) {
+                return <div className="py-10 text-center text-[14px] font-semibold text-[#64748b]">찾는 보험사가 없습니다.</div>
+              }
+              return shown.map(({ group, items }) => (
+                <div key={group} className="mt-3">
+                  <div className="mb-2 text-[15px] font-extrabold text-[#0e1e3a]">{group}</div>
+                  <div className={compact ? 'grid grid-cols-2 gap-2.5' : 'grid grid-cols-4 gap-3'}>
                     {items.map((l) => (
-                      <button
+                      <div
                         key={l.name}
-                        type="button"
-                        onClick={() => setSelected(l)}
-                        className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-slate-800 bg-white p-1.5 text-center transition active:bg-slate-900"
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => (compact ? setSelected(l) : openInsurer(l))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') (compact ? setSelected(l) : openInsurer(l))
+                        }}
+                        title={`${l.name} — ${l.portal}`}
+                        className="flex cursor-pointer flex-col gap-1.5 rounded-[22px] border border-[#e2e8f0] bg-white p-3.5 text-left transition hover:border-[#2272eb]"
                       >
-                        <InsurerLogo l={l} px={36} fill />
-                        <span className="break-keep text-[11px] font-bold leading-tight text-slate-100">{l.name}</span>
-                        <span className="flex items-center gap-0.5 text-[10px] font-extrabold" style={{ color: l.color }}>
-                          <Phone className="h-2.5 w-2.5" style={{ color: l.color }} />
-                          {l.csPhone}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
-          {/* 선택한 보험사 — 전화 ARS 스타일 통화 화면 */}
-          {selected ? <ArsCallScreen insurer={selected} onClose={() => setSelected(null)} /> : null}
-        </div>
-      ) : null}
-
-      {open && !compact ? (
-        /* 데스크톱: 회사 카드(브랜드 모노그램 + 전산 + 고객센터 + 공시실 + 브라우저 호환) */
-        <div className="absolute right-0 z-[70] mt-2 max-h-[72vh] w-[31rem] overflow-y-auto rounded-2xl border border-slate-800 bg-white shadow-xl">
-          <div className="border-b border-slate-800 bg-gradient-to-r from-[#0e1e3a] to-[#1a3057] px-4 py-3">
-            <div className="text-[13px] font-bold text-[#f1f5f9]">보험사 바로가기</div>
-            <div className="text-[10px] text-[#93a6c9]">
-              카드 클릭=전산 접속(새 탭) · <span className="text-[#e6c877]">크롬/엣지</span> 배지는 전산 지원 브라우저
-            </div>
-          </div>
-          {notice ? (
-            <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-[11px] font-semibold text-amber-800">
-              {notice}
-            </div>
-          ) : null}
-          {INSURER_GROUPS.map((group: InsurerGroup) => {
-            const items = INSURER_LINKS.filter((l) => l.group === group)
-            if (items.length === 0) return null
-            return (
-              <div key={group}>
-                <div className="bg-slate-900 px-4 py-1.5 text-[10px] font-bold tracking-wide text-[#8a6a1f]">
-                  {group}
-                </div>
-                <div className="grid grid-cols-3 gap-2 bg-[#f4f6fb] p-2.5">
-                  {items.map((l) => (
-                    <div
-                      key={l.name}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openInsurer(l)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') openInsurer(l)
-                      }}
-                      title={`${l.name} — ${l.portal}`}
-                      className="group flex aspect-square cursor-pointer flex-col items-center justify-between rounded-2xl border border-slate-800 bg-white p-2 text-center shadow-sm transition hover:-translate-y-0.5 hover:border-[#c6982f] hover:shadow-md"
-                      style={{ borderTopWidth: 3, borderTopColor: l.color }}
-                    >
-                      <div className="flex flex-1 flex-col items-center justify-center gap-1">
-                        <InsurerLogo l={l} px={44} fill />
-                        <span className="break-keep text-[12px] font-bold leading-tight text-slate-100">{l.name}</span>
-                        <span
-                          className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-extrabold tracking-tight"
-                          style={{ color: l.color, background: `${l.color}14` }}
-                        >
-                          <Phone className="h-3 w-3" style={{ color: l.color }} />
-                          {l.csPhone}
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <span
-                            title={l.chrome ? '크롬 지원' : '크롬 미지원'}
-                            className={`rounded px-1 py-px text-[8.5px] font-bold ${
-                              l.chrome ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-900 text-slate-500 opacity-50 line-through'
-                            }`}
-                          >
-                            크롬
-                          </span>
-                          <span
-                            title={l.edge ? '엣지 지원' : '엣지 미지원'}
-                            className={`rounded px-1 py-px text-[8.5px] font-bold ${
-                              l.edge ? 'bg-sky-50 text-sky-700' : 'bg-slate-900 text-slate-500 opacity-50 line-through'
-                            }`}
-                          >
-                            엣지
-                          </span>
-                        </span>
-                      </div>
-                      <div className="flex w-full gap-1">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            openInsurer(l)
-                          }}
-                          className="flex flex-1 items-center justify-center gap-0.5 rounded-lg border border-[#c6982f] bg-[#fdf7ea] py-1 text-[10px] font-bold text-[#8a6a1f] transition hover:brightness-95"
-                        >
-                          <ExternalLink className="h-2.5 w-2.5" />
-                          전산
-                        </button>
-                        {l.disclosure ? (
+                        <div className="h-9">
+                          <InsurerLogo l={l} px={36} fill />
+                        </div>
+                        <div className="truncate text-[15px] font-extrabold text-[#0e1e3a]">{l.name || '보험사'}</div>
+                        <div className="text-[13px] font-semibold tabular-nums text-[#64748b]">{l.csPhone || '번호 없음'}</div>
+                        <div className="mt-0.5 flex gap-1.5">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation()
-                              openLink(l.disclosure!)
+                              openInsurer(l)
                             }}
-                            title={`${l.name} 상품공시실`}
-                            className="flex flex-1 items-center justify-center gap-0.5 rounded-lg border border-indigo-200 bg-indigo-50 py-1 text-[10px] font-bold text-indigo-600 transition hover:brightness-95"
+                            className="rounded-full bg-[#2272eb] px-3 py-1 text-[12.5px] font-bold text-white transition hover:brightness-110"
                           >
-                            <ExternalLink className="h-2.5 w-2.5" />
-                            공시실
+                            전산
                           </button>
-                        ) : null}
+                          {l.disclosure ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                openLink(l.disclosure!)
+                              }}
+                              className="rounded-full bg-[#f1f5f9] px-3 py-1 text-[12.5px] font-bold text-[#334155] transition hover:bg-[#e2e8f0]"
+                            >
+                              공시실
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )
-          })}
+              ))
+            })()}
+          </div>
+
+          {/* 모바일: 선택한 보험사 — 전화 ARS 스타일 통화 화면 */}
+          {compact && selected ? <ArsCallScreen insurer={selected} onClose={() => setSelected(null)} /> : null}
         </div>
       ) : null}
     </div>
