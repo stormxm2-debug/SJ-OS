@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavigationProvider } from './navigation/NavigationContext'
 import { AppModeProvider } from './navigation/AppModeContext'
-import { SessionProvider, useSession } from './navigation/SessionContext'
+import { SessionProvider, StaffModeSession, useSession } from './navigation/SessionContext'
 import { useIsMobile } from './navigation/appTarget'
 import AppShell from './components/layout/AppShell'
 import MobileShell from './components/layout/MobileShell'
@@ -99,9 +99,11 @@ export default function App(): JSX.Element {
   return (
     <SessionProvider>
       <AppModeProvider>
-        <NavigationProvider>
-          <AppGate />
-        </NavigationProvider>
+        <StaffModeSession>
+          <NavigationProvider>
+            <AppGate />
+          </NavigationProvider>
+        </StaffModeSession>
       </AppModeProvider>
     </SessionProvider>
   )

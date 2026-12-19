@@ -399,6 +399,8 @@ export default function Sidebar(): JSX.Element {
   const { mode, setMode } = useAppMode()
   const { session, logout, switchUser } = useSession()
   const admin = isAdminRole(session.role)
+  // 직원 모드에서는 role 이 'fc' 로 보이므로 모드 전환·개발용 전환은 실제 역할로 판단
+  const realAdmin = isAdminRole(session.realRole ?? session.role)
   // 총무비서도 관리자형(그룹) 메뉴를 보되, 개별 항목은 canAccessRoute 로 다시 걸러
   // 막힌 화면(CEO 대시보드·직원/팀 관리·개발도구)은 숨긴다.
   const showAdminMenu = canSeeAdminMenu(session.role)
@@ -524,7 +526,7 @@ export default function Sidebar(): JSX.Element {
       </div>
 
       {/* CEO / Staff mode switch — owner/admin only */}
-      {admin ? (
+      {realAdmin ? (
         <div className="px-3 pt-3">
           <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-slate-950 p-1">
             {(['ceo', 'staff'] as AppMode[]).map((m) => (
@@ -649,7 +651,7 @@ export default function Sidebar(): JSX.Element {
             <LogOut className="h-3.5 w-3.5" />
           </button>
         </div>
-        {admin && SHOW_DEV_ROLE_SWITCH ? (
+        {realAdmin && SHOW_DEV_ROLE_SWITCH ? (
           <div>
             <div className="mb-1 px-1 text-[9px] font-bold uppercase tracking-wider text-slate-600">역할 전환 (개발용)</div>
             <div className="flex flex-wrap gap-1">
