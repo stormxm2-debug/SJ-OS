@@ -24,8 +24,10 @@ import OpsDesk from '@renderer/components/content/OpsDesk'
  */
 
 const NAVY = '#0e1e3a'
+/** 버튼·선택 표시 — 앱 공통 파랑 */
+const ACCENT = '#2272eb'
 const MUTED = '#64748b'
-const LINE = '#cbd5e1'
+const LINE = '#e2e8f0'
 
 type Draft = {
   id?: string
@@ -139,7 +141,7 @@ export default function ContentBoardPage(): JSX.Element {
               setNotice(undefined)
             }}
             className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-bold text-white"
-            style={{ backgroundColor: NAVY }}
+            style={{ backgroundColor: ACCENT }}
           >
              새 콘텐츠
           </button>
@@ -167,7 +169,7 @@ export default function ContentBoardPage(): JSX.Element {
               onClick={() => setFilter(s)}
               aria-pressed={on}
               className="whitespace-nowrap rounded-full border px-3 py-1 text-[13.5px] font-semibold"
-              style={{ borderColor: on ? NAVY : LINE, backgroundColor: on ? NAVY : '#ffffff', color: on ? '#ffffff' : NAVY }}
+              style={{ borderColor: on ? ACCENT : LINE, backgroundColor: on ? ACCENT : '#ffffff', color: on ? '#ffffff' : NAVY }}
             >
               {label}
             </button>
@@ -198,7 +200,7 @@ export default function ContentBoardPage(): JSX.Element {
                     }}
                     aria-pressed={draft?.id === c.id}
                     className="w-full rounded-lg border px-2.5 py-2 text-left"
-                    style={{ borderColor: draft?.id === c.id ? NAVY : LINE, backgroundColor: draft?.id === c.id ? '#f1f5f9' : '#ffffff' }}
+                    style={{ borderColor: draft?.id === c.id ? ACCENT : LINE, backgroundColor: draft?.id === c.id ? '#e8f3ff' : '#ffffff' }}
                   >
                     <span className="block text-[12.5px] font-semibold" style={{ color: MUTED }}>
                       {CONTENT_STATUS_LABEL[c.status]}
@@ -249,7 +251,7 @@ export default function ContentBoardPage(): JSX.Element {
                         onClick={() => togglePlatform(p)}
                         aria-pressed={on}
                         className="whitespace-nowrap rounded-full border px-2.5 py-1 text-[13.5px] font-semibold"
-                        style={{ borderColor: on ? NAVY : LINE, backgroundColor: on ? NAVY : '#ffffff', color: on ? '#ffffff' : NAVY }}
+                        style={{ borderColor: on ? ACCENT : LINE, backgroundColor: on ? ACCENT : '#ffffff', color: on ? '#ffffff' : NAVY }}
                       >
                         {PLATFORM_LABEL[p]}
                       </button>
@@ -322,7 +324,7 @@ export default function ContentBoardPage(): JSX.Element {
                     onClick={() => void onSave()}
                     disabled={busy}
                     className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-bold text-white disabled:opacity-60"
-                    style={{ backgroundColor: NAVY }}
+                    style={{ backgroundColor: ACCENT }}
                   >
                     {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} 저장
                   </button>

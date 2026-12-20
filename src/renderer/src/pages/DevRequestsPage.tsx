@@ -14,8 +14,8 @@ import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 
 const STATUS_STYLE: Record<DevStatus, string> = {
   new: 'border-[#cbd5e1] bg-[#f1f5f9] text-[#334155]',
-  doing: 'border-amber-300 bg-amber-50 text-amber-700',
-  done: 'border-emerald-300 bg-emerald-50 text-emerald-700'
+  doing: 'border-[#fcd34d] bg-amber-50 text-amber-700',
+  done: 'border-[#6ee7b7] bg-emerald-50 text-emerald-700'
 }
 const NEXT: Record<DevStatus, DevStatus> = { new: 'doing', doing: 'done', done: 'new' }
 
@@ -77,7 +77,7 @@ export default function DevRequestsPage(): JSX.Element {
         <button
           type="button"
           onClick={() => void load()}
-          className="flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] text-slate-500 hover:bg-[#f1f5f9]"
+          className="flex items-center gap-1 rounded-lg border border-[#e2e8f0] px-2.5 py-1.5 text-[13px] text-[#64748b] hover:bg-[#f1f5f9]"
         >
            새로고침
         </button>
@@ -102,7 +102,7 @@ export default function DevRequestsPage(): JSX.Element {
       ) : null}
 
       {rows.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-700 bg-white/50 px-4 py-10 text-center text-[15px] text-slate-500">
+        <div className="rounded-2xl border border-dashed border-[#cbd5e1] bg-white/50 px-4 py-10 text-center text-[15px] text-[#64748b]">
           {loading ? '불러오는 중…' : '아직 개발 요청이 없습니다. 경영 회의실 안건에서 ‘개발 요청’을 눌러 추가하세요.'}
         </div>
       ) : (
@@ -119,10 +119,10 @@ export default function DevRequestsPage(): JSX.Element {
                   {DEV_STATUS_LABEL[r.status]}
                 </button>
                 <div className="min-w-0 flex-1">
-                  <p className={['text-[15px] font-medium', r.status === 'done' ? 'text-slate-400 line-through' : 'text-slate-800'].join(' ')}>
+                  <p className={['text-[15px] font-medium', r.status === 'done' ? 'text-[#475569] line-through' : 'text-[#0e1e3a]'].join(' ')}>
                     {r.title}
                   </p>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-slate-400">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-[#475569]">
                     {r.source === 'board-meeting' ? <span>경영 회의실{r.sourceRef ? ` · ${r.sourceRef}` : ''}</span> : r.source ? <span>{r.source}</span> : null}
                     <span>{new Date(r.createdAt).toLocaleDateString('ko-KR')}</span>
                   </div>
@@ -130,7 +130,7 @@ export default function DevRequestsPage(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => void onDelete(r.id)}
-                  className="shrink-0 text-slate-400 hover:text-rose-500"
+                  className="shrink-0 text-[#475569] hover:text-rose-500"
                   aria-label="삭제"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -141,7 +141,7 @@ export default function DevRequestsPage(): JSX.Element {
         </div>
       )}
 
-      <p className="flex items-center gap-1 px-1 text-[12.5px] text-slate-400">
+      <p className="flex items-center gap-1 px-1 text-[12.5px] text-[#475569]">
         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
         상태 칩을 누르면 접수  진행  완료로 바뀝니다
       </p>

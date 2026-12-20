@@ -246,7 +246,7 @@ export default function AiRoomPage(): JSX.Element {
             if (e.key === 'Enter') void addRoom()
           }}
           placeholder="새 방 이름"
-          className="min-w-0 flex-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[14.5px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#4f46e5]"
+          className="min-w-0 flex-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[14.5px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
         />
         <button type="button" onClick={() => void addRoom()} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2272eb] px-2.5 py-1.5 text-[13.5px] font-bold text-white hover:brightness-110">
            만들기
@@ -259,7 +259,7 @@ export default function AiRoomPage(): JSX.Element {
           <p className="text-[13.5px] text-[#64748b]">아직 방이 없습니다. 아래에 명령을 넣으면 방이 자동으로 만들어집니다.</p>
         ) : (
           rooms.map((r) => (
-            <div key={r.id} className={['flex items-center gap-1 rounded-lg border px-2 py-1.5', roomId === r.id ? 'border-[#4f46e5] bg-[#eef2ff]' : 'border-[#e2e8f0] bg-white'].join(' ')}>
+            <div key={r.id} className={['flex items-center gap-1 rounded-lg border px-2 py-1.5', roomId === r.id ? 'border-[#2272eb] bg-[#e8f3ff]' : 'border-[#e2e8f0] bg-white'].join(' ')}>
               <button type="button" onClick={() => !busy && setRoomId(r.id)} className="min-w-0 flex-1 truncate text-left text-[14.5px] font-bold text-[#0e1e3a]">
                 {r.title || '이름 없는 방'}
               </button>
@@ -282,7 +282,7 @@ export default function AiRoomPage(): JSX.Element {
 
       <div className="flex min-h-[520px] flex-col rounded-2xl border border-[#e2e8f0] bg-white text-[#0e1e3a]">
         <div className="flex items-center gap-2 border-b border-[#e2e8f0] px-4 py-3">
-          <Bot className="h-4 w-4 text-[#4f46e5]" />
+          <Bot className="h-4 w-4 text-[#2272eb]" />
           <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold text-[#0e1e3a]">{room?.title || 'AI 협업방'}</span>
           <span className="shrink-0 text-[12.5px] font-semibold text-[#64748b]">명령 → 팀장이 나눔 → 팀원 작업 → 정리</span>
         </div>
@@ -296,7 +296,7 @@ export default function AiRoomPage(): JSX.Element {
               </p>
               <div className="flex flex-wrap gap-1.5 pt-1">
                 {EXAMPLES.map((ex) => (
-                  <button key={ex} type="button" onClick={() => setInput(ex)} className="rounded-full border border-[#c7d2fe] bg-[#eef2ff] px-3 py-1.5 text-left text-[13.5px] font-semibold text-[#4338ca] hover:brightness-95">
+                  <button key={ex} type="button" onClick={() => setInput(ex)} className="rounded-full border border-[#cfe3ff] bg-[#e8f3ff] px-3 py-1.5 text-left text-[13.5px] font-semibold text-[#1b64da] hover:brightness-95">
                     {ex}
                   </button>
                 ))}
@@ -320,7 +320,7 @@ export default function AiRoomPage(): JSX.Element {
             const steps = Array.isArray(m.meta?.steps) ? (m.meta?.steps as { agent: string; instruction: string }[]) : []
             return (
               <div key={m.id} className="flex justify-start">
-                <div className={['max-w-[92%] rounded-2xl rounded-bl-md border bg-white px-3.5 py-2.5', kind === 'final' || kind === 'answer' || kind === 'spec' ? 'border-[#e6c877] ring-1 ring-[#e6c877]' : 'border-[#e2e8f0]'].join(' ')}>
+                <div className={['max-w-[92%] rounded-2xl rounded-bl-md border bg-white px-3.5 py-2.5', kind === 'final' || kind === 'answer' || kind === 'spec' ? 'border-[#7ab0f5] ring-1 ring-[#b3d4ff]' : 'border-[#e2e8f0]'].join(' ')}>
                   <div className="mb-1 flex flex-wrap items-center gap-1.5">
                     <span className="rounded-full px-2 py-0.5 text-[12.5px] font-extrabold" style={{ backgroundColor: a?.bg ?? '#f1f5f9', color: a?.color ?? '#334155' }}>{a?.name ?? m.author}</span>
                     {kind === 'final' ? <span className="rounded-full bg-[#2272eb] px-2 py-0.5 text-[12px] font-extrabold text-white">최종 정리</span> : null}
@@ -378,7 +378,7 @@ export default function AiRoomPage(): JSX.Element {
 
           {working ? (
             <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#475569]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#4f46e5]" />
+              <Loader2 className="h-4 w-4 animate-spin text-[#2272eb]" />
               <span className="rounded-full px-2 py-0.5 text-[12.5px] font-extrabold" style={{ backgroundColor: agentOf(working.agent)?.bg, color: agentOf(working.agent)?.color }}>{agentOf(working.agent)?.name}</span>
               <span className="min-w-0 flex-1 truncate">{working.note ?? '작업 중'}…</span>
             </div>
@@ -420,13 +420,13 @@ export default function AiRoomPage(): JSX.Element {
               rows={isMobile ? 2 : 3}
               disabled={busy}
               placeholder={specMode ? '만들고 싶은 기능을 적으세요. 예: 고객별 보험료 납입 현황을 한눈에 보는 화면' : 'AI 팀에게 시킬 일을 적으세요. (Ctrl+Enter 로 보내기)'}
-              className="min-w-0 flex-1 resize-none rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#4f46e5] disabled:opacity-60"
+              className="min-w-0 flex-1 resize-none rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb] disabled:opacity-60"
             />
             <button
               type="button"
               onClick={() => void send()}
               disabled={busy || !input.trim()}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#4f46e5] px-4 py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {busy ? '진행 중' : '보내기'}
             </button>

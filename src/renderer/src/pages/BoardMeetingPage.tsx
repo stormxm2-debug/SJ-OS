@@ -129,8 +129,8 @@ export default function BoardMeetingPage(): JSX.Element {
         </button>
       </div>
 
-      <div className="flex items-center gap-2 text-[13px] text-slate-400">
-         이번 주차: <span className="font-semibold text-slate-200">{week}</span>
+      <div className="flex items-center gap-2 text-[13px] text-[#475569]">
+         이번 주차: <span className="font-semibold text-[#1e293b]">{week}</span>
       </div>
 
       {!supa ? (
@@ -146,9 +146,9 @@ export default function BoardMeetingPage(): JSX.Element {
       ) : null}
 
       {loading ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-8 text-center">
-          <Loader2 className="h-7 w-7 animate-spin text-indigo-500" />
-          <p className="mt-3 text-[15px] text-slate-500">4개 팀이 데이터를 검토해 리포트를 작성하고 있어요… (최대 1분)</p>
+        <div className="rounded-2xl border border-[#e2e8f0] bg-white p-8 text-center">
+          <Loader2 className="h-7 w-7 animate-spin text-[#2272eb]" />
+          <p className="mt-3 text-[15px] text-[#64748b]">4개 팀이 데이터를 검토해 리포트를 작성하고 있어요… (최대 1분)</p>
         </div>
       ) : null}
 
@@ -159,25 +159,25 @@ export default function BoardMeetingPage(): JSX.Element {
             <div className="mb-1 flex items-center gap-2 text-[12.5px] font-bold uppercase tracking-wider text-[#1b64da]">
                {reportWeek} · 이번 주 현황
             </div>
-            <p className="text-[15px] leading-relaxed text-slate-700">{report.overview || '요약이 비어 있습니다.'}</p>
+            <p className="text-[15px] leading-relaxed text-[#cbd5e1]">{report.overview || '요약이 비어 있습니다.'}</p>
           </section>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {report.teams.map((t) => (
               <section key={t.key} className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
-                <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-2">
+                <div className="mb-3 flex items-center gap-2 border-b border-[#f1f5f9] pb-2">
                   <span className="text-lg">{TEAM_ICON[t.key] ?? '•'}</span>
-                  <span className="text-[15px] font-bold text-slate-800">{t.name}</span>
+                  <span className="text-[15px] font-bold text-[#0e1e3a]">{t.name}</span>
                 </div>
                 {t.insights.length > 0 ? (
                   <div className="mb-3">
-                    <div className="mb-1 flex items-center gap-1 text-[12.5px] font-bold text-slate-400">
+                    <div className="mb-1 flex items-center gap-1 text-[12.5px] font-bold text-[#475569]">
                        현황
                     </div>
                     <ul className="space-y-1">
                       {t.insights.map((s, i) => (
-                        <li key={i} className="flex gap-1.5 text-[14.5px] text-slate-600">
-                          <span className="text-slate-300">·</span>
+                        <li key={i} className="flex gap-1.5 text-[14.5px] text-[#94a3b8]">
+                          <span className="text-[#334155]">·</span>
                           <span className="min-w-0">{s}</span>
                         </li>
                       ))}
@@ -191,7 +191,7 @@ export default function BoardMeetingPage(): JSX.Element {
                     </div>
                     <ul className="space-y-1">
                       {t.proposals.map((s, i) => (
-                        <li key={i} className="flex gap-1.5 text-[14.5px] font-medium text-slate-700">
+                        <li key={i} className="flex gap-1.5 text-[14.5px] font-medium text-[#cbd5e1]">
                           <span className="text-[#2272eb]">▸</span>
                           <span className="min-w-0">{s}</span>
                         </li>
@@ -200,22 +200,22 @@ export default function BoardMeetingPage(): JSX.Element {
                   </div>
                 ) : null}
                 {t.insights.length === 0 && t.proposals.length === 0 ? (
-                  <p className="text-[14.5px] text-slate-400">내용 없음</p>
+                  <p className="text-[14.5px] text-[#475569]">내용 없음</p>
                 ) : null}
               </section>
             ))}
           </div>
 
           {report.decisions.length > 0 ? (
-            <section className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-5">
+            <section className="rounded-2xl border border-[#cfe3ff] bg-[#e8f3ff]/60 p-5">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-[15px] font-bold text-indigo-700">
+                <div className="flex items-center gap-2 text-[15px] font-bold text-[#1b64da]">
                    대표님 결정이 필요한 안건
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate({ name: 'dev-requests' })}
-                  className="shrink-0 text-[12.5px] font-semibold text-indigo-500 hover:underline"
+                  className="shrink-0 text-[12.5px] font-semibold text-[#2272eb] hover:underline"
                 >
                   개발 요청함 →
                 </button>
@@ -224,8 +224,8 @@ export default function BoardMeetingPage(): JSX.Element {
                 {report.decisions.map((s, i) => {
                   const done = requested[`${reportWeek}:${i}`]
                   return (
-                    <li key={i} className="flex items-start gap-2 text-[15px] text-slate-700">
-                      <span className="mt-0.5 font-bold text-indigo-500">{i + 1}.</span>
+                    <li key={i} className="flex items-start gap-2 text-[15px] text-[#cbd5e1]">
+                      <span className="mt-0.5 font-bold text-[#2272eb]">{i + 1}.</span>
                       <span className="min-w-0 flex-1">{s}</span>
                       <button
                         type="button"
@@ -234,7 +234,7 @@ export default function BoardMeetingPage(): JSX.Element {
                         className={[
                           'shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-bold transition',
                           done
-                            ? 'bg-emerald-100 text-emerald-700'
+                            ? 'bg-[#d1fae5] text-emerald-700'
                             : 'bg-[#2272eb] text-white hover:brightness-110'
                         ].join(' ')}
                       >
@@ -251,7 +251,7 @@ export default function BoardMeetingPage(): JSX.Element {
       ) : null}
 
       {!report && !loading ? (
-        <div className="rounded-2xl border border-dashed border-slate-700 bg-white/50 px-4 py-10 text-center text-[15px] text-slate-500">
+        <div className="rounded-2xl border border-dashed border-[#cbd5e1] bg-white/50 px-4 py-10 text-center text-[15px] text-[#64748b]">
           ‘이번 주 회의 열기’를 누르면 4개 팀의 경영 자문 리포트가 생성됩니다.
         </div>
       ) : null}
@@ -260,13 +260,13 @@ export default function BoardMeetingPage(): JSX.Element {
       {saved.length > 0 ? (
         <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
           <div className="mb-2 flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-slate-500">
+            <div className="flex items-center gap-1.5 text-[12.5px] font-bold text-[#64748b]">
                지난 회의 ({saved.length})
             </div>
             <button
               type="button"
               onClick={() => void refreshSaved()}
-              className="flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[12.5px] text-slate-500 hover:bg-[#f1f5f9]"
+              className="flex items-center gap-1 rounded-lg border border-[#e2e8f0] px-2 py-1 text-[12.5px] text-[#64748b] hover:bg-[#f1f5f9]"
             >
                새로고침
             </button>
@@ -277,17 +277,17 @@ export default function BoardMeetingPage(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => onOpenSaved(r)}
-                  className="min-w-0 flex-1 text-left text-[15px] font-medium text-slate-700"
+                  className="min-w-0 flex-1 text-left text-[15px] font-medium text-[#cbd5e1]"
                 >
                   {r.week}
-                  <span className="ml-2 text-[12.5px] text-slate-400">
+                  <span className="ml-2 text-[12.5px] text-[#475569]">
                     {new Date(r.createdAt).toLocaleDateString('ko-KR')}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void onDelete(r.id)}
-                  className="shrink-0 text-slate-400 hover:text-rose-500"
+                  className="shrink-0 text-[#475569] hover:text-rose-500"
                   aria-label="삭제"
                 >
                   <Trash2 className="h-4 w-4" />

@@ -78,12 +78,12 @@ export default function CompanyDashboardView(): JSX.Element {
   const topStaff = useMemo(() => staff.slice(0, 12), [staff])
 
   const summaryCards = [
-    { label: '직원 수', value: `${summary.staffCount}명`, hint: '활성 직원', tone: 'text-slate-100' },
+    { label: '직원 수', value: `${summary.staffCount}명`, hint: '활성 직원', tone: 'text-[#0e1e3a]' },
     { label: '오늘 출근', value: `${summary.checkedInToday}명`, hint: '오늘 체크인', tone: 'text-emerald-300' },
     { label: '이번달 회사 매출', value: krw(summary.monthlyRevenue), hint: '전 직원 합계(단기납 60%)', tone: 'text-amber-300' },
     { label: '오늘 일정', value: `${summary.todayScheduleCount}건`, hint: '전 직원 오늘 일정', tone: 'text-sky-300' },
     { label: '이번달 신규 고객', value: `${summary.newCustomersThisMonth}명`, hint: '이번달 등록', tone: 'text-violet-300' },
-    { label: '미콜 DB', value: `${summary.uncalledLeads}건`, hint: summary.overdueLeads > 0 ? `24h 초과 ${summary.overdueLeads}` : '콜 대기', tone: summary.overdueLeads > 0 ? 'text-rose-300' : 'text-slate-100' }
+    { label: '미콜 DB', value: `${summary.uncalledLeads}건`, hint: summary.overdueLeads > 0 ? `24h 초과 ${summary.overdueLeads}` : '콜 대기', tone: summary.overdueLeads > 0 ? 'text-rose-300' : 'text-[#0e1e3a]' }
   ]
 
   return (
@@ -120,10 +120,10 @@ export default function CompanyDashboardView(): JSX.Element {
       {/* 요약 카드 */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-6">
         {summaryCards.map((card) => (
-          <div key={card.label} className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
-            <div className="text-[14.5px] font-medium text-slate-300">{card.label}</div>
+          <div key={card.label} className="rounded-xl border border-[#e2e8f0] bg-white/40 p-4">
+            <div className="text-[14.5px] font-medium text-[#334155]">{card.label}</div>
             <div className={['mt-2 text-xl font-semibold', card.tone].join(' ')}>{card.value}</div>
-            <div className="mt-1 text-[12.5px] text-slate-500">{card.hint}</div>
+            <div className="mt-1 text-[12.5px] text-[#64748b]">{card.hint}</div>
           </div>
         ))}
       </div>
@@ -132,29 +132,29 @@ export default function CompanyDashboardView(): JSX.Element {
         {/* FC별 현황 */}
         <Card
           title="직원별 현황"
-          action={<span className="text-[13px] text-slate-500">{staff.length}명 · 매출순</span>}
+          action={<span className="text-[13px] text-[#64748b]">{staff.length}명 · 매출순</span>}
         >
           {loading ? (
-            <div className="flex items-center gap-2 py-6 text-[15px] text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…</div>
+            <div className="flex items-center gap-2 py-6 text-[15px] text-[#64748b]"><Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…</div>
           ) : topStaff.length === 0 ? (
-            <p className="py-4 text-[15px] text-slate-500">표시할 직원 데이터가 없습니다.</p>
+            <p className="py-4 text-[15px] text-[#64748b]">표시할 직원 데이터가 없습니다.</p>
           ) : (
             <ol className="space-y-2">
               {topStaff.map((s, i) => (
-                <li key={s.id} className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2">
-                  <span className="w-5 shrink-0 text-center text-[15px] font-semibold text-slate-500">{i + 1}</span>
+                <li key={s.id} className="flex items-center gap-3 rounded-lg border border-[#e2e8f0] bg-[#f8fafc]/60 px-3 py-2">
+                  <span className="w-5 shrink-0 text-center text-[15px] font-semibold text-[#64748b]">{i + 1}</span>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[15px] font-medium text-slate-100">
-                      {s.name} <span className="text-[13px] text-slate-500">· {ROLE_LABEL[s.role as UserRole] ?? s.role}</span>
+                    <div className="truncate text-[15px] font-medium text-[#0e1e3a]">
+                      {s.name} <span className="text-[13px] text-[#64748b]">· {ROLE_LABEL[s.role as UserRole] ?? s.role}</span>
                     </div>
-                    <div className="text-[12.5px] text-slate-500">
+                    <div className="text-[12.5px] text-[#64748b]">
                       고객 {s.customerCount} · 출근 {s.workDays}일 · 예정 {s.upcoming}
                       {s.lateDays > 0 ? <span className="text-rose-300"> · 지각 {s.lateDays}</span> : null}
                     </div>
                   </div>
                   <div className="shrink-0 text-right">
                     <div className="text-[15px] font-semibold text-amber-300">{krwShort(s.total)}</div>
-                    <div className="text-[12px] text-slate-500">{s.perfSource === 'excel' ? '엑셀' : s.perfSource === 'self' ? '입력' : '—'}</div>
+                    <div className="text-[12px] text-[#64748b]">{s.perfSource === 'excel' ? '엑셀' : s.perfSource === 'self' ? '입력' : '—'}</div>
                   </div>
                 </li>
               ))}
@@ -164,18 +164,18 @@ export default function CompanyDashboardView(): JSX.Element {
 
         <div className="space-y-6">
           {/* 오늘 회사 일정 */}
-          <Card title="오늘 회사 일정" action={<span className="text-[13px] text-slate-500">{todaySchedule.length}건</span>}>
+          <Card title="오늘 회사 일정" action={<span className="text-[13px] text-[#64748b]">{todaySchedule.length}건</span>}>
             {todaySchedule.length === 0 ? (
-              <p className="text-[15px] text-slate-500">오늘 등록된 일정이 없습니다.</p>
+              <p className="text-[15px] text-[#64748b]">오늘 등록된 일정이 없습니다.</p>
             ) : (
               <ul className="space-y-2">
                 {todaySchedule.slice(0, 8).map((e) => (
-                  <li key={e.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-[15px]">
+                  <li key={e.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc]/60 px-3 py-2 text-[15px]">
                     <div className="min-w-0">
-                      <div className="truncate text-slate-200">{typeLabel(e.type)} · {e.customerName ?? '고객'}</div>
-                      <div className="text-[12.5px] text-slate-500">{nameById.get(e.staffId) ?? '직원'}</div>
+                      <div className="truncate text-[#1e293b]">{typeLabel(e.type)} · {e.customerName ?? '고객'}</div>
+                      <div className="text-[12.5px] text-[#64748b]">{nameById.get(e.staffId) ?? '직원'}</div>
                     </div>
-                    <span className="shrink-0 text-[12.5px] text-slate-400">{fmtTime(e.startsAt)}</span>
+                    <span className="shrink-0 text-[12.5px] text-[#475569]">{fmtTime(e.startsAt)}</span>
                   </li>
                 ))}
               </ul>
@@ -185,13 +185,13 @@ export default function CompanyDashboardView(): JSX.Element {
           {/* 대기 작업 */}
           <Card title="대기 작업">
             <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-                <div className="flex items-center gap-1.5 text-[12.5px] text-slate-400"> 고객등록 승인</div>
+              <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc]/60 p-3">
+                <div className="flex items-center gap-1.5 text-[12.5px] text-[#475569]"> 고객등록 승인</div>
                 <div className="mt-1 text-lg font-semibold text-amber-300">{summary.pendingRegistrations}건</div>
               </div>
-              <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-                <div className="flex items-center gap-1.5 text-[12.5px] text-slate-400"> 24h 초과 미콜</div>
-                <div className={['mt-1 text-lg font-semibold', summary.overdueLeads > 0 ? 'text-rose-300' : 'text-slate-100'].join(' ')}>{summary.overdueLeads}건</div>
+              <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc]/60 p-3">
+                <div className="flex items-center gap-1.5 text-[12.5px] text-[#475569]"> 24h 초과 미콜</div>
+                <div className={['mt-1 text-lg font-semibold', summary.overdueLeads > 0 ? 'text-rose-300' : 'text-[#0e1e3a]'].join(' ')}>{summary.overdueLeads}건</div>
               </div>
             </div>
           </Card>
@@ -199,26 +199,26 @@ export default function CompanyDashboardView(): JSX.Element {
       </div>
 
       {/* 최근 고객 */}
-      <Card title="최근 신규 고객" action={<span className="text-[13px] text-slate-500">{recentCustomers.length}명</span>}>
+      <Card title="최근 신규 고객" action={<span className="text-[13px] text-[#64748b]">{recentCustomers.length}명</span>}>
         {recentCustomers.length === 0 ? (
-          <p className="text-[15px] text-slate-500">최근 등록된 고객이 없습니다.</p>
+          <p className="text-[15px] text-[#64748b]">최근 등록된 고객이 없습니다.</p>
         ) : (
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {recentCustomers.map((c) => (
-              <div key={c.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2 text-[15px]">
+              <div key={c.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc]/60 px-3 py-2 text-[15px]">
                 <div className="flex min-w-0 items-center gap-2">
-                  <UserRound className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                  <span className="truncate text-slate-200">{c.name}</span>
+                  <UserRound className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
+                  <span className="truncate text-[#1e293b]">{c.name}</span>
                   {c.source ? <span className="shrink-0 rounded-full bg-violet-500/15 px-1.5 py-0.5 text-[12px] font-semibold text-violet-300">{c.source}</span> : null}
                 </div>
-                <span className="shrink-0 text-[12px] text-slate-500">{c.createdAt ? new Date(c.createdAt).toLocaleDateString('ko-KR') : ''}</span>
+                <span className="shrink-0 text-[12px] text-[#64748b]">{c.createdAt ? new Date(c.createdAt).toLocaleDateString('ko-KR') : ''}</span>
               </div>
             ))}
           </div>
         )}
       </Card>
 
-      <div className="flex items-center gap-1.5 text-[12.5px] text-slate-500">
+      <div className="flex items-center gap-1.5 text-[12.5px] text-[#64748b]">
          30초마다 자동 갱신 · 실시간 이벤트 반영
         {summary.staffCount === 0 && !loading ? <span className="text-amber-400"> — 데이터가 비어 있으면 서버 연결/로그인을 확인하세요.</span> : null}
         <Users className="ml-1 h-3 w-3" /> <CircleDollarSign className="h-3 w-3" />

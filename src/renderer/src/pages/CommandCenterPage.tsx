@@ -285,7 +285,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
   }
 
   const input_cls =
-    'w-full rounded-xl border border-slate-800 bg-white px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#2272eb] focus:outline-none'
+    'w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-sm text-[#0e1e3a] placeholder:text-[#94a3b8] focus:border-[#2272eb] focus:outline-none'
 
   return (
     <div
@@ -412,16 +412,16 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
         {scheduleDraft ? (
           <div className="rounded-[22px] border border-[#c7d7f5] bg-white p-5">
             <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
+              <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#0e1e3a]">
                 <CalendarPlus className="h-4 w-4 text-[#2272eb]" /> 일정 등록 확인
               </h2>
-              <button type="button" onClick={() => setScheduleDraft(null)} className="rounded-lg p-1 text-slate-400 hover:text-slate-200">
+              <button type="button" onClick={() => setScheduleDraft(null)} className="rounded-lg p-1 text-[#475569] hover:text-[#0e1e3a]">
                 <X className="h-4 w-4" />
               </button>
             </div>
             <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               <div>
-                <span className="mb-1 block text-[11px] font-bold text-slate-500">유형</span>
+                <span className="mb-1 block text-[11px] font-bold text-[#64748b]">유형</span>
                 <select
                   value={scheduleDraft.type}
                   onChange={(e) => setScheduleDraft((d) => (d ? { ...d, type: e.target.value as ScheduleType } : d))}
@@ -435,7 +435,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
                 </select>
               </div>
               <div>
-                <span className="mb-1 block text-[11px] font-bold text-slate-500">고객</span>
+                <span className="mb-1 block text-[11px] font-bold text-[#64748b]">고객</span>
                 <input
                   value={scheduleDraft.customerName}
                   onChange={(e) => setScheduleDraft((d) => (d ? { ...d, customerName: e.target.value, customerId: undefined } : d))}
@@ -444,7 +444,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
                 />
               </div>
               <div>
-                <span className="mb-1 block text-[11px] font-bold text-slate-500">날짜</span>
+                <span className="mb-1 block text-[11px] font-bold text-[#64748b]">날짜</span>
                 <input
                   type="date"
                   value={scheduleDraft.date}
@@ -453,7 +453,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
                 />
               </div>
               <div>
-                <span className="mb-1 block text-[11px] font-bold text-slate-500">시간</span>
+                <span className="mb-1 block text-[11px] font-bold text-[#64748b]">시간</span>
                 <input
                   type="time"
                   value={scheduleDraft.time}
@@ -462,7 +462,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
                 />
               </div>
               <div className="col-span-2">
-                <span className="mb-1 block text-[11px] font-bold text-slate-500">장소 (선택)</span>
+                <span className="mb-1 block text-[11px] font-bold text-[#64748b]">장소 (선택)</span>
                 <input
                   value={scheduleDraft.location}
                   onChange={(e) => setScheduleDraft((d) => (d ? { ...d, location: e.target.value } : d))}
@@ -486,10 +486,10 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
         {annDraft ? (
           <div className="rounded-[22px] border border-[#c7d7f5] bg-white p-5">
             <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-100">
-                <Megaphone className="h-4 w-4 text-[#2272eb]" /> 공지 발행 확인 <span className="text-[11px] font-normal text-slate-500">(전 직원)</span>
+              <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#0e1e3a]">
+                <Megaphone className="h-4 w-4 text-[#2272eb]" /> 공지 발행 확인 <span className="text-[11px] font-normal text-[#64748b]">(전 직원)</span>
               </h2>
-              <button type="button" onClick={() => setAnnDraft(null)} className="rounded-lg p-1 text-slate-400 hover:text-slate-200">
+              <button type="button" onClick={() => setAnnDraft(null)} className="rounded-lg p-1 text-[#475569] hover:text-[#0e1e3a]">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -520,7 +520,7 @@ export default function CommandCenterPage({ compact = false }: { compact?: boole
         ) : null}
 
         {busy && !scheduleDraft && !annDraft ? (
-          <div className="flex items-center gap-2 text-xs text-slate-500">
+          <div className="flex items-center gap-2 text-xs text-[#64748b]">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2272eb]" /> 처리 중…
           </div>
         ) : null}
