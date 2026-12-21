@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 import {
   Users,
@@ -129,6 +129,9 @@ function numOr(v: string): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined
 }
 
+/** 고객 명단을 한 번에 그리는 세대 수 — 나머지는 [더 보기] */
+const CUSTOMER_PAGE = 50
+
 export default function SupabaseCustomerManager(): JSX.Element {
   const { navigate } = useNavigation()
   const { session } = useSession()
@@ -243,8 +246,10 @@ export default function SupabaseCustomerManager(): JSX.Element {
   const staffList = useMemo(() => customers.filter((c) => c.ownerStaffId !== session.id), [customers, session.id])
   const scoped = !elevated ? customers : scope === 'mine' ? mineList : staffList
 
+  // 검색어는 한 박자 늦게 반영 — 타이핑할 때마다 수천 명을 다시 거르느라 입력이 끊기던 것 (2026-12-21)
+  const deferredQuery = useDeferredValue(query)
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase()
+    const q = deferredQuery.trim().toLowerCase()
     if (!q) return scoped
     return scoped.filter(
       (c) =>
@@ -252,7 +257,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
         (c.phone ?? '').includes(q) ||
         (c.address ?? '').toLowerCase().includes(q)
     )
-  }, [scoped, query])
+  }, [scoped, deferredQuery])
 
   // 검색/범위가 바뀌면 화면에 없는 고객이 선택된 채 남지 않게 정리
   useEffect(() => {
@@ -262,22 +267,38 @@ export default function SupabaseCustomerManager(): JSX.Element {
   const selectedVisible = visibleIds.filter((id) => selected.has(id))
   const allSelected = visibleIds.length > 0 && selectedVisible.length === visibleIds.length
 
-  /** 세대 단위 그룹: 세대주(또는 미배정) → 가족 구성원. */
+  /**
+   * 세대 단위 그룹: 세대주(또는 미배정) → 가족 구성원.
+   * 예전에는 고객마다 전체 명단을 다시 훑어(고객 수의 제곱만큼 계산) 명단이 많으면 화면이 멈췄다.
+   * 세대 번호로 한 번에 묶어 고객 수만큼만 계산한다 (결과는 같다).
+   */
   const households = useMemo(() => {
     const byId = new Map(visible.map((c) => [c.id, c]))
     const groups: { head: CustomerRecord; members: CustomerRecord[] }[] = []
+    const membersOf = new Map<string, CustomerRecord[]>()
     const memberIds = new Set<string>()
     for (const c of visible) {
       const isHead = !c.householdId || c.householdId === c.id
-      if (!isHead && c.householdId && byId.has(c.householdId)) memberIds.add(c.id)
+      if (!isHead && c.householdId && byId.has(c.householdId)) {
+        memberIds.add(c.id)
+        const list = membersOf.get(c.householdId) ?? []
+        list.push(c)
+        membersOf.set(c.householdId, list)
+      }
     }
     for (const c of visible) {
       if (memberIds.has(c.id)) continue
-      const members = visible.filter((m) => m.id !== c.id && m.householdId === (c.householdId ?? c.id) && memberIds.has(m.id))
-      groups.push({ head: c, members })
+      const key = c.householdId ?? c.id
+      groups.push({ head: c, members: (membersOf.get(key) ?? []).filter((m) => m.id !== c.id) })
     }
     return groups
   }, [visible])
+
+  // 한 번에 다 그리지 않고 50세대씩 — 수천 명을 한꺼번에 그려서 생기던 렉 (2026-12-21)
+  const [shownCount, setShownCount] = useState(CUSTOMER_PAGE)
+  useEffect(() => setShownCount(CUSTOMER_PAGE), [deferredQuery, scope])
+  const shownHouseholds = useMemo(() => households.slice(0, shownCount), [households, shownCount])
+  const hiddenCount = households.length - shownHouseholds.length
 
   const openCreate = (): void => {
     setForm(emptyForm())
@@ -1133,7 +1154,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                 <span className="text-[11px] text-slate-500">체크한 고객을 한 번에 삭제할 수 있어요</span>
               )}
             </div>
-            {households.map(({ head, members }) => {
+            {shownHouseholds.map(({ head, members }) => {
               const info = parseRrn(head.rrn)
               const bmiVal = bmiOf(head.heightCm, head.weightKg)
               return (
@@ -1271,6 +1292,25 @@ export default function SupabaseCustomerManager(): JSX.Element {
                 </div>
               )
             })}
+            {hiddenCount > 0 ? (
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShownCount((n) => n + CUSTOMER_PAGE)}
+                  className="rounded-xl bg-[#2272eb] px-5 py-2.5 text-[14px] font-bold text-white hover:bg-[#1b64da]"
+                >
+                  더 보기 ({Math.min(CUSTOMER_PAGE, hiddenCount)}세대 더 · 남은 {hiddenCount}세대)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShownCount(households.length)}
+                  className="rounded-xl border border-[#e2e8f0] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#475569] hover:bg-[#f8fafc]"
+                >
+                  모두 보기
+                </button>
+                <span className="w-full text-center text-[12px] text-[#64748b]">이름·전화·주소로 검색하면 바로 찾을 수 있어요.</span>
+              </div>
+            ) : null}
           </div>
         )}
       </div>
