@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Upload, Search, Loader2, AlertTriangle, Trash2, ExternalLink, ShieldCheck, FolderOpen, Copy, Check, Users, X, UserCheck, Printer } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -95,17 +95,18 @@ export default function PolicyVaultPage(): JSX.Element {
     return [...m.entries()].map(([customerId, g]) => ({ customerId, ...g }))
   }, [policies])
 
-  // 이름·보험사·상품으로 찾기
+  // 이름·보험사·상품으로 찾기 — 검색어는 한 박자 늦게 반영해 타이핑이 끊기지 않게 (2026-12-21)
+  const deferredQuery = useDeferredValue(query)
   const filtered = useMemo(() => {
-    const q = query.replace(/\s/g, '').toLowerCase()
+    const q = deferredQuery.replace(/\s/g, '').toLowerCase()
     if (!q) return groups
     const hit = (v?: string | null): boolean => (v ?? '').replace(/\s/g, '').toLowerCase().includes(q)
     return groups
       .map((g) => (hit(g.name) ? g : { ...g, items: g.items.filter((p) => hit(p.insurer) || hit(p.product)) }))
       .filter((g) => g.items.length > 0)
-  }, [groups, query])
+  }, [groups, deferredQuery])
   const visible = useMemo(() => filtered.slice(0, shown), [filtered, shown])
-  useEffect(() => setShown(PAGE), [query])
+  useEffect(() => setShown(PAGE), [deferredQuery])
   // 목록 끝이 화면에 들어오면 다음 묶음을 자동으로 더 그린다
   useEffect(() => {
     const el = moreRef.current
