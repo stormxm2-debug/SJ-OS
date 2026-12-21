@@ -154,7 +154,7 @@ export default function AppInstallPage(): JSX.Element {
 
       {/* 폰 설치 (전 직원) */}
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
-        <h2 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-100">
+        <h2 className="flex items-center gap-1.5 text-[15px] font-extrabold text-[#0e1e3a]">
            폰에 설치 (홈 화면 추가)
         </h2>
         {installed ? (
@@ -165,34 +165,34 @@ export default function AppInstallPage(): JSX.Element {
           <button
             type="button"
             onClick={() => void install()}
-            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[14.5px] font-extrabold text-[#2272eb] hover:brightness-125"
+            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14.5px] font-extrabold text-white hover:brightness-125"
           >
              홈 화면에 앱 설치
           </button>
         ) : (
-          <div className="mt-2 space-y-1.5 text-[14.5px] leading-6 text-slate-300">
+          <div className="mt-2 space-y-1.5 text-[14.5px] leading-6 text-[#334155]">
             {phone === 'ios' ? (
               <p>
-                아이폰: Safari에서 이 주소를 연 뒤 <b className="text-slate-100">공유 버튼(□↑) → 홈 화면에 추가</b>를 누르세요.
+                아이폰: Safari에서 이 주소를 연 뒤 <b className="text-[#0e1e3a]">공유 버튼(□↑) → 홈 화면에 추가</b>를 누르세요.
               </p>
             ) : phone === 'inapp' ? (
               <p>
-                카톡 등 앱 안에서 열려 있습니다 — 우측 하단 메뉴에서 <b className="text-slate-100">다른 브라우저로 열기</b> 후
-                <b className="text-slate-100"> 홈 화면에 추가</b>를 누르세요.
+                카톡 등 앱 안에서 열려 있습니다 — 우측 하단 메뉴에서 <b className="text-[#0e1e3a]">다른 브라우저로 열기</b> 후
+                <b className="text-[#0e1e3a]"> 홈 화면에 추가</b>를 누르세요.
               </p>
             ) : (
               <p>
-                크롬/삼성인터넷에서 이 주소를 연 뒤 <b className="text-slate-100">브라우저 메뉴(⋮) → 홈 화면에 추가(앱 설치)</b>를 누르세요.
+                크롬/삼성인터넷에서 이 주소를 연 뒤 <b className="text-[#0e1e3a]">브라우저 메뉴(⋮) → 홈 화면에 추가(앱 설치)</b>를 누르세요.
               </p>
             )}
-            <p className="text-[12.5px] text-slate-500">설치하면 아이콘·전체화면·알림까지 일반 앱과 똑같이 동작합니다.</p>
+            <p className="text-[12.5px] text-[#64748b]">설치하면 아이콘·전체화면·알림까지 일반 앱과 똑같이 동작합니다.</p>
           </div>
         )}
       </div>
 
       {/* PC 프로그램 (전 직원) */}
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
-        <h2 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-100">
+        <h2 className="flex items-center gap-1.5 text-[15px] font-extrabold text-[#0e1e3a]">
            PC 프로그램
         </h2>
         {desktopUrl ? (
@@ -200,13 +200,13 @@ export default function AppInstallPage(): JSX.Element {
             href={desktopUrl}
             target="_blank"
             rel="noreferrer"
-            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[14.5px] font-extrabold text-[#2272eb] hover:brightness-125"
+            className="mt-2 inline-flex items-center gap-2 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14.5px] font-extrabold text-white hover:brightness-125"
           >
              PC 프로그램 받기 (설치파일)
           </a>
         ) : (
-          <p className="mt-2 text-[14.5px] text-slate-500">
-            설치파일 준비 중입니다 — PC에서는 브라우저(크롬/엣지)로 <b className="text-slate-300">{url.replace(/^https?:\/\//, '')}</b>를 열어
+          <p className="mt-2 text-[14.5px] text-[#64748b]">
+            설치파일 준비 중입니다 — PC에서는 브라우저(크롬/엣지)로 <b className="text-[#334155]">{url.replace(/^https?:\/\//, '')}</b>를 열어
             동일하게 사용할 수 있습니다.
           </p>
         )}
@@ -215,24 +215,24 @@ export default function AppInstallPage(): JSX.Element {
       {/* 관리자: 웹 링크 배포 */}
       {admin ? (
         <div className="rounded-[22px] border border-[#2272eb]/40 bg-white p-5">
-          <h2 className="flex items-center gap-1.5 text-[15px] font-extrabold text-slate-100">
-             웹 링크 배포 <span className="text-[12.5px] font-normal text-slate-500">(관리자)</span>
+          <h2 className="flex items-center gap-1.5 text-[15px] font-extrabold text-[#0e1e3a]">
+             웹 링크 배포 <span className="text-[12.5px] font-normal text-[#64748b]">(관리자)</span>
           </h2>
           <div className="mt-3 flex flex-col items-start gap-4 sm:flex-row">
             {qr ? (
               <div className="shrink-0 text-center">
-                <img src={qr} alt="웹 주소 QR" className="h-40 w-40 rounded-xl border border-slate-800 bg-white p-2" />
+                <img src={qr} alt="웹 주소 QR" className="h-40 w-40 rounded-xl border border-[#e2e8f0] bg-white p-2" />
                 <a
                   href={qr}
                   download={`${BRAND.isDefault ? 'sj-invest' : BRAND.id}-qr.png`}
-                  className="mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#b0821f] hover:underline"
+                  className="mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#1b64da] hover:underline"
                 >
                    QR 이미지 저장
                 </a>
               </div>
             ) : null}
             <div className="min-w-0 flex-1 space-y-2">
-              <p className="text-[13.5px] leading-5 text-slate-500">
+              <p className="text-[13.5px] leading-5 text-[#64748b]">
                 직원 초대는 셋 중 편한 방법으로: ① QR을 보여주고 폰으로 찍게 하기 ② 초대 문안을 카톡으로 보내기 ③ 주소 복사해서 전달.
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -246,17 +246,17 @@ export default function AppInstallPage(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => void copyUrl()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-[13.5px] font-bold text-slate-200 hover:border-[#2272eb]/60"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[13.5px] font-bold text-[#1e293b] hover:border-[#2272eb]/60"
                 >
                    주소 복사
                 </button>
               </div>
               {/* PC 설치파일 링크 등록 */}
-              <div className="mt-2 rounded-xl border border-slate-800 bg-slate-950 p-3">
-                <div className="flex items-center gap-1.5 text-[13.5px] font-bold text-slate-200">
+              <div className="mt-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
+                <div className="flex items-center gap-1.5 text-[13.5px] font-bold text-[#1e293b]">
                    PC 설치파일 다운로드 링크
                 </div>
-                <p className="mt-0.5 text-[12.5px] text-slate-500">
+                <p className="mt-0.5 text-[12.5px] text-[#64748b]">
                   설치파일(.exe)을 구글드라이브 등에 올리고 그 공유 링크를 등록하면, 위 [PC 프로그램 받기] 버튼이 전 직원에게 열립니다.
                 </p>
                 {!settingsReady ? (
@@ -269,7 +269,7 @@ export default function AppInstallPage(): JSX.Element {
                     value={editUrl}
                     onChange={(e) => setEditUrl(e.target.value)}
                     placeholder="https://drive.google.com/..."
-                    className="w-full rounded-lg border border-slate-800 bg-white px-2.5 py-1.5 text-[13.5px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#2272eb]"
+                    className="w-full rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[13.5px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
                   />
                   <button
                     type="button"
@@ -280,7 +280,7 @@ export default function AppInstallPage(): JSX.Element {
                     {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} 저장
                   </button>
                 </div>
-                {adminMsg ? <p className="mt-1 text-[12.5px] font-medium text-slate-400">{adminMsg}</p> : null}
+                {adminMsg ? <p className="mt-1 text-[12.5px] font-medium text-[#475569]">{adminMsg}</p> : null}
               </div>
             </div>
           </div>

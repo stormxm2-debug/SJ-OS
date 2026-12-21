@@ -94,12 +94,12 @@ export default function PasswordChangeGate(): JSX.Element | null {
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-      <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-800 bg-white p-4 shadow-xl sm:rounded-2xl sm:p-5">
+      <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e2e8f0] bg-white p-4 shadow-xl sm:rounded-2xl sm:p-5">
         <div className="mb-1 flex items-center justify-between">
-          <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-100">
-            <KeyRound className="h-4 w-4 text-[#b0821f]" /> 비밀번호 변경
+          <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#0e1e3a]">
+            <KeyRound className="h-4 w-4 text-[#1b64da]" /> 비밀번호 변경
           </h3>
-          <button type="button" onClick={later} aria-label="닫기" className="rounded-lg p-1 text-slate-400 hover:text-slate-100">
+          <button type="button" onClick={later} aria-label="닫기" className="rounded-lg p-1 text-[#475569] hover:text-[#0e1e3a]">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -107,14 +107,14 @@ export default function PasswordChangeGate(): JSX.Element | null {
         {done ? (
           <div className="py-6 text-center">
             <ShieldCheck className="mx-auto mb-2 h-10 w-10 text-emerald-600" />
-            <p className="text-[13px] font-bold text-slate-100">비밀번호가 변경되었습니다.</p>
-            <p className="mt-1 text-[12px] leading-5 text-slate-500">
+            <p className="text-[13px] font-bold text-[#0e1e3a]">비밀번호가 변경되었습니다.</p>
+            <p className="mt-1 text-[12px] leading-5 text-[#64748b]">
               다음 로그인부터 새 비밀번호를 사용해주세요. 이 기기의 자동 로그인 정보는 지워졌습니다.
             </p>
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="mt-4 rounded-lg bg-[#0e1e3a] px-5 py-2 text-[12px] font-extrabold text-[#e6c877] hover:brightness-125"
+              className="mt-4 rounded-lg bg-[#2272eb] px-5 py-2 text-[12px] font-extrabold text-white hover:brightness-125"
             >
               확인
             </button>
@@ -122,34 +122,34 @@ export default function PasswordChangeGate(): JSX.Element | null {
         ) : (
           <>
             {required ? (
-              <p className="mb-3 rounded-lg border border-[#c6982f]/40 bg-[#fdf7ea] p-2.5 text-[12px] leading-5 text-slate-600">
-                처음 받으신 비밀번호를 그대로 쓰고 계십니다. 이 비밀번호는 <b className="text-slate-800">휴대폰 번호로 추측이 가능</b>해
+              <p className="mb-3 rounded-lg border border-[#b3d4ff] bg-[#fdf7ea] p-2.5 text-[12px] leading-5 text-[#94a3b8]">
+                처음 받으신 비밀번호를 그대로 쓰고 계십니다. 이 비밀번호는 <b className="text-[#0e1e3a]">휴대폰 번호로 추측이 가능</b>해
                 다른 사람이 로그인할 수 있습니다. 지금 바꿔주세요.
               </p>
             ) : (
-              <p className="mb-3 text-[12px] leading-5 text-slate-500">새 비밀번호를 입력해주세요. (영문+숫자 8자 이상)</p>
+              <p className="mb-3 text-[12px] leading-5 text-[#64748b]">새 비밀번호를 입력해주세요. (영문+숫자 8자 이상)</p>
             )}
 
             <label className="block">
-              <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">새 비밀번호</span>
+              <span className="mb-0.5 block text-[10px] font-semibold text-[#64748b]">새 비밀번호</span>
               <input
                 type="password"
                 value={pw}
                 onChange={(e) => setPw(e.target.value)}
                 autoComplete="new-password"
                 placeholder="영문+숫자 8자 이상"
-                className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-[13px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+                className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2 text-[13px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
               />
             </label>
             <label className="mt-2 block">
-              <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">새 비밀번호 확인</span>
+              <span className="mb-0.5 block text-[10px] font-semibold text-[#64748b]">새 비밀번호 확인</span>
               <input
                 type="password"
                 value={pw2}
                 onChange={(e) => setPw2(e.target.value)}
                 autoComplete="new-password"
                 placeholder="한 번 더 입력"
-                className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-2 text-[13px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+                className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2 text-[13px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
               />
             </label>
 
@@ -163,14 +163,14 @@ export default function PasswordChangeGate(): JSX.Element | null {
                 'mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-[13px] font-extrabold',
                 busy || !pw || !pw2
                   ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
-                  : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877]'
+                  : 'bg-[#2272eb] text-white'
               ].join(' ')}
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />} 비밀번호 바꾸기
             </button>
 
             <div className="mt-3 text-center">
-              <button type="button" onClick={later} className="text-[12px] font-semibold text-slate-500 hover:text-slate-100">
+              <button type="button" onClick={later} className="text-[12px] font-semibold text-[#64748b] hover:text-[#0e1e3a]">
                 나중에 하기
               </button>
             </div>
