@@ -14,8 +14,10 @@ import { deleteMemo, listMemos, saveMemo } from '@renderer/services/memo/memoSer
 /** 개인 메모장. 계정별로 동기화된다(본인만 볼 수 있음). 색은 명시 값 사용(앱 slate 반전 회피). */
 
 const NAVY = '#0e1e3a'
+/** 버튼·선택 표시 — 앱 공통 파랑 */
+const ACCENT = '#2272eb'
 const MUTED = '#64748b'
-const LINE = '#cbd5e1'
+const LINE = '#e2e8f0'
 
 type Draft = { id?: string; title: string; body: string; pinned: boolean }
 const EMPTY: Draft = { title: '', body: '', pinned: false }
@@ -116,7 +118,7 @@ export default function MemoPage(): JSX.Element {
               setNotice(undefined)
             }}
             className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-bold text-white"
-            style={{ backgroundColor: NAVY }}
+            style={{ backgroundColor: ACCENT }}
           >
              새 메모
           </button>
@@ -163,7 +165,7 @@ export default function MemoPage(): JSX.Element {
                     }}
                     className="flex w-full items-start gap-2 rounded-lg border px-2.5 py-2 text-left transition"
                     style={{
-                      borderColor: draft?.id === m.id ? NAVY : LINE,
+                      borderColor: draft?.id === m.id ? ACCENT : LINE,
                       backgroundColor: draft?.id === m.id ? '#f1f5f9' : '#ffffff'
                     }}
                     aria-pressed={draft?.id === m.id}
@@ -210,7 +212,7 @@ export default function MemoPage(): JSX.Element {
                 placeholder="제목"
                 aria-label="메모 제목"
                 maxLength={MEMO_TITLE_MAX + 20}
-                className="w-full rounded-lg border px-3 py-2 text-[15px] font-semibold outline-none focus:border-[#0e1e3a]"
+                className="w-full rounded-lg border px-3 py-2 text-[15px] font-semibold outline-none focus:border-[#2272eb]"
                 style={{ borderColor: LINE, color: NAVY }}
               />
               <textarea
@@ -220,7 +222,7 @@ export default function MemoPage(): JSX.Element {
                 aria-label="메모 내용"
                 rows={14}
                 maxLength={MEMO_BODY_MAX + 500}
-                className="w-full resize-y rounded-lg border px-3 py-2 text-[14px] leading-relaxed outline-none focus:border-[#0e1e3a]"
+                className="w-full resize-y rounded-lg border px-3 py-2 text-[14px] leading-relaxed outline-none focus:border-[#2272eb]"
                 style={{ borderColor: LINE, color: NAVY }}
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -253,7 +255,7 @@ export default function MemoPage(): JSX.Element {
                     onClick={() => void onSave()}
                     disabled={busy}
                     className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-bold text-white disabled:opacity-60"
-                    style={{ backgroundColor: NAVY }}
+                    style={{ backgroundColor: ACCENT }}
                   >
                     {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />} 저장
                   </button>

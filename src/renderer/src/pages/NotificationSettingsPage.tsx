@@ -166,9 +166,9 @@ export default function NotificationSettingsPage(): JSX.Element {
     <div className="space-y-4">
       <Card title="알림 설정">
         <div className="flex flex-wrap items-center gap-2 text-[14.5px]">
-          <span className="text-slate-400">이 기기</span>
-          <span className="rounded-full bg-slate-950 px-2.5 py-0.5 text-[13.5px] font-bold text-slate-200">{deviceLabel}</span>
-          <span className="text-slate-400">알림</span>
+          <span className="text-[#475569]">이 기기</span>
+          <span className="rounded-full bg-[#f8fafc] px-2.5 py-0.5 text-[13.5px] font-bold text-[#1e293b]">{deviceLabel}</span>
+          <span className="text-[#475569]">알림</span>
           <span className={['rounded-full px-2.5 py-0.5 text-[13.5px] font-bold', permTone].join(' ')}>{permLabel}</span>
         </div>
 
@@ -179,7 +179,7 @@ export default function NotificationSettingsPage(): JSX.Element {
           </p>
         ) : null}
         {electron ? (
-          <p className="mt-3 flex items-start gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-[13.5px] text-indigo-800">
+          <p className="mt-3 flex items-start gap-1.5 rounded-xl border border-[#cfe3ff] bg-[#e8f3ff] px-3 py-2 text-[13.5px] text-[#1957c2]">
             <Monitor className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             PC 앱은 켜져 있는 동안 알림이 뜹니다. 앱을 꺼 두어도 알림을 받으려면 크롬이나 엣지에서 {BRAND_SHORT} 사이트를 열고 거기서 알림을 켜 주세요.
           </p>
@@ -190,7 +190,7 @@ export default function NotificationSettingsPage(): JSX.Element {
             type="button"
             onClick={() => void enable()}
             disabled={busy !== null}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2.5 text-[15px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[15px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
           >
             {busy === 'enable' ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellRing className="h-4 w-4" />}
             알림 켜기
@@ -199,7 +199,7 @@ export default function NotificationSettingsPage(): JSX.Element {
             type="button"
             onClick={() => void test()}
             disabled={busy !== null}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-4 py-2.5 text-[15px] font-bold text-indigo-700 transition hover:bg-indigo-50 disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#b3d4ff] bg-white px-4 py-2.5 text-[15px] font-bold text-[#1b64da] transition hover:bg-[#e8f3ff] disabled:opacity-60"
           >
             {busy === 'test' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             알림 테스트
@@ -218,13 +218,13 @@ export default function NotificationSettingsPage(): JSX.Element {
           </p>
         ) : null}
 
-        <p className="mt-3 text-[12.5px] text-slate-500">
+        <p className="mt-3 text-[12.5px] text-[#64748b]">
           앱을 닫아도 오는 알림: 고객등록 새 요청 · 총무 메모 · 완료 · 반려. 그 밖의 알림(DB 배정, 면책 종료 등)은 앱이 켜져 있을 때 뜹니다.
         </p>
       </Card>
 
       <Card title="알림 표시 시간">
-        <p className="mb-3 text-[13.5px] text-slate-400">알림 창이 화면에 몇 초 동안 떠 있을지 고르세요. 이 기기에만 저장됩니다.</p>
+        <p className="mb-3 text-[13.5px] text-[#475569]">알림 창이 화면에 몇 초 동안 떠 있을지 고르세요. 이 기기에만 저장됩니다.</p>
         <div className="flex flex-wrap gap-2">
           {NOTIFY_SECONDS_OPTIONS.map((sec) => (
             <button
@@ -233,14 +233,14 @@ export default function NotificationSettingsPage(): JSX.Element {
               onClick={() => pickSeconds(sec)}
               className={[
                 'rounded-xl px-4 py-2 text-[15px] font-bold transition',
-                seconds === sec ? 'bg-indigo-600 text-white shadow-sm' : 'border border-slate-800 bg-white text-slate-300 hover:border-indigo-300'
+                seconds === sec ? 'bg-[#2272eb] text-white shadow-sm' : 'border border-[#e2e8f0] bg-white text-[#334155] hover:border-[#b3d4ff]'
               ].join(' ')}
             >
               {notifySecondsLabel(sec)}
             </button>
           ))}
         </div>
-        <p className="mt-3 text-[12.5px] text-slate-500">
+        <p className="mt-3 text-[12.5px] text-[#64748b]">
           PC에 적용됩니다(사이트 안 알림 카드·화면 오른쪽 아래 알림). 폰은 직접 지울 때까지 알림이 계속 남습니다.
           바꾼 뒤 [알림 테스트]로 확인해 보세요.
         </p>
@@ -308,8 +308,8 @@ export default function NotificationSettingsPage(): JSX.Element {
 function Guide({ title, steps }: { title: string; steps: string[] }): JSX.Element {
   return (
     <div className="mb-3 last:mb-0">
-      <div className="mb-1 text-[14.5px] font-bold text-slate-200">{title}</div>
-      <ol className="list-decimal space-y-0.5 pl-5 text-[13.5px] leading-5 text-slate-400">
+      <div className="mb-1 text-[14.5px] font-bold text-[#1e293b]">{title}</div>
+      <ol className="list-decimal space-y-0.5 pl-5 text-[13.5px] leading-5 text-[#475569]">
         {steps.map((s) => (
           <li key={s}>{s}</li>
         ))}

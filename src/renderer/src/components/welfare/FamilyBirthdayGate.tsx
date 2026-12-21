@@ -60,19 +60,19 @@ export default function FamilyBirthdayGate(): JSX.Element | null {
 
   return (
     <div className="fixed inset-0 z-[65] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-      <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-slate-800 bg-white p-4 shadow-xl sm:rounded-2xl sm:p-5">
+      <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#e2e8f0] bg-white p-4 shadow-xl sm:rounded-2xl sm:p-5">
         {/* 헤더 */}
         <div className="mb-1 flex items-center justify-between">
-          <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-100">
-            <ClipboardList className="h-4 w-4 text-[#b0821f]" /> 인사 기록 · 기본 정보 등록
+          <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#0e1e3a]">
+            <ClipboardList className="h-4 w-4 text-[#1b64da]" /> 인사 기록 · 기본 정보 등록
           </h3>
-          <button type="button" onClick={later} aria-label="닫기" className="rounded-lg p-1 text-slate-400 hover:text-slate-100">
+          <button type="button" onClick={later} aria-label="닫기" className="rounded-lg p-1 text-[#475569] hover:text-[#0e1e3a]">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <p className="mb-3 text-[12px] leading-5 text-slate-500">
+        <p className="mb-3 text-[12px] leading-5 text-[#64748b]">
           인사 관리에 필요한 기본 정보를 정리하고 있습니다. 이력서 가족사항처럼
-          <b className="text-slate-300"> 본인·가족의 이름과 관계, 주민번호 앞자리</b>만 적어주세요.
+          <b className="text-[#334155]"> 본인·가족의 이름과 관계, 주민번호 앞자리</b>만 적어주세요.
           (뒷자리는 받지 않습니다)
         </p>
 
@@ -82,16 +82,16 @@ export default function FamilyBirthdayGate(): JSX.Element | null {
             {items.map((it) => {
               const info = birthdayInfo(it.rrnFront)
               return (
-                <div key={it.id} className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12px]">
-                  <span className="text-slate-100">
-                    <b>{it.name}</b> <span className="text-slate-500">· {it.relation}</span>
-                    {info ? <span className="ml-1.5 text-[#b0821f]">{info.label}</span> : null}
+                <div key={it.id} className="flex items-center justify-between rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-[12px]">
+                  <span className="text-[#0e1e3a]">
+                    <b>{it.name}</b> <span className="text-[#64748b]">· {it.relation}</span>
+                    {info ? <span className="ml-1.5 text-[#1b64da]">{info.label}</span> : null}
                   </span>
                   <button
                     type="button"
                     onClick={() => void deleteFamilyBirthday(it.id).then(() => void load())}
                     aria-label="삭제"
-                    className="text-slate-400 hover:text-rose-600"
+                    className="text-[#475569] hover:text-rose-600"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -104,13 +104,13 @@ export default function FamilyBirthdayGate(): JSX.Element | null {
         <AddForm defaultName={items.length === 0 ? session.name : ''} onAdded={() => void load()} />
 
         <div className="mt-3 flex items-center justify-between">
-          <button type="button" onClick={later} className="text-[12px] font-semibold text-slate-500 hover:text-slate-100">
+          <button type="button" onClick={later} className="text-[12px] font-semibold text-[#64748b] hover:text-[#0e1e3a]">
             다음에 하기
           </button>
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="rounded-lg bg-[#0e1e3a] px-4 py-2 text-[12px] font-extrabold text-[#e6c877] hover:brightness-125"
+            className="rounded-lg bg-[#2272eb] px-4 py-2 text-[12px] font-extrabold text-white hover:brightness-125"
           >
             완료
           </button>
@@ -145,15 +145,15 @@ function AddForm({ defaultName, onAdded }: { defaultName: string; onAdded: () =>
   }
 
   return (
-    <div className="rounded-xl border border-[#c6982f]/40 bg-white p-3">
+    <div className="rounded-xl border border-[#b3d4ff] bg-white p-3">
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
-          <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">이름</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="이름" className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[12px] text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]" />
+          <span className="mb-0.5 block text-[10px] font-semibold text-[#64748b]">이름</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="이름" className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-[12px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]" />
         </label>
         <label className="block">
-          <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">관계</span>
-          <select value={relation} onChange={(e) => setRelation(e.target.value as FamilyRelation)} className="w-full rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12px] text-slate-100">
+          <span className="mb-0.5 block text-[10px] font-semibold text-[#64748b]">관계</span>
+          <select value={relation} onChange={(e) => setRelation(e.target.value as FamilyRelation)} className="w-full rounded-lg border border-[#e2e8f0] bg-white px-2 py-1.5 text-[12px] text-[#0e1e3a]">
             {FAMILY_RELATIONS.map((r) => (
               <option key={r} value={r}>{r}</option>
             ))}
@@ -161,24 +161,24 @@ function AddForm({ defaultName, onAdded }: { defaultName: string; onAdded: () =>
         </label>
       </div>
       <label className="mt-2 block">
-        <span className="mb-0.5 block text-[10px] font-semibold text-slate-500">주민번호 앞자리 (생년월일)</span>
+        <span className="mb-0.5 block text-[10px] font-semibold text-[#64748b]">주민번호 앞자리 (생년월일)</span>
         <input
           value={rrn}
           onChange={(e) => setRrn(e.target.value.replace(/\D/g, '').slice(0, 7))}
           inputMode="numeric"
           placeholder="예: 900101 또는 9001011"
-          className="w-full rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-[13px] tracking-widest text-slate-100 outline-none placeholder:tracking-normal placeholder:text-slate-500 focus:border-[#c6982f]"
+          className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1.5 text-[13px] tracking-widest text-[#0e1e3a] outline-none placeholder:tracking-normal placeholder:text-[#94a3b8] focus:border-[#2272eb]"
         />
       </label>
       {info ? (
-        <p className="mt-1 text-[11px] text-[#b0821f]">생년월일 확인: {info.label}{info.age != null ? ` · 만 ${info.age}세` : ''}</p>
+        <p className="mt-1 text-[11px] text-[#1b64da]">생년월일 확인: {info.label}{info.age != null ? ` · 만 ${info.age}세` : ''}</p>
       ) : null}
       {msg ? <div className="mt-1 text-[11px] font-medium text-rose-600">{msg}</div> : null}
       <button
         type="button"
         onClick={() => void add()}
         disabled={busy || !name.trim() || (rrn.replace(/\D/g, '').length < 6)}
-        className={['mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12px] font-extrabold', busy || !name.trim() || rrn.replace(/\D/g, '').length < 6 ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877]'].join(' ')}
+        className={['mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[12px] font-extrabold', busy || !name.trim() || rrn.replace(/\D/g, '').length < 6 ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-[#2272eb] text-white'].join(' ')}
       >
         {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />} 추가
       </button>
