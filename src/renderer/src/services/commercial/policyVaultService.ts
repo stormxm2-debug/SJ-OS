@@ -10,6 +10,7 @@ import { demoPolicies } from './demoData'
 import { getBackendConfig } from './backendConfig'
 import { prepareFiles, fileSizeIssue } from '@renderer/services/insurance-claim/claimExpertService'
 import { shrinkPdfForReading } from './policyPdfShrink'
+import { fetchAllPages } from './pagedFetch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -75,11 +76,16 @@ export async function listPolicies(opts?: { customerId?: string }): Promise<Poli
     if (!isDemoMode()) return []
     return opts?.customerId ? demoPolicies.filter((p) => p.customerId === opts.customerId) : demoPolicies
   }
-  let q = c.from('customer_policies').select(COLS).order('created_at', { ascending: false }).limit(1000)
-  if (opts?.customerId) q = q.eq('customer_id', opts.customerId)
-  const { data, error } = await q
-  if (error) return []
-  return ((data as any[]) ?? []).map(map)
+  // 예전엔 최신 1,000건에서 잘렸다(증권이 1,000건을 넘으면 오래된 증권이 목록에서 사라짐) — 끝까지 페이지로 가져온다.
+  // 정렬 키에 id 를 더해 페이지 경계에서 행이 중복·누락되지 않게 한다.
+  const { rows, error } = await fetchAllPages<any>(async (from, to) => {
+    let q = c.from('customer_policies').select(COLS).order('created_at', { ascending: false }).order('id', { ascending: true }).range(from, to)
+    if (opts?.customerId) q = q.eq('customer_id', opts.customerId)
+    const res = await q
+    return { rows: (res.data as any[]) ?? [], error: res.error }
+  })
+  if (error && rows.length === 0) return []
+  return rows.map(map)
 }
 
 /** 증권 업로드(총무·관리자). PDF만. */
