@@ -84,6 +84,7 @@ export const MENU_HUBS: MenuHub[] = [
       g('referral-board', '소개', '소개 보드'),
       s('referrals', '소개 영업', 'referral-board'),
       v('objection-rp', '거절 대응 RP'),
+      v('ai-call', 'AI 전화 일정 잡기'),
       v('policy-cover', '증권 표지'),
       v('plan-request', '설계 요청서'),
       v('sales-recruiting', '영업·리쿠르팅 리스트')
