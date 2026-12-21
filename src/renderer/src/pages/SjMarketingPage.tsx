@@ -24,7 +24,7 @@ const KIND_LABEL: Record<string, string> = { company: '회사 만들기', meetin
 const TASK_LABEL: Record<string, string> = { todo: '할 일', doing: '하는 중', review: '검토', done: '끝', blocked: '막힘' }
 
 const card = 'rounded-[22px] border border-[#e2e8f0] bg-white p-5'
-const input = 'w-full rounded-lg border border-slate-800 px-3 py-2 text-[15px] text-slate-200 focus:outline-none'
+const input = 'w-full rounded-lg border border-[#e2e8f0] px-3 py-2 text-[15px] text-[#1e293b] focus:outline-none'
 const btn = 'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-[15px] font-semibold disabled:opacity-60'
 const fmt = (s?: string | null): string => (s ? new Date(s).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-')
 
@@ -70,22 +70,22 @@ export default function SjMarketingPage(): JSX.Element {
         <span className={['rounded-full border px-2 py-0.5 text-[12px] font-bold', online ? 'border-emerald-200 bg-emerald-50 text-emerald-600' : 'border-rose-200 bg-rose-50 text-rose-600'].join(' ')}>
           {online ? `대표 PC 연결됨${status?.info.loggedIn === false ? ' · Claude 로그인 필요' : ''}` : `대표 PC 꺼짐 (마지막 신호 ${fmt(status?.heartbeat)})`}
         </span>
-        <button type="button" onClick={() => void load()} className="ml-auto inline-flex items-center gap-1 rounded-md border border-slate-700 px-2 py-1 text-[12.5px] text-slate-500 hover:bg-slate-950"> 새로고침</button>
+        <button type="button" onClick={() => void load()} className="ml-auto inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] px-2 py-1 text-[12.5px] text-[#64748b] hover:bg-[#f8fafc]"> 새로고침</button>
       </div>
-      {status?.info.current ? <div className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-[13.5px] text-indigo-700">지금 실행 중: {status.info.current.title} (시작 {fmt(status.info.current.started)}){status.info.queue?.length ? ` · 대기 ${status.info.queue.length}건` : ''}</div> : null}
+      {status?.info.current ? <div className="rounded-lg border border-[#cfe3ff] bg-[#e8f3ff] px-3 py-2 text-[13.5px] text-[#1b64da]">지금 실행 중: {status.info.current.title} (시작 {fmt(status.info.current.started)}){status.info.queue?.length ? ` · 대기 ${status.info.queue.length}건` : ''}</div> : null}
       {error ? <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[13.5px] text-rose-600">{error}</div> : null}
       {notice ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13.5px] text-emerald-700">{notice}</div> : null}
 
       <div className="flex flex-wrap gap-1.5" role="tablist">
         {TABS.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => { setTab(t.key); setNotice(undefined) }}
-            className={['inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[15px] font-semibold', tab === t.key ? 'border-indigo-500 bg-indigo-600 text-white' : 'border-slate-700 bg-white text-slate-300'].join(' ')}>
+            className={['inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[15px] font-semibold', tab === t.key ? 'border-[#2272eb] bg-[#2272eb] text-white' : 'border-[#cbd5e1] bg-white text-[#334155]'].join(' ')}>
             <t.icon className="h-4 w-4" /> {t.label}{t.key === 'inbox' && asks.length ? ` ${asks.length}` : ''}
           </button>
         ))}
       </div>
 
-      {loading ? <div className="flex items-center justify-center gap-2 py-8 text-[15px] text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…</div>
+      {loading ? <div className="flex items-center justify-center gap-2 py-8 text-[15px] text-[#64748b]"><Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…</div>
         : tab === 'companies' ? (open ? <CompanyDetail co={open} back={() => setOpenId(null)} /> : <CompanyList companies={companies} openIt={setOpenId} />)
         : tab === 'inbox' ? <InboxTab items={asks} sent={sentAsks} run={run} />
         : tab === 'command' ? <CommandTab companies={companies} status={status} run={run} />
@@ -95,17 +95,17 @@ export default function SjMarketingPage(): JSX.Element {
 }
 
 function CompanyList({ companies, openIt }: { companies: SjCompany[]; openIt: (id: string) => void }): JSX.Element {
-  if (!companies.length) return <div className={card}><p className="py-4 text-center text-[15px] text-slate-500">아직 올라온 회사가 없습니다. 명령 탭에서 회사를 만들거나, 대표 PC의 SJ마케팅 서버가 켜져 있는지 확인해 주세요.</p></div>
+  if (!companies.length) return <div className={card}><p className="py-4 text-center text-[15px] text-[#64748b]">아직 올라온 회사가 없습니다. 명령 탭에서 회사를 만들거나, 대표 PC의 SJ마케팅 서버가 켜져 있는지 확인해 주세요.</p></div>
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       {companies.map((c) => {
         const t = c.data.tasks ?? []
         const wait = (c.data.asks ?? []).filter((a) => a.status === '대기').length
         return (
-          <button key={c.id} type="button" onClick={() => openIt(c.id)} className={card + ' text-left hover:border-indigo-300'}>
-            <div className="flex items-center gap-2"><span className="font-bold text-slate-100">{c.name}</span>{c.data.test ? <span className="rounded bg-slate-800 px-1.5 text-[12px] text-slate-500">시험용</span> : null}</div>
-            <p className="mt-1 text-[13.5px] text-slate-500">{c.data.oneLine || c.data.kind}</p>
-            <p className="mt-2 text-[12.5px] text-slate-500">팀 {(c.data.teams ?? []).length} · 할 일 {t.filter((x) => x.status === 'done').length}/{t.length} 끝 · 결재 대기 {wait} · {fmt(c.updatedAt)}</p>
+          <button key={c.id} type="button" onClick={() => openIt(c.id)} className={card + ' text-left hover:border-[#b3d4ff]'}>
+            <div className="flex items-center gap-2"><span className="font-bold text-[#0e1e3a]">{c.name}</span>{c.data.test ? <span className="rounded bg-[#f1f5f9] px-1.5 text-[12px] text-[#64748b]">시험용</span> : null}</div>
+            <p className="mt-1 text-[13.5px] text-[#64748b]">{c.data.oneLine || c.data.kind}</p>
+            <p className="mt-2 text-[12.5px] text-[#64748b]">팀 {(c.data.teams ?? []).length} · 할 일 {t.filter((x) => x.status === 'done').length}/{t.length} 끝 · 결재 대기 {wait} · {fmt(c.updatedAt)}</p>
           </button>
         )
       })}
@@ -124,19 +124,19 @@ function CompanyDetail({ co, back }: { co: SjCompany; back: () => void }): JSX.E
   const teamName = (id: string): string => d.teams?.find((t) => t.id === id)?.name ?? id
   return (
     <div className="space-y-3">
-      <button type="button" onClick={back} className="inline-flex items-center gap-1 text-[13.5px] text-slate-400 hover:text-slate-200"> 회사 목록</button>
+      <button type="button" onClick={back} className="inline-flex items-center gap-1 text-[13.5px] text-[#475569] hover:text-[#0e1e3a]"> 회사 목록</button>
       <div className={card}>
-        <div className="text-lg font-bold text-slate-100">{co.name}</div>
-        <p className="text-[13.5px] text-slate-500">{d.oneLine || d.kind} · 상태 {d.status ?? '-'} · 팀 {d.teamPick === 'manual' ? '직접 고름' : '알아서 고름'}</p>
+        <div className="text-lg font-bold text-[#0e1e3a]">{co.name}</div>
+        <p className="text-[13.5px] text-[#64748b]">{d.oneLine || d.kind} · 상태 {d.status ?? '-'} · 팀 {d.teamPick === 'manual' ? '직접 고름' : '알아서 고름'}</p>
       </div>
 
       <Section title={`팀 ${(d.teams ?? []).length}개`}>
         <div className="space-y-1.5">
           {(d.teams ?? []).map((t) => (
-            <div key={t.id} className="rounded-lg border border-slate-800 bg-slate-950 p-2 text-[13.5px]">
-              <div className="font-semibold text-slate-200">{t.name}</div>
-              <div className="text-slate-300">{t.does}</div>
-              {t.why ? <div className="mt-0.5 text-slate-500">고른 이유: {t.why}</div> : null}
+            <div key={t.id} className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2 text-[13.5px]">
+              <div className="font-semibold text-[#1e293b]">{t.name}</div>
+              <div className="text-[#334155]">{t.does}</div>
+              {t.why ? <div className="mt-0.5 text-[#64748b]">고른 이유: {t.why}</div> : null}
             </div>
           ))}
         </div>
@@ -146,9 +146,9 @@ function CompanyDetail({ co, back }: { co: SjCompany; back: () => void }): JSX.E
         <Section title="아이디어 비교 (모두 제안이며 확인된 사실이 아님)">
           <div className="space-y-1.5">
             {(d.ideas ?? []).map((i) => (
-              <div key={i.id} className={['rounded-lg border p-2 text-[13.5px]', i.status === '고름' ? 'border-indigo-200 bg-indigo-50' : 'border-slate-800 bg-slate-950'].join(' ')}>
-                <div className="font-semibold text-slate-200">{i.id} · {i.title} <span className="ml-1 text-[12.5px] font-bold text-indigo-600">{i.status}</span></div>
-                {i.why ? <div className="text-slate-500">{i.why}</div> : null}
+              <div key={i.id} className={['rounded-lg border p-2 text-[13.5px]', i.status === '고름' ? 'border-[#cfe3ff] bg-[#e8f3ff]' : 'border-[#e2e8f0] bg-[#f8fafc]'].join(' ')}>
+                <div className="font-semibold text-[#1e293b]">{i.id} · {i.title} <span className="ml-1 text-[12.5px] font-bold text-[#2272eb]">{i.status}</span></div>
+                {i.why ? <div className="text-[#64748b]">{i.why}</div> : null}
               </div>
             ))}
           </div>
@@ -158,9 +158,9 @@ function CompanyDetail({ co, back }: { co: SjCompany; back: () => void }): JSX.E
       <Section title={`할 일 ${(d.tasks ?? []).length}개`}>
         <div className="space-y-1">
           {(d.tasks ?? []).map((t) => (
-            <div key={t.id} className="flex flex-wrap items-center gap-2 text-[13.5px] text-slate-300">
-              <span className="rounded bg-slate-800 px-1.5 text-[12px] text-slate-500">{TASK_LABEL[t.status] ?? t.status}</span>
-              <span>{t.id}. {t.title}</span><span className="text-slate-400">· {teamName(t.team)}</span>
+            <div key={t.id} className="flex flex-wrap items-center gap-2 text-[13.5px] text-[#334155]">
+              <span className="rounded bg-[#f1f5f9] px-1.5 text-[12px] text-[#64748b]">{TASK_LABEL[t.status] ?? t.status}</span>
+              <span>{t.id}. {t.title}</span><span className="text-[#475569]">· {teamName(t.team)}</span>
             </div>
           ))}
         </div>
@@ -169,8 +169,8 @@ function CompanyDetail({ co, back }: { co: SjCompany; back: () => void }): JSX.E
       {(d.meetings ?? []).length ? (
         <Section title="회의 결정">
           {(d.meetings ?? []).map((m) => (
-            <div key={m.id} className="mb-2 text-[13.5px] text-slate-300">
-              <div className="font-semibold text-slate-200">{m.date} {m.title}</div>
+            <div key={m.id} className="mb-2 text-[13.5px] text-[#334155]">
+              <div className="font-semibold text-[#1e293b]">{m.date} {m.title}</div>
               <ul className="list-disc pl-5">{(m.decisions ?? []).map((x, i) => <li key={i}>{x}</li>)}</ul>
             </div>
           ))}
@@ -180,26 +180,26 @@ function CompanyDetail({ co, back }: { co: SjCompany; back: () => void }): JSX.E
       <Section title="문서">
         <div className="flex flex-wrap gap-1.5">
           {co.docs.map((p) => (
-            <button key={p} type="button" onClick={() => void show(p)} className={['inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[12.5px]', doc?.path === p ? 'border-indigo-400 bg-indigo-50 text-indigo-700' : 'border-slate-800 text-slate-300'].join(' ')}>
+            <button key={p} type="button" onClick={() => void show(p)} className={['inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[12.5px]', doc?.path === p ? 'border-[#7ab0f5] bg-[#e8f3ff] text-[#1b64da]' : 'border-[#e2e8f0] text-[#334155]'].join(' ')}>
               <FileText className="h-3 w-3" /> {p}
             </button>
           ))}
         </div>
         {docErr ? <p className="mt-2 text-[13.5px] text-rose-600">{docErr}</p> : null}
-        {doc ? <pre className="mt-3 max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-slate-950 p-3 text-[13.5px] leading-relaxed text-slate-200">{doc.text}</pre> : null}
+        {doc ? <pre className="mt-3 max-h-[60vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#f8fafc] p-3 text-[13.5px] leading-relaxed text-[#1e293b]">{doc.text}</pre> : null}
       </Section>
     </div>
   )
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }): JSX.Element {
-  return <div className={card}><div className="mb-2 text-[15px] font-semibold text-slate-200">{title}</div>{children}</div>
+  return <div className={card}><div className="mb-2 text-[15px] font-semibold text-[#1e293b]">{title}</div>{children}</div>
 }
 
 type Run = (kind: Parameters<typeof sendCommand>[0], payload: Record<string, unknown>, done: string) => Promise<boolean>
 
 function InboxTab({ items, sent, run }: { items: { co: SjCompany; a: SjAsk }[]; sent: Set<string>; run: Run }): JSX.Element {
-  if (!items.length) return <div className={card}><p className="py-4 text-center text-[15px] text-slate-500">답을 기다리는 질문이 없습니다.</p></div>
+  if (!items.length) return <div className={card}><p className="py-4 text-center text-[15px] text-[#64748b]">답을 기다리는 질문이 없습니다.</p></div>
   return <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{items.map(({ co, a }) => <AskCard key={co.id + a.id} co={co} a={a} sent={sent.has(`${co.id}#${a.id}`)} run={run} />)}</div>
 }
 
@@ -214,20 +214,20 @@ function AskCard({ co, a, sent, run }: { co: SjCompany; a: SjAsk; sent: boolean;
   const isApprove = a.type === '승인'
   return (
     <div className={card + (a.type === '결정' ? 'border-l-4 border-l-amber-400' : 'border-l-4 border-l-blue-500')}>
-      <div className="text-[12.5px] text-slate-500"><span className="mr-1 rounded bg-slate-800 px-1.5 font-bold">{a.type}</span>{co.name}{a.from ? ` · ${a.from}` : ''}</div>
-      <div className="mt-1 font-semibold text-slate-100">{a.key}</div>
-      <p className="mt-1 text-[14.5px] text-slate-300">{a.q}</p>
-      {a.cand ? <p className="mt-1 text-[13.5px] text-slate-500">자료에서 찾은 답: {a.cand.v}</p> : null}
+      <div className="text-[12.5px] text-[#64748b]"><span className="mr-1 rounded bg-[#f1f5f9] px-1.5 font-bold">{a.type}</span>{co.name}{a.from ? ` · ${a.from}` : ''}</div>
+      <div className="mt-1 font-semibold text-[#0e1e3a]">{a.key}</div>
+      <p className="mt-1 text-[14.5px] text-[#334155]">{a.q}</p>
+      {a.cand ? <p className="mt-1 text-[13.5px] text-[#64748b]">자료에서 찾은 답: {a.cand.v}</p> : null}
       {sent ? <p className="mt-3 text-[13.5px] font-semibold text-emerald-600">답을 보냄 — 대표 PC가 반영하면 사라집니다.</p> : (
         <div className="mt-3 space-y-2">
-          {a.options?.length ? <div className="flex flex-wrap gap-1.5">{a.options.map((o) => <button key={o} type="button" disabled={busy} onClick={() => void answer('answer', o)} className="rounded-full border border-slate-700 px-3 py-1 text-[13.5px] text-slate-300 hover:bg-slate-950">{o}</button>)}</div> : null}
+          {a.options?.length ? <div className="flex flex-wrap gap-1.5">{a.options.map((o) => <button key={o} type="button" disabled={busy} onClick={() => void answer('answer', o)} className="rounded-full border border-[#cbd5e1] px-3 py-1 text-[13.5px] text-[#334155] hover:bg-[#f8fafc]">{o}</button>)}</div> : null}
           <input value={text} onChange={(e) => setText(e.target.value)} maxLength={600} placeholder={isApprove ? '메모 (선택)' : '답을 적어 주세요'} className={input} />
           <div className="flex flex-wrap gap-1.5">
             {a.cand ? <button type="button" disabled={busy} onClick={() => void answer('confirm', '')} className={btn + ' bg-[#2272eb] text-white'}>맞음</button> : null}
             {isApprove
               ? <button type="button" disabled={busy} onClick={() => void answer('approve', text)} className={btn + ' bg-[#2272eb] text-white'}>승인</button>
               : <button type="button" disabled={busy || !text.trim()} onClick={() => void answer('answer', text)} className={btn + ' bg-[#2272eb] text-white'}>답하기</button>}
-            <button type="button" disabled={busy} onClick={() => void answer('reject', text)} className={btn + ' border border-slate-700 text-slate-300'}>안 하기(반려)</button>
+            <button type="button" disabled={busy} onClick={() => void answer('reject', text)} className={btn + ' border border-[#cbd5e1] text-[#334155]'}>안 하기(반려)</button>
           </div>
         </div>
       )}
@@ -275,7 +275,7 @@ function CommandTab({ companies, status, run }: { companies: SjCompany[]; status
         ))}
       </div>
       {kind !== 'company' ? (
-        <label className="block text-[13.5px] text-slate-500">회사
+        <label className="block text-[13.5px] text-[#64748b]">회사
           <select value={co} onChange={(e) => setCo(e.target.value)} className={input + ' mt-1'}>
             <option value="">회사를 골라 주세요</option>
             {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -283,10 +283,10 @@ function CommandTab({ companies, status, run }: { companies: SjCompany[]; status
         </label>
       ) : null}
       {kind !== 'apply' ? (
-        <label className="block text-[13.5px] text-slate-500">{kind === 'company' ? '어떤 회사를 만들까요?' : kind === 'meeting' ? '회의 안건' : '할 일 번호나 팀 (비우면 할 일 전부)'}
+        <label className="block text-[13.5px] text-[#64748b]">{kind === 'company' ? '어떤 회사를 만들까요?' : kind === 'meeting' ? '회의 안건' : '할 일 번호나 팀 (비우면 할 일 전부)'}
           <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={2} placeholder={kind === 'company' ? '예: 광주 동네 반려견 산책 대행 회사' : kind === 'meeting' ? '예: 첫 고객 찾기' : '예: 3 5'} className={input + ' mt-1'} />
         </label>
-      ) : <p className="text-[13.5px] text-slate-500">결재함에 답한 사실을 그 회사 결과물에 반영합니다.</p>}
+      ) : <p className="text-[13.5px] text-[#64748b]">결재함에 답한 사실을 그 회사 결과물에 반영합니다.</p>}
       {kind === 'company' ? (
         <>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -294,24 +294,24 @@ function CommandTab({ companies, status, run }: { companies: SjCompany[]; status
             <input value={region} onChange={(e) => setRegion(e.target.value)} maxLength={60} placeholder="지역 (예: 광주)" className={input} />
           </div>
           <textarea value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1200} rows={2} placeholder="대표가 아는 사실 — 하는 일, 고객, 강점, 예산 등 (모르면 비움, 지어내지 않음)" className={input} />
-          <div className="flex flex-wrap items-center gap-3 text-[13.5px] text-slate-300">
-            <label>팀 <select value={teams} onChange={(e) => setTeams(e.target.value)} className="ml-1 rounded-lg border border-slate-800 px-2 py-1 text-slate-200">
+          <div className="flex flex-wrap items-center gap-3 text-[13.5px] text-[#334155]">
+            <label>팀 <select value={teams} onChange={(e) => setTeams(e.target.value)} className="ml-1 rounded-lg border border-[#e2e8f0] px-2 py-1 text-[#1e293b]">
               <option value="auto">알아서 고르기 (추천)</option><option value="5">알아서 (최대 5팀)</option><option value="6">알아서 (최대 6팀)</option><option value="7">알아서 (최대 7팀)</option>
               <option value="pick" disabled={!catalog.length}>직접 고르기{catalog.length ? '' : ' (PC 연결 뒤 가능)'}</option>
             </select></label>
             <label className="inline-flex items-center gap-1"><input type="checkbox" checked={firstWork} onChange={(e) => setFirstWork(e.target.checked)} /> 첫 결과물까지 만들기</label>
             <label className="inline-flex items-center gap-1"><input type="checkbox" checked={test} onChange={(e) => setTest(e.target.checked)} /> 시험용 가상 회사</label>
           </div>
-          <p className="text-[12.5px] text-slate-500">{teams === 'pick' ? '고른 팀을 모두 넣고' : '60개 팀 중 이 회사에 꼭 맞는 팀만 이유와 함께 고르고'}, 팀들이 아이디어를 내고 견줘 하나를 고른 뒤 {firstWork ? '첫 결과물까지 만듭니다.' : '할 일까지만 정합니다.'}</p>
+          <p className="text-[12.5px] text-[#64748b]">{teams === 'pick' ? '고른 팀을 모두 넣고' : '60개 팀 중 이 회사에 꼭 맞는 팀만 이유와 함께 고르고'}, 팀들이 아이디어를 내고 견줘 하나를 고른 뒤 {firstWork ? '첫 결과물까지 만듭니다.' : '할 일까지만 정합니다.'}</p>
           {teams === 'pick' ? (
-            <div className="space-y-2 rounded-lg border border-slate-800 p-2">
-              <p className="text-[12.5px] text-slate-500">고른 팀 {picked.size}개 (검토팀은 항상 들어감)</p>
+            <div className="space-y-2 rounded-lg border border-[#e2e8f0] p-2">
+              <p className="text-[12.5px] text-[#64748b]">고른 팀 {picked.size}개 (검토팀은 항상 들어감)</p>
               {depts.map((d) => (
-                <details key={d} className="rounded border border-slate-800 p-1.5">
-                  <summary className="cursor-pointer text-[13.5px] font-semibold text-slate-200">{d} {catalog.filter((t) => t.dept === d && picked.has(t.id)).length}/{catalog.filter((t) => t.dept === d).length}</summary>
+                <details key={d} className="rounded border border-[#e2e8f0] p-1.5">
+                  <summary className="cursor-pointer text-[13.5px] font-semibold text-[#1e293b]">{d} {catalog.filter((t) => t.dept === d && picked.has(t.id)).length}/{catalog.filter((t) => t.dept === d).length}</summary>
                   <div className="mt-1 grid grid-cols-1 gap-1 sm:grid-cols-2">
                     {catalog.filter((t) => t.dept === d).map((t) => (
-                      <label key={t.id} className="flex items-start gap-1.5 text-[13.5px] text-slate-300"><input type="checkbox" checked={picked.has(t.id)} disabled={t.id === 'risk'} onChange={() => toggle(t.id)} /><span><b>{t.name}</b>{t.does ? <span className="block text-[12.5px] text-slate-400">{t.does}</span> : null}</span></label>
+                      <label key={t.id} className="flex items-start gap-1.5 text-[13.5px] text-[#334155]"><input type="checkbox" checked={picked.has(t.id)} disabled={t.id === 'risk'} onChange={() => toggle(t.id)} /><span><b>{t.name}</b>{t.does ? <span className="block text-[12.5px] text-[#475569]">{t.does}</span> : null}</span></label>
                     ))}
                   </div>
                 </details>
@@ -320,32 +320,32 @@ function CommandTab({ companies, status, run }: { companies: SjCompany[]; status
           ) : null}
         </>
       ) : null}
-      <label className="block text-[13.5px] text-slate-500">비용 상한(달러) — 여기에 닿으면 멈춥니다 (조금 넘을 수 있음, 0.5~20)
+      <label className="block text-[13.5px] text-[#64748b]">비용 상한(달러) — 여기에 닿으면 멈춥니다 (조금 넘을 수 있음, 0.5~20)
         <input value={cap} onChange={(e) => setCap(e.target.value)} inputMode="decimal" className={input + ' mt-1 max-w-[10rem]'} />
       </label>
-      <button type="button" disabled={busy || !ok} onClick={() => void submit()} className={btn + ' bg-gradient-to-r from-blue-600 to-indigo-600 text-white'}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} 보내기</button>
-      <p className="text-[12.5px] text-slate-500">보내면 대표 PC가 가져가 Claude Code로 실행합니다. AI 비용은 위 상한 안에서 듭니다.</p>
+      <button type="button" disabled={busy || !ok} onClick={() => void submit()} className={btn + ' bg-[#2272eb] text-white'}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} 보내기</button>
+      <p className="text-[12.5px] text-[#64748b]">보내면 대표 PC가 가져가 Claude Code로 실행합니다. AI 비용은 위 상한 안에서 듭니다.</p>
     </div>
   )
 }
 
 function ProgressTab({ commands, run }: { commands: SjCommand[]; run: Run }): JSX.Element {
   const list = commands.filter((c) => c.kind !== 'stop')
-  if (!list.length) return <div className={card}><p className="py-4 text-center text-[15px] text-slate-500">보낸 명령이 없습니다.</p></div>
+  if (!list.length) return <div className={card}><p className="py-4 text-center text-[15px] text-[#64748b]">보낸 명령이 없습니다.</p></div>
   return (
     <div className={card + ' space-y-2'}>
       {list.map((c) => (
-        <div key={c.id} className="rounded-lg border border-slate-800 bg-slate-950 p-2 text-[13.5px]">
+        <div key={c.id} className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2 text-[13.5px]">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={['rounded px-1.5 text-[12px] font-bold', c.status === 'done' ? 'bg-emerald-50 text-emerald-700' : c.status === 'error' ? 'bg-rose-50 text-rose-700' : c.status === 'running' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-800 text-slate-300'].join(' ')}>{STATUS_LABEL[c.status] ?? c.status}</span>
-            <span className="font-semibold text-slate-200">{KIND_LABEL[c.kind] ?? c.kind}</span>
-            <span className="text-slate-500">{String(c.payload.text ?? c.payload.company ?? '').slice(0, 60)}</span>
-            <span className="ml-auto text-slate-400">{fmt(c.createdAt)}{c.cost != null ? ` · $${c.cost.toFixed(2)}` : ''}</span>
+            <span className={['rounded px-1.5 text-[12px] font-bold', c.status === 'done' ? 'bg-emerald-50 text-emerald-700' : c.status === 'error' ? 'bg-rose-50 text-rose-700' : c.status === 'running' ? 'bg-[#e8f3ff] text-[#1b64da]' : 'bg-[#f1f5f9] text-[#334155]'].join(' ')}>{STATUS_LABEL[c.status] ?? c.status}</span>
+            <span className="font-semibold text-[#1e293b]">{KIND_LABEL[c.kind] ?? c.kind}</span>
+            <span className="text-[#64748b]">{String(c.payload.text ?? c.payload.company ?? '').slice(0, 60)}</span>
+            <span className="ml-auto text-[#475569]">{fmt(c.createdAt)}{c.cost != null ? ` · $${c.cost.toFixed(2)}` : ''}</span>
             {['queued', 'taken', 'running'].includes(c.status) && c.kind !== 'answer' ? (
-              <button type="button" onClick={() => void run('stop', { command: c.id, job: c.jobId }, '멈추기를 보냈습니다.')} className="inline-flex items-center gap-1 rounded border border-slate-700 px-1.5 py-0.5 text-[12.5px] text-slate-300"> 멈추기</button>
+              <button type="button" onClick={() => void run('stop', { command: c.id, job: c.jobId }, '멈추기를 보냈습니다.')} className="inline-flex items-center gap-1 rounded border border-[#cbd5e1] px-1.5 py-0.5 text-[12.5px] text-[#334155]"> 멈추기</button>
             ) : null}
           </div>
-          {c.result ? <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[12.5px] text-slate-300">{c.result}</pre> : null}
+          {c.result ? <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[12.5px] text-[#334155]">{c.result}</pre> : null}
         </div>
       ))}
     </div>
