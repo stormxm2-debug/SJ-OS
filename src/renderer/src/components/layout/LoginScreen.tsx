@@ -1,6 +1,9 @@
 ﻿import { useEffect, useMemo, useRef, useState } from 'react'
-import { LogIn, Loader2, AlertTriangle, KeyRound, Smartphone, FlaskConical, Trash2 } from 'lucide-react'
-import BrandLogo from '@renderer/components/brand/BrandLogo'
+import { LogIn, Loader2, AlertTriangle, FlaskConical, Trash2 } from 'lucide-react'
+import { BRAND } from '@renderer/brand/brand'
+
+// 로그인 화면 마크 — 회사별 배포는 자기 마크, SJ 는 앱 아이콘과 같은 금색 SJ.
+const LOGIN_MARK = BRAND.markUrl || new URL('../../assets/sj-glyph.png', import.meta.url).href
 import { useSession } from '@renderer/navigation/SessionContext'
 import { DEMO_USERS, ROLE_LABEL } from '@renderer/navigation/roleAccess'
 import { validatePassword } from '@renderer/services/commercial/phoneAuthService'
@@ -103,96 +106,118 @@ export default function LoginScreen(): JSX.Element {
   }, [])
 
 
+  const inputBox = 'flex items-center gap-2 rounded-xl border border-[#cbd5e1] bg-white px-3.5 focus-within:border-[#2272eb]'
+  const inputCls = 'w-full bg-transparent py-3 text-[15px] text-[#0e1e3a] placeholder:text-[#94a3b8] focus:outline-none'
+  const smallInput = 'w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[14px] text-[#0e1e3a] placeholder:text-[#94a3b8] focus:outline-none focus:border-[#2272eb]'
+
   return (
-    <div className="flex min-h-screen w-screen items-center justify-center overflow-y-auto bg-gradient-to-br from-[#eef3fb] via-[#f5f8fd] to-[#e9eff9] p-6">
-      <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-white p-7 shadow-lg">
-        <div className="mb-6 flex flex-col items-center gap-1.5">
-          <BrandLogo markClassName="h-12" showTagline wordmarkClassName="text-2xl" />
-          <div className="mt-1 text-xs font-medium text-slate-500">보험 업무 플랫폼 · 로그인</div>
-        </div>
-
-        {/* Primary: phone + password */}
-        <form onSubmit={onLogin} className="space-y-2">
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 px-3">
-            <Smartphone className="h-4 w-4 text-slate-400" />
-            <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="휴대폰 번호" autoComplete="username"
-              className="w-full py-2.5 text-sm text-slate-100 focus:outline-none" />
-          </div>
-          <div className="flex items-center gap-2 rounded-xl border border-slate-800 px-3">
-            <KeyRound className="h-4 w-4 text-slate-400" />
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="비밀번호" autoComplete="current-password"
-              className="w-full py-2.5 text-sm text-slate-100 focus:outline-none" />
-          </div>
-          {/* 자동 로그인 — 이 기기에 번호·비번 저장 (개인 기기 전용) */}
-          <label className="flex cursor-pointer items-start gap-2 px-1 pt-0.5">
-            <input
-              type="checkbox"
-              checked={autoLogin}
-              onChange={(e) => {
-                setAutoLoginOn(e.target.checked)
-                if (!e.target.checked) clearAutoLogin()
-              }}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-indigo-600"
-            />
-            <span className="text-[12px] leading-4 text-slate-400">
-              자동 로그인
-              <span className="ml-1 text-[10px] text-slate-400">· 이 기기에 저장(개인 기기만, 공용 PC 금지)</span>
-            </span>
-          </label>
-          <button type="submit" disabled={busy}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:shadow-md disabled:opacity-60">
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />} 로그인
-          </button>
-        </form>
-
-        {error ? <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-600"><AlertTriangle className="mr-1 inline h-3 w-3" />{error}</div> : null}
-
-        {/* First-password setup (only when phone is registered & not set) */}
-        {setupPhone ? (
-          <div className="mt-3 rounded-xl border border-[#c7d2fe] bg-indigo-50/50 p-3">
-            <div className="text-[12px] font-semibold text-slate-300">새 비밀번호를 설정해 주세요 (처음 로그인 또는 재설정 승인됨).</div>
-            <p className="mt-0.5 text-[11px] text-slate-400">관리자에게 받은 6자리 코드가 필요합니다(처음이면 초대 코드, 비밀번호를 잊었으면 재설정 확인 코드).</p>
-            <input value={resetCode} onChange={(e) => setResetCode(e.target.value)} inputMode="numeric" maxLength={6} placeholder="초대 코드 / 확인 코드 6자리" autoComplete="one-time-code" className="mt-2 w-full rounded-lg border border-slate-800 px-3 py-2 text-sm tracking-widest focus:outline-none" />
-            <input type="password" value={pw1} onChange={(e) => setPw1(e.target.value)} placeholder="새 비밀번호 (8자 이상, 영문+숫자)" className="mt-2 w-full rounded-lg border border-slate-800 px-3 py-2 text-sm focus:outline-none" />
-            <input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="새 비밀번호 확인" className="mt-1.5 w-full rounded-lg border border-slate-800 px-3 py-2 text-sm focus:outline-none" />
-            <button type="button" onClick={() => void onSetup()} disabled={busy} className="mt-2 w-full rounded-lg bg-emerald-600 py-2 text-sm font-semibold text-white disabled:opacity-60">비밀번호 설정</button>
-            {setupMsg ? <p className="mt-2 text-[11px] text-slate-300">{setupMsg}</p> : null}
-          </div>
+    <div className="flex min-h-screen w-screen flex-col overflow-y-auto bg-[#0e1e3a] text-[#0e1e3a] md:flex-row md:bg-white">
+      {/* 브랜드 — 앱 아이콘·시작 화면과 같은 남색 그라데이션 + 금색 SJ */}
+      <div className="flex shrink-0 flex-col items-center justify-center bg-gradient-to-br from-[#0e1e3a] via-[#142c52] to-[#1d3d6e] px-6 pb-14 pt-14 text-center md:min-h-screen md:w-1/2 md:pb-0 md:pt-0">
+        <img src={LOGIN_MARK} alt={BRAND.name || '회사 로고'} draggable={false} className="h-20 w-auto select-none object-contain md:h-28" />
+        <div className="mt-5 text-[26px] font-bold tracking-[0.22em] text-white md:mt-7 md:text-[40px]">{BRAND.name || '회사 이름'}</div>
+        {BRAND.tagline ? (
+          <div className="mt-2 text-[11px] font-semibold tracking-[0.2em] text-[#d9b56a] md:text-[13px]">{BRAND.tagline}</div>
         ) : null}
+      </div>
 
-        {/* Forgot password */}
-        <div className="mt-3 text-center">
-          <button type="button" onClick={() => { setForgotOpen((v) => !v); setForgotMsg(undefined) }} className="text-[12px] font-medium text-indigo-600">비밀번호 찾기</button>
-        </div>
-        {forgotOpen ? (
-          <div className="mt-2 rounded-xl border border-slate-800 bg-slate-950 p-3">
-            <input value={forgotPhone} onChange={(e) => setForgotPhone(e.target.value)} inputMode="tel" placeholder="휴대폰 번호" className="w-full rounded-lg border border-slate-800 px-3 py-2 text-sm focus:outline-none" />
-            <button type="button" onClick={onForgot} className="mt-2 w-full rounded-lg border border-indigo-300 bg-white py-2 text-sm font-semibold text-indigo-600">재설정 요청</button>
-            {forgotMsg ? <p className="mt-2 text-[11px] text-slate-300">{forgotMsg}</p> : null}
+      {/* 로그인 — 모바일은 흰 카드가 위로 살짝 올라온다 */}
+      <div className="-mt-6 flex flex-1 justify-center rounded-t-[28px] bg-white md:mt-0 md:items-center md:rounded-none">
+        <div className="w-full max-w-[400px] px-6 pb-10 pt-8 md:py-10">
+          <div className="flex items-center gap-3">
+            <h1 className="text-[26px] font-extrabold text-[#0e1e3a]">로그인</h1>
+            <span className="h-[2px] w-10 rounded-full bg-[#c9a34e]" />
           </div>
-        ) : null}
+          <p className="mt-1 text-[14px] text-[#64748b]">{BRAND.name || '회사'} 임직원 전용</p>
 
-        <p className="mt-4 text-center text-[11px] text-slate-400">등록된 직원만 이용할 수 있습니다.</p>
+          <form onSubmit={onLogin} className="mt-6 space-y-3">
+            <label className="block">
+              <span className="mb-1.5 block text-[13.5px] font-bold text-[#334155]">휴대폰 번호</span>
+              <div className={inputBox}>
+                <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="휴대폰 번호를 입력해 주세요" autoComplete="username" className={inputCls} />
+              </div>
+            </label>
+            <label className="block">
+              <span className="mb-1.5 block text-[13.5px] font-bold text-[#334155]">비밀번호</span>
+              <div className={inputBox}>
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="비밀번호를 입력해 주세요" autoComplete="current-password" className={inputCls} />
+              </div>
+            </label>
+            {/* 자동 로그인 — 이 기기에 번호·비번 저장 (개인 기기 전용) */}
+            <label className="flex cursor-pointer items-start gap-2 pt-0.5">
+              <input
+                type="checkbox"
+                checked={autoLogin}
+                onChange={(e) => {
+                  setAutoLoginOn(e.target.checked)
+                  if (!e.target.checked) clearAutoLogin()
+                }}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#2272eb]"
+              />
+              <span className="text-[14px] leading-5 text-[#334155]">
+                자동 로그인
+                <span className="ml-1 text-[11.5px] text-[#64748b]">· 개인 기기에서만 (공용 PC 금지)</span>
+              </span>
+            </label>
+            <button type="submit" disabled={busy}
+              className="!mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] py-3.5 text-[16px] font-extrabold text-white transition hover:brightness-110 disabled:opacity-60">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 로그인
+            </button>
+          </form>
 
-        {/* 테스트 빠른 로그인 — 숨긴 주소(?qa=…)에서만. 데모(목 데이터) 모드라 개인정보 노출 0. */}
-        {qaEnabled && !isDemoMode() ? <QaDemoLogin /> : null}
-        {isDemoMode() ? <DemoModeBar /> : null}
+          {error ? (
+            <div className="mt-3 rounded-xl bg-[#ffe4e6] px-3 py-2.5 text-[12.5px] font-semibold text-[#be123c]">
+              <AlertTriangle className="mr-1 inline h-3.5 w-3.5" />{error}
+            </div>
+          ) : null}
 
-        {/* Local dev ONLY (Supabase not configured): demo-user picker. Production has no email login. */}
-        {!supabaseConfigured ? (
-          <div className="mt-4 border-t border-slate-800 pt-3">
-            <div className="rounded-lg border border-slate-800 bg-white p-2">
-              <div className="mb-1 text-[10px] font-semibold text-slate-500">로컬 MVP 로그인 (개발/테스트)</div>
-              <div className="flex flex-wrap gap-1">
-                {DEMO_USERS.map((u) => (
-                  <button key={u.id} type="button" onClick={() => login(u)} className="rounded border border-slate-800 bg-white px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-950">
-                    {u.name}·{ROLE_LABEL[u.role]}
-                  </button>
-                ))}
+          {/* First-password setup (only when phone is registered & not set) */}
+          {setupPhone ? (
+            <div className="mt-4 rounded-2xl bg-[#e0f2fe] p-4">
+              <div className="text-[13.5px] font-bold text-[#075985]">새 비밀번호를 설정해 주세요 (처음 로그인 또는 재설정 승인됨).</div>
+              <p className="mt-0.5 text-[12px] text-[#334155]">관리자에게 받은 6자리 코드가 필요합니다(처음이면 초대 코드, 비밀번호를 잊었으면 재설정 확인 코드).</p>
+              <input value={resetCode} onChange={(e) => setResetCode(e.target.value)} inputMode="numeric" maxLength={6} placeholder="초대 코드 / 확인 코드 6자리" autoComplete="one-time-code" className={`mt-2 tracking-widest ${smallInput}`} />
+              <input type="password" value={pw1} onChange={(e) => setPw1(e.target.value)} placeholder="새 비밀번호 (8자 이상, 영문+숫자)" className={`mt-2 ${smallInput}`} />
+              <input type="password" value={pw2} onChange={(e) => setPw2(e.target.value)} placeholder="새 비밀번호 확인" className={`mt-1.5 ${smallInput}`} />
+              <button type="button" onClick={() => void onSetup()} disabled={busy} className="mt-2.5 w-full rounded-xl bg-[#059669] py-3 text-[14.5px] font-bold text-white disabled:opacity-60">비밀번호 설정</button>
+              {setupMsg ? <p className="mt-2 text-[12px] text-[#334155]">{setupMsg}</p> : null}
+            </div>
+          ) : null}
+
+          {/* Forgot password */}
+          <div className="mt-4 text-center">
+            <button type="button" onClick={() => { setForgotOpen((v) => !v); setForgotMsg(undefined) }} className="text-[14px] font-semibold text-[#475569] hover:text-[#2272eb]">비밀번호 찾기</button>
+          </div>
+          {forgotOpen ? (
+            <div className="mt-2 rounded-2xl bg-[#f1f5f9] p-3.5">
+              <input value={forgotPhone} onChange={(e) => setForgotPhone(e.target.value)} inputMode="tel" placeholder="휴대폰 번호" className={smallInput} />
+              <button type="button" onClick={onForgot} className="mt-2 w-full rounded-xl border border-[#2272eb] bg-white py-2.5 text-[14px] font-bold text-[#2272eb]">재설정 요청</button>
+              {forgotMsg ? <p className="mt-2 text-[12px] text-[#334155]">{forgotMsg}</p> : null}
+            </div>
+          ) : null}
+
+          <div className="mt-5 border-t border-[#e2e8f0] pt-4 text-center text-[12.5px] text-[#64748b]">등록된 직원만 이용할 수 있습니다.</div>
+
+          {/* 테스트 빠른 로그인 — 숨긴 주소(?qa=…)에서만. 데모(목 데이터) 모드라 개인정보 노출 0. */}
+          {qaEnabled && !isDemoMode() ? <QaDemoLogin /> : null}
+          {isDemoMode() ? <DemoModeBar /> : null}
+
+          {/* Local dev ONLY (Supabase not configured): demo-user picker. Production has no email login. */}
+          {!supabaseConfigured ? (
+            <div className="mt-4 border-t border-[#e2e8f0] pt-3">
+              <div className="rounded-xl border border-[#e2e8f0] bg-white p-2">
+                <div className="mb-1 text-[11px] font-semibold text-[#64748b]">로컬 MVP 로그인 (개발/테스트)</div>
+                <div className="flex flex-wrap gap-1">
+                  {DEMO_USERS.map((u) => (
+                    <button key={u.id} type="button" onClick={() => login(u)} className="rounded-lg border border-[#e2e8f0] bg-white px-2 py-1 text-[11.5px] text-[#334155] hover:bg-[#f1f5f9]">
+                      {u.name}·{ROLE_LABEL[u.role]}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
     </div>
   )
