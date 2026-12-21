@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2, PhoneCall, PhoneOff, Send } from 'lucide-react'
+import { Loader2, Mic, MicOff, PhoneCall, PhoneOff, Send, Volume2, VolumeX } from 'lucide-react'
 import { BRAND } from '@renderer/brand/brand'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { listMyLeads, type Lead } from '@renderer/services/commercial/leadService'
@@ -59,6 +59,27 @@ const maskPhone = (p: string): string => {
 
 const QUICK = ['목요일 오후 2시요', '내일이요', '네, 좋아요', '보험 많아서 안 할래요', '그냥 눌러본 거예요', '보험료 얼마예요?', '그래도 안 해요', '전화하지 마세요']
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// 브라우저 음성 — AI 말하기(speechSynthesis) + 말로 대답하기(SpeechRecognition, 크롬·엣지)
+const SR_CLASS: any = typeof window !== 'undefined' ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : undefined
+const CAN_SPEAK = typeof window !== 'undefined' && 'speechSynthesis' in window
+const VOICE_KEY = 'sj_ai_call_voice'
+const loadVoice = (): boolean => {
+  try {
+    return localStorage.getItem(VOICE_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+const koVoice = (): SpeechSynthesisVoice | null => {
+  try {
+    const vs = window.speechSynthesis.getVoices()
+    return vs.find((v) => v.lang?.toLowerCase().startsWith('ko')) ?? null
+  } catch {
+    return null
+  }
+}
+
 const OUTCOME_STYLE: Record<CallOutcome, string> = {
   booked: 'border-[#a7f3d0] bg-[#ecfdf5] text-[#065f46]',
   recall: 'border-[#fde68a] bg-[#fffbeb] text-[#92400e]',
@@ -85,6 +106,137 @@ export default function AiCallPage(): JSX.Element {
   const [startedAt, setStartedAt] = useState<number>(0)
   const [, setTick] = useState(0)
   const bottomRef = useRef<HTMLDivElement | null>(null)
+
+  // 음성
+  const voiceSupported = CAN_SPEAK
+  const [voice, setVoiceState] = useState<boolean>(() => CAN_SPEAK && loadVoice())
+  const [listening, setListening] = useState(false)
+  const [micError, setMicError] = useState('')
+  const recRef = useRef<any>(null)
+  const spokenRef = useRef(0)
+  const sendRef = useRef<(t: string) => void>(() => undefined)
+  const liveRef = useRef<{ voice: boolean; active: boolean }>({ voice: false, active: false })
+  liveRef.current = { voice, active: Boolean(current) && call.phase !== 'done' }
+
+  const stopListen = (): void => {
+    try {
+      recRef.current?.abort?.()
+    } catch {
+      /* ignore */
+    }
+    recRef.current = null
+    setListening(false)
+  }
+
+  const startListen = (): void => {
+    if (!SR_CLASS || !liveRef.current.active) return
+    stopListen()
+    setMicError('')
+    let rec: any
+    try {
+      rec = new SR_CLASS()
+    } catch {
+      setMicError('이 브라우저는 말로 대답하기를 지원하지 않습니다. 크롬·엣지를 써 주세요.')
+      return
+    }
+    rec.lang = 'ko-KR'
+    rec.interimResults = true
+    rec.continuous = false
+    rec.onresult = (e: any) => {
+      let text = ''
+      let final = false
+      for (let i = e.resultIndex; i < e.results.length; i += 1) {
+        text += e.results[i][0]?.transcript ?? ''
+        if (e.results[i].isFinal) final = true
+      }
+      if (final) {
+        setInput('')
+        setListening(false)
+        sendRef.current(text)
+      } else setInput(text)
+    }
+    rec.onerror = (e: any) => {
+      setListening(false)
+      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') setMicError('마이크 사용을 허용해 주세요 (주소창 왼쪽 자물쇠 → 마이크 허용).')
+    }
+    rec.onend = () => setListening(false)
+    recRef.current = rec
+    try {
+      rec.start()
+      setListening(true)
+    } catch {
+      setListening(false)
+    }
+  }
+
+  const speak = (text: string): void => {
+    if (!CAN_SPEAK) return
+    try {
+      const u = new SpeechSynthesisUtterance(text)
+      u.lang = 'ko-KR'
+      const v = koVoice()
+      if (v) u.voice = v
+      u.rate = 1.05
+      u.onend = () => {
+        const ss = window.speechSynthesis
+        // AI 말이 다 끝나면 자동으로 마이크를 켠다 (음성 통화 중일 때)
+        if (!ss.speaking && !ss.pending && liveRef.current.voice && liveRef.current.active) startListen()
+      }
+      window.speechSynthesis.speak(u)
+    } catch {
+      /* 음성 실패는 글자로만 진행 */
+    }
+  }
+
+  const setVoice = (on: boolean): void => {
+    setVoiceState(on)
+    try {
+      localStorage.setItem(VOICE_KEY, on ? '1' : '0')
+    } catch {
+      /* ignore */
+    }
+    if (!on) {
+      try {
+        window.speechSynthesis.cancel()
+      } catch {
+        /* ignore */
+      }
+      stopListen()
+    } else {
+      spokenRef.current = lines.length
+      if (current && call.phase !== 'done') startListen()
+    }
+  }
+
+  // 새 AI 말은 소리로 읽는다 (차례대로 — 끝인사도 끝까지)
+  useEffect(() => {
+    if (lines.length < spokenRef.current) spokenRef.current = 0
+    if (voice) {
+      for (let i = spokenRef.current; i < lines.length; i += 1) {
+        const l = lines[i]
+        if (l.who === 'ai' && !l.text.startsWith('(')) speak(l.text)
+      }
+    }
+    spokenRef.current = lines.length
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines])
+
+  // 화면을 떠나면 소리·마이크를 끈다
+  useEffect(
+    () => () => {
+      try {
+        window.speechSynthesis.cancel()
+      } catch {
+        /* ignore */
+      }
+      try {
+        recRef.current?.abort?.()
+      } catch {
+        /* ignore */
+      }
+    },
+    []
+  )
 
   useEffect(() => {
     let alive = true
@@ -146,6 +298,7 @@ export default function AiCallPage(): JSX.Element {
 
   const send = (raw?: string): void => {
     if (!current || call.phase === 'done') return
+    if (raw === undefined || recRef.current) stopListen()
     const text = (raw ?? input).trim()
     if (!text) return
     const step = nextTurn(call, text, ctxFor(current))
@@ -155,8 +308,16 @@ export default function AiCallPage(): JSX.Element {
     if (step.state.phase === 'done') finish(current, step.state)
   }
 
+  sendRef.current = (t: string) => send(t)
+
   const hangUp = (): void => {
     if (!current || call.phase === 'done') return
+    try {
+      window.speechSynthesis.cancel()
+    } catch {
+      /* ignore */
+    }
+    stopListen()
     const st: CallState = { ...call, phase: 'done', outcome: 'recall' }
     setLines((l) => [...l, { who: 'ai', text: '(통화 종료 — 부재·끊김으로 다시 전화)' }])
     setCall(st)
@@ -189,7 +350,7 @@ export default function AiCallPage(): JSX.Element {
   return (
     <div className="space-y-4 text-[#0e1e3a]">
       <div className="rounded-[18px] bg-[#fef3c7] px-4 py-3 text-[13.5px] font-semibold leading-relaxed text-[#92400e]">
-        연습 통화입니다 — 실제로 전화를 걸지 않고, 일정표·DB에도 저장하지 않습니다. 고객 역할로 아래에 말을 입력해 보세요.
+        연습 통화입니다 — 실제로 전화를 걸지 않고, 일정표·DB에도 저장하지 않습니다. 고객 역할로 말하거나(마이크) 입력해 보세요. [음성 통화]를 켜면 AI가 소리로 말하고, 다 말하면 마이크가 자동으로 켜집니다.
         AI는 첫마디에 AI 안내원·녹음을 밝히고, 거절하면 <b>한 번만</b> 다시 권하고, 상품·보험료 얘기는 하지 않습니다.
       </div>
 
@@ -240,7 +401,23 @@ export default function AiCallPage(): JSX.Element {
 
         {/* ② 통화 중 */}
         <div className={`${card} flex min-h-[520px] flex-col`}>
-          <h2 className="text-[18px] font-extrabold text-[#0e1e3a]">통화 중</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[18px] font-extrabold text-[#0e1e3a]">통화 중</h2>
+            {voiceSupported ? (
+              <button
+                type="button"
+                onClick={() => setVoice(!voice)}
+                className={[
+                  'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-bold transition',
+                  voice ? 'bg-[#2272eb] text-white' : 'bg-[#f1f5f9] text-[#334155]'
+                ].join(' ')}
+              >
+                {voice ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />} 음성 통화 {voice ? '켜짐' : '꺼짐'}
+              </button>
+            ) : (
+              <span className="text-[12px] text-[#64748b]">이 브라우저는 음성을 지원하지 않습니다</span>
+            )}
+          </div>
           {current ? (
             <>
               <div className="mt-3 flex items-center gap-3 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3">
@@ -298,16 +475,31 @@ export default function AiCallPage(): JSX.Element {
                       send()
                     }}
                   >
+                    {SR_CLASS ? (
+                      <button
+                        type="button"
+                        onClick={() => (listening ? stopListen() : startListen())}
+                        aria-label={listening ? '듣기 멈추기' : '말로 대답하기'}
+                        className={[
+                          'inline-flex shrink-0 items-center justify-center rounded-xl px-3.5 text-white transition',
+                          listening ? 'animate-pulse bg-[#e11d48]' : 'bg-[#0e1e3a]'
+                        ].join(' ')}
+                      >
+                        {listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+                      </button>
+                    ) : null}
                     <input
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
-                      placeholder="고객 역할로 입력 — 예: 금요일 오후 3시요"
+                      placeholder={listening ? '듣는 중… 고객 역할로 말씀하세요' : '고객 역할로 입력 — 예: 금요일 오후 3시요'}
                       className="min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3.5 py-3 text-[15px] text-[#0e1e3a] placeholder:text-[#94a3b8] focus:border-[#2272eb] focus:outline-none"
                     />
                     <button type="submit" className="inline-flex items-center gap-1 rounded-xl bg-[#2272eb] px-4 text-[15px] font-bold text-white">
                       <Send className="h-4 w-4" /> 보내기
                     </button>
                   </form>
+                  {listening ? <p className="mt-1.5 text-[12.5px] font-semibold text-[#e11d48]">● 듣는 중 — 말을 마치면 자동으로 보냅니다</p> : null}
+                  {micError ? <p className="mt-1.5 text-[12.5px] font-semibold text-[#be123c]">{micError}</p> : null}
                 </>
               ) : (
                 <div className="mt-3 text-center text-[13.5px] font-semibold text-[#64748b]">통화가 끝났습니다{queue.length ? ' — 다음 고객에게 거는 중…' : ''}</div>
