@@ -612,41 +612,43 @@ export async function buildGridWorkbook(g: CoverageGrid, meta: { customerName: s
 }
 
 /**
- * 보장분석표 한 장 — 이전(기존 보험)과 이후(새 설계)를 한 시트에 나란히.
- * 칸: 기존 합계(질병|상해) · 보장범위 · 담보내용 · 이후 합계(질병|상해) · 기존 보험 증권마다 두 칸 · 이후 보험 증권마다 두 칸.
+ * 보장분석표 한 장 — 이전(기존 보험)과 이후(새 설계)를 한 시트에 좌우 대칭으로 나란히.
+ * 칸: 기존 보험 증권마다 두 칸 · 기존 합계(질병|상해) · 보장범위 · 담보내용 · 이후 합계(질병|상해) · 이후 보험 증권마다 두 칸.
  * 기존 보험 증권이 있으면 위에 '기존 보험 / 이후 보험' 묶음 머리줄을 한 줄 더 둔다.
  */
 function addGridSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: { customerName: string; staffName?: string; date?: string; includeExtra?: boolean }): void {
   const beforePlans = g.beforePlans ?? []
   const B = beforePlans.length
   const P = g.plans.length
-  const C_BEFORE = 1
-  const C_GROUP = 3
-  const C_LABEL = 4
-  const C_AFTER = 5
-  const C_BEFORE_PLAN = 7
-  const C_AFTER_PLAN = 7 + B * 2
-  const lastCol = 6 + (B + P) * 2
+  // 좌우 대칭 — 왼쪽: 기존 보험(이전) 증권별 → 기존 합계 | 가운데: 보장범위 · 담보내용 | 오른쪽: 이후 합계 → 이후 보험(신규) 증권별
+  const C_BEFORE_PLAN = 1
+  const C_BEFORE = C_BEFORE_PLAN + B * 2
+  const C_GROUP = C_BEFORE + 2
+  const C_LABEL = C_GROUP + 1
+  const C_AFTER = C_LABEL + 1
+  const C_AFTER_PLAN = C_AFTER + 2
+  const lastCol = C_AFTER_PLAN + P * 2 - 1
   const twoGroups = B > 0 && P > 0
   const headTop = 3
   const headBottom = twoGroups ? 5 : 4
   const rowName = twoGroups ? 4 : 3
   const rowSub = rowName + 1
 
-  const ws = wb.addWorksheet('보장분석표', { views: [{ state: 'frozen', xSplit: 4, ySplit: headBottom }] })
+  const ws = wb.addWorksheet('보장분석표', { views: [{ state: 'frozen', xSplit: C_LABEL, ySplit: headBottom }] })
   const thin = { style: 'thin' as const, color: { argb: ARGB('#7f7f7f') } }
   const border = { top: thin, left: thin, bottom: thin, right: thin }
   const fill = (hex: string): import('exceljs').Fill => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: ARGB(hex) } })
   const font = (o: { bold?: boolean; color?: string; size?: number } = {}): Partial<import('exceljs').Font> => ({ name: '맑은 고딕', size: o.size ?? 10, bold: o.bold, color: { argb: ARGB(o.color ?? '#000000') } })
-  type St = { bg?: string; color?: string; bold?: boolean; align?: 'left' | 'right' | 'center'; size?: number; wrap?: boolean }
+  type St = { bg?: string; color?: string; bold?: boolean; size?: number; wrap?: boolean }
   const meter = new ColWidthMeter()
+  // 모든 칸 글자는 가운데 정렬 (가로·세로 모두 가운데)
   const set = (r: number, c: number, v: string | number, o: St = {}, c2?: number): void => {
     if (c2 && c2 > c) ws.mergeCells(r, c, r, c2)
     const cell = ws.getCell(r, c)
     cell.value = v
     if (o.bg) cell.fill = fill(o.bg)
     cell.font = font({ bold: o.bold, color: o.color, size: o.size })
-    cell.alignment = { horizontal: o.align ?? 'center', vertical: 'middle', wrapText: o.wrap ?? String(v).includes('\n') }
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: o.wrap ?? String(v).includes('\n') }
     for (let k = c; k <= (c2 ?? c); k++) ws.getCell(r, k).border = border
     meter.merged(c, c2 ?? c, String(v), o.bold)
   }
@@ -663,7 +665,7 @@ function addGridSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: { c
   set(1, 1, '보 장 분 석 표', { bold: true, size: 15 }, lastCol)
   ws.getRow(1).height = 30
   const saveTxt = diff < 0 ? `매달 ${Math.abs(diff).toLocaleString('ko-KR')}원 절약` : diff > 0 ? `매달 ${diff.toLocaleString('ko-KR')}원 증가` : '보험료 동일'
-  set(2, 1, `고객 ${meta.customerName || '고객'}  |  ${date}${meta.staffName ? `  |  ${meta.staffName}` : ''}  |  단위 만원  |  보험료 ${g.beforePremium.toLocaleString('ko-KR')}원 → ${after.toLocaleString('ko-KR')}원 (${saveTxt})`, { align: 'left', size: 9.5, color: '#334155' }, lastCol)
+  set(2, 1, `고객 ${meta.customerName || '고객'}  |  ${date}${meta.staffName ? `  |  ${meta.staffName}` : ''}  |  단위 만원  |  보험료 ${g.beforePremium.toLocaleString('ko-KR')}원 → ${after.toLocaleString('ko-KR')}원 (${saveTxt})`, { size: 9.5, color: '#334155' }, lastCol)
 
   // 머리 — 기존 합계 · 보장범위 · 담보내용 · 이후 합계
   const head = (c: number, c2: number, v: string): void => {
@@ -692,7 +694,7 @@ function addGridSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: { c
       for (let k = c; k <= c2; k++) ws.getCell(headTop, k).border = border
       meter.merged(c, c2, v, true)
     }
-    groupHead(C_BEFORE_PLAN, C_AFTER_PLAN - 1, '기존 보험 (이전)', PINK, '#7f1f1f')
+    groupHead(C_BEFORE_PLAN, C_BEFORE - 1, '기존 보험 (이전)', PINK, '#7f1f1f')
     groupHead(C_AFTER_PLAN, lastCol, '이후 보험 (신규)', GREEN, '#14532d')
     ws.getRow(headTop).height = 18
   }
@@ -718,7 +720,7 @@ function addGridSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: { c
     return row.key === 'silson' && t.includes(' · ') ? t.replace(' · ', '\n') : t
   }
   const beforeCell = (rr: number, text: string, c: number, c2?: number): void =>
-    set(rr, c, text, { bg: PINK, bold: true, align: 'right', color: text === '없음' ? '#c00000' : '#000000' }, c2)
+    set(rr, c, text, { bg: PINK, bold: true, color: text === '없음' ? '#c00000' : '#000000' }, c2)
   const beforeText = (row: GridRow, v: GridValue): string => (isSet(v) ? wrapSilson(row, v) : '없음')
   for (const row of rows) {
     if (row.pairId && row.side === 1) continue
@@ -727,12 +729,12 @@ function addGridSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: { c
       // 질병 / 상해 머리줄
       if (!groupStart.has(grp)) groupStart.set(grp, r)
       const sub: St = { bg: '#f2f2f2', bold: true, size: 9.5 }
-      set(r, 1, '질병', { ...sub, bg: PINK })
-      set(r, 2, '상해', { ...sub, bg: PINK })
-      set(r, 3, grp, { bold: true })
-      set(r, 4, '질병 / 상해', sub)
-      set(r, 5, '질병', { ...sub, bg: GREEN })
-      set(r, 6, '상해', { ...sub, bg: GREEN })
+      set(r, C_BEFORE, '질병', { ...sub, bg: PINK })
+      set(r, C_BEFORE + 1, '상해', { ...sub, bg: PINK })
+      set(r, C_GROUP, grp, { bold: true })
+      set(r, C_LABEL, '질병 / 상해', sub)
+      set(r, C_AFTER, '질병', { ...sub, bg: GREEN })
+      set(r, C_AFTER + 1, '상해', { ...sub, bg: GREEN })
       beforePlans.forEach((_, i) => {
         set(r, C_BEFORE_PLAN + i * 2, '질병', sub)
         set(r, C_BEFORE_PLAN + i * 2 + 1, '상해', sub)
@@ -746,35 +748,35 @@ function addGridSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: { c
       r++
     }
     if (!groupStart.has(grp)) groupStart.set(grp, r)
-    set(r, 3, grp, { bold: true })
-    set(r, 4, row.label, { bold: true })
+    set(r, C_GROUP, grp, { bold: true })
+    set(r, C_LABEL, row.label, { bold: true })
     if (row.pairId) {
       const other = pairLookup.get(row.pairId)
-      beforeCell(r, beforeText(row, row.before), 1)
-      beforeCell(r, other ? beforeText(other, other.before) : '없음', 2)
-      set(r, 5, numOrText(afterValue(row)) || '0', { bg: GREEN, bold: true, align: 'right' })
-      set(r, 6, numOrText(other ? afterValue(other) : null) || '0', { bg: GREEN, bold: true, align: 'right' })
+      beforeCell(r, beforeText(row, row.before), C_BEFORE)
+      beforeCell(r, other ? beforeText(other, other.before) : '없음', C_BEFORE + 1)
+      set(r, C_AFTER, numOrText(afterValue(row)) || '0', { bg: GREEN, bold: true })
+      set(r, C_AFTER + 1, numOrText(other ? afterValue(other) : null) || '0', { bg: GREEN, bold: true })
       beforePlans.forEach((_, i) => {
         const c = C_BEFORE_PLAN + i * 2
-        set(r, c, numOrText(row.beforeBy?.[i] ?? null), { align: 'right' })
-        set(r, c + 1, numOrText(other?.beforeBy?.[i] ?? null), { align: 'right' })
+        set(r, c, numOrText(row.beforeBy?.[i] ?? null))
+        set(r, c + 1, numOrText(other?.beforeBy?.[i] ?? null))
       })
       g.plans.forEach((_, i) => {
         const c = C_AFTER_PLAN + i * 2
-        set(r, c, numOrText(row.plans[i] ?? null), { align: 'right' })
-        set(r, c + 1, numOrText(other?.plans[i] ?? null), { align: 'right' })
+        set(r, c, numOrText(row.plans[i] ?? null))
+        set(r, c + 1, numOrText(other?.plans[i] ?? null))
       })
     } else {
-      beforeCell(r, beforeText(row, row.before), 1, 2)
+      beforeCell(r, beforeText(row, row.before), C_BEFORE, C_BEFORE + 1)
       const av = afterValue(row)
-      set(r, 5, row.label === '실비' && !isSet(av) && isSet(row.before) ? '기존 유지' : wrapSilson(row, av) || '0', { bg: GREEN, bold: true, align: 'right' }, 6)
+      set(r, C_AFTER, row.label === '실비' && !isSet(av) && isSet(row.before) ? '기존 유지' : wrapSilson(row, av) || '0', { bg: GREEN, bold: true }, C_AFTER + 1)
       beforePlans.forEach((_, i) => {
         const c = C_BEFORE_PLAN + i * 2
-        set(r, c, wrapSilson(row, row.beforeBy?.[i] ?? null), { align: 'right' }, c + 1)
+        set(r, c, wrapSilson(row, row.beforeBy?.[i] ?? null), {}, c + 1)
       })
       g.plans.forEach((_, i) => {
         const c = C_AFTER_PLAN + i * 2
-        set(r, c, wrapSilson(row, row.plans[i] ?? null), { align: 'right' }, c + 1)
+        set(r, c, wrapSilson(row, row.plans[i] ?? null), {}, c + 1)
       })
     }
     const silsonBreak = row.key === 'silson' && [row.before, afterValue(row), ...(row.beforeBy ?? []), ...row.plans].some((v) => typeof v === 'string' && v.includes(' · '))
@@ -785,20 +787,20 @@ function addGridSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: { c
   const starts = [...groupStart.entries()]
   starts.forEach(([, st], i) => {
     const end = (starts[i + 1]?.[1] ?? r) - 1
-    if (end > st) ws.mergeCells(st, 3, end, 3)
+    if (end > st) ws.mergeCells(st, C_GROUP, end, C_GROUP)
   })
   // 보험료
-  set(r, 1, g.beforePremium.toLocaleString('ko-KR'), { bg: GRAY, bold: true, align: 'right' }, 2)
-  set(r, 3, '보험료', { bg: GRAY, bold: true })
-  set(r, 4, '보험료 합계', { bg: GRAY, bold: true })
-  set(r, 5, after.toLocaleString('ko-KR'), { bg: GRAY, bold: true, align: 'right' }, 6)
+  set(r, C_BEFORE, g.beforePremium.toLocaleString('ko-KR'), { bg: GRAY, bold: true }, C_BEFORE + 1)
+  set(r, C_GROUP, '보험료', { bg: GRAY, bold: true })
+  set(r, C_LABEL, '보험료 합계', { bg: GRAY, bold: true })
+  set(r, C_AFTER, after.toLocaleString('ko-KR'), { bg: GRAY, bold: true }, C_AFTER + 1)
   beforePlans.forEach((p, i) => {
     const c = C_BEFORE_PLAN + i * 2
-    set(r, c, p.premium ? p.premium.toLocaleString('ko-KR') : '', { bg: GRAY, bold: true, align: 'right' }, c + 1)
+    set(r, c, p.premium ? p.premium.toLocaleString('ko-KR') : '', { bg: GRAY, bold: true }, c + 1)
   })
   g.plans.forEach((p, i) => {
     const c = C_AFTER_PLAN + i * 2
-    set(r, c, p.premium ? p.premium.toLocaleString('ko-KR') : '', { bg: GRAY, bold: true, align: 'right' }, c + 1)
+    set(r, c, p.premium ? p.premium.toLocaleString('ko-KR') : '', { bg: GRAY, bold: true }, c + 1)
   })
   ws.getRow(r).height = 22
 
@@ -991,13 +993,14 @@ function addSimpleSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: {
   const border = { top: thin, left: thin, bottom: thin, right: thin }
   const fill = (hex: string): import('exceljs').Fill => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: ARGB(hex) } })
   const meter = new ColWidthMeter()
-  const put = (r: number, c: number, v: string, o: { bg?: string; color?: string; bold?: boolean; size?: number; align?: 'left' | 'right' | 'center' } = {}, c2?: number): void => {
+  // 모든 칸 글자는 가운데 정렬 (가로·세로 모두 가운데)
+  const put = (r: number, c: number, v: string, o: { bg?: string; color?: string; bold?: boolean; size?: number } = {}, c2?: number): void => {
     if (c2 && c2 > c) ws.mergeCells(r, c, r, c2)
     const cell = ws.getCell(r, c)
     cell.value = v
     if (o.bg) cell.fill = fill(o.bg)
     cell.font = { name: '맑은 고딕', size: o.size ?? 11, bold: o.bold, color: { argb: ARGB(o.color ?? '#0e1e3a') } }
-    cell.alignment = { horizontal: o.align ?? 'left', vertical: 'middle', wrapText: true, indent: o.align === 'center' ? 0 : 1 }
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
     for (let k = c; k <= (c2 ?? c); k++) ws.getCell(r, k).border = border
     meter.merged(c, c2 ?? c, v, o.bold)
   }
@@ -1009,7 +1012,7 @@ function addSimpleSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: {
   put(2, 5, `▲ 늘어남 ${cnt.up} · ✨ 신규 ${cnt.new}`, { bold: true, size: 10.5 })
   ws.getRow(2).height = 52
   ws.getRow(3).height = 8
-  const H = (c: number, v: string, bg: string, c2?: number): void => put(4, c, v, { bg, color: '#ffffff', bold: true, align: 'center' }, c2)
+  const H = (c: number, v: string, bg: string, c2?: number): void => put(4, c, v, { bg, color: '#ffffff', bold: true }, c2)
   H(1, '보장', '#0e1e3a')
   H(2, '담보', '#0e1e3a')
   H(3, '현재', '#475569')
@@ -1022,18 +1025,18 @@ function addSimpleSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: {
     const gm = SIMPLE_GROUPS[x.group] ?? SIMPLE_GROUPS['기타']
     if (!starts.length || starts[starts.length - 1][0] !== x.group) starts.push([x.group, r])
     const ch = CHANGE_LABEL[x.change.kind]
-    put(r, 1, `${gm.icon} ${gm.name}`, { bold: true, color: gm.color, bg: gm.bg, align: 'center' })
+    put(r, 1, `${gm.icon} ${gm.name}`, { bold: true, color: gm.color, bg: gm.bg })
     put(r, 2, x.label, { bold: true, bg: gm.bg })
     if (x.pair) {
       // 좁은 칸이 되지 않게 화면처럼 질병 / 상해를 두 줄로
       const two = (v: [GridValue, GridValue]): string => `질병 ${isSet(v[0]) ? fmtWonWords(v[0]) : '없음'}\n상해 ${isSet(v[1]) ? fmtWonWords(v[1]) : '없음'}`
-      put(r, 3, two(x.pair.before), { bold: true, align: 'right', color: '#475569', bg: gm.bg, size: 10 })
-      put(r, 4, two(x.pair.after), { bold: true, align: 'right', color: '#065f46', bg: '#f0fdf4', size: 10.5 })
-      put(r, 5, x.pair.change.map((c, i) => (CHANGE_LABEL[c.kind].text ? `${i ? '상해' : '질병'} ${CHANGE_LABEL[c.kind].text.split(' ')[0]}` : '')).filter(Boolean).join('  '), { bold: true, align: 'center', size: 10 })
+      put(r, 3, two(x.pair.before), { bold: true, color: '#475569', bg: gm.bg, size: 10 })
+      put(r, 4, two(x.pair.after), { bold: true, color: '#065f46', bg: '#f0fdf4', size: 10.5 })
+      put(r, 5, x.pair.change.map((c, i) => (CHANGE_LABEL[c.kind].text ? `${i ? '상해' : '질병'} ${CHANGE_LABEL[c.kind].text.split(' ')[0]}` : '')).filter(Boolean).join('  '), { bold: true, size: 10 })
     } else {
-      put(r, 3, isSet(x.before) ? fmtWonWords(x.before) : '없음', { bold: true, align: 'right', color: isSet(x.before) ? '#475569' : '#94a3b8', bg: gm.bg })
-      put(r, 4, isSet(x.after) ? fmtWonWords(x.after) : x.change.kind === 'keep' ? '기존 유지' : '없음', { bold: true, align: 'right', color: isSet(x.after) || x.change.kind === 'keep' ? '#065f46' : '#be123c', bg: '#f0fdf4', size: 12 })
-      put(r, 5, ch.text, { bold: true, color: ch.color, bg: ch.bg, align: 'center' })
+      put(r, 3, isSet(x.before) ? fmtWonWords(x.before) : '없음', { bold: true, color: isSet(x.before) ? '#475569' : '#94a3b8', bg: gm.bg })
+      put(r, 4, isSet(x.after) ? fmtWonWords(x.after) : x.change.kind === 'keep' ? '기존 유지' : '없음', { bold: true, color: isSet(x.after) || x.change.kind === 'keep' ? '#065f46' : '#be123c', bg: '#f0fdf4', size: 12 })
+      put(r, 5, ch.text, { bold: true, color: ch.color, bg: ch.bg })
     }
     ws.getRow(r).height = x.pair ? 30 : 21
     r++
@@ -1042,10 +1045,10 @@ function addSimpleSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: {
     const end = (starts[i + 1]?.[1] ?? r) - 1
     if (end > st) ws.mergeCells(st, 1, end, 1)
   })
-  put(r, 1, '월 보험료', { bold: true, color: '#ffffff', bg: '#0e1e3a', align: 'center' }, 2)
-  put(r, 3, `${g.beforePremium.toLocaleString('ko-KR')}원`, { bold: true, color: '#ffffff', bg: '#0e1e3a', align: 'right' })
-  put(r, 4, `${after.toLocaleString('ko-KR')}원`, { bold: true, color: '#6ee7b7', bg: '#0e1e3a', align: 'right' })
-  put(r, 5, diff ? `${diff < 0 ? '−' : '+'}${Math.abs(diff).toLocaleString('ko-KR')}원` : '—', { bold: true, color: '#ffffff', bg: diff < 0 ? '#059669' : '#0e1e3a', align: 'center' })
+  put(r, 1, '월 보험료', { bold: true, color: '#ffffff', bg: '#0e1e3a' }, 2)
+  put(r, 3, `${g.beforePremium.toLocaleString('ko-KR')}원`, { bold: true, color: '#ffffff', bg: '#0e1e3a' })
+  put(r, 4, `${after.toLocaleString('ko-KR')}원`, { bold: true, color: '#6ee7b7', bg: '#0e1e3a' })
+  put(r, 5, diff ? `${diff < 0 ? '−' : '+'}${Math.abs(diff).toLocaleString('ko-KR')}원` : '—', { bold: true, color: '#ffffff', bg: diff < 0 ? '#059669' : '#0e1e3a' })
   ws.getRow(r).height = 24
   // 칸 너비 — 실제 글자에 맞춰 글자보다 살짝 넓게, A4 한 장에 꼭 맞게
   meter.apply(ws, 1, 5, 5)
