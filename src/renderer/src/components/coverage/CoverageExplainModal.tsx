@@ -17,11 +17,13 @@ interface Props {
   beforeText: string
   afterText: string
   companies: ExplainCompany[]
+  /** 병원에 따라 더 받는 돈 — 예: 종합병원에 입원하면 추가 */
+  extras?: { label: string; before: string; after: string }[]
   onTerms?: () => void
   onClose: () => void
 }
 
-export function CoverageExplainModal({ title, explain: e, beforeText, afterText, companies, onTerms, onClose }: Props): JSX.Element {
+export function CoverageExplainModal({ title, explain: e, beforeText, afterText, companies, extras = [], onTerms, onClose }: Props): JSX.Element {
   useEffect(() => {
     const onKey = (ev: KeyboardEvent): void => {
       if (ev.key === 'Escape') onClose()
@@ -69,6 +71,23 @@ export function CoverageExplainModal({ title, explain: e, beforeText, afterText,
         {e.cons.length ? (
           <div className="mx-4 mt-3 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[12px] font-semibold leading-relaxed text-[#78350f]">
             <b className="text-[#b45309]">⚠ 함께 안내</b> {e.cons.join(' ')}
+          </div>
+        ) : null}
+
+        {extras.length ? (
+          <div className="mx-4 mt-3 rounded-2xl border border-[#bae6fd] bg-[#f0f9ff] px-3.5 py-3">
+            <div className="mb-1.5 text-[13px] font-extrabold text-[#075985]">병원에 따라 더 받는 돈</div>
+            {extras.map((x) => (
+              <div key={x.label} className="flex items-center justify-between gap-2 border-t border-[#e0f2fe] py-1.5 first:border-t-0">
+                <span className="text-[13.5px] font-bold text-[#0e1e3a]">{x.label}</span>
+                <span className="text-right text-[13.5px] font-extrabold tabular-nums">
+                  <span className="text-[#334155]">{x.before ? `+${x.before}` : '없음'}</span>
+                  <span className="mx-1.5 text-[#94a3b8]">→</span>
+                  <span className="text-[#047857]">{x.after ? `+${x.after}` : '없음'}</span>
+                </span>
+              </div>
+            ))}
+            <div className="mt-1 text-[11.5px] font-semibold text-[#64748b]">왼쪽 기존 → 오른쪽 이후 · 위 금액에 더해 받습니다</div>
           </div>
         ) : null}
 
