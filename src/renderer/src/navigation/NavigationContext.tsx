@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { View } from './types'
 import { recordFeatureVisit } from './newFeatures'
 import { isKeepAliveRoute } from './keepAlive'
+import { parseInitialView } from './deepLink'
 
 interface NavigationValue {
   route: View
@@ -26,15 +27,25 @@ export function NavigationProvider({
 }): JSX.Element {
   // 시작 화면 = 홈. (구: 'assistant' — 경영 비서가 관리자 전용이 되면서 직원 첫
   // 화면이 접근거부로 뜨는 문제를 막기 위해 역할 무관 홈으로 통일, 2026-07-20)
-  // 단, 새로고침이면 보던 '작업 화면'으로 되돌아간다 — 히스토리에 남아 있는 화면(sjView)을 읽는다.
+  // 시작 화면 우선순위
+  //  1) 새로고침: 히스토리에 남아 있는 화면(sjView)이 keep-alive 작업 화면이면 그대로 되돌아간다.
+  //  2) 폰 홈 화면 PWA 딥링크(`?view=schedule` 등)로 열면 그 화면에서 시작한다(새로 열림).
+  //     딥링크로 시작한 화면을 새로고침했을 때도 그 화면을 유지한다.
+  //  3) 그 외(히스토리에 화면이 남아 있으면)는 기존처럼 홈.
   const [route, setRoute] = useState<View>(() => {
+    const home: View = { name: 'staff-home' }
+    const linked: View = typeof window !== 'undefined' ? parseInitialView(window.location.search) : home
     try {
       const v = (window.history.state as { sjView?: View } | null)?.sjView
-      if (v && typeof v.name === 'string' && isKeepAliveRoute(v.name)) return v
+      if (v && typeof v.name === 'string') {
+        if (isKeepAliveRoute(v.name)) return v
+        if (linked.name !== 'staff-home' && v.name === linked.name) return linked
+        return home
+      }
     } catch {
       /* ignore */
     }
-    return { name: 'staff-home' }
+    return linked
   })
   const routeRef = useRef(route)
   routeRef.current = route
