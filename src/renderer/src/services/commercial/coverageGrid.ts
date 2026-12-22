@@ -245,15 +245,9 @@ export const GRID_TEMPLATE: TplRow[] = [
   { id: 'ami', group: '심장', label: '급성심근경색', from: ['급성심근경색 진단', '허혈성심장질환 진단'] },
   { id: 'arrhythmia', group: '심장', label: '부정맥 진단', from: ['부정맥 진단'], optional: true },
   { id: 'cardio', group: '심장', label: '심혈관질환 진단', from: ['심혈관질환 진단'], optional: true },
-  { id: 'carer', group: '입원비', label: '간병인지원비', from: ['간병인사용 일당(상해)', '간병인사용 일당(질병)', '간병인사용 일당'], mode: 'carer' },
-  {
-    id: 'carerTop',
-    group: '입원비',
-    label: '종합병원 간병인 추가',
-    from: ['간병인사용 일당(종합병원 추가·상해)', '간병인사용 일당(종합병원 추가·질병)', '간병인사용 일당(종합병원 추가)'],
-    mode: 'carer',
-    optional: true
-  },
+  // 간병인 사용일당만 — 질병|상해 두 칸 (2026-12-22 대표: 간병인 사용했을 때 받는 돈만, 상해·질병 쪼개서)
+  // 상해·질병 구분 없는 담보(한화 '간병인사용입원생활비' 등)는 어느 쪽이든 받으므로 양쪽에 넣는다.
+  { id: 'carer', group: '입원비', label: '간병인 사용일당', from: [], pair: [['간병인사용 일당(질병)', '간병인사용 일당'], ['간병인사용 일당(상해)', '간병인사용 일당']] },
   { id: 'nursing', group: '입원비', label: '통합간호간병', from: ['통합간호간병'], optional: true },
   { id: 'hospInj', group: '입원비', label: '상해 입원비', from: ['상해입원 일당'] },
   { id: 'hospSick', group: '입원비', label: '질병 입원비', from: ['질병입원 일당'] },
@@ -712,7 +706,7 @@ const SIMPLE_LABEL: Record<string, string> = {
   뇌출혈진단비: '뇌출혈 진단',
   '허혈성 진단': '허혈성심장 진단',
   급성심근경색: '급성심근경색 진단',
-  간병인지원비: '간병인지원',
+  '간병인 사용일당': '간병인 사용일당',
   '상해 입원비': '상해 입원',
   '질병 입원비': '질병 입원'
 }

@@ -49,7 +49,8 @@ const byLabel = (grid, label) => grid.rows.find((r) => r.label === label)
 test('대표 양식 줄 순서로 — 값이 없어도 기본 줄은 보이고, 같은 담보는 합산', () => {
   const grid = g.buildGrid(cmp)
   const labels = grid.rows.filter((r) => !r.extra && !r.pairId).map((r) => r.label)
-  for (const l of ['일반/재해', '상해3%후유장해', '질병3%후유장해', '일반암', '유사암', '항암방사선치료', '항암약물치료', '표적항암치료', '뇌혈관 진단', '뇌졸중 진단', '뇌출혈진단비', '허혈성 진단', '급성심근경색', '간병인지원비', '상해 입원비', '질병 입원비', '질병 수술비', '상해 수술비', '뇌+심질병수술비', '암 수술비', '암 입원비', '골절 수술비', '깁스 치료비', '골절 진단비', '화상 진단비', '실비', '일상배상책임', '자동차사고부상(14급)', '비용담보', 'N대수술', '치아보장']) assert.ok(labels.includes(l), l)
+  for (const l of ['일반/재해', '상해3%후유장해', '질병3%후유장해', '일반암', '유사암', '항암방사선치료', '항암약물치료', '표적항암치료', '뇌혈관 진단', '뇌졸중 진단', '뇌출혈진단비', '허혈성 진단', '급성심근경색', '상해 입원비', '질병 입원비', '질병 수술비', '상해 수술비', '뇌+심질병수술비', '암 수술비', '암 입원비', '골절 수술비', '깁스 치료비', '골절 진단비', '화상 진단비', '실비', '일상배상책임', '자동차사고부상(14급)', '비용담보', 'N대수술', '치아보장']) assert.ok(labels.includes(l), l)
+  assert.ok(grid.rows.some((r) => r.key === 'carer:질병') && grid.rows.some((r) => r.key === 'carer:상해'), '간병인 사용일당 질병|상해')
   assert.ok(labels.indexOf('일반/재해') < labels.indexOf('일반암'))
   assert.ok(labels.indexOf('뇌혈관 진단') < labels.indexOf('뇌졸중 진단'))
   const cancer = byLabel(grid, '일반암')
@@ -66,7 +67,7 @@ test('대표 양식 줄 순서로 — 값이 없어도 기본 줄은 보이고, 
 test('수술비 1~5종은 질병|상해 두 칸 줄, 1종이 위', () => {
   const c = { ...cmp, rows: [{ category: '수술비', before: [cell('상해1~5종수술비_3종', 200)], plans: [[cell('질병1~5종수술비Ⅱ(갱신형)_1종', 20), cell('질병1~5종수술비Ⅱ(갱신형)_5종', 1000), cell('상해1~5종수술비(갱신형)_1종', 20)], []] }] }
   const grid = g.buildGrid(c)
-  const pairs = grid.rows.filter((r) => r.pairId)
+  const pairs = grid.rows.filter((r) => r.pairId && r.pairId.startsWith('surg'))
   assert.equal(pairs.length, 10)
   assert.equal(pairs[0].label, '1종 수술비')
   assert.equal(pairs[0].side, 0)
@@ -228,27 +229,32 @@ test('넓은 담보는 좁은 병에도 금액이 들어간다 — 뇌혈관→�
   assert.equal(byLabel(grid, '급성심근경색').plans[0], 1000)
 })
 
-test('간병인 일당 — 상해·질병은 더하지 않는다(같으면 한 금액, 다르면 따로), 구분 없는 담보는 양쪽에 더한다', () => {
+const carer = (grid, side) => grid.rows.find((r) => r.key === `carer:${side}`)
+
+test('간병인 사용일당 — 질병|상해 두 칸, 구분 없는 담보는 양쪽에', () => {
   const mk = (before, plan) => ({ ...cmp, rows: [{ category: '입원비', before, plans: [plan, []] }] })
-  // 예전 증권: 상해 15 + 질병 15 → 30 이 아니라 15. 새 증권: 구분 없이 15
   let grid = g.buildGrid(mk([cell('상해간병인사용일당', 15, '삼성'), cell('질병간병인사용일당', 15, '삼성')], [cell('간병인사용일당(요양병원제외)', 15, '현대')]))
-  assert.equal(byLabel(grid, '간병인지원비').before, 15)
-  assert.equal(byLabel(grid, '간병인지원비').plans[0], 15)
-  assert.equal(g.changeOf(byLabel(grid, '간병인지원비')).kind, 'same')
-  // 상해·질병 금액이 다르면 따로 보여 준다
+  assert.equal(carer(grid, '질병').before, 15)
+  assert.equal(carer(grid, '상해').before, 15)
+  assert.equal(carer(grid, '질병').plans[0], 15)
+  assert.equal(carer(grid, '상해').plans[0], 15)
+  assert.equal(carer(grid, '질병').label, '간병인 사용일당')
+  // 상해·질병 금액이 다르면 각 칸에
   grid = g.buildGrid(mk([cell('상해간병인사용일당', 15, '삼성'), cell('질병간병인사용일당', 10, '삼성')], []))
-  assert.equal(byLabel(grid, '간병인지원비').before, '상이(상해15·질병10)')
-  // 구분 없는 담보 7 + 질병만 10 → 17
+  assert.equal(carer(grid, '상해').before, 15)
+  assert.equal(carer(grid, '질병').before, 10)
+  // 구분 없는 담보 7 + 질병만 10 → 질병 17 · 상해 7
   grid = g.buildGrid(mk([cell('간병인사용일당', 7, '현대'), cell('질병간병인사용일당', 10, '삼성')], []))
-  assert.equal(byLabel(grid, '간병인지원비').before, 17)
-  // 한 가지만 있으면 그대로
-  grid = g.buildGrid(mk([cell('상해간병인사용일당', 15, '삼성')], []))
-  assert.equal(byLabel(grid, '간병인지원비').before, 15)
+  assert.equal(carer(grid, '질병').before, 17)
+  assert.equal(carer(grid, '상해').before, 7)
+  // 간병인지원(서비스형)은 넣지 않는다
+  grid = g.buildGrid(mk([cell('간병인지원 입원일당(질병)', 10, '현대')], []))
+  assert.equal(carer(grid, '질병').before, null)
 })
 
-test('간병인지원비 줄에 요양병원용 일당이 합쳐지지 않는다', () => {
+test('간병인 사용일당에 요양병원용 일당이 합쳐지지 않는다', () => {
   const c = { ...cmp, rows: [{ category: '입원비', before: [cell('간병인사용일당(요양병원제외)', 15, '삼성'), cell('질병 요양병원 간병인사용일당', 5, '삼성'), cell('간병인사용일당(요양병원)', 5, '현대')], plans: [[], []] }] }
-  assert.equal(byLabel(g.buildGrid(c), '간병인지원비').before, 15)
+  assert.equal(carer(g.buildGrid(c), '질병').before, 15)
 })
 
 test('질병 입원비 줄에 1인실 일당이 합쳐지지 않고, 1인실은 기타에 따로 보인다', () => {
@@ -441,11 +447,13 @@ test('간병인 일당 — 김세종 계약리스트(2026-12-22): 지원금·181
     ['간편고지(3.N.5) 간병인사용상해입원일당(요양,정신,한방병원제외)(181일이상', 20]
   ].map(([l, n]) => cell(l, n, '하나손보'))
   const one = (cells) => g.buildGrid({ ...cmp, rows: [{ category: '입원비', before: cells, plans: [[], []] }] })
-  assert.equal(byLabel(one(kb), '간병인지원비').before, '상이(상해10·질병15)')
-  assert.equal(byLabel(one(kb), '종합병원 간병인 추가').before, '상이(상해10·질병5)')
-  assert.equal(byLabel(one(hanwha), '간병인지원비').before, 10)
-  assert.equal(byLabel(one(samsung), '간병인지원비').before, 10)
-  assert.equal(byLabel(one(hana), '간병인지원비').before, '상이(상해10·질병15)')
+  const both = (cells) => [carer(one(cells), '상해').before, carer(one(cells), '질병').before]
+  assert.deepEqual(both(kb), [10, 15])
+  assert.deepEqual(both(hanwha), [10, 10])
+  assert.deepEqual(both(samsung), [10, 10])
+  assert.deepEqual(both(hana), [10, 15])
+  // 종합병원 추가는 표 줄이 아니라 설명 창용(기타)으로 남는다
+  assert.equal(byLabel(one(kb), '간병인사용 일당(종합병원 추가·상해)').before, 10)
   // 네 회사 합계: 상해 10+10+10+10, 질병 15+10+10+15
-  assert.equal(byLabel(one([...kb, ...hanwha, ...samsung, ...hana]), '간병인지원비').before, '상이(상해40·질병50)')
+  assert.deepEqual(both([...kb, ...hanwha, ...samsung, ...hana]), [40, 50])
 })
