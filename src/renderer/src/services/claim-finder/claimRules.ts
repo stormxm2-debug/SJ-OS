@@ -367,10 +367,13 @@ function judge(cov: Coverage, t: TreatmentEvent, history: ClaimHistoryEntry[], v
   }
 
   // 5) 담보 지급조건 검증(약관 ID만으로 불충분) — (진료,담보) 단위 검증 필요.
-  const conditionVerified = verifications.some((v) => v.treatmentEventId === t.id && v.coverageId === cov.id && v.conditionVerified === true)
+  const conditionVerification = verifications.find((v) => v.treatmentEventId === t.id && v.coverageId === cov.id && v.conditionVerified === true)
+  const conditionVerified = Boolean(conditionVerification)
   if (!conditionVerified) {
     missing.push(DOC.CONDITION)
     reasons.push('담보 지급조건↔진료 대조 미검증 — 약관 ID만으로는 조건 확인 아님.')
+  } else if (conditionVerification?.note && conditionVerification.note.trim()) {
+    reasons.push(`사람 확인 메모: ${conditionVerification.note.trim()}`)
   }
 
   // 6) 금액 — 조건 전부 검증됐을 때만, 검증된 지급규칙으로. 아니면 null(미산정).
@@ -479,14 +482,16 @@ export function analyzeClaims(input: AnalyzeInput): AnalyzeResult {
 /**
  * 중복 합산 방지 합계 — CONFIRMED_CONDITIONS 중 금액 산정분만, dedupeGroupId 동일 그룹은 최대 1건.
  * ※ "검토 전 후보" 참고치이며 "받을 수 있는 보험금"이 아님.
+ * ※ uncomputedCount = 합계에 산정되지 않은 검토 대상 후보(금액 미산정 CONFIRMED + POTENTIAL + NEED_DOCUMENTS).
+ *    EXCLUDED/ALREADY_PAID 는 합계 대상이 아니므로 제외한다.
  */
 export function sumConfirmedAmounts(candidates: ClaimCandidate[]): { total: number; countedCandidateIds: string[]; uncomputedCount: number } {
   const byGroup = new Map<string, { amount: number; id: string }>()
   const singles: { amount: number; id: string }[] = []
   let uncomputed = 0
   for (const c of candidates) {
-    if (c.status !== 'CONFIRMED_CONDITIONS') continue
-    if (c.estimatedAmount == null) {
+    if (c.status === 'EXCLUDED' || c.status === 'ALREADY_PAID') continue
+    if (c.status !== 'CONFIRMED_CONDITIONS' || c.estimatedAmount == null) {
       uncomputed += 1
       continue
     }

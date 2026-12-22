@@ -25,8 +25,16 @@ export interface HealthRecordRequest {
   createdAt: string
   staffId?: string | null // 요청한 직원(FC) id
   staffName?: string | null // 요청한 직원(FC) 이름 — 표시용
+  /** 요청 메타(CODEF serviceType: 'api' | 'demo' 등) — 데모 응답 구분용. */
+  requestMeta?: Record<string, unknown> | null
   result?: Record<string, unknown> | null
   error?: string | null
+}
+
+/** CODEF 응답 서비스 타입 — 'api'(정식) | 'demo'(데모) | 미기록(null). */
+export function codefServiceTypeOf(r: { requestMeta?: Record<string, unknown> | null }): 'api' | 'demo' | null {
+  const v = r.requestMeta?.serviceType
+  return v === 'api' || v === 'demo' ? v : null
 }
 
 export interface StartInput {
@@ -226,6 +234,7 @@ interface Row {
   status: HealthStatus
   created_at: string
   staff_id: string | null
+  request_meta: Record<string, unknown> | null
   result: Record<string, unknown> | null
   error: string | null
 }
@@ -238,6 +247,7 @@ const mapRow = (r: Row): HealthRecordRequest => ({
   status: r.status,
   createdAt: r.created_at,
   staffId: r.staff_id,
+  requestMeta: r.request_meta ?? null,
   result: r.result,
   error: r.error
 })
@@ -272,7 +282,7 @@ export async function listHealthRecords(customerId?: string, nameQuery?: string)
     // 현재 로그인 사용자 — 본인 조회분만 보이도록 staff_id 로 한정.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const uid = (await (getSupabaseClient() as any)?.auth?.getUser?.())?.data?.user?.id as string | undefined
-    const cols = 'id, customer_id, customer_name, product, status, created_at, staff_id, result, error'
+    const cols = 'id, customer_id, customer_name, product, status, created_at, staff_id, request_meta, result, error'
     // '자료 직접 올리기'(provider=upload) 건은 별도 목록에서 보여준다 — 조회 이력에서는 제외.
     // 단, AI로 읽어 결과(result)가 생긴 올린 자료는 API 조회 결과와 똑같이 열어 분석할 수 있게 포함한다.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -312,7 +322,7 @@ export async function listCustomerHealthResults(customer: { id: string; name: st
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const db = getSupabaseClient() as any
     if (!db) return { ok: false, items: [] }
-    const cols = 'id, customer_id, customer_name, product, status, created_at, staff_id, result, error'
+    const cols = 'id, customer_id, customer_name, product, status, created_at, staff_id, request_meta, result, error'
     const name = customer.name.replace(/[",()]/g, ' ').trim()
     const { data, error } = await db
       .from('health_record_requests')

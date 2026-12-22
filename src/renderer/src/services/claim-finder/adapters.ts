@@ -131,14 +131,49 @@ export function treatmentsFromHealthRecordResult(
 //    ※ coverageMix.MIX_KEYS 가 더 풍부하나 무거운 의존을 피해 청구에 필요한 핵심만 둔다.
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * 담보명 공통 표기 정규화 — 공백·가운데점(·ㆍ・)·괄호·기호 제거.
+ *  - '질병·상해 수술비' ↔ '질병수술비' 처럼 같은 뜻의 변형을 같게 만든다.
+ *  - '질병·상해'처럼 두 원인이 함께 적힌 표기는 '질병'으로 정규화한다(질병 단독 조항과 대조 가능).
+ */
+export function normalizeCoverageName(name: unknown): string {
+  return String(name ?? '')
+    .toLowerCase()
+    .replace(/(?:질병|상해)\s*[\-·ㆍ・,/&]\s*(?:및\s*)?(?:질병|상해)/g, '질병')
+    .replace(/질병\s*및\s*상해/g, '질병')
+    .replace(/[\s·ㆍ・\-_/\\()[\]{}<>「」『』【】,，.~!@#$%^&*+=:;'"`]/g, '')
+    .replace(/[^0-9a-z가-힣]/g, '')
+}
+
 export function coverageCategoryOf(name: string): CoverageCategory {
-  const n = (name || '').replace(/\s/g, '')
+  const n = normalizeCoverageName(name)
   if (!n) return 'unknown'
-  if (/(실손|실비|의료비|통원의료비|입원의료비|급여|비급여)/.test(n)) return 'actual_loss'
-  if (/(입원일당|입원비|입원급여금|질병입원|상해입원|입원\d*일)/.test(n)) return 'hospitalization_daily'
+  // 실손(실비·의료비)만 — 단독 '급여'는 제외한다(수술급여금·진단급여금·입원급여금 오분류 방지).
+  if (/(실손|실비|의료비|비급여)/.test(n)) return 'actual_loss'
+  // 입원일당 계열 — 간병인·간호간병·1인실/입원실료 포함.
+  if (/(입원일당|입원비|입원급여금|질병입원|상해입원|입원\d*일|간병인|간호간병|간병|1인실|입원실|병실|상급종합병원)/.test(n)) return 'hospitalization_daily'
   if (/(수술비|수술급여금|수술자금|\d+종수술)/.test(n)) return 'surgery'
   if (/(진단비|진단금|진단급여금|암진단|뇌|심장|심혈관|급성심근|뇌졸중|뇌출혈)/.test(n)) return 'diagnosis'
   return 'other'
+}
+
+/**
+ * 담보명 기반 기본 중복 합산 방지 그룹.
+ *  - 같은 사건(진료 1건)에서 동시에 받을 수 없거나 대체 관계인 담보를 한 그룹으로 묶어
+ *    합계가 과대 계상되지 않게 한다(그룹 내 최대 1건만 합산 — claimRules.sumConfirmedAmounts).
+ *  - 입원일당·간병인·간호간병·1인실(병원종류별)은 같은 입원 사건이므로 한 그룹.
+ *  - 수술비(질병/상해·종별)는 같은 수술 사건이므로 한 그룹.
+ *  - CI(암·뇌·심장·선지급 등) 진단비는 한 그룹.
+ */
+export function defaultDedupeGroupOf(name: string, category?: CoverageCategory): string | null {
+  const cat = category ?? coverageCategoryOf(name)
+  const n = normalizeCoverageName(name)
+  if (cat === 'hospitalization_daily') return 'HOSPITAL_DAILY'
+  if (cat === 'surgery') return 'SURGERY'
+  if (cat === 'diagnosis') {
+    if (/(ci|암|뇌|심장|심혈관|급성심근|뇌졸중|뇌출혈|선지급|중대한질병)/.test(n)) return 'CI'
+  }
+  return null
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -190,11 +225,12 @@ export function contractsFromCoverageAnalysis(
     if (current <= 0) continue // 보유하지 않은(0) 표준 담보는 제외
     i += 1
     const label = str(row.label) ?? str(row.key) ?? `담보${i}`
+    const category = coverageCategoryOf(label)
     coverages.push({
       id: `cov-ca-${i}`,
       contractId: 'contract-ca',
       name: label,
-      category: coverageCategoryOf(label),
+      category,
       subscribedAmount: current, // ※ 가입금액 ≈ (실제 지급액 아님)
       clauseId: null, // 약관 미연결 → 규칙에서 NEED_DOCUMENTS
       clauseVersion: null,
@@ -205,7 +241,7 @@ export function contractsFromCoverageAnalysis(
       limitDays: null,
       perDayAmount: null,
       verifiedPayoutAmount: null,
-      dedupeGroup: null,
+      dedupeGroup: defaultDedupeGroupOf(label, category),
       source
     })
   }
@@ -247,11 +283,12 @@ export function contractsFromVaultPolicies(policies: VaultPolicyLike[]): { contr
       if (!name) continue
       i += 1
       const amount = toNum(c?.amount)
+      const category = coverageCategoryOf(name)
       coverages.push({
         id: `cov-vault-${p.id}-${i}`,
         contractId,
         name,
-        category: coverageCategoryOf(name),
+        category,
         subscribedAmount: c?.perDay ? null : (amount ?? null), // ※ 가입금액(지급액 아님)
         perDaySubscribedAmount: c?.perDay ? (amount ?? null) : null, // 일당 가입금액 — 약관이 일당 지급을 확인해야 사용
         clauseId: null, // 약관 연결 전 → attachPolicyTerms 에서 매칭
@@ -264,7 +301,7 @@ export function contractsFromVaultPolicies(policies: VaultPolicyLike[]): { contr
         perDayAmount: null, // 일당은 약관 검증값만 — 판독 금액은 참고로 이름에만 남는다
         verifiedPayoutAmount: null,
         renewalType: c?.renewal ? '갱신형' : null,
-        dedupeGroup: null,
+        dedupeGroup: defaultDedupeGroupOf(name, category),
         source
       })
     }
@@ -309,6 +346,8 @@ interface PolicyTermLike {
 }
 
 const norm = (s: unknown): string => String(s ?? '').replace(/\s/g, '').toLowerCase()
+/** 담보명·약관 조항 비교용 키 — 가운데점·기호·괄호 제거 공통 정규화. */
+const coverageKey = (s: unknown): string => normalizeCoverageName(s)
 const insurerKey = (s: unknown): string => norm(s).replace(/(손해보험|화재해상|화재|해상|생명보험|생명|보험|주식회사|\(주\))/g, '')
 /** 상품명 비교용 키 — 괄호·기호·공백·흔한 꼬리말 제거. */
 const productKey = (s: unknown): string =>
@@ -353,12 +392,12 @@ export function attachPolicyTerms(
     return {
       ...c,
       coverages: c.coverages.map((cov) => {
-        const covN = norm(cov.name)
+        const covN = coverageKey(cov.name)
         for (const term of candidates) {
           const clauses = Array.isArray(term?.summary?.clauses) ? (term!.summary!.clauses as TermsClauseLike[]) : []
           const hit = clauses.find((cl) => {
-            const cn = norm(cl?.coverage)
-            return cn && (covN.includes(cn) || cn.includes(covN))
+            const cn = coverageKey(cl?.coverage)
+            return cn && covN && (covN.includes(cn) || cn.includes(covN))
           })
           if (!hit) continue
           matched += 1
