@@ -1,5 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Printer, Loader2, AlertTriangle, CheckCircle2, Building2, FileText, History, RefreshCw, RotateCcw } from 'lucide-react'
+import {
+  Printer,
+  Loader2,
+  AlertTriangle,
+  CheckCircle2,
+  Building2,
+  FileText,
+  History,
+  RefreshCw,
+  RotateCcw,
+  FileDown,
+  Copy,
+  Check
+} from 'lucide-react'
+import { copyText } from '@renderer/services/share/clipboard'
+import {
+  buildClaimPdfFilename,
+  mergeClaimDocuments,
+  saveClaimPdf
+} from '@renderer/services/insurance-claim/claimPdfBundle'
 import type { ClaimExpertResult } from '@renderer/services/insurance-claim/claimExpertService'
 import {
   buildInsurerFaxMap,
@@ -25,6 +44,15 @@ import { countFilePages, faxCost, formatWon } from '@renderer/services/insurance
 
 const MAX_TARGETS = 3
 
+/**
+ * 유료 자동팩스(Solapi) UI 스위치.
+ * 현재는 비용이 발생하는 자동팩스는 연동하지 않고, 무료 모바일팩스용
+ * "PDF 저장 · 팩스번호 복사" 흐름만 기본 화면으로 쓴다.
+ * 기존 발송 코드(send-claim-fax·동의·이력·재시도)는 그대로 남겨 두었으니,
+ * 추후 다시 켤 때 이 값만 true 로 바꾼다.
+ */
+const PAID_FAX_UI_ENABLED: boolean = false
+
 const TARGET_STATUS_LABEL: Record<FaxTargetStatus['status'], string> = {
   queued: '대기',
   sending: '발송중',
@@ -40,9 +68,11 @@ const TARGET_STATUS_CLASS: Record<FaxTargetStatus['status'], string> = {
 }
 
 /**
- * 자동청구(팩스 동시 접수) 패널 — 청구비서 분석 결과 아래에 붙는다.
- * AI 분석의 회사·서류 분류로 "회사별 필요한 서류만" 자동 라우팅을 추천하고,
- * FC가 최대 3개사를 골라 위임 확인 후 팩스로 동시 접수한다.
+ * 청구서류 모바일팩스용 PDF 저장 패널 — 청구비서 분석 결과 아래에 붙는다.
+ * AI 분석의 회사·서류 분류로 "회사별 필요한 서류만" 자동 배정하고,
+ * 보험사별로 체크한 서류를 1개의 PDF로 묶어 저장(PC)·공유(모바일)하며
+ * 등록된 팩스번호를 복사해 무료 모바일팩스에 넣게 한다(비용 없음).
+ * 유료 자동팩스(Solapi) 발송 UI 는 PAID_FAX_UI_ENABLED 로 기본 숨김(코드는 유지).
  */
 export default function ClaimFaxPanel({
   result,
@@ -73,18 +103,23 @@ export default function ClaimFaxPanel({
   const [consent, setConsent] = useState(false)
   const [note, setNote] = useState('')
 
+  // 무료 모바일팩스 흐름 — 보험사별 PDF 저장·번호 복사 상태
+  const [exporting, setExporting] = useState<string | null>(null)
+  const [exportStates, setExportStates] = useState<Record<string, { ok: boolean; text: string }>>({})
+  const [copyStates, setCopyStates] = useState<Record<string, 'ok' | 'fail'>>({})
+
   const [sending, setSending] = useState(false)
   const [sendMsg, setSendMsg] = useState('')
   const [warnMsg, setWarnMsg] = useState('')
   const [notConfigured, setNotConfigured] = useState(false)
   const [statuses, setStatuses] = useState<{ insurer: string; ok: boolean; error?: string }[] | null>(null)
 
-  // 발송 전 실제 base64 용량 측정(압축 포함)
+  // 발송 전 실제 base64 용량 측정(압축 포함) — 유료 자동팩스 UI를 켤 때만
   const [measured, setMeasured] = useState<FaxFileMeasurement[]>([])
-  const [measuring, setMeasuring] = useState(files.length > 0)
+  const [measuring, setMeasuring] = useState(PAID_FAX_UI_ENABLED && files.length > 0)
   useEffect(() => {
     let alive = true
-    if (files.length === 0) {
+    if (!PAID_FAX_UI_ENABLED || files.length === 0) {
       setMeasured([])
       setMeasuring(false)
       return
@@ -126,7 +161,7 @@ export default function ClaimFaxPanel({
   }
   useEffect(refreshFax, [])
   useEffect(() => {
-    refreshHistory()
+    if (PAID_FAX_UI_ENABLED) refreshHistory()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -135,11 +170,14 @@ export default function ClaimFaxPanel({
     const sel: Record<string, boolean> = {}
     const fsel: Record<string, Set<number>> = {}
     plan.perCompany.forEach((c, idx) => {
-      sel[c.insurer] = idx < MAX_TARGETS
+      // 무료 PDF 저장 흐름에서는 모든 보험사를 기본 선택(개수 제한 없음)
+      sel[c.insurer] = PAID_FAX_UI_ENABLED ? idx < MAX_TARGETS : true
       fsel[c.insurer] = new Set(c.fileIndexes)
     })
     setSelected(sel)
     setFileSel(fsel)
+    setExportStates({})
+    setCopyStates({})
   }, [plan])
 
   const selectedCount = Object.values(selected).filter(Boolean).length
@@ -149,7 +187,7 @@ export default function ClaimFaxPanel({
       const next = { ...prev }
       if (next[insurer]) next[insurer] = false
       else {
-        if (selectedCount >= MAX_TARGETS) return prev // 3개 초과 차단
+        if (PAID_FAX_UI_ENABLED && selectedCount >= MAX_TARGETS) return prev // 유료 동시 접수 3개 초과 차단
         next[insurer] = true
       }
       return next
@@ -261,17 +299,82 @@ export default function ClaimFaxPanel({
     refreshHistory()
   }
 
+  /** 등록 팩스번호를 클립보드로 복사(실패 시 execCommand 폴백은 copyText 내부에서 처리). */
+  const onCopyFax = (insurer: string, fax: string): void => {
+    void copyText(fax).then((ok) => {
+      setCopyStates((prev) => ({ ...prev, [insurer]: ok ? 'ok' : 'fail' }))
+      if (!ok) return
+      window.setTimeout(() => {
+        setCopyStates((prev) => {
+          if (prev[insurer] !== 'ok') return prev
+          const next = { ...prev }
+          delete next[insurer]
+          return next
+        })
+      }, 2000)
+    })
+  }
+
+  /**
+   * 보험사 1곳 — 체크한 서류(이미지·PDF)를 1개의 PDF로 병합해 저장(PC) 또는 공유(모바일).
+   * 전부 이 기기에서 처리하며 서버 호출·요금이 없다.
+   */
+  const onExportPdf = async (insurer: string): Promise<void> => {
+    const idxs = [...(fileSel[insurer] ?? new Set<number>())]
+      .filter((i) => Number.isInteger(i) && i >= 0 && i < files.length)
+      .sort((a, b) => a - b)
+    if (idxs.length === 0 || exporting) return
+    setExporting(insurer)
+    setExportStates((prev) => {
+      if (!(insurer in prev)) return prev
+      const next = { ...prev }
+      delete next[insurer]
+      return next
+    })
+    try {
+      const docs = await Promise.all(
+        idxs.map(async (i) => {
+          const f = files[i]
+          return { name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) }
+        })
+      )
+      const bytes = await mergeClaimDocuments(docs)
+      const filename = buildClaimPdfFilename({
+        customerName: customer?.name ?? null,
+        insurer,
+        date: new Date()
+      })
+      const res = await saveClaimPdf(bytes, filename)
+      if (res.mode === 'cancelled') return // 공유 취소는 조용히 무시
+      const sizeMb = (bytes.byteLength / 1024 / 1024).toFixed(1)
+      const text =
+        res.mode === 'share'
+          ? `공유 창으로 넘겼습니다 · ${filename} (${sizeMb}MB)`
+          : `PDF로 저장했습니다 · ${filename} (${sizeMb}MB)`
+      setExportStates((prev) => ({ ...prev, [insurer]: { ok: true, text } }))
+    } catch (e) {
+      setExportStates((prev) => ({
+        ...prev,
+        [insurer]: { ok: false, text: e instanceof Error ? e.message : 'PDF를 만들지 못했습니다.' }
+      }))
+    } finally {
+      setExporting(null)
+    }
+  }
+
   const noCompanies = plan.perCompany.length === 0
 
   return (
     <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
       <div className="mb-1 flex items-center gap-1.5">
-        <Printer className="h-4 w-4 text-[#1b64da]" />
-        <h3 className="text-sm font-extrabold text-[#0e1e3a]">자동청구 · 팩스 동시 접수</h3>
+        <FileDown className="h-4 w-4 text-[#1b64da]" />
+        <h3 className="text-sm font-extrabold text-[#0e1e3a]">모바일팩스용 PDF 저장 · 번호 복사</h3>
       </div>
       <p className="mb-3 text-[12px] leading-5 text-[#64748b]">
-        AI가 분석한 회사·담보에 맞춰 <b className="text-[#334155]">회사별로 필요한 서류만</b> 자동 배정했습니다. 확인 후 최대{' '}
-        {MAX_TARGETS}개사에 동시에 팩스로 접수합니다.
+        AI가 분석한 회사·담보에 맞춰 <b className="text-[#334155]">회사별로 필요한 서류만</b> 자동 배정했습니다. 보험사별{' '}
+        <b className="text-[#334155]">PDF 저장</b>을 누르면 체크한 서류가 1개의 PDF로 만들어집니다. PC는 파일로 저장하고, 모바일은
+        모바일팩스·파일 앱으로 바로 넘깁니다. 등록된 팩스번호를 복사해 무료 모바일팩스에 붙여넣으세요. PDF는 이 기기에서
+        바로 만들며 서버로 보내지 않습니다(요금 없음).
       </p>
 
       {noCompanies ? (
@@ -283,7 +386,11 @@ export default function ClaimFaxPanel({
           {plan.perCompany.map((c) => {
             const on = Boolean(selected[c.insurer])
             const fax = findInsurerFax(faxByInsurer, c.insurer)
-            const disabled = !on && selectedCount >= MAX_TARGETS
+            const disabled = PAID_FAX_UI_ENABLED && !on && selectedCount >= MAX_TARGETS
+            const pickedIdxs = [...(fileSel[c.insurer] ?? new Set<number>())]
+            const pickedCount = pickedIdxs.length
+            const pickedPages = pickedIdxs.reduce((n, i) => n + (filePages[i] ?? 1), 0)
+            const expState = exportStates[c.insurer]
             return (
               <div
                 key={c.insurer}
@@ -292,7 +399,7 @@ export default function ClaimFaxPanel({
                   on ? 'border-[#2272eb] bg-[#faf6ec]' : 'border-[#e2e8f0] bg-[#f8fafc]'
                 ].join(' ')}
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className={['flex items-center gap-2', disabled ? 'opacity-40' : 'cursor-pointer'].join(' ')}>
                     <input
                       type="checkbox"
@@ -305,7 +412,27 @@ export default function ClaimFaxPanel({
                     <span className="text-[13px] font-bold text-[#0e1e3a]">{c.insurer}</span>
                   </label>
                   {fax ? (
-                    <span className="text-[10px] font-semibold text-[#64748b]">FAX {fax.fax}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded-md bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-bold text-[#334155]">
+                        FAX {fax.fax}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onCopyFax(c.insurer, fax.fax)}
+                        className={[
+                          'inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-bold transition',
+                          copyStates[c.insurer] === 'ok'
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-[#e2e8f0] bg-white text-[#334155] hover:border-[#2272eb]'
+                        ].join(' ')}
+                      >
+                        {copyStates[c.insurer] === 'ok' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                        {copyStates[c.insurer] === 'ok' ? '복사됨' : '번호 복사'}
+                      </button>
+                      {copyStates[c.insurer] === 'fail' ? (
+                        <span className="text-[10px] font-bold text-rose-600">복사 실패</span>
+                      ) : null}
+                    </div>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600">
                       <AlertTriangle className="h-3 w-3" /> 팩스번호 미등록
@@ -314,30 +441,73 @@ export default function ClaimFaxPanel({
                 </div>
 
                 {on ? (
-                  <div className="mt-2 flex flex-wrap gap-1.5 pl-6">
-                    {plan.faxableIndexes.length === 0 ? (
-                      <span className="text-[11px] text-[#64748b]">보낼 수 있는 서류가 없습니다 (증권·약관은 제외).</span>
-                    ) : (
-                      plan.faxableIndexes.map((i) => {
-                        const picked = (fileSel[c.insurer] ?? new Set()).has(i)
-                        return (
-                          <button
-                            key={i}
-                            type="button"
-                            onClick={() => toggleFile(c.insurer, i)}
-                            className={[
-                              'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition',
-                              picked
-                                ? 'border-[#2272eb] bg-[#2272eb] text-white'
-                                : 'border-[#e2e8f0] bg-white text-[#475569]'
-                            ].join(' ')}
-                          >
-                            <FileText className="h-3 w-3" />
-                            {plan.fileDocTypes[i]} · {truncate(fileNames[i], 14)}
-                          </button>
-                        )
-                      })
-                    )}
+                  <div className="mt-2 pl-6">
+                    <div className="flex flex-wrap gap-1.5">
+                      {plan.faxableIndexes.length === 0 ? (
+                        <span className="text-[11px] text-[#64748b]">보낼 수 있는 서류가 없습니다 (증권·약관은 제외).</span>
+                      ) : (
+                        plan.faxableIndexes.map((i) => {
+                          const picked = (fileSel[c.insurer] ?? new Set()).has(i)
+                          return (
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() => toggleFile(c.insurer, i)}
+                              className={[
+                                'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition',
+                                picked
+                                  ? 'border-[#2272eb] bg-[#2272eb] text-white'
+                                  : 'border-[#e2e8f0] bg-white text-[#475569]'
+                              ].join(' ')}
+                            >
+                              <FileText className="h-3 w-3" />
+                              {plan.fileDocTypes[i]} · {truncate(fileNames[i], 14)}
+                            </button>
+                          )
+                        })
+                      )}
+                    </div>
+                    {plan.faxableIndexes.length > 0 ? (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void onExportPdf(c.insurer)}
+                          disabled={exporting !== null || pickedCount === 0}
+                          className={[
+                            'inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[12px] font-extrabold transition',
+                            exporting === null && pickedCount > 0
+                              ? 'bg-[#2272eb] text-white hover:brightness-125'
+                              : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
+                          ].join(' ')}
+                        >
+                          {exporting === c.insurer ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <FileDown className="h-4 w-4" />
+                          )}
+                          {exporting === c.insurer
+                            ? 'PDF 만드는 중…'
+                            : `모바일팩스용 PDF 저장 (${pickedCount}개 서류)`}
+                        </button>
+                        <span className="text-[11px] text-[#64748b]">
+                          서류 {pickedCount}개 · 약 {pickedPages}장 → PDF 1개 파일
+                        </span>
+                      </div>
+                    ) : null}
+                    {plan.faxableIndexes.length > 0 && pickedCount === 0 ? (
+                      <p className="mt-1.5 text-[11px] text-[#64748b]">PDF로 저장할 서류를 1개 이상 골라주세요.</p>
+                    ) : null}
+                    {expState ? (
+                      <p
+                        className={[
+                          'mt-1.5 text-[11px] font-semibold',
+                          expState.ok ? 'text-[#065f46]' : 'text-rose-600'
+                        ].join(' ')}
+                      >
+                        {expState.ok ? '✓ ' : ''}
+                        {expState.text}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -346,6 +516,9 @@ export default function ClaimFaxPanel({
         </div>
       )}
 
+      {/* 유료 자동팩스(Solapi) — 현재 미연동으로 기본 숨김. 기존 발송·이력 코드는 그대로 유지한다. */}
+      {PAID_FAX_UI_ENABLED ? (
+        <>
       {/* 상태 결과 */}
       {statuses ? (
         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -530,6 +703,12 @@ export default function ClaimFaxPanel({
           </div>
         )}
       </div>
+        </>
+      ) : (
+        <p className="mt-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 text-[11px] leading-5 text-[#64748b]">
+          유료 자동팩스는 현재 미연동 · 무료 모바일팩스 이용 — PDF를 저장한 뒤 팩스번호를 복사해 모바일팩스 앱에서 전송하세요.
+        </p>
+      )}
 
       {admin ? <InsurerFaxManagerCard list={faxList} onChanged={refreshFax} /> : null}
     </div>
