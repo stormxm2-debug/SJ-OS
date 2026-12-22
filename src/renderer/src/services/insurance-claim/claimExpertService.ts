@@ -941,7 +941,10 @@ type Db = {
 }
 
 /** 고객이 선택된 분석 결과를 고객 기록(claim_analyses)에 저장. */
-export async function saveClaimAnalysis(customerId: string, result: ClaimExpertResult): Promise<{ ok: boolean; error?: string }> {
+export async function saveClaimAnalysis(
+  customerId: string,
+  result: ClaimExpertResult
+): Promise<{ ok: boolean; error?: string; id?: string }> {
   try {
     await initSupabaseClient()
     const db = getSupabaseClient() as Db | null
@@ -950,9 +953,13 @@ export async function saveClaimAnalysis(customerId: string, result: ClaimExpertR
     const uid = u?.user?.id
     if (!uid) return { ok: false, error: '로그인 후 저장할 수 있습니다.' }
     const stored = { ...result, docs: result.docs.map(({ fileName: _f, ...rest }) => rest) }
-    const { error } = await db.from('claim_analyses').insert({ customer_id: customerId, staff_id: uid, result: stored }).select('id').single()
+    const { data: row, error } = await db
+      .from('claim_analyses')
+      .insert({ customer_id: customerId, staff_id: uid, result: stored })
+      .select('id')
+      .single()
     if (error) return { ok: false, error: error.message }
-    return { ok: true }
+    return { ok: true, id: (row as { id?: string } | null)?.id }
   } catch {
     return { ok: false, error: '저장 중 오류가 발생했습니다.' }
   }
