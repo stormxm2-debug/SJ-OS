@@ -109,7 +109,7 @@ export default function PasswordChangeGate(): JSX.Element | null {
             <ShieldCheck className="mx-auto mb-2 h-10 w-10 text-emerald-600" />
             <p className="text-[13px] font-bold text-[#0e1e3a]">비밀번호가 변경되었습니다.</p>
             <p className="mt-1 text-[12px] leading-5 text-[#64748b]">
-              다음 로그인부터 새 비밀번호를 사용해주세요. 이 기기의 자동 로그인 정보는 지워졌습니다.
+              다음 로그인부터 새 비밀번호를 사용해주세요. 이 기기의 자동 로그인 설정은 초기화되었습니다.
             </p>
             <button
               type="button"

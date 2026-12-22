@@ -10,6 +10,7 @@
 //
 // 필요한 시크릿(Supabase Edge Function secrets):
 //  CODEF_CLIENT_ID, CODEF_CLIENT_SECRET, CODEF_PUBLIC_KEY   (데모/정식 중 쓰는 것)
+//  CODEF_SERVICE_TYPE  (선택: api | demo, 미설정 시 demo — 기존 동작 유지)
 //  CODEF_HEALTH_PRODUCT_URL  (예: /v1/kr/public/..  — CODEF 콘솔의 진료받은내용/건강검진 상품 URL)
 //  (SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY 는 기본 제공)
 
@@ -32,6 +33,16 @@ const envAny = (...names: string[]): string => {
 // 2) easycodef 의 encryptRSA 는 이 값을 "-----BEGIN PUBLIC KEY-----\n{key}\n-----END PUBLIC KEY-----"
 //    로 감싸는데, Supabase Edge(Deno)의 PEM 파서는 base64 본문이 64자마다 줄바꿈돼 있어야 한다
 //    (한 줄이면 "PEM Base64 error: invalid Base64 encoding"). 그래서 64자마다 줄바꿈을 넣어 둔다.
+/**
+ * CODEF 서비스 타입(정식/데모) — 환경변수 CODEF_SERVICE_TYPE 으로 선택한다.
+ *  - 'api'(또는 real/prod/production) → 정식 서버(api.codef.io): setClientInfo + SERVICE_TYPE_API
+ *  - 그 외/미설정                      → 데모 서버(development.codef.io): setClientInfoForDemo + SERVICE_TYPE_DEMO (기존 기본값)
+ * 운영 키·환경변수가 아직 확인되지 않았으므로 기본값은 데모로 두어 기존 동작을 의도치 않게 깨지 않는다.
+ */
+function isCodefApiService(): boolean {
+  const v = envAny('CODEF_SERVICE_TYPE', 'codef_service_type').trim().toLowerCase()
+  return v === 'api' || v === 'real' || v === 'prod' || v === 'production'
+}
 const normalizePublicKey = (k: string): string => {
   const b64 = k.replace(/[^A-Za-z0-9+/=]/g, '')
   return b64.replace(/.{64}/g, '$&\n').replace(/\n$/, '')
@@ -126,11 +137,13 @@ Deno.serve(async (req: Request) => {
   }
 
   // 3) CODEF 호출 — SDK는 이 시점에만 동적 로드(호환 이슈가 함수 부팅을 막지 않도록).
+  const useApiService = isCodefApiService()
   try {
     const { EasyCodef, EasyCodefConstant, EasyCodefUtil } = await import('npm:easycodef-node@1')
     const codef = new EasyCodef()
     codef.setPublicKey(publicKey)
-    codef.setClientInfoForDemo(clientId, clientSecret)
+    if (useApiService) codef.setClientInfo(clientId, clientSecret)
+    else codef.setClientInfoForDemo(clientId, clientSecret)
 
     // 요청 변수: 프론트가 준 param 사용(상품 스펙대로). 민감 필드는 서버에서 RSA 암호화.
     const param: Record<string, unknown> = { ...(body.param ?? {}) }
@@ -144,10 +157,11 @@ Deno.serve(async (req: Request) => {
       param.simpleAuth = '1'
     }
 
-    const res = await codef.requestProduct(productUrl, EasyCodefConstant.SERVICE_TYPE_DEMO, param)
+    const serviceType = useApiService ? EasyCodefConstant.SERVICE_TYPE_API : EasyCodefConstant.SERVICE_TYPE_DEMO
+    const res = await codef.requestProduct(productUrl, serviceType, param)
     const out = classify(res)
     // 진단 로그(민감 의료정보는 제외 — 응답 타입과 코드/메시지만).
-    console.log('[health-record] codef', { resType: typeof res, kind: out.kind, code: out.code, mode: body.mode })
+    console.log('[health-record] codef', { resType: typeof res, kind: out.kind, code: out.code, mode: body.mode, serviceType: useApiService ? 'api' : 'demo' })
 
     // 4) 상태/결과 저장 (health_record_requests, RLS: 본인/owner·admin)
     const persist = async (patch: Record<string, unknown>): Promise<string | null> => {

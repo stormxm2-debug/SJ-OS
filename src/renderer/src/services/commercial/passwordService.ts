@@ -1,4 +1,5 @@
 import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
+import { clearAutoLogin } from './autoLoginStore'
 
 /**
  * 본인 비밀번호 변경.
@@ -77,12 +78,8 @@ export async function changeMyPassword(newPassword: string, phone?: string): Pro
     } catch {
       /* 기록 실패는 무시 — 게이트가 한 번 더 뜨는 정도의 영향 */
     }
-    // 기기에 저장된 자동 로그인 자격증명은 옛 비밀번호라 반드시 지운다.
-    try {
-      window.localStorage.removeItem('sj-os:auto-login:v1')
-    } catch {
-      /* ignore */
-    }
+    // 기기에 남은 자동 로그인 설정과 구버전(비밀번호 저장) 키를 지운다.
+    clearAutoLogin()
     return { ok: true }
   } catch {
     return { ok: false, error: '비밀번호 변경 중 오류가 발생했습니다.' }

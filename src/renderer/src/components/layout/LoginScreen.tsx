@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
+﻿import { useEffect, useMemo, useState } from 'react'
 import { LogIn, Loader2, AlertTriangle, FlaskConical, Trash2 } from 'lucide-react'
 import { BRAND } from '@renderer/brand/brand'
 
@@ -19,39 +19,21 @@ import { isDemoMode } from '@renderer/services/commercial/supabaseClient'
  * configured (dev machines). Never shows or logs phone/password/tokens.
  */
 export default function LoginScreen(): JSX.Element {
-  const { phoneSignIn, claimPhonePassword, requestPhoneReset, login, supabaseConfigured, authState } = useSession()
+  const { phoneSignIn, claimPhonePassword, requestPhoneReset, login, supabaseConfigured } = useSession()
 
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
-  // 자동 로그인 — 이 기기에 번호·비번 저장 (대표 승인). 저장돼 있으면 기본 체크.
+  // 자동 로그인 — 이 기기에 휴대폰 번호만 저장한다(비밀번호는 저장하지 않음).
+  // 로그인 유지는 Supabase 세션이 담당한다. 저장된 번호가 있으면 기본 체크 + 번호 미리 채움.
   const [autoLogin, setAutoLoginOn] = useState<boolean>(() => Boolean(getAutoLogin()))
-  const autoTried = useRef(false)
 
-  // 저장된 자격증명이 있으면 자동 로그인 시도(1회). 세션 복원(로딩)과 경쟁하지
-  // 않도록 authState가 'logged-out'으로 확정됐을 때만 발동한다(유효 세션이 있으면
-  // 이 화면은 뜨지도 않음). 실패(비번 변경 등)하면 저장분을 지우고 수동 화면으로.
+  // 저장된 휴대폰 번호가 있으면 번호 칸을 미리 채워 준다. (비밀번호는 저장·복원하지 않는다)
   useEffect(() => {
-    if (autoTried.current || !supabaseConfigured || authState !== 'logged-out') return
     const saved = getAutoLogin()
-    if (!saved) return
-    autoTried.current = true
-    setPhone(saved.phone)
-    setPassword(saved.password)
-    void (async () => {
-      setBusy(true)
-      const r = await phoneSignIn(saved.phone, saved.password)
-      setBusy(false)
-      if (r.kind === 'error') {
-        clearAutoLogin()
-        setAutoLoginOn(false)
-        setError('자동 로그인에 실패했습니다 (비밀번호가 변경되었을 수 있어요). 다시 로그인해 주세요.')
-      }
-      // 'ok' → AppGate가 앱으로 전환. 'needs-setup'은 저장 자격증명에선 발생하지 않음.
-    })()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authState])
+    if (saved?.phone) setPhone((prev) => prev || saved.phone)
+  }, [])
 
   // first-password setup
   const [setupPhone, setSetupPhone] = useState<string | null>(null)
@@ -73,8 +55,8 @@ export default function LoginScreen(): JSX.Element {
     setBusy(false)
     if (r.kind === 'needs-setup') { setSetupPhone(r.normalizedPhone); return }
     if (r.kind === 'error') { setError(r.message); return }
-    // 'ok' → 자동 로그인 체크 시 이 기기에 저장, 아니면 저장분 제거. AppGate가 앱으로 전환.
-    if (autoLogin) setAutoLogin({ phone, password })
+    // 'ok' → 자동 로그인 체크 시 이 기기에 휴대폰 번호만 저장, 아니면 저장분 제거. AppGate가 앱으로 전환.
+    if (autoLogin) setAutoLogin({ phone })
     else clearAutoLogin()
   }
 
@@ -143,7 +125,7 @@ export default function LoginScreen(): JSX.Element {
                 <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="비밀번호를 입력해 주세요" autoComplete="current-password" className={inputCls} />
               </div>
             </label>
-            {/* 자동 로그인 — 이 기기에 번호·비번 저장 (개인 기기 전용) */}
+            {/* 자동 로그인 — 이 기기에 휴대폰 번호만 저장·로그인 유지 (비밀번호 미저장, 개인 기기 전용) */}
             <label className="flex cursor-pointer items-start gap-2 pt-0.5">
               <input
                 type="checkbox"
@@ -156,7 +138,7 @@ export default function LoginScreen(): JSX.Element {
               />
               <span className="text-[14px] leading-5 text-[#334155]">
                 자동 로그인
-                <span className="ml-1 text-[11.5px] text-[#64748b]">· 개인 기기에서만 (공용 PC 금지)</span>
+                <span className="ml-1 text-[11.5px] text-[#64748b]">· 이 기기에 휴대폰 번호만 저장하고 로그인을 유지합니다 (비밀번호 미저장 · 공용 PC 금지)</span>
               </span>
             </label>
             <button type="submit" disabled={busy}

@@ -11,7 +11,7 @@
 // 보안: 토큰 sha256(`${r}:${token}`) 일치 + 미만료 + 상태검증. 완료 전까지는 재시도 허용(주민번호
 //       오타 대비), 완료되면 잠금. start 시도 횟수는 상한(MAX_START_ATTEMPTS)으로 제한.
 //       주민번호(identity)와 결과(result)는 로그에 남기지 않는다. CODEF 로직은 health-record-fetch 와 동일.
-// Secrets: CODEF_CLIENT_ID/SECRET/PUBLIC_KEY, (선택)CODEF_HEALTH_PRODUCT_URL. SUPABASE_* 자동.
+// Secrets: CODEF_CLIENT_ID/SECRET/PUBLIC_KEY, (선택)CODEF_SERVICE_TYPE(api|demo, 기본 demo), (선택)CODEF_HEALTH_PRODUCT_URL. SUPABASE_* 자동.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 
@@ -29,6 +29,16 @@ const envAny = (...names: string[]): string => {
     if (v) return v
   }
   return ''
+}
+/**
+ * CODEF 서비스 타입(정식/데모) — 환경변수 CODEF_SERVICE_TYPE 으로 선택한다.
+ *  - 'api'(또는 real/prod/production) → 정식 서버(api.codef.io): setClientInfo + SERVICE_TYPE_API
+ *  - 그 외/미설정                      → 데모 서버(development.codef.io): setClientInfoForDemo + SERVICE_TYPE_DEMO (기존 기본값)
+ * 운영 키·환경변수가 아직 확인되지 않았으므로 기본값은 데모로 두어 기존 동작을 의도치 않게 깨지 않는다.
+ */
+function isCodefApiService(): boolean {
+  const v = envAny('CODEF_SERVICE_TYPE', 'codef_service_type').trim().toLowerCase()
+  return v === 'api' || v === 'real' || v === 'prod' || v === 'production'
 }
 const normalizePublicKey = (k: string): string => {
   const b64 = k.replace(/[^A-Za-z0-9+/=]/g, '')
@@ -124,6 +134,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
   const rrn = String(body.rrn ?? '').replace(/\D/g, '')
   if (!rrn) return json({ ok: false, error: '본인확인 번호를 입력해 주세요.' }, 400)
+  const useApiService = isCodefApiService()
   // 완료된 링크만 잠근다. 그 외 상태(awaiting_customer/awaiting_auth/failed)는 만료(30분) 전까지
   // 재시도를 허용 — 주민번호 오타·일시 오류로 링크가 영구 잠기지 않도록.
   if (row.status === 'completed') return json({ ok: false, code: 'DONE', error: '이미 조회가 완료된 링크입니다.' }, 409)
@@ -140,7 +151,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const { EasyCodef, EasyCodefConstant, EasyCodefUtil } = await import('npm:easycodef-node@1')
     const codef = new EasyCodef()
     codef.setPublicKey(publicKey)
-    codef.setClientInfoForDemo(clientId, clientSecret)
+    if (useApiService) codef.setClientInfo(clientId, clientSecret)
+    else codef.setClientInfoForDemo(clientId, clientSecret)
 
     const param: Record<string, unknown> = { ...template, identity: rrn }
     if (body.loginTypeLevel) param.loginTypeLevel = String(body.loginTypeLevel)
@@ -154,9 +166,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
       param.simpleAuth = '1'
     }
 
-    const res = await codef.requestProduct(productUrl, EasyCodefConstant.SERVICE_TYPE_DEMO, param)
+    const serviceType = useApiService ? EasyCodefConstant.SERVICE_TYPE_API : EasyCodefConstant.SERVICE_TYPE_DEMO
+    const res = await codef.requestProduct(productUrl, serviceType, param)
     const out = classify(res)
-    console.log('[hr-public] codef', { kind: out.kind, code: out.code, mode })
+    console.log('[hr-public] codef', { kind: out.kind, code: out.code, mode, serviceType: useApiService ? 'api' : 'demo' })
 
     const patch = async (p: Record<string, unknown>): Promise<void> => {
       await admin.from('health_record_requests').update(p).eq('id', id)
