@@ -44,6 +44,7 @@ export default function HealthInputPage(): JSX.Element {
   const [provider, setProvider] = useState('1')
   const [telecom, setTelecom] = useState('0')
   const [busy, setBusy] = useState(false)
+  const [consent, setConsent] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const pollRef = useRef<number | null>(null)
   const triesRef = useRef(0)
@@ -101,6 +102,10 @@ export default function HealthInputPage(): JSX.Element {
 
   const start = async (): Promise<void> => {
     setError(null)
+    if (!consent) {
+      setError('개인정보(민감정보) 수집·이용 및 처리위탁에 동의해 주세요.')
+      return
+    }
     if (digits(rrn).length !== idLen) {
       setError(idField === 'birth' ? '생년월일 8자리를 입력해 주세요.' : '주민등록번호 13자리를 입력해 주세요.')
       return
@@ -166,7 +171,7 @@ export default function HealthInputPage(): JSX.Element {
             <div className="py-8 text-center">
               <AlertTriangle className="mx-auto mb-2 h-8 w-8 text-rose-500" />
               <div className="text-[14px] font-bold text-[#0f172a]">조회에 실패했습니다</div>
-              <div className="mt-1 text-[12px] text-[#64748b]">{error}</div>
+              <div role="alert" aria-live="polite" className="mt-1 text-[12px] text-[#64748b]">{error}</div>
               <button type="button" onClick={() => { setPhase('form'); setError(null) }} className="mt-3 rounded-lg bg-[#0e1e3a] px-4 py-2 text-[12px] font-bold text-white">다시 시도</button>
             </div>
           ) : (
@@ -177,9 +182,10 @@ export default function HealthInputPage(): JSX.Element {
               </p>
 
               <div className="mt-3">
-                <label className="text-[11px] font-semibold text-[#334155]">{idField === 'birth' ? '생년월일 (YYYYMMDD · 8자리)' : '주민등록번호 (13자리)'}</label>
+                <label htmlFor="hr-rrn" className="text-[11px] font-semibold text-[#334155]">{idField === 'birth' ? '생년월일 (YYYYMMDD · 8자리)' : '주민등록번호 (13자리)'}</label>
                 <div className="relative mt-1">
                   <input
+                    id="hr-rrn"
                     value={rrn}
                     onChange={(e) => setRrn(e.target.value)}
                     type={showRrn ? 'text' : 'password'}
@@ -189,35 +195,61 @@ export default function HealthInputPage(): JSX.Element {
                     autoComplete="off"
                     className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 pr-10 text-[14px] tracking-wider text-[#0f172a] placeholder:text-[#94a3b8] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                   />
-                  <button type="button" onClick={() => setShowRrn((v) => !v)} tabIndex={-1} className="absolute inset-y-0 right-0 flex items-center px-3 text-[#94a3b8]">
+                  <button type="button" onClick={() => setShowRrn((v) => !v)} tabIndex={-1} aria-label={showRrn ? '입력값 숨기기' : '입력값 보기'} className="absolute inset-y-0 right-0 flex items-center px-3 text-[#94a3b8]">
                     {showRrn ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
 
               <div className="mt-3">
-                <label className="text-[11px] font-semibold text-[#334155]">간편인증 수단</label>
-                <select value={provider} onChange={(e) => setProvider(e.target.value)} className="mt-1 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] font-semibold text-[#0f172a] focus:border-indigo-400 focus:outline-none">
+                <label htmlFor="hr-provider" className="text-[11px] font-semibold text-[#334155]">간편인증 수단</label>
+                <select id="hr-provider" value={provider} onChange={(e) => setProvider(e.target.value)} className="mt-1 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] font-semibold text-[#0f172a] focus:border-indigo-400 focus:outline-none">
                   {AUTH_PROVIDERS.map((p) => <option key={p.v} value={p.v}>{p.label}</option>)}
                 </select>
               </div>
               {needTelecom ? (
                 <div className="mt-3">
-                  <label className="text-[11px] font-semibold text-[#334155]">통신사</label>
-                  <select value={telecom} onChange={(e) => setTelecom(e.target.value)} className="mt-1 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] font-semibold text-[#0f172a] focus:border-indigo-400 focus:outline-none">
+                  <label htmlFor="hr-telecom" className="text-[11px] font-semibold text-[#334155]">통신사</label>
+                  <select id="hr-telecom" value={telecom} onChange={(e) => setTelecom(e.target.value)} className="mt-1 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] font-semibold text-[#0f172a] focus:border-indigo-400 focus:outline-none">
                     {TELECOMS.map((p) => <option key={p.v} value={p.v}>{p.label}</option>)}
                   </select>
                 </div>
               ) : null}
 
-              {error ? <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] font-medium text-rose-700">{error}</div> : null}
+              {/* 필수 동의 — 체크 전에는 조회 요청 버튼 비활성화 */}
+              <div className="mt-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
+                <label htmlFor="hr-consent" className="flex cursor-pointer items-start gap-2">
+                  <input
+                    id="hr-consent"
+                    type="checkbox"
+                    required
+                    checked={consent}
+                    onChange={(e) => setConsent(e.target.checked)}
+                    aria-describedby="hr-consent-detail"
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0e1e3a]"
+                  />
+                  <span className="text-[12px] font-bold leading-snug text-[#0f172a]">
+                    [필수] 개인정보(민감정보) 수집·이용 및 처리위탁에 동의합니다
+                  </span>
+                </label>
+                <div id="hr-consent-detail" className="mt-2 space-y-1 border-t border-[#e2e8f0] pt-2 text-[10.5px] leading-relaxed text-[#475569]">
+                  <p>· <b>수집·이용 목적</b>: 본인확인 및 건강보험(건강보험공단·심평원) 진료내역 조회, 담당 설계사에게 조회 결과 전달</p>
+                  <p>· <b>수집 항목</b>: 성명, 주민등록번호(또는 생년월일), 휴대폰 간편인증 정보, 건강보험 진료내역(민감정보)</p>
+                  <p>· <b>보유·이용 기간</b>: 수집·이용 목적 달성(상담 종료) 시까지 보유하며, 목적 달성 또는 동의 철회 시 지체 없이 파기합니다.</p>
+                  <p>· <b>제3자 제공·처리위탁</b>: 본인확인 및 진료내역 조회를 위해 CODEF(코드에프)에 처리를 위탁하며, 위탁 목적 달성 시까지 처리됩니다. 그 외 제3자에게는 제공하지 않습니다.</p>
+                  <p>· <b>동의 거부 권리 및 불이익</b>: 동의를 거부하실 수 있으나, 거부 시 본인확인 및 건강보험 조회가 진행되지 않습니다.</p>
+                  <p>· <b>문의</b>: 담당 설계사 · {BRAND.name}</p>
+                </div>
+              </div>
 
-              <button type="button" onClick={() => void start()} disabled={busy} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1d2f57] px-4 py-3 text-[14px] font-bold text-white disabled:opacity-60">
+              {error ? <div role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] font-medium text-rose-700">{error}</div> : null}
+
+              <button type="button" onClick={() => void start()} disabled={busy || !consent} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1d2f57] px-4 py-3 text-[14px] font-bold text-white disabled:opacity-60">
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4 text-[#e6c877]" />} 본인확인 · 조회 시작
               </button>
 
               <p className="mt-3 text-[10px] leading-relaxed text-[#94a3b8]">
-                입력하신 번호는 본인확인(간편인증)에만 보안 연결로 사용되며, 서버·설계사 화면에 저장되지 않습니다. 본 조회는 본인 동의 하에 진행됩니다.
+                입력하신 번호는 본인확인(간편인증)에만 보안 연결로 사용되며, 서버·설계사 화면에 저장되지 않습니다. 본 조회는 위 필수 동의에 체크하신 경우에만 진행됩니다.
               </p>
             </>
           )}

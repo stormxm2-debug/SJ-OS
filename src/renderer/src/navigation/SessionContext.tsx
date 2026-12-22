@@ -206,8 +206,7 @@ export function SessionProvider({ children }: { children: ReactNode }): JSX.Elem
         applyLocal({ ...user, isLoggedIn: true, lastLoginAt: nowIso() })
       },
       logout: () => {
-        // 저장된 자동 로그인 자격증명을 먼저 지운다 — 안 그러면 로그인 화면이
-        // 다시 자동 로그인해 로그아웃이 되지 않는다.
+        // 저장된 자동 로그인 설정(휴대폰 번호)과 구버전 비밀번호 키를 먼저 지운다.
         clearAutoLogin()
         clearAllDrafts() // 이 기기에 남은 작업 초안(고객 정보 포함)을 지운다
         if (supabaseConfigured) {

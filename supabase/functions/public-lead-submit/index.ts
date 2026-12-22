@@ -34,6 +34,17 @@ function normalizePhone(input: string): string | null {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/**
+ * leads.consent / leads.consent_at 컬럼이 아직 없는 DB(마이그레이션 전)에서 난 오류인지 판별.
+ * 마이그레이션(20261222_lead_consent_audit.sql)을 적용하기 전에도 기존 리드 접수가
+ * 500으로 실패하지 않도록, 이 오류일 때만 동의 필드 없이 다시 저장한다.
+ */
+function isMissingConsentColumn(err: unknown): boolean {
+  const e = (err ?? {}) as { code?: string; message?: string; details?: string }
+  if (e.code === '42703' || e.code === 'PGRST204') return true
+  return /consent/i.test(`${e.message ?? ''} ${e.details ?? ''}`)
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ success: false, error: '잘못된 요청입니다.' }, 405)
@@ -109,7 +120,8 @@ Deno.serve(async (req: Request) => {
     if (interest) memoParts.push(`관심: ${interest}`)
     if (memo) memoParts.push(memo)
 
-    const { error: insErr } = await admin.from('leads').insert({
+    // 동의(필수)는 위에서 확인했다. 서버 시각(consent_at)과 함께 리드에 기록한다.
+    const lead: Record<string, unknown> = {
       name,
       phone,
       source: '셀프퍼널(QR)',
@@ -117,8 +129,19 @@ Deno.serve(async (req: Request) => {
       status: 'new',
       assigned_fc_id: assignedId,
       assigned_fc_name: assignedName,
-      assigned_at: assignedId ? new Date().toISOString() : null
-    })
+      assigned_at: assignedId ? new Date().toISOString() : null,
+      consent: true,
+      consent_at: new Date().toISOString()
+    }
+    let { error: insErr } = await admin.from('leads').insert(lead)
+    if (insErr && isMissingConsentColumn(insErr)) {
+      // 마이그레이션 전 DB: 동의 컬럼 없이 기존 방식으로 접수한다(접수 실패 방지).
+      console.warn('[public-lead-submit] consent columns missing — apply supabase/migrations/20261222_lead_consent_audit.sql')
+      const legacyLead = { ...lead }
+      delete legacyLead.consent
+      delete legacyLead.consent_at
+      ;({ error: insErr } = await admin.from('leads').insert(legacyLead))
+    }
     if (insErr) return json({ success: false, error: '접수 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
 
     return json({ success: true, message: '신청이 접수되었습니다. 담당 설계사가 곧 연락드립니다.' })

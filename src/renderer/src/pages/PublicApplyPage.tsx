@@ -106,28 +106,32 @@ export default function PublicApplyPage(): JSX.Element {
           ) : (
             <div className="space-y-3.5">
               <div>
-                <label className="mb-1 block text-[12px] font-bold text-slate-300">성함 *</label>
-                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="홍길동" className={input} />
+                <label htmlFor="apply-name" className="mb-1 block text-[12px] font-bold text-slate-300">성함 *</label>
+                <input id="apply-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="홍길동" autoComplete="name" className={input} />
               </div>
               <div>
-                <label className="mb-1 block text-[12px] font-bold text-slate-300">휴대폰 번호 *</label>
+                <label htmlFor="apply-phone" className="mb-1 block text-[12px] font-bold text-slate-300">휴대폰 번호 *</label>
                 <input
+                  id="apply-phone"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="010-0000-0000"
                   inputMode="tel"
+                  autoComplete="tel"
+                  aria-describedby="apply-phone-hint"
                   className={input}
                 />
-                {phone.trim() && !phoneOk ? <p className="mt-1 text-[11px] text-rose-500">010으로 시작하는 휴대폰 번호를 입력해 주세요.</p> : null}
+                {phone.trim() && !phoneOk ? <p id="apply-phone-hint" className="mt-1 text-[11px] text-rose-500">010으로 시작하는 휴대폰 번호를 입력해 주세요.</p> : null}
               </div>
               <div>
-                <label className="mb-1 block text-[12px] font-bold text-slate-300">무엇이 궁금하세요?</label>
-                <div className="flex flex-wrap gap-1.5">
+                <span id="apply-interest-label" className="mb-1 block text-[12px] font-bold text-slate-300">무엇이 궁금하세요?</span>
+                <div role="group" aria-labelledby="apply-interest-label" className="flex flex-wrap gap-1.5">
                   {INTERESTS.map((it) => (
                     <button
                       key={it}
                       type="button"
                       onClick={() => setInterest(it)}
+                      aria-pressed={interest === it}
                       className={[
                         'rounded-full px-3 py-1.5 text-[12px] font-bold transition',
                         interest === it ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
@@ -139,8 +143,8 @@ export default function PublicApplyPage(): JSX.Element {
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-[12px] font-bold text-slate-300">남기실 말씀 (선택)</label>
-                <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 저녁에 연락 부탁드려요" className={input} />
+                <label htmlFor="apply-memo" className="mb-1 block text-[12px] font-bold text-slate-300">남기실 말씀 (선택)</label>
+                <input id="apply-memo" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 저녁에 연락 부탁드려요" className={input} />
               </div>
 
               {/* 허니팟 — 화면에 보이지 않음. 봇만 채운다. */}
@@ -148,15 +152,32 @@ export default function PublicApplyPage(): JSX.Element {
                 <input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="website" />
               </div>
 
-              <label className="flex cursor-pointer items-start gap-2 rounded-xl bg-slate-950 px-3 py-2.5">
-                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#c6982f]" />
-                <span className="text-[11px] leading-relaxed text-slate-400">
-                  <b className="text-slate-200">개인정보 수집·이용 동의 (필수)</b> — 성함·연락처는 보장분석 상담 목적으로만 사용하며, 상담
-                  종료 후 파기 요청하실 수 있습니다.
-                </span>
-              </label>
+              {/* 필수 동의 — 체크 전에는 신청 버튼 비활성화 */}
+              <div className="rounded-xl bg-slate-950 px-3 py-2.5">
+                <label htmlFor="apply-consent" className="flex cursor-pointer items-start gap-2">
+                  <input
+                    id="apply-consent"
+                    type="checkbox"
+                    required
+                    checked={consent}
+                    onChange={(e) => setConsent(e.target.checked)}
+                    aria-describedby="apply-consent-detail"
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#c6982f]"
+                  />
+                  <span className="text-[11px] leading-relaxed text-slate-400">
+                    <b className="text-slate-200">[필수] 개인정보 수집·이용에 동의합니다</b>
+                  </span>
+                </label>
+                <div id="apply-consent-detail" className="mt-2 space-y-1 border-t border-slate-800 pt-2 text-[10.5px] leading-relaxed text-slate-400">
+                  <p>· <b>수집·이용 목적</b>: 무료 보험 보장분석 상담 및 상담 연락</p>
+                  <p>· <b>수집 항목</b>: 성함, 휴대폰 번호, 관심 분야, 남기실 말씀(선택)</p>
+                  <p>· <b>보유·이용 기간</b>: 상담 목적 달성 시까지 보유하며, 상담 종료 또는 동의 철회 시 지체 없이 파기합니다.</p>
+                  <p>· <b>동의 거부 권리 및 불이익</b>: 동의를 거부하실 수 있으나, 거부 시 무료 보장분석 신청이 접수되지 않습니다.</p>
+                  <p>· <b>담당·문의</b>: {fcName ? `담당 설계사 ${fcName}` : '담당 설계사'} · {BRAND.name} (수집·이용 및 철회 요청 문의)</p>
+                </div>
+              </div>
 
-              {error ? <p className="rounded-xl bg-rose-50 px-3 py-2 text-center text-[12px] font-bold text-rose-600">{error}</p> : null}
+              {error ? <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-center text-[12px] font-bold text-rose-600">{error}</p> : null}
 
               <button
                 type="button"
