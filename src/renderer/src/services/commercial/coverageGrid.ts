@@ -145,7 +145,7 @@ function dailyValue(cells: CellItem[]): GridValue {
 }
 
 /**
- * 간병인 일당 — 한 회사 안에서 특약이 여러 개면 각각 받으므로 더한다
+ * 간병인 사용일당·통합간호간병 일당 — 한 회사 안에서 특약이 여러 개면 각각 받으므로 더한다
  * (KB: 간병인사용 질병입원일당Ⅱ 5만 + (감액없음) 10만 = 15만). 같은 이름·같은 금액이
  * 두 번 읽히면(상해·질병 구분이 회사 담보명에 없는 한화 등) 한 번만 센다.
  */
@@ -200,7 +200,7 @@ export function buildCanonRows(cmp: Comparison): GridRow[] {
           ? silsonValue(cells)
           : b.canon.name.startsWith('자동차사고부상')
             ? car14Value(cells)
-            : b.canon.name.startsWith('간병인사용 일당')
+            : b.canon.name.startsWith('간병인사용 일당') || b.canon.name.startsWith('통합간호간병')
               ? carerValue(cells)
               : b.canon.category === '입원비'
                 ? dailyValue(cells)
@@ -248,7 +248,8 @@ export const GRID_TEMPLATE: TplRow[] = [
   // 간병인 사용일당만 — 질병|상해 두 칸 (2026-12-22 대표: 간병인 사용했을 때 받는 돈만, 상해·질병 쪼개서)
   // 상해·질병 구분 없는 담보(한화 '간병인사용입원생활비' 등)는 어느 쪽이든 받으므로 양쪽에 넣는다.
   { id: 'carer', group: '입원비', label: '간병인 사용일당', from: [], pair: [['간병인사용 일당(질병)', '간병인사용 일당'], ['간병인사용 일당(상해)', '간병인사용 일당']] },
-  { id: 'nursing', group: '입원비', label: '통합간호간병', from: ['통합간호간병'], optional: true },
+  // 통합간호간병(간호·간병통합서비스 1~180일) — 질병|상해 두 칸, 구분 없는 담보(한화)는 양쪽에. 181일 이상은 빼고 계산한다.
+  { id: 'nursing', group: '입원비', label: '통합간호간병', from: [], pair: [['통합간호간병(질병)', '통합간호간병'], ['통합간호간병(상해)', '통합간호간병']], optional: true },
   { id: 'hospInj', group: '입원비', label: '상해 입원비', from: ['상해입원 일당'] },
   { id: 'hospSick', group: '입원비', label: '질병 입원비', from: ['질병입원 일당'] },
   { id: 'hospIcu', group: '입원비', label: '중환자실 입원비', from: ['중환자실 입원일당'], optional: true },
@@ -344,10 +345,13 @@ export function buildGrid(cmp: Comparison): CoverageGrid {
   const rows: GridRow[] = []
   for (const t of GRID_TEMPLATE) {
     if (t.pair) {
-      t.pair.forEach((names, side) => {
+      const made = t.pair.map((names, side) => {
         const x = pick(names)
-        rows.push(withBy({ key: `${t.id}:${side ? '상해' : '질병'}`, category: '수술비', group: t.group, label: t.label, before: combine(x.before), plans: x.plans.map((v) => combine(v)), pairId: t.id, side: side as 0 | 1 }, x.by.map((v) => combine(v))))
+        return withBy({ key: `${t.id}:${side ? '상해' : '질병'}`, category: '수술비', group: t.group, label: t.label, before: combine(x.before), plans: x.plans.map((v) => combine(v)), pairId: t.id, side: side as 0 | 1 }, x.by.map((v) => combine(v)))
       })
+      // optional pair(통합간호간병 등)는 값이 있을 때만 보인다
+      if (t.optional && !made.some((r) => isSet(r.before) || r.plans.some(isSet))) continue
+      rows.push(...made)
       continue
     }
     const x = pick(t.from)
