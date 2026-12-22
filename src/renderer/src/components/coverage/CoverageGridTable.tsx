@@ -522,6 +522,42 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
 
 const isVal = (v: GridValue): boolean => (typeof v === 'number' ? v > 0 : typeof v === 'string' ? v.trim() !== '' : false)
 
+/**
+ * 간병인 사용일당에 더해지는 병원 추가분(상급종합병원·종합병원) — 표 뒤 '기타 담보'의 추가 일당 줄에서 읽는다.
+ * 일반 종합병원과 헷갈리지 않도록 원문 용어(상급종합)를 그대로 쓴다.
+ */
+interface CarerExtra { label: string; before: number; after: number }
+function carerExtras(g: CoverageGrid, side: '질병' | '상해'): CarerExtra[] {
+  const byName = new Map<string, CarerExtra>()
+  const names: [string, string][] = [
+    [`간병인사용 일당(상급종합병원 추가·${side})`, '상급종합'],
+    ['간병인사용 일당(상급종합병원 추가)', '상급종합'],
+    [`간병인사용 일당(종합병원 추가·${side})`, '종합'],
+    ['간병인사용 일당(종합병원 추가)', '종합']
+  ]
+  for (const [label, name] of names) {
+    const r = g.rows.find((x) => x.label === label)
+    if (!r) continue
+    const before = typeof r.before === 'number' ? r.before : 0
+    const av = afterValue(r)
+    const after = typeof av === 'number' ? av : 0
+    if (before <= 0 && after <= 0) continue
+    const prev = byName.get(name) ?? { label: name, before: 0, after: 0 }
+    prev.before += before
+    prev.after += after
+    byName.set(name, prev)
+  }
+  return [...byName.values()]
+}
+
+/** 간병인 사용일당 칸 밑에 붙는 '상급종합 50' 같은 한 줄 — 추가분이 없으면 null. */
+function carerExtraNote(g: CoverageGrid, side: '질병' | '상해', which: 'before' | 'after', base: GridValue, unit = ''): string | null {
+  const list = carerExtras(g, side).filter((e) => e[which] > 0)
+  if (!list.length) return null
+  const b = typeof base === 'number' ? base : 0
+  return list.map((e) => `${e.label} ${(b + e[which]).toLocaleString('ko-KR')}${unit}`).join(' · ')
+}
+
 /** 고객용 '한눈에 보기' — 대표 확정 시안 ④ (용어는 그대로, 보기만 쉽게). 숫자 고치기는 회사별 보기에서. */
 function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatus }: { g: CoverageGrid; customerName: string; onCompany: () => void; onDownload: () => void; busy: boolean; err?: string; onStatus: (id: string, st: 'keep' | 'cancel') => void }): JSX.Element {
   const rows = buildSimpleRows(g)
@@ -545,6 +581,11 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
   }
   // 담보 칸을 누르면 뜨는 설명 창 — 좋아지는 점은 크게, 꼭 알려야 할 점은 짧게
   const [explainKey, setExplainKey] = useState<string | null>(null)
+  // 간병인 사용일당 칸 밑에 보여 줄 상급종합병원 입원 시 금액(기본 합계 + 추가분). 없으면 null
+  const pairExtraNotes = (r: (typeof rows)[number], which: 'before' | 'after'): [string | null, string | null] | undefined => {
+    if (r.key !== 'carer:질병' || !r.pair) return undefined
+    return [carerExtraNote(g, '질병', which, r.pair[which][0], '만원'), carerExtraNote(g, '상해', which, r.pair[which][1], '만원')]
+  }
   // 표 모양 — 엑셀 모드 / 변화 모드 (이 기기에 기억)
   const [fullMode, setFullModeState] = useState<FullMode>(loadFullMode)
   const setFullMode = (m: FullMode): void => {
@@ -577,17 +618,38 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
       const fromText = from.gen ? `${from.gen}세대${from.date ? ` · ${from.date.replace(/-/g, '.')}` : ''}` : show(before)
       return { title: '실비', explain: explainSilsonSwitch(from, { gen: toGen }), beforeText: fromText, afterText: toGen ? `${toGen}세대${newVals.length && !toRead ? ' (지금 가입)' : ''}` : show(after), companies, terms: [{ title: '지금', gen: isSilsonGen(from.gen) ? from.gen : null, contractDate: from.date }, ...(isSilsonGen(toGen) && toGen !== from.gen ? [{ title: '바꾼 뒤', gen: toGen }] : [])] }
     }
-    // 입원비·간병 칸: 종합병원·중환자실·1인실에 입원하면 더 받는 돈을 함께 보여 준다
+    // 입원비·간병 칸: 상급종합병원·종합병원·중환자실·1인실에 입원하면 더 받는 돈을 함께 보여 준다
     const EXTRA: Record<string, [string, string][]> = {
-      'carer:질병': [['간병인사용 일당(종합병원 추가·질병)', '종합병원 입원 시 간병인 추가'], ['간병인사용 일당(종합병원 추가)', '종합병원 입원 시 간병인 추가 (공통)']],
-      'carer:상해': [['간병인사용 일당(종합병원 추가·상해)', '종합병원 입원 시 간병인 추가'], ['간병인사용 일당(종합병원 추가)', '종합병원 입원 시 간병인 추가 (공통)']],
+      'carer:질병': [
+        ['간병인사용 일당(상급종합병원 추가·질병)', '상급종합병원 입원 시 간병인 추가'],
+        ['간병인사용 일당(상급종합병원 추가)', '상급종합병원 입원 시 간병인 추가 (공통)'],
+        ['간병인사용 일당(종합병원 추가·질병)', '종합병원 입원 시 간병인 추가'],
+        ['간병인사용 일당(종합병원 추가)', '종합병원 입원 시 간병인 추가 (공통)']
+      ],
+      'carer:상해': [
+        ['간병인사용 일당(상급종합병원 추가·상해)', '상급종합병원 입원 시 간병인 추가'],
+        ['간병인사용 일당(상급종합병원 추가)', '상급종합병원 입원 시 간병인 추가 (공통)'],
+        ['간병인사용 일당(종합병원 추가·상해)', '종합병원 입원 시 간병인 추가'],
+        ['간병인사용 일당(종합병원 추가)', '종합병원 입원 시 간병인 추가 (공통)']
+      ],
       hospInj: [['hospGeneral', '종합병원 입원 시 추가'], ['hospIcu', '중환자실 입원 시 추가'], ['1인실 입원일당', '1인실 입원 시 추가'], ['상급병실 입원일당', '2~3인실 입원 시 추가']],
       hospSick: [['hospGeneral', '종합병원 입원 시 추가'], ['hospIcu', '중환자실 입원 시 추가'], ['1인실 입원일당', '1인실 입원 시 추가'], ['상급병실 입원일당', '2~3인실 입원 시 추가']]
     }
+    const baseBefore = typeof before === 'number' ? before : 0
+    const baseAfter = typeof after === 'number' ? after : 0
     const extras = (EXTRA[row.key] ?? [])
       .map(([k, l]) => {
         const r = g.rows.find((x) => x.key === k || x.label === k)
-        return r ? { label: l, before: show(r.before), after: show(afterValue(r)) } : null
+        if (!r) return null
+        const eb = typeof r.before === 'number' ? r.before : 0
+        const av = afterValue(r)
+        const ea = typeof av === 'number' ? av : 0
+        // 상급종합병원 추가분은 일반병원 합계와 헷갈리지 않게 '상급종합 합계'를 함께 적는다
+        const totals: string[] = []
+        if (eb > 0) totals.push(`지금 ${fmtWonWords(baseBefore + eb)}`)
+        if (ea > 0) totals.push(`이후 ${fmtWonWords(baseAfter + ea)}`)
+        const label = l.includes('상급종합') && totals.length ? `${l} (상급종합 ${totals.join(' → ')})` : l
+        return { label, before: show(r.before), after: show(av) }
       })
       .filter((x): x is { label: string; before: string; after: string } => !!x && Boolean(x.before || x.after))
     return { title: label, explain: explainCoverage({ group: rowGroup(row), before, after }), beforeText: show(before), afterText: show(after), companies, terms: null, extras }
@@ -699,10 +761,10 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
                   {r.pair ? (
                     <>
                       <td className={`${LINE} px-3 py-1.5`}>
-                        <PairCells v={r.pair.before} tone="before" />
+                        <PairCells v={r.pair.before} tone="before" notes={pairExtraNotes(r, 'before')} />
                       </td>
                       <td className={`${LINE} px-3 py-1.5`}>
-                        <PairCells v={r.pair.after} tone="after" up={r.pair.change.map((c) => c.kind === 'up' || c.kind === 'new')} />
+                        <PairCells v={r.pair.after} tone="after" up={r.pair.change.map((c) => c.kind === 'up' || c.kind === 'new')} notes={pairExtraNotes(r, 'after')} />
                       </td>
                       {phone ? null : <td className={`${LINE} px-4 py-1.5 text-right`}>
                         {r.pair.change.some((c) => c.kind === 'up' || c.kind === 'new') ? (
@@ -800,6 +862,17 @@ function FullView({ g, onStatus, onExplain, mode }: { g: CoverageGrid; onStatus:
   const won = (n: number): JSX.Element => (n ? <>{n.toLocaleString('ko-KR')}원</> : dash)
   const num = (v: GridValue): number => (typeof v === 'number' && v > 0 ? v : 0)
   const chip = (text: string): JSX.Element => <span className="ml-1.5 inline-block whitespace-nowrap rounded-md bg-[#059669] px-1 py-px text-[11.5px] font-extrabold tabular-nums text-white">{text}</span>
+  // 간병인 사용일당 줄 밑에 상급종합병원 입원 시 금액(기본 합계 + 추가분)을 작게 보여 준다
+  const extraNote = (key: string, which: 'before' | 'after', base: GridValue): JSX.Element | null => {
+    const side = key === 'carer:질병' ? '질병' : key === 'carer:상해' ? '상해' : null
+    if (!side) return null
+    const note = carerExtraNote(g, side, which, base)
+    return note ? (
+      <div className="whitespace-nowrap text-[10.5px] font-bold leading-tight text-[#075985]" title="상급종합병원에 입원하면 받는 금액 (일반병원 합계 + 추가분)">
+        {note}
+      </div>
+    ) : null
+  }
 
   // 칸 모양 — 엑셀 모드는 칸마다 얇은 테두리, 변화 모드는 가로 줄만. 색은 두 모드 같음(밝은 머리 · 이전 회색 · 이후 연초록)
   const LINE = 'border-[#cbd5e1]'
@@ -907,9 +980,13 @@ function FullView({ g, onStatus, onExplain, mode }: { g: CoverageGrid; onStatus:
                   ) : null}
                   <tr onClick={() => onExplain(x.key)} className="cursor-pointer border-b border-[#e2e8f0] active:bg-[#f8fafc]">
                     <td className="break-keep px-1.5 py-2 text-[13.5px] font-bold leading-snug">{(x.b ?? x.a)!.label}</td>
-                    <td className="px-1.5 py-2 text-right text-[13.5px] font-medium tabular-nums text-[#334155]">{cell(bt)}</td>
+                    <td className="px-1.5 py-2 text-right text-[13.5px] font-medium tabular-nums text-[#334155]">
+                      {cell(bt)}
+                      {extraNote(x.key, 'before', bt)}
+                    </td>
                     <td className={`px-1.5 py-2 text-right text-[14px] font-extrabold tabular-nums ${up ? 'text-[#059669]' : 'text-[#0e1e3a]'}`}>
                       {cell(at)}
+                      {extraNote(x.key, 'after', at)}
                       {up ? <div className="text-[11px] font-bold">{diff > 0 && isVal(bt) ? `+${fmtGrid(diff)}` : '신규'}</div> : null}
                     </td>
                   </tr>
@@ -1003,10 +1080,14 @@ function FullView({ g, onStatus, onExplain, mode }: { g: CoverageGrid; onStatus:
                       {cv(x.b?.values[i])}
                     </td>
                   ))}
-                  <td className={tdBefore}>{cv(bt)}</td>
+                  <td className={tdBefore}>
+                    {cv(bt)}
+                    {extraNote(x.key, 'before', bt)}
+                  </td>
                   <td className={tdAfter(up)}>
                     {cv(at)}
                     {excel ? null : up && diff > 0 ? chip(`+${fmtGrid(diff)}`) : up ? chip('신규') : null}
+                    {extraNote(x.key, 'after', at)}
                   </td>
                   {ta.plans.map((p, i) => (
                     <td key={p.id} className={tdPlan}>
@@ -1116,14 +1197,19 @@ function CancelList({ plans }: { plans: GridPlan[] }): JSX.Element {
   )
 }
 
-/** 수술비 1~5종 — 한 칸 안에 질병 | 상해 가로로 */
-function PairCells({ v, tone, up }: { v: [GridValue, GridValue]; tone: 'before' | 'after'; up?: boolean[] }): JSX.Element {
+/** 수술비 1~5종·간병인 사용일당·통합간호간병 — 한 칸 안에 질병 | 상해 가로로 */
+function PairCells({ v, tone, up, notes }: { v: [GridValue, GridValue]; tone: 'before' | 'after'; up?: boolean[]; notes?: [string | null, string | null] }): JSX.Element {
   return (
     <div className="flex justify-end gap-3 text-right">
       {v.map((x, i) => (
         <div key={i}>
           <div className="text-[10.5px] font-semibold text-[#94a3b8]">{i ? '상해' : '질병'}</div>
           <div className={`text-[13.5px] tabular-nums ${!isVal(x) ? 'text-[#94a3b8]' : up?.[i] ? 'font-bold text-[#059669]' : tone === 'after' ? 'font-medium text-[#0e1e3a]' : 'font-medium text-[#334155]'}`}>{isVal(x) ? fmtWonWords(x) : '없음'}</div>
+          {notes?.[i] ? (
+            <div className="whitespace-nowrap text-[10.5px] font-bold leading-tight text-[#075985]" title="상급종합병원에 입원하면 받는 금액 (일반병원 합계 + 추가분)">
+              {notes[i]}
+            </div>
+          ) : null}
         </div>
       ))}
     </div>

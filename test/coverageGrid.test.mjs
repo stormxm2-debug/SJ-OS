@@ -452,8 +452,98 @@ test('간병인 일당 — 김세종 계약리스트(2026-12-22): 지원금·181
   assert.deepEqual(both(hanwha), [10, 10])
   assert.deepEqual(both(samsung), [10, 10])
   assert.deepEqual(both(hana), [10, 15])
-  // 종합병원 추가는 표 줄이 아니라 설명 창용(기타)으로 남는다
-  assert.equal(byLabel(one(kb), '간병인사용 일당(종합병원 추가·상해)').before, 10)
+  // 상급종합병원 추가는 표 줄이 아니라 설명 창용(기타)으로 남는다
+  assert.equal(byLabel(one(kb), '간병인사용 일당(상급종합병원 추가·상해)').before, 10)
   // 네 회사 합계: 상해 10+10+10+10, 질병 15+10+10+15
   assert.deepEqual(both([...kb, ...hanwha, ...samsung, ...hana]), [40, 50])
+})
+
+test('26.12 김세종.pdf — 간병인 사용일당 40/50 · 상급종합 추가 +10/+5 · 통합간호간병 20/24 (181일+ 분리)', () => {
+  const kb = [
+    ['간병인사용 질병입원일당Ⅱ(요양병원 제외, 1-180일)(간편가입)', 5],
+    ['간병인사용 질병입원일당Ⅱ(요양병원 제외, 1-180일)(감액없음)(간편가입)', 10],
+    ['간병인사용 상해입원일당Ⅱ(요양병원 제외, 1-180일)(간편가입)', 10],
+    ['상급종합병원 간병인사용 질병입원일당Ⅱ(1-180일)(감액없음)(간편가입)', 5],
+    ['상급종합병원 간병인사용 상해입원일당Ⅱ(1-180일)(간편가입)', 10],
+    ['간호간병통합서비스 질병입원일당(1-180일)(간편가입)', 7],
+    ['간호간병통합서비스 상해입원일당(1-180일)(간편가입)', 7],
+    ['간호간병통합서비스 상해입원일당(요양/정신/한방병원제외,181일이상)(간편', 7],
+    ['간호간병통합서비스 질병입원일당(요양/정신/한방병원제외,181일이상)(간편', 7],
+    ['간병인사용 질병입원일당(1일이상)(요양병원)(감액없음)(간편가입)', 5],
+    ['간병인사용 상해입원일당(1일이상)(요양병원)(간편가입)', 5],
+    ['간병인사용 상해입원일당Ⅱ(요양/정신/한방병원제외, 181일이상)(간편가입)', 10],
+    ['간병인사용 질병입원일당Ⅱ(요양/정신/한방병원제외, 181일이상)(간편가입)', 10],
+    ['간병인사용 상해입원지원금(요양병원제외)(간병인비용 연간 2천만원 이상)(', 200],
+    ['간병인사용 질병입원지원금(요양병원제외)(간병인비용 연간 3천만원 이상)(', 200]
+  ].map(([l, n]) => cell(l, n, 'KB손보'))
+  const hanwha = [
+    ['간병인사용입원생활비(요양병원제외,연간180일한도)(간편)', 10],
+    ['간병인사용입원생활비(요양병원제외,연간180일한도)(간편)', 10],
+    ['간호간병통합서비스입원생활비(요양병원제외,연간180일한도)(간편)', 7],
+    ['간호간병통합서비스입원생활비(요양병원제외,연간180일한도)(간편)', 7],
+    ['간병인사용입원생활비(요양,정신,한방병원제외,연간181일이상)(간편)', 10],
+    ['간병인사용입원생활비(요양병원,연간180일한도)(간편)', 6],
+    ['간병인사용입원생활비(요양병원,연간181일이상)(간편)', 3],
+    ['간호간병통합서비스입원생활비(요양,정신,한방병원제외,연간181일이상)(간', 7]
+  ].map(([l, n]) => cell(l, n, '한화손보'))
+  const samsung = [
+    ['[건강](체증형)질병 입원 간병인 사용일당(1일이상(8시간이상))(요양병원 제', 10],
+    ['[건강](체증형)상해 입원 간병인 사용일당(1일이상(8시간이상))(요양병원 제', 10],
+    ['[건강](체증형)질병 입원 간호·간병통합서비스 사용일당(1일이상)', 3],
+    ['[건강](체증형)상해 입원 간호·간병통합서비스 사용일당(1일이상)', 3],
+    ['[건강]상해입원간호간병통합서비스사용일당(181일이상,요양/정신/한방제외)', 7],
+    ['[건강]질병입원간호간병통합서비스사용일당(181일이상,요양/정신/한방제외)', 7],
+    ['[건강]상해 입원 간병인 사용일당(181일이상(8시간이상))(요양/정신/한방제외', 15],
+    ['[건강]질병 입원 간병인 사용일당(181일이상(8시간이상))(요양/정신/한방제외', 15]
+  ].map(([l, n]) => cell(l, n, '삼성화재'))
+  const hana = [
+    ['간편고지(3.N.5) 간병인사용 질병입원일당(요양병원)(1일이상180일한도)', 5],
+    ['간편고지(3.N.5) 간병인사용 질병입원일당(요양병원제외)(1일이상180일한도)', 15],
+    ['간편고지(3.N.5) 간병인사용 상해입원일당(요양병원)(1일이상180일한도)', 5],
+    ['간편고지(3.N.5) 간병인사용 상해입원일당(요양병원제외)(1일이상180일한도)', 10],
+    ['간편고지(3.N.5) 간호간병통합서비스사용 질병입원일당(1일이상180일한도)(요', 7],
+    ['간편고지(3.N.5) 간호간병통합서비스사용 상해입원일당(요양병원제외)(1일이', 3],
+    ['간편고지(3.N.5) 간병인사용상해입원일당(요양,정신,한방병원제외)(181일이상', 20],
+    ['간편고지(3.N.5) 간병인사용질병입원일당(요양,정신,한방병원제외)(181일이상', 20]
+  ].map(([l, n]) => cell(l, n, '하나손보'))
+  const grid = g.buildGrid({ ...cmp, rows: [{ category: '입원비', before: [...kb, ...hanwha, ...samsung, ...hana], plans: [[], []] }] })
+
+  // 일반 간병인 사용일당(1~180일, 일반 병원) — 상해 40 / 질병 50 유지
+  assert.equal(carer(grid, '상해').before, 40)
+  assert.equal(carer(grid, '질병').before, 50)
+  // 한화 간병인사용입원생활비: 같은 이름 두 줄 → 한 번만 세어 양쪽 각 10
+  const hw = g.buildGrid({ ...cmp, rows: [{ category: '입원비', before: hanwha, plans: [[], []] }] })
+  assert.equal(carer(hw, '상해').before, 10)
+  assert.equal(carer(hw, '질병').before, 10)
+
+  // KB 상급종합병원 추가분(본줄 미포함) 상해 +10 / 질병 +5 → 상급종합 50 / 55
+  assert.equal(byLabel(grid, '간병인사용 일당(상급종합병원 추가·상해)').before, 10)
+  assert.equal(byLabel(grid, '간병인사용 일당(상급종합병원 추가·질병)').before, 5)
+  assert.equal(byLabel(grid, '간병인사용 일당(상급종합병원 추가·상해)').extra, true)
+  assert.equal(carer(grid, '상해').before + byLabel(grid, '간병인사용 일당(상급종합병원 추가·상해)').before, 50)
+  assert.equal(carer(grid, '질병').before + byLabel(grid, '간병인사용 일당(상급종합병원 추가·질병)').before, 55)
+
+  // 통합간호간병 1~180일 — 상해 20 / 질병 24 (181일+ 7만은 분리)
+  const nursingSick = grid.rows.find((r) => r.key === 'nursing:질병')
+  const nursingInj = grid.rows.find((r) => r.key === 'nursing:상해')
+  assert.equal(nursingSick.before, 24)
+  assert.equal(nursingInj.before, 20)
+  assert.equal(nursingSick.label, '통합간호간병')
+  assert.equal(nursingSick.pairId, 'nursing')
+  const onlyLate = g.buildGrid({ ...cmp, rows: [{ category: '입원비', before: [...kb, ...hanwha, ...samsung].filter((x) => /181일/.test(x.label) && /간호간병통합서비스/.test(x.label)), plans: [[], []] }] })
+  assert.equal(onlyLate.rows.find((r) => r.key === 'nursing:질병'), undefined)
+  assert.equal(onlyLate.rows.find((r) => r.key === 'nursing:상해'), undefined)
+
+  // 삼성 '간호·간병통합서비스' 가운데점 — 일반 입원일당으로 새지 않는다
+  const ss = g.buildGrid({ ...cmp, rows: [{ category: '입원비', before: samsung, plans: [[], []] }] })
+  assert.equal(byLabel(ss, '질병 입원비').before, null)
+  assert.equal(byLabel(ss, '상해 입원비').before, null)
+  assert.equal(ss.rows.find((r) => r.key === 'nursing:질병').before, 3)
+  assert.equal(ss.rows.find((r) => r.key === 'nursing:상해').before, 3)
+
+  // 한눈에 보기: 통합간호간병도 질병 | 상해 한 줄로
+  const nrow = g.buildSimpleRows(grid).find((r) => r.key === 'nursing:질병')
+  assert.ok(nrow && nrow.pair)
+  assert.equal(nrow.label, '통합간호간병')
+  assert.deepEqual(nrow.pair.before, [24, 20])
 })

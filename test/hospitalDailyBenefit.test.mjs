@@ -87,8 +87,10 @@ test('간병인은 "간병인사용 일당"만 인식한다 (메리츠·롯데 �
   assert.equal(b.kind, 'caregiver'); assert.equal(b.late, true); assert.deepEqual(b.hospitals, ['일반 병·의원', '종합병원', '상급종합병원'])
   const c = m.parseDailyItem(d('간병인사용 질병입원비Ⅱ(상급종합병원)(1일-180일)', 5, '5만원/일'))
   assert.equal(c.kind, 'caregiver'); assert.deepEqual(c.hospitals, ['상급종합병원'])
-  // 간호·간병통합서비스는 그대로 인식
+  // 간호·간병통합서비스는 그대로 인식 — 가운데점·'통합간호' 표기도 같게 (삼성 '간호·간병통합서비스' 등)
   assert.equal(m.parseDailyItem(d('간호·간병통합서비스사용질병입원일당(1일이상180일한도)', 7, '7만원/일')).kind, 'integrated')
+  assert.equal(m.parseDailyItem(d('통합간호간병서비스 질병입원일당(1-180일)', 7, '7만원/일')).kind, 'integrated')
+  assert.equal(m.parseDailyItem(d('[건강](체증형)질병 입원 간호·간병통합서비스 사용일당(1일이상)', 3, '3만원/일')).kind, 'integrated')
   // 메리츠 병실 담보
   const r = m.parseDailyItem(d('상급병실(1인실) 상급종합병원질병입원일당(1일이상10일한도)', 11, '11만원/일'))
   assert.equal(r.kind, 'room1'); assert.deepEqual(r.hospitals, ['상급종합병원'])

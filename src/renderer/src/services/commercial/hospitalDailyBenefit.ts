@@ -37,6 +37,9 @@ const ALL: Internal[] = [...HOSPITAL_TYPES, '정신병원']
 
 const norm = (s: string): string => s.replace(/\s+/g, '')
 
+/** 간호·간병통합서비스(통합간호간병) 이름 — '간호간병'·'간호·간병'·'통합간호' 표기를 모두 인식 (coverageCanon 과 같은 기준). */
+const NURSING_RE = /간호[\s·.ㆍ\-,]*간병|통합간호|통합서비스/
+
 /** 일당(하루 단위) 담보인지 — 입원 위로금 같은 일시금은 제외. */
 export function isDailyItem(it: DailyItemInput): boolean {
   if (it.amountManwon == null || it.amountManwon <= 0) return false
@@ -46,7 +49,7 @@ export function isDailyItem(it: DailyItemInput): boolean {
   // 간병인 담보는 '간병인사용 ○○입원일당'만 하루 금액으로 본다.
   // '간병인비용지원'(일시금 100만원 등)·'간병인지원'은 일당이 아니므로 표에 넣지 않는다.
   // (간호·간병통합서비스는 별도 종류라 여기서 거르지 않는다)
-  const careLabel = /간병/.test(l) && !/간호간병|간호·간병|통합서비스/.test(l)
+  const careLabel = /간병/.test(l) && !NURSING_RE.test(l)
   if (careLabel) return /간병인사용/.test(l) && (/일당|입원비/.test(l) || /\/일|1일당|일당/.test(it.amountText ?? ''))
   if (/일당/.test(l) || /\/일|1일당|일당/.test(it.amountText ?? '')) return true
   // 생명보험사 표기("입원특약"·"입원급여금"·"간병인사용입원" 등)는 '일당' 글자가 없다.
@@ -96,7 +99,7 @@ export function parseDailyItem(it: DailyItemInput): ParsedDaily | null {
 
   // 종류
   let kind: DailyKind
-  if (/간호간병|간호·간병|통합서비스/.test(l)) kind = 'integrated'
+  if (NURSING_RE.test(l)) kind = 'integrated'
   else if (/간병인/.test(l)) kind = 'caregiver'
   else if (/중환자실/.test(l)) kind = 'icu'
   else if (/1인실/.test(l)) kind = 'room1'
