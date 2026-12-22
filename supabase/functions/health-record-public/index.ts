@@ -174,15 +174,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const patch = async (p: Record<string, unknown>): Promise<void> => {
       await admin.from('health_record_requests').update(p).eq('id', id)
     }
-    const bumpedMeta = { ...meta, attempts: attempts + 1 } // start 시도 횟수 누적(재시도 상한용)
+    const serviceTypeName = useApiService ? 'api' : 'demo'
+    const metaWithService = { ...meta, serviceType: serviceTypeName }
+    const bumpedMeta = { ...metaWithService, attempts: attempts + 1 } // start 시도 횟수 누적(재시도 상한용)
 
     if (out.kind === 'twoway') {
       const twoWay = { jobIndex: out.data.jobIndex, threadIndex: out.data.threadIndex, jti: out.data.jti, twoWayTimestamp: out.data.twoWayTimestamp }
-      await patch({ status: 'awaiting_auth', two_way: twoWay, link_used_at: new Date().toISOString(), ...(mode === 'start' ? { request_meta: bumpedMeta } : {}) })
+      await patch({ status: 'awaiting_auth', two_way: twoWay, link_used_at: new Date().toISOString(), request_meta: mode === 'start' ? bumpedMeta : metaWithService })
       return json({ ok: true, status: 'awaiting_auth', message: '휴대폰에서 간편인증을 승인해 주세요.' })
     }
     if (out.kind === 'ok') {
-      await patch({ status: 'completed', consent_at: new Date().toISOString(), result: out.data, two_way: null, error: null, link_used_at: new Date().toISOString() })
+      await patch({ status: 'completed', consent_at: new Date().toISOString(), result: out.data, two_way: null, error: null, link_used_at: new Date().toISOString(), request_meta: metaWithService })
       return json({ ok: true, status: 'completed' })
     }
     // 아직 승인 전(confirm 폴링)이면 계속 대기.
@@ -207,7 +209,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return json({ ok: false, status: 'retry', code: out.code, error: userMsg })
     }
     // confirm 단계의 종료 실패(세션 만료 등)
-    await patch({ status: 'failed', error: `${out.code} ${out.message}`.trim() })
+    await patch({ status: 'failed', error: `${out.code} ${out.message}`.trim(), request_meta: metaWithService })
     return json({ ok: false, status: 'failed', code: out.code, error: out.message || '조회에 실패했습니다.' })
   } catch (e) {
     return json({ ok: false, error: e instanceof Error ? e.message : '조회 중 오류가 발생했습니다.' }, 500)

@@ -17,3 +17,8 @@ export async function listCustomerHealthResults(customer: { id: string; name: st
 export function healthProductLabel(product: string): string {
   return product
 }
+
+export function codefServiceTypeOf(r: { requestMeta?: Record<string, unknown> | null }): 'api' | 'demo' | null {
+  const v = r.requestMeta?.serviceType
+  return v === 'api' || v === 'demo' ? v : null
+}

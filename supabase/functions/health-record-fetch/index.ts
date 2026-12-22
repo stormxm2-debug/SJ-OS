@@ -164,15 +164,24 @@ Deno.serve(async (req: Request) => {
     console.log('[health-record] codef', { resType: typeof res, kind: out.kind, code: out.code, mode: body.mode, serviceType: useApiService ? 'api' : 'demo' })
 
     // 4) 상태/결과 저장 (health_record_requests, RLS: 본인/owner·admin)
+    //    request_meta.serviceType('api'|'demo')를 함께 기록해 데모 응답을 실데이터와 구분한다.
+    const serviceTypeName = useApiService ? 'api' : 'demo'
     const persist = async (patch: Record<string, unknown>): Promise<string | null> => {
       try {
         if (body.requestId) {
-          await caller.from('health_record_requests').update(patch).eq('id', body.requestId)
+          let prevMeta: Record<string, unknown> = {}
+          try {
+            const cur = await caller.from('health_record_requests').select('request_meta').eq('id', body.requestId).maybeSingle()
+            prevMeta = ((cur?.data as { request_meta?: Record<string, unknown> | null } | null)?.request_meta) ?? {}
+          } catch {
+            /* 메타 조회 실패 시 서비스 타입만 새로 기록 */
+          }
+          await caller.from('health_record_requests').update({ ...patch, request_meta: { ...prevMeta, serviceType: serviceTypeName } }).eq('id', body.requestId)
           return body.requestId
         }
         const ins = await caller
           .from('health_record_requests')
-          .insert({ staff_id: uid, customer_id: body.customerId ?? null, customer_name: body.customerName ?? null, provider: 'codef', product: body.product ?? '', ...patch })
+          .insert({ staff_id: uid, customer_id: body.customerId ?? null, customer_name: body.customerName ?? null, provider: 'codef', product: body.product ?? '', ...patch, request_meta: { serviceType: serviceTypeName } })
           .select('id')
           .single()
         return (ins.data as { id?: string } | null)?.id ?? null

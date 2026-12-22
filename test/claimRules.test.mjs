@@ -208,3 +208,43 @@ test('CI 주계약+선지급 중복 합산 방지 — 그룹 최대 1건', () =>
   assert.equal(sum.total, 30000000)
   assert.equal(sum.countedCandidateIds.length, 1)
 })
+
+// ── 미산정 건수·사람 확인 메모 ────────────────────────────────
+test('sumConfirmedAmounts: uncomputedCount 가 NEED_DOCUMENTS·POTENTIAL·금액미산정 CONFIRMED 포함, EXCLUDED/ALREADY_PAID 제외', () => {
+  const paidHistory = [{ id: 'h', coverageId: 'paid', treatmentEventId: 't1', date: '20250601', status: '지급', verified: true, source: { kind: 'claim_history' } }]
+  const r = analyzeClaims({
+    asOf: '20261101',
+    contracts: [contract([
+      cov({ id: 'ok', verifiedPayoutAmount: 1000 }), // CONFIRMED 1000
+      cov({ id: 'need', verifiedPayoutAmount: 2000 }), // 조건 미검증 → NEED_DOCUMENTS
+      cov({ id: 'pot', verifiedPayoutAmount: null }), // 조건 검증됐지만 금액 미산정 → POTENTIAL
+      cov({ id: 'excl', startDate: '20260101', verifiedPayoutAmount: 1 }), // 개시 전 → EXCLUDED
+      cov({ id: 'paid', verifiedPayoutAmount: 500 }) // 지급 이력 → ALREADY_PAID
+    ])],
+    treatments: [treat({ id: 't1', date: '20250601', diagnosisName: '암' })],
+    claimHistory: paidHistory,
+    verifications: [verif('t1', 'ok'), verif('t1', 'pot'), verif('t1', 'excl')]
+  })
+  const byCov = Object.fromEntries(r.candidates.map((c) => [c.coverageId, c]))
+  assert.equal(byCov.ok.status, 'CONFIRMED_CONDITIONS')
+  assert.equal(byCov.need.status, 'NEED_DOCUMENTS')
+  assert.equal(byCov.pot.status, 'POTENTIAL')
+  assert.equal(byCov.excl.status, 'EXCLUDED')
+  assert.equal(byCov.paid.status, 'ALREADY_PAID')
+  const sum = sumConfirmedAmounts(r.candidates)
+  assert.equal(sum.total, 1000)
+  // NEED_DOCUMENTS + POTENTIAL = 2건만 미산정(EXCLUDED·ALREADY_PAID 는 합계 대상 아님)
+  assert.equal(sum.uncomputedCount, 2)
+})
+
+test('사람 확인 조건 검증(Verification) → CONFIRMED_CONDITIONS · 메모 근거 · 합계 산정', () => {
+  const c = only(run([cov({ verifiedPayoutAmount: 20000000 })], [treat({ diagnosisName: '대장암' })], {
+    verifications: [{ treatmentEventId: 't1', coverageId: 'c1', conditionVerified: true, note: '약관 제3조 지급조건 부합 확인' }]
+  }))
+  assert.equal(c.status, 'CONFIRMED_CONDITIONS')
+  assert.equal(c.estimatedAmount, 20000000)
+  assert.ok(c.reasons.some((x) => x.includes('약관 제3조 지급조건 부합 확인')))
+  const sum = sumConfirmedAmounts([c])
+  assert.equal(sum.total, 20000000)
+  assert.equal(sum.uncomputedCount, 0)
+})

@@ -3,7 +3,7 @@ import { Compass, AlertTriangle, Loader2, FileSearch, UploadCloud, Save } from '
 import { listVaultPolicies, extractVaultPolicy, type VaultPolicy } from '@renderer/services/claim-finder/policyCoverageService'
 import { getSupabaseClient } from '@renderer/services/commercial/supabaseClient'
 import { listPendingUploads, extractUpload, type PendingUpload } from '@renderer/services/health-record/healthUploadAiService'
-import { listCustomerHealthResults, healthProductLabel, type HealthRecordRequest } from '@renderer/services/commercial/healthRecordService'
+import { listCustomerHealthResults, healthProductLabel, codefServiceTypeOf, type HealthRecordRequest } from '@renderer/services/commercial/healthRecordService'
 import { syncAnalyses, type CoverageAnalysis } from '@renderer/services/commercial/coverageAnalysis'
 import { listPolicyTerms, type PolicyTerm } from '@renderer/services/insurance-claim/policyTermsService'
 import { listCustomers } from '@renderer/services/commercial/customerService'
@@ -15,9 +15,25 @@ import {
   STATUS_LABEL,
   CLAIM_RULES_VERSION,
   type ClaimCandidate,
+  type ClaimHistoryEntry,
   type ClaimStatus,
-  type TreatmentEvent
+  type Contract,
+  type TreatmentEvent,
+  type Verification
 } from '@renderer/services/claim-finder/claimRules'
+import {
+  isConditionVerified,
+  setConditionVerification,
+  setConditionNote,
+  claimHistoryChoiceOf,
+  setClaimHistoryChoice,
+  CLAIM_HISTORY_OPTIONS,
+  applyEvidence,
+  setEvidence,
+  type ClaimHistoryChoice,
+  type EvidenceMap
+} from '@renderer/services/claim-finder/verification'
+import { healthClaimStore, type ClaimChecks } from '@renderer/services/health-record/claimStateStore'
 import {
   treatmentsFromHealthRecordResult,
   contractsFromCoverageAnalysis,
@@ -64,6 +80,16 @@ interface AnalyzedLink {
   analysisId: string
   source: DataSource | null
   healthRecordRequestId?: string | null
+  /** CODEF 데모 응답으로 분석했는지 — 데모 결과는 실데이터로 저장 불가. */
+  demoSource?: boolean
+}
+
+/** 분석에 쓴 입력 스냅샷 — 사람 확인(조건 검증·증빙·청구 이력)이 바뀔 때 같은 입력으로 재계산한다. */
+interface AnalysisBase {
+  events: TreatmentEvent[]
+  contracts: Contract[]
+  warnings: string[]
+  demoSource: boolean
 }
 
 export default function ClaimFinderPage(): JSX.Element {
@@ -103,6 +129,13 @@ export default function ClaimFinderPage(): JSX.Element {
   const [link, setLink] = useState<AnalyzedLink | null>(null)
   const persistenceConfigured = isClaimFinderPersistenceConfigured()
 
+  // 사람 확인(조건 검증·증빙·청구 이력) — 화면에서 후보별로 체크한 값을 엔진 입력으로 전달한다.
+  const [analysisBase, setAnalysisBase] = useState<AnalysisBase | null>(null)
+  const [verifications, setVerifications] = useState<Verification[]>([])
+  const [histories, setHistories] = useState<ClaimHistoryEntry[]>([])
+  const [evidence, setEvidenceState] = useState<EvidenceMap>({})
+  const [claimStates, setClaimStates] = useState<ClaimChecks | null>(null)
+
   // 저장된 분석 이력(요약 목록) + 로딩/불러오기 상태.
   const [savedRuns, setSavedRuns] = useState<SavedRunSummary[]>([])
   const [listBusy, setListBusy] = useState(false)
@@ -114,6 +147,13 @@ export default function ClaimFinderPage(): JSX.Element {
   const resultGuard = useRef(createGenerationGuard()) // 결과 scope — 늦은 저장/리뷰 완료 폐기용
   const listGuard = useRef(createGenerationGuard()) // 저장 이력 목록 — 늦은 응답 폐기용
 
+  // 사람 확인(조건 검증·증빙·청구 이력) 상태 초기화.
+  const resetManualChecks = (): void => {
+    setAnalysisBase(null)
+    setVerifications([])
+    setHistories([])
+    setEvidenceState({})
+  }
   // 업로드 상태 초기화 + 진행 중 파싱 폐기 + busy 해제(멈춤 방지).
   const resetIngest = (): void => {
     ingestGuard.current.invalidate()
@@ -131,6 +171,7 @@ export default function ClaimFinderPage(): JSX.Element {
   const leaveResultScope = (clearResult: boolean): void => {
     resultGuard.current.invalidate()
     setLink(null)
+    resetManualChecks()
     resetBusy()
     if (clearResult) dispatch({ type: 'CLEAR_RESULT' })
   }
@@ -188,6 +229,7 @@ export default function ClaimFinderPage(): JSX.Element {
       }
       if (v.warnings.length) v.result.warnings = [...v.warnings, ...v.result.warnings]
       const reviewMap = revRes.ok ? reviewsToLatestMap((revRes.data ?? []) as never[]) : {}
+      resetManualChecks() // 저장된 run 은 저장 시점 결과 고정 — 사람 확인 입력 새로 시작
       // 로드된 run 은 이미 저장됨 → link 설정(savable 표시는 '저장됨' 비활성). 입력 스냅샷도 run 기준.
       setLink({
         gen,
@@ -240,6 +282,8 @@ export default function ClaimFinderPage(): JSX.Element {
     setIngestConfirmed(false)
     setIngestBusy(false) // 전환 중 진행 스피너 멈춤 방지
     setLink(null)
+    resetManualChecks()
+    setClaimStates(null)
     resetBusy() // 저장/검토 진행 플래그 해제 — 새 고객 결과의 버튼이 영구 비활성화되지 않도록
     ingestGuard.current.invalidate() // 진행 중 파싱 폐기
     resultGuard.current.invalidate() // 진행 중 저장/리뷰 완료 폐기
@@ -263,6 +307,24 @@ export default function ClaimFinderPage(): JSX.Element {
     refreshSavedRuns() // 저장 이력도 현재 고객 기준으로 갱신
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customer])
+
+  // 선택한 진료기록의 수기 청구 표시(claim_states) — 참고 표시용(사건별 자동 반영 안 함).
+  useEffect(() => {
+    setClaimStates(null)
+    if (source !== 'record' || !recordId) return
+    let alive = true
+    void (async () => {
+      try {
+        const r = await healthClaimStore.load(recordId)
+        if (alive && r.ok && r.states) setClaimStates(r.states)
+      } catch {
+        /* RPC 미적용·권한 없음 → 참고 표시 생략(분석은 계속 가능) */
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [recordId, source, customer?.id])
 
   const readUpload = async (u: PendingUpload): Promise<void> => {
     if (!customer || extracting) return
@@ -342,6 +404,24 @@ export default function ClaimFinderPage(): JSX.Element {
     }
   }
 
+  // 사람 확인(조건 검증·증빙·청구 이력)을 반영해 같은 입력으로 결과를 다시 계산한다.
+  const recomputeWithChecks = (next: { verifications?: Verification[]; histories?: ClaimHistoryEntry[]; evidence?: EvidenceMap }): void => {
+    const base = analysisBase
+    if (!base) return
+    const nextV = next.verifications ?? verifications
+    const nextH = next.histories ?? histories
+    const nextE = next.evidence ?? evidence
+    const res = analyzeClaims({
+      treatments: applyEvidence(base.events, nextE),
+      contracts: base.contracts,
+      claimHistory: nextH,
+      verifications: nextV,
+      demo: false
+    })
+    res.warnings.push(...base.warnings)
+    dispatch({ type: 'UPDATE_RESULT', result: res, notice: '사람 확인(조건 검증·증빙·청구 이력) 반영 — 결과를 다시 계산했습니다. 저장 전 변경입니다.' })
+  }
+
   const onAnalyze = async (): Promise<void> => {
     if (!customer) return dispatch({ type: 'SET_ERROR', error: '먼저 고객을 선택하세요.' })
     if (!consent) return dispatch({ type: 'SET_ERROR', error: '고객 동의 확인이 필요합니다(동의 없이는 분석할 수 없습니다).' })
@@ -374,7 +454,8 @@ export default function ClaimFinderPage(): JSX.Element {
       const t = treatmentsFromHealthRecordResult(rec.result, { requestId: rec.id })
       events = t.events
       warnings.push(...t.warnings)
-      analyzedLink = { ...snap, kind: 'record', healthRecordRequestId: rec.id }
+      // CODEF 데모 응답은 실데이터로 저장할 수 없다(UI 배지 + 저장 차단).
+      analyzedLink = { ...snap, kind: 'record', healthRecordRequestId: rec.id, demoSource: codefServiceTypeOf(rec) === 'demo' }
     } else {
       if (!ingestResult?.ok || ingestResult.kind !== 'health_record_json' || !ingestResult.events?.length) {
         return dispatch({ type: 'SET_ERROR', error: '업로드한 진료 JSON 이 유효하지 않습니다(원본 점검에서 먼저 확인하세요).' })
@@ -383,7 +464,7 @@ export default function ClaimFinderPage(): JSX.Element {
         return dispatch({ type: 'SET_ERROR', error: '업로드 자료가 현재 고객의 것임을 수동으로 확인(체크)해야 분석할 수 있습니다.' })
       }
       events = ingestResult.events
-      analyzedLink = { ...snap, kind: 'upload', healthRecordRequestId: null } // 동의 앵커 없음 → 저장 불가(검토용)
+      analyzedLink = { ...snap, kind: 'upload', healthRecordRequestId: null, demoSource: false } // 동의 앵커 없음 → 저장 불가(검토용)
     }
 
     // 보장분석은 안정 고객ID가 없어 자동 연결하지 않는다 — 선택 시 수동 확인 필수.
@@ -403,7 +484,11 @@ export default function ClaimFinderPage(): JSX.Element {
       const withTerms = attachPolicyTerms(allContracts, terms)
       warnings.push(...withTerms.warnings)
 
-      const res = analyzeClaims({ treatments: events, contracts: withTerms.contracts, claimHistory: [], demo: false })
+      // 새 분석 → 사람 확인 입력 초기화 후, 스냅샷 저장(이후 체크 때 이 입력으로 재계산).
+      resetManualChecks()
+      setAnalysisBase({ events, contracts: withTerms.contracts, warnings: [...warnings], demoSource: analyzedLink.demoSource === true })
+
+      const res = analyzeClaims({ treatments: events, contracts: withTerms.contracts, claimHistory: [], verifications: [], demo: false })
       res.warnings.push(...warnings)
       resetBusy() // 새 결과 scope 진입 — 이전 작업 플래그 즉시 해제
       setLink({ ...analyzedLink, gen: resultGuard.current.next() }) // 새 결과 scope 세대
@@ -412,6 +497,8 @@ export default function ClaimFinderPage(): JSX.Element {
         result: res,
         notice: `분석 완료 — 후보 ${res.candidates.length}건 (규칙 ${res.rulesVersion}). ${
           analyzedLink.kind === 'upload' ? '※ 업로드 원본은 서버 동의 앵커가 없어 저장 불가(검토용). ' : ''
+        }${
+          analyzedLink.demoSource ? '※ CODEF 데모 응답으로 조회된 진료기록입니다 — 실데이터 저장 불가. ' : ''
         }${allContracts.length ? '' : '※ 가입 담보(증권 보관함·보장분석) 미연결 → 대부분 「서류/약관 필요」로 표시됩니다.'}`
       })
     } catch {
@@ -421,12 +508,15 @@ export default function ClaimFinderPage(): JSX.Element {
     }
   }
 
-  // 저장: record(동의 앵커 보유)만 가능. upload 는 서버 저장 불가. (DEMO 는 운영 UI 에서 제거됨)
-  const savable = Boolean(result) && link?.kind === 'record'
+  // 저장: record(동의 앵커 보유)만 가능. upload·CODEF 데모 응답은 서버 저장 불가. (DEMO 는 운영 UI 에서 제거됨)
+  const savable = Boolean(result) && link?.kind === 'record' && !link.demoSource
   const onSave = async (): Promise<void> => {
     if (!result || !link) return
     if (link.kind !== 'record') {
       return dispatch({ type: 'SET_ERROR', error: '업로드 원본 분석은 서버에 저장할 수 없습니다(동의 앵커 없음). 저장하려면 건강기록 조회 레코드를 연결해 분석하세요.' })
+    }
+    if (link.demoSource) {
+      return dispatch({ type: 'SET_ERROR', error: 'CODEF 데모 응답으로 분석한 결과는 실데이터로 저장할 수 없습니다. CODEF_SERVICE_TYPE=api 로 실제 조회한 기록으로 다시 분석하세요.' })
     }
     const gen = link.gen // 분석 당시 결과 scope 세대
     setSaveBusy(true)
@@ -482,6 +572,13 @@ export default function ClaimFinderPage(): JSX.Element {
   }, [candidates])
   const shown = filter === 'ALL' ? candidates : candidates.filter((c) => c.status === filter)
   const sum = useMemo(() => sumConfirmedAmounts(candidates), [candidates])
+  const selectedRecord = records.find((r) => r.id === recordId)
+  const selectedRecordDemo = selectedRecord ? codefServiceTypeOf(selectedRecord) === 'demo' : false
+  const effectiveEvents = useMemo(() => (analysisBase ? applyEvidence(analysisBase.events, evidence) : []), [analysisBase, evidence])
+  const claimStateCounts = useMemo(() => {
+    const v = Object.values(claimStates ?? {})
+    return { claimed: v.filter((x) => x?.status === 'claimed').length, unclaimed: v.filter((x) => x?.status === 'unclaimed').length }
+  }, [claimStates])
 
   // 저장 이력: 실데이터만, 현재 고객+동의 scope 로 표시(DEMO 는 운영 UI 에서 제외 — 서버 조회에서도 제외됨).
   const customerSaved = useMemo(
@@ -540,9 +637,20 @@ export default function ClaimFinderPage(): JSX.Element {
                   <option key={r.id} value={r.id}>
                     {healthProductLabel(r.product)} · {new Date(r.createdAt).toLocaleDateString('ko-KR')}
                     {(r as { byName?: boolean }).byName ? ' (이름으로 찾음)' : ''}
+                    {codefServiceTypeOf(r) === 'demo' ? ' · ⚠ 데모 응답' : ''}
                   </option>
                 ))}
               </select>
+              {selectedRecordDemo ? (
+                <div className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700" data-testid="record-demo-badge">
+                  ⚠ CODEF 데모 응답 — 실제 고객 진료기록이 아닙니다. 검토용으로만 분석할 수 있고, 실데이터로 저장할 수 없습니다.
+                </div>
+              ) : null}
+              {claimStateCounts.claimed + claimStateCounts.unclaimed > 0 ? (
+                <p className="mt-1 text-[11px] text-[#64748b]" data-testid="claim-states-note">
+                  건강기록 화면 수기 청구 표시: 청구됨 {claimStateCounts.claimed}건 · 미청구 {claimStateCounts.unclaimed}건 — 참고 표시이며 사건별 자동 반영하지 않습니다(보험사 지급 확인 아님). 후보 카드에서 청구 이력을 직접 확인해 고르세요.
+                </p>
+              ) : null}
               {(records.find((r) => r.id === recordId) as { byName?: boolean } | undefined)?.byName ? (
                 <label className="mt-1.5 flex items-start gap-2 text-[11px] text-[#1e293b]">
                   <input type="checkbox" checked={nameRecordConfirmed} onChange={(e) => setNameRecordConfirmed(e.target.checked)} className="mt-0.5" data-testid="name-record-confirm" />
@@ -706,12 +814,25 @@ export default function ClaimFinderPage(): JSX.Element {
           {link?.kind === 'upload' ? (
             <p className="mt-1 text-[10px] text-[#64748b]">업로드 원본 분석은 서버 동의 앵커가 없어 저장할 수 없습니다(검토용). 저장하려면 "저장된 진료기록" 을 연결해 분석하세요.</p>
           ) : null}
+          {link?.demoSource ? (
+            <p className="mt-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700" data-testid="demo-source-badge">
+              ⚠ CODEF 데모 응답 기반 분석 — 실제 고객 진료기록이 아니며 실데이터로 저장할 수 없습니다(CODEF_SERVICE_TYPE=api 설정 후 다시 조회).
+            </p>
+          ) : null}
 
           {/* 합계(검토 전 후보) 경고 */}
           <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] text-amber-800">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              <b>검토 전 후보 합계(참고): {sum.total.toLocaleString('ko-KR')}원</b> — 조건 확인 후보 중 금액 산정분만, 중복(CI 등)은 1건으로 합산. 미산정 {sum.uncomputedCount}건 제외.
+              {sum.countedCandidateIds.length === 0 ? (
+                <>
+                  <b>금액 산정 가능 후보 없음</b> — 조건 검증·증빙·약관이 모두 확인돼 금액이 산정된 후보가 아직 없습니다(미산정 {sum.uncomputedCount}건 — 0원으로 표시하지 않음).
+                </>
+              ) : (
+                <>
+                  <b>검토 전 후보 합계(참고): {sum.total.toLocaleString('ko-KR')}원</b> — 조건 확인 후보 중 금액 산정분만, 중복(CI·입원일당·수술 등)은 1건으로 합산. 미산정 {sum.uncomputedCount}건 제외.
+                </>
+              )}
               <div className="mt-0.5 text-[11px]">※ 이는 "받을 수 있는 보험금"이 아니며, 보험사 지급확정과 다릅니다. 각 건은 사람 검토·증빙 확인이 필요합니다.</div>
             </div>
           </div>
@@ -735,17 +856,54 @@ export default function ClaimFinderPage(): JSX.Element {
             {shown.length === 0 ? (
               <p className="text-[12px] text-[#64748b]">해당 상태의 후보가 없습니다.</p>
             ) : (
-              shown.map((c) => (
-                <CandidateCard
-                  key={c.id}
-                  c={c}
-                  review={review[c.id]}
-                  onReview={(patch) => dispatch({ type: 'SET_REVIEW', id: c.id, patch })}
-                  canSaveReview={Boolean(savedRunId)}
-                  reviewBusy={reviewBusy === c.id}
-                  onSaveReview={() => void onSaveReview(c)}
-                />
-              ))
+              shown.map((c) => {
+                const tid = c.treatmentEventIds[0] ?? ''
+                const tr = effectiveEvents.find((e) => e.id === tid)
+                const vEntry = verifications.find((v) => v.treatmentEventId === tid && v.coverageId === c.coverageId)
+                return (
+                  <CandidateCard
+                    key={c.id}
+                    c={c}
+                    review={review[c.id]}
+                    onReview={(patch) => dispatch({ type: 'SET_REVIEW', id: c.id, patch })}
+                    canSaveReview={Boolean(savedRunId)}
+                    reviewBusy={reviewBusy === c.id}
+                    onSaveReview={() => void onSaveReview(c)}
+                    editable={Boolean(analysisBase) && link?.source != null}
+                    conditionChecked={isConditionVerified(verifications, tid, c.coverageId)}
+                    conditionNote={vEntry?.note ?? ''}
+                    historyChoice={claimHistoryChoiceOf(histories, tid, c.coverageId)}
+                    evidence={{
+                      surgeryVerified: tr?.surgeryVerified === true,
+                      inpatientVerified: tr?.inpatientVerified === true,
+                      admissionDays: tr?.admissionDays ?? null
+                    }}
+                    onCondition={(checked, note) => {
+                      const nextV = setConditionVerification(verifications, tid, c.coverageId, checked, note)
+                      setVerifications(nextV)
+                      recomputeWithChecks({ verifications: nextV })
+                    }}
+                    onConditionNoteChange={(note) => {
+                      setVerifications((list) => setConditionNote(list, tid, c.coverageId, note))
+                    }}
+                    onConditionNoteBlur={(note) => {
+                      const nextV = setConditionNote(verifications, tid, c.coverageId, note)
+                      setVerifications(nextV)
+                      if (isConditionVerified(nextV, tid, c.coverageId)) recomputeWithChecks({ verifications: nextV })
+                    }}
+                    onHistory={(choice) => {
+                      const nextH = setClaimHistoryChoice(histories, { treatmentEventId: tid, coverageId: c.coverageId, date: tr?.date }, choice)
+                      setHistories(nextH)
+                      recomputeWithChecks({ histories: nextH })
+                    }}
+                    onEvidence={(patch) => {
+                      const nextE = setEvidence(evidence, tid, patch)
+                      setEvidenceState(nextE)
+                      recomputeWithChecks({ evidence: nextE })
+                    }}
+                  />
+                )
+              })
             )}
           </div>
           <p className="mt-3 text-[10px] text-[#64748b]">
@@ -838,7 +996,17 @@ function CandidateCard({
   onReview,
   canSaveReview,
   reviewBusy,
-  onSaveReview
+  onSaveReview,
+  editable,
+  conditionChecked,
+  conditionNote,
+  historyChoice,
+  evidence,
+  onCondition,
+  onConditionNoteChange,
+  onConditionNoteBlur,
+  onHistory,
+  onEvidence
 }: {
   c: ClaimCandidate
   review?: { status?: ClaimStatus; note?: string }
@@ -846,9 +1014,24 @@ function CandidateCard({
   canSaveReview: boolean
   reviewBusy: boolean
   onSaveReview: () => void
+  editable: boolean
+  conditionChecked: boolean
+  conditionNote: string
+  historyChoice: ClaimHistoryChoice
+  evidence: { surgeryVerified: boolean; inpatientVerified: boolean; admissionDays: number | null }
+  onCondition: (checked: boolean, note: string) => void
+  onConditionNoteChange: (note: string) => void
+  onConditionNoteBlur: (note: string) => void
+  onHistory: (choice: ClaimHistoryChoice) => void
+  onEvidence: (patch: { surgeryVerified?: boolean; inpatientVerified?: boolean; admissionDays?: number | null }) => void
 }): JSX.Element {
   const [open, setOpen] = useState(false)
+  const [note, setNote] = useState(conditionNote)
+  useEffect(() => {
+    setNote(conditionNote)
+  }, [conditionNote])
   const effStatus = review?.status ?? c.status
+  const showVerify = editable && c.status !== 'EXCLUDED' && c.status !== 'ALREADY_PAID'
   return (
     <div className="rounded-xl border border-[#e2e8f0] bg-white p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -869,6 +1052,62 @@ function CandidateCard({
         </div>
       ) : null}
       {c.dedupeGroupId ? <p className="mt-1 text-[10px] text-[#64748b]">중복 합산 방지 그룹: {c.dedupeGroupId}</p> : null}
+
+      {showVerify ? (
+        <div className="mt-2 rounded-lg border border-[#dbe7f5] bg-[#f5f9ff] p-2.5 text-[11px] text-[#1e293b]" data-testid="verify-panel">
+          <div className="font-bold text-[#1b64da]">약관 대조 확인(조건 검증) — 사람 확인</div>
+          <label className="mt-1 flex items-start gap-2">
+            <input type="checkbox" checked={conditionChecked} onChange={(e) => onCondition(e.target.checked, note)} data-testid="verify-condition" className="mt-0.5" />
+            <span>이 담보의 지급조건이 이 진료에 부합함을 약관과 대조해 확인했습니다. <span className="text-[#64748b]">(체크해야 지급조건 검증으로 인정 — 보험사 지급확정 아님)</span></span>
+          </label>
+          <input
+            value={note}
+            onChange={(e) => { setNote(e.target.value); if (conditionChecked) onConditionNoteChange(e.target.value) }}
+            onBlur={() => onConditionNoteBlur(note)}
+            disabled={!conditionChecked}
+            placeholder="근거 메모(예: 약관 제○조 지급조건 부합 — 진단서 확인)"
+            data-testid="verify-note"
+            className="mt-1 w-full rounded border border-[#cbd5e1] bg-white px-2 py-1 text-[11px] text-[#0e1e3a] disabled:opacity-50"
+          />
+          {c.category === 'surgery' ? (
+            <label className="mt-1 flex items-start gap-2">
+              <input type="checkbox" checked={evidence.surgeryVerified} onChange={(e) => onEvidence({ surgeryVerified: e.target.checked })} data-testid="evidence-surgery" className="mt-0.5" />
+              <span>수술 확인서(수술명·수술일)를 확인했습니다 — 수술 근거 검증.</span>
+            </label>
+          ) : null}
+          {c.category === 'hospitalization_daily' ? (
+            <div className="mt-1 space-y-1">
+              <label className="flex items-start gap-2">
+                <input type="checkbox" checked={evidence.inpatientVerified} onChange={(e) => onEvidence({ inpatientVerified: e.target.checked })} data-testid="evidence-inpatient" className="mt-0.5" />
+                <span>입·퇴원 확인서를 확인했습니다 — 입원 근거 검증.</span>
+              </label>
+              <label className="flex items-center gap-1.5">
+                <span className="font-semibold text-[#475569]">검증 입원일수</span>
+                <input
+                  type="number"
+                  min={1}
+                  value={evidence.admissionDays ?? ''}
+                  onChange={(e) => {
+                    const raw = e.target.value
+                    onEvidence({ admissionDays: raw === '' ? null : Math.max(1, Math.floor(Number(raw) || 0)) })
+                  }}
+                  data-testid="evidence-admission-days"
+                  className="w-16 rounded border border-[#cbd5e1] bg-white px-1.5 py-0.5 text-[11px] text-[#0e1e3a]"
+                />
+                <span className="text-[#64748b]">일(확인서와 대조)</span>
+              </label>
+            </div>
+          ) : null}
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-[#475569]">청구 이력(보험사 확인):</span>
+            <select value={historyChoice} onChange={(e) => onHistory(e.target.value as ClaimHistoryChoice)} data-testid="claim-history"
+              className="rounded border border-[#cbd5e1] bg-white px-1.5 py-1 text-[11px] text-[#0e1e3a]">
+              {CLAIM_HISTORY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
+          <p className="mt-1 text-[10px] text-[#64748b]">※ 사람이 확인해 체크/선택한 값만 엔진에 전달됩니다. 확인 전에는 금액 미산정·청구 이력 미확인으로 보수적으로 유지됩니다.</p>
+        </div>
+      ) : null}
 
       <button type="button" onClick={() => setOpen((v) => !v)} className="mt-2 text-[11px] font-semibold text-[#475569] hover:text-[#1e293b]">
         {open ? '원본 대조·검토 접기' : '원본 대조·검토 열기'}

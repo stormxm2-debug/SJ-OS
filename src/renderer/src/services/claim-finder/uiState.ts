@@ -52,6 +52,7 @@ export type ClaimUiAction =
   | { type: 'SET_ERROR'; error: string | null }
   | { type: 'SAVE_DONE'; runId: string; notice?: string }
   | { type: 'CLEAR_RESULT'; notice?: string } // 입력이 결과와 달라지면 결과 무효화(고객/동의 유지)
+  | { type: 'UPDATE_RESULT'; result: AnalyzeResult; notice?: string } // 사람 확인(조건 검증·증빙·청구 이력) 반영 — 검토메모는 유지, 저장상태는 해제
   | { type: 'LOADED_RUN'; result: AnalyzeResult; review: ReviewMap; isDemo: boolean; runId: string; notice?: string }
 
 export function claimUiReducer(state: ClaimUiState, action: ClaimUiAction): ClaimUiState {
@@ -77,6 +78,9 @@ export function claimUiReducer(state: ClaimUiState, action: ClaimUiAction): Clai
       return { ...state, savedRunId: action.runId, notice: action.notice ?? state.notice }
     case 'CLEAR_RESULT':
       return state.result == null ? state : { ...clearedResult(state), notice: action.notice ?? null }
+    case 'UPDATE_RESULT':
+      // 사람 확인 값이 엔진에 반영돼 결과가 바뀜 — 검토메모는 유지하되, 저장된 run 과 달라졌으므로 savedRunId 해제.
+      return { ...state, result: action.result, notice: action.notice ?? state.notice, error: null, savedRunId: null }
     case 'LOADED_RUN':
       // 저장된 run 을 불러옴 — 이미 저장됐으므로 savedRunId 설정(중복 저장 방지).
       return {

@@ -75,6 +75,49 @@ test('담보명 → 카테고리 분류', () => {
   assert.equal(coverageCategoryOf(''), 'unknown')
 })
 
+test('담보명 분류: 급여 포함 담보명 오분류 해소 (수술·진단·입원급여금)', () => {
+  assert.equal(coverageCategoryOf('수술급여금'), 'surgery')
+  assert.equal(coverageCategoryOf('진단급여금'), 'diagnosis')
+  assert.equal(coverageCategoryOf('입원급여금'), 'hospitalization_daily')
+  assert.equal(coverageCategoryOf('암진단급여금'), 'diagnosis')
+  assert.equal(coverageCategoryOf('질병수술급여금'), 'surgery')
+  // 실손 계열은 그대로 실손
+  assert.equal(coverageCategoryOf('실손의료비(급여)'), 'actual_loss')
+  assert.equal(coverageCategoryOf('실비의료비(비급여)'), 'actual_loss')
+  // 누락 표기 보완
+  assert.equal(coverageCategoryOf('간병인 사용일당'), 'hospitalization_daily')
+  assert.equal(coverageCategoryOf('간호·간병통합서비스'), 'hospitalization_daily')
+  assert.equal(coverageCategoryOf('상급종합병원 1인실'), 'hospitalization_daily')
+  assert.equal(coverageCategoryOf('1인실 입원실료'), 'hospitalization_daily')
+  assert.equal(coverageCategoryOf('질병·상해 수술비'), 'surgery')
+})
+
+test('dedupeGroup 기본 할당: 입원일당·간병인·간호간병·1인실 / 수술 / CI', () => {
+  const { contracts } = contractsFromCoverageAnalysis({
+    id: 'ca-dedupe',
+    policies: [{ insurer: 'KB손해보험' }],
+    coverages: [
+      { label: '질병입원일당', current: 30000 },
+      { label: '간병인 사용일당', current: 50000 },
+      { label: '간호·간병통합서비스', current: 100000 },
+      { label: '상급종합병원 1인실', current: 100000 },
+      { label: '질병·상해 수술비', current: 1000000 },
+      { label: '암진단비', current: 20000000 },
+      { label: 'CI진단비(주계약)', current: 10000000 },
+      { label: '운전자벌금', current: 1000000 }
+    ]
+  })
+  const group = Object.fromEntries(contracts[0].coverages.map((c) => [c.name, c.dedupeGroup]))
+  assert.equal(group['질병입원일당'], 'HOSPITAL_DAILY')
+  assert.equal(group['간병인 사용일당'], 'HOSPITAL_DAILY')
+  assert.equal(group['간호·간병통합서비스'], 'HOSPITAL_DAILY')
+  assert.equal(group['상급종합병원 1인실'], 'HOSPITAL_DAILY')
+  assert.equal(group['질병·상해 수술비'], 'SURGERY')
+  assert.equal(group['암진단비'], 'CI')
+  assert.equal(group['CI진단비(주계약)'], 'CI')
+  assert.equal(group['운전자벌금'], null)
+})
+
 test('보장분석 → 계약: current>0 담보만, 약관 미연결(null)', () => {
   const analysis = {
     id: 'ca-1',
@@ -121,6 +164,26 @@ test('약관 없음 → 매칭 0 + warning (원본 유지)', () => {
   const { matched, warnings } = attachPolicyTerms(base, [])
   assert.equal(matched, 0)
   assert.ok(warnings.length >= 1)
+})
+
+test('약관 매칭: 가운데점·기호 정규화로 질병·상해 수술비 ↔ 질병수술비 매칭', () => {
+  const base = contractsFromCoverageAnalysis({
+    id: 'ca-norm',
+    policies: [{ insurer: 'KB' }],
+    coverages: [{ label: '질병·상해 수술비', current: 1000000 }]
+  }).contracts
+  const r = attachPolicyTerms(base, [
+    { id: 't-surg', insurer: 'KB손해보험', versionNote: 'v1', summary: { clauses: [{ coverage: '질병수술비', kind: '수술', payoutRatio: 1, waitingDays: 0 }] } }
+  ])
+  assert.equal(r.matched, 1)
+  const cov = r.contracts[0].coverages[0]
+  assert.equal(cov.category, 'surgery')
+  assert.equal(cov.clauseId, 't-surg')
+  assert.equal(cov.waitingDays, 0)
+  assert.equal(cov.verifiedPayoutAmount, 1000000)
+  // 다른 표기 변형(공백·괄호·하이픈)도 같은 키로 매칭
+  const base2 = contractsFromCoverageAnalysis({ policies: [{ insurer: 'KB' }], coverages: [{ label: '질병 - 상해 수술비(갱신형)', current: 500000 }] }).contracts
+  assert.equal(attachPolicyTerms(base2, [{ id: 't2', insurer: 'KB', summary: { clauses: [{ coverage: '질병수술비' }] } }]).matched, 1)
 })
 
 test('약관 구조화 값 → 면책·감액·지급액 반영, 다른 보험사·웹 요약은 연결 안 함', () => {
