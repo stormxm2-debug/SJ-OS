@@ -5,6 +5,13 @@ import {
   initSupabaseClient
 } from '@renderer/services/commercial/supabaseClient'
 import type { ClaimExpertResult } from './claimExpertService'
+import { normalizeInsurerName } from '@shared/insurance/insurerName'
+import {
+  MAX_TOTAL_B64,
+  checkFaxCapacity,
+  estimateBase64Length,
+  formatB64Mb
+} from '@shared/insurance/faxLimit'
 
 /**
  * 보험서류 자동청구(팩스 접수) 클라이언트.
@@ -40,6 +47,26 @@ export interface FaxTargetStatus {
   status: 'queued' | 'sending' | 'sent' | 'failed'
   error?: string
   sentAt?: string
+  pageCount?: number
+}
+
+/** 내 팩스 접수 이력 1건(제출 + 회사별 상태). */
+export interface FaxSubmissionSummary {
+  id: string
+  customerName?: string
+  createdAt: string
+  analysisId?: string
+  note?: string
+  documents: { path: string; name: string; docType?: string }[]
+  targets: FaxTargetStatus[]
+}
+
+/** 발송 전 용량 사전 측정 결과(파일별 base64 길이). */
+export interface FaxFileMeasurement {
+  index: number
+  name: string
+  b64: number
+  error?: string
 }
 
 /** 회사별 서류 라우팅 추천 1건. */
@@ -138,6 +165,23 @@ export async function deleteInsurerFax(id: string): Promise<{ ok: boolean; error
   const { error } = await client.from('insurer_fax').delete().eq('id', id)
   if (error) return { ok: false, error: error.message ?? '삭제에 실패했습니다.' }
   return { ok: true }
+}
+
+/** 보험사명 정규화 키 → 등록 팩스 맵(공백·법인표기·해상/화재/생명·NH/KB/DB 별칭 통일). */
+export function buildInsurerFaxMap(list: InsurerFax[]): Map<string, InsurerFax> {
+  const m = new Map<string, InsurerFax>()
+  for (const f of list) {
+    const key = normalizeInsurerName(f.insurer)
+    if (key && !m.has(key)) m.set(key, f)
+  }
+  return m
+}
+
+/** 정규화 키로 등록 팩스 찾기 — "삼성화재해상보험(주)"로 "삼성화재" 등록을 찾는다. */
+export function findInsurerFax(map: Map<string, InsurerFax>, insurer: string): InsurerFax | undefined {
+  const key = normalizeInsurerName(insurer)
+  if (!key) return undefined
+  return map.get(key)
 }
 
 // ── 지능형 라우팅 (순수 함수) ─────────────────────────────────────────────────
@@ -288,6 +332,46 @@ async function prepareOne(file: File): Promise<PreparedFile | { error: string }>
   return { blob, name: file.name, mediaType, ext, data }
 }
 
+/**
+ * 패널의 발송 전 용량 검사용 — 발송 때와 같은 방식(압축 포함)으로 준비해 실제 base64 길이를 잰다.
+ * 패널 표시용이라 결과 데이터는 버린다(발송 시 createAndSendFax 가 다시 준비).
+ */
+export async function measureFaxFiles(files: File[]): Promise<FaxFileMeasurement[]> {
+  const out: FaxFileMeasurement[] = []
+  for (let i = 0; i < files.length; i += 1) {
+    const f = files[i]
+    try {
+      const p = await prepareOne(f)
+      if ('error' in p) out.push({ index: i, name: f.name, b64: 0, error: p.error })
+      else out.push({ index: i, name: f.name, b64: p.data.length })
+    } catch {
+      out.push({ index: i, name: f.name, b64: 0, error: `"${f.name}" 파일을 읽을 수 없습니다.` })
+    }
+  }
+  return out
+}
+
+/**
+ * 압축 전에 확실한 파일(PDF, 500KB 이하 지원 이미지)의 base64 길이.
+ * 큰 이미지는 발송 시 재압축되므로 null(측정 전 준비 단계에서 다시 확인).
+ */
+export function estimateUncompressedFaxB64(file: { type?: string; size?: number }): number | null {
+  const size = Number(file?.size ?? 0)
+  if (!Number.isFinite(size) || size <= 0) return 0
+  const type = String(file?.type ?? '')
+  if (type === 'application/pdf') return estimateBase64Length(size)
+  if (SUPPORTED_IMAGE_TYPES.has(type) && size <= COMPRESS_SKIP_BYTES) return estimateBase64Length(size)
+  return null
+}
+
+function faxOverLimitMessage(totalB64: number, largest: { name: string; b64: number }[]): string {
+  const big = largest
+    .slice(0, 3)
+    .map((x) => `${x.name}(${formatB64Mb(x.b64)})`)
+    .join(', ')
+  return `발송 서류 용량이 큽니다 (${formatB64Mb(totalB64)} / 최대 ${formatB64Mb(MAX_TOTAL_B64)}). 큰 서류: ${big}. 서류를 빼고 다시 시도해주세요.`
+}
+
 // ── 제출 + 발송 ───────────────────────────────────────────────────────────────
 
 export interface SendFaxInput {
@@ -309,6 +393,10 @@ export interface SendFaxResult {
   error?: string
   submissionId?: string
   results?: { insurer: string; ok: boolean; error?: string }[]
+  /** 발송은 됐지만 감사 원본 보관 등 부가 작업이 실패했을 때의 경고. */
+  warnings?: string[]
+  /** 클라이언트 사전 용량 검사에서 초과로 막힌 경우. */
+  overLimit?: boolean
 }
 
 /**
@@ -317,8 +405,26 @@ export interface SendFaxResult {
  */
 export async function createAndSendFax(input: SendFaxInput): Promise<SendFaxResult> {
   if (!input.consent) return { ok: false, error: '고객 청구 위임 확인에 체크해주세요.' }
-  const targets = input.targets.filter((t) => t.insurer && t.fileIndexes.length > 0).slice(0, 3)
+  const maxFiles = input.files.length
+  const targets = input.targets
+    .map((t) => ({
+      insurer: t.insurer,
+      fileIndexes: [...new Set(t.fileIndexes)].filter((i) => Number.isInteger(i) && i >= 0 && i < maxFiles)
+    }))
+    .filter((t) => t.insurer && t.fileIndexes.length > 0)
+    .slice(0, 3)
   if (targets.length === 0) return { ok: false, error: '보낼 보험사와 서류를 1개 이상 선택해주세요.' }
+
+  const usedIndexes = [...new Set(targets.flatMap((t) => t.fileIndexes))].sort((a, b) => a - b)
+
+  // 0) 발송 전 용량 사전 검사(확실히 계산되는 파일만 — 큰 이미지는 준비 후 다시 검사)
+  const earlyItems = usedIndexes
+    .map((i) => ({ index: i, name: input.files[i].name, b64: estimateUncompressedFaxB64(input.files[i]) }))
+    .filter((x): x is { index: number; name: string; b64: number } => x.b64 !== null)
+  const earlyCap = checkFaxCapacity(earlyItems)
+  if (earlyCap.overLimit) {
+    return { ok: false, overLimit: true, error: faxOverLimitMessage(earlyCap.totalB64, earlyCap.largest) }
+  }
 
   const client = await getClient()
   if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
@@ -333,21 +439,36 @@ export async function createAndSendFax(input: SendFaxInput): Promise<SendFaxResu
     prepared.push(p)
   }
 
+  // 1.5) 실제 base64 합계로 용량 재검사 — 발송 대상에 실제로 쓰는 파일만 계산
+  const preparedCap = checkFaxCapacity(
+    usedIndexes.map((i) => ({ index: i, name: prepared[i].name, b64: prepared[i].data.length }))
+  )
+  if (preparedCap.overLimit) {
+    return { ok: false, overLimit: true, error: faxOverLimitMessage(preparedCap.totalB64, preparedCap.largest) }
+  }
+
   // 2) 감사용 버킷 업로드 + documents 경로 구성 (best-effort — 버킷 미적용 시 진행)
   const groupId = crypto.randomUUID()
   const paths: string[] = []
   const documents: { path: string; name: string; docType: string }[] = []
+  const uploadWarnings: string[] = []
   for (let i = 0; i < prepared.length; i += 1) {
     const p = prepared[i]
     const path = `${userId}/${groupId}/${crypto.randomUUID()}.${p.ext}`
     paths.push(path)
     documents.push({ path, name: p.name, docType: input.fileDocTypes?.[i] ?? '기타' })
     try {
-      await client.storage.from('claim-fax').upload(path, p.blob, { contentType: p.mediaType, upsert: false })
-    } catch {
-      /* 버킷 미적용 등 — 전송 자체는 base64로 진행되므로 감사 업로드 실패는 막지 않음 */
+      const up = await client.storage.from('claim-fax').upload(path, p.blob, { contentType: p.mediaType, upsert: false })
+      const upErr = (up as { error?: { message?: string } | null } | null)?.error
+      if (upErr) uploadWarnings.push(`${p.name}: ${upErr.message ?? '업로드 실패'}`)
+    } catch (e) {
+      uploadWarnings.push(`${p.name}: ${e instanceof Error ? e.message : '업로드 오류'}`)
     }
   }
+  const withWarnings = (res: SendFaxResult): SendFaxResult =>
+    uploadWarnings.length > 0
+      ? { ...res, warnings: [...(res.warnings ?? []), ...uploadWarnings.map((w) => `접수 원본 보관 실패 — ${w}`)] }
+      : res
 
   // 3) 제출 insert
   const { data: subRow, error: subErr } = await client
@@ -378,9 +499,30 @@ export async function createAndSendFax(input: SendFaxInput): Promise<SendFaxResu
     status: 'queued' as const
   }))
   const { error: tgtErr } = await client.from('claim_fax_targets').insert(targetRows)
-  if (tgtErr) return { ok: false, submissionId, error: tgtErr.message ?? '발송 대상 저장에 실패했습니다.' }
+  if (tgtErr) return withWarnings({ ok: false, submissionId, error: tgtErr.message ?? '발송 대상 저장에 실패했습니다.' })
 
-  // 5) 엣지 함수 호출
+  // 5) 엣지 함수 호출 — 발송 대상에 실제로 쓰는 파일만 base64 로 넘긴다(용량 절약)
+  const filesPayload = usedIndexes.map((i) => ({
+    path: paths[i],
+    name: prepared[i].name,
+    mediaType: prepared[i].mediaType,
+    data: prepared[i].data
+  }))
+  const targetsPayload = targets.map((t) => ({
+    insurer: t.insurer,
+    filePaths: t.fileIndexes.map((i) => paths[i]).filter(Boolean)
+  }))
+  const res = await invokeSendClaimFax(client, submissionId, filesPayload, targetsPayload)
+  return withWarnings(res)
+}
+
+/** send-claim-fax 엣지 함수 호출(최초 발송·재시도 공용). */
+async function invokeSendClaimFax(
+  client: any,
+  submissionId: string,
+  filesPayload: { path: string; name: string; mediaType: string; data: string }[],
+  targetsPayload: { insurer: string; filePaths: string[] }[]
+): Promise<SendFaxResult> {
   const base = getFunctionsBaseUrl()
   const anon = getSupabaseAnonKey()
   if (!base || !anon) return { ok: false, submissionId, error: '서버 연결 후 사용할 수 있습니다.' }
@@ -391,18 +533,6 @@ export async function createAndSendFax(input: SendFaxInput): Promise<SendFaxResu
   } catch {
     /* keep anon */
   }
-
-  const filesPayload = paths.map((path, i) => ({
-    path,
-    name: prepared[i].name,
-    mediaType: prepared[i].mediaType,
-    data: prepared[i].data
-  }))
-  const targetsPayload = targets.map((t) => ({
-    insurer: t.insurer,
-    filePaths: t.fileIndexes.map((i) => paths[i]).filter(Boolean)
-  }))
-
   try {
     const res = await fetch(`${base}/send-claim-fax`, {
       method: 'POST',
@@ -416,7 +546,16 @@ export async function createAndSendFax(input: SendFaxInput): Promise<SendFaxResu
       return { ok: false, code: 'NOT_CONFIGURED', submissionId, error: data.error ?? '자동청구(팩스) 설정 전입니다.' }
     }
     if (!res.ok || !data?.success) {
-      return { ok: false, submissionId, error: String(data?.error ?? `팩스 발송 실패 (HTTP ${res.status})`), results: data?.results }
+      const detail = (data?.results ?? [])
+        .filter((r) => !r.ok)
+        .map((r) => `${r.insurer}: ${r.error ?? '실패'}`)
+        .join(' / ')
+      return {
+        ok: false,
+        submissionId,
+        error: String(data?.error ?? (detail || `팩스 발송 실패 (HTTP ${res.status})`)),
+        results: data?.results
+      }
     }
     return { ok: true, submissionId, results: data.results }
   } catch {
@@ -424,10 +563,7 @@ export async function createAndSendFax(input: SendFaxInput): Promise<SendFaxResu
   }
 }
 
-/** 발송 상태 조회(상태 칩 갱신용). */
-export async function getFaxTargets(submissionId: string): Promise<FaxTargetStatus[]> {
-  const client = await getClient()
-  if (!client) return []
+async function fetchFaxTargets(client: any, submissionId: string): Promise<FaxTargetStatus[]> {
   const { data, error } = await client.from('claim_fax_targets').select('*').eq('submission_id', submissionId)
   if (error) return []
   return ((data ?? []) as Record<string, any>[]).map((r) => ({
@@ -437,8 +573,131 @@ export async function getFaxTargets(submissionId: string): Promise<FaxTargetStat
     filePaths: (r.file_paths as string[] | null) ?? [],
     status: (r.status as FaxTargetStatus['status']) ?? 'queued',
     error: (r.error as string | null) ?? undefined,
-    sentAt: (r.sent_at as string | null) ?? undefined
+    sentAt: (r.sent_at as string | null) ?? undefined,
+    pageCount: typeof r.page_count === 'number' ? r.page_count : undefined
   }))
+}
+
+/** 발송 상태 조회(상태 칩 갱신·이력·재시도용). */
+export async function getFaxTargets(submissionId: string): Promise<FaxTargetStatus[]> {
+  const client = await getClient()
+  if (!client) return []
+  return fetchFaxTargets(client, submissionId)
+}
+
+/** 내(로그인 직원) 최근 팩스 접수 이력 — 제출 + 회사별 상태(targets). */
+export async function listMyFaxSubmissions(
+  limit = 5
+): Promise<{ items: FaxSubmissionSummary[]; configured: boolean; error?: string }> {
+  const client = await getClient()
+  if (!client) return { items: [], configured: false }
+  const userId = await uid(client)
+  if (!userId) return { items: [], configured: true }
+  const { data, error } = await client
+    .from('claim_fax_submissions')
+    .select('id, customer_name, created_at, analysis_id, note, documents')
+    .eq('staff_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (error) {
+    if (isMissingSetup(error)) return { items: [], configured: false }
+    return { items: [], configured: true, error: error.message ?? '접수 이력을 불러오지 못했습니다.' }
+  }
+  const rows = (data ?? []) as Record<string, any>[]
+  const items: FaxSubmissionSummary[] = []
+  for (const r of rows) {
+    const docs = Array.isArray(r.documents) ? (r.documents as Record<string, unknown>[]) : []
+    items.push({
+      id: String(r.id),
+      customerName: (r.customer_name as string | null) ?? undefined,
+      createdAt: String(r.created_at ?? ''),
+      analysisId: (r.analysis_id as string | null) ?? undefined,
+      note: (r.note as string | null) ?? undefined,
+      documents: docs.map((d) => ({
+        path: String(d.path ?? ''),
+        name: String(d.name ?? ''),
+        docType: typeof d.docType === 'string' ? d.docType : undefined
+      })),
+      targets: await fetchFaxTargets(client, String(r.id))
+    })
+  }
+  return { items, configured: true }
+}
+
+function mediaTypeFromPath(path: string, fallback?: string): string {
+  const clean = String(fallback ?? '').split(';')[0].trim()
+  if (clean) return clean
+  const ext = path.split('.').pop()?.toLowerCase() ?? ''
+  if (ext === 'pdf') return 'application/pdf'
+  if (ext === 'png') return 'image/png'
+  if (ext === 'gif') return 'image/gif'
+  if (ext === 'webp') return 'image/webp'
+  return 'image/jpeg'
+}
+
+/**
+ * 실패 건 재시도 — 같은 submissionId 로 send-claim-fax 를 다시 호출한다.
+ * 원본은 claim-fax 버킷(감사 보관본)에서 내려받아 base64 로 넘긴다.
+ * 서버가 sent 대상은 건너뛰므로 이미 접수된 회사는 이중 발송되지 않는다.
+ */
+export async function retryFaxSubmission(submissionId: string): Promise<SendFaxResult> {
+  const client = await getClient()
+  if (!client) return { ok: false, submissionId, error: '서버 연결 후 사용할 수 있습니다.' }
+  const { data: subRow, error: subErr } = await client
+    .from('claim_fax_submissions')
+    .select('id, consent, documents')
+    .eq('id', submissionId)
+    .maybeSingle()
+  if (subErr || !subRow) return { ok: false, submissionId, error: '청구 건을 찾을 수 없습니다.' }
+  if ((subRow as { consent?: boolean }).consent !== true) {
+    return { ok: false, submissionId, error: '고객 청구 위임 동의가 확인되지 않은 청구 건입니다.' }
+  }
+  const targetsAll = await fetchFaxTargets(client, submissionId)
+  if (targetsAll.length === 0) return { ok: false, submissionId, error: '재시도할 접수 대상이 없습니다.' }
+  const pending = targetsAll.filter((t) => t.status !== 'sent')
+  if (pending.length === 0) {
+    return { ok: true, submissionId, results: targetsAll.map((t) => ({ insurer: t.insurer, ok: true })) }
+  }
+  const docs = Array.isArray((subRow as { documents?: unknown }).documents)
+    ? ((subRow as { documents: { path?: string; name?: string }[] }).documents)
+    : []
+  const nameByPath = new Map(docs.filter((d) => d?.path).map((d) => [String(d.path), String(d.name ?? '')]))
+  const neededPaths = [...new Set(pending.flatMap((t) => t.filePaths))].filter(Boolean)
+  const filesPayload: { path: string; name: string; mediaType: string; data: string }[] = []
+  for (const path of neededPaths) {
+    try {
+      const dl = await client.storage.from('claim-fax').download(path)
+      const blob = dl?.data as Blob | null
+      if (dl?.error || !blob) {
+        return {
+          ok: false,
+          submissionId,
+          error: `접수 원본 서류를 불러오지 못했습니다 (${nameByPath.get(path) || path}).`
+        }
+      }
+      const data = await blobToBase64(blob)
+      filesPayload.push({
+        path,
+        name: nameByPath.get(path) || path.split('/').pop() || 'claim',
+        mediaType: mediaTypeFromPath(path, blob.type),
+        data
+      })
+    } catch {
+      return {
+        ok: false,
+        submissionId,
+        error: `접수 원본 서류를 불러오지 못했습니다 (${nameByPath.get(path) || path}).`
+      }
+    }
+  }
+  const cap = checkFaxCapacity(
+    filesPayload.map((f, i) => ({ index: i, name: f.name, b64: f.data.length }))
+  )
+  if (cap.overLimit) {
+    return { ok: false, overLimit: true, submissionId, error: faxOverLimitMessage(cap.totalB64, cap.largest) }
+  }
+  const targetsPayload = pending.map((t) => ({ insurer: t.insurer, filePaths: t.filePaths }))
+  return await invokeSendClaimFax(client, submissionId, filesPayload, targetsPayload)
 }
 
 // ── FC별 팩스 사용료(정산) ─────────────────────────────────────────────────────

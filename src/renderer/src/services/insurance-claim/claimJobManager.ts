@@ -47,6 +47,8 @@ export interface ClaimJob {
   autoSavedTermLabels: string[]
   /** 고객 선택 분석의 고객 기록 저장 상태. */
   saveState: 'idle' | 'saving' | 'saved' | 'failed'
+  /** 고객 기록(claim_analyses)에 저장된 분석 id — 팩스 제출 analysis_id 연결용. */
+  savedAnalysisId: string | null
   createdAt: number
   finishedAt: number | null
   /** 사용자가 결과를 열어봤는지 (재방문 시 자동 열기 판단용). */
@@ -147,6 +149,7 @@ export function enqueueClaimJob(args: {
     usedTermIds: [],
     autoSavedTermLabels: [],
     saveState: 'idle',
+    savedAnalysisId: null,
     createdAt: Date.now(),
     finishedAt: null,
     seen: false
@@ -225,6 +228,7 @@ async function pump(): Promise<void> {
         job.saveState = 'saving'
         emit()
         const saved = await saveClaimAnalysis(job.customerId, res.result)
+        job.savedAnalysisId = saved.ok ? (saved.id ?? null) : null
         job.saveState = saved.ok ? 'saved' : 'failed'
         emit()
       }

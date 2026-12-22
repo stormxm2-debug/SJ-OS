@@ -1151,7 +1151,12 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           </div>
 
           {/* 자동청구 · 팩스 동시 접수 (AI 라우팅으로 회사별 필요 서류만) */}
-          <ClaimFaxPanel result={result} files={faxFiles} customer={faxCustomer} />
+          <ClaimFaxPanel
+            result={result}
+            files={faxFiles}
+            customer={faxCustomer}
+            analysisId={viewJob?.savedAnalysisId ?? null}
+          />
 
           {/* 고객 발송 안내문 */}
           <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5">
