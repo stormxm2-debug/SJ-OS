@@ -144,6 +144,24 @@ function dailyValue(cells: CellItem[]): GridValue {
   return sum > 0 ? sum : cellsValue(cells)
 }
 
+/**
+ * 간병인 일당 — 한 회사 안에서 특약이 여러 개면 각각 받으므로 더한다
+ * (KB: 간병인사용 질병입원일당Ⅱ 5만 + (감액없음) 10만 = 15만). 같은 이름·같은 금액이
+ * 두 번 읽히면(상해·질병 구분이 회사 담보명에 없는 한화 등) 한 번만 센다.
+ */
+function carerValue(cells: CellItem[]): GridValue {
+  if (cells.length === 0) return null
+  const seen = new Map<string, number>()
+  for (const c of cells) {
+    const n = c.amountManwon ?? 0
+    if (n <= 0) continue
+    const k = `${c.insurer ?? ''}|${(c.label ?? '').replace(/\s+/g, '')}`
+    seen.set(k, Math.max(seen.get(k) ?? 0, n))
+  }
+  const sum = [...seen.values()].reduce((a, n) => a + n, 0)
+  return sum > 0 ? sum : cellsValue(cells)
+}
+
 function cellsValue(cells: CellItem[]): GridValue {
   if (cells.length === 0) return null
   const nums = cells.map((c) => c.amountManwon).filter((n): n is number => n != null && n > 0)
@@ -182,8 +200,10 @@ export function buildCanonRows(cmp: Comparison): GridRow[] {
           ? silsonValue(cells)
           : b.canon.name.startsWith('자동차사고부상')
             ? car14Value(cells)
-            : b.canon.category === '입원비'
-              ? dailyValue(cells)
+            : b.canon.name.startsWith('간병인사용 일당')
+              ? carerValue(cells)
+              : b.canon.category === '입원비'
+                ? dailyValue(cells)
               : cellsValue(cells)
       const beforeBy = cmp.beforeDocs?.map((d) => v(b.before.filter((c) => c.docId === d.id)))
       return { key, category: b.canon.category, group: b.canon.group, label: b.canon.name, before: v(b.before), ...(beforeBy ? { beforeBy } : {}), plans: b.plans.map(v) }
@@ -226,9 +246,19 @@ export const GRID_TEMPLATE: TplRow[] = [
   { id: 'arrhythmia', group: '심장', label: '부정맥 진단', from: ['부정맥 진단'], optional: true },
   { id: 'cardio', group: '심장', label: '심혈관질환 진단', from: ['심혈관질환 진단'], optional: true },
   { id: 'carer', group: '입원비', label: '간병인지원비', from: ['간병인사용 일당(상해)', '간병인사용 일당(질병)', '간병인사용 일당'], mode: 'carer' },
+  {
+    id: 'carerTop',
+    group: '입원비',
+    label: '종합병원 간병인 추가',
+    from: ['간병인사용 일당(종합병원 추가·상해)', '간병인사용 일당(종합병원 추가·질병)', '간병인사용 일당(종합병원 추가)'],
+    mode: 'carer',
+    optional: true
+  },
   { id: 'nursing', group: '입원비', label: '통합간호간병', from: ['통합간호간병'], optional: true },
   { id: 'hospInj', group: '입원비', label: '상해 입원비', from: ['상해입원 일당'] },
   { id: 'hospSick', group: '입원비', label: '질병 입원비', from: ['질병입원 일당'] },
+  { id: 'hospIcu', group: '입원비', label: '중환자실 입원비', from: ['중환자실 입원일당'], optional: true },
+  { id: 'hospGeneral', group: '입원비', label: '종합병원 입원비', from: ['종합병원 입원일당'], optional: true },
   ...SURGERY_TIERS,
   { id: 'surgSick', group: '화재사', label: '질병 수술비', from: ['질병 수술', '질병수술(1~5종)', '수술(1~5종)'] },
   { id: 'surgInj', group: '화재사', label: '상해 수술비', from: ['상해 수술', '상해수술(1~5종)'] },
@@ -269,9 +299,9 @@ function combine(vals: GridValue[], mode?: TplRow['mode'], names?: string[]): Gr
     // 상해·질병 구분 없는 담보(공통)는 어느 쪽이든 받으므로 양쪽에 더한다.
     const num = (re: RegExp, not?: RegExp): number =>
       set.filter((x) => typeof x.v === 'number' && re.test(x.n) && !(not && not.test(x.n))).reduce((a, x) => a + (x.v as number), 0)
-    const inj = num(/\(상해\)/)
-    const sick = num(/\(질병\)/)
-    const common = num(/./, /\((상해|질병)\)/)
+    const inj = num(/[(·]상해\)/)
+    const sick = num(/[(·]질병\)/)
+    const common = num(/./, /[(·](상해|질병)\)/)
     if (inj + sick + common > 0) {
       if (inj > 0 && sick > 0 && inj !== sick) return `상이(상해${fmtGrid(common + inj)}·질병${fmtGrid(common + sick)})`
       return common + Math.max(inj, sick)
