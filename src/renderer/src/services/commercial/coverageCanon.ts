@@ -162,6 +162,8 @@ export function canonCoverage(category: CoverageCategory, label: string): Canon 
     // 연간 간병비가 기준(○백만원 이상)을 넘을 때 받는 '입원지원금'은 하루 금액이 아니다 — 일당에 섞지 않는다
     // (2026-12-22 김세종 분석: KB 지원금 50만·100만·200만이 간병 일당 200만으로 보였음)
     if (/입원지원금|간병인비용연간|비용연간/.test(raw)) return null
+    // 간병인을 보내 주는 '간병인지원' 서비스형은 사용일당이 아니다
+    if (/간병인지원/.test(raw) && !/간병인사용/.test(raw)) return null
     // 181일째부터 받는 일당은 처음 입원 때 받는 돈이 아니다 — 더하지 않는다
     if (/181일/.test(raw)) return null
     // 요양병원 일당은 숨긴다. 단 '요양병원 제외'(증권 글자가 '제'에서 잘린 것 포함)는 일반 일당
