@@ -128,6 +128,46 @@ test('엑셀: 대표 양식 칸 순서(기존 합계·보장범위·담보내용
   assert.equal(last[3], '보험료 합계')
 })
 
+test('엑셀 — A4 한 장 인쇄: 두 시트 모두 A4·1쪽에 1장, 좁은 여백·가운데 정렬, XML 에 pageSetUpPr fitToPage', async () => {
+  const grid = g.buildGrid(cmp)
+  const wb = await g.buildGridWorkbook(grid, { customerName: '홍길동', date: '2026-12-13' })
+  for (const ws of wb.worksheets) {
+    assert.equal(ws.pageSetup.paperSize, 9, ws.name) // A4
+    assert.equal(ws.pageSetup.fitToWidth, 1, ws.name)
+    assert.equal(ws.pageSetup.fitToHeight, 1, ws.name)
+    assert.equal(ws.pageSetup.fitToPage, true, ws.name)
+    assert.ok(['portrait', 'landscape'].includes(ws.pageSetup.orientation), ws.name)
+    assert.equal(ws.pageSetup.horizontalCentered, true, ws.name)
+    assert.ok(ws.pageSetup.margins.left <= 0.3 && ws.pageSetup.margins.top <= 0.3, ws.name)
+  }
+  const JSZip = (await import('jszip')).default
+  const zip = await JSZip.loadAsync(await wb.xlsx.writeBuffer())
+  for (const f of ['xl/worksheets/sheet1.xml', 'xl/worksheets/sheet2.xml']) {
+    const xml = await zip.file(f).async('string')
+    assert.ok(xml.includes('<pageSetUpPr fitToPage="1"/>'), f)
+    assert.ok(/<pageSetup[^>]*paperSize="9"[^>]*fitToWidth="1"[^>]*fitToHeight="1"/.test(xml), f)
+    assert.ok(!/<pageSetup[^>]*\bscale="/.test(xml), 'fitToPage 와 scale 을 같이 쓰지 않는다')
+  }
+})
+
+test('엑셀 — 열 너비는 실제 글자보다 살짝 넓게(+2): 과도한 고정 너비를 쓰지 않는다', async () => {
+  const grid = g.buildGrid(cmp)
+  const wb = await g.buildGridWorkbook(grid, { customerName: '홍길동', date: '2026-12-13' })
+  assert.equal(g.cellTextWidth('가나ab'), 6)
+  const ws = wb.getWorksheet('보장분석표')
+  const labels = grid.rows.filter((r) => !r.extra).map((r) => g.cellTextWidth(r.label))
+  const labelMax = Math.max(...labels)
+  assert.ok(ws.getColumn(4).width >= labelMax + 2, '담보내용은 가장 긴 이름보다 넓다')
+  assert.ok(ws.getColumn(4).width <= labelMax + 3, '담보내용이 과하게 넓지 않다')
+  const groupMax = Math.max(...grid.rows.filter((r) => !r.extra).map((r) => g.cellTextWidth(g.rowGroup(r))))
+  assert.ok(ws.getColumn(3).width >= groupMax + 2 && ws.getColumn(3).width <= groupMax + 3)
+  const simple = wb.getWorksheet('한눈에 보기')
+  // 예전 고정 너비(16·26·26·28·24)보다 실제 글자에 맞춰 좁아진다
+  assert.ok(simple.getColumn(2).width < 26)
+  assert.ok(simple.getColumn(3).width < 26)
+  assert.ok(simple.getColumn(4).width < 28)
+})
+
 test('이전·이후 특약 이름이 달라도 한 줄 (일반암 = [갱신형]암진단비…)', () => {
   const c2 = { ...cmp, rows: [{ category: '암진단', before: [cell('일반암', 4500)], plans: [[cell('[갱신형]암진단비(유사암제외)(통합간편가입형)(갱신형_20년)', 5000)], []] }] }
   const r = byLabel(g.buildGrid(c2), '일반암')
@@ -322,7 +362,7 @@ test('증권별 자료가 없는 예전 묶음은 기존 합계를 그대로 두
   assert.equal(out.beforePremium, 138400)
 })
 
-test('엑셀 — 기존 증권이 있으면 "기존 보험 정리" 시트에 증권별 값과 합계가 들어간다', async () => {
+test('엑셀 — 기존 보험(이전)과 이후 보험을 한 시트에 나란히: 증권별 값·합계 그대로, 따로 시트로 나누지 않는다', async () => {
   const d = (label, amt, docId) => ({ ...cell(label, amt), docId })
   const c = {
     ...cmp,
@@ -334,15 +374,25 @@ test('엑셀 — 기존 증권이 있으면 "기존 보험 정리" 시트에 증
     rows: [{ category: '암진단', before: [d('일반암진단비', 3000, 'b1'), d('일반암진단비', 2000, 'b2')], plans: [[cell('일반암진단비', 5000)], []] }]
   }
   const wb = await g.buildGridWorkbook(g.applyEdits(g.buildGrid(c), g.EMPTY_EDITS), { customerName: '홍길동', date: '2026-01-01' })
-  const ws = wb.getWorksheet('기존 보험 정리')
-  assert.ok(ws, '시트가 있다')
-  assert.equal(ws.getCell(3, 7).value, '삼성생명')
-  assert.equal(ws.getCell(3, 9).value, '현대해상')
+  assert.deepEqual(wb.worksheets.map((w) => w.name), ['한눈에 보기', '보장분석표'])
+  assert.equal(wb.getWorksheet('기존 보험 정리'), undefined)
+  const ws = wb.getWorksheet('보장분석표')
+  // 묶음 머리줄 — 왼쪽은 기존 보험, 오른쪽은 이후 보험
+  assert.equal(ws.getCell(3, 7).value, '기존 보험 (이전)')
+  assert.equal(ws.getCell(3, 11).value, '이후 보험 (신규)')
+  assert.equal(ws.getCell(4, 7).value, '삼성생명')
+  assert.equal(ws.getCell(4, 9).value, '현대해상')
   let row = 0
   ws.eachRow((r, n) => { if (r.getCell(4).value === '일반암') row = n })
   assert.ok(row > 0)
+  // 기존 합계 · 이후 합계 · 기존 보험 1 · 기존 보험 2
   assert.deepEqual([1, 5, 7, 9].map((k) => ws.getCell(row, k).value), ['5,000', '5,000', '3,000', '2,000'])
-  assert.equal(g.buildGridWorkbook && (await g.buildGridWorkbook(g.buildGrid(cmp), { customerName: 'x' })).getWorksheet('기존 보험 정리'), undefined)
+  // 이후 보험 칸은 기존 보험 칸 오른쪽에
+  assert.equal(ws.getCell(row, 11).value, '5,000')
+  // 보험료 줄에도 기존·이후 증권별 보험료
+  let prem = 0
+  ws.eachRow((r, n) => { if (r.getCell(4).value === '보험료 합계') prem = n })
+  assert.deepEqual([1, 5, 7, 9, 11].map((k) => ws.getCell(prem, k).value), ['150,000', '96,200', '100,000', '50,000', '71,200'])
 })
 
 test('이전 보험 / 이후 보험 증권별 표 — 그 쪽에 값이 있는 줄만, 증권 순서대로', () => {
