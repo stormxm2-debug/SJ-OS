@@ -555,7 +555,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
       /* 저장 못 해도 화면은 동작 */
     }
   }
-  const explainData = useMemo((): { title: string; explain: Explain; beforeText: string; afterText: string; companies: ExplainCompany[]; terms: SilsonEntry[] | null } | null => {
+  const explainData = useMemo((): { title: string; explain: Explain; beforeText: string; afterText: string; companies: ExplainCompany[]; terms: SilsonEntry[] | null; extras?: { label: string; before: string; after: string }[] } | null => {
     const row = explainKey ? g.rows.find((r) => r.key === explainKey) : undefined
     if (!row) return null
     const before = row.before
@@ -577,7 +577,19 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
       const fromText = from.gen ? `${from.gen}세대${from.date ? ` · ${from.date.replace(/-/g, '.')}` : ''}` : show(before)
       return { title: '실비', explain: explainSilsonSwitch(from, { gen: toGen }), beforeText: fromText, afterText: toGen ? `${toGen}세대${newVals.length && !toRead ? ' (지금 가입)' : ''}` : show(after), companies, terms: [{ title: '지금', gen: isSilsonGen(from.gen) ? from.gen : null, contractDate: from.date }, ...(isSilsonGen(toGen) && toGen !== from.gen ? [{ title: '바꾼 뒤', gen: toGen }] : [])] }
     }
-    return { title: label, explain: explainCoverage({ group: rowGroup(row), before, after }), beforeText: show(before), afterText: show(after), companies, terms: null }
+    // 입원비·간병 칸: 종합병원·중환자실·1인실에 입원하면 더 받는 돈을 함께 보여 준다
+    const EXTRA: Record<string, [string, string][]> = {
+      carer: [['carerTop', '종합병원 입원 시 간병인 추가']],
+      hospInj: [['hospGeneral', '종합병원 입원 시 추가'], ['hospIcu', '중환자실 입원 시 추가'], ['1인실 입원일당', '1인실 입원 시 추가'], ['상급병실 입원일당', '2~3인실 입원 시 추가']],
+      hospSick: [['hospGeneral', '종합병원 입원 시 추가'], ['hospIcu', '중환자실 입원 시 추가'], ['1인실 입원일당', '1인실 입원 시 추가'], ['상급병실 입원일당', '2~3인실 입원 시 추가']]
+    }
+    const extras = (EXTRA[row.key] ?? [])
+      .map(([k, l]) => {
+        const r = g.rows.find((x) => x.key === k || x.label === k)
+        return r ? { label: l, before: show(r.before), after: show(afterValue(r)) } : null
+      })
+      .filter((x): x is { label: string; before: string; after: string } => !!x && Boolean(x.before || x.after))
+    return { title: label, explain: explainCoverage({ group: rowGroup(row), before, after }), beforeText: show(before), afterText: show(after), companies, terms: null, extras }
   }, [explainKey, g])
   return (
     <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] shadow-sm sm:p-6">
@@ -589,6 +601,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
           beforeText={explainData.beforeText}
           afterText={explainData.afterText}
           companies={explainData.companies}
+          extras={explainData.extras}
           onTerms={explainData.terms ? () => setSilsonModal({ entries: explainData.terms!, initial: explainData.terms!.length - 1 }) : undefined}
           onClose={() => setExplainKey(null)}
         />
