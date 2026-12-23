@@ -78,12 +78,13 @@ test('KB 분류 — KB손보/KB손해보험은 O, KB라이프/KB생명은 X', ()
   assert.equal(isKbNonlifeRegistration(null), false)
 })
 
-test('고객등록 공식 FAX — KB손해보험 0505-136-4943, 발급자·보조 메모 포함', () => {
+test('고객등록 공식 FAX — KB손해보험 0505-136-4943, 공식 동의서 하단 인쇄값만 유지', () => {
   const kb = REGISTRATION_FAX_DEFAULTS['KB손해보험']
   assert.equal(kb.fax, '0505-136-4943')
   assert.equal(kb.issuer, '김세종(4611801)')
-  assert.match(kb.memo, /0505-045-2387/)
-  assert.match(kb.memo, /02-6916-5077/)
+  // 타 사업단 시트 번호·문구는 남기지 않는다 — 공식 동의서 하단 인쇄값만.
+  assert.doesNotMatch(kb.memo, /원플러스|0505-045-2387|02-6916-5077/)
+  assert.match(kb.memo, /0505-136-4943/)
   assert.equal(registrationFaxDefaultFor('KB손보')?.fax, '0505-136-4943')
   assert.equal(registrationFaxDefaultFor('KB라이프'), undefined)
   // 엣지 함수 화이트리스트 — 고객등록 전용 대상만 공식 번호(숫자만)로 변환
