@@ -146,6 +146,7 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 | OTP 가 수신되지 않음 | 폰 OTP 포워더 앱 상태 확인(3분 만료). `OTP_TIMEOUT_MS` 안에 못 받으면 실패로 기록 |
 | 동의서 PDF 다운로드 실패 | KB 화면이 PDF 를 새 창에서 여는 방식이면 다운로드로 저장되게 설정하거나 `downloadConsentPdf.fileNameContains` 확인 |
 | MiAgent·등록PC 확인 실패 | KB스마트비서는 **등록된 PC**에서만 됩니다. `KB_BROWSER_CHANNEL=chrome`, `KB_HEADLESS=false` 유지 |
+| `KB 안내 — … 주민번호를 확인…` | 한 번은 자동으로 다시 입력합니다. 그래도 뜨면 KB 크롬 창에서 직접 입력하고 [출력] → PDF 저장(이어서 진행). SJ 앱의 이름·주민번호가 맞는지도 확인 |
 | `고객 서명 대기` 만 나오고 진행하지 않음 | SJ 앱 고객등록 현황에서 `KB 고객 서명 받기` 로 먼저 서명을 받기 |
 
 ## 폴더 설명
