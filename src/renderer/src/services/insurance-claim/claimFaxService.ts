@@ -6,6 +6,7 @@ import {
 } from '@renderer/services/commercial/supabaseClient'
 import type { ClaimExpertResult } from './claimExpertService'
 import { normalizeInsurerName } from '@shared/insurance/insurerName'
+import { DEFAULT_INSURER_FAX, NO_FIXED_FAX_NOTES } from './claimFaxDefaults'
 import {
   MAX_TOTAL_B64,
   checkFaxCapacity,
@@ -37,6 +38,10 @@ export interface InsurerFax {
   label?: string
   memo?: string
   updatedAt: string
+  /** 공식 홈페이지·공식 청구서에서 확인한 코드 기본값(DB 미등록 보충)인지 */
+  isDefault?: boolean
+  /** 기본값의 출처 URL·문서명 */
+  source?: string
 }
 
 export interface FaxTargetStatus {
@@ -122,15 +127,48 @@ function mapFax(r: Record<string, any>): InsurerFax {
   }
 }
 
+/** 코드 기본값(공식 홈페이지·청구서 확인 번호)을 InsurerFax 목록으로 만든다. */
+export function defaultInsurerFaxList(): InsurerFax[] {
+  return DEFAULT_INSURER_FAX.map((d) => ({
+    id: `default:${d.insurer}`,
+    insurer: d.insurer,
+    fax: d.fax,
+    label: d.label,
+    memo: d.memo,
+    source: d.source,
+    isDefault: true,
+    updatedAt: d.verifiedAt
+  }))
+}
+
+/**
+ * DB 등록분(관리자가 저장한 insurer_fax)이 기본값보다 우선한다.
+ * 같은 보험사(정규화 키)가 DB에 있으면 기본값은 빼고, DB에 없는 곳만 기본값으로 보충한다.
+ */
+export function mergeInsurerFaxWithDefaults(dbList: InsurerFax[]): InsurerFax[] {
+  const dbKeys = new Set(dbList.map((f) => normalizeInsurerName(f.insurer)).filter(Boolean))
+  const defaults = defaultInsurerFaxList().filter((d) => !dbKeys.has(normalizeInsurerName(d.insurer)))
+  return [...dbList, ...defaults].sort((a, b) => a.insurer.localeCompare(b.insurer, 'ko'))
+}
+
+/** 고정 청구 FAX 가 없어 미등록 안내 대신 보여 줄 문구(보험사 정규화 키로 일치). */
+export function noFixedFaxNote(insurer: string | null | undefined): string | undefined {
+  const key = normalizeInsurerName(insurer ?? '')
+  if (!key) return undefined
+  return NO_FIXED_FAX_NOTES.find((n) => normalizeInsurerName(n.insurer) === key)?.note
+}
+
 export async function listInsurerFax(): Promise<{ items: InsurerFax[]; configured: boolean }> {
   const client = await getClient()
-  if (!client) return { items: [], configured: false }
+  const defaults = defaultInsurerFaxList()
+  if (!client) return { items: defaults, configured: false }
   const { data, error } = await client.from('insurer_fax').select('*').order('insurer', { ascending: true })
   if (error) {
-    if (isMissingSetup(error)) return { items: [], configured: false }
-    return { items: [], configured: true }
+    if (isMissingSetup(error)) return { items: defaults, configured: false }
+    return { items: defaults, configured: true }
   }
-  return { items: ((data ?? []) as Record<string, any>[]).map(mapFax), configured: true }
+  const rows = ((data ?? []) as Record<string, any>[]).map(mapFax)
+  return { items: mergeInsurerFaxWithDefaults(rows), configured: true }
 }
 
 export async function upsertInsurerFax(input: {

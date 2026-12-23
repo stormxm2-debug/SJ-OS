@@ -38,7 +38,7 @@ const file = join(dir, 'mod.mjs')
 await writeFile(file, bundled.outputFiles[0].text, 'utf8')
 const mod = await import(file)
 
-const { normalizeInsurerName, insurerNamesMatch, buildInsurerFaxMap, findInsurerFax, suggestRouting, createAndSendFax, estimateUncompressedFaxB64, checkFaxCapacity, estimateBase64Length, MAX_TOTAL_B64 } = mod
+const { normalizeInsurerName, insurerNamesMatch, buildInsurerFaxMap, findInsurerFax, suggestRouting, createAndSendFax, estimateUncompressedFaxB64, checkFaxCapacity, estimateBase64Length, MAX_TOTAL_B64, defaultInsurerFaxList, mergeInsurerFaxWithDefaults, noFixedFaxNote } = mod
 
 test('보험사명 정규화 — 법인표기·해상/화재·NH/KB/DB 표기 차이를 흡수한다', () => {
   assert.equal(normalizeInsurerName('삼성화재해상보험(주)'), normalizeInsurerName('삼성화재'))
@@ -127,4 +127,64 @@ test('발송 대상이 비면 거부한다', async () => {
   })
   assert.equal(res.ok, false)
   assert.match(res.error, /보험사와 서류/)
+})
+
+test('공식 청구 FAX 기본값 — 손보 9곳(+롯데)·생보 주요 보험사에 실제 번호가 들어 있다', () => {
+  const list = defaultInsurerFaxList()
+  const byName = Object.fromEntries(list.map((f) => [f.insurer, f]))
+  assert.equal(byName['삼성화재'].fax, '0505-161-1166')
+  assert.equal(byName['현대해상'].fax, '0507-774-6060')
+  assert.equal(byName['DB손해보험'].fax, '0505-181-4862')
+  assert.equal(byName['KB손해보험'].fax, '0505-136-6500')
+  assert.equal(byName['메리츠화재'].fax, '0505-021-3400')
+  assert.equal(byName['한화손해보험'].fax, '0502-779-1004')
+  assert.equal(byName['하나손해보험'].fax, '0504-3764-0765')
+  assert.equal(byName['NH농협손해보험'].fax, '0505-060-7000')
+  assert.equal(byName['롯데손해보험'].fax, '0507-333-9999')
+  assert.equal(byName['NH농협생명'].fax, '02-6971-6040')
+  assert.equal(byName['라이나생명'].fax, '02-6944-1200')
+  // 모두 숫자-하이픈 형식이며 출처·확인일이 붙어 있다
+  for (const f of list) {
+    assert.match(f.fax, /^0\d{1,3}-\d{3,4}-\d{4}$/, f.insurer)
+    assert.ok(f.source, `${f.insurer}:source`)
+    assert.match(f.updatedAt, /^2026-12-23$/)
+    assert.equal(f.isDefault, true)
+    assert.equal(f.id, `default:${f.insurer}`)
+  }
+  // 보험사 정규화 키가 중복되지 않는다
+  const keys = list.map((f) => normalizeInsurerName(f.insurer))
+  assert.equal(new Set(keys).size, keys.length)
+  // 기본값이 같은 회사(별칭 포함)로 찾아진다
+  const map = buildInsurerFaxMap(list)
+  assert.equal(findInsurerFax(map, '삼성화재해상보험(주)')?.fax, '0505-161-1166')
+  assert.equal(findInsurerFax(map, 'DB')?.fax, '0505-181-4862')
+})
+
+test('DB 등록분이 코드 기본값보다 우선한다 — 같은 회사는 DB 번호 하나만 남는다', () => {
+  const db = [{ id: 'x', insurer: '삼성화재', fax: '02-000-0000', label: '관리자 수정', updatedAt: '' }]
+  const merged = mergeInsurerFaxWithDefaults(db)
+  const samsung = merged.filter((f) => normalizeInsurerName(f.insurer) === normalizeInsurerName('삼성화재'))
+  assert.equal(samsung.length, 1)
+  assert.equal(samsung[0].fax, '02-000-0000')
+  assert.equal(samsung[0].isDefault, undefined)
+  assert.ok(merged.some((f) => f.insurer === '현대해상' && f.isDefault))
+  // '삼성화재해상보험(주)' 처럼 표기가 달라도 같은 회사로 본다
+  const db2 = [{ id: 'y', insurer: '삼성화재해상보험(주)', fax: '02-111-2222', updatedAt: '' }]
+  const merged2 = mergeInsurerFaxWithDefaults(db2)
+  assert.equal(merged2.filter((f) => normalizeInsurerName(f.insurer) === normalizeInsurerName('삼성화재')).length, 1)
+  assert.equal(mergeInsurerFaxWithDefaults([]).length, defaultInsurerFaxList().length)
+})
+
+test('고정 FAX 가 없는 보험사는 번호를 추측하지 않고 가상팩스 안내를 돌려준다', () => {
+  assert.match(noFixedFaxNote('삼성생명') ?? '', /가상팩스/)
+  assert.match(noFixedFaxNote('한화생명') ?? '', /1588-6363/)
+  assert.match(noFixedFaxNote('흥국화재') ?? '', /1688-1688/)
+  assert.match(noFixedFaxNote('KDB생명') ?? '', /미확인/)
+  assert.equal(noFixedFaxNote('삼성화재'), undefined)
+  assert.equal(noFixedFaxNote(''), undefined)
+  // 고정 FAX 가 없는 곳은 기본값(fax) 에도 들어 있지 않다
+  const defaultInsurers = new Set(defaultInsurerFaxList().map((f) => normalizeInsurerName(f.insurer)))
+  for (const name of ['삼성생명', '한화생명', '교보생명', '신한라이프', '흥국화재', 'KDB생명']) {
+    assert.ok(!defaultInsurers.has(normalizeInsurerName(name)), name)
+  }
 })

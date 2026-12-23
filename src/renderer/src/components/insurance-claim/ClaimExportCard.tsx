@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowLeft, Check, Copy, FileDown, FileSignature, Loader2
 import { copyText } from '@renderer/services/share/clipboard'
 import { downloadClaimForm, type InsurerClaimForm } from '@renderer/services/insurance-claim/claimFormLibrary'
 import { buildClaimFormValues, buildFilledClaimFormPdf, findClaimForm } from '@renderer/services/insurance-claim/claimFormFill'
-import { buildInsurerFaxMap, findInsurerFax, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
+import { buildInsurerFaxMap, findInsurerFax, noFixedFaxNote, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
 import {
   buildClaimPdfFilename,
   downloadClaimPdf,
@@ -314,6 +314,7 @@ export default function ClaimExportCard({
           {targets.map((name) => {
             const form = findForm(name)
             const fx = findFax(name)
+            const fxNote = fx ? undefined : noFixedFaxNote(name)
             const pickerItem = markByKey.get(normalizeInsurerName(name))
             const logoFailed = failedLogos[name]
             const bits: string[] = []
@@ -366,7 +367,13 @@ export default function ClaimExportCard({
                       </span>
                     )}
                     {fx ? (
-                      <span className="text-[13px] font-bold tabular-nums text-[#334155]">FAX {fx.fax}</span>
+                      <span className="text-[13px] font-bold tabular-nums text-[#334155]" title={fx.memo || fx.label || undefined}>
+                        FAX {fx.fax}
+                      </span>
+                    ) : fxNote ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11.5px] font-bold text-amber-800" title={fxNote}>
+                        {fxNote}
+                      </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11.5px] font-bold text-rose-600">
                         <AlertTriangle className="h-3 w-3" /> 팩스번호 미등록
