@@ -28,7 +28,12 @@ import {
   REGISTRATION_FAX_DEFAULTS
 } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import { KB_CONSENT_ITEM_COUNT, type PreConsent } from '@renderer/services/insurance-claim/registrationPreConsent'
-import { deletePreConsent, loadPreConsent, markConsentFaxed } from '@renderer/services/commercial/registrationPreConsentService'
+import {
+  deletePreConsent,
+  KB_PRE_CONSENT_ENABLED,
+  loadPreConsent,
+  markConsentFaxed
+} from '@renderer/services/commercial/registrationPreConsentService'
 import type { CustomerRegistration } from '@renderer/services/commercial/registrationService'
 import KbPreConsentStatus from '@renderer/components/customer/KbPreConsentStatus'
 
@@ -337,10 +342,10 @@ export default function KbRegistrationConsentPanel({
         >
           서명 지우고 다시 받기
         </button>
-      ) : (
+      ) : KB_PRE_CONSENT_ENABLED ? (
         // reg 가 새로 읽히거나 서명이 지워지면 상태를 다시 확인한다.
         <KbPreConsentStatus reg={reg} onSigned={() => void reloadPreConsent()} />
-      )}
+      ) : null}
 
       <div className="mt-2.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2.5">
         {preConsent ? null : (

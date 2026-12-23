@@ -1,4 +1,5 @@
 import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
+import { BRAND } from '@renderer/brand/brand'
 import { checkPreConsentRow, type PreConsentCheck } from '@renderer/services/insurance-claim/registrationPreConsent'
 
 /**
@@ -7,6 +8,9 @@ import { checkPreConsentRow, type PreConsentCheck } from '@renderer/services/ins
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+
+/** 서명 → KB 자동 처리는 SJ 전용이다. 다른 회사 앱(별도 DB·워커 없음)에서는 서명 화면을 띄우지 않는다. */
+export const KB_PRE_CONSENT_ENABLED = BRAND.isDefault
 
 const TABLE = 'registration_pre_consents'
 const OFFLINE = '서버 연결 후 사용할 수 있습니다.'
@@ -49,6 +53,7 @@ export async function loadPreConsent(
   registrationId: string,
   customerName: string
 ): Promise<{ ok: boolean; check: PreConsentCheck | null }> {
+  if (!KB_PRE_CONSENT_ENABLED) return { ok: true, check: null }
   try {
     const client = await getClient()
     if (!client) return { ok: false, check: null }
@@ -80,6 +85,7 @@ export async function deletePreConsent(registrationId: string): Promise<{ ok: bo
 
 /** 동의서 팩스 접수 표시 — 'KB 승인 대기'로 바뀌고, 저장된 서명은 DB 트리거가 지운다. */
 export async function markConsentFaxed(registrationId: string): Promise<{ ok: boolean }> {
+  if (!KB_PRE_CONSENT_ENABLED) return { ok: true }
   try {
     const client = await getClient()
     if (!client) return { ok: false }

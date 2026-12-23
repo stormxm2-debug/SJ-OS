@@ -33,6 +33,7 @@ import { deleteCustomerRecord, deleteCustomerRecords } from '@renderer/services/
 import { listSalesStaff, type SalesStaff } from '@renderer/services/commercial/leadService'
 import CustomerDetailModal from '@renderer/components/customer/CustomerDetailModal'
 import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog'
+import { KB_PRE_CONSENT_ENABLED } from '@renderer/services/commercial/registrationPreConsentService'
 import { isKbNonlifeRegistration } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import CustomerTodayStrip from '@renderer/components/customer/CustomerTodayStrip'
 import {
@@ -187,7 +188,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
   // 방금 만든 KB 요청 중 고객 서명을 받을 차례(가족도 각자 1건). 미성년은 본인 서명만으로 받지 않으므로 뺀다.
   const [consentQueue, setConsentQueue] = useState<{ registrationId: string; customerName: string }[]>([])
   const askPreConsent = (registrationId: string | undefined, customerName: string, rrn?: string): void => {
-    if (!registrationId || !isKbNonlifeRegistration(regNames())) return
+    if (!KB_PRE_CONSENT_ENABLED || !registrationId || !isKbNonlifeRegistration(regNames())) return
     if ((parseRrn(rrn)?.age ?? 19) < 19) return
     setConsentQueue((q) => [...q, { registrationId, customerName }])
   }
