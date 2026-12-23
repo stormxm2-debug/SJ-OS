@@ -225,7 +225,7 @@ export default function ClaimExportCard({
         if (!form) continue
         const res = await buildFilledClaimFormPdf(form, buildValues(name), { download: downloadClaimForm, fill: fillPdf }, fillOpts)
         if (!res.ok || !res.bytes) {
-          failed.push(name)
+          failed.push(res.error ? `${name} — ${res.error}` : name)
           continue
         }
         parts.push(res.bytes)
@@ -235,7 +235,7 @@ export default function ClaimExportCard({
         downloadClaimPdf(merged, `청구서_${insuredName || '고객'}_${parts.length}개사.pdf`)
       }
       setBatchNote(
-        [parts.length ? `공식 양식 ${parts.length}곳을 한 PDF로 내려받았습니다.` : '', failed.length ? `불러오지 못함: ${failed.join(', ')}` : '']
+        [parts.length ? `공식 양식 ${parts.length}곳을 한 PDF로 내려받았습니다.` : '', failed.length ? `만들지 못함: ${failed.join(' / ')}` : '']
           .filter(Boolean)
           .join(' · ')
       )
