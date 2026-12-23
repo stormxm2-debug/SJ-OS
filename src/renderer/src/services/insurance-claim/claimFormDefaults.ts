@@ -7,6 +7,7 @@
  */
 
 import { normalizeInsurerName } from '../../../../shared/insurance/insurerName'
+import { LIFE_DEFAULT_ENTRIES } from './claimFormDefaultsLife'
 
 export interface DefaultSlot {
   fieldKey: string
@@ -269,6 +270,7 @@ const NH_FIRE: DefaultSlot[] = fromPt(595.44, 841.68, [
  * 손해보험과 생명보험은 정규화 키가 달라 섞이지 않는다(삼성화재 ≠ 삼성생명).
  */
 const DEFAULT_ENTRIES: { names: string[]; slots: DefaultSlot[] }[] = [
+  ...LIFE_DEFAULT_ENTRIES, // 생명보험 15곳 (claimFormDefaultsLife.ts)
   { names: ['삼성화재', '삼성화재해상보험'], slots: SAMSUNG_FIRE },
   { names: ['현대해상', '현대해상화재보험'], slots: HYUNDAI_MARINE },
   { names: ['DB손해보험', 'DB손보', 'DB', '동부화재'], slots: DB_INSURANCE },
