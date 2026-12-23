@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { Compass, AlertTriangle, Loader2, FileSearch, UploadCloud, Save } from 'lucide-react'
+import { Compass, AlertTriangle, Loader2, FileSearch, UploadCloud, Save, ArrowRight } from 'lucide-react'
 import { listVaultPolicies, extractVaultPolicy, type VaultPolicy } from '@renderer/services/claim-finder/policyCoverageService'
 import { getSupabaseClient } from '@renderer/services/commercial/supabaseClient'
 import { listPendingUploads, extractUpload, readDocsWithAi, type PendingUpload } from '@renderer/services/health-record/healthUploadAiService'
 import { listCustomerHealthResults, healthProductLabel, codefServiceTypeOf, type HealthRecordRequest } from '@renderer/services/commercial/healthRecordService'
 import { syncAnalyses, type CoverageAnalysis } from '@renderer/services/commercial/coverageAnalysis'
 import { listPolicyTerms, type PolicyTerm } from '@renderer/services/insurance-claim/policyTermsService'
+import { listBAAnalyses, type SavedBAAnalysis } from '@renderer/services/commercial/beforeAfterCoverageService'
+import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import { getHubCustomer, setHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
+import {
+  applyClaimFinderSelectionToWorkspace,
+  requestClaimFormTab
+} from '@renderer/services/insurance-claim/claimWorkspaceStore'
 import type { CustomerRecord } from '@shared/commercial/models'
 import {
   analyzeClaims,
@@ -37,6 +43,7 @@ import { healthClaimStore, type ClaimChecks } from '@renderer/services/health-re
 import {
   treatmentsFromHealthRecordResult,
   contractsFromCoverageAnalysis,
+  contractsFromBAAnalysis,
   contractsFromVaultPolicies,
   attachPolicyTerms
 } from '@renderer/services/claim-finder/adapters'
@@ -96,6 +103,7 @@ interface AnalysisBase {
 const MANUAL_CUSTOMER_ID = '00000000-0000-0000-0000-000000000000'
 
 export default function ClaimFinderPage(): JSX.Element {
+  const { navigate } = useNavigation()
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
   const [customer, setCustomer] = useState<CustomerRecord | null>(getHubCustomer())
   // 고객 목록에 없는 사람도 이름만 적고 진행 (2026-12-23 대표 지시).
@@ -118,6 +126,9 @@ export default function ClaimFinderPage(): JSX.Element {
   const [vaultMsg, setVaultMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [analyses, setAnalyses] = useState<CoverageAnalysis[]>([])
   const [analysisId, setAnalysisId] = useState<string>('')
+  // 보장분석표(이전→이후) 화면이 고객에 저장한 "기존 보험" 본 — 직접 정리와 함께 가입 담보로 선택할 수 있다.
+  // 드롭다운 값은 `ba:<id>` 로 구분한다(저장 이력의 coverageAnalysisRef 에도 그대로 들어간다).
+  const [baAnalyses, setBaAnalyses] = useState<SavedBAAnalysis[]>([])
   const [analysisConfirmed, setAnalysisConfirmed] = useState(false) // 보장분석은 안정 고객ID 없음 → 수동 확인
   const [terms, setTerms] = useState<PolicyTerm[]>([])
 
@@ -265,6 +276,8 @@ export default function ClaimFinderPage(): JSX.Element {
       const c = await listCustomers({ mineOnly: true })
       if (c.ok) setCustomers(c.customers)
       setAnalyses(await syncAnalyses())
+      const ba = await listBAAnalyses()
+      if (ba.ok) setBaAnalyses(ba.items)
       const t = await listPolicyTerms()
       if (t.ok) setTerms(t.items)
       refreshSavedRuns()
@@ -311,6 +324,8 @@ export default function ClaimFinderPage(): JSX.Element {
       if (recordsGuard.current.isCurrent(gen)) setPending(pend)
       const pol = await listVaultPolicies(customer.id)
       if (recordsGuard.current.isCurrent(gen)) setVault(pol)
+      const ba = await listBAAnalyses()
+      if (recordsGuard.current.isCurrent(gen) && ba.ok) setBaAnalyses(ba.items)
     })()
     refreshSavedRuns() // 저장 이력도 현재 고객 기준으로 갱신
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -389,6 +404,14 @@ export default function ClaimFinderPage(): JSX.Element {
   const custAnalyses = useMemo(
     () => (customer ? analyses.filter((a) => !a.customerName || a.customerName === customer.name) : analyses),
     [analyses, customer]
+  )
+  // 보장분석표 저장본 후보 — 고객ID가 있으면 그 ID 로, 없으면(무명 저장본) 전체 또는 이름이 같을 때만.
+  const custBaAnalyses = useMemo(
+    () =>
+      customer
+        ? baAnalyses.filter((a) => (a.customerId ? a.customerId === customer.id : !a.customerName || a.customerName === customer.name))
+        : baAnalyses,
+    [baAnalyses, customer]
   )
 
   const onIngestFile = async (file: File | undefined): Promise<void> => {
@@ -530,17 +553,22 @@ export default function ClaimFinderPage(): JSX.Element {
     }
 
     // 보장분석은 안정 고객ID가 없어 자동 연결하지 않는다 — 선택 시 수동 확인 필수.
-    const ca = analysisId ? custAnalyses.find((a) => a.id === analysisId) ?? null : null
+    const baSel = analysisId.startsWith('ba:') ? custBaAnalyses.find((b) => `ba:${b.id}` === analysisId) ?? null : null
+    const ca = !baSel && analysisId ? custAnalyses.find((a) => a.id === analysisId) ?? null : null
     if (analysisId && !analysisConfirmed) {
       return dispatch({ type: 'SET_ERROR', error: '선택한 보장분석이 현재 고객의 것인지 수동 확인(체크)이 필요합니다(동명이인·무명 자료 혼입 방지).' })
     }
 
     setBusy('대조·분석 중…')
     try {
-      // 가입 담보 = 증권 보관함(판독 저장분) + 선택한 보장분석
+      // 가입 담보 = 증권 보관함(판독 저장분) + 선택한 보장분석(직접 정리 또는 보장분석표 저장본)
       const fromVault = useVault ? contractsFromVaultPolicies(vault) : { contracts: [], warnings: [] }
       warnings.push(...fromVault.warnings)
-      const base = ca ? contractsFromCoverageAnalysis(ca) : { contracts: [], warnings: [] as string[] }
+      const base = baSel
+        ? contractsFromBAAnalysis(baSel)
+        : ca
+          ? contractsFromCoverageAnalysis(ca)
+          : { contracts: [], warnings: [] as string[] }
       warnings.push(...base.warnings)
       const allContracts = [...fromVault.contracts, ...base.contracts]
       const withTerms = attachPolicyTerms(allContracts, terms)
@@ -651,6 +679,32 @@ export default function ClaimFinderPage(): JSX.Element {
     [savedRuns, customer, consent]
   )
 
+  // 발굴 결과(현재 필터에 보이는 후보)의 보험사 — 청구비서·③ 청구서로 넘길 회사 목록.
+  const claimInsurers = Array.from(new Set(shown.map((c) => String(c.insurer ?? '').trim()).filter(Boolean)))
+
+  /** 고객·보험사를 공용 저장소(claimWorkspaceStore)에 반영한다 — 이어지는 청구비서·③ 청구서가 같은 값으로 시작한다. */
+  const bridgeToClaimWorkspace = (): void => {
+    const manualCust = customer?.id === MANUAL_CUSTOMER_ID
+    applyClaimFinderSelectionToWorkspace({
+      customer:
+        customer && !manualCust
+          ? { name: customer.name, phone: customer.phone ?? null, birthDate: customer.birthDate ?? null, rrn: customer.rrn ?? null }
+          : null,
+      manualName: manualCust ? (customer?.name ?? '') : '',
+      insurers: claimInsurers
+    })
+  }
+  const goClaimAssistant = (): void => {
+    bridgeToClaimWorkspace()
+    if (customer) setHubCustomer(customer)
+    navigate({ name: 'claim-assistant' })
+  }
+  const goClaimForm = (): void => {
+    bridgeToClaimWorkspace()
+    requestClaimFormTab(1)
+    navigate({ name: 'claim-form' })
+  }
+
   return (
     <div className="space-y-4">
       {/* 헤더 */}
@@ -725,6 +779,19 @@ export default function ClaimFinderPage(): JSX.Element {
                   </option>
                 ))}
               </select>
+              {customer && records.length === 0 ? (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded-lg border border-[#cfe3ff] bg-[#f5f9ff] px-2.5 py-2 text-[11.5px] text-[#334155]" data-testid="record-empty-guide">
+                  <span className="font-semibold">완료된 건강기록 조회 결과가 없습니다 — 먼저 조회해 오세요.</span>
+                  <button
+                    type="button"
+                    onClick={() => navigate({ name: 'health-record' })}
+                    data-testid="go-health-record"
+                    className="inline-flex items-center gap-1 rounded-md bg-[#2272eb] px-2 py-1 text-[11px] font-bold text-white transition hover:brightness-110"
+                  >
+                    고객 건강기록 조회 →
+                  </button>
+                </div>
+              ) : null}
               {selectedRecordDemo ? (
                 <div className="mt-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-700" data-testid="record-demo-badge">
                   ⚠ CODEF 데모 응답 — 실제 고객 진료기록이 아닙니다. 검토용으로만 분석할 수 있고, 실데이터로 저장할 수 없습니다.
@@ -819,9 +886,22 @@ export default function ClaimFinderPage(): JSX.Element {
           <select value={analysisId} onChange={(e) => { setAnalysisId(e.target.value); setAnalysisConfirmed(false); invalidateResult() }} data-testid="analysis-select"
             className="mt-1 w-full rounded-lg border border-[#cbd5e1] bg-white px-2 py-2 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2272eb]">
             <option value="">— 미연결(약관/서류 필요로 표시) —</option>
-            {custAnalyses.map((a) => (
-              <option key={a.id} value={a.id}>{a.customerName || '무제'} · {new Date(a.updatedAt).toLocaleDateString('ko-KR')}</option>
-            ))}
+            {custBaAnalyses.length > 0 ? (
+              <optgroup label="보장분석표 저장본 (기존 보험)">
+                {custBaAnalyses.map((b) => (
+                  <option key={b.id} value={`ba:${b.id}`}>
+                    {b.customerName || '무제'} · 기존 {b.docs.filter((d) => d.kind !== 'after').length}건 · {new Date(b.updatedAt).toLocaleDateString('ko-KR')}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            {custAnalyses.length > 0 ? (
+              <optgroup label="직접 정리 (수기 보장분석)">
+                {custAnalyses.map((a) => (
+                  <option key={a.id} value={a.id}>{a.customerName || '무제'} · {new Date(a.updatedAt).toLocaleDateString('ko-KR')}</option>
+                ))}
+              </optgroup>
+            ) : null}
           </select>
           {analysisId ? (
             <label className="mt-1.5 flex items-start gap-2 text-[11px] text-[#1e293b]">
@@ -831,8 +911,16 @@ export default function ClaimFinderPage(): JSX.Element {
           ) : null}
           <p className="mt-1 text-[10px] text-[#64748b]">
             약관 보관함: 계산용 {terms.filter((t) => t.summary?.structured).length}건 · 요약만 {terms.filter((t) => !t.summary?.structured && t.summary?.source !== 'web').length}건 · 웹 참고 {terms.filter((t) => t.summary?.source === 'web').length}건 —
-            같은 보험사·담보명이면 자동 연결(웹 참고는 제외). 보험금 청구비서 화면의 약관 보관함에서 약관 PDF를 등록하세요.
+            같은 보험사·담보명이면 자동 연결(웹 참고는 제외).
           </p>
+          <button
+            type="button"
+            onClick={() => navigate({ name: 'claim-assistant' })}
+            data-testid="go-terms-vault"
+            className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-[11px] font-bold text-[#1b64da] transition hover:border-[#2272eb] hover:bg-[#e8f3ff]"
+          >
+            약관 보관함 → 청구비서
+          </button>
         </div>
       </div>
 
@@ -897,6 +985,32 @@ export default function ClaimFinderPage(): JSX.Element {
           {!persistenceConfigured ? (
             <p className="mt-1 text-[10px] text-amber-700">저장 비활성: 서버 미구성 또는 로그인 세션 없음. 현재는 화면에만 보관됩니다.</p>
           ) : null}
+
+          {/* 이 발굴 결과를 다음 단계로 — 고객·보험사를 공용 저장소에 반영 후 이동 */}
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff] px-3 py-2.5" data-testid="claim-next-steps">
+            <span className="text-[11.5px] font-extrabold text-[#1957c2]">이 결과로 이어서</span>
+            <button
+              type="button"
+              onClick={goClaimAssistant}
+              disabled={!customer}
+              data-testid="to-claim-assistant"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#93c5fd] bg-white px-3 py-1.5 text-[12.5px] font-extrabold text-[#1957c2] hover:border-[#2272eb] hover:bg-[#e8f3ff] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              이 건 청구비서로 <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={goClaimForm}
+              disabled={!customer}
+              data-testid="to-claim-form"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#2272eb] px-3 py-1.5 text-[12.5px] font-extrabold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              청구서 작성 <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <span className="text-[11px] text-[#64748b]">
+              {customer?.name ?? '고객 미선택'} · 보험사 {claimInsurers.length}곳
+            </span>
+          </div>
           {link?.kind === 'upload' ? (
             <p className="mt-1 text-[10px] text-[#64748b]">업로드 원본 분석은 서버 동의 앵커가 없어 저장할 수 없습니다(검토용). 저장하려면 "저장된 진료기록" 을 연결해 분석하세요.</p>
           ) : null}

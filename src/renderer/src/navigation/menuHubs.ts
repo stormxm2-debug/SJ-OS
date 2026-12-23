@@ -94,25 +94,38 @@ export const MENU_HUBS: MenuHub[] = [
     key: 'hub-coverage',
     label: '보장·심사',
     icon: ShieldQuestion,
+    // 2026-12-23 전격 개편(PR 1): 업무 흐름 순서대로 — 보장분석 5탭 · 인수·심사 3탭.
+    // 2026-12-24 2차 개편(PR A, 대표 지시): 보장분석 3탭 · 인수·심사 3탭으로 초압축.
+    //  - 제안서 담보 합산(hospital-coverage)은 복합설계 탭 안 상단 모드 전환으로 통합 → 탭 1개로 (직접 진입은 그대로 동작)
+    //  - 유병자 예외질환(disease-exceptions)은 인수기준 탭 안 상단 모드 전환으로 통합 → 탭 1개로
+    //  - 직접 정리(coverage-analysis)는 메뉴에서 제거 (REMOVED_MENU_KEYS, 화면·저장본 호환은 유지)
+    // (한장보험료 비교 외부 링크는 허브에서 빼고 '전체 메뉴'에 한 번만 남긴다)
     members: [
-      // 2026-12-17 대표 지시: AI 보험분석은 메뉴에서 숨김 → 묶음의 첫 화면(부모)을 이전·이후 비교로
-      g('coverage-before-after', '보장분석', '이전·이후 비교'),
-      s('hospital-coverage', '가입제안서 담보', 'coverage-before-after'),
-      s('combo-design', '복합 설계', 'coverage-before-after'),
-      s('insurance-analysis', 'AI 보험분석', 'coverage-before-after'),
-      s('coverage-analysis', '직접 정리', 'coverage-before-after'),
-      { key: 'bojang114', label: '한장보험료 비교 ↗', href: 'https://samsung.bojang114.com/index.html' },
-      g('underwriting', '인수 기준 검색', '인수 가이드'),
-      s('disease-exceptions', '유병자 예외질환', 'underwriting'),
-      v('pre-underwriting', 'AI 사전심사')
+      g('coverage-before-after', '보장분석', '① 보장분석표 (이전→이후)'),
+      s('insurance-analysis', '② 첫 상담 증권분석', 'coverage-before-after'),
+      s('combo-design', '③ 복합설계·담보 비교', 'coverage-before-after'),
+      // 모드 전환으로 합쳐진 화면 — 탭 줄에는 안 뜨고(부모 탭이 켜짐), 라우트 직접 진입은 그대로 동작
+      { ...v('hospital-coverage', '담보 합산·입원금 표'), tabOf: 'combo-design' },
+      g('underwriting', '인수·심사', '① 인수기준·예외질환'),
+      s('pre-underwriting', '② AI 사전심사', 'underwriting'),
+      // 2026-12-23 전격 개편(PR 3): 고지의무 정리(fc-tools)를 인수·심사 ④ 로 옮겼고,
+      // 2026-12-24 PR A: 3탭 압축으로 ③ 이 된다.
+      s('fc-tools', '③ 고지의무 정리', 'underwriting'),
+      { ...v('disease-exceptions', '유병자 예외질환'), tabOf: 'underwriting' },
+      s('coverage-analysis', '직접 정리 (수기)', 'coverage-before-after')
     ]
   },
   {
     key: 'hub-claim',
     label: '보험금',
     icon: ReceiptText,
-    // 보험금 찾기·청구 3개를 한 묶음으로 (면책기간 알람은 고객 → 증권 보관함으로)
-    members: [g('claim-finder', '보험금 찾기·청구', '보험금 발굴'), s('claim-assistant', '청구비서', 'claim-finder'), s('fc-tools', '설계사 1분 도구', 'claim-finder'), v('family-caregiver', '가족 간병인')]
+    // 2026-12-23 전격 개편(PR 3): 1겹 3칸 완성 — ① 보험금 발굴 → ② 청구비서 → ③ 청구서 작성.
+    // (가족 간병인은 보험금과 무관하므로 허브에서 빼고 '전체 메뉴'에 한 번만 남긴다)
+    members: [
+      v('claim-finder', '① 보험금 발굴'),
+      v('claim-assistant', '② 청구비서 (AI 계산)'),
+      v('claim-form', '③ 청구서 작성')
+    ]
   },
   {
     key: 'hub-library',
@@ -194,7 +207,15 @@ export function subTabsFor(routeName: ViewName, role: UserRole): HubMember[] {
   if (!hub) return []
   const me = hub.members.find((m) => m.view?.name === routeName)
   if (!me) return []
-  const parentKey = me.subTab && me.tabOf ? me.tabOf : me.key
+  // tabOf 사슬을 끝까지 따라가 하위 탭 묶음의 뿌리를 찾는다 — 모드로 합친 화면(병원비
+  // 합산·예외질환)도 같은 하위 탭 줄을 보고, 그 탭이 켜진다 (2026-12-24 PR A).
+  let root = me
+  for (let i = 0; i < 4 && root.tabOf; i += 1) {
+    const up = hub.members.find((m) => m.key === root.tabOf)
+    if (!up) break
+    root = up
+  }
+  const parentKey = root.subTab && root.tabOf ? root.tabOf : root.key
   const parent = hub.members.find((m) => m.key === parentKey)
   const kids = hub.members.filter((m) => m.subTab && m.tabOf === parentKey)
   if (!parent || kids.length === 0) return []
@@ -205,7 +226,13 @@ export function subTabsFor(routeName: ViewName, role: UserRole): HubMember[] {
 
 export function hubTabActive(hub: MenuHub, tab: HubMember, routeName: ViewName): boolean {
   if (tab.view?.name === routeName) return true
-  return hub.members.some((m) => m.tabOf === tab.key && m.view?.name === routeName)
+  // 딸린 화면 — 그 아래 모드(예: combo-design → hospital-coverage)까지 따라가 부모 탭을 켜진다.
+  let cur = hub.members.find((m) => m.view?.name === routeName)
+  for (let i = 0; i < 4 && cur?.tabOf; i += 1) {
+    if (cur.tabOf === tab.key) return true
+    cur = hub.members.find((m) => m.key === cur?.tabOf)
+  }
+  return false
 }
 
 /** 이 화면이 속한 묶음 (첫 번째). */
@@ -246,3 +273,6 @@ export const HUB_MENU_ITEMS: { key: string; label: string; icon: LucideIcon; vie
   view: (h.members.find((m) => m.view)?.view ?? { name: 'staff-home' }) as View,
   match: h.members.flatMap((m) => (m.view ? [m.view.name] : []))
 }))
+
+/** 허브 탭·하위 탭으로 이미 닿는 화면 키 — '전체 메뉴'에 같은 화면을 또 보여 주지 않을 때 쓴다. */
+export const HUB_VIEW_KEYS: Set<string> = new Set(HUB_MENU_ITEMS.flatMap((h) => h.match))

@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import { pickHiddenMenuItems, pickVisibleMenuItems } from '@renderer/navigation/menuVisibility'
-import { HUB_MENU_ITEMS } from '@renderer/navigation/menuHubs'
+import { HUB_MENU_ITEMS, HUB_VIEW_KEYS } from '@renderer/navigation/menuHubs'
 import {
   Building2,
   Bell,
@@ -122,16 +122,15 @@ export const MOBILE_MENU: MobileMenuCategory[] = [
       { key: 'content-studio', label: 'AI 콘텐츠 스튜디오', icon: Clapperboard, view: { name: 'content-studio' } },
       { key: 'knowledge', label: '자료 브리핑', icon: BookMarked, view: { name: 'knowledge' } },
       { key: 'plan-request', label: '설계 요청서', icon: FileSignature, view: { name: 'plan-request' } },
-      { key: 'insurance-analysis', label: '보험분석', icon: FileSearch, view: { name: 'insurance-analysis' } },
-      { key: 'coverage-analysis', label: '보장분석 정리', icon: ClipboardCheck, view: { name: 'coverage-analysis' } },
+      { key: 'insurance-analysis', label: '첫 상담 증권분석', icon: FileSearch, view: { name: 'insurance-analysis' } },
       { key: 'coverage-before-after', label: '보장분석 이전이후', icon: ClipboardCheck, view: { name: 'coverage-before-after' } },
-      { key: 'hospital-coverage', label: '가입제안서 담보 정리', icon: FileSpreadsheet, view: { name: 'hospital-coverage' } },
-      { key: 'combo-design', label: '복합 설계 (싼 특약 고르기)', icon: Combine, view: { name: 'combo-design' } },
+      { key: 'hospital-coverage', label: '담보 합산·입원금 표', icon: FileSpreadsheet, view: { name: 'hospital-coverage' } },
+      { key: 'combo-design', label: '복합설계·담보 비교', icon: Combine, view: { name: 'combo-design' } },
       { key: 'claim-assistant', label: '보험금 청구비서', icon: FileText, view: { name: 'claim-assistant' } },
       { key: 'otp-relay', label: '인증번호 전달함', icon: KeyRound, view: { name: 'otp-relay' } },
       { key: 'exemptions', label: '면책기간 알람', icon: Hourglass, view: { name: 'exemptions' } },
       { key: 'wiki', label: '보험 백과사전', icon: BookOpen, view: { name: 'wiki' } },
-      { key: 'underwriting', label: '인수 가이드', icon: Stethoscope, view: { name: 'underwriting' } },
+      { key: 'underwriting', label: '인수기준·예외질환', icon: Stethoscope, view: { name: 'underwriting' } },
       { key: 'pre-underwriting', label: 'AI 사전심사', icon: ShieldQuestion, view: { name: 'pre-underwriting' } },
       { key: 'disease-exceptions', label: '유병자 예외질환', icon: HeartPulse, view: { name: 'disease-exceptions' } },
       { key: 'leads', label: 'DB 배정', icon: ListChecks, view: { name: 'leads' } },
@@ -366,10 +365,16 @@ export function resetMenuPrefs(): void {
 }
 
 /** 모바일 메뉴 표시 목록: 요청한 항목만 한 묶음('메뉴')에. 나머지는 숨김(화면은 유지). */
+const ALL_MOBILE_MENU_ITEMS = MOBILE_MENU.flatMap((c) => c.items)
+const coveredByHub = (i: MobileMenuItem): boolean => HUB_VIEW_KEYS.has(i.key) || (i.view ? HUB_VIEW_KEYS.has(i.view.name) : false)
+const ALL_MENU_HIDDEN = pickHiddenMenuItems(ALL_MOBILE_MENU_ITEMS).filter((i) => !coveredByHub(i))
+// 허브 탭에서 뺀 바로가기(한장보험료 비교·가족 간병인 접수)는 '전체 메뉴'에 한 번 남긴다.
+const ALL_MENU_UNCOVERED = pickVisibleMenuItems(ALL_MOBILE_MENU_ITEMS).filter((i) => !coveredByHub(i) && i.action !== 'jarvis')
 export const VISIBLE_MOBILE_MENU: MobileMenuCategory[] = [
   // 고객등록 칸: 총무·대표·관리자는 상황판(처리), FC는 본인 등록 현황(읽기 전용).
   { title: '고객등록', items: [{ key: 'backoffice-desk', label: '고객등록 현황', icon: ClipboardCheck, view: { name: 'backoffice-desk' } }] },
   // 메뉴 = 묶음(허브). 묶음 안 화면은 화면 위 탭 줄로 오간다. 자비스는 켜져 있을 때만.
   { title: '메뉴', items: [...HUB_MENU_ITEMS, ...pickVisibleMenuItems(MOBILE_MENU.flatMap((c) => c.items).filter((i) => i.key === 'jarvis'))] },
-  { title: '전체 메뉴', collapsible: true, items: pickHiddenMenuItems(MOBILE_MENU.flatMap((c) => c.items)) }
+  // 허브 탭으로 이미 닿는 화면은 '전체 메뉴'에서 뺀다(허브와 같은 화면 중복 제거)
+  { title: '전체 메뉴', collapsible: true, items: [...ALL_MENU_HIDDEN, ...ALL_MENU_UNCOVERED] }
 ]

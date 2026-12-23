@@ -42,3 +42,17 @@ test('전체 메뉴 칸에는 표시 목록 밖의 항목이 모두 들어간다
   const shown = mv.pickVisibleMenuItems(all).map((x) => x.key)
   assert.equal(new Set([...shown, ...hidden]).size, 5)
 })
+
+test('보장·심사 숨김 해제 3개는 메뉴에 남아 있고, 직접 정리(coverage-analysis)는 다시 메뉴에서 뺀다 (2026-12-24 PR A)', () => {
+  for (const k of ['pre-underwriting', 'disease-exceptions', 'insurance-analysis']) {
+    assert.ok(!mv.REMOVED_MENU_KEYS.includes(k), k)
+  }
+  assert.ok(mv.REMOVED_MENU_KEYS.includes('coverage-analysis'), '직접 정리(수기)는 메뉴에서 제거')
+})
+
+test('숨김 목록에 넣은 직접 정리는 전체 메뉴 칸에도 나오지 않는다', () => {
+  const all = [{ key: 'coverage-analysis' }, { key: 'coverage-before-after' }, { key: 'memo' }]
+  const hidden = mv.pickHiddenMenuItems(all).map((x) => x.key)
+  assert.ok(!hidden.includes('coverage-analysis'))
+  assert.ok(hidden.includes('coverage-before-after'))
+})

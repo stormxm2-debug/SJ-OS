@@ -252,6 +252,128 @@ export function contractsFromCoverageAnalysis(
   return { contracts, warnings }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 3-2) 보장분석표 저장본(coverage_ba_analyses · SavedBAAnalysis) → Contract[]
+//    보장분석표(이전→이후) 화면이 고객에 저장한 "기존 보험"(kind='before') 문서를
+//    보험금 발굴의 가입 담보로 변환한다. 제안서(after)는 아직 가입 전이므로 제외.
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface BADocItemLike {
+  category?: string
+  label?: string
+  amountText?: string
+  amountManwon?: number | null
+  premium?: number | null
+}
+interface BADocLike {
+  id?: string
+  fileName?: string
+  kind?: string
+  insurer?: string | null
+  product?: string | null
+  monthlyPremium?: number | null
+  paidUp?: boolean
+  contractDate?: string | null
+  items?: BADocItemLike[]
+}
+export interface SavedBAAnalysisLike {
+  id?: string
+  customerName?: string
+  docs?: BADocLike[]
+}
+
+/** 보장분석표 카테고리 → 청구 규칙 카테고리 (담보명만으로 분류가 안 될 때 보조). */
+const BA_CATEGORY_MAP: Record<string, CoverageCategory> = {
+  암진단: 'diagnosis',
+  유사암: 'diagnosis',
+  항암치료: 'diagnosis',
+  뇌혈관진단: 'diagnosis',
+  심장진단: 'diagnosis',
+  입원비: 'hospitalization_daily',
+  수술비: 'surgery',
+  암수술입원: 'surgery',
+  상해골절: 'surgery',
+  실손의료비: 'actual_loss'
+}
+
+/**
+ * 보장분석표 저장본(SavedBAAnalysis) → Contract[] (기존 보험 문서 = kind 'before'만).
+ *  - 문서 1건(증권 1건) = 계약 1건. 담보 금액은 만원 단위(amountManwon) → 원으로 환산.
+ *  - 약관·지급액은 연결 전이므로 clauseId·verifiedPayoutAmount 는 null (보수적).
+ */
+export function contractsFromBAAnalysis(
+  analysis: SavedBAAnalysisLike | null | undefined
+): { contracts: Contract[]; warnings: string[] } {
+  const warnings: string[] = []
+  if (!analysis || typeof analysis !== 'object') return { contracts: [], warnings: ['보장분석표 저장본 데이터가 없습니다.'] }
+  const docs = Array.isArray(analysis.docs) ? analysis.docs : []
+  if (docs.length === 0) return { contracts: [], warnings: ['보장분석표 저장본에 문서가 없습니다.'] }
+  // 보험금 발굴의 "보유 담보"는 기존 보험(이전) — 제안서(이후)는 미가입이므로 제외한다.
+  const held = docs.filter((d) => d && typeof d === 'object' && d.kind !== 'after')
+  if (held.length === 0) {
+    warnings.push('보장분석표 저장본에 기존(이전) 보험 문서가 없어 가입 담보로 쓰지 않았습니다(제안서는 미가입).')
+    return { contracts: [], warnings }
+  }
+  const aid = str(analysis.id) ?? 'x'
+  const contracts: Contract[] = []
+  let ci = 0
+  let missingStart = 0
+  for (const doc of held) {
+    const items = Array.isArray(doc.items) ? doc.items : []
+    if (items.length === 0) continue
+    ci += 1
+    const docId = str(doc.id) ?? String(ci)
+    const contractId = `contract-ba-${aid}-${docId}`
+    const source: SourceRef = { kind: 'coverage_pdf', note: `ba-analysis:${aid}/${docId}` }
+    const start = toYmd(doc.contractDate) ?? null
+    const coverages: Coverage[] = []
+    let i = 0
+    for (const it of items) {
+      const name = str(it?.label) ?? str(it?.category)
+      if (!name) continue
+      i += 1
+      let category = coverageCategoryOf(name)
+      if (category === 'unknown' || category === 'other') {
+        const mapped = BA_CATEGORY_MAP[str(it?.category) ?? '']
+        if (mapped) category = mapped
+      }
+      const manwon = toNum(it?.amountManwon)
+      const subscribed = manwon != null && manwon > 0 ? Math.round(manwon * 10000) : null
+      coverages.push({
+        id: `cov-ba-${aid}-${docId}-${i}`,
+        contractId,
+        name,
+        category,
+        subscribedAmount: subscribed, // ※ 가입금액 ≈ (실제 지급액 아님)
+        clauseId: null, // 약관 연결 전 → 규칙에서 NEED_DOCUMENTS
+        clauseVersion: null,
+        startDate: start,
+        endDate: null,
+        waitingDays: null,
+        limitAmount: null,
+        limitDays: null,
+        perDayAmount: null,
+        verifiedPayoutAmount: null,
+        dedupeGroup: defaultDedupeGroupOf(name, category),
+        source
+      })
+    }
+    if (coverages.length === 0) continue
+    if (!start) missingStart += 1
+    contracts.push({
+      id: contractId,
+      insurer: str(doc.insurer) ?? '보험사 미지정',
+      productName: str(doc.product),
+      contractDate: start,
+      coverages,
+      source
+    })
+  }
+  if (missingStart > 0) warnings.push(`보장분석표 기존 보험 ${missingStart}건 계약일 미확인 — 보장개시 확인 필요.`)
+  if (contracts.length === 0) warnings.push('보장분석표 저장본에 담보가 있는 기존 보험 문서가 없습니다.')
+  return { contracts, warnings }
+}
+
 /** 증권 보관함(AI 담보 판독 저장분) → 계약. 증권 1건 = 계약 1건. */
 export interface VaultPolicyLike {
   id: string

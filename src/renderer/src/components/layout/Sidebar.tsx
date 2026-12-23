@@ -80,7 +80,7 @@ import { useAppMode, type AppMode } from '@renderer/navigation/AppModeContext'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { DEMO_USERS, ROLE_LABEL, isAdminRole, canAccessRoute, canSeeAdminMenu } from '@renderer/navigation/roleAccess'
 import { pickHiddenMenuItems, pickVisibleMenuItems } from '@renderer/navigation/menuVisibility'
-import { HUB_MENU_ITEMS, menuItemAllowed, menuItemView, hiddenInStaffMode } from '@renderer/navigation/menuHubs'
+import { HUB_MENU_ITEMS, HUB_VIEW_KEYS, menuItemAllowed, menuItemView, hiddenInStaffMode } from '@renderer/navigation/menuHubs'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import { openFamilyBirthdayGate } from '@renderer/services/commercial/familyBirthdayService'
 import { openPasswordGate } from '@renderer/services/commercial/passwordService'
@@ -154,21 +154,19 @@ const NAV_GROUPS: NavGroup[] = [
       { key: 'plan-request', label: '설계 요청서', icon: FileSignature, view: { name: 'plan-request' }, match: ['plan-request'] },
       { key: 'consultation', label: '상담 관리', icon: ClipboardListIcon, view: { name: 'consultation' }, match: ['consultation'] },
       { key: 'manager-contacts', label: '매니저 연락처 (엑셀 등록)', icon: UsersRound, view: { name: 'manager-contacts' }, match: ['manager-contacts'] },
-      { key: 'insurance-analysis', label: '보험분석', icon: FileSearch, view: { name: 'insurance-analysis' }, match: ['insurance-analysis'] },
-      { key: 'coverage-analysis', label: '보장분석 정리', icon: ClipboardCheck, view: { name: 'coverage-analysis' }, match: ['coverage-analysis'] },
+      { key: 'insurance-analysis', label: '첫 상담 증권분석', icon: FileSearch, view: { name: 'insurance-analysis' }, match: ['insurance-analysis'] },
       { key: 'coverage-before-after', label: '보장분석 이전이후', icon: ClipboardCheck, view: { name: 'coverage-before-after' }, match: ['coverage-before-after'] },
-      { key: 'hospital-coverage', label: '가입제안서 담보 정리', icon: FileSpreadsheet, view: { name: 'hospital-coverage' }, match: ['hospital-coverage'] }, { key: 'combo-design', label: '복합 설계 (싼 특약 고르기)', icon: Combine, view: { name: 'combo-design' }, match: ['combo-design'] },
+      { key: 'hospital-coverage', label: '담보 합산·입원금 표', icon: FileSpreadsheet, view: { name: 'hospital-coverage' }, match: ['hospital-coverage'] }, { key: 'combo-design', label: '복합설계·담보 비교', icon: Combine, view: { name: 'combo-design' }, match: ['combo-design'] },
       { key: 'claim-assistant', label: '보험금 청구비서', icon: ReceiptText, view: { name: 'claim-assistant' }, match: ['claim-assistant'] },
       { key: 'otp-relay', label: '인증번호 전달함', icon: KeyRound, view: { name: 'otp-relay' }, match: ['otp-relay'] },
       { key: 'exemptions', label: '면책기간 알람', icon: Hourglass, view: { name: 'exemptions' }, match: ['exemptions'] },
       { key: 'wiki', label: '보험 백과사전', icon: BookOpen, view: { name: 'wiki' }, match: ['wiki'] },
       { key: 'content-studio', label: 'AI 콘텐츠 스튜디오', icon: Clapperboard, view: { name: 'content-studio' }, match: ['content-studio'] },
       { key: 'knowledge', label: '자료 브리핑', icon: BookMarked, view: { name: 'knowledge' }, match: ['knowledge'] },
-      { key: 'underwriting', label: '인수 가이드', icon: Stethoscope, view: { name: 'underwriting' }, match: ['underwriting'] },
+      { key: 'underwriting', label: '인수기준·예외질환', icon: Stethoscope, view: { name: 'underwriting' }, match: ['underwriting'] },
       { key: 'pre-underwriting', label: 'AI 사전심사', icon: ShieldQuestion, view: { name: 'pre-underwriting' }, match: ['pre-underwriting'] },
       { key: 'disease-exceptions', label: '유병자 예외질환', icon: HeartPulse, view: { name: 'disease-exceptions' }, match: ['disease-exceptions'] },
       { key: 'leads', label: 'DB 배정', icon: ListChecks, view: { name: 'leads' }, match: ['leads'] },
-  { key: 'lead-sheets', label: 'DB 업체별 시트', icon: FileSpreadsheet, view: { name: 'lead-sheets' }, match: ['lead-sheets'] },
       { key: 'lead-sheets', label: 'DB 업체별 시트', icon: FileSpreadsheet, view: { name: 'lead-sheets' }, match: ['lead-sheets'] },
       { key: 'contacts', label: '매니저 연락처', icon: Phone, view: { name: 'contacts' }, match: ['contacts'] },
       { key: 'files', label: '자료실', icon: FolderOpen, view: { name: 'files' }, match: ['files'] },
@@ -275,15 +273,14 @@ const STAFF_NAV: NavItem[] = [
   { key: 'stats-report', label: '통계 리포트', icon: TrendingUp, view: { name: 'stats-report' }, match: ['stats-report'] },
   { key: 'consultation', label: '상담', icon: ClipboardListIcon, view: { name: 'consultation' }, match: ['consultation'] },
   { key: 'manager-contacts', label: '매니저 연락처 (엑셀 등록)', icon: UsersRound, view: { name: 'manager-contacts' }, match: ['manager-contacts'] },
-  { key: 'insurance-analysis', label: '보험분석', icon: FileSearch, view: { name: 'insurance-analysis' }, match: ['insurance-analysis'] },
-  { key: 'coverage-analysis', label: '보장분석 정리', icon: ClipboardCheck, view: { name: 'coverage-analysis' }, match: ['coverage-analysis'] },
-  { key: 'hospital-coverage', label: '가입제안서 담보 정리', icon: FileSpreadsheet, view: { name: 'hospital-coverage' }, match: ['hospital-coverage'] }, { key: 'combo-design', label: '복합 설계 (싼 특약 고르기)', icon: Combine, view: { name: 'combo-design' }, match: ['combo-design'] },
+  { key: 'insurance-analysis', label: '첫 상담 증권분석', icon: FileSearch, view: { name: 'insurance-analysis' }, match: ['insurance-analysis'] },
+  { key: 'hospital-coverage', label: '담보 합산·입원금 표', icon: FileSpreadsheet, view: { name: 'hospital-coverage' }, match: ['hospital-coverage'] }, { key: 'combo-design', label: '복합설계·담보 비교', icon: Combine, view: { name: 'combo-design' }, match: ['combo-design'] },
   { key: 'claim-assistant', label: '보험금 청구비서', icon: ReceiptText, view: { name: 'claim-assistant' }, match: ['claim-assistant'] },
   { key: 'exemptions', label: '면책기간 알람', icon: Hourglass, view: { name: 'exemptions' }, match: ['exemptions'] },
   { key: 'wiki', label: '보험 백과사전', icon: BookOpen, view: { name: 'wiki' }, match: ['wiki'] },
   { key: 'content-studio', label: 'AI 콘텐츠 스튜디오', icon: Clapperboard, view: { name: 'content-studio' }, match: ['content-studio'] },
   { key: 'knowledge', label: '자료 브리핑', icon: BookMarked, view: { name: 'knowledge' }, match: ['knowledge'] },
-  { key: 'underwriting', label: '인수 가이드', icon: Stethoscope, view: { name: 'underwriting' }, match: ['underwriting'] },
+  { key: 'underwriting', label: '인수기준·예외질환', icon: Stethoscope, view: { name: 'underwriting' }, match: ['underwriting'] },
   { key: 'pre-underwriting', label: 'AI 사전심사', icon: ShieldQuestion, view: { name: 'pre-underwriting' }, match: ['pre-underwriting'] },
   { key: 'disease-exceptions', label: '유병자 예외질환', icon: HeartPulse, view: { name: 'disease-exceptions' }, match: ['disease-exceptions'] },
   { key: 'leads', label: 'DB 배정', icon: ListChecks, view: { name: 'leads' }, match: ['leads'] },
@@ -325,15 +322,14 @@ const STAFF_NAV_MVP: NavItem[] = [
   { key: 'today-contacts', label: '오늘의 접촉', icon: PhoneCall, view: { name: 'today-contacts' }, match: ['today-contacts'] },
   { key: 'plan-request', label: '설계 요청서', icon: FileSignature, view: { name: 'plan-request' }, match: ['plan-request'] },
   { key: 'consultation', label: '상담기록', icon: ClipboardListIcon, view: { name: 'consultation' }, match: ['consultation'] },
-  { key: 'insurance-analysis', label: '보험분석', icon: FileSearch, view: { name: 'insurance-analysis' }, match: ['insurance-analysis'] },
-  { key: 'coverage-analysis', label: '보장분석 정리', icon: ClipboardCheck, view: { name: 'coverage-analysis' }, match: ['coverage-analysis'] },
-  { key: 'hospital-coverage', label: '가입제안서 담보 정리', icon: FileSpreadsheet, view: { name: 'hospital-coverage' }, match: ['hospital-coverage'] }, { key: 'combo-design', label: '복합 설계 (싼 특약 고르기)', icon: Combine, view: { name: 'combo-design' }, match: ['combo-design'] },
+  { key: 'insurance-analysis', label: '첫 상담 증권분석', icon: FileSearch, view: { name: 'insurance-analysis' }, match: ['insurance-analysis'] },
+  { key: 'hospital-coverage', label: '담보 합산·입원금 표', icon: FileSpreadsheet, view: { name: 'hospital-coverage' }, match: ['hospital-coverage'] }, { key: 'combo-design', label: '복합설계·담보 비교', icon: Combine, view: { name: 'combo-design' }, match: ['combo-design'] },
   { key: 'claim-assistant', label: '보험금 청구비서', icon: ReceiptText, view: { name: 'claim-assistant' }, match: ['claim-assistant'] },
   { key: 'exemptions', label: '면책기간 알람', icon: Hourglass, view: { name: 'exemptions' }, match: ['exemptions'] },
   { key: 'wiki', label: '보험 백과사전', icon: BookOpen, view: { name: 'wiki' }, match: ['wiki'] },
   { key: 'content-studio', label: 'AI 콘텐츠 스튜디오', icon: Clapperboard, view: { name: 'content-studio' }, match: ['content-studio'] },
   { key: 'knowledge', label: '자료 브리핑', icon: BookMarked, view: { name: 'knowledge' }, match: ['knowledge'] },
-  { key: 'underwriting', label: '인수 가이드', icon: Stethoscope, view: { name: 'underwriting' }, match: ['underwriting'] },
+  { key: 'underwriting', label: '인수기준·예외질환', icon: Stethoscope, view: { name: 'underwriting' }, match: ['underwriting'] },
   { key: 'pre-underwriting', label: 'AI 사전심사', icon: ShieldQuestion, view: { name: 'pre-underwriting' }, match: ['pre-underwriting'] },
   { key: 'disease-exceptions', label: '유병자 예외질환', icon: HeartPulse, view: { name: 'disease-exceptions' }, match: ['disease-exceptions'] },
   { key: 'leads', label: 'DB 배정', icon: ListChecks, view: { name: 'leads' }, match: ['leads'] },
@@ -357,6 +353,16 @@ const JARVIS_NAV_LIST: NavItem[] = JARVIS_UI_VISIBLE ? [{ key: 'jarvis', label: 
 const ALL_NAV_ITEMS: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), ...JARVIS_NAV_LIST]
 /** 메뉴 묶음 + (켜져 있으면) 자비스. 모든 사이드바 변형이 같은 묶음을 쓴다. */
 const HUB_NAV: NavItem[] = [...HUB_MENU_ITEMS, ...pickVisibleMenuItems(JARVIS_NAV_LIST)]
+/**
+ * '전체 메뉴' 항목 — 허브 탭으로 이미 닿는 화면은 빼고(중복 제거),
+ * 허브 탭에서 뺀 바로가기(한장보험료 비교·가족 간병인 접수)는 여기서 한 번 보이게 남긴다.
+ */
+const hiddenMenuItemsFor = (items: NavItem[]): NavItem[] => {
+  const coveredByHub = (it: NavItem): boolean => HUB_VIEW_KEYS.has(it.key) || (it.view ? HUB_VIEW_KEYS.has(it.view.name) : false)
+  const hidden = pickHiddenMenuItems(items).filter((it) => !coveredByHub(it))
+  const uncovered = pickVisibleMenuItems(items).filter((it) => !coveredByHub(it) && it.action !== 'jarvis')
+  return [...hidden, ...uncovered]
+}
 const VISIBLE_NAV_GROUPS: NavGroup[] = [
   // 고객등록 칸: 총무·대표·관리자는 상황판(처리), FC·팀장은 본인 등록 현황(읽기 전용).
   {
@@ -370,7 +376,7 @@ const VISIBLE_NAV_GROUPS: NavGroup[] = [
   // 메뉴 = 묶음(허브) 9~11개. 묶음 안 화면은 화면 위 탭 줄로 오간다 (빠른 실행은 '홈' 묶음 안).
   { label: '메뉴', items: HUB_NAV },
   // 나머지 메뉴는 접힌 '전체 메뉴' 칸 안에 (누르면 펼쳐진다)
-  { label: '전체 메뉴', collapsible: true, items: pickHiddenMenuItems(ALL_NAV_ITEMS) }
+  { label: '전체 메뉴', collapsible: true, items: hiddenMenuItemsFor(ALL_NAV_ITEMS) }
 ]
 
 /** '전체 메뉴' 칸 제목 버튼 (직원 모드용). */
@@ -581,13 +587,13 @@ export default function Sidebar(): JSX.Element {
           <div className="space-y-1">
             {renderList('mvp', staffNav)}
             <MoreMenuToggle open={staffMoreOpen} onToggle={() => setStaffMoreOpen((v) => !v)} />
-            {staffMoreOpen ? renderList('mvp-more', pickHiddenMenuItems(STAFF_NAV_MVP)) : null}
+            {staffMoreOpen ? renderList('mvp-more', hiddenMenuItemsFor(STAFF_NAV_MVP)) : null}
           </div>
         ) : admin && mode === 'staff' ? (
           <div className="space-y-1">
             {renderList('staff', HUB_NAV.filter((it) => !hiddenInStaffMode(it.key)))}
             <MoreMenuToggle open={staffMoreOpen} onToggle={() => setStaffMoreOpen((v) => !v)} />
-            {staffMoreOpen ? renderList('staff-more', pickHiddenMenuItems(STAFF_NAV)) : null}
+            {staffMoreOpen ? renderList('staff-more', hiddenMenuItemsFor(STAFF_NAV)) : null}
           </div>
         ) : (
           <div className="space-y-4">

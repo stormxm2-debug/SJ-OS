@@ -33,13 +33,19 @@ export interface ClaimWorkspaceBasicInfo {
   claimDate: string
 }
 
-/** 청구비서가 판독한 서류 요약 중 ③ 청구서 자동 채움·팩스 제외 판단에 쓰는 최소 정보. */
+/** 청구비서 판독한 서류 요약 중 ③ 청구서 자동 채움·팩스 제외 판단에 쓰는 최소 정보. */
 export interface ClaimWorkspaceAnalysisDoc {
   fileName?: string
   docType: string
   insurer?: string | null
   policyNo?: string | null
   medicalFacts?: { date?: string; fact: string }[]
+}
+
+/** 청구비서 분석의 회사별·담보별 예상 금액 — ③ 청구서 Step 4 담보별 추천 카드·일괄 저장에 쓴다. */
+export interface ClaimWorkspaceCompany {
+  name: string
+  items: { coverage: string; amount: number; calc?: string; basisSource?: string }[]
 }
 
 export interface ClaimWorkspaceState {
@@ -59,6 +65,8 @@ export interface ClaimWorkspaceState {
   insurer: string
   /** 청구비서 AI 판독 서류 요약 — Step 4 자동 채움·팩스 제외(증권·약관) 판단에 쓴다. */
   analysisDocs: ClaimWorkspaceAnalysisDoc[]
+  /** 청구비서 분석의 회사별·담보별 예상 금액 — Step 4 담보별 추천 카드·일괄 저장에 쓴다. */
+  analysisCompanies: ClaimWorkspaceCompany[]
   /** 청구비서 분석 예상 총액(요약 표시용, 없으면 null). */
   analysisGrandTotal: number | null
   /** ③ 보험금 청구서의 현재 단계 — 청구비서 결과에서 Step 4로 바로 이동할 수 있게 공유한다. */
@@ -100,6 +108,7 @@ export function createInitialClaimWorkspace(): ClaimWorkspaceState {
     selectedInsurers: [],
     insurer: '',
     analysisDocs: [],
+    analysisCompanies: [],
     analysisGrandTotal: null,
     step: 1,
     formTabRequested: 0
@@ -384,7 +393,10 @@ export interface AssistantClaimCustomerLike {
 }
 
 export interface AssistantClaimResultLike {
-  companies?: { name: string }[]
+  companies?: {
+    name: string
+    items?: { coverage: string; amount?: number | string; calc?: string; basisSource?: string }[]
+  }[]
   docs?: ClaimWorkspaceAnalysisDoc[]
   grandTotal?: number
 }
@@ -396,6 +408,8 @@ export interface AssistantClaimBridgeInput {
   result: AssistantClaimResultLike
   /** 분석에 쓴 원본 서류(File[]) — Step 4 PDF 저장에 그대로 쓴다. */
   files?: File[]
+  /** 담보별 추천 카드에서 고른 보험사만 넘길 때 — 없으면 분석 결과의 회사 전체. */
+  selectedInsurers?: string[] | null
 }
 
 /** 청구비서 판독 결과에서 ③ 청구서 칸에 채울 진료일·진단명·사고경위를 뽑는다. */
@@ -431,6 +445,7 @@ export interface AssistantWorkspaceBridge {
   insurer: string
   attachedFiles: File[] | null
   analysisDocs: ClaimWorkspaceAnalysisDoc[]
+  analysisCompanies: ClaimWorkspaceCompany[]
   analysisGrandTotal: number | null
 }
 
@@ -469,14 +484,44 @@ export function buildAssistantWorkspaceBridge(input: AssistantClaimBridgeInput):
         medicalFacts: Array.isArray(d.medicalFacts) ? d.medicalFacts : []
       }))
     : []
+  // 회사별·담보별 예상 금액 — Step 4 추천 카드·일괄 저장이 같은 분석을 다시 쓸 수 있게 함께 넘긴다.
+  const analysisCompanies: ClaimWorkspaceCompany[] = (result.companies ?? [])
+    .map((c) => ({
+      name: String(c?.name ?? '').trim(),
+      items: (Array.isArray(c?.items) ? c.items : [])
+        .map((it) => {
+          const raw = typeof it?.amount === 'number' ? it.amount : Number(String(it?.amount ?? '').replace(/[^\d.-]/g, ''))
+          return {
+            coverage: String(it?.coverage ?? '').trim(),
+            amount: Number.isFinite(raw) ? Math.round(raw) : 0,
+            ...(it?.calc ? { calc: String(it.calc) } : {}),
+            ...(it?.basisSource ? { basisSource: String(it.basisSource) } : {})
+          }
+        })
+        .filter((it) => it.coverage !== '')
+    }))
+    .filter((c) => c.name !== '')
+  // 추천 카드에서 고른 보험사만 넘겼으면 그 목록으로(중복 제거), 없으면 분석 결과의 회사 전체.
+  const overrideNames: string[] = []
+  const overrideSeen = new Set<string>()
+  for (const n of input.selectedInsurers ?? []) {
+    const name = String(n ?? '').trim()
+    if (!name) continue
+    const key = normalizeInsurerName(name) || name
+    if (overrideSeen.has(key)) continue
+    overrideSeen.add(key)
+    overrideNames.push(name)
+  }
+  const chosenInsurers = overrideNames.length > 0 ? overrideNames : companyNames
   const files = Array.isArray(input.files) ? input.files.slice() : []
   return {
     basicInfo,
     rrnBack: rrnDigits.length === 13 ? rrnDigits.slice(6) : null,
-    selectedInsurers: companyNames,
-    insurer: companyNames[companyNames.length - 1] ?? '',
+    selectedInsurers: chosenInsurers,
+    insurer: chosenInsurers[chosenInsurers.length - 1] ?? '',
     attachedFiles: files.length > 0 ? files : null,
     analysisDocs: docs,
+    analysisCompanies,
     analysisGrandTotal: typeof result.grandTotal === 'number' ? result.grandTotal : null
   }
 }
@@ -498,10 +543,65 @@ export function applyAssistantResultToWorkspace(input: AssistantClaimBridgeInput
       insurer: bridge.selectedInsurers.length > 0 ? bridge.insurer : s.insurer,
       attachedFiles: bridge.attachedFiles ?? s.attachedFiles,
       analysisDocs: bridge.analysisDocs,
+      analysisCompanies: bridge.analysisCompanies,
       analysisGrandTotal: bridge.analysisGrandTotal,
       step: 4
     }
   })
+}
+
+// ── 보험금 발굴 → 청구비서·③ 청구서로 넘기기 ───────────────────────────────────
+
+export interface ClaimFinderBridgeInput {
+  customer?: AssistantClaimCustomerLike | null
+  /** 고객 목록에 없는 이름(직접 입력)으로 발굴한 경우 */
+  manualName?: string | null
+  /** 발굴 결과(검토 후보)에서 나온 보험사 이름들 — 중복은 정규화 키로 합친다. */
+  insurers?: string[] | null
+}
+
+/**
+ * 보험금 발굴 결과의 고객·보험사를 ③ 청구서 작업 공간에 반영한다.
+ * 발굴은 새 사건 기준이므로 이전 분석(서류·판독결과·예상금액)과 이전 입력은 비우고,
+ * 고객 신상 정보와 고른 보험사만 남긴다(주민 뒷자리는 메모리 전용).
+ * (단계 이동은 호출하는 쪽에서 setClaimWorkspaceStep / requestClaimFormTab 로 정한다)
+ */
+export function applyClaimFinderSelectionToWorkspace(input: ClaimFinderBridgeInput): void {
+  const fresh = createInitialClaimWorkspace()
+  const name = (String(input.customer?.name ?? '').trim() || String(input.manualName ?? '').trim()).normalize('NFC')
+  const phone = String(input.customer?.phone ?? '').trim().normalize('NFC')
+  const birth = String(input.customer?.birthDate ?? '').trim()
+  const digits = String(input.customer?.rrn ?? '').replace(/\D/g, '')
+  const insurers: string[] = []
+  const seen = new Set<string>()
+  for (const raw of input.insurers ?? []) {
+    const n = String(raw ?? '').trim()
+    if (!n) continue
+    const k = normalizeInsurerName(n) || n
+    if (seen.has(k)) continue
+    seen.add(k)
+    insurers.push(n)
+  }
+  setState((s) => ({
+    basicInfo: {
+      ...fresh.basicInfo,
+      insuredName: name,
+      insuredPhone: phone,
+      insuredBirth: birth,
+      accountHolder: name,
+      custQuery: name
+    },
+    rrnBack: digits.length === 13 ? digits.slice(6) : '',
+    // 서명·동의 설정은 사용자가 이미 해 둔 값을 유지하려고 건드리지 않으나, 이전 분석의 서류·판독결과는 이 사건의 것이 아니므로 비운다.
+    signatureDataUrl: s.signatureDataUrl,
+    consentChecked: s.consentChecked,
+    attachedFiles: [],
+    selectedInsurers: insurers,
+    insurer: insurers[insurers.length - 1] ?? '',
+    analysisDocs: [],
+    analysisCompanies: [],
+    analysisGrandTotal: null
+  }))
 }
 
 // ── 초기화 ──────────────────────────────────────────────────────────────────

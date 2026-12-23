@@ -45,6 +45,7 @@ import TodayContactsPage from '@renderer/pages/TodayContactsPage'
 import PlanRequestPage from '@renderer/pages/PlanRequestPage'
 import ManagerContactsPage from '@renderer/pages/ManagerContactsPage'
 import InsuranceClaimAssistantPage from '@renderer/pages/InsuranceClaimAssistantPage'
+import ClaimFormPage from '@renderer/pages/ClaimFormPage'
 import OtpRelayPage from '@renderer/pages/OtpRelayPage'
 import ExemptionsPage from '@renderer/pages/ExemptionsPage'
 import SharedFilesPage from '@renderer/pages/SharedFilesPage'
@@ -430,6 +431,8 @@ function MobileContent({ routeName, role }: { routeName: ViewName; role: UserRol
       return <ComboDesignPage />
     case 'claim-assistant':
       return <InsuranceClaimAssistantPage />
+    case 'claim-form':
+      return <ClaimFormPage />
     case 'otp-relay':
       return <OtpRelayPage />
     case 'exemptions':
