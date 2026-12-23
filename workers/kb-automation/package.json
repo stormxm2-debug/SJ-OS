@@ -1,0 +1,30 @@
+{
+  "name": "sj-kb-automation-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "KB손해보험 고객등록 완전 자동화 워커 — SJ-OS 대기 감지 → KB스마트비서 로그인/OTP → 고객정보 입력 → 3쪽 동의서 자동 채움 → 솔라피 팩스(0505-136-4943) → 상태 보고 (윈도우 PC 상주)",
+  "license": "UNLICENSED",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "start": "node dist/index.js --watch",
+    "once": "node dist/index.js --once",
+    "dry": "node dist/index.js --once --dry-run",
+    "prerecord": "node scripts/build.mjs",
+    "record": "node dist/record.js",
+    "test": "node --test ../../test/kbAutomationWorker.test.mjs"
+  },
+  "dependencies": {
+    "@pdf-lib/fontkit": "^1.1.1",
+    "@supabase/supabase-js": "^2.110.1",
+    "pdf-lib": "^1.17.1",
+    "playwright": "^1.49.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.21.5",
+    "pdfjs-dist": "^6.2.108",
+    "typescript": "^5.7.2"
+  }
+}

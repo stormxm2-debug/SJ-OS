@@ -1,0 +1,159 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, isAbsolute, resolve } from 'node:path'
+
+/**
+ * 워커 환경설정 — env 로드 + 안전 기본값.
+ *
+ * ⚠ 절대 원칙
+ *  - DRY_RUN 기본값은 **항상 true**. 명시적으로 'false' 로 적었을 때만 실제 제출/팩스가 나간다.
+ *  - 비밀번호·OTP·주민번호는 이 파일에서 로그로 나가지 않는다.
+ */
+
+/** SJ-OS 공개 Supabase 프로젝트 (앱 src/renderer/src/services/commercial/supabaseClient.ts 와 동일 — 공개 anon key). */
+export const DEFAULT_SUPABASE_URL = 'https://kmjnluubjgyxkppxxjel.supabase.co'
+export const DEFAULT_SUPABASE_ANON_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imttam5sdXViamd5eGtwcHh4amVsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxNzQ1MjMsImV4cCI6MjA5ODc1MDUyM30.7bCGFTRIx-GwZg7h4V015O1QZnKGKXumeFgqEcvbHPw'
+
+export interface WorkerConfig {
+  supabaseUrl: string
+  supabaseAnonKey: string
+  staffEmail: string
+  staffPassword: string
+  /** 안전 스위치 — 기본 true. true 면 실제 제출/팩스/상태변경을 절대 하지 않는다. */
+  dryRun: boolean
+  pollIntervalMs: number
+  otpTimeoutMs: number
+  otpPollMs: number
+  downloadDir: string
+  outDir: string
+  logDir: string
+  flowPath: string
+  profileDir: string
+  browserChannel: string
+  headless: boolean
+  loginId: string
+  loginPassword: string
+  /** 고객 서명(인) PNG 경로 (선택). 없으면 빈 칸 + 경고. */
+  signatureFile: string
+  /** 13슬롯 텍스트용 나눔고딕 폰트 경로 */
+  fontPath: string
+}
+
+export interface LoadConfigOptions {
+  /** 상대경로를 풀 기준 폴더. 기본은 workers/kb-automation 루트. */
+  baseDir?: string
+  /** CLI --dry-run 이 있으면 env 와 무관하게 DRY_RUN=true 로 고정 */
+  forceDryRun?: boolean
+}
+
+/** `.env` 파일 내용 → key/value. 주석(#)·빈 줄 무시, 따옴표 제거. */
+export function parseDotEnv(content: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const rawLine of String(content ?? '').split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+    const eq = line.indexOf('=')
+    if (eq <= 0) continue
+    const key = line.slice(0, eq).trim()
+    let value = line.slice(eq + 1).trim()
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+    if (key) out[key] = value
+  }
+  return out
+}
+
+/** `.env` 를 process.env 에 채운다(이미 있는 환경변수는 덮어쓰지 않음). 파일이 없으면 조용히 넘어간다. */
+export function loadDotEnvFile(envPath: string, env: Record<string, string | undefined> = process.env): boolean {
+  if (!existsSync(envPath)) return false
+  const parsed = parseDotEnv(readFileSync(envPath, 'utf8'))
+  for (const [k, v] of Object.entries(parsed)) {
+    if (env[k] === undefined || env[k] === '') env[k] = v
+  }
+  return true
+}
+
+/**
+ * DRY_RUN 해석 — 안전 기본값 true.
+ * 'false' / '0' / 'no' / 'off' (대소문자·공백 무시) 일 때만 false. 그 외(미설정 포함)는 전부 true.
+ */
+export function parseDryRun(raw: unknown): boolean {
+  if (typeof raw === 'boolean') return raw
+  const v = String(raw ?? '').trim().toLowerCase()
+  if (v === 'false' || v === '0' || v === 'no' || v === 'off') return false
+  return true
+}
+
+function parsePositiveInt(raw: unknown, fallback: number): number {
+  const n = Number(String(raw ?? '').trim())
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback
+}
+
+function parseBool(raw: unknown, fallback: boolean): boolean {
+  const v = String(raw ?? '').trim().toLowerCase()
+  if (v === 'true' || v === '1' || v === 'yes' || v === 'on') return true
+  if (v === 'false' || v === '0' || v === 'no' || v === 'off') return false
+  return fallback
+}
+
+function resolveFrom(baseDir: string, p: string, fallback: string): string {
+  const raw = String(p ?? '').trim() || fallback
+  return isAbsolute(raw) ? raw : resolve(baseDir, raw)
+}
+
+/** 워커 패키지 루트 (dist/config.js → workers/kb-automation). */
+export function defaultBaseDir(): string {
+  return resolve(__dirname, '..')
+}
+
+export function loadConfig(
+  env: Record<string, string | undefined> = process.env,
+  opts: LoadConfigOptions = {}
+): WorkerConfig {
+  const baseDir = opts.baseDir ?? defaultBaseDir()
+  const dryRun = opts.forceDryRun === true ? true : parseDryRun(env.DRY_RUN)
+  const repoRoot = resolve(baseDir, '..', '..')
+  return {
+    supabaseUrl: String(env.SJ_SUPABASE_URL ?? '').trim() || DEFAULT_SUPABASE_URL,
+    supabaseAnonKey: String(env.SJ_SUPABASE_ANON_KEY ?? '').trim() || DEFAULT_SUPABASE_ANON_KEY,
+    staffEmail: String(env.SJ_STAFF_EMAIL ?? '').trim(),
+    staffPassword: String(env.SJ_STAFF_PASSWORD ?? ''),
+    dryRun,
+    pollIntervalMs: parsePositiveInt(env.POLL_INTERVAL_MS, 15000),
+    otpTimeoutMs: parsePositiveInt(env.OTP_TIMEOUT_MS, 180000),
+    otpPollMs: parsePositiveInt(env.OTP_POLL_MS, 2000),
+    downloadDir: resolveFrom(baseDir, env.KB_DOWNLOAD_DIR ?? '', './downloads'),
+    outDir: resolveFrom(baseDir, env.KB_OUT_DIR ?? '', './out'),
+    logDir: resolveFrom(baseDir, env.KB_LOG_DIR ?? '', './logs'),
+    flowPath: resolveFrom(baseDir, env.KB_FLOW_PATH ?? '', './kb-flow.json'),
+    profileDir: resolveFrom(baseDir, env.KB_CHROME_PROFILE_DIR ?? '', './.chrome-profile'),
+    browserChannel: String(env.KB_BROWSER_CHANNEL ?? '').trim() || 'chrome',
+    headless: parseBool(env.KB_HEADLESS, false),
+    loginId: String(env.KB_LOGIN_ID ?? '').trim(),
+    loginPassword: String(env.KB_LOGIN_PASSWORD ?? ''),
+    signatureFile: resolveFrom(baseDir, env.KB_SIGNATURE_FILE ?? '', './signature.png'),
+    fontPath: resolve(repoRoot, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf')
+  }
+}
+
+/** 로그에 안전하게 보여 줄 설정 요약 (비밀값 없음). */
+export function describeConfig(cfg: WorkerConfig): string {
+  return [
+    `DRY_RUN=${cfg.dryRun ? 'true (제출·팩스·상태변경 안 함)' : 'false (실제 실행!)'}`,
+    `poll=${cfg.pollIntervalMs}ms`,
+    `flow=${cfg.flowPath}`,
+    `download=${cfg.downloadDir}`,
+    `browser=${cfg.browserChannel}${cfg.headless ? ' (headless)' : ''}`,
+    `KB계정ID=${cfg.loginId ? '설정됨' : '미설정'}`,
+    `KB인증정보=${cfg.loginPassword ? '설정됨' : '미설정'}`,
+    `SJ계정=${cfg.staffEmail ? '설정됨' : '미설정'}`,
+    `서명파일=${existsSync(cfg.signatureFile) ? '있음' : '없음'}`
+  ].join(' · ')
+}
+
+// dirname 은 CJS 빌드(dist/config.js)와 ESM 번들 모두에서 동작하도록 node:path 를 그대로 쓴다.
+void dirname

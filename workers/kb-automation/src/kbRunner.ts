@@ -1,0 +1,429 @@
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { chromium, type BrowserContext, type Download, type Frame, type Locator, type Page } from 'playwright'
+import type { WorkerConfig } from './config'
+import {
+  buildCustomerValues,
+  KB_FIELD_LABEL,
+  type KbCustomerSource,
+  type KbFieldKey
+} from './customerValues'
+import { KB_PORTAL_URL, shouldClickSubmit, type KbFlow, type Selector } from './kbFlow'
+import type { Logger } from './logger'
+
+/**
+ * KB스마트비서(nsales.kbinsure.co.kr) 화면 실행기 — Playwright Chromium(설치된 Chrome 채널).
+ *
+ * 흐름: login → otp → openCustomerRegister → fillCustomer → downloadConsentPdf → submit
+ *  - 셀렉터는 전부 kb-flow.json 에서 온다 (추측 셀렉터 없음).
+ *  - DRY_RUN=true 이면 submit 단계(최종 등록/제출 클릭)를 절대 실행하지 않는다.
+ *  - 비밀번호·OTP·주민번호는 입력칸에만 넣고 로그에 남기지 않는다 (Logger 가 한 번 더 마스킹).
+ */
+
+export interface KbRunCustomer extends KbCustomerSource {
+  name: string
+}
+
+export interface KbSessionInput {
+  flow: KbFlow
+  config: WorkerConfig
+  customer: KbRunCustomer
+  /** sinceIso 이후 새 OTP 를 기다린다. 값은 로그 금지. */
+  otpProvider: (sinceIso: string) => Promise<string | null>
+  logger: Logger
+  /** 동의서 PDF 가 내려받아진 직후 · 최종 제출 전에 호출. false 면 제출하지 않는다. */
+  beforeSubmit?: (rawPdfPath: string) => Promise<boolean>
+}
+
+export interface KbSessionResult {
+  rawPdfPath: string
+  submitted: boolean
+  submitSkipped: boolean
+  filledFields: KbFieldKey[]
+  missingValueFields: KbFieldKey[]
+  notFoundSelectors: KbFieldKey[]
+  otpReceived: boolean
+  stepsDone: string[]
+}
+
+function selectorList(sel: Selector | undefined | null): string[] {
+  if (!sel) return []
+  return Array.isArray(sel) ? sel.filter((s) => typeof s === 'string' && s.trim()) : [sel]
+}
+
+function candidateFrames(page: Page, frameUrlIncludes?: string): Frame[] {
+  const frames = page.frames()
+  if (!frameUrlIncludes) return frames
+  return frames.filter((f) => {
+    try {
+      return f.url().includes(frameUrlIncludes)
+    } catch {
+      return false
+    }
+  })
+}
+
+async function findVisible(
+  page: Page,
+  sel: Selector | undefined,
+  opts: { frameUrlIncludes?: string; timeoutMs?: number } = {}
+): Promise<{ locator: Locator; frameUrl: string } | null> {
+  const selectors = selectorList(sel)
+  if (selectors.length === 0) return null
+  const deadline = Date.now() + (opts.timeoutMs ?? 10000)
+  do {
+    for (const frame of candidateFrames(page, opts.frameUrlIncludes)) {
+      for (const s of selectors) {
+        try {
+          const loc = frame.locator(s).first()
+          if ((await loc.count()) > 0 && (await loc.isVisible())) {
+            return { locator: loc, frameUrl: frame.url() }
+          }
+        } catch {
+          /* 프레임이 사라졌을 수 있음 — 다음 후보 */
+        }
+      }
+    }
+    await page.waitForTimeout(250)
+  } while (Date.now() < deadline)
+  return null
+}
+
+async function waitForAnySelector(page: Page, sel: Selector | undefined, opts: { frameUrlIncludes?: string; timeoutMs?: number } = {}): Promise<boolean> {
+  if (selectorList(sel).length === 0) return true
+  const found = await findVisible(page, sel, opts)
+  return Boolean(found)
+}
+
+async function findNewPdfInDir(
+  dir: string,
+  sinceMs: number,
+  fileNameContains: string,
+  timeoutMs: number
+): Promise<string | null> {
+  const deadline = Date.now() + timeoutMs
+  do {
+    try {
+      const entries = readdirSync(dir)
+        .filter((name) => {
+          const lower = name.toLowerCase()
+          if (!lower.includes(fileNameContains.toLowerCase())) return false
+          try {
+            return statSync(join(dir, name)).mtimeMs >= sinceMs - 1000
+          } catch {
+            return false
+          }
+        })
+        .map((name) => ({ name, mtime: statSync(join(dir, name)).mtimeMs }))
+        .sort((a, b) => b.mtime - a.mtime)
+      if (entries.length > 0) return join(dir, entries[0].name)
+    } catch {
+      /* 폴더가 아직 없을 수 있음 */
+    }
+    await new Promise((r) => setTimeout(r, 500))
+  } while (Date.now() < deadline)
+  return null
+}
+
+function timestampForFile(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}
+
+async function launchContext(config: WorkerConfig): Promise<BrowserContext> {
+  if (!existsSync(config.profileDir)) mkdirSync(config.profileDir, { recursive: true })
+  if (!existsSync(config.downloadDir)) mkdirSync(config.downloadDir, { recursive: true })
+  return chromium.launchPersistentContext(config.profileDir, {
+    channel: config.browserChannel,
+    headless: config.headless,
+    acceptDownloads: true,
+    downloadsPath: config.downloadDir,
+    locale: 'ko-KR',
+    viewport: { width: 1440, height: 900 }
+  })
+}
+
+async function fillOtpValue(page: Page, sel: Selector, otp: string, frameUrlIncludes?: string): Promise<void> {
+  if (Array.isArray(sel) && sel.length > 1 && sel.length === otp.length) {
+    // 6칸 분할 입력: 한 칸당 한 자리
+    for (let i = 0; i < sel.length; i += 1) {
+      const found = await findVisible(page, sel[i], { frameUrlIncludes, timeoutMs: 8000 })
+      if (!found) throw new Error(`OTP 입력칸(${i + 1}번째)을 찾지 못했습니다 — kb-flow.json 의 otp.input 을 확인해 주세요.`)
+      await found.locator.fill(otp[i])
+    }
+    return
+  }
+  const useSel = Array.isArray(sel) ? sel[0] : sel
+  const found = await findVisible(page, useSel, { frameUrlIncludes, timeoutMs: 10000 })
+  if (!found) throw new Error('OTP 입력칸을 찾지 못했습니다 — kb-flow.json 의 otp.input 을 확인해 주세요.')
+  await found.locator.fill(otp)
+}
+
+/** 등록 1건에 대해 KB 화면 단계를 실행하고 내려받은 동의서 원본 경로를 돌려준다. */
+export async function runKbSession(input: KbSessionInput): Promise<KbSessionResult> {
+  const { flow, config, customer, otpProvider, logger, beforeSubmit } = input
+  const stepsDone: string[] = []
+  const timeoutFor = (step: { timeoutMs?: number }, fallback = 15000): number => step.timeoutMs ?? fallback
+
+  // 민감값을 로거에 먼저 등록 — 설령 어딘가에 섞여도 로그에 평문으로 못 나간다.
+  const rrnDigits = String(customer.rrn ?? '').replace(/\D/g, '')
+  if (rrnDigits.length === 13) {
+    logger.secret(rrnDigits, '[주민번호]')
+    logger.secret(rrnDigits.slice(6), '[주민번호]')
+  }
+  if (config.loginPassword) logger.secret(config.loginPassword, '[비밀번호]')
+
+  const context = await launchContext(config)
+  try {
+    const page = context.pages()[0] ?? (await context.newPage())
+    page.setDefaultTimeout(15000)
+
+    const portalUrl = flow.portalUrl || KB_PORTAL_URL
+    logger.info(`KB스마트비서 접속: ${portalUrl}`)
+    await page.goto(portalUrl, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {
+      logger.warn('포털 첫 로드에서 경고가 있었지만 계속 진행합니다(로그인 리다이렉트 등).')
+    })
+    await page.waitForTimeout(1500)
+
+    // ── 1) login ────────────────────────────────────────────────────────────
+    const loginTimeout = flow.login.timeoutMs ?? 6000
+    const idFound = await findVisible(page, flow.login.id, {
+      frameUrlIncludes: flow.login.frameUrlIncludes,
+      timeoutMs: loginTimeout
+    })
+    if (idFound) {
+      if (!config.loginId || !config.loginPassword) {
+        throw new Error('KB_LOGIN_ID / KB_LOGIN_PASSWORD 가 .env 에 없습니다. KB스마트비서 로그인 정보를 .env 에 넣어 주세요.')
+      }
+      const pwFound = await findVisible(page, flow.login.password, {
+        frameUrlIncludes: flow.login.frameUrlIncludes,
+        timeoutMs: 8000
+      })
+      const submitFound = await findVisible(page, flow.login.submit, {
+        frameUrlIncludes: flow.login.frameUrlIncludes,
+        timeoutMs: 8000
+      })
+      if (!pwFound || !submitFound) throw new Error('KB 로그인 비밀번호/로그인 버튼을 찾지 못했습니다 — kb-flow.json 의 login 셀렉터를 확인해 주세요.')
+      await idFound.locator.fill(config.loginId)
+      await pwFound.locator.fill(config.loginPassword)
+      await submitFound.locator.click()
+      logger.info('KB 로그인 정보 입력·제출 완료')
+      if (flow.login.waitAfterMs) await page.waitForTimeout(flow.login.waitAfterMs)
+      if (flow.login.successWait) {
+        const ok = await waitForAnySelector(page, flow.login.successWait, {
+          frameUrlIncludes: flow.login.frameUrlIncludes,
+          timeoutMs: 15000
+        })
+        if (!ok) logger.warn('로그인 성공 표시(login.successWait)가 보이지 않습니다 — 다음 OTP 단계로 계속 진행합니다.')
+      }
+    } else {
+      logger.info('로그인 화면이 보이지 않습니다 — 저장된 Chrome 세션으로 이미 로그인된 것으로 보고 진행합니다.')
+    }
+    stepsDone.push('login')
+
+    // ── 2) otp ──────────────────────────────────────────────────────────────
+    // OTP 는 3분 만료 — 요청 직전 시각 이후 수신분만 받는다(2초 여유).
+    const sinceIso = new Date(Date.now() - 2000).toISOString()
+    if (flow.otp.requestButton) {
+      const reqFound = await findVisible(page, flow.otp.requestButton, {
+        frameUrlIncludes: flow.otp.frameUrlIncludes,
+        timeoutMs: 8000
+      })
+      if (reqFound) {
+        await reqFound.locator.click()
+        logger.info('인증번호(OTP) 요청 버튼 클릭')
+      } else {
+        logger.warn('otp.requestButton 셀렉터를 찾지 못했습니다 — 이미 요청된 인증번호를 기다립니다.')
+      }
+    }
+    logger.info(`OTP 수신 대기 중 (최대 ${Math.round(config.otpTimeoutMs / 1000)}초, otp_codes 실시간 확인)…`)
+    const otp = await otpProvider(sinceIso)
+    if (!otp) {
+      throw new Error('시간 안에 새 OTP 가 수신되지 않았습니다. 폰 OTP 포워더 앱이 켜져 있는지 확인해 주세요.')
+    }
+    logger.secret(otp, '[OTP]')
+    await fillOtpValue(page, flow.otp.input, otp, flow.otp.frameUrlIncludes)
+    const otpSubmit = await findVisible(page, flow.otp.submit, {
+      frameUrlIncludes: flow.otp.frameUrlIncludes,
+      timeoutMs: 8000
+    })
+    if (!otpSubmit) throw new Error('OTP 확인 버튼을 찾지 못했습니다 — kb-flow.json 의 otp.submit 을 확인해 주세요.')
+    await otpSubmit.locator.click()
+    logger.info('OTP 입력·확인 완료')
+    if (flow.otp.waitAfterMs) await page.waitForTimeout(flow.otp.waitAfterMs)
+    if (flow.otp.successWait) {
+      const ok = await waitForAnySelector(page, flow.otp.successWait, {
+        frameUrlIncludes: flow.otp.frameUrlIncludes,
+        timeoutMs: 15000
+      })
+      if (!ok) logger.warn('OTP 성공 표시(otp.successWait)가 보이지 않습니다 — 다음 단계로 계속 진행합니다.')
+    }
+    stepsDone.push('otp')
+
+    // ── 3) openCustomerRegister ─────────────────────────────────────────────
+    const menu = await findVisible(page, flow.openCustomerRegister.click, {
+      frameUrlIncludes: flow.openCustomerRegister.frameUrlIncludes,
+      timeoutMs: timeoutFor(flow.openCustomerRegister)
+    })
+    if (!menu) throw new Error('고객등록 메뉴를 찾지 못했습니다 — kb-flow.json 의 openCustomerRegister.click 을 확인해 주세요.')
+    await menu.locator.click()
+    if (flow.openCustomerRegister.waitFor) {
+      const ok = await waitForAnySelector(page, flow.openCustomerRegister.waitFor, {
+        frameUrlIncludes: flow.openCustomerRegister.frameUrlIncludes,
+        timeoutMs: timeoutFor(flow.openCustomerRegister, 20000)
+      })
+      if (!ok) logger.warn('고객등록 화면 표시 요소(openCustomerRegister.waitFor)가 보이지 않습니다.')
+    }
+    if (flow.openCustomerRegister.waitAfterMs) await page.waitForTimeout(flow.openCustomerRegister.waitAfterMs)
+    stepsDone.push('openCustomerRegister')
+
+    // ── 4) fillCustomer ─────────────────────────────────────────────────────
+    const values = buildCustomerValues({
+      name: customer.name,
+      rrn: customer.rrn,
+      phone: customer.phone,
+      address: customer.address,
+      email: customer.email,
+      addressDetail: customer.addressDetail
+    })
+    const filledFields: KbFieldKey[] = []
+    const missingValueFields: KbFieldKey[] = []
+    const notFoundSelectors: KbFieldKey[] = []
+    for (const [key, sel] of Object.entries(flow.fillCustomer.fields) as [KbFieldKey, Selector][]) {
+      if (!selectorList(sel).length) continue
+      const value = values[key]
+      if (!value) {
+        missingValueFields.push(key)
+        continue
+      }
+      const found = await findVisible(page, sel, {
+        frameUrlIncludes: flow.fillCustomer.frameUrlIncludes,
+        timeoutMs: 4000
+      })
+      if (!found) {
+        notFoundSelectors.push(key)
+        continue
+      }
+      await found.locator.fill(value)
+      filledFields.push(key)
+    }
+    logger.info(
+      `고객 정보 입력 완료 — 채움: ${filledFields.map((k) => KB_FIELD_LABEL[k]).join(', ') || '없음'}` +
+        (missingValueFields.length ? ` · 값 없음: ${missingValueFields.map((k) => KB_FIELD_LABEL[k]).join(', ')}` : '') +
+        (notFoundSelectors.length ? ` · 셀렉터 없음: ${notFoundSelectors.map((k) => KB_FIELD_LABEL[k]).join(', ')}` : '')
+    )
+    if (filledFields.length === 0) throw new Error('KB 고객등록 화면에서 채운 칸이 없습니다 — kb-flow.json 의 fillCustomer.fields 셀렉터를 확인해 주세요.')
+    if (flow.fillCustomer.waitAfterMs) await page.waitForTimeout(flow.fillCustomer.waitAfterMs)
+    stepsDone.push('fillCustomer')
+
+    // ── 5) downloadConsentPdf ───────────────────────────────────────────────
+    const dlStep = flow.downloadConsentPdf
+    const dlTimeout = timeoutFor(dlStep, 30000)
+    const fileNameContains = dlStep.fileNameContains || '.pdf'
+    const dlStartMs = Date.now()
+    const rawPdfPath = join(config.downloadDir, `kb-consent-raw-${timestampForFile()}.pdf`)
+    const downloadPromise = page.waitForEvent('download', { timeout: dlTimeout }).catch(() => null as Download | null)
+    const dlBtn = await findVisible(page, dlStep.click, {
+      frameUrlIncludes: dlStep.frameUrlIncludes,
+      timeoutMs: timeoutFor(dlStep)
+    })
+    if (!dlBtn) throw new Error('동의서 다운로드 버튼을 찾지 못했습니다 — kb-flow.json 의 downloadConsentPdf.click 을 확인해 주세요.')
+    await dlBtn.locator.click()
+    const download = await downloadPromise
+    let resolvedPdfPath: string
+    if (download) {
+      await download.saveAs(rawPdfPath)
+      resolvedPdfPath = rawPdfPath
+      logger.info(`3쪽 동의서 PDF 다운로드 완료 (${download.suggestedFilename?.() ?? 'file.pdf'})`)
+    } else {
+      // 화면이 브라우저 다운로드 대신 폴더에 바로 저장하는 경우 — 감시 폴더에서 새 PDF 를 찾는다.
+      const found = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, 5000)
+      if (!found) throw new Error('동의서 PDF 다운로드를 받지 못했습니다. KB 화면에서 PDF 가 열리는 방식이면 Chrome 설정 또는 kb-flow.json 을 조정해 주세요.')
+      resolvedPdfPath = found
+      logger.info('감시 폴더에서 새 동의서 PDF 를 찾았습니다.')
+    }
+    stepsDone.push('downloadConsentPdf')
+
+    // ── 5.5) 로컬 채움·검증 (최종 제출 전) ──────────────────────────────────
+    const proceed = beforeSubmit ? await beforeSubmit(resolvedPdfPath) : true
+
+    // ── 6) submit (DRY_RUN 이면 절대 클릭하지 않음) ─────────────────────────
+    return await finishSubmit({
+      page,
+      flow,
+      config,
+      logger,
+      stepsDone,
+      rawPdfPath: resolvedPdfPath,
+      proceed,
+      submitted: false,
+      submitSkipped: false,
+      filledFields,
+      missingValueFields,
+      notFoundSelectors
+    })
+  } finally {
+    await context.close().catch(() => undefined)
+  }
+}
+
+async function finishSubmit(args: {
+  page: Page
+  flow: KbFlow
+  config: WorkerConfig
+  logger: Logger
+  stepsDone: string[]
+  rawPdfPath: string
+  proceed: boolean
+  submitted: boolean
+  submitSkipped: boolean
+  filledFields: KbFieldKey[]
+  missingValueFields: KbFieldKey[]
+  notFoundSelectors: KbFieldKey[]
+}): Promise<KbSessionResult> {
+  const { page, flow, config, logger, stepsDone, rawPdfPath, proceed, filledFields, missingValueFields, notFoundSelectors } = args
+  let submitted = args.submitted
+  let submitSkipped = args.submitSkipped
+
+  if (!shouldClickSubmit(config.dryRun)) {
+    logger.info('[DRY_RUN] KB 최종 등록/제출 클릭을 생략했습니다 — 실제 제출하지 않았습니다.')
+    submitSkipped = true
+  } else if (!proceed) {
+    logger.warn('동의서 채움·검증이 실패해 KB 최종 제출을 건너뜁니다.')
+  } else {
+    const submitBtn = await findVisible(page, flow.submit.click, {
+      frameUrlIncludes: flow.submit.frameUrlIncludes,
+      timeoutMs: flow.submit.timeoutMs ?? 10000
+    })
+    if (!submitBtn) throw new Error('최종 등록/제출 버튼을 찾지 못했습니다 — kb-flow.json 의 submit.click 을 확인해 주세요.')
+    await submitBtn.locator.click()
+    if (flow.submit.confirm) {
+      const c = await findVisible(page, flow.submit.confirm, {
+        frameUrlIncludes: flow.submit.frameUrlIncludes,
+        timeoutMs: 2000
+      })
+      if (c) await c.locator.click()
+    }
+    if (flow.submit.waitAfterMs) await page.waitForTimeout(flow.submit.waitAfterMs)
+    if (flow.submit.successWait) {
+      const ok = await waitForAnySelector(page, flow.submit.successWait, {
+        frameUrlIncludes: flow.submit.frameUrlIncludes,
+        timeoutMs: 20000
+      })
+      if (!ok) throw new Error('KB 최종 제출 뒤 완료 표시(submit.successWait)가 보이지 않습니다. KB 화면에서 접수 여부를 직접 확인해 주세요.')
+    }
+    submitted = true
+    stepsDone.push('submit')
+    logger.info('KB 고객등록 최종 제출 완료')
+  }
+  return {
+    rawPdfPath,
+    submitted,
+    submitSkipped,
+    filledFields,
+    missingValueFields,
+    notFoundSelectors,
+    otpReceived: true,
+    stepsDone
+  }
+}
