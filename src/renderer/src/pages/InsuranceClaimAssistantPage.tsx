@@ -136,7 +136,6 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
   // 약관 보관함 — 한 번 등록하면 같은 상품 분석이 영구히 빨라진다
   const [terms, setTerms] = useState<PolicyTerm[]>([])
-  const [termsOpen, setTermsOpen] = useState(false)
   const [forcedTermIds, setForcedTermIds] = useState<string[]>([])
   const [regInsurer, setRegInsurer] = useState('')
   const [regProduct, setRegProduct] = useState('')
@@ -423,48 +422,69 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
   return (
     <div className="space-y-5">
       <InsuranceHubBar current="claim-assistant" />
-      {/* ── 히어로 (딥네이비 + 골드) ─────────────────────────────── */}
+      {/* ── 히어로 (압축) ──────────────────────────────────────── */}
       <div className="overflow-hidden rounded-[22px] bg-[#2272eb]">
-        <div className="relative px-5 py-6 sm:px-7">
-          <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-white">
-              <Gem className="h-3 w-3" /> 보상전문가 AI · Claude
+        <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-4 sm:px-6">
+          <div className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-white">
+            <Gem className="h-3 w-3" /> 보상전문가 AI · Claude
+          </span>
+          <h1 className="text-xl font-extrabold text-white sm:text-2xl">보험금 청구비서</h1>
+          {result && phase === 'result' ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white">
+              <BadgeCheck className="h-3 w-3" /> 분석 완료
             </span>
-            {result && phase === 'result' ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white">
-                <BadgeCheck className="h-3 w-3" /> 분석 완료
-              </span>
-            ) : null}
-          </div>
-          <h1 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">보험금 청구비서</h1>
-          <p className="mt-1.5 max-w-2xl text-[13px] leading-6 text-[#334155]/90" style={{ color: 'rgba(255,255,255,0.9)' }}>
-            증권·약관·병원서류·건강자료를 <b className="text-white">분량 제한 없이</b> 올리면, AI가 서류를 전부 판독해{' '}
-            <b className="text-white">회사별·담보별 보험금과 약관 근거 조항</b>까지 정리합니다. 보험사가 아니라{' '}
-            <b className="text-white">고객의 편</b>에서.
+          ) : null}
+          <p className="w-full max-w-2xl text-[12.5px] leading-5 text-white/90">
+            증권·약관·병원서류·건강자료를 분량 제한 없이 올리면 AI가 전부 판독해 회사별·담보별 예상 보험금과 약관 근거 조항까지 정리합니다.
           </p>
-          {/* 단계 표시 */}
-          <div className="mt-4 flex items-center gap-2">
-            {[
-              { n: 1, label: '서류 업로드' },
-              { n: 2, label: 'AI 정밀 분석' },
-              { n: 3, label: '안내문 · 재검토' }
-            ].map((s, i) => (
-              <div key={s.n} className="flex items-center gap-2">
-                {i > 0 ? <div className="h-px w-4 bg-white/20 sm:w-8" /> : null}
-                <div
-                  className={[
-                    'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold',
-                    stepNow >= s.n ? 'bg-white text-[#2272eb]' : 'border border-white/20 text-white/50'
-                  ].join(' ')}
-                >
-                  <span>{s.n}</span>
-                  <span className="hidden sm:inline">{s.label}</span>
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
+      </div>
+
+      {/* ── 3단계 한눈에 안내 카드 ─────────────────────────────── */}
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-3.5 text-[#0e1e3a]" data-testid="claim-assistant-steps">
+        <ol className="flex items-stretch" aria-label="청구비서 3단계">
+          {[
+            { n: 1, label: '영수증·진단서 올리기', sub: '사진·PDF 그대로' },
+            { n: 2, label: 'AI 계산 버튼', sub: '한 번 누르면 끝' },
+            { n: 3, label: '청구서 작성으로 넘기기', sub: '③ 청구서 작성 Step 4' }
+          ].map((s, i) => {
+            const done = stepNow > s.n
+            const active = stepNow === s.n
+            return (
+              <li key={s.n} className={['flex items-center gap-2', i < 2 ? 'flex-1' : ''].join(' ')} aria-current={active ? 'step' : undefined}>
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={[
+                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[15px] font-black',
+                      done
+                        ? 'bg-[#d1fae5] text-[#065f46]'
+                        : active
+                          ? 'bg-[#2272eb] text-white shadow-[0_2px_8px_rgba(34,114,235,0.35)]'
+                          : 'bg-[#f1f5f9] text-[#64748b]'
+                    ].join(' ')}
+                  >
+                    {done ? <Check className="h-4 w-4" strokeWidth={3} /> : s.n}
+                  </span>
+                  <div className="min-w-0">
+                    <div
+                      className={[
+                        'truncate text-[13px] font-extrabold sm:text-[15px]',
+                        done ? 'text-[#065f46]' : active ? 'text-[#1b64da]' : 'text-[#64748b]'
+                      ].join(' ')}
+                    >
+                      {s.n}. {s.label}
+                    </div>
+                    <div className="hidden truncate text-[11px] text-[#64748b] sm:block">{s.sub}</div>
+                  </div>
+                </div>
+                {i < 2 ? (
+                  <div className={['mx-1 hidden h-0.5 min-w-[14px] flex-1 rounded-full sm:block', done ? 'bg-[#6ee7b7]' : 'bg-[#e2e8f0]'].join(' ')} />
+                ) : null}
+              </li>
+            )
+          })}
+        </ol>
       </div>
 
       {/* ── 분석 작업 현황 — 다른 화면으로 이동해도 계속 진행 ─────── */}
@@ -588,233 +608,120 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             </div>
           ) : null}
 
-          <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5">
-            <div className="mb-3 flex items-center gap-2">
-              <UploadCloud className="h-4 w-4 text-[#1b64da]" />
-              <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">서류 올리기 — 많을수록 정확합니다</h2>
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5" data-testid="claim-assistant-upload">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <UploadCloud className="h-4 w-4 text-[#1b64da]" />
+                <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">① 영수증·진단서 올리기</h2>
+              </div>
+              <span className="text-[11.5px] font-semibold text-[#64748b]">많을수록 정확합니다 · 개수 제한 없음</span>
             </div>
 
-            {/* 고객 선택 (옵션) */}
-            <div className="relative mb-4">
-              <div className="mb-1.5 text-[11px] font-semibold text-[#64748b]">
-                고객 선택 <span className="font-normal">(선택 시 분석 결과가 고객 기록에 자동 저장)</span>
+            {/* 고객 선택 — 이미 골라져 있으면 한 줄 칩, 아니면 접힌 상자(선택 사항) */}
+            {customer ? (
+              <div className="mb-3 flex items-center justify-between rounded-xl border border-[#b3d4ff] bg-[#f5f9ff] px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#2272eb] text-[12px] font-bold text-white">
+                    {customer.name.slice(0, 1)}
+                  </span>
+                  <div>
+                    <div className="text-[13px] font-bold text-[#0e1e3a]">{customer.name}</div>
+                    <div className="text-[11px] text-[#64748b]">{customer.phone ?? ''} · 결과가 고객 기록에 자동 저장됩니다</div>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setHubCustomer(null)} className="rounded p-1 text-[#475569] hover:text-rose-600" aria-label="고객 해제">
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              {!customer && manualName ? (
-                <div className="flex items-center justify-between rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#b45309] text-[12px] font-bold text-white">{manualName.slice(0, 1)}</span>
-                    <div>
-                      <div className="text-[13px] font-bold text-[#0e1e3a]">{manualName}</div>
-                      <div className="text-[11px] text-[#92400e]">고객 목록에 없는 이름 · 분석만 하고 고객 기록에는 저장 안 함</div>
-                    </div>
+            ) : manualName ? (
+              <div className="mb-3 flex items-center justify-between rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#b45309] text-[12px] font-bold text-white">{manualName.slice(0, 1)}</span>
+                  <div>
+                    <div className="text-[13px] font-bold text-[#0e1e3a]">{manualName}</div>
+                    <div className="text-[11px] text-[#92400e]">고객 목록에 없는 이름 · 분석만 하고 고객 기록에는 저장 안 함</div>
                   </div>
-                  <button type="button" onClick={() => setManualName('')} className="rounded p-1 text-[#475569] hover:text-rose-600" aria-label="이름 지우기">
-                    <X className="h-4 w-4" />
-                  </button>
                 </div>
-              ) : customer ? (
-                <div className="flex items-center justify-between rounded-xl border border-[#b3d4ff] bg-[#f5f9ff] px-3 py-2">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#2272eb] text-[12px] font-bold text-white">
-                      {customer.name.slice(0, 1)}
-                    </span>
-                    <div>
-                      <div className="text-[13px] font-bold text-[#0e1e3a]">{customer.name}</div>
-                      <div className="text-[11px] text-[#64748b]">{customer.phone ?? ''}</div>
+                <button type="button" onClick={() => setManualName('')} className="rounded p-1 text-[#475569] hover:text-rose-600" aria-label="이름 지우기">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <details className="mb-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]" data-testid="assistant-customer-details">
+                <summary className="cursor-pointer px-3 py-2 text-[12.5px] font-bold text-[#334155] [&::-webkit-details-marker]:hidden">
+                  고객 선택 <span className="font-semibold text-[#64748b]">(선택 — 고르면 결과가 고객 기록에 자동 저장 · 건너뛰어도 됩니다)</span>
+                </summary>
+                <div className="relative border-t border-[#e2e8f0] bg-white px-3 py-3">
+                  <div ref={pickerRef}>
+                    <div className="flex items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
+                      <Search className="h-4 w-4 text-[#64748b]" />
+                      <input
+                        value={customerQuery}
+                        onChange={(e) => {
+                          setCustomerQuery(e.target.value)
+                          setPickerOpen(true)
+                        }}
+                        onFocus={() => setPickerOpen(true)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && customerQuery.trim() && filteredCustomers.length === 0) {
+                            setManualName(customerQuery.trim())
+                            setCustomerQuery('')
+                            setPickerOpen(false)
+                          }
+                        }}
+                        placeholder="고객 이름 입력 — 목록에 없어도 됩니다"
+                        className="w-full bg-transparent text-[13px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]"
+                      />
                     </div>
-                  </div>
-                  <button type="button" onClick={() => setHubCustomer(null)} className="rounded p-1 text-[#475569] hover:text-rose-600" aria-label="고객 해제">
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              ) : (
-                <div ref={pickerRef}>
-                  <div className="flex items-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
-                    <Search className="h-4 w-4 text-[#64748b]" />
-                    <input
-                      value={customerQuery}
-                      onChange={(e) => {
-                        setCustomerQuery(e.target.value)
-                        setPickerOpen(true)
-                      }}
-                      onFocus={() => setPickerOpen(true)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && customerQuery.trim() && filteredCustomers.length === 0) {
+                    {custLoadErr ? (
+                      <p className="mt-1 text-[11px] text-rose-600">고객 목록을 불러오지 못했습니다 — 이름만 적고 진행할 수 있습니다.</p>
+                    ) : null}
+                    {customerQuery.trim() ? (
+                      <button
+                        type="button"
+                        onClick={() => {
                           setManualName(customerQuery.trim())
                           setCustomerQuery('')
                           setPickerOpen(false)
-                        }
-                      }}
-                      placeholder="고객 이름 입력 — 목록에 없어도 됩니다 (건너뛰어도 됩니다)"
-                      className="w-full bg-transparent text-[13px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]"
-                    />
+                        }}
+                        className="mt-1.5 w-full rounded-xl border border-dashed border-[#cbd5e1] bg-white px-3 py-2 text-left text-[12.5px] font-bold text-[#0e1e3a] hover:bg-[#f8fafc]"
+                      >
+                        ‘{customerQuery.trim()}’ 이름으로 진행 <span className="font-semibold text-[#64748b]">(고객 목록에 없어도 됨)</span>
+                      </button>
+                    ) : null}
+                    {pickerOpen && filteredCustomers.length > 0 ? (
+                      <div className="absolute left-0 right-0 z-10 mt-1 overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-lg">
+                        {filteredCustomers.map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => {
+                              setHubCustomer(c)
+                              setPickerOpen(false)
+                              setCustomerQuery('')
+                            }}
+                            className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[#f8fafc]"
+                          >
+                            <User className="h-3.5 w-3.5 text-[#475569]" />
+                            <span className="text-[13px] font-medium text-[#1e293b]">{c.name}</span>
+                            <span className="text-[11px] text-[#64748b]">{c.phone ?? ''}</span>
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          onClick={() => setPickerOpen(false)}
+                          className="w-full border-t border-[#e2e8f0] px-3 py-1.5 text-center text-[11px] text-[#64748b] hover:bg-[#f8fafc]"
+                        >
+                          닫기
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
-                  {custLoadErr ? (
-                    <p className="mt-1 text-[11px] text-rose-600">고객 목록을 불러오지 못했습니다 — 이름만 적고 진행할 수 있습니다.</p>
-                  ) : null}
-                  {customerQuery.trim() ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setManualName(customerQuery.trim())
-                        setCustomerQuery('')
-                        setPickerOpen(false)
-                      }}
-                      className="mt-1.5 w-full rounded-xl border border-dashed border-[#cbd5e1] bg-white px-3 py-2 text-left text-[12.5px] font-bold text-[#0e1e3a] hover:bg-[#f8fafc]"
-                    >
-                      ‘{customerQuery.trim()}’ 이름으로 진행 <span className="font-semibold text-[#64748b]">(고객 목록에 없어도 됨)</span>
-                    </button>
-                  ) : null}
-                  {pickerOpen && filteredCustomers.length > 0 ? (
-                    <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-lg">
-                      {filteredCustomers.map((c) => (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => {
-                            setHubCustomer(c)
-                            setPickerOpen(false)
-                            setCustomerQuery('')
-                          }}
-                          className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-[#f8fafc]"
-                        >
-                          <User className="h-3.5 w-3.5 text-[#475569]" />
-                          <span className="text-[13px] font-medium text-[#1e293b]">{c.name}</span>
-                          <span className="text-[11px] text-[#64748b]">{c.phone ?? ''}</span>
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={() => setPickerOpen(false)}
-                        className="w-full border-t border-[#e2e8f0] px-3 py-1.5 text-center text-[11px] text-[#64748b] hover:bg-[#f8fafc]"
-                      >
-                        닫기
-                      </button>
-                    </div>
-                  ) : null}
                 </div>
-              )}
-              {/* 지난 분석 이력 */}
-              {pastLoadErr ? (
-                <p className="mt-2 text-[11px] text-rose-600">지난 분석 이력을 불러오지 못했습니다 — 새로고침 후 다시 확인해 주세요.</p>
-              ) : null}
-              {customer && past.length > 0 ? (
-                <div className="mt-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]">
-                  <button
-                    type="button"
-                    onClick={() => setPastOpen((v) => !v)}
-                    className="flex w-full items-center justify-between px-3 py-2 text-[12px] font-semibold text-[#334155]"
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <History className="h-3.5 w-3.5 text-[#1b64da]" /> 이 고객의 지난 분석 {past.length}건
-                    </span>
-                    {pastOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                  </button>
-                  {pastOpen
-                    ? past.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => loadPast(p)}
-                          className="flex w-full items-center justify-between border-t border-[#e2e8f0] px-3 py-2 text-left hover:bg-white"
-                        >
-                          <span className="text-[12px] text-[#334155]">{new Date(p.createdAt).toLocaleDateString('ko-KR')} 분석</span>
-                          <span className="text-[12px] font-bold text-[#1b64da]">{won(p.result?.grandTotal ?? 0)}</span>
-                        </button>
-                      ))
-                    : null}
-                </div>
-              ) : null}
-            </div>
+              </details>
+            )}
 
-            {/* 약관 보관함 — 등록된 약관은 증권의 보험사와 자동 매칭되어 분석이 빨라진다 */}
-            <div className="mb-4 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff]">
-              <button
-                type="button"
-                onClick={() => setTermsOpen((v) => !v)}
-                className="flex w-full items-center justify-between px-3 py-2.5"
-              >
-                <span className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#1e293b]">
-                  <Gem className="h-3.5 w-3.5 text-[#1b64da]" /> 약관 보관함 {terms.length}개
-                  <span className="font-normal text-[#64748b]">— 등록된 상품은 자동 매칭되어 빠르고 정확</span>
-                </span>
-                {termsOpen ? <ChevronUp className="h-3.5 w-3.5 text-[#475569]" /> : <ChevronDown className="h-3.5 w-3.5 text-[#475569]" />}
-              </button>
-              {termsOpen ? (
-                <div className="border-t border-[#cfe3ff] px-3 py-3">
-                  {termsLoadErr ? (
-                    <p className="mb-2 text-[11px] text-rose-600">약관 보관함을 불러오지 못했습니다 — 새로고침 후 다시 확인해 주세요.</p>
-                  ) : null}
-                  {terms.length > 0 ? (
-                    <div className="mb-3 flex flex-wrap gap-1.5">
-                      {terms.map((t) => {
-                        const forced = forcedTermIds.includes(t.id)
-                        return (
-                          <span key={t.id} className={['inline-flex items-center overflow-hidden rounded-full border text-[11px]', forced ? 'border-[#6ee7b7] bg-emerald-50' : 'border-[#e2e8f0] bg-white'].join(' ')}>
-                            <button
-                              type="button"
-                              title="클릭하면 이번 분석에 강제 포함"
-                              onClick={() => setForcedTermIds((prev) => (forced ? prev.filter((x) => x !== t.id) : [...prev, t.id]))}
-                              className={['px-2.5 py-1 font-semibold', forced ? 'text-emerald-700' : 'text-[#334155]'].join(' ')}
-                            >
-                              {forced ? '✓ ' : ''}{t.insurer} · {t.productName}
-                            </button>
-                            {t.summary.source === 'web' ? (
-                              <span title="웹에서 모은 요약 — 약관 원문이 아니어서 보험금 발굴 계산에는 쓰지 않습니다" className="px-1.5 py-1 text-[10px] font-bold text-amber-600">
-                                웹 참고
-                              </span>
-                            ) : t.summary.structured ? (
-                              <span title="면책·감액·지급비율까지 읽은 약관 — 보험금 발굴 계산에 사용" className="px-1.5 py-1 text-[10px] font-bold text-emerald-600">
-                                계산용
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                title="면책·감액·지급비율까지 다시 읽기 (보험금 발굴 계산용)"
-                                disabled={!!restructuring}
-                                onClick={() => void restructure(t)}
-                                className="px-1.5 py-1 text-[10px] font-bold text-[#1b64da] hover:underline disabled:opacity-50"
-                              >
-                                {restructuring === t.id ? '읽는 중…' : '다시 읽기'}
-                              </button>
-                            )}
-                            <button type="button" aria-label="약관 삭제" onClick={() => void removeTerm(t)} className="px-1.5 py-1 text-[#475569] hover:text-rose-600">
-                              <X className="h-3 w-3" />
-                            </button>
-                          </span>
-                        )
-                      })}
-                    </div>
-                  ) : (
-                    <p className="mb-3 text-[11px] text-[#64748b]">아직 등록된 약관이 없습니다. 자주 다루는 상품 약관을 등록해 두면 분석이 훨씬 빨라집니다.</p>
-                  )}
-                  <FileDropZone
-                    accept="application/pdf,image/*"
-                    multiple={false}
-                    disabled={regBusy || !regInsurer.trim() || !regProduct.trim()}
-                    dropLabel="놓으면 약관으로 등록됩니다"
-                    onFiles={(fs) => void registerTerms(fs[0] ?? null)}
-                  >
-                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-                      <input value={regInsurer} onChange={(e) => setRegInsurer(e.target.value)} placeholder="보험사 (예: 삼성화재)" className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]" />
-                      <input value={regProduct} onChange={(e) => setRegProduct(e.target.value)} placeholder="상품명 (예: 마이헬스파트너)" className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]" />
-                      <button
-                        type="button"
-                        disabled={regBusy || !regInsurer.trim() || !regProduct.trim()}
-                        onClick={() => termsFileRef.current?.click()}
-                        className={['inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-bold', regBusy || !regInsurer.trim() || !regProduct.trim() ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-[#2272eb] text-white hover:brightness-125'].join(' ')}
-                      >
-                        {regBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />} 약관 PDF 등록
-                      </button>
-                    </div>
-                  </FileDropZone>
-                  <input ref={termsFileRef} type="file" accept="application/pdf,image/*" className="hidden" onChange={(e) => { void registerTerms(e.target.files?.[0] ?? null); e.target.value = '' }} />
-                  {regMsg ? <p className="mt-2 text-[11px] font-medium text-[#475569]">{regMsg}</p> : null}
-                </div>
-              ) : null}
-            </div>
-
-            {/* 드롭존 */}
+            {/* 드롭존 — 첫 화면에 바로 */}
             <div
               role="button"
               tabIndex={0}
@@ -828,26 +735,27 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
               }}
               onDragLeave={() => setDragOver(false)}
               onDrop={onDrop}
+              data-testid="claim-assistant-dropzone"
               className={[
-                'flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-6 py-10 text-center transition',
-                dragOver ? 'border-[#2272eb] bg-[#e8f3ff]' : 'border-[#cbd5e1] bg-[#f8fafc] hover:border-[#7ab0f5] hover:bg-[#f5f9ff]'
+                'flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed px-5 py-8 text-center transition',
+                dragOver ? 'border-[#2272eb] bg-[#e8f3ff]' : 'border-[#93c5fd] bg-[#f5f9ff] hover:border-[#2272eb] hover:bg-[#e8f3ff]'
               ].join(' ')}
             >
-              <UploadCloud className={['h-10 w-10', dragOver ? 'text-[#1b64da]' : 'text-[#64748b]'].join(' ')} />
-              <div className="text-sm font-bold text-[#0e1e3a]">
-                서류를 드래그하거나 <span className="text-[#1b64da]">클릭해서 선택</span>
+              <UploadCloud className={['h-10 w-10', dragOver ? 'text-[#1b64da]' : 'text-[#2272eb]'].join(' ')} />
+              <div className="text-[15px] font-extrabold text-[#0e1e3a]">
+                서류를 여기로 끌어다 놓거나 <span className="text-[#1b64da]">클릭해서 선택</span>
               </div>
-              <div className="text-[11px] leading-5 text-[#64748b]">
+              <div className="text-[11.5px] leading-5 text-[#64748b]">
                 증권 · 약관 · 진단서 · 입퇴원/수술확인서 · 진료비영수증 · 건강검진(5년) — PDF·사진
                 <br />
-                <b className="text-[#475569]">개수 제한 없음</b> · 사진은 자동 압축(무제한) · PDF는 파일당 8MB
+                <b className="text-[#475569]">개수 제한 없음</b> · 사진은 자동 압축 · PDF는 파일당 8MB
               </div>
             </div>
             <input ref={fileInputRef} type="file" accept="application/pdf,image/*" multiple onChange={onPick} className="hidden" />
 
             {/* 파일 목록 */}
             {files.length > 0 ? (
-              <div className="mt-4 space-y-2">
+              <div className="mt-3 space-y-2">
                 <div className="flex items-center justify-between text-[11px] font-medium text-[#64748b]">
                   <span>
                     올린 서류 <b className="text-[#334155]">{files.length}개</b> · {totalMb}MB
@@ -864,9 +772,9 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                     return (
                       <div
                         key={`${f.name}:${f.size}:${i}`}
-                        className={['flex items-center gap-2 rounded-lg border px-3 py-2', over ? 'border-[#fda4af] bg-rose-50' : 'border-[#e2e8f0] bg-white'].join(' ')}
+                        className={['flex items-center gap-2 rounded-lg border px-3 py-2', over ? 'border-[#fda4af] bg-[#fff1f2]' : 'border-[#e2e8f0] bg-white'].join(' ')}
                       >
-                        <span className={['flex h-8 w-8 shrink-0 items-center justify-center rounded-md', isPdf ? 'bg-rose-50 text-rose-600' : 'bg-sky-50 text-sky-600'].join(' ')}>
+                        <span className={['flex h-8 w-8 shrink-0 items-center justify-center rounded-md', isPdf ? 'bg-[#fff1f2] text-[#be123c]' : 'bg-[#e0f2fe] text-[#0369a1]'].join(' ')}>
                           {isPdf ? <FileText className="h-4 w-4" /> : <ImageIcon className="h-4 w-4" />}
                         </span>
                         <div className="min-w-0 flex-1">
@@ -891,28 +799,141 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             ) : null}
 
             {sizeIssues.length > 0 ? (
-              <div className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] leading-5 text-rose-700">
+              <div className="mt-3 rounded-lg border border-[#fda4af] bg-[#fff1f2] px-3 py-2 text-[12px] leading-5 text-[#be123c]">
                 {sizeIssues[0]}
               </div>
             ) : null}
+
+            {/* 큰 AI 계산 시작 버튼 — 스크롤 없이 바로 */}
             <button
               type="button"
               onClick={startAnalysis}
               disabled={files.length === 0 || sizeIssues.length > 0}
+              data-testid="claim-assistant-start"
               className={[
-                'mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-extrabold transition sm:w-auto sm:px-8',
+                'mt-4 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-4 py-4 text-[16px] font-extrabold transition',
                 files.length > 0 && sizeIssues.length === 0
-                  ? 'bg-[#2272eb] text-white hover:brightness-125'
+                  ? 'bg-[#2272eb] text-white shadow-[0_2px_10px_rgba(34,114,235,0.25)] hover:brightness-110'
                   : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
               ].join(' ')}
             >
-              <Sparkles className="h-4 w-4" />
-              {files.length > 0 ? `서류 ${files.length}개 정밀 분석 시작` : '서류를 먼저 올려주세요'}
+              <Sparkles className="h-5 w-5" />
+              {files.length > 0 ? `② AI 계산 시작 (서류 ${files.length}개)` : '② AI 계산 시작 — 서류를 먼저 올려주세요'}
             </button>
             <p className="mt-2 text-[11px] leading-5 text-[#64748b]">
               서류는 분석 후 즉시 폐기되며 서버에 저장되지 않습니다. 결과는 AI 손해사정 추정이며 실제 지급은 보험사 심사에
               따라 달라질 수 있습니다.
             </p>
+
+            {/* 고급 영역 — 약관 보관함·지난 분석 이력은 접어 둔다 */}
+            <details className="mt-4 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff]" data-testid="assistant-advanced-details">
+              <summary className="cursor-pointer px-3 py-2.5 text-[12.5px] font-bold text-[#1e293b] [&::-webkit-details-marker]:hidden">
+                <Gem className="mr-1 inline h-3.5 w-3.5 text-[#1b64da]" /> 약관 보관함 {terms.length}개 · 지난 분석 이력
+                <span className="font-semibold text-[#64748b]"> (고급 — 등록해 두면 분석이 빠르고 정확해집니다)</span>
+              </summary>
+              <div className="border-t border-[#cfe3ff] bg-white px-3 py-3">
+                {termsLoadErr ? (
+                  <p className="mb-2 text-[11px] text-rose-600">약관 보관함을 불러오지 못했습니다 — 새로고침 후 다시 확인해 주세요.</p>
+                ) : null}
+                {terms.length > 0 ? (
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {terms.map((t) => {
+                      const forced = forcedTermIds.includes(t.id)
+                      return (
+                        <span key={t.id} className={['inline-flex items-center overflow-hidden rounded-full border text-[11px]', forced ? 'border-[#6ee7b7] bg-[#ecfdf5]' : 'border-[#e2e8f0] bg-white'].join(' ')}>
+                          <button
+                            type="button"
+                            title="클릭하면 이번 분석에 강제 포함"
+                            onClick={() => setForcedTermIds((prev) => (forced ? prev.filter((x) => x !== t.id) : [...prev, t.id]))}
+                            className={['px-2.5 py-1 font-semibold', forced ? 'text-[#047857]' : 'text-[#334155]'].join(' ')}
+                          >
+                            {forced ? '✓ ' : ''}{t.insurer} · {t.productName}
+                          </button>
+                          {t.summary.source === 'web' ? (
+                            <span title="웹에서 모은 요약 — 약관 원문이 아니어서 보험금 발굴 계산에는 쓰지 않습니다" className="px-1.5 py-1 text-[10px] font-bold text-[#b45309]">
+                              웹 참고
+                            </span>
+                          ) : t.summary.structured ? (
+                            <span title="면책·감액·지급비율까지 읽은 약관 — 보험금 발굴 계산에 사용" className="px-1.5 py-1 text-[10px] font-bold text-[#047857]">
+                              계산용
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              title="면책·감액·지급비율까지 다시 읽기 (보험금 발굴 계산용)"
+                              disabled={!!restructuring}
+                              onClick={() => void restructure(t)}
+                              className="px-1.5 py-1 text-[10px] font-bold text-[#1b64da] hover:underline disabled:opacity-50"
+                            >
+                              {restructuring === t.id ? '읽는 중…' : '다시 읽기'}
+                            </button>
+                          )}
+                          <button type="button" aria-label="약관 삭제" onClick={() => void removeTerm(t)} className="px-1.5 py-1 text-[#475569] hover:text-rose-600">
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <p className="mb-3 text-[11px] text-[#64748b]">아직 등록된 약관이 없습니다. 자주 다루는 상품 약관을 등록해 두면 분석이 훨씬 빨라집니다.</p>
+                )}
+                <FileDropZone
+                  accept="application/pdf,image/*"
+                  multiple={false}
+                  disabled={regBusy || !regInsurer.trim() || !regProduct.trim()}
+                  dropLabel="놓으면 약관으로 등록됩니다"
+                  onFiles={(fs) => void registerTerms(fs[0] ?? null)}
+                >
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                    <input value={regInsurer} onChange={(e) => setRegInsurer(e.target.value)} placeholder="보험사 (예: 삼성화재)" className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]" />
+                    <input value={regProduct} onChange={(e) => setRegProduct(e.target.value)} placeholder="상품명 (예: 마이헬스파트너)" className="rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]" />
+                    <button
+                      type="button"
+                      disabled={regBusy || !regInsurer.trim() || !regProduct.trim()}
+                      onClick={() => termsFileRef.current?.click()}
+                      className={['inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-bold', regBusy || !regInsurer.trim() || !regProduct.trim() ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-[#2272eb] text-white hover:brightness-110'].join(' ')}
+                    >
+                      {regBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />} 약관 PDF 등록
+                    </button>
+                  </div>
+                </FileDropZone>
+                <input ref={termsFileRef} type="file" accept="application/pdf,image/*" className="hidden" onChange={(e) => { void registerTerms(e.target.files?.[0] ?? null); e.target.value = '' }} />
+                {regMsg ? <p className="mt-2 text-[11px] font-medium text-[#475569]">{regMsg}</p> : null}
+
+                {/* 지난 분석 이력 */}
+                {pastLoadErr ? (
+                  <p className="mt-3 text-[11px] text-rose-600">지난 분석 이력을 불러오지 못했습니다 — 새로고침 후 다시 확인해 주세요.</p>
+                ) : null}
+                {customer && past.length > 0 ? (
+                  <div className="mt-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]">
+                    <button
+                      type="button"
+                      onClick={() => setPastOpen((v) => !v)}
+                      className="flex w-full items-center justify-between px-3 py-2 text-[12px] font-semibold text-[#334155]"
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <History className="h-3.5 w-3.5 text-[#1b64da]" /> 이 고객의 지난 분석 {past.length}건
+                      </span>
+                      {pastOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                    </button>
+                    {pastOpen
+                      ? past.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => loadPast(p)}
+                            className="flex w-full items-center justify-between border-t border-[#e2e8f0] px-3 py-2 text-left hover:bg-white"
+                          >
+                            <span className="text-[12px] text-[#334155]">{new Date(p.createdAt).toLocaleDateString('ko-KR')} 분석</span>
+                            <span className="text-[12px] font-bold text-[#1b64da]">{won(p.result?.grandTotal ?? 0)}</span>
+                          </button>
+                        ))
+                      : null}
+                  </div>
+                ) : null}
+              </div>
+            </details>
           </div>
         </>
       ) : null}
