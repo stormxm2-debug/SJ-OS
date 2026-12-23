@@ -1,0 +1,108 @@
+// Isolated SQL engine only. Never reads production configuration or customer data.
+// Optional QA dependency: npm install --prefix /tmp/sj-health-sql-qa @electric-sql/pglite
+// 실행: SJ_HEALTH_SQL_QA_DIR=/tmp/sj-health-sql-qa node --test test/registrationPreConsentRls.test.mjs
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { join } from 'node:path'
+
+const require = createRequire(import.meta.url)
+let PGlite
+try { ({ PGlite } = require('@electric-sql/pglite')) } catch {
+  if (process.env.SJ_HEALTH_SQL_QA_DIR) ({ PGlite } = require(join(process.env.SJ_HEALTH_SQL_QA_DIR, 'node_modules/@electric-sql/pglite')))
+}
+const skip = !PGlite && '격리 SQL QA 엔진 미설치 — docs/HEALTH_RECORD_WORKSPACE.md 참고'
+
+const id = (n) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`
+const FC_A = id(1), FC_B = id(2), OFFICE = id(3), OWNER = id(4)
+const REG_A = id(5), REG_B = id(6), REG_DONE = id(7), REG_A2 = id(8)
+const SIG = 'data:image/png;base64,iVBORw0KGgo='
+
+test('고객 사전 동의 — 실제 SQL 엔진에서 저장·조회·삭제 권한과 자동 삭제 검증', { skip }, async () => {
+  const db = new PGlite()
+  try {
+    // 운영 baseline.sql 과 같은 정의의 최소 구조
+    await db.exec(`
+      create role authenticated nologin; create role anon nologin;
+      create schema auth;
+      create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+      grant usage on schema auth to authenticated, anon;
+      create table public.profiles (id uuid primary key, role text);
+      create function public.current_user_role() returns text language sql stable security definer set search_path to 'public' as $$ select role from public.profiles where id = auth.uid() $$;
+      create function public.is_owner_or_admin() returns boolean language sql stable security definer set search_path to 'public' as $$ select public.current_user_role() in ('owner','admin') $$;
+      create function public.is_backoffice() returns boolean language sql stable security definer set search_path to 'public' as $$ select public.current_user_role() = 'back-office' $$;
+      create table public.customer_registrations (id uuid primary key, staff_id uuid not null references public.profiles(id), status text not null default 'requested', note text);
+      alter table public.customer_registrations enable row level security;
+      create policy cust_reg_backoffice_read on public.customer_registrations for select using (is_backoffice());
+      create policy cust_reg_backoffice_update on public.customer_registrations for update using (is_backoffice()) with check (is_backoffice());
+      create policy cust_reg_select on public.customer_registrations for select using (is_owner_or_admin() or staff_id = auth.uid());
+      create policy cust_reg_update_admin on public.customer_registrations for update using (is_owner_or_admin()) with check (is_owner_or_admin());
+      grant all on public.customer_registrations to anon, authenticated;
+      alter default privileges in schema public grant all on tables to anon, authenticated;
+      insert into public.profiles values ('${FC_A}','sales'),('${FC_B}','sales'),('${OFFICE}','back-office'),('${OWNER}','owner');
+      insert into public.customer_registrations(id, staff_id, status) values
+        ('${REG_A}','${FC_A}','requested'),('${REG_A2}','${FC_A}','requested'),('${REG_B}','${FC_B}','requested'),('${REG_DONE}','${FC_A}','done');
+    `)
+    const sql = await readFile(new URL('../supabase/migrations/20261223_registration_pre_consents.sql', import.meta.url), 'utf8')
+    await db.exec(sql)
+    await db.exec(sql) // 두 번 적용해도 깨지지 않는다
+
+    const as = (uid, role = 'authenticated') => db.exec(`reset role; set role ${role}; select set_config('request.jwt.claim.sub','${uid}',false);`)
+    const insert = (reg, { items = '{1,2,9}', sig = SIG, name = '홍길동' } = {}) =>
+      db.query('insert into public.registration_pre_consents(registration_id, signer_name, form_version, agreed_items, signature_png) values ($1,$2,$3,$4::smallint[],$5)', [reg, name, 'v1', items, sig])
+    const rows = async () => (await db.query('select registration_id, signature_png from public.registration_pre_consents order by 1')).rows
+    const status = async () => (await db.query('select * from public.registration_pre_consent_status($1::uuid[])', [`{${REG_A},${REG_B}}`])).rows
+    const raw = async () => {
+      await db.exec('reset role')
+      return (await db.query('select registration_id, staff_id from public.registration_pre_consents order by 1')).rows
+    }
+
+    // 담당자: 본인의 대기 요청에만 저장
+    await as(FC_A)
+    await assert.rejects(() => insert(REG_B), /row-level security/, '남의 요청')
+    await assert.rejects(() => insert(REG_DONE), /row-level security/, '완료된 요청')
+    await assert.rejects(() => insert(REG_A, { items: '{}' }), /check constraint/)
+    await assert.rejects(() => insert(REG_A, { items: '{1,10}' }), /check constraint/)
+    await assert.rejects(() => insert(REG_A, { sig: 'https://example.invalid/x.png' }), /check constraint/)
+    await assert.rejects(() => insert(REG_A, { name: '  ' }), /check constraint/)
+    await insert(REG_A)
+    await assert.rejects(() => insert(REG_A), /duplicate key/, '한 요청에 한 번만')
+    await insert(REG_A2)
+    // 저장한 사람·시각은 위조할 수 없고, 저장 뒤 고칠 수도 없다
+    await assert.rejects(() => db.query(`insert into public.registration_pre_consents(registration_id, staff_id, signer_name, form_version, agreed_items, signature_png) values ('${REG_A2}','${FC_B}','a','v1','{1}','${SIG}')`), /permission denied/)
+    await assert.rejects(() => db.query(`insert into public.registration_pre_consents(registration_id, signed_at, signer_name, form_version, agreed_items, signature_png) values ('${REG_A2}', now(), 'a','v1','{1}','${SIG}')`), /permission denied/)
+    await assert.rejects(() => db.query("update public.registration_pre_consents set signer_name = 'x'"), /permission denied/)
+    // 담당자는 '받았는지'만 알 수 있고, 서명을 다시 꺼내거나 지울 수 없다
+    assert.deepEqual(await rows(), [])
+    assert.deepEqual((await status()).map((r) => Object.keys(r).sort().join()), ['registration_id,signed_at'])
+    await db.query('delete from public.registration_pre_consents')
+    assert.equal((await raw()).length, 2)
+    assert.ok((await raw()).every((r) => r.staff_id === FC_A))
+
+    // 다른 담당자·비로그인은 존재 여부도 모른다
+    await as(FC_B)
+    assert.deepEqual(await rows(), [])
+    assert.deepEqual(await status(), [])
+    await as('', 'anon')
+    await assert.rejects(rows, /permission denied/)
+    await assert.rejects(status, /permission denied/)
+    await assert.rejects(() => insert(REG_A), /permission denied/)
+
+    // 총무·대표는 읽고, 팩스 접수 후 지울 수 있다
+    await as(OWNER)
+    assert.equal((await rows()).length, 2)
+    await as(OFFICE)
+    assert.equal((await rows())[0].signature_png, SIG)
+    await db.exec(`update public.customer_registrations set note = '메모' where id = '${REG_A}'`)
+    assert.equal((await rows()).length, 2, '메모 저장으로는 지워지지 않는다')
+    const del = await db.query('delete from public.registration_pre_consents where registration_id = $1 returning registration_id', [REG_A])
+    assert.equal(del.rows.length, 1)
+
+    // 완료·반려되면 남은 서명도 자동 삭제
+    await db.exec(`update public.customer_registrations set status = 'rejected' where id = '${REG_A2}'`)
+    assert.deepEqual(await raw(), [])
+  } finally {
+    await db.close()
+  }
+})

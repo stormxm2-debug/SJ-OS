@@ -811,3 +811,74 @@ test('stampConsentPdf — 보안(암호화) PDF 는 채웠다고 하지 않고 �
   const bytes = await doc.save({ useObjectStreams: false })
   await assert.rejects(() => stampConsentPdf(bytes, { fontPath: FONT_PATH }), /보안이 걸린 PDF.*Microsoft Print to PDF/)
 })
+
+// ═══════════════════════════════════════════════════════════════════
+// 고객 사전 동의 — 그 고객이 남긴 동의·서명만 쓴다
+// ═══════════════════════════════════════════════════════════════════
+
+const PRE_ROW = {
+  registration_id: 'reg-1',
+  signer_name: '홍길동',
+  form_version: 'v1',
+  agreed_items: [1, 4, 9],
+  signature_png: 'data:image/png;base64,iVBORw0KGgo=',
+  signed_at: '2026-12-23T05:00:00Z'
+}
+const preClient = (result) => {
+  const calls = []
+  const q = new Proxy({}, {
+    get: (_t, k) => (k === 'then' ? (r) => Promise.resolve(result).then(r) : (...a) => (calls.push([k, ...a]), q))
+  })
+  return { calls, client: { from: (t) => (calls.push(['from', t]), q) } }
+}
+const preSj = (client, dryRun = false) =>
+  mod.createSjClient({ client, dryRun, functionsUrl: 'https://example.invalid/functions/v1', anonKey: 'anon' })
+
+test('fetchPreConsent — 그 요청의 동의만 읽고, 없음·이름 불일치·조회 실패를 구분한다', async () => {
+  const reg = { id: 'reg-1', customerName: '홍길동' }
+  const hit = preClient({ data: [PRE_ROW], error: null })
+  const ok = await preSj(hit.client).fetchPreConsent(reg, 'v1')
+  assert.equal(ok.status, 'ok')
+  assert.deepEqual(ok.consent.agreedItems, [1, 4, 9])
+  assert.ok(hit.calls.some((c) => c[0] === 'eq' && c[1] === 'registration_id' && c[2] === 'reg-1'))
+  assert.equal((await preSj(preClient({ data: [], error: null }).client).fetchPreConsent(reg, 'v1')).status, 'none')
+  assert.equal((await preSj(hit.client).fetchPreConsent({ ...reg, customerName: '김철수' }, 'v1')).status, 'invalid')
+  assert.equal((await preSj(preClient({ data: null, error: { message: 'x' } }).client).fetchPreConsent(reg, 'v1')).status, 'invalid')
+  // 문구가 준비되지 않았으면 서버를 부르지 않는다
+  assert.equal((await preSj(explodingClient()).fetchPreConsent(reg, '')).status, 'none')
+})
+
+test('사전 동의가 없거나 쓸 수 없으면 — 실제 실행은 보류, 시험 실행은 KB 발송 금지 경고 후 진행', () => {
+  for (const lookup of [{ status: 'none' }, { status: 'invalid', reason: '이름이 다릅니다.' }]) {
+    const live = mod.consentDecision(lookup, false)
+    assert.equal(live.hold, true)
+    assert.equal(live.consent, null)
+    const dry = mod.consentDecision(lookup, true)
+    assert.equal(dry.hold, false)
+    assert.equal(dry.consent, null)
+    assert.match(dry.message, /보내지 마세요/)
+  }
+  const ok = mod.consentDecision({ status: 'ok', consent: { agreedItems: [1] } }, false)
+  assert.equal(ok.hold, false)
+  assert.equal(ok.message, undefined)
+})
+
+test('deletePreConsent — DRY_RUN 은 건드리지 않고, 0건 삭제는 성공으로 보지 않는다', async () => {
+  assert.equal((await preSj(explodingClient(), true).deletePreConsent('reg-1')).skipped, true)
+  assert.equal((await preSj(preClient({ data: [{ registration_id: 'reg-1' }], error: null }).client).deletePreConsent('reg-1')).ok, true)
+  assert.equal((await preSj(preClient({ data: [], error: null }).client).deletePreConsent('reg-1')).ok, false)
+  assert.equal((await preSj(preClient({ data: null, error: { message: 'x' } }).client).deletePreConsent('reg-1')).ok, false)
+})
+
+test('stampConsentPdf — 고객이 동의한 항목만 V체크하고 나머지는 비운다', async () => {
+  const res = await stampConsentPdf(await makeBlank3PagePdf(), {
+    date: new Date(2026, 11, 23),
+    agreedItems: [1, 4, 9],
+    signerName: '홍길동',
+    signaturePng: new Uint8Array(DUMMY_SIG_PNG),
+    fontPath: FONT_PATH
+  })
+  assert.deepEqual(res.counts, { total: 7, check: 3, text: 3, signature: 1 })
+  const doc = await PDFDocument.load(res.bytes)
+  assert.deepEqual([0, 1, 2].map((p) => opCount(contentStreamText(doc, p), 'l')), [2, 2, 2])
+})

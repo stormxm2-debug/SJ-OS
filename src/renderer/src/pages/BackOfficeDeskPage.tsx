@@ -18,6 +18,10 @@ import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorag
 import { ensureWebPushSubscription, webPushSupported } from '@renderer/services/push/webPush'
 import KbRegistrationConsentPanel from '@renderer/components/customer/KbRegistrationConsentPanel'
 import { isKbNonlifeRegistration } from '@renderer/services/insurance-claim/registrationConsentDefaults'
+import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog'
+import { isKbPreConsentReady } from '@renderer/services/insurance-claim/registrationPreConsent'
+import { loadPreConsentStatus } from '@renderer/services/commercial/registrationPreConsentService'
+import { parseRrn } from '@renderer/services/commercial/customerValidation'
 
 /**
  * 총무 상황판 — FC가 고객등록을 저장하면 여기에 카드로 올라온다.
@@ -61,6 +65,9 @@ export default function BackOfficeDeskPage(): JSX.Element {
   const [items, setItems] = useState<CustomerRegistration[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | undefined>()
+  // 담당자 본인의 KB 요청 중 고객 서명을 받은 것 (요청 id → 받은 시각). 조회 실패면 null.
+  const [signedAt, setSignedAt] = useState<Record<string, string> | null>({})
+  const [consentFor, setConsentFor] = useState<CustomerRegistration | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [memoId, setMemoId] = useState<string | null>(null)
   const [memoText, setMemoText] = useState('')
@@ -91,6 +98,11 @@ export default function BackOfficeDeskPage(): JSX.Element {
     setItems(res.items)
     setError(res.ok ? undefined : res.error)
     setLoading(false)
+    if (!canProcess && isKbPreConsentReady()) {
+      const kbIds = res.items.filter((i) => i.status === 'requested' && isKbNonlifeRegistration(i.insurers)).map((i) => i.id)
+      const st = await loadPreConsentStatus(kbIds)
+      setSignedAt(st.ok ? st.signedAt : null)
+    }
   }
   useEffect(() => {
     void load()
@@ -165,6 +177,17 @@ export default function BackOfficeDeskPage(): JSX.Element {
 
   return (
     <div className="space-y-4">
+      {consentFor ? (
+        <KbPreConsentDialog
+          key={consentFor.id}
+          registrationId={consentFor.id}
+          customerName={consentFor.customerName}
+          onClose={(saved) => {
+            setConsentFor(null)
+            if (saved) void load()
+          }}
+        />
+      ) : null}
       <Card
         title={
           canProcess
@@ -304,7 +327,26 @@ export default function BackOfficeDeskPage(): JSX.Element {
                     ))}
                   </div>
                   {canProcess && isKbNonlifeRegistration(r.insurers) ? (
-                    <KbRegistrationConsentPanel customerId={r.customerId} customerName={r.customerName} />
+                    <KbRegistrationConsentPanel registrationId={r.id} customerId={r.customerId} customerName={r.customerName} />
+                  ) : null}
+                  {!canProcess && isKbPreConsentReady() && isKbNonlifeRegistration(r.insurers) ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
+                      {signedAt === null ? (
+                        <span className="font-semibold text-[#92400e]">고객 서명 여부를 불러오지 못했습니다. 새로고침해 주세요.</span>
+                      ) : signedAt[r.id] ? (
+                        <span className="rounded-full bg-[#d1fae5] px-2.5 py-1 font-bold text-[#065f46]">✓ KB 고객 서명 받음 · {fmt(signedAt[r.id])}</span>
+                      ) : (parseRrn(r.customer?.rrn)?.age ?? 19) < 19 ? (
+                        <span className="font-semibold text-[#92400e]">미성년 고객은 본인 서명만으로 받을 수 없습니다. 총무에게 문의해 주세요.</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConsentFor(r)}
+                          className="rounded-lg bg-[#1b64da] px-3 py-2 font-bold text-white hover:bg-[#1557c0]"
+                        >
+                          KB 고객 서명 받기
+                        </button>
+                      )}
+                    </div>
                   ) : null}
                   {canProcess ? <CustomerInfoBox info={r.customer} /> : null}
                   {r.note && !editing ? (

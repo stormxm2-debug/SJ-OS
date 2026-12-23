@@ -4,6 +4,12 @@ import {
   REGISTRATION_FAX_DEFAULTS
 } from '../../../src/shared/insurance/registrationConsentFax'
 import { normalizeKoreanPhoneNumber } from '../../../src/shared/phone'
+import {
+  checkPreConsentRow,
+  isKbPreConsentReady,
+  KB_CONSENT_FORM_VERSION,
+  type PreConsent
+} from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
 
 /**
@@ -52,6 +58,27 @@ export interface OtpRow {
   created_at: string
   expires_at: string
   insurer?: string | null
+}
+
+/** 고객 사전 동의 조회 결과 — none: 아직 안 받음 · invalid: 받았지만 쓸 수 없음 */
+export type PreConsentLookup =
+  | { status: 'ok'; consent: PreConsent }
+  | { status: 'none' }
+  | { status: 'invalid'; reason: string }
+
+/**
+ * 고객 사전 동의가 없거나 쓸 수 없으면 실제 실행은 KB 접속 전에 보류한다(다음 확인 때 다시 본다).
+ * 시험 실행은 위치 확인을 위해 계속하되, 고객 동의를 받은 문서가 아니라고 알린다.
+ */
+export function consentDecision(
+  lookup: PreConsentLookup,
+  dryRun: boolean
+): { hold: boolean; consent: PreConsent | null; message?: string } {
+  if (lookup.status === 'ok') return { hold: false, consent: lookup.consent }
+  const why = lookup.status === 'none' ? '고객 사전 동의(서명)를 아직 받지 않았습니다.' : lookup.reason
+  return dryRun
+    ? { hold: false, consent: null, message: `${why} 시험 실행이라 V체크는 위치 확인용으로만 표시합니다 — 이 PDF 는 KB 에 보내지 마세요.` }
+    : { hold: true, consent: null, message: `${why} 서명을 받을 때까지 보류합니다.` }
 }
 
 /** customer_registrations 원문 행 → 워커 모델 */
@@ -250,6 +277,43 @@ export function createSjClient(deps: SjClientDeps) {
       if (error) throw new Error(`고객등록 대기 조회 실패: ${error.message ?? '알 수 없는 오류'}`)
       const rows = ((data as Record<string, any>[]) ?? []).map(mapKbRegistrationRow)
       return filterPendingKbRegistrations(rows)
+    },
+
+    /**
+     * 이 요청의 고객이 SJ 앱에서 미리 남긴 동의·이름·서명 (registration_pre_consents).
+     * 동의서 문구가 아직 준비되지 않았으면(formVersion 빈 값) 서버를 부르지 않고 none.
+     * ⚠ 서명 값은 절대 로그에 찍지 않는다.
+     */
+    async fetchPreConsent(
+      reg: Pick<KbRegistration, 'id' | 'customerName'>,
+      formVersion: string = isKbPreConsentReady() ? KB_CONSENT_FORM_VERSION : ''
+    ): Promise<PreConsentLookup> {
+      if (!formVersion) return { status: 'none' }
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const { data, error } = await client
+        .from('registration_pre_consents')
+        .select('registration_id, signer_name, form_version, agreed_items, signature_png, signed_at')
+        .eq('registration_id', reg.id)
+        .limit(1)
+      if (error) return { status: 'invalid', reason: `고객 서명 조회 실패: ${error.message ?? '알 수 없는 오류'}` }
+      const row = (data as Record<string, unknown>[] | null)?.[0]
+      if (!row) return { status: 'none' }
+      const checked = checkPreConsentRow(row, { customerName: reg.customerName, formVersion })
+      return checked.ok ? { status: 'ok', consent: checked.consent } : { status: 'invalid', reason: checked.reason }
+    },
+
+    /** 팩스 접수 후 저장된 고객 서명을 지운다. DRY_RUN=true 이면 아무것도 하지 않는다. */
+    async deletePreConsent(registrationId: string): Promise<MarkResult> {
+      if (dryRun) return { ok: true, skipped: true }
+      if (!client) return { ok: false, error: 'Supabase 클라이언트가 연결되지 않았습니다.' }
+      // RLS 로 막히면 오류 없이 0건이 되므로, 실제로 지워진 행을 확인한다.
+      const { data, error } = await client
+        .from('registration_pre_consents')
+        .delete()
+        .eq('registration_id', registrationId)
+        .select('registration_id')
+      if (error) return { ok: false, error: `고객 서명 삭제 실패: ${error.message ?? '알 수 없는 오류'}` }
+      return (data as unknown[] | null)?.length ? { ok: true } : { ok: false, error: '고객 서명 삭제 실패: 지워진 기록이 없습니다.' }
     },
 
     /**
