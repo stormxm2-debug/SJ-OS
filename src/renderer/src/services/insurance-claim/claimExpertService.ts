@@ -1,3 +1,4 @@
+import { findCoverageIndex, correctionAmount, matchTerms } from './claimMatch'
 import {
   getFunctionsBaseUrl,
   getSupabaseAnonKey,
@@ -530,8 +531,9 @@ function applyAudit(result: ClaimExpertResult, audit: Record<string, unknown>): 
       basis: `${String(a.basis ?? '')} (2차 감사에서 추가 발견)`,
       basisSource: BASIS_SOURCES.has(src) ? src : 'standard-estimate'
     })
-    // 감사에서 지급으로 재판정된 담보는 제외 목록에서 걷어낸다
-    result.excluded = result.excluded.filter((e) => !norm(e.coverage).includes(norm(coverage)))
+    // 감사에서 지급으로 재판정된 담보는 제외 목록에서 걷어낸다 (이름이 같은 것만 — 비슷한 이름까지 지우지 않는다)
+    const ex = findCoverageIndex(result.excluded.map((e) => e.coverage), coverage)
+    if (ex >= 0) result.excluded.splice(ex, 1)
   }
   const corrections = Array.isArray(audit.corrections) ? (audit.corrections as Record<string, unknown>[]) : []
   for (const c of corrections) {
@@ -539,9 +541,12 @@ function applyAudit(result: ClaimExpertResult, audit: Record<string, unknown>): 
     if (!coverage) continue
     for (const company of result.companies) {
       if (c.company && !(norm(company.name).includes(norm(String(c.company))) || norm(String(c.company)).includes(norm(company.name)))) continue
-      const item = company.items.find((it) => norm(it.coverage) === coverage || norm(it.coverage).includes(coverage) || coverage.includes(norm(it.coverage)))
-      if (item) {
-        item.amount = toNumber(c.amount)
+      // 이름이 정확히 같거나 꾸밈말 없이 하나만 맞을 때만 — "암진단비" 정정이 "유사암진단비"를 덮지 않게
+      const idx = findCoverageIndex(company.items.map((it) => it.coverage), String(c.coverage ?? ''))
+      const item = idx >= 0 ? company.items[idx] : undefined
+      const amount = correctionAmount(c.amount)
+      if (item && amount != null) {
+        item.amount = amount
         if (c.calc) item.calc = String(c.calc)
         if (c.reason) item.basis = `${item.basis} · 감사 정정: ${String(c.reason)}`
       }
@@ -688,12 +693,8 @@ export async function analyzeClaimExpert(args: {
 
   // 보관함 약관 매칭: 증권의 보험사명 ↔ 보관함 보험사명 (수동 강제 포함 병합)
   const normName = (s: string): string => s.replace(/\s/g, '').toLowerCase()
-  const docInsurers = allDocs.map((d) => normName(String(d.insurer ?? ''))).filter(Boolean)
-  const matched = (args.policyTerms ?? []).filter((t) => {
-    if ((args.forcedTermIds ?? []).includes(t.id)) return true
-    const ti = normName(t.insurer)
-    return ti && docInsurers.some((w) => w.includes(ti) || ti.includes(w))
-  }).slice(0, 10)
+  // 보험사 + 상품명이 맞는 약관만 (같은 회사 다른 상품 약관을 '약관 확인'으로 쓰지 않는다), 웹 자동 수집 요약은 제외
+  const matched = matchTerms(args.policyTerms ?? [], allDocs, args.forcedTermIds ?? [])
 
   // 증권(가입 담보) 존재 여부 — 없으면 병원서류만 모드(청구 가능성 가이드)
   const hasPolicy = allDocs.some((d) => d.docType === '증권' || d.coverages.length > 0)
@@ -859,7 +860,7 @@ export async function analyzeClaimExpert(args: {
     const seen = [
       ...result.companies.flatMap((c) => c.items.map((it) => normName(it.coverage))),
       ...result.excluded.map((e) => normName(e.coverage))
-    ]
+    ].filter(Boolean) // 빈 이름이 있으면 모든 담보가 '본 것'으로 처리돼 누락 검산이 꺼졌다
     const missing = coverageChecklist.filter((c) => {
       const k = normName(c.coverage)
       return k && !seen.some((s) => s.includes(k) || k.includes(s))
