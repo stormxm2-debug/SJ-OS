@@ -4,6 +4,7 @@ import {
   listInsurerFax,
   upsertInsurerFax,
   deleteInsurerFax,
+  noFixedFaxNote,
   type InsurerFax
 } from '@renderer/services/insurance-claim/claimFaxService'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -89,7 +90,7 @@ export default function InsurerFaxManagerCard({
   const shown = t
     ? list.filter((f) => [f.insurer, f.fax, f.label ?? ''].some((v) => v.toLowerCase().includes(t)))
     : list
-  const missing = INSURERS.filter((c) => !list.some((f) => f.insurer === c))
+  const missing = INSURERS.filter((c) => !list.some((f) => f.insurer === c) && !noFixedFaxNote(c))
 
   return (
     <div className={standalone ? 'space-y-3' : 'mt-4 border-t border-[#e2e8f0] pt-3'}>
@@ -147,8 +148,14 @@ export default function InsurerFaxManagerCard({
               <span className="min-w-0 text-[#0e1e3a]">
                 <b>{f.insurer}</b> <span className="text-[#64748b]">{f.fax}</span>
                 {f.label ? <span className="text-[#64748b]"> · {f.label}</span> : null}
+                {f.isDefault ? (
+                  <span className="ml-1 rounded border border-[#e2e8f0] bg-white px-1 py-0.5 text-[10px] font-bold text-[#94a3b8]">
+                    공식 기본값
+                  </span>
+                ) : null}
+                {f.memo ? <span className="mt-0.5 block text-[11px] leading-4 text-[#94a3b8]">{f.memo}</span> : null}
               </span>
-              {admin ? (
+              {admin && !f.isDefault ? (
                 <button
                   type="button"
                   onClick={() => void remove(f.id, f.insurer)}

@@ -50,6 +50,7 @@ import {
   listInsurerFax,
   listMyFaxSubmissions,
   measureFaxFiles,
+  noFixedFaxNote,
   retryFaxSubmission,
   suggestRouting,
   type FaxFileMeasurement,
@@ -710,6 +711,7 @@ export default function ClaimFaxPanel({
           {plan.perCompany.map((c) => {
             const on = Boolean(selected[c.insurer])
             const fax = findInsurerFax(faxByInsurer, c.insurer)
+            const faxNote = fax ? undefined : noFixedFaxNote(c.insurer)
             const disabled = PAID_FAX_UI_ENABLED && !on && selectedCount >= MAX_TARGETS
             const pickedIdxs = [...(fileSel[c.insurer] ?? new Set<number>())]
             const pickedCount = pickedIdxs.length
@@ -764,6 +766,13 @@ export default function ClaimFaxPanel({
                         <span className="text-[10px] font-bold text-rose-600">복사 실패</span>
                       ) : null}
                     </div>
+                  ) : faxNote ? (
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800"
+                      title={faxNote}
+                    >
+                      {faxNote}
+                    </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-600">
                       <AlertTriangle className="h-3 w-3" /> 팩스번호 미등록

@@ -32,8 +32,8 @@ test('삼성화재는 기본 위치가 있고, 좌표는 모두 페이지 안(0~
       assert.ok(s.xf + s.widthF <= 1 && s.yf + s.heightF <= 1, s.fieldKey)
     }
   }
-  // 글자 칸은 1페이지에만 있다(동의 체크·서명은 2쪽 이후에도 있다)
-  for (const s of slots.filter((s) => !s.kind || s.kind === 'text')) assert.equal(s.page, 0)
+  // 글자 칸은 1페이지와, 5·6쪽 서명란 옆 '성명' 칸에만 있다(동의 체크·서명은 2쪽 이후에도 있다)
+  for (const s of slots.filter((s) => !s.kind || s.kind === 'text')) assert.ok([0, 4, 5].includes(s.page), `${s.fieldKey}@${s.page}`)
 })
 
 test('기본 위치가 없는 보험사는 빈 배열', () => {
@@ -74,8 +74,10 @@ test('생년월일은 6자리 YYMMDD·8자리·주민번호 입력도 6자리로
 test('저장된 위치가 우선이고, 없는 항목만 기본 위치로 보충한다', () => {
   const saved = [{ fieldKey: 'insuredName', page: 0, xf: 0.5, yf: 0.5 }]
   const merged = mergeClaimTemplate(saved, defaultClaimTemplate('삼성화재'))
-  assert.equal(merged.filter((s) => s.fieldKey === 'insuredName').length, 1)
+  // 같은 페이지(0쪽)에 저장된 이름 위치가 기본값을 대신한다 — 다른 쪽(5·6쪽)의 성명 칸은 기본값으로 보충된다
+  assert.equal(merged.filter((s) => s.fieldKey === 'insuredName' && s.page === 0).length, 1)
   assert.equal(merged[0].xf, 0.5)
+  assert.ok(merged.some((s) => s.fieldKey === 'insuredName' && s.page === 4))
   assert.ok(merged.some((s) => s.fieldKey === 'hospital'))
   assert.deepEqual(mergeClaimTemplate(saved, []), saved)
 })
@@ -293,6 +295,28 @@ test('손보 8곳: 이전 저장 템플릿(insuredBirth6)은 주민번호 전체
     const mergedNew = mergeClaimTemplate(newSaved, defaultClaimTemplate(insurer))
     assert.equal(mergedNew.find((s) => s.fieldKey === 'insuredRrn')?.xf, 0.5, insurer)
   }
+})
+
+test('성명+서명 같이 — 삼성화재 1쪽 하단 3줄·5·6쪽 3줄, 현대해상 1·4쪽, NH농협 5쪽 성명 칸이 서명과 함께 채워진다', () => {
+  const samsung = defaultClaimTemplate('삼성화재')
+  const sNames = samsung.filter((s) => s.fieldKey === 'insuredName' && (!s.kind || s.kind === 'text'))
+  assert.equal(sNames.filter((s) => s.page === 0).length, 4) // 1쪽 인적사항 1 + 하단 3줄
+  assert.equal(sNames.filter((s) => s.page === 4).length, 3)
+  assert.equal(sNames.filter((s) => s.page === 5).length, 3)
+  // 5·6쪽 서명 칸은 이름 칸(408~458pt) 오른쪽 462~517pt — 서로 겹치지 않는다
+  const sigs45 = samsung.filter((s) => s.kind === 'signature' && (s.page === 4 || s.page === 5))
+  assert.equal(sigs45.length, 6)
+  for (const sig of sigs45) {
+    assert.ok(Math.abs(sig.xf * 595.28 - 462) < 0.01 && Math.abs(sig.widthF * 595.28 - 55) < 0.01, '5·6쪽 서명 칸 폭')
+    const name = sNames.find((n) => n.page === sig.page && Math.abs(n.yf - sig.yf) < 0.01)
+    assert.ok(name, `${sig.page}쪽 성명 칸`)
+    assert.ok(name.xf + name.maxWidthF <= sig.xf, '이름·서명 안 겹침')
+  }
+  const hy = defaultClaimTemplate('현대해상')
+  assert.equal(hy.filter((s) => s.fieldKey === 'insuredName').length, 3) // 1쪽 2곳(인적사항·성명 칸) + 4쪽 성명 칸
+  assert.ok(hy.some((s) => s.fieldKey === 'insuredName' && s.page === 3))
+  const nh = defaultClaimTemplate('NH농협손해보험')
+  assert.equal(nh.filter((s) => s.fieldKey === 'insuredName' && s.page === 4).length, 2) // 자필서명 표 성명 칸
 })
 
 test('보험사 별칭(DB·KB·NH·동부화재·캐롯 등)도 같은 기본 위치로 매칭한다', () => {
