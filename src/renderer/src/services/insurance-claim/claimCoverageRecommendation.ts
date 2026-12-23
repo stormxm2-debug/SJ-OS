@@ -108,6 +108,11 @@ export function cleanInsurerDisplayName(name: string): string {
   return cleaned || raw
 }
 
+export interface RecommendationCompanyInput {
+  name: string
+  items?: { coverage: string; amount?: number | string; calc?: string; basisSource?: string }[]
+}
+
 /**
  * 분석 결과 → 버킷별 추천(버킷 → 보험사 → 담보 항목).
  * 항목이 하나도 없으면 빈 배열.
@@ -115,10 +120,20 @@ export function cleanInsurerDisplayName(name: string): string {
 export function buildClaimRecommendations(
   result: ClaimExpertResult | null | undefined
 ): BucketRecommendation[] {
-  if (!result || !Array.isArray(result.companies)) return []
+  return buildClaimRecommendationsFromCompanies(result?.companies as RecommendationCompanyInput[] | undefined)
+}
+
+/**
+ * 회사별·담보별 예상 금액 목록만으로 추천을 만든다 — ③ 청구서 Step 4 가 공용 저장소의
+ * `analysisCompanies` 로 같은 추천 카드를 다시 그릴 때 쓴다.
+ */
+export function buildClaimRecommendationsFromCompanies(
+  companies: RecommendationCompanyInput[] | null | undefined
+): BucketRecommendation[] {
+  if (!Array.isArray(companies)) return []
   const byBucket = new Map<CoverageBucket, Map<string, InsurerRecommendation>>()
 
-  for (const company of result.companies) {
+  for (const company of companies) {
     const rawName = String(company?.name ?? '').trim()
     if (!rawName) continue
     const key = insurerKeyOf(rawName)

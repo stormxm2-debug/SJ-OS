@@ -104,16 +104,23 @@ export const MENU_HUBS: MenuHub[] = [
       s('coverage-analysis', '⑤ 직접 정리 (수기)', 'coverage-before-after'),
       g('underwriting', '인수·심사', '① 질병별 인수 가이드'),
       s('disease-exceptions', '② 유병자 예외질환', 'underwriting'),
-      s('pre-underwriting', '③ AI 사전심사', 'underwriting')
+      s('pre-underwriting', '③ AI 사전심사', 'underwriting'),
+      // 2026-12-23 전격 개편(PR 3): 청구서 작성(claim-form)을 보험금 ③ 으로 독립시키고,
+      // 고지의무 정리(fc-tools)는 인수·심사 ④ 로 옮긴다.
+      s('fc-tools', '④ 고지의무 정리', 'underwriting')
     ]
   },
   {
     key: 'hub-claim',
     label: '보험금',
     icon: ReceiptText,
-    // 2026-12-23 전격 개편(PR 1): 2겹 탭을 1겹 3칸으로 평탄화 + 번호.
+    // 2026-12-23 전격 개편(PR 3): 1겹 3칸 완성 — ① 보험금 발굴 → ② 청구비서 → ③ 청구서 작성.
     // (가족 간병인은 보험금과 무관하므로 허브에서 빼고 '전체 메뉴'에 한 번만 남긴다)
-    members: [v('claim-finder', '① 보험금 발굴'), v('claim-assistant', '② 청구비서 (AI 계산)'), v('fc-tools', '③ 청구서·고지의무')]
+    members: [
+      v('claim-finder', '① 보험금 발굴'),
+      v('claim-assistant', '② 청구비서 (AI 계산)'),
+      v('claim-form', '③ 청구서 작성')
+    ]
   },
   {
     key: 'hub-library',

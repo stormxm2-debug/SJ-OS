@@ -400,10 +400,11 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
   const faxCustomer = viewJob ? (customers.find((c) => c.id === viewJob.customerId) ?? null) : customer
 
   /**
-   * [이 결과로 청구서 만들기 →] — 고객·보험사·판독된 진료일/진단명/서류(files)를 공용 저장소에 넣고
-   * ③ 보험금 청구서의 Step 4(동의·서명·최종 PDF)로 바로 이동한다.
+   * [이 결과로 청구서 만들기 →] · [③ 청구서에서 PDF 만들기 →] — 고객·보험사·판독된 진료일/진단명/서류(files)를 공용 저장소에 넣고
+   * ③ 청구서 작성(claim-form) Step 4(동의·서명·최종 PDF)로 바로 이동한다.
+   * selectedInsurers 를 넘기면 담보별 추천 카드에서 고른 보험사만 반영한다.
    */
-  const makeClaimFromResult = (): void => {
+  const makeClaimFromResult = (selectedInsurers?: string[]): void => {
     if (!result) return
     const cust = faxCustomer
     applyAssistantResultToWorkspace({
@@ -412,10 +413,11 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
         : null,
       manualName: viewJob?.customerName ?? manualName ?? '',
       result,
-      files: faxFiles
+      files: faxFiles,
+      selectedInsurers: selectedInsurers ?? null
     })
     requestClaimFormTab(4)
-    navigate({ name: 'fc-tools' })
+    navigate({ name: 'claim-form' })
   }
 
   return (
@@ -959,16 +961,16 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             </button>
           </div>
 
-          {/* 결과 상단 — 이 분석 결과를 ③ 보험금 청구서 Step 4로 바로 가져간다 */}
+          {/* 결과 상단 — 이 분석 결과를 ③ 청구서 작성 Step 4로 바로 가져간다 */}
           <button
             type="button"
-            onClick={makeClaimFromResult}
+            onClick={() => makeClaimFromResult()}
             className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-5 py-3 text-[15px] font-extrabold text-white shadow-[0_2px_10px_rgba(34,114,235,0.22)] hover:brightness-110 sm:w-auto"
           >
             이 결과로 청구서 만들기 <ArrowRight className="h-4 w-4" />
           </button>
           <p className="text-[12px] leading-5 text-[#64748b]">
-            고객·보험사({result.companies.length}곳)·판독된 진료일·진단명과 서류 {faxFiles.length}개가 ③ 보험금 청구서 Step 4(동의·서명·최종 PDF)로
+            고객·보험사({result.companies.length}곳)·판독된 진료일·진단명과 서류 {faxFiles.length}개가 ③ 청구서 작성 Step 4(동의·서명·최종 PDF)로
             자동으로 넘어갑니다.
           </p>
 
@@ -1225,12 +1227,10 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             ) : null}
           </div>
 
-          {/* 자동청구 · 팩스 동시 접수 (AI 라우팅으로 회사별 필요 서류만) */}
+          {/* ③ 청구서 작성 Step 4 로 넘기기 — 담보별 추천 카드 + [③ 청구서에서 PDF 만들기 →] */}
           <ClaimFaxPanel
             result={result}
-            files={faxFiles}
-            customer={faxCustomer}
-            analysisId={viewJob?.savedAnalysisId ?? null}
+            onOpenClaimForm={(selectedInsurers) => makeClaimFromResult(selectedInsurers)}
           />
 
           {/* 고객 발송 안내문 */}
@@ -1347,7 +1347,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           <div className="flex justify-center pb-2">
             <button
               type="button"
-              onClick={makeClaimFromResult}
+              onClick={() => makeClaimFromResult()}
               className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-5 py-3 text-[15px] font-extrabold text-white hover:brightness-110 sm:w-auto"
             >
               이 결과로 청구서 만들기 <ArrowRight className="h-4 w-4" />

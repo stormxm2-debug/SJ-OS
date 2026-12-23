@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { Compass, AlertTriangle, Loader2, FileSearch, UploadCloud, Save } from 'lucide-react'
+import { Compass, AlertTriangle, Loader2, FileSearch, UploadCloud, Save, ArrowRight } from 'lucide-react'
 import { listVaultPolicies, extractVaultPolicy, type VaultPolicy } from '@renderer/services/claim-finder/policyCoverageService'
 import { getSupabaseClient } from '@renderer/services/commercial/supabaseClient'
 import { listPendingUploads, extractUpload, readDocsWithAi, type PendingUpload } from '@renderer/services/health-record/healthUploadAiService'
@@ -10,6 +10,10 @@ import { listBAAnalyses, type SavedBAAnalysis } from '@renderer/services/commerc
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import { getHubCustomer, setHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
+import {
+  applyClaimFinderSelectionToWorkspace,
+  requestClaimFormTab
+} from '@renderer/services/insurance-claim/claimWorkspaceStore'
 import type { CustomerRecord } from '@shared/commercial/models'
 import {
   analyzeClaims,
@@ -675,6 +679,32 @@ export default function ClaimFinderPage(): JSX.Element {
     [savedRuns, customer, consent]
   )
 
+  // 발굴 결과(현재 필터에 보이는 후보)의 보험사 — 청구비서·③ 청구서로 넘길 회사 목록.
+  const claimInsurers = Array.from(new Set(shown.map((c) => String(c.insurer ?? '').trim()).filter(Boolean)))
+
+  /** 고객·보험사를 공용 저장소(claimWorkspaceStore)에 반영한다 — 이어지는 청구비서·③ 청구서가 같은 값으로 시작한다. */
+  const bridgeToClaimWorkspace = (): void => {
+    const manualCust = customer?.id === MANUAL_CUSTOMER_ID
+    applyClaimFinderSelectionToWorkspace({
+      customer:
+        customer && !manualCust
+          ? { name: customer.name, phone: customer.phone ?? null, birthDate: customer.birthDate ?? null, rrn: customer.rrn ?? null }
+          : null,
+      manualName: manualCust ? (customer?.name ?? '') : '',
+      insurers: claimInsurers
+    })
+  }
+  const goClaimAssistant = (): void => {
+    bridgeToClaimWorkspace()
+    if (customer) setHubCustomer(customer)
+    navigate({ name: 'claim-assistant' })
+  }
+  const goClaimForm = (): void => {
+    bridgeToClaimWorkspace()
+    requestClaimFormTab(1)
+    navigate({ name: 'claim-form' })
+  }
+
   return (
     <div className="space-y-4">
       {/* 헤더 */}
@@ -955,6 +985,32 @@ export default function ClaimFinderPage(): JSX.Element {
           {!persistenceConfigured ? (
             <p className="mt-1 text-[10px] text-amber-700">저장 비활성: 서버 미구성 또는 로그인 세션 없음. 현재는 화면에만 보관됩니다.</p>
           ) : null}
+
+          {/* 이 발굴 결과를 다음 단계로 — 고객·보험사를 공용 저장소에 반영 후 이동 */}
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff] px-3 py-2.5" data-testid="claim-next-steps">
+            <span className="text-[11.5px] font-extrabold text-[#1957c2]">이 결과로 이어서</span>
+            <button
+              type="button"
+              onClick={goClaimAssistant}
+              disabled={!customer}
+              data-testid="to-claim-assistant"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#93c5fd] bg-white px-3 py-1.5 text-[12.5px] font-extrabold text-[#1957c2] hover:border-[#2272eb] hover:bg-[#e8f3ff] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              이 건 청구비서로 <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={goClaimForm}
+              disabled={!customer}
+              data-testid="to-claim-form"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#2272eb] px-3 py-1.5 text-[12.5px] font-extrabold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              청구서 작성 <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            <span className="text-[11px] text-[#64748b]">
+              {customer?.name ?? '고객 미선택'} · 보험사 {claimInsurers.length}곳
+            </span>
+          </div>
           {link?.kind === 'upload' ? (
             <p className="mt-1 text-[10px] text-[#64748b]">업로드 원본 분석은 서버 동의 앵커가 없어 저장할 수 없습니다(검토용). 저장하려면 "저장된 진료기록" 을 연결해 분석하세요.</p>
           ) : null}

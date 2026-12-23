@@ -1,9 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle, ArrowLeft, Check, Copy, FileDown, FileSignature, Loader2 } from 'lucide-react'
 import { copyText } from '@renderer/services/share/clipboard'
 import { downloadClaimForm, type InsurerClaimForm } from '@renderer/services/insurance-claim/claimFormLibrary'
 import { buildClaimFormValues, buildFilledClaimFormPdf, findClaimForm } from '@renderer/services/insurance-claim/claimFormFill'
-import { buildInsurerFaxMap, findInsurerFax, noFixedFaxNote, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
+import { buildInsurerFaxMap, findInsurerFax, noFixedFaxNote, suggestRouting, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
 import {
   buildClaimPdfFilename,
   downloadClaimPdf,
@@ -12,15 +12,32 @@ import {
   type ClaimPdfInput
 } from '@renderer/services/insurance-claim/claimPdfBundle'
 import {
+  buildInsurerClaimPdf,
+  claimPdfBatchProgressMessage,
+  saveClaimPdfsBatch,
+  type ClaimPdfBatchItemResult,
+  type ClaimPdfBatchResult,
+  type SaveClaimPdfItem
+} from '@renderer/services/insurance-claim/claimPdfExport'
+import {
+  buildClaimRecommendationsFromCompanies,
+  matchingInsurerNames,
+  recommendedInsurerNames
+} from '@renderer/services/insurance-claim/claimCoverageRecommendation'
+import type { ClaimExpertResult } from '@renderer/services/insurance-claim/claimExpertService'
+import {
   claimDraftFromWorkspace,
+  getClaimWorkspaceState,
   selectFaxableClaimFiles,
   setClaimConsentChecked,
+  setClaimSelectedInsurers,
   setClaimSignatureDataUrl,
   useClaimWorkspace
 } from '@renderer/services/insurance-claim/claimWorkspaceStore'
 import { buildInsurerPickerGroups, type InsurerPickerItem } from '@shared/insurance/insurerCategory'
 import { normalizeInsurerName } from '@shared/insurance/insurerName'
 import { ClaimStepHeading } from './ClaimStepBar'
+import ClaimRecommendationCard from './ClaimRecommendationCard'
 import SignaturePad from './SignaturePad'
 
 /**
@@ -132,6 +149,78 @@ export default function ClaimExportCard({
 
   const fillOpts = { consentChecks: ws.consentChecked, signatureDataUrl: ws.signatureDataUrl }
 
+  // ── 담보별 추천 카드(PR #496) · 보험사별 PDF 일괄 저장 · 청구 완료 체크리스트 ──
+  // 청구비서 분석의 회사별·담보별 예상 금액(analysisCompanies)을 공용 저장소에서 읽어
+  // 같은 추천 카드를 Step 4 에서 그대로 다시 그린다.
+  const recommendations = useMemo(() => buildClaimRecommendationsFromCompanies(ws.analysisCompanies), [ws.analysisCompanies])
+  const recommendedNames = useMemo(() => recommendedInsurerNames(recommendations), [recommendations])
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkProgress, setBulkProgress] = useState<{ index: number; total: number; message: string } | null>(null)
+  const [bulkResult, setBulkResult] = useState<ClaimPdfBatchResult | null>(null)
+  const [claimDone, setClaimDone] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    setBulkResult(null)
+    setBulkProgress(null)
+    setClaimDone({})
+  }, [ws.analysisCompanies])
+
+  const normKey = (n: string): string => normalizeInsurerName(n) || n.replace(/\s+/g, '')
+  const companyPool = useMemo(() => {
+    const seen = new Set<string>()
+    const out: string[] = []
+    for (const n of [...ws.analysisCompanies.map((c) => c.name), ...targets]) {
+      const name = String(n ?? '').trim()
+      if (!name) continue
+      const key = normKey(name)
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(name)
+    }
+    return out
+  }, [ws.analysisCompanies, targets])
+
+  const updateSelected = (next: string[]): void => {
+    const dedup: string[] = []
+    const seen = new Set<string>()
+    for (const n of next) {
+      const name = String(n ?? '').trim()
+      if (!name) continue
+      const key = normKey(name)
+      if (seen.has(key)) continue
+      seen.add(key)
+      dedup.push(name)
+    }
+    const cur = ws.insurer.trim()
+    const keep = cur && dedup.some((n) => normKey(n) === normKey(cur)) ? cur : dedup[dedup.length - 1] ?? ''
+    setClaimSelectedInsurers(dedup, keep)
+  }
+  const isRecInsurerSelected = (recInsurer: string): boolean => {
+    const names = matchingInsurerNames(recInsurer, companyPool)
+    if (names.length === 0) return false
+    return names.some((n) => targets.some((t) => normKey(t) === normKey(n)))
+  }
+  const toggleRecInsurer = (recInsurer: string): void => {
+    const names = matchingInsurerNames(recInsurer, companyPool)
+    if (names.length === 0) return
+    const anyOn = names.some((n) => targets.some((t) => normKey(t) === normKey(n)))
+    if (anyOn) updateSelected(targets.filter((t) => !names.some((n) => normKey(n) === normKey(t))))
+    else updateSelected([...targets, ...names])
+  }
+  const toggleAllRec = (select: boolean): void => {
+    const matched: string[] = []
+    for (const rn of recommendedNames) matched.push(...matchingInsurerNames(rn, companyPool))
+    if (select) updateSelected([...targets, ...matched])
+    else updateSelected(targets.filter((t) => !matched.some((n) => normKey(n) === normKey(t))))
+  }
+
+  const canExportFor = (name: string): boolean => hasFiles || (Boolean(findForm(name)) && Boolean(insuredName))
+  const exportReadyTargets = useMemo(
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => targets.filter((n) => canExportFor(n)),
+    [targets, hasFiles, insuredName, forms]
+  )
+
   const onCopyFax = (insurer: string, fax: string): void => {
     void copyText(fax).then((ok) => {
       setCopyStates((prev) => ({ ...prev, [insurer]: ok ? 'ok' : 'fail' }))
@@ -211,6 +300,119 @@ export default function ClaimExportCard({
     }
   }
 
+  /**
+   * [보험사별 PDF N개 한 번에 저장] — 선택된 보험사를 순서대로 하나씩 만들고(메모리 보호),
+   * 모바일은 다중 파일 공유창 1회 / PC는 순차 다운로드로 넘긴다(PR #496 그대로 — Step 4 로 이전).
+   */
+  const onSaveAllPdfs = async (): Promise<void> => {
+    if (bulkBusy) return
+    const list = [...exportReadyTargets]
+    if (list.length === 0) return
+    const total = list.length
+    setBulkBusy(true)
+    setBulkResult(null)
+    setBulkProgress({ index: 1, total, message: claimPdfBatchProgressMessage(list[0], 1, total, 'build') })
+    const pseudoResult = { companies: ws.analysisCompanies, docs: ws.analysisDocs } as unknown as ClaimExpertResult
+    const plan = suggestRouting(pseudoResult, ws.attachedFiles.map((f) => f.name))
+    const built: SaveClaimPdfItem[] = []
+    const builtInfo: Record<string, { size: number; formIncluded: boolean; notice?: string }> = {}
+    const failedBuilds = new Map<string, ClaimPdfBatchItemResult>()
+    try {
+      for (let i = 0; i < total; i += 1) {
+        const insurer = list[i]
+        setBulkProgress({ index: i + 1, total, message: claimPdfBatchProgressMessage(insurer, i + 1, total, 'build') })
+        const matchedPlan = plan.perCompany.find(
+          (pc) => matchingInsurerNames(pc.insurer, [insurer]).length > 0 || normKey(pc.insurer) === normKey(insurer)
+        )
+        const idxs = matchedPlan ? matchedPlan.fileIndexes : plan.faxableIndexes
+        const includeForm = Boolean(findForm(insurer)) && Boolean(insuredName)
+        const out = await buildInsurerClaimPdf({
+          insurer,
+          customer: { name: b.insuredName, phone: b.insuredPhone, birthDate: b.insuredBirth },
+          draft: claimDraftFromWorkspace(getClaimWorkspaceState()),
+          docs: ws.analysisDocs,
+          rrnBack: ws.rrnBack,
+          forms,
+          includeForm,
+          fillOpts,
+          files: ws.attachedFiles,
+          fileIndexes: idxs,
+          customerName: insuredName || null
+        })
+        if (out.ok && out.bytes && out.filename) {
+          built.push({ insurer, bytes: out.bytes, filename: out.filename })
+          builtInfo[insurer] = { size: out.bytes.byteLength, formIncluded: out.formIncluded, notice: out.notice }
+        } else {
+          failedBuilds.set(insurer, {
+            insurer,
+            filename: '',
+            ok: false,
+            status: 'failed',
+            error: out.error ?? 'PDF를 만들지 못했습니다.'
+          })
+        }
+      }
+
+      const saveRes: ClaimPdfBatchResult | null =
+        built.length > 0
+          ? await saveClaimPdfsBatch(built, (p) => setBulkProgress({ index: p.index, total: p.total, message: p.message }))
+          : null
+
+      const savedByInsurer = new Map((saveRes?.items ?? []).map((it) => [it.insurer, it]))
+      const items: ClaimPdfBatchItemResult[] = list.map((insurer) => {
+        const saved = savedByInsurer.get(insurer)
+        if (saved) return saved
+        return (
+          failedBuilds.get(insurer) ?? {
+            insurer,
+            filename: '',
+            ok: false,
+            status: 'failed',
+            error: 'PDF를 저장하지 못했습니다.'
+          }
+        )
+      })
+      const successCount = items.filter((it) => it.ok).length
+      const failedCount = items.filter((it) => it.status === 'failed').length
+      const cancelledCount = items.filter((it) => it.status === 'cancelled').length
+      setBulkResult({ ok: failedCount === 0 && successCount > 0, mode: saveRes?.mode ?? 'failed', items, successCount, failedCount, cancelledCount })
+
+      setExportStates((prev) => {
+        const next = { ...prev }
+        for (const it of items) {
+          if (it.status === 'cancelled') continue
+          if (it.ok) {
+            const info = builtInfo[it.insurer]
+            const sizeMb = ((info?.size ?? 0) / 1024 / 1024).toFixed(1)
+            const text =
+              (it.status === 'shared'
+                ? `공유 창으로 넘겼습니다 · ${it.filename} (${sizeMb}MB)`
+                : `PDF로 저장했습니다 · ${it.filename} (${sizeMb}MB)`) +
+              (info?.formIncluded ? ' · 자동 채움 청구서 포함' : '') +
+              (info?.notice ? ` · ${info.notice}` : '')
+            next[it.insurer] = { ok: true, text }
+          } else {
+            next[it.insurer] = { ok: false, text: it.error ?? 'PDF를 저장하지 못했습니다.' }
+          }
+        }
+        return next
+      })
+    } catch (e) {
+      const message = e instanceof Error && e.message ? e.message : 'PDF를 저장하지 못했습니다.'
+      setBulkResult({
+        ok: false,
+        mode: 'failed',
+        items: list.map((insurer) => ({ insurer, filename: '', ok: false, status: 'failed', error: message })),
+        successCount: 0,
+        failedCount: total,
+        cancelledCount: 0
+      })
+    } finally {
+      setBulkBusy(false)
+      setBulkProgress(null)
+    }
+  }
+
   /** 공식 양식이 2곳 이상이면 자동 채움 청구서를 한 PDF로 묶어 내려받는다(기존 기능 유지). */
   const downloadOfficialBatch = async (): Promise<void> => {
     if (officialTargets.length === 0 || batchBusy || formBusy) return
@@ -255,6 +457,23 @@ export default function ClaimExportCard({
         title="동의 · 서명 · 최종 PDF"
         desc="동의서 일괄 체크와 서명을 한 번만 넣고, 보험사별 모바일팩스용 PDF를 저장하세요 — 전부 이 기기에서 무료로 만듭니다."
       />
+
+      {/* 0) 담보별 청구 보험사 추천 — 청구비서 분석(analysisCompanies)이 있으면 Step 4 에서도 같은 카드를 쓴다 */}
+      {recommendations.length > 0 ? (
+        <ClaimRecommendationCard
+          recommendations={recommendations}
+          isInsurerSelected={isRecInsurerSelected}
+          onToggleInsurer={toggleRecInsurer}
+          onToggleAll={toggleAllRec}
+          exportCount={exportReadyTargets.length}
+          onSaveAll={() => void onSaveAllPdfs()}
+          batchBusy={bulkBusy}
+          batchProgress={bulkProgress}
+          batchResult={bulkResult}
+          claimDone={claimDone}
+          onToggleClaimDone={(key) => setClaimDone((prev) => ({ ...prev, [key]: !prev[key] }))}
+        />
+      ) : null}
 
       {/* 1) 동의서 일괄 V체크 */}
       <div className="mt-4">
@@ -305,7 +524,7 @@ export default function ClaimExportCard({
           <p className="mt-1 text-[13px] text-[#64748b]">보험사를 고르면 여기에 보험사별 양식·팩스번호·PDF 저장 버튼이 나옵니다.</p>
           {onPrev ? (
             <button type="button" onClick={onPrev} className={`${prevBtnCls} mt-3`}>
-              <ArrowLeft className="h-4 w-4" /> 보험사 선택으로
+              <ArrowLeft className="h-4 w-4" /> 서류·분석으로
             </button>
           ) : null}
         </div>
@@ -497,7 +716,7 @@ export default function ClaimExportCard({
       <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
         {onPrev ? (
           <button type="button" onClick={onPrev} className={prevBtnCls}>
-            <ArrowLeft className="h-4 w-4" /> 이전: 보험사 선택
+            <ArrowLeft className="h-4 w-4" /> 이전: 서류·분석
           </button>
         ) : (
           <span />
