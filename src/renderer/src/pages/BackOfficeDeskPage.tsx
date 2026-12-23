@@ -226,7 +226,7 @@ export default function BackOfficeDeskPage(): JSX.Element {
                 type="button"
                 onClick={() => void connectPush()}
                 disabled={pushBusy}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-60"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#1d6fe2] px-2.5 py-1 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-60"
               >
                 {pushBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : null} 다시 연결
               </button>

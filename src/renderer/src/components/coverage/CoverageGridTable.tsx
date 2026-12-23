@@ -410,10 +410,10 @@ export default function CoverageGridTable({ cmp, customerName, staffName, docsKe
             <thead>
               <tr>
                 {bCols.map((p) => planHead(p, BEFORE_HEAD))}
-                <th rowSpan={2} colSpan={2} className={`${C} bg-[#7f1d1d] font-bold text-white`}>기존 합계</th>
-                <th rowSpan={2} className={`${C} bg-[#1f3864] font-bold text-white`}>보장범위</th>
-                <th rowSpan={2} className={`${C} bg-[#1f3864] font-bold text-white`}>담보내용</th>
-                <th rowSpan={2} colSpan={2} className={`${C} bg-[#14532d] font-bold text-white`}>이후 합계</th>
+                <th rowSpan={2} colSpan={2} className={`${C} bg-[#fef2f2] font-bold text-[#be123c]`}>기존 합계</th>
+                <th rowSpan={2} className={`${C} bg-[#e8f3ff] font-bold text-[#1d4ed8]`}>보장범위</th>
+                <th rowSpan={2} className={`${C} bg-[#e8f3ff] font-bold text-[#1d4ed8]`}>담보내용</th>
+                <th rowSpan={2} colSpan={2} className={`${C} bg-[#ecfdf5] font-bold text-[#065f46]`}>이후 합계</th>
                 {aCols.map((p) => planHead(p, AFTER_HEAD))}
               </tr>
               <tr>
