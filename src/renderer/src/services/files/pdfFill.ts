@@ -15,7 +15,7 @@ import koreanFontUrl from '@renderer/assets/fonts/NanumGothic-Regular.ttf?url'
  * - 서명은 PNG(투명 배경)로 임베드.
  */
 
-export type FillKind = 'text' | 'check' | 'sign'
+export type FillKind = 'text' | 'check' | 'sign' | 'signature'
 
 export interface FillItem {
   id: string
@@ -26,15 +26,25 @@ export interface FillItem {
   yf: number
   kind: FillKind
   text?: string
-  /** A4(595pt) 기준 포인트 크기 — 페이지 폭에 비례 스케일 */
+  /** A4(595pt) 기준 포인트 크기 — 페이지 폭에 비례 스케일. check 는 체크 표시 크기(기본 16pt). */
   sizePt?: number
   /** 텍스트가 넘지 않아야 할 폭(페이지 폭 대비 비율). 없으면 페이지 오른쪽 여백 안까지. */
   maxWidthF?: number
   /** 최대 줄 수(기본 1 — 한 줄 양식 칸). 2 이상이면 개행을 보존해 여러 줄로 그린다. */
   maxLines?: number
   sign?: { dataUrl: string; wf: number }
+  /** 서명 이미지(투명 PNG data URL) — kind:'signature' 에서만 쓴다. 메모리에만 둔다(저장 금지). */
+  signatureDataUrl?: string
+  /** 서명 이미지가 들어갈 칸 크기(페이지 비율, 좌상단 원점 기준) */
+  widthF?: number
+  heightF?: number
   /** 양식 자동 배치용 항목 키(예: insuredName) — 있으면 이 위치를 양식 템플릿으로 기억한다. */
   fieldKey?: string
+}
+
+/** 한글 입력(IME)이 자소 분리된 채로 들어와도 PDF에는 항상 완성형(NFC)으로 그린다. */
+export function normalizePdfText(raw: string | null | undefined): string {
+  return String(raw ?? '').normalize('NFC')
 }
 
 let fontCache: ArrayBuffer | null = null
@@ -78,6 +88,7 @@ export async function fillPdf(original: ArrayBuffer, items: FillItem[]): Promise
 
     if (it.kind === 'text' && it.text?.trim() && font) {
       const baseSize = (it.sizePt ?? 14) * scale
+      const text = normalizePdfText(it.text)
       // 칸 폭: 항목에 지정된 폭 → 없으면 페이지 오른쪽 여백(4%) 안까지
       const maxWidthF =
         typeof it.maxWidthF === 'number' && it.maxWidthF > 0
@@ -85,12 +96,12 @@ export async function fillPdf(original: ArrayBuffer, items: FillItem[]): Promise
           : Math.max(0.05, 1 - it.xf - 0.04)
       // 한 줄 칸은 개행을 공백으로 합치고, 폭을 넘으면 글자 크기를 줄이거나 '…'로 자른다.
       // (maxLines>=2 인 칸만 개행을 보존해 여러 줄로 나눈다.)
-      const fitted = fitClaimText(it.text, {
+      const fitted = fitClaimText(text, {
         fontSize: baseSize,
         maxWidth: Math.max(8, maxWidthF * width),
         maxLines: it.maxLines ?? 1,
         minFontSize: Math.min(baseSize, 5 * scale),
-        measure: (text, size) => font.widthOfTextAtSize(text, size)
+        measure: (t, size) => font.widthOfTextAtSize(t, size)
       })
       fitted.lines.forEach((line, idx) => {
         const y = height - yTop - fitted.size - idx * fitted.lineHeight
@@ -98,10 +109,22 @@ export async function fillPdf(original: ArrayBuffer, items: FillItem[]): Promise
         page.drawText(line, { x, y, size: fitted.size, font, color: rgb(0.08, 0.1, 0.14) })
       })
     } else if (it.kind === 'check') {
-      const s = 16 * scale
-      const stroke = { thickness: Math.max(1.2, s * 0.14), color: rgb(0.05, 0.35, 0.85) }
+      // sizePt 로 체크 표시 크기를 정할 수 있다(동의함 네모 안에 맞춰 작게: 11pt 등). 기본 16pt.
+      const s = (it.sizePt ?? 16) * scale
+      const stroke = { thickness: Math.max(1.2, s * 0.16), color: rgb(0.05, 0.35, 0.85) }
       page.drawLine({ start: { x, y: height - yTop - s * 0.55 }, end: { x: x + s * 0.35, y: height - yTop - s * 0.95 }, ...stroke })
       page.drawLine({ start: { x: x + s * 0.35, y: height - yTop - s * 0.95 }, end: { x: x + s, y: height - yTop - s * 0.05 }, ...stroke })
+    } else if (it.kind === 'signature' && it.signatureDataUrl) {
+      // 투명 PNG 서명 — 정해진 칸(widthF×heightF) 안에 비율을 유지한 채 가운데 배치한다.
+      const png = await doc.embedPng(it.signatureDataUrl)
+      const boxW = Math.max(12, (it.widthF ?? 0.14) * width)
+      const boxH = Math.max(8, (it.heightF ?? 0.04) * height)
+      const ratio = Math.min(boxW / png.width, boxH / png.height)
+      const drawW = png.width * ratio
+      const drawH = png.height * ratio
+      const dx = x + (boxW - drawW) / 2
+      const dyTop = yTop + (boxH - drawH) / 2
+      page.drawImage(png, { x: dx, y: height - dyTop - drawH, width: drawW, height: drawH })
     } else if (it.kind === 'sign' && it.sign) {
       const png = await doc.embedPng(it.sign.dataUrl)
       const w = Math.max(24, (it.sign.wf || 0.25) * width)

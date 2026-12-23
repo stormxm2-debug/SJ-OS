@@ -38,6 +38,17 @@ const samsungForm = {
   updatedAt: ''
 }
 
+const dbForm = {
+  id: 'form-db',
+  insurer: 'DB손해보험',
+  storagePath: 'db.pdf',
+  fileName: 'DB손해보험_보험금청구서.pdf',
+  template: [],
+  updatedAt: ''
+}
+
+const DUMMY_SIG = 'data:image/png;base64,iVBORw0KGgo='
+
 const customer = {
   name: '홍길동',
   phone: '010-1234-5678',
@@ -206,6 +217,88 @@ test('미리보기 라벨 — 채워지는 항목 이름만 중복 없이 나온
   assert.ok(filledClaimFieldLabels(samsungForm, v2).includes('사고경위'))
 })
 
+test('주민번호 뒷자리(rrnBack)를 메모리에서 받아 14자 전체를 채우고, 없으면 앞 6자리만 유지한다', () => {
+  const full = buildClaimFormValues({ customer, insurer: 'DB손해보험', claimDate: '2026-12-23', rrnBack: '1234567' })
+  assert.equal(full.insuredBirth, '1990-01-01')
+  assert.equal(full.insuredRrnBack, '1234567')
+  const dbItems = buildClaimFormItemsForForm(dbForm, full)
+  const rrn = dbItems.find((i) => i.fieldKey === 'insuredRrn')
+  assert.equal(rrn?.text, '900101-1234567')
+  // 뒷자리가 없으면 앞 6자리만
+  const only6 = buildClaimFormValues({ customer, insurer: 'DB손해보험', claimDate: '2026-12-23' })
+  assert.equal(only6.insuredRrnBack, undefined)
+  assert.equal(buildClaimFormItemsForForm(dbForm, only6).find((i) => i.fieldKey === 'insuredRrn')?.text, '900101')
+  // 고객 레코드의 rrn 이 13자리면 그 뒷자리도 쓴다
+  const fromCustomer = buildClaimFormValues({
+    customer: { name: '홍길동', rrn: '900101-7654321' },
+    insurer: 'DB손해보험',
+    claimDate: '2026-12-23'
+  })
+  assert.equal(fromCustomer.insuredRrnBack, '7654321')
+  assert.equal(buildClaimFormItemsForForm(dbForm, fromCustomer).find((i) => i.fieldKey === 'insuredRrn')?.text, '900101-7654321')
+  // 잘못된 자리 수의 rrnBack 은 무시한다
+  const bad = buildClaimFormValues({ customer, insurer: 'DB손해보험', claimDate: '2026-12-23', rrnBack: '12' })
+  assert.equal(bad.insuredRrnBack, undefined)
+})
+
+test('동의서 일괄 V체크(기본 ON, 끌 수 있음)와 서명 이미지(있을 때만) 배치', () => {
+  const v = buildClaimFormValues({
+    customer,
+    insurer: 'DB손해보험',
+    claimDate: '2026-12-23',
+    draft: { insurer: 'DB손해보험', picked: ['DB손해보험'], insuredName: '홍길동' }
+  })
+  const on = buildClaimFormItemsForForm(dbForm, v, { consentChecks: true, signatureDataUrl: DUMMY_SIG })
+  const checks = on.filter((i) => i.kind === 'check')
+  const sigs = on.filter((i) => i.kind === 'signature')
+  assert.equal(checks.length, 11)
+  assert.equal(sigs.length, 6)
+  assert.deepEqual(checks.map((i) => i.page).sort(), [1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4])
+  assert.deepEqual(sigs.map((i) => i.page).sort(), [0, 0, 0, 4, 4, 4])
+  for (const s of sigs) {
+    assert.equal(s.signatureDataUrl, DUMMY_SIG)
+    assert.ok(s.widthF > 0 && s.heightF > 0)
+  }
+  assert.ok(checks.every((c) => c.page !== 5 && c.page !== 6)) // 6~7쪽 안내문에는 체크 없음
+
+  // 동의 체크 기본값은 ON, 명시적으로 끄면 체크 항목이 빠진다
+  assert.equal(buildClaimFormItemsForForm(dbForm, v).filter((i) => i.kind === 'check').length, 11)
+  assert.equal(buildClaimFormItemsForForm(dbForm, v, { consentChecks: false }).filter((i) => i.kind === 'check').length, 0)
+  // 서명 이미지가 없으면 서명란을 비워 둔다
+  assert.equal(buildClaimFormItemsForForm(dbForm, v, { consentChecks: true, signatureDataUrl: null }).filter((i) => i.kind === 'signature').length, 0)
+  // png 가 아닌 값은 서명으로 넣지 않는다
+  assert.equal(buildClaimFormItemsForForm(dbForm, v, { signatureDataUrl: 'javascript:alert(1)' }).filter((i) => i.kind === 'signature').length, 0)
+})
+
+test('미리보기 라벨 — 동의 체크·서명도 옵션에 따라 이름이 붙는다', () => {
+  const v = buildClaimFormValues({ customer, insurer: 'DB손해보험', claimDate: '2026-12-23', rrnBack: '1234567' })
+  const withOpts = filledClaimFieldLabels(dbForm, v, { consentChecks: true, signatureDataUrl: DUMMY_SIG })
+  assert.ok(withOpts.includes('주민번호'))
+  assert.ok(withOpts.includes('동의서 V체크'))
+  assert.ok(withOpts.includes('서명'))
+  const off = filledClaimFieldLabels(dbForm, v, { consentChecks: false, signatureDataUrl: null })
+  assert.ok(!off.includes('동의서 V체크'))
+  assert.ok(!off.includes('서명'))
+})
+
+test('한글 자소 분리(NFD) 입력도 NFC 완성형으로 정규화해 값을 만들고 그린다 (예금주 김세종 깨짐 방지)', () => {
+  const nfdName = '홍길동'.normalize('NFD')
+  const nfdHolder = '김세종'.normalize('NFD')
+  const v = buildClaimFormValues({
+    customer: { ...customer, name: nfdName },
+    draft: { insurer: 'DB손해보험', picked: ['DB손해보험'], insuredName: nfdName, accountHolder: nfdHolder },
+    insurer: 'DB손해보험',
+    claimDate: '2026-12-23'
+  })
+  assert.equal(v.insuredName, '홍길동')
+  assert.equal(v.accountHolder, '김세종')
+  assert.equal(v.insuredName, v.insuredName.normalize('NFC'))
+  const items = buildClaimFormItemsForForm(dbForm, v)
+  const holder = items.find((i) => i.fieldKey === 'accountHolder')
+  assert.equal(holder?.text, '김세종')
+  assert.equal(holder?.text, holder?.text.normalize('NFC'))
+})
+
 test('buildFilledClaimFormPdf — 양식을 내려받아 항목을 채운 PDF 바이트를 돌려준다', async () => {
   const v = buildClaimFormValues({ customer, insurer: '삼성화재', claimDate: '2026-12-23' })
   let downloadedForm = null
@@ -225,6 +318,26 @@ test('buildFilledClaimFormPdf — 양식을 내려받아 항목을 채운 PDF �
   assert.equal(downloadedForm.id, 'form-1')
   assert.ok(filledItems.length > 0)
   assert.equal(res.itemCount, filledItems.length)
+})
+
+test('buildFilledClaimFormPdf — 동의 체크·서명 옵션을 fill 에 넘긴다', async () => {
+  const v = buildClaimFormValues({ customer, insurer: 'DB손해보험', claimDate: '2026-12-23' })
+  let items = null
+  const res = await buildFilledClaimFormPdf(
+    dbForm,
+    v,
+    {
+      download: async () => ({ ok: true, data: new ArrayBuffer(4) }),
+      fill: async (_original, it) => {
+        items = it
+        return new Uint8Array([1])
+      }
+    },
+    { consentChecks: true, signatureDataUrl: DUMMY_SIG }
+  )
+  assert.equal(res.ok, true)
+  assert.equal(items.filter((i) => i.kind === 'check').length, 11)
+  assert.equal(items.filter((i) => i.kind === 'signature').length, 6)
 })
 
 test('buildFilledClaimFormPdf — 양식 다운로드 실패·빈 값·채우기 실패를 오류로 돌려준다', async () => {
