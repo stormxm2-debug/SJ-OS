@@ -50,7 +50,7 @@ Copy-Item .env.example .env
 notepad .env
 ```
 
-- `SJ_STAFF_EMAIL`, `SJ_STAFF_PASSWORD` — SJ-OS 총무/대표 계정
+- `SJ_STAFF_PHONE`, `SJ_STAFF_PASSWORD` — SJ-OS 총무/대표 계정 (앱에 로그인할 때 쓰는 휴대폰 번호)
 - `KB_LOGIN_ID`, `KB_LOGIN_PASSWORD` — KB스마트비서 아이디/비밀번호
 - `KB_LOGIN_BIRTH` — KB 로그인 화면의 생년월일 칸 (평소 입력하는 형식 그대로)
 - (선택) `KB_SIGNATURE_FILE=./signature.png` — 투명 배경 PNG 서명 파일을 워커 폴더에 두면 서명 칸까지 채워집니다.

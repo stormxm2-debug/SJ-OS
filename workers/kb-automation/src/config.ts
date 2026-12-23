@@ -17,6 +17,9 @@ export const DEFAULT_SUPABASE_ANON_KEY =
 export interface WorkerConfig {
   supabaseUrl: string
   supabaseAnonKey: string
+  /** SJ-OS 로그인 휴대폰 번호 — 직원 계정은 휴대폰 번호로 만들어진다. */
+  staffPhone: string
+  /** 이메일 계정이 따로 있을 때만 사용 (staffPhone 이 있으면 무시). */
   staffEmail: string
   staffPassword: string
   /** 안전 스위치 — 기본 true. true 면 실제 제출/팩스/상태변경을 절대 하지 않는다. */
@@ -122,6 +125,7 @@ export function loadConfig(
   return {
     supabaseUrl: String(env.SJ_SUPABASE_URL ?? '').trim() || DEFAULT_SUPABASE_URL,
     supabaseAnonKey: String(env.SJ_SUPABASE_ANON_KEY ?? '').trim() || DEFAULT_SUPABASE_ANON_KEY,
+    staffPhone: String(env.SJ_STAFF_PHONE ?? '').trim(),
     staffEmail: String(env.SJ_STAFF_EMAIL ?? '').trim(),
     staffPassword: String(env.SJ_STAFF_PASSWORD ?? ''),
     dryRun,
@@ -154,7 +158,8 @@ export function describeConfig(cfg: WorkerConfig): string {
     `KB계정ID=${cfg.loginId ? '설정됨' : '미설정'}`,
     `KB인증정보=${cfg.loginPassword ? '설정됨' : '미설정'}`,
     `KB생년월일=${cfg.loginBirth ? '설정됨' : '미설정'}`,
-    `SJ계정=${cfg.staffEmail ? '설정됨' : '미설정'}`,
+    `SJ계정=${cfg.staffPhone ? '설정됨(휴대폰)' : cfg.staffEmail ? '설정됨(이메일)' : '미설정'}`,
+    `SJ비밀번호=${cfg.staffPassword ? '설정됨' : '미설정'}`,
     `서명파일=${existsSync(cfg.signatureFile) ? '있음' : '없음'}`
   ].join(' · ')
 }

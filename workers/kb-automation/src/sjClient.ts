@@ -3,6 +3,7 @@ import {
   REGISTRATION_CONSENT_KB_TARGET,
   REGISTRATION_FAX_DEFAULTS
 } from '../../../src/shared/insurance/registrationConsentFax'
+import { normalizeKoreanPhoneNumber } from '../../../src/shared/phone'
 import type { Logger } from './logger'
 
 /**
@@ -445,11 +446,32 @@ export function createSjClient(deps: SjClientDeps) {
 
 export type SjClient = ReturnType<typeof createSjClient>
 
+export type StaffCredentials = { phone: string; password: string } | { email: string; password: string }
+
+/** SJ-OS 로그인 값 — 앱 로그인 화면과 같은 규칙으로 휴대폰 번호(+8210…)를 만든다. 휴대폰이 이메일보다 우선. */
+export function buildStaffCredentials(input: {
+  staffPhone?: string
+  staffEmail?: string
+  staffPassword: string
+}): StaffCredentials {
+  const password = input.staffPassword
+  if (input.staffPhone && password) {
+    const phone = normalizeKoreanPhoneNumber(input.staffPhone)
+    if (!phone.ok || !phone.value) {
+      throw new Error('.env 의 SJ_STAFF_PHONE 형식이 올바르지 않습니다. 010 으로 시작하는 휴대폰 번호를 넣어 주세요.')
+    }
+    return { phone: phone.value, password }
+  }
+  if (input.staffEmail && password) return { email: input.staffEmail, password }
+  throw new Error('SJ_STAFF_PHONE / SJ_STAFF_PASSWORD 가 .env 에 없습니다. SJ-OS 계정으로 로그인해야 합니다.')
+}
+
 /** Supabase JS 로 실제 클라이언트를 만든다 (동적 import — 테스트 번들에서 supabase-js 가 필요 없게). */
 export async function connectSjClient(opts: {
   supabaseUrl: string
   supabaseAnonKey: string
-  staffEmail: string
+  staffPhone?: string
+  staffEmail?: string
   staffPassword: string
   dryRun: boolean
   functionsUrl?: string
@@ -463,13 +485,7 @@ export async function connectSjClient(opts: {
   })
   let userId: string | null = null
   if (opts.login !== false) {
-    if (!opts.staffEmail || !opts.staffPassword) {
-      throw new Error('SJ_STAFF_EMAIL / SJ_STAFF_PASSWORD 가 .env 에 없습니다. SJ-OS 계정으로 로그인해야 합니다.')
-    }
-    const { data, error } = await client.auth.signInWithPassword({
-      email: opts.staffEmail,
-      password: opts.staffPassword
-    })
+    const { data, error } = await client.auth.signInWithPassword(buildStaffCredentials(opts))
     if (error || !data?.session) {
       throw new Error(`SJ-OS 로그인 실패: ${error?.message ?? '세션 없음'}`)
     }

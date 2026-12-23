@@ -88,6 +88,7 @@ const {
   otherInsurersInRegistration,
   pickFreshOtp,
   createSjClient,
+  buildStaffCredentials,
   KB_CONSENT_TARGET,
   KB_CONSENT_FAX,
   KB_CONSENT_FAX_DIGITS,
@@ -771,4 +772,16 @@ test('dryRunOnly — 시험 실행 전용 흐름은 DRY_RUN=false 로 실행할 
   assert.equal(isLiveRunBlocked({ dryRunOnly: true }, false), true)
   assert.equal(isLiveRunBlocked({ dryRunOnly: true }, true), false)
   assert.equal(isLiveRunBlocked({}, false), false)
+})
+
+test('SJ-OS 로그인 — 휴대폰 번호를 앱과 같은 +8210 형식으로 보내고 이메일보다 우선한다', () => {
+  for (const staffPhone of ['01000000000', '010-0000-0000', '+821000000000']) {
+    assert.deepEqual(buildStaffCredentials({ staffPhone, staffEmail: 'a@example.com', staffPassword: 'pw' }), {
+      phone: '+821000000000',
+      password: 'pw'
+    })
+  }
+  assert.deepEqual(buildStaffCredentials({ staffEmail: 'a@example.com', staffPassword: 'pw' }), { email: 'a@example.com', password: 'pw' })
+  assert.throws(() => buildStaffCredentials({ staffPhone: '123', staffPassword: 'pw' }), /SJ_STAFF_PHONE/)
+  assert.throws(() => buildStaffCredentials({ staffPhone: '01000000000', staffPassword: '' }), /SJ_STAFF_PASSWORD/)
 })

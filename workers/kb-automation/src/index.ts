@@ -323,8 +323,8 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     return { ctx: null, args, codes: 2 }
   }
 
-  if (!cfg.staffEmail || !cfg.staffPassword) {
-    logger.error('SJ_STAFF_EMAIL / SJ_STAFF_PASSWORD 가 .env 에 없습니다. SJ-OS 계정으로 로그인해야 대기 목록을 읽을 수 있습니다.')
+  if (!(cfg.staffPhone || cfg.staffEmail) || !cfg.staffPassword) {
+    logger.error('SJ_STAFF_PHONE / SJ_STAFF_PASSWORD 가 .env 에 없습니다. SJ-OS 계정으로 로그인해야 대기 목록을 읽을 수 있습니다.')
     return { ctx: null, args, codes: 2 }
   }
 
@@ -333,6 +333,7 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     connected = await connectSjClient({
       supabaseUrl: cfg.supabaseUrl,
       supabaseAnonKey: cfg.supabaseAnonKey,
+      staffPhone: cfg.staffPhone,
       staffEmail: cfg.staffEmail,
       staffPassword: cfg.staffPassword,
       dryRun: cfg.dryRun,
