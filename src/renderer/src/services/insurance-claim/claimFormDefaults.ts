@@ -6,6 +6,8 @@
  * 순수 모듈(서버·DOM 의존 없음) — 테스트 가능.
  */
 
+import { normalizeInsurerName } from '../../../../shared/insurance/insurerName'
+
 export interface DefaultSlot {
   fieldKey: string
   page: number
@@ -44,12 +46,251 @@ const SAMSUNG_FIRE: DefaultSlot[] = [
   { fieldKey: 'insuredName', page: 0, xf: 0.735, yf: 0.781, sizePt: 10, maxWidthF: 0.155 }
 ]
 
-const DEFAULTS: { match: RegExp; slots: DefaultSlot[] }[] = [{ match: /삼성화재/, slots: SAMSUNG_FIRE }]
+/**
+ * 공식 양식 PDF 1페이지의 실제 pt 좌표(좌상단 원점)를 페이지 크기 비율(0~1)로 바꾼다.
+ * - x, y: 칸 안에서 글자가 시작할 지점(pt)
+ * - maxW: 글자가 넘지 않아야 할 칸 폭(pt)
+ * 양식 미리보기에서 잰 pt 값을 그대로 적어 두면, 페이지 크기가 조금 다른 PDF(A4 595×842 부근)에서도
+ * 같은 칸에 맞게 들어간다.
+ */
+interface PtSlot {
+  fieldKey: string
+  x: number
+  y: number
+  size?: number
+  maxW?: number
+}
+
+function fromPt(pageW: number, pageH: number, rows: PtSlot[]): DefaultSlot[] {
+  const round4 = (v: number): number => Math.round(v * 10000) / 10000
+  return rows.map((r) => {
+    const slot: DefaultSlot = {
+      fieldKey: r.fieldKey,
+      page: 0,
+      xf: round4(r.x / pageW),
+      yf: round4(r.y / pageH),
+      sizePt: r.size ?? 10
+    }
+    if (r.maxW !== undefined) slot.maxWidthF = round4(r.maxW / pageW)
+    return slot
+  })
+}
+
+/**
+ * 현대해상 「보험금청구서(질병·상해)」 1페이지 (595.44×841.68pt)
+ * 주민등록번호 칸에는 6자리(YYMMDD)만, 연락처는 첫 칸부터 전화번호 전체를 넣는다.
+ * 이 양식 1페이지에는 증권번호·진단명 칸이 없다.
+ */
+const HYUNDAI_MARINE: DefaultSlot[] = fromPt(595.44, 841.68, [
+  { fieldKey: 'insuredName', x: 124.7, y: 224.3, size: 10, maxW: 76.6 },
+  { fieldKey: 'insuredBirth6', x: 257.0, y: 224.3, size: 10, maxW: 102.0 },
+  { fieldKey: 'insuredPhone', x: 248.0, y: 291.9, size: 9, maxW: 210.0 },
+  { fieldKey: 'accidentYY', x: 110.0, y: 397.0, size: 10, maxW: 31.0 },
+  { fieldKey: 'accidentMM', x: 156.0, y: 397.0, size: 10, maxW: 36.0 },
+  { fieldKey: 'accidentDD', x: 207.0, y: 397.0, size: 10, maxW: 39.0 },
+  { fieldKey: 'detail', x: 85.1, y: 443.0, size: 9, maxW: 244.0 },
+  { fieldKey: 'hospital', x: 384.4, y: 447.0, size: 10, maxW: 52.0 },
+  { fieldKey: 'bank', x: 89.2, y: 619.6, size: 10, maxW: 93.6 },
+  { fieldKey: 'account', x: 239.5, y: 619.6, size: 10, maxW: 184.5 },
+  { fieldKey: 'accountHolder', x: 481.6, y: 619.6, size: 10, maxW: 81.8 },
+  // 작성일자 "20__ 년" — 앞의 '20'은 인쇄되어 있어 뒤 두 자리만 넣는다.
+  { fieldKey: 'claimYY', x: 109.0, y: 703.8, size: 10, maxW: 31.0 },
+  { fieldKey: 'claimMM', x: 154.0, y: 703.8, size: 10, maxW: 32.0 },
+  { fieldKey: 'claimDD', x: 200.0, y: 703.8, size: 10, maxW: 32.0 }
+])
+
+/** DB손해보험 「보험금 청구서」 1페이지 (595.28×841.89pt) */
+const DB_INSURANCE: DefaultSlot[] = fromPt(595.28, 841.89, [
+  { fieldKey: 'insuredName', x: 148.6, y: 137.65, size: 10, maxW: 85.8 },
+  { fieldKey: 'insuredBirth6', x: 287.7, y: 137.65, size: 10, maxW: 130.7 },
+  { fieldKey: 'insuredPhone', x: 148.6, y: 229.75, size: 10, maxW: 85.8 },
+  { fieldKey: 'accidentYY', x: 110.0, y: 364.0, size: 9, maxW: 35.0 },
+  { fieldKey: 'accidentMM', x: 160.0, y: 364.0, size: 9, maxW: 17.0 },
+  { fieldKey: 'accidentDD', x: 190.0, y: 364.0, size: 9, maxW: 19.0 },
+  { fieldKey: 'diagnosis', x: 372.5, y: 363.55, size: 10, maxW: 190.4 },
+  { fieldKey: 'hospital', x: 372.5, y: 389.05, size: 10, maxW: 190.4 },
+  { fieldKey: 'detail', x: 103.2, y: 414.25, size: 9, maxW: 459.7 },
+  { fieldKey: 'account', x: 171.0, y: 545.45, size: 9, maxW: 167.0 },
+  { fieldKey: 'bank', x: 371.0, y: 545.45, size: 9, maxW: 65.0 },
+  { fieldKey: 'accountHolder', x: 471.0, y: 545.45, size: 9, maxW: 93.0 },
+  { fieldKey: 'claimYYYY', x: 60.0, y: 682.4, size: 10, maxW: 47.0 },
+  { fieldKey: 'claimMM', x: 120.0, y: 682.4, size: 10, maxW: 38.0 },
+  { fieldKey: 'claimDD', x: 171.0, y: 682.4, size: 10, maxW: 38.0 },
+  { fieldKey: 'insuredName', x: 418.0, y: 682.4, size: 10, maxW: 128.0 }
+])
+
+/** KB손해보험 「보험금 청구서(인보험用)」 1페이지 (595.28×841.89pt) */
+const KB_INSURANCE: DefaultSlot[] = fromPt(595.28, 841.89, [
+  { fieldKey: 'insuredName', x: 112.2, y: 100.95, size: 10, maxW: 63.4 },
+  { fieldKey: 'insuredBirth6', x: 232.0, y: 100.95, size: 10, maxW: 137.0 },
+  { fieldKey: 'insuredPhone', x: 129.0, y: 130.6, size: 10, maxW: 95.0 },
+  { fieldKey: 'accidentYY', x: 162.0, y: 417.1, size: 10, maxW: 21.0 },
+  { fieldKey: 'accidentMM', x: 207.0, y: 417.1, size: 10, maxW: 47.0 },
+  { fieldKey: 'accidentDD', x: 279.0, y: 417.1, size: 10, maxW: 47.0 },
+  { fieldKey: 'detail', x: 69.1, y: 444.9, size: 9, maxW: 279.6 },
+  { fieldKey: 'hospital', x: 413.2, y: 448.1, size: 10, maxW: 89.3 },
+  { fieldKey: 'diagnosis', x: 413.2, y: 474.75, size: 10, maxW: 166.3 },
+  { fieldKey: 'bank', x: 114.1, y: 657.2, size: 10, maxW: 75.6 },
+  { fieldKey: 'account', x: 247.3, y: 657.2, size: 10, maxW: 210.6 },
+  { fieldKey: 'accountHolder', x: 509.1, y: 657.2, size: 10, maxW: 69.9 },
+  { fieldKey: 'claimYYYY', x: 22.0, y: 758.1, size: 10, maxW: 44.6 },
+  { fieldKey: 'claimMM', x: 84.0, y: 758.1, size: 10, maxW: 22.6 },
+  { fieldKey: 'claimDD', x: 122.0, y: 758.1, size: 10, maxW: 19.5 },
+  { fieldKey: 'insuredName', x: 190.0, y: 758.1, size: 10, maxW: 113.0 }
+])
+
+/** 메리츠화재 「보험금 청구서」 1페이지 (595×842pt) — 증권번호 칸이 있다. */
+const MERITZ_FIRE: DefaultSlot[] = fromPt(595.0, 842.0, [
+  { fieldKey: 'insuredName', x: 99.0, y: 127.5, size: 10, maxW: 79.0 },
+  { fieldKey: 'insuredBirth6', x: 236.0, y: 127.5, size: 10, maxW: 134.0 },
+  { fieldKey: 'policyNo', x: 99.0, y: 154.5, size: 10, maxW: 79.0 },
+  { fieldKey: 'insuredPhone', x: 236.0, y: 208.5, size: 10, maxW: 282.0 },
+  { fieldKey: 'accidentYY', x: 147.0, y: 408.0, size: 10, maxW: 20.0 },
+  { fieldKey: 'accidentMM', x: 208.0, y: 408.0, size: 10, maxW: 22.0 },
+  { fieldKey: 'accidentDD', x: 271.0, y: 408.0, size: 10, maxW: 22.0 },
+  { fieldKey: 'detail', x: 64.0, y: 433.0, size: 8, maxW: 244.0 },
+  { fieldKey: 'diagnosis', x: 64.0, y: 466.5, size: 9, maxW: 244.0 },
+  { fieldKey: 'hospital', x: 361.0, y: 466.5, size: 9, maxW: 74.0 },
+  { fieldKey: 'bank', x: 70.0, y: 615.5, size: 10, maxW: 74.0 },
+  { fieldKey: 'accountHolder', x: 193.0, y: 615.5, size: 10, maxW: 74.0 },
+  { fieldKey: 'account', x: 85.0, y: 643.0, size: 10, maxW: 380.0 },
+  { fieldKey: 'claimYYYY', x: 135.0, y: 759.0, size: 9, maxW: 32.0 },
+  { fieldKey: 'claimMM', x: 181.0, y: 759.0, size: 9, maxW: 19.0 },
+  { fieldKey: 'claimDD', x: 212.0, y: 759.0, size: 9, maxW: 17.0 },
+  { fieldKey: 'insuredName', x: 277.0, y: 754.5, size: 9, maxW: 60.0 }
+])
+
+/**
+ * 한화손해보험 「보험금 청구서」 1페이지 (595.28×841.89pt)
+ * 캐롯손해보험도 같은 한화 양식을 쓰므로 함께 매칭한다.
+ * 이 양식 1페이지에는 증권번호·진단명 칸이 없다.
+ */
+const HANWHA_FIRE: DefaultSlot[] = fromPt(595.28, 841.89, [
+  { fieldKey: 'insuredName', x: 114.6, y: 102.7, size: 10, maxW: 133.7 },
+  { fieldKey: 'insuredBirth6', x: 121.8, y: 124.55, size: 9, maxW: 101.2 },
+  { fieldKey: 'insuredPhone', x: 120.0, y: 146.4, size: 8, maxW: 212.0 },
+  { fieldKey: 'accidentYY', x: 164.0, y: 281.2, size: 9, maxW: 24.7 },
+  { fieldKey: 'accidentMM', x: 210.0, y: 281.2, size: 9, maxW: 27.7 },
+  { fieldKey: 'accidentDD', x: 261.0, y: 281.2, size: 9, maxW: 27.8 },
+  { fieldKey: 'detail', x: 114.6, y: 363.0, size: 9, maxW: 197.2 },
+  { fieldKey: 'hospital', x: 399.0, y: 363.0, size: 9, maxW: 59.0 },
+  { fieldKey: 'bank', x: 112.0, y: 481.25, size: 10, maxW: 102.3 },
+  { fieldKey: 'account', x: 304.6, y: 481.8, size: 8, maxW: 249.9 },
+  { fieldKey: 'accountHolder', x: 112.0, y: 500.2, size: 10, maxW: 102.3 },
+  { fieldKey: 'claimYYYY', x: 115.0, y: 690.3, size: 10, maxW: 51.0 },
+  { fieldKey: 'claimMM', x: 183.0, y: 690.3, size: 10, maxW: 27.0 },
+  { fieldKey: 'claimDD', x: 225.0, y: 690.3, size: 10, maxW: 27.0 },
+  { fieldKey: 'insuredName', x: 401.0, y: 690.3, size: 10, maxW: 119.0 }
+])
+
+/** 흥국화재 「보험금 청구서」 1페이지 (595×842pt) — 사고일시는 한 칸에 날짜 전체를 넣는다. */
+const HEUNGKUK_FIRE: DefaultSlot[] = fromPt(595.0, 842.0, [
+  { fieldKey: 'insuredName', x: 169.8, y: 119.5, size: 10, maxW: 102.3 },
+  { fieldKey: 'insuredBirth6', x: 399.8, y: 119.5, size: 10, maxW: 122.5 },
+  { fieldKey: 'insuredPhone', x: 169.8, y: 141.5, size: 10, maxW: 102.3 },
+  { fieldKey: 'accountHolder', x: 169.8, y: 186.5, size: 10, maxW: 102.3 }, // 보상관련 안내처 성명
+  { fieldKey: 'insuredPhone', x: 169.8, y: 207.5, size: 10, maxW: 102.3 }, // 보상관련 안내처 연락처
+  { fieldKey: 'accidentDate', x: 104.2, y: 281.5, size: 9.5, maxW: 181.0 },
+  { fieldKey: 'detail', x: 104.2, y: 305.0, size: 9, maxW: 461.5 },
+  { fieldKey: 'diagnosis', x: 104.2, y: 327.5, size: 10, maxW: 181.0 },
+  { fieldKey: 'hospital', x: 359.2, y: 327.5, size: 10, maxW: 206.5 },
+  { fieldKey: 'bank', x: 174.2, y: 423.5, size: 10, maxW: 79.0 },
+  { fieldKey: 'account', x: 309.2, y: 423.5, size: 10, maxW: 114.0 },
+  { fieldKey: 'accountHolder', x: 479.2, y: 423.5, size: 10, maxW: 86.5 },
+  { fieldKey: 'claimYYYY', x: 155.0, y: 733.5, size: 10, maxW: 46.0 },
+  { fieldKey: 'claimMM', x: 220.0, y: 733.5, size: 10, maxW: 29.0 },
+  { fieldKey: 'claimDD', x: 275.0, y: 733.5, size: 10, maxW: 31.0 },
+  { fieldKey: 'insuredName', x: 420.0, y: 733.5, size: 10, maxW: 120.0 }
+])
+
+/**
+ * 롯데손해보험 「보험금 청구서」 1페이지 (595×842pt)
+ * 이 양식 1페이지에는 증권번호·병원명·진단명 칸이 없다(진단은 청구사유 체크항목만).
+ */
+const LOTTE_FIRE: DefaultSlot[] = fromPt(595.0, 842.0, [
+  { fieldKey: 'insuredName', x: 131.6, y: 324.25, size: 8.5, maxW: 79.0 },
+  { fieldKey: 'insuredBirth6', x: 256.3, y: 324.25, size: 8.5, maxW: 80.2 },
+  { fieldKey: 'insuredPhone', x: 382.1, y: 324.25, size: 8.5, maxW: 66.2 },
+  { fieldKey: 'accountHolder', x: 131.6, y: 338.45, size: 8.5, maxW: 81.0 }, // 수익자(청구자) 성명
+  { fieldKey: 'accidentYY', x: 141.0, y: 197.2, size: 8.5, maxW: 14.0 },
+  { fieldKey: 'accidentMM', x: 170.0, y: 197.2, size: 8.5, maxW: 14.0 },
+  { fieldKey: 'accidentDD', x: 199.0, y: 197.2, size: 8.5, maxW: 14.0 },
+  { fieldKey: 'detail', x: 131.6, y: 212.1, size: 8.5, maxW: 204.9 },
+  { fieldKey: 'bank', x: 162.7, y: 426.35, size: 8.5, maxW: 124.1 },
+  { fieldKey: 'account', x: 328.0, y: 426.35, size: 8.5, maxW: 126.1 },
+  { fieldKey: 'accountHolder', x: 494.1, y: 426.35, size: 8.5, maxW: 80.1 },
+  { fieldKey: 'claimYYYY', x: 205.0, y: 655.9, size: 8.5, maxW: 67.0 },
+  { fieldKey: 'claimMM', x: 286.0, y: 655.9, size: 8.5, maxW: 25.0 },
+  { fieldKey: 'claimDD', x: 324.0, y: 655.9, size: 8.5, maxW: 25.0 }
+])
+
+/** 하나손해보험 「보험금청구서(상해/질병용)」 1페이지 (595.32×841.92pt) — 사고(발병)일은 한 칸에 날짜 전체를 넣는다. */
+const HANA_FIRE: DefaultSlot[] = fromPt(595.32, 841.92, [
+  { fieldKey: 'insuredName', x: 146.1, y: 181.8, size: 9, maxW: 135.8 },
+  { fieldKey: 'insuredBirth6', x: 358.7, y: 181.8, size: 9, maxW: 210.3 },
+  { fieldKey: 'insuredPhone', x: 358.7, y: 233.8, size: 9, maxW: 210.3 },
+  { fieldKey: 'accidentDate', x: 103.5, y: 364.1, size: 9, maxW: 164.3 },
+  { fieldKey: 'detail', x: 103.5, y: 381.25, size: 9, maxW: 462.5 },
+  { fieldKey: 'hospital', x: 103.5, y: 398.65, size: 9, maxW: 164.3 },
+  { fieldKey: 'diagnosis', x: 344.5, y: 398.65, size: 9, maxW: 221.5 },
+  { fieldKey: 'account', x: 149.0, y: 504.2, size: 9, maxW: 163.0 },
+  { fieldKey: 'bank', x: 347.0, y: 504.2, size: 9, maxW: 107.0 },
+  { fieldKey: 'accountHolder', x: 491.0, y: 504.2, size: 9, maxW: 75.0 },
+  // 작성일 "20__ 년" — 앞의 '20'은 인쇄되어 있어 뒤 두 자리만 넣는다.
+  { fieldKey: 'claimYY', x: 88.0, y: 737.5, size: 10, maxW: 38.0 },
+  { fieldKey: 'claimMM', x: 143.0, y: 737.5, size: 10, maxW: 39.0 },
+  { fieldKey: 'claimDD', x: 198.0, y: 737.5, size: 10, maxW: 35.0 },
+  { fieldKey: 'insuredName', x: 418.0, y: 737.5, size: 10, maxW: 107.0 }
+])
+
+/** NH농협손해보험 「보험금 청구서」 1페이지 (595.44×841.68pt) */
+const NH_FIRE: DefaultSlot[] = fromPt(595.44, 841.68, [
+  { fieldKey: 'insuredName', x: 152.0, y: 169.55, size: 10, maxW: 117.7 },
+  { fieldKey: 'insuredBirth6', x: 355.4, y: 169.5, size: 9, maxW: 86.3 },
+  { fieldKey: 'insuredPhone', x: 355.4, y: 273.35, size: 10, maxW: 201.2 },
+  { fieldKey: 'accidentYY', x: 170.5, y: 460.5, size: 9, maxW: 11.3 },
+  { fieldKey: 'accidentMM', x: 205.0, y: 460.5, size: 9, maxW: 28.0 },
+  { fieldKey: 'accidentDD', x: 255.9, y: 460.5, size: 9, maxW: 27.4 },
+  { fieldKey: 'detail', x: 100.2, y: 486.4, size: 9, maxW: 196.0 },
+  { fieldKey: 'diagnosis', x: 100.2, y: 514.2, size: 10, maxW: 194.0 },
+  { fieldKey: 'hospital', x: 370.0, y: 514.2, size: 10, maxW: 57.0 },
+  { fieldKey: 'bank', x: 99.9, y: 588.85, size: 9, maxW: 51.5 },
+  { fieldKey: 'accountHolder', x: 213.0, y: 588.85, size: 9, maxW: 53.8 },
+  { fieldKey: 'account', x: 119.3, y: 608.5, size: 9, maxW: 289.7 },
+  { fieldKey: 'claimYYYY', x: 95.0, y: 703.2, size: 10, maxW: 39.0 },
+  { fieldKey: 'claimMM', x: 150.0, y: 703.2, size: 10, maxW: 19.0 },
+  { fieldKey: 'claimDD', x: 183.0, y: 703.2, size: 10, maxW: 18.0 },
+  { fieldKey: 'insuredName', x: 482.0, y: 703.2, size: 10, maxW: 33.0 }
+])
+
+/**
+ * 보험사별 기본 위치 목록 — 보험사명은 normalizeInsurerName 기준 키로 비교한다.
+ * (예: 'DB'·'동부화재' → 'db손해', 'NH'·'농협손보' → '농협손해', '캐롯손해보험' → '캐롯손해')
+ * 손해보험과 생명보험은 정규화 키가 달라 섞이지 않는다(삼성화재 ≠ 삼성생명).
+ */
+const DEFAULT_ENTRIES: { names: string[]; slots: DefaultSlot[] }[] = [
+  { names: ['삼성화재', '삼성화재해상보험'], slots: SAMSUNG_FIRE },
+  { names: ['현대해상', '현대해상화재보험'], slots: HYUNDAI_MARINE },
+  { names: ['DB손해보험', 'DB손보', 'DB', '동부화재'], slots: DB_INSURANCE },
+  { names: ['KB손해보험', 'KB손보', 'KB'], slots: KB_INSURANCE },
+  { names: ['메리츠화재', '메리츠'], slots: MERITZ_FIRE },
+  { names: ['한화손해보험', '한화손보', '캐롯손해보험', '캐롯'], slots: HANWHA_FIRE },
+  { names: ['흥국화재', '흥국'], slots: HEUNGKUK_FIRE },
+  { names: ['롯데손해보험', '롯데손해', '롯데'], slots: LOTTE_FIRE },
+  { names: ['하나손해보험', '하나손해'], slots: HANA_FIRE },
+  { names: ['NH농협손해보험', '농협손해보험', '농협손보', 'NH농협', 'NH', '농협'], slots: NH_FIRE }
+]
+
+const NORMALIZED_DEFAULTS = DEFAULT_ENTRIES.map((entry) => ({
+  keys: new Set(entry.names.map((n) => normalizeInsurerName(n)).filter(Boolean)),
+  slots: entry.slots
+}))
 
 /** 보험사 이름에 맞는 기본 위치(없으면 빈 배열). */
 export function defaultClaimTemplate(insurer: string): DefaultSlot[] {
-  const key = (insurer ?? '').replace(/\s/g, '')
-  return DEFAULTS.find((d) => d.match.test(key))?.slots ?? []
+  const norm = normalizeInsurerName(insurer ?? '')
+  if (!norm) return []
+  return NORMALIZED_DEFAULTS.find((d) => d.keys.has(norm))?.slots ?? []
 }
 
 /**
@@ -91,6 +332,7 @@ export function birthToYYMMDD(raw: string): string | undefined {
 /**
  * 입력값에 양식 칸 모양에 맞춘 파생 값을 더한다.
  * 예) 사고일 2026.12.03 → accidentYY '26' · accidentMM '12' · accidentDD '03'
+ *     청구일 2026.12.23 → claimYYYY '2026' · claimYY '26' · claimMM '12' · claimDD '23'
  */
 export function expandClaimValues(values: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = { ...values }
@@ -103,6 +345,7 @@ export function expandClaimValues(values: Record<string, string>): Record<string
   const claim = splitDate(values.claimDate ?? '')
   if (claim) {
     out.claimYYYY = claim.y
+    out.claimYY = claim.y.slice(2)
     out.claimMM = claim.m
     out.claimDD = claim.d
   }
