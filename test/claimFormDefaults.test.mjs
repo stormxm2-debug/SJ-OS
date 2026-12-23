@@ -22,13 +22,18 @@ test('삼성화재는 기본 위치가 있고, 좌표는 모두 페이지 안(0~
   const slots = defaultClaimTemplate('삼성 화재')
   assert.ok(slots.length >= 10)
   for (const s of slots) {
-    assert.equal(s.page, 0)
     assert.ok(s.xf > 0 && s.xf < 1 && s.yf > 0 && s.yf < 1, s.fieldKey)
     // 칸 폭이 있으면 0보다 크고 페이지 오른쪽 밖으로 나가지 않는다
     if (s.maxWidthF !== undefined) {
       assert.ok(s.maxWidthF > 0 && s.xf + s.maxWidthF <= 1, s.fieldKey)
     }
+    if (s.kind === 'signature') {
+      assert.ok(s.widthF > 0 && s.heightF > 0, s.fieldKey)
+      assert.ok(s.xf + s.widthF <= 1 && s.yf + s.heightF <= 1, s.fieldKey)
+    }
   }
+  // 글자 칸은 1페이지에만 있다(동의 체크·서명은 2쪽 이후에도 있다)
+  for (const s of slots.filter((s) => !s.kind || s.kind === 'text')) assert.equal(s.page, 0)
 })
 
 test('기본 위치가 없는 보험사는 빈 배열', () => {
@@ -208,6 +213,86 @@ test('mergeClaimTemplate — DB손보 이전 버전 저장 템플릿(insuredBirt
   const newSaved = [{ fieldKey: 'insuredRrn', page: 0, xf: 0.5, yf: 0.2 }]
   const mergedNew = mergeClaimTemplate(newSaved, defaultClaimTemplate('DB손해보험'))
   assert.equal(mergedNew.find((s) => s.fieldKey === 'insuredRrn')?.xf, 0.5)
+})
+
+const NONLIFE8 = ['삼성화재', '현대해상', 'KB손해보험', '메리츠화재', '한화손해보험', '흥국화재', '하나손해보험', 'NH농협손해보험']
+const PAGE_W = { 삼성화재: 595.28, 현대해상: 595.44, KB손해보험: 595.28, 메리츠화재: 595.0, 한화손해보험: 595.28, 흥국화재: 595.0, 하나손해보험: 595.32, NH농협손해보험: 595.44 }
+// 양식 원문 PDF 전 페이지를 직접 측정한 동의함 □ 체크 수 · 서명란 수 (2026-12-23)
+const EXPECT_CHECKS = { 삼성화재: 12, 현대해상: 10, KB손해보험: 11, 메리츠화재: 11, 한화손해보험: 10, 흥국화재: 13, 하나손해보험: 11, NH농협손해보험: 11 }
+const EXPECT_SIGS = { 삼성화재: 9, 현대해상: 2, KB손해보험: 5, 메리츠화재: 5, 한화손해보험: 4, 흥국화재: 5, 하나손해보험: 9, NH농협손해보험: 3 }
+const EXPECT_CHECK_PAGES = {
+  삼성화재: [1, 1, 1, 3, 3, 3, 3, 4, 4, 4, 5, 5],
+  현대해상: [1, 1, 1, 2, 2, 2, 3, 3, 3, 3],
+  KB손해보험: [1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+  메리츠화재: [1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+  한화손해보험: [1, 1, 1, 2, 2, 2, 2, 2, 2, 2],
+  흥국화재: [1, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4],
+  하나손해보험: [1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4],
+  NH농협손해보험: [1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4]
+}
+const EXPECT_SIG_PAGES = {
+  삼성화재: [0, 0, 0, 4, 4, 4, 5, 5, 5],
+  현대해상: [0, 3],
+  KB손해보험: [0, 0, 3, 3, 3],
+  메리츠화재: [0, 3, 3, 3, 3],
+  한화손해보험: [0, 0, 2, 2],
+  흥국화재: [0, 3, 3, 4, 4],
+  하나손해보험: [0, 0, 0, 0, 0, 4, 4, 4, 4],
+  NH농협손해보험: [0, 4, 4]
+}
+
+test('손보 8곳: 주민번호 칸이 insuredRrn 이고 990419-1234567 14자를 여유 있게 수용한다', () => {
+  for (const insurer of NONLIFE8) {
+    const slots = defaultClaimTemplate(insurer)
+    const rrn = slots.find((s) => s.fieldKey === 'insuredRrn' && (!s.kind || s.kind === 'text'))
+    assert.ok(rrn, `${insurer}:insuredRrn`)
+    // 더 이상 앞 6자리 전용(insuredBirth6) 칸을 쓰지 않는다
+    assert.ok(!slots.some((s) => s.fieldKey === 'insuredBirth6'), insurer)
+    // NanumGothic 실측: 14자 = 82.41pt(10pt) / 74.17pt(9pt) — 칸 폭에 15pt 이상 여유
+    const textPt = rrn.sizePt <= 9 ? 74.17 : 82.41
+    const maxWidthPt = rrn.maxWidthF * PAGE_W[insurer]
+    assert.ok(maxWidthPt >= textPt + 15, `${insurer}: ${maxWidthPt.toFixed(1)}pt vs ${textPt}pt`)
+  }
+})
+
+test('손보 8곳: 동의함 □ 체크·서명란이 원문 PDF 실측 수와 페이지에 맞게 등록되어 있다', () => {
+  for (const insurer of NONLIFE8) {
+    const slots = defaultClaimTemplate(insurer)
+    const checks = slots.filter((s) => s.kind === 'check')
+    const sigs = slots.filter((s) => s.kind === 'signature')
+    assert.equal(checks.length, EXPECT_CHECKS[insurer], `${insurer}:check 수`)
+    assert.equal(sigs.length, EXPECT_SIGS[insurer], `${insurer}:signature 수`)
+    assert.deepEqual(checks.map((s) => s.page).sort((a, b) => a - b), EXPECT_CHECK_PAGES[insurer], `${insurer}:check 페이지`)
+    assert.deepEqual(sigs.map((s) => s.page).sort((a, b) => a - b), EXPECT_SIG_PAGES[insurer], `${insurer}:signature 페이지`)
+    for (const s of checks) {
+      assert.equal(s.fieldKey, 'consentCheck')
+      assert.ok(s.xf > 0 && s.xf < 1 && s.yf > 0 && s.yf < 1, `${insurer}:check`)
+      assert.ok(s.sizePt >= 4 && s.sizePt <= 20, `${insurer}:check 크기`)
+    }
+    for (const s of sigs) {
+      assert.equal(s.fieldKey, 'signature')
+      assert.ok(s.widthF > 0 && s.heightF > 0, `${insurer}:signature 칸`)
+      assert.ok(s.xf + s.widthF <= 1 && s.yf + s.heightF <= 1, `${insurer}:signature 페이지 안`)
+    }
+  }
+})
+
+test('손보 8곳: 이전 저장 템플릿(insuredBirth6)은 주민번호 전체·동의 체크·서명이 든 새 기본 배치로 갈아탄다', () => {
+  for (const insurer of NONLIFE8) {
+    const oldSaved = [
+      { fieldKey: 'insuredName', page: 0, xf: 0.24, yf: 0.16 },
+      { fieldKey: 'insuredBirth6', page: 0, xf: 0.48, yf: 0.16 }
+    ]
+    const merged = mergeClaimTemplate(oldSaved, defaultClaimTemplate(insurer))
+    assert.ok(!merged.some((s) => s.fieldKey === 'insuredBirth6'), insurer)
+    assert.ok(merged.some((s) => s.fieldKey === 'insuredRrn'), insurer)
+    assert.equal(merged.filter((s) => s.kind === 'check').length, EXPECT_CHECKS[insurer], insurer)
+    assert.equal(merged.filter((s) => s.kind === 'signature').length, EXPECT_SIGS[insurer], insurer)
+    // 새 저장본(insuredRrn 포함)은 저장된 위치를 그대로 우선한다
+    const newSaved = [{ fieldKey: 'insuredRrn', page: 0, xf: 0.5, yf: 0.2 }]
+    const mergedNew = mergeClaimTemplate(newSaved, defaultClaimTemplate(insurer))
+    assert.equal(mergedNew.find((s) => s.fieldKey === 'insuredRrn')?.xf, 0.5, insurer)
+  }
 })
 
 test('보험사 별칭(DB·KB·NH·동부화재·캐롯 등)도 같은 기본 위치로 매칭한다', () => {
