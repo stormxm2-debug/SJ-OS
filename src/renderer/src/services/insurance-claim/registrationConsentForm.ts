@@ -63,6 +63,13 @@ export function buildRegistrationConsentItems(
   return buildClaimFormItems(slots, valueMap, opts)
 }
 
+/**
+ * 보안(암호화)된 PDF 는 pdf-lib 가 복호화하지 못해, 채우면 열리지 않거나 체크·서명이 빠진 파일이 된다.
+ * 깨진 동의서가 팩스로 나가지 않도록 채우기 전에 멈춘다.
+ */
+export const PROTECTED_CONSENT_PDF_MESSAGE =
+  '보안이 걸린 PDF라 체크·서명을 넣을 수 없습니다. 동의서를 인쇄 → "Microsoft Print to PDF"로 다시 저장해서 사용해 주세요.'
+
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(bytes.byteLength)
   copy.set(bytes)
@@ -88,6 +95,10 @@ export async function buildRegistrationConsentPdf(
   if (items.length === 0) throw new Error('동의서에 채울 항목이 없습니다.')
 
   const original = pdfBytes instanceof Uint8Array ? toArrayBuffer(pdfBytes) : pdfBytes
-  const fill = opts.fill ?? (await import('@renderer/services/files/pdfFill')).fillPdf
-  return fill(original, items)
+  if (opts.fill) return opts.fill(original, items)
+  const { PDFDocument } = await import('pdf-lib')
+  if ((await PDFDocument.load(original, { ignoreEncryption: true })).isEncrypted) {
+    throw new Error(PROTECTED_CONSENT_PDF_MESSAGE)
+  }
+  return (await import('@renderer/services/files/pdfFill')).fillPdf(original, items)
 }

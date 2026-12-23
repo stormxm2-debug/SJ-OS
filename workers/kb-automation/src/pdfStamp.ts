@@ -6,7 +6,8 @@ import fontkit from '@pdf-lib/fontkit'
 import { fitClaimText } from '../../../src/renderer/src/services/files/pdfTextLayout'
 import {
   buildRegistrationConsentValues,
-  buildRegistrationConsentItems
+  buildRegistrationConsentItems,
+  PROTECTED_CONSENT_PDF_MESSAGE
 } from '../../../src/renderer/src/services/insurance-claim/registrationConsentForm'
 import { REGISTRATION_CONSENT_SLOTS } from '../../../src/renderer/src/services/insurance-claim/registrationConsentDefaults'
 import type { FillItem } from '../../../src/renderer/src/services/files/pdfFill'
@@ -109,6 +110,7 @@ export async function stampConsentPdf(
   }
 
   const doc = await PDFDocument.load(input, { ignoreEncryption: true })
+  if (doc.isEncrypted) throw new Error(PROTECTED_CONSENT_PDF_MESSAGE)
   const pages = doc.getPages()
 
   // 한글 텍스트(작성일 3칸)가 있으면 나눔고딕을 통째로 임베드 (앱 pdfFill 과 동일 — subset:false)

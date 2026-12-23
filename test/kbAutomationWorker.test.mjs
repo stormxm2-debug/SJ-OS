@@ -803,3 +803,11 @@ test('SJ-OS 로그인 실패 안내 — 번호 미등록과 암호 불일치를 
     assert.equal(maskSensitive(text), text)
   }
 })
+
+test('stampConsentPdf — 보안(암호화) PDF 는 채웠다고 하지 않고 안내와 함께 멈춘다', async () => {
+  const doc = await PDFDocument.create()
+  for (let i = 0; i < 3; i += 1) doc.addPage([595, 842])
+  doc.context.trailerInfo.Encrypt = doc.context.obj({ Filter: 'Standard', V: 1, R: 2, P: -4 })
+  const bytes = await doc.save({ useObjectStreams: false })
+  await assert.rejects(() => stampConsentPdf(bytes, { fontPath: FONT_PATH }), /보안이 걸린 PDF.*Microsoft Print to PDF/)
+})
