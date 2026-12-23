@@ -23,7 +23,8 @@ import {
   History,
   ChevronDown,
   ChevronUp,
-  Hourglass
+  Hourglass,
+  ArrowRight
 } from 'lucide-react'
 import {
   generateAppeal,
@@ -54,6 +55,16 @@ import {
   type PolicyTerm
 } from '@renderer/services/insurance-claim/policyTermsService'
 import { getHubCustomer, setHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
+import { useNavigation } from '@renderer/navigation/NavigationContext'
+import {
+  addClaimAttachedFiles,
+  applyAssistantResultToWorkspace,
+  clearClaimAttachedFiles,
+  isClaimDocFile,
+  removeClaimAttachedFile,
+  requestClaimFormTab,
+  useClaimWorkspace
+} from '@renderer/services/insurance-claim/claimWorkspaceStore'
 import InsuranceHubBar from '@renderer/components/insurance-hub/InsuranceHubBar'
 import type { CustomerRecord } from '@shared/commercial/models'
 import ClaimFaxPanel from '@renderer/components/insurance-claim/ClaimFaxPanel'
@@ -87,8 +98,11 @@ const DOC_TYPE_STYLE: Record<string, string> = {
 
 export default function InsuranceClaimAssistantPage(): JSX.Element {
   const { session } = useSession()
+  const { navigate } = useNavigation()
+  // 첨부 서류는 ③ 보험금 청구서 Step 3 와 공유하는 공용 메모리 저장소에만 둔다(localStorage·DB 저장 금지).
+  const ws = useClaimWorkspace()
+  const files = ws.attachedFiles
   const [phase, setPhase] = useState<Phase>('upload')
-  const [files, setFiles] = useState<File[]>([])
   const [dragOver, setDragOver] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -221,22 +235,9 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     return mine.filter((c) => c.name.toLowerCase().includes(q) || (c.phone ?? '').includes(q)).slice(0, 8)
   }, [customers, customerQuery, session.id])
 
-  const supported = (f: File): boolean => f.type === 'application/pdf' || f.type.startsWith('image/')
-
   const addFiles = (incoming: FileList | File[]): void => {
-    const ok = Array.from(incoming).filter(supported)
-    setFiles((prev) => {
-      const seen = new Set(prev.map((f) => `${f.name}:${f.size}`))
-      const merged = [...prev]
-      for (const f of ok) {
-        const key = `${f.name}:${f.size}`
-        if (!seen.has(key)) {
-          seen.add(key)
-          merged.push(f)
-        }
-      }
-      return merged
-    })
+    const ok = Array.from(incoming).filter(isClaimDocFile)
+    if (ok.length > 0) addClaimAttachedFiles(ok)
   }
 
   const onPick = (e: ChangeEvent<HTMLInputElement>): void => {
@@ -324,7 +325,8 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
       policyTerms: terms.map((t) => ({ id: t.id, insurer: t.insurer, summary: t.summary, filePath: t.filePath })),
       forcedTermIds
     })
-    setFiles([])
+    // 분석 작업에 원본 File[] 을 넘긴 뒤 공용 저장소의 첨부 목록은 비운다(서류는 메모리 전용).
+    clearClaimAttachedFiles()
     setForcedTermIds([])
     setPastResult(null)
     setAppeal(null)
@@ -377,7 +379,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
   const reset = (): void => {
     setPhase('upload')
-    setFiles([])
+    clearClaimAttachedFiles()
     setPastResult(null)
     setViewJobId(null)
     setAppeal(null)
@@ -396,6 +398,25 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
   // 팩스 패널은 실제 File 객체가 필요 — 작업에 보관된 원본을 넘긴다 (지난 분석은 서류 없음)
   const faxFiles = viewJob?.files ?? []
   const faxCustomer = viewJob ? (customers.find((c) => c.id === viewJob.customerId) ?? null) : customer
+
+  /**
+   * [이 결과로 청구서 만들기 →] — 고객·보험사·판독된 진료일/진단명/서류(files)를 공용 저장소에 넣고
+   * ③ 보험금 청구서의 Step 4(동의·서명·최종 PDF)로 바로 이동한다.
+   */
+  const makeClaimFromResult = (): void => {
+    if (!result) return
+    const cust = faxCustomer
+    applyAssistantResultToWorkspace({
+      customer: cust
+        ? { name: cust.name, phone: cust.phone ?? null, birthDate: cust.birthDate ?? null, rrn: cust.rrn ?? null }
+        : null,
+      manualName: viewJob?.customerName ?? manualName ?? '',
+      result,
+      files: faxFiles
+    })
+    requestClaimFormTab(4)
+    navigate({ name: 'fc-tools' })
+  }
 
   return (
     <div className="space-y-5">
@@ -830,7 +851,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                     올린 서류 <b className="text-[#334155]">{files.length}개</b> · {totalMb}MB
                     {files.length > 5 ? <span className="ml-1 text-[#1b64da]">(배치로 나눠 순차 판독합니다)</span> : null}
                   </span>
-                  <button type="button" onClick={() => setFiles([])} className="text-[#475569] hover:text-rose-600">
+                  <button type="button" onClick={() => clearClaimAttachedFiles()} className="text-[#475569] hover:text-rose-600">
                     모두 지우기
                   </button>
                 </div>
@@ -854,7 +875,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                         </div>
                         <button
                           type="button"
-                          onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                          onClick={() => removeClaimAttachedFile(i)}
                           aria-label="삭제"
                           className="rounded p-1 text-[#475569] hover:bg-[#f1f5f9] hover:text-rose-600"
                         >
@@ -932,11 +953,24 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             <button
               type="button"
               onClick={reset}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-3 py-1.5 text-xs font-semibold text-[#334155] hover:bg-[#f8fafc]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#e2e8f0] bg-white px-3 py-2 text-[13px] font-semibold text-[#334155] hover:bg-[#f8fafc]"
             >
               <RotateCcw className="h-3.5 w-3.5" /> 새 분석
             </button>
           </div>
+
+          {/* 결과 상단 — 이 분석 결과를 ③ 보험금 청구서 Step 4로 바로 가져간다 */}
+          <button
+            type="button"
+            onClick={makeClaimFromResult}
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-5 py-3 text-[15px] font-extrabold text-white shadow-[0_2px_10px_rgba(34,114,235,0.22)] hover:brightness-110 sm:w-auto"
+          >
+            이 결과로 청구서 만들기 <ArrowRight className="h-4 w-4" />
+          </button>
+          <p className="text-[12px] leading-5 text-[#64748b]">
+            고객·보험사({result.companies.length}곳)·판독된 진료일·진단명과 서류 {faxFiles.length}개가 ③ 보험금 청구서 Step 4(동의·서명·최종 PDF)로
+            자동으로 넘어갑니다.
+          </p>
 
           {/* 웹에서 확인한 약관 자동 보관 알림 */}
           {autoSavedTerms.length > 0 ? (
@@ -1307,6 +1341,17 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 </div>
               </div>
             ) : null}
+          </div>
+
+          {/* 결과 하단 — 청구서 만들기 한 번 더 */}
+          <div className="flex justify-center pb-2">
+            <button
+              type="button"
+              onClick={makeClaimFromResult}
+              className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-5 py-3 text-[15px] font-extrabold text-white hover:brightness-110 sm:w-auto"
+            >
+              이 결과로 청구서 만들기 <ArrowRight className="h-4 w-4" />
+            </button>
           </div>
 
           <p className="pb-2 text-center text-[11px] text-[#64748b]">
