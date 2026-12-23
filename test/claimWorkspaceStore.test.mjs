@@ -184,6 +184,32 @@ test('고객 선택 — 이름·연락처·생년월일·예금주를 채우고 
   assert.equal(s.rrnBack, '')
 })
 
+test('고객 선택 — birthDate 가 없어도 rrn 만 있으면 생년월일(주민 앞 6자리)을 계산해 채운다 (2026-12-24 수정)', () => {
+  // 앱 고객등록 화면은 rrn 만 저장하고 birth_date 는 비워 두는 경우가 많다.
+  mod.pickClaimCustomer({ name: '김세종', phone: '010-9945-8675', birthDate: '', rrn: '990419-1234567' })
+  let s = mod.getClaimWorkspaceState()
+  assert.equal(s.basicInfo.insuredBirth, '1999-04-19')
+  assert.equal(s.rrnBack, '1234567')
+  assert.equal(s.basicInfo.insuredName, '김세종')
+
+  // 하이픈 없는 13자리
+  mod.pickClaimCustomer({ name: '박영수', rrn: '8503151234567' })
+  s = mod.getClaimWorkspaceState()
+  assert.equal(s.basicInfo.insuredBirth, '1985-03-15')
+  assert.equal(s.rrnBack, '1234567')
+
+  // 뒷자리가 마스킹돼 앞 6자리·성별코드만 있어도 생년월일은 계산하고, 뒷자리는 비워 둔다
+  mod.pickClaimCustomer({ name: '이영희', rrn: '900101-1******' })
+  s = mod.getClaimWorkspaceState()
+  assert.equal(s.basicInfo.insuredBirth, '1990-01-01')
+  assert.equal(s.rrnBack, '')
+
+  // 앞 6자리만 있는 경우 — 뒷자리 없이 세기를 추정한다
+  assert.equal(mod.birthDateFromRrnParts('000215', '3'), '2000-02-15')
+  assert.equal(mod.birthDateFromRrnParts('990419', ''), '1999-04-19')
+  assert.equal(mod.birthDateFromRrnParts('991332', ''), '')
+})
+
 test('화면 이동 요청 — requestClaimFormTab(4)은 step 4로 맞추고 요청 횟수를 올린다', () => {
   mod.requestClaimFormTab(4)
   let s = mod.getClaimWorkspaceState()

@@ -146,13 +146,13 @@ test('청구비서 판독 문서 — 같은 보험사 증권번호와 진료 사
   assert.equal(v.detail, '우측 손목 염좌로 내원 / 물리치료 3회 / 약물치료')
 })
 
-test('생년월일이 없고 주민번호만 있으면 앞 6자리를 생년월일로 쓴다', () => {
+test('생년월일이 없고 주민번호만 있으면 주민번호에서 생년월일을 계산한다', () => {
   const v = buildClaimFormValues({
     customer: { name: '홍길동', rrn: '900101-1234567' },
     insurer: '삼성화재',
     claimDate: '2026-12-23'
   })
-  assert.equal(v.insuredBirth, '900101')
+  assert.equal(v.insuredBirth, '1990-01-01')
 })
 
 test('양식 항목 생성 — 삼성화재 기본 위치 + 파생값(사고일·청구일·생년월일6) + 칸 폭 포함', () => {
