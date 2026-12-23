@@ -292,8 +292,8 @@ function hasSplitJamo(raw: string): boolean {
 
 /**
  * 한글 IME 조합이 끊기지 않게 하는 입력칸.
- * - 조합 중(composing)에는 상위 state를 갱신하지 않아 React 재렌더가 조합 버퍼를 건드리지 않는다.
- * - 입력이 끝나면 NFC로 정규화해 저장한다(자소 분리·NFD 방지).
+ * - 조합 중에도 현재 입력값을 그대로 상위 state에 반영해 제어 입력이 조합 버퍼를 되돌리지 않게 한다.
+ * - 조합 중에는 NFC 정규화를 미루고, 조합이 끝나면 NFC로 정규화해 저장한다(자소 분리·NFD 방지).
  */
 function NfcInput({
   value,
@@ -316,15 +316,15 @@ function NfcInput({
         onValue(e.currentTarget.value.normalize('NFC'))
       }}
       onChange={(e) => {
-        const native = e.nativeEvent as InputEvent
-        if (composing.current || native.isComposing) return
-        onValue(e.target.value.normalize('NFC'))
+        const v = e.currentTarget.value
+        onValue(composing.current || (e.nativeEvent as InputEvent).isComposing ? v : v.normalize('NFC'))
       }}
       onBlur={(e) => {
         if (composing.current) {
           composing.current = false
           onValue(e.currentTarget.value.normalize('NFC'))
         }
+        rest.onBlur?.(e)
       }}
     />
   )
@@ -351,15 +351,15 @@ function NfcTextarea({
         onValue(e.currentTarget.value.normalize('NFC'))
       }}
       onChange={(e) => {
-        const native = e.nativeEvent as InputEvent
-        if (composing.current || native.isComposing) return
-        onValue(e.target.value.normalize('NFC'))
+        const v = e.currentTarget.value
+        onValue(composing.current || (e.nativeEvent as InputEvent).isComposing ? v : v.normalize('NFC'))
       }}
       onBlur={(e) => {
         if (composing.current) {
           composing.current = false
           onValue(e.currentTarget.value.normalize('NFC'))
         }
+        rest.onBlur?.(e)
       }}
     />
   )
