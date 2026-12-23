@@ -84,10 +84,13 @@ test('파일 이름에서 보험사를 찾는다', () => {
 
 const NONLIFE_INSURERS = ['현대해상', 'DB손해보험', 'KB손해보험', '메리츠화재', '한화손해보험', '흥국화재', '롯데손해보험', '하나손해보험', 'NH농협손해보험']
 const keysOf = (insurer) => new Set(defaultClaimTemplate(insurer).map((s) => s.fieldKey))
+// 1페이지 글자 칸만(2~5쪽 동의 체크·서명·하단 작성일 슬롯은 별도 테스트)
+const page0TextKeysOf = (insurer) =>
+  new Set(defaultClaimTemplate(insurer).filter((s) => s.page === 0 && (!s.kind || s.kind === 'text')).map((s) => s.fieldKey))
 
 test('손해보험 9곳 모두 기본 위치가 있고 좌표·글자 크기·칸 폭이 페이지 안에 들어온다', () => {
   for (const insurer of NONLIFE_INSURERS) {
-    const slots = defaultClaimTemplate(insurer)
+    const slots = defaultClaimTemplate(insurer).filter((s) => s.page === 0 && (!s.kind || s.kind === 'text'))
     assert.ok(slots.length >= 12, insurer)
     for (const s of slots) {
       const where = `${insurer}:${s.fieldKey}`
@@ -99,12 +102,13 @@ test('손해보험 9곳 모두 기본 위치가 있고 좌표·글자 크기·�
   }
 })
 
-test('손보 9곳 모두 성명·생년월일6·연락처·사고일·경위·계좌·청구일 칸을 담는다', () => {
+test('손보 9곳 모두 성명·생년월일6(또는 주민번호 전체)·연락처·사고일·경위·계좌·청구일 칸을 담는다', () => {
   for (const insurer of NONLIFE_INSURERS) {
-    const keys = keysOf(insurer)
-    for (const k of ['insuredName', 'insuredBirth6', 'insuredPhone', 'detail', 'bank', 'account', 'accountHolder']) {
+    const keys = page0TextKeysOf(insurer)
+    for (const k of ['insuredName', 'insuredPhone', 'detail', 'bank', 'account', 'accountHolder']) {
       assert.ok(keys.has(k), `${insurer}:${k}`)
     }
+    assert.ok(keys.has('insuredBirth6') || keys.has('insuredRrn'), `${insurer}: 주민번호 칸`)
     const hasAccident = keys.has('accidentDate') || (keys.has('accidentYY') && keys.has('accidentMM') && keys.has('accidentDD'))
     assert.ok(hasAccident, `${insurer}:accident`)
     const hasClaim = (keys.has('claimYYYY') || keys.has('claimYY')) && keys.has('claimMM') && keys.has('claimDD')
@@ -113,24 +117,97 @@ test('손보 9곳 모두 성명·생년월일6·연락처·사고일·경위·�
 })
 
 test('양식 1페이지에 없는 칸은 추측해 넣지 않는다 (증권번호·병원·진단)', () => {
-  // 증권번호 칸은 메리츠화재 양식에만 있다
-  assert.equal(keysOf('메리츠화재').has('policyNo'), true)
-  for (const insurer of NONLIFE_INSURERS.filter((i) => i !== '메리츠화재')) assert.equal(keysOf(insurer).has('policyNo'), false, insurer)
+  // 증권번호 칸은 메리츠화재 양식 1페이지에만 있다
+  assert.equal(page0TextKeysOf('메리츠화재').has('policyNo'), true)
+  for (const insurer of NONLIFE_INSURERS.filter((i) => i !== '메리츠화재')) assert.equal(page0TextKeysOf(insurer).has('policyNo'), false, insurer)
   // 진단명 칸은 현대해상·한화·롯데 양식에 없다
-  for (const insurer of ['현대해상', '한화손해보험', '롯데손해보험']) assert.equal(keysOf(insurer).has('diagnosis'), false, insurer)
-  for (const insurer of NONLIFE_INSURERS.filter((i) => !['현대해상', '한화손해보험', '롯데손해보험'].includes(i))) assert.equal(keysOf(insurer).has('diagnosis'), true, insurer)
+  for (const insurer of ['현대해상', '한화손해보험', '롯데손해보험']) assert.equal(page0TextKeysOf(insurer).has('diagnosis'), false, insurer)
+  for (const insurer of NONLIFE_INSURERS.filter((i) => !['현대해상', '한화손해보험', '롯데손해보험'].includes(i))) assert.equal(page0TextKeysOf(insurer).has('diagnosis'), true, insurer)
   // 병원명 칸은 롯데 양식에 없다
-  assert.equal(keysOf('롯데손해보험').has('hospital'), false)
-  for (const insurer of NONLIFE_INSURERS.filter((i) => i !== '롯데손해보험')) assert.equal(keysOf(insurer).has('hospital'), true, insurer)
-  // '20__ 년' 이 인쇄된 현대해상·하나 양식은 뒤 두 자리(claimYY)를, 나머지는 4자리(claimYYYY)를 쓴다
+  assert.equal(page0TextKeysOf('롯데손해보험').has('hospital'), false)
+  for (const insurer of NONLIFE_INSURERS.filter((i) => i !== '롯데손해보험')) assert.equal(page0TextKeysOf(insurer).has('hospital'), true, insurer)
+  // '20__ 년' 이 인쇄된 현대해상·하나 양식 1페이지는 뒤 두 자리(claimYY)를, 나머지는 4자리(claimYYYY)를 쓴다
   for (const insurer of ['현대해상', '하나손해보험']) {
-    assert.equal(keysOf(insurer).has('claimYY'), true, insurer)
-    assert.equal(keysOf(insurer).has('claimYYYY'), false, insurer)
+    assert.equal(page0TextKeysOf(insurer).has('claimYY'), true, insurer)
+    assert.equal(page0TextKeysOf(insurer).has('claimYYYY'), false, insurer)
   }
   for (const insurer of NONLIFE_INSURERS.filter((i) => !['현대해상', '하나손해보험'].includes(i))) {
-    assert.equal(keysOf(insurer).has('claimYYYY'), true, insurer)
-    assert.equal(keysOf(insurer).has('claimYY'), false, insurer)
+    assert.equal(page0TextKeysOf(insurer).has('claimYYYY'), true, insurer)
+    assert.equal(page0TextKeysOf(insurer).has('claimYY'), false, insurer)
   }
+})
+
+test('DB손해보험: 2~5쪽 동의함 □ 11곳 + 1·5쪽 서명란 6곳이 페이지 안에 등록되어 있다', () => {
+  const db = defaultClaimTemplate('DB손해보험')
+  const checks = db.filter((s) => s.kind === 'check')
+  const sigs = db.filter((s) => s.kind === 'signature')
+  assert.equal(checks.length, 11)
+  assert.equal(sigs.length, 6)
+  assert.deepEqual(checks.map((s) => s.page).sort(), [1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4])
+  assert.deepEqual(sigs.map((s) => s.page).sort(), [0, 0, 0, 4, 4, 4])
+  for (const s of [...checks, ...sigs]) {
+    assert.ok(s.xf > 0 && s.xf < 1 && s.yf > 0 && s.yf < 1, `${s.kind}:${s.page}`)
+  }
+  for (const s of sigs) {
+    assert.ok(s.widthF > 0 && s.heightF > 0, '서명 이미지 칸 크기')
+    assert.ok(s.xf + s.widthF <= 1 && s.yf + s.heightF <= 1, '서명 칸이 페이지 안')
+  }
+  // 5쪽 하단에도 작성일·피보험자(성명) 글자 칸이 있다
+  assert.ok(db.some((s) => s.page === 4 && s.fieldKey === 'claimYY'))
+  assert.ok(db.some((s) => s.page === 4 && s.fieldKey === 'claimDD'))
+  assert.ok(db.some((s) => s.page === 4 && s.fieldKey === 'insuredName'))
+})
+
+test('DB손해보험 주민번호 칸은 990419-1234567 14자를 여유 있게 수용한다', () => {
+  const rrn = defaultClaimTemplate('DB손해보험').find((s) => s.fieldKey === 'insuredRrn')
+  assert.ok(rrn)
+  // NanumGothic 10pt 실측: 990419-1234567 = 82.41pt (페이지 폭 595.28pt의 13.8%)
+  const measuredWidthPt = 82.41
+  const maxWidthPt = rrn.maxWidthF * 595.28
+  assert.ok(maxWidthPt >= measuredWidthPt + 20, `maxWidth ${maxWidthPt.toFixed(1)}pt vs ${measuredWidthPt}pt`)
+})
+
+test('주민번호 뒷자리: 없으면 6자리, 7자리를 주면 YYMMDD-XXXXXXX 전체(insuredRrn)', () => {
+  const six = expandClaimValues({ insuredBirth: '1999-04-19' })
+  assert.equal(six.insuredBirth6, '990419')
+  assert.equal(six.insuredRrn, '990419')
+  const full = expandClaimValues({ insuredBirth: '1999-04-19', insuredRrnBack: '1234567' })
+  assert.equal(full.insuredBirth6, '990419')
+  assert.equal(full.insuredRrn, '990419-1234567')
+  // 13자리 주민번호를 바로 넘겨도 전체로 유지된다
+  assert.equal(expandClaimValues({ insuredRrn: '990419-1234567' }).insuredRrn, '990419-1234567')
+  // 자리 수가 안 맞는 뒷자리는 무시한다
+  assert.equal(expandClaimValues({ insuredBirth: '1999-04-19', insuredRrnBack: '1234' }).insuredRrn, '990419')
+})
+
+test('mergeClaimTemplate — 동의 체크·서명처럼 같은 fieldKey가 여러 개면 위치 단위로 보존하고, 저장본은 페이지별로 우선한다', () => {
+  const db = defaultClaimTemplate('DB손해보험')
+  const saved = [
+    { fieldKey: 'insuredName', page: 0, xf: 0.25, yf: 0.16 },
+    { fieldKey: 'consentCheck', page: 1, xf: 0.9096, yf: 0.4814, kind: 'check' }
+  ]
+  const merged = mergeClaimTemplate(saved, db)
+  // 저장된 이름은 1개만 유지, 5쪽 이름 기본값은 그대로 보충
+  assert.equal(merged.filter((s) => s.fieldKey === 'insuredName' && !s.kind).length, 2)
+  // 체크 11곳·서명 6곳 모두 유지(저장본과 같은 위치의 체크 1곳은 저장본이 대신)
+  assert.equal(merged.filter((s) => s.kind === 'check').length, 11)
+  assert.equal(merged.filter((s) => s.kind === 'signature').length, 6)
+})
+
+test('mergeClaimTemplate — DB손보 이전 버전 저장 템플릿(insuredBirth6)은 새 기본 배치로 갈아탄다', () => {
+  const oldSaved = [
+    { fieldKey: 'insuredName', page: 0, xf: 0.24, yf: 0.16 },
+    { fieldKey: 'insuredBirth6', page: 0, xf: 0.48, yf: 0.16 }
+  ]
+  const merged = mergeClaimTemplate(oldSaved, defaultClaimTemplate('DB손해보험'))
+  assert.ok(!merged.some((s) => s.fieldKey === 'insuredBirth6'))
+  assert.ok(merged.some((s) => s.fieldKey === 'insuredRrn'))
+  assert.equal(merged.filter((s) => s.kind === 'check').length, 11)
+  assert.equal(merged.filter((s) => s.kind === 'signature').length, 6)
+  // 새 저장본(insuredRrn 포함)은 그대로 우선한다
+  const newSaved = [{ fieldKey: 'insuredRrn', page: 0, xf: 0.5, yf: 0.2 }]
+  const mergedNew = mergeClaimTemplate(newSaved, defaultClaimTemplate('DB손해보험'))
+  assert.equal(mergedNew.find((s) => s.fieldKey === 'insuredRrn')?.xf, 0.5)
 })
 
 test('보험사 별칭(DB·KB·NH·동부화재·캐롯 등)도 같은 기본 위치로 매칭한다', () => {

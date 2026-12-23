@@ -336,7 +336,18 @@ export default function PdfFillEditor({
                           {it.text}
                         </span>
                       ) : it.kind === 'check' ? (
-                        <Check className="text-blue-600" style={{ width: 16 * (p.w / 595), height: 16 * (p.w / 595) }} strokeWidth={3.2} />
+                        <Check className="text-blue-600" style={{ width: (it.sizePt ?? 16) * (p.w / 595), height: (it.sizePt ?? 16) * (p.w / 595) }} strokeWidth={3.2} />
+                      ) : it.kind === 'signature' && it.signatureDataUrl ? (
+                        <img
+                          src={it.signatureDataUrl}
+                          alt="서명"
+                          draggable={false}
+                          style={{
+                            width: (it.widthF ?? 0.14) * p.w,
+                            height: (it.heightF ?? 0.04) * p.h,
+                            objectFit: 'contain'
+                          }}
+                        />
                       ) : it.sign ? (
                         <img src={it.sign.dataUrl} alt="서명" style={{ width: it.sign.wf * p.w }} draggable={false} />
                       ) : null}

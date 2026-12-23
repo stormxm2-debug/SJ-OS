@@ -18,6 +18,9 @@ export interface TemplateSlot {
   sizePt?: number
   /** 텍스트가 넘지 않아야 할 칸 폭(페이지 폭 대비 비율) */
   maxWidthF?: number
+  kind?: 'text' | 'check' | 'signature'
+  widthF?: number
+  heightF?: number
 }
 
 export interface InsurerClaimForm {
@@ -49,7 +52,10 @@ function mapRow(r: Record<string, any>): InsurerClaimForm {
         xf: Number(t.xf),
         yf: Number(t.yf),
         sizePt: t.sizePt != null ? Number(t.sizePt) : undefined,
-        maxWidthF: t.maxWidthF != null && Number.isFinite(Number(t.maxWidthF)) ? Number(t.maxWidthF) : undefined
+        maxWidthF: t.maxWidthF != null && Number.isFinite(Number(t.maxWidthF)) ? Number(t.maxWidthF) : undefined,
+        ...(t.kind === 'check' || t.kind === 'signature' ? { kind: t.kind as 'check' | 'signature' } : {}),
+        ...(t.widthF != null && Number.isFinite(Number(t.widthF)) ? { widthF: Number(t.widthF) } : {}),
+        ...(t.heightF != null && Number.isFinite(Number(t.heightF)) ? { heightF: Number(t.heightF) } : {})
       })),
     updatedAt: String(r.updated_at ?? '')
   }
@@ -107,10 +113,13 @@ export async function downloadClaimForm(form: InsurerClaimForm): Promise<{ ok: b
   }
 }
 
-/** 편집기에서 배치한 항목 중 fieldKey 가 있는 것만 위치 템플릿으로 저장. */
+/**
+ * 편집기에서 배치한 항목 중 글자 항목(fieldKey 있음)만 위치 템플릿으로 저장.
+ * 서명 이미지(dataUrl)·체크 항목은 절대 저장하지 않는다(서명은 메모리 전용).
+ */
 export async function saveClaimFormTemplate(formId: string, items: FillItem[]): Promise<void> {
   const slots: TemplateSlot[] = items
-    .filter((i) => i.kind === 'text' && i.fieldKey)
+    .filter((i) => (i.kind === 'text' || i.kind === undefined) && i.fieldKey && !i.signatureDataUrl)
     .map((i) => ({
       fieldKey: i.fieldKey as string,
       page: i.page,

@@ -1,10 +1,11 @@
 import DraftNotice from '@renderer/components/system/DraftNotice'
 import { useDraft } from '@renderer/services/draft/draftStore'
 import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
-import { defaultClaimTemplate, inferInsurerFromFileName } from '@renderer/services/insurance-claim/claimFormDefaults'
+import { defaultClaimTemplate, inferInsurerFromFileName, birthToYYMMDD } from '@renderer/services/insurance-claim/claimFormDefaults'
 import { normalizeInsurerName } from '@shared/insurance/insurerName'
 import ClaimInsurerPicker from '@renderer/components/insurance-claim/ClaimInsurerPicker'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import SignaturePad from '@renderer/components/insurance-claim/SignaturePad'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react'
 import { ClipboardCheck, Coins, FileSignature, Loader2, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Upload, Search, PencilLine } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -284,6 +285,86 @@ function Field({ label, children }: { label: string; children: ReactNode }): JSX
   )
 }
 
+/** 낱자(호환 자모)가 섞였는지 — 한글 IME 자소 분리(예: 김세종 → 김ㅅ제ㅗㅇ) 감지. */
+function hasSplitJamo(raw: string): boolean {
+  return /[\u3131-\u318E\u1100-\u11FF]/.test(raw)
+}
+
+/**
+ * 한글 IME 조합이 끊기지 않게 하는 입력칸.
+ * - 조합 중(composing)에는 상위 state를 갱신하지 않아 React 재렌더가 조합 버퍼를 건드리지 않는다.
+ * - 입력이 끝나면 NFC로 정규화해 저장한다(자소 분리·NFD 방지).
+ */
+function NfcInput({
+  value,
+  onValue,
+  ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
+  value: string
+  onValue: (v: string) => void
+}): JSX.Element {
+  const composing = useRef(false)
+  return (
+    <input
+      {...rest}
+      value={value}
+      onCompositionStart={() => {
+        composing.current = true
+      }}
+      onCompositionEnd={(e) => {
+        composing.current = false
+        onValue(e.currentTarget.value.normalize('NFC'))
+      }}
+      onChange={(e) => {
+        const native = e.nativeEvent as InputEvent
+        if (composing.current || native.isComposing) return
+        onValue(e.target.value.normalize('NFC'))
+      }}
+      onBlur={(e) => {
+        if (composing.current) {
+          composing.current = false
+          onValue(e.currentTarget.value.normalize('NFC'))
+        }
+      }}
+    />
+  )
+}
+
+function NfcTextarea({
+  value,
+  onValue,
+  ...rest
+}: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'> & {
+  value: string
+  onValue: (v: string) => void
+}): JSX.Element {
+  const composing = useRef(false)
+  return (
+    <textarea
+      {...rest}
+      value={value}
+      onCompositionStart={() => {
+        composing.current = true
+      }}
+      onCompositionEnd={(e) => {
+        composing.current = false
+        onValue(e.currentTarget.value.normalize('NFC'))
+      }}
+      onChange={(e) => {
+        const native = e.nativeEvent as InputEvent
+        if (composing.current || native.isComposing) return
+        onValue(e.target.value.normalize('NFC'))
+      }}
+      onBlur={(e) => {
+        if (composing.current) {
+          composing.current = false
+          onValue(e.currentTarget.value.normalize('NFC'))
+        }
+      }}
+    />
+  )
+}
+
 function ClaimFormTab(): JSX.Element {
   const { session } = useSession()
   const [faxList, setFaxList] = useState<InsurerFax[]>([])
@@ -302,6 +383,11 @@ function ClaimFormTab(): JSX.Element {
   const [account, setAccount] = useState('')
   const [accountHolder, setAccountHolder] = useState('')
   const [claimDate, setClaimDate] = useState(todayIso())
+  // 주민번호 뒷자리·서명 이미지는 **메모리 state에만** 둔다 — localStorage 초안(fc-tools-claim)·DB에 저장 금지.
+  const [rrnBack, setRrnBack] = useState('')
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null)
+  // 하단 동의서 '동의함 □' 일괄 V체크 (기본 켜짐 — 사용자가 확인 후 끌 수 있다)
+  const [consentChecks, setConsentChecks] = useState(true)
 
   // 보험사별 공식 양식(등록된 PDF)
   const canManageForms = isAdminRole(session.role) || isBackOffice(session.role)
@@ -348,6 +434,8 @@ function ClaimFormTab(): JSX.Element {
   const resetClaim = (): void => {
     for (const set of [setInsurer, setPolicyNo, setInsuredName, setInsuredBirth, setInsuredPhone, setAccidentDate, setHospital, setDiagnosis, setDetail, setBank, setAccount, setAccountHolder, setCustQuery]) set('')
     setPicked([])
+    setRrnBack('')
+    setSignatureDataUrl(null)
     setFromDraft(false)
   }
 
@@ -378,11 +466,16 @@ function ClaimFormTab(): JSX.Element {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const officialForm = useMemo(() => findForm(insurer), [insurer, forms])
 
+  // 생년월일에서 주민번호 앞 6자리(YYMMDD)를 만든다. 뒷자리 7자리가 있으면 14자 전체를 채운다.
+  const birth6 = useMemo(() => birthToYYMMDD(insuredBirth) ?? '', [insuredBirth])
+  const rrnFull = birth6 && rrnBack.length === 7 ? `${birth6}-${rrnBack}` : birth6
+
   // 공식 양식에 눌러서 넣을 값 (키는 양식 자동 배치 템플릿과 공유)
   const presets = useMemo(
     () => [
       { key: 'insuredName', label: '성명', value: insuredName },
       { key: 'insuredBirth', label: '생년월일', value: insuredBirth.replace(/-/g, '.') },
+      { key: 'insuredRrn', label: '주민번호', value: rrnFull },
       { key: 'insuredPhone', label: '연락처', value: insuredPhone },
       { key: 'policyNo', label: '증권번호', value: policyNo },
       { key: 'accidentDate', label: '사고일', value: accidentDate.replace(/-/g, '.') },
@@ -394,8 +487,10 @@ function ClaimFormTab(): JSX.Element {
       { key: 'accountHolder', label: '예금주', value: accountHolder || insuredName },
       { key: 'claimDate', label: '청구일', value: claimDate.replace(/-/g, '.') }
     ],
-    [insuredName, insuredBirth, insuredPhone, policyNo, accidentDate, hospital, diagnosis, detail, bank, account, accountHolder, claimDate]
+    [insuredName, insuredBirth, rrnFull, insuredPhone, policyNo, accidentDate, hospital, diagnosis, detail, bank, account, accountHolder, claimDate]
   )
+  // 공식 양식 자동 채움 공통 옵션 — 동의 V체크·서명(메모리 전용)
+  const claimFillOpts = { consentChecks, signatureDataUrl }
 
   const openOfficial = async (form: InsurerClaimForm | undefined): Promise<void> => {
     if (!form || formBusy) return
@@ -441,11 +536,14 @@ function ClaimFormTab(): JSX.Element {
   const pickCustomer = (id: string): void => {
     const c = customers.find((x) => x.id === id)
     if (!c) return
-    setInsuredName(c.name)
-    setInsuredPhone(c.phone ?? '')
+    setInsuredName(c.name.normalize('NFC'))
+    setInsuredPhone((c.phone ?? '').normalize('NFC'))
     setInsuredBirth(c.birthDate ?? '')
-    setAccountHolder(c.name)
-    setCustQuery(c.name)
+    setAccountHolder(c.name.normalize('NFC'))
+    setCustQuery(c.name.normalize('NFC'))
+    // 고객 레코드에 주민번호가 있으면 뒷자리만 메모리로 가져온다(초안·DB에 새로 저장하지 않는다).
+    const digits = String(c.rrn ?? '').replace(/\D/g, '')
+    setRrnBack(digits.length === 13 ? digits.slice(6) : '')
     setCustOpen(false)
   }
   // 이름·연락처로 내 고객 검색 (등록 안 된 고객은 그대로 직접 입력)
@@ -478,7 +576,7 @@ function ClaimFormTab(): JSX.Element {
       for (const name of officialTargets) {
         const form = findForm(name)
         if (!form) continue
-        const res = await buildFilledClaimFormPdf(form, values, { download: downloadClaimForm, fill: fillPdf })
+        const res = await buildFilledClaimFormPdf(form, values, { download: downloadClaimForm, fill: fillPdf }, claimFillOpts)
         if (!res.ok || !res.bytes) {
           failed.push(name)
           continue
@@ -510,10 +608,10 @@ function ClaimFormTab(): JSX.Element {
             <span className="mb-1 block text-[13.5px] font-bold text-[#475569]">고객 이름 검색 (내 고객이면 이름·연락처 자동 입력)</span>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748b]" />
-              <input
+              <NfcInput
                 value={custQuery}
-                onChange={(e) => {
-                  setCustQuery(e.target.value)
+                onValue={(v) => {
+                  setCustQuery(v)
                   setCustOpen(true)
                 }}
                 onFocus={() => setCustOpen(true)}
@@ -537,8 +635,9 @@ function ClaimFormTab(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => {
-                    setInsuredName(custQuery.trim())
-                    setAccountHolder(custQuery.trim())
+                    const direct = custQuery.trim().normalize('NFC')
+                    setInsuredName(direct)
+                    setAccountHolder(direct)
                     setCustOpen(false)
                   }}
                   className="flex w-full items-center gap-1.5 bg-[#f8fafc] px-3 py-2.5 text-left text-[14.5px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
@@ -558,9 +657,9 @@ function ClaimFormTab(): JSX.Element {
           />
           <div className="grid grid-cols-2 gap-2">
             <Field label="보험사 * (목록에 없으면 직접 입력)">
-              <input list="fc-tools-insurers" value={insurer}
-                onChange={(e) => {
-                  setInsurer(e.target.value)
+              <NfcInput list="fc-tools-insurers" value={insurer}
+                onValue={(v) => {
+                  setInsurer(v)
                   if (picked.length < 2) setPicked([]) // 직접 입력하면 한 곳 체크는 풀린다(여러 곳 체크는 유지)
                 }}
                 placeholder="예) 삼성화재" className={inputCls} />
@@ -571,7 +670,7 @@ function ClaimFormTab(): JSX.Element {
               </datalist>
             </Field>
             <Field label="증권번호">
-              <input value={policyNo} onChange={(e) => setPolicyNo(e.target.value)} className={inputCls} />
+              <NfcInput value={policyNo} onValue={setPolicyNo} className={inputCls} />
             </Field>
           </div>
           <div className={['rounded-xl border px-3 py-2 text-[14.5px] font-semibold', fax ? 'border-[#6ee7b7] bg-[#d1fae5] text-[#065f46]' : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'].join(' ')}>
@@ -636,43 +735,84 @@ function ClaimFormTab(): JSX.Element {
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Field label="피보험자 성명 *">
-              <input value={insuredName} onChange={(e) => setInsuredName(e.target.value)} className={inputCls} />
+              <NfcInput value={insuredName} onValue={setInsuredName} className={inputCls} />
             </Field>
             <Field label="생년월일">
               <input type="date" value={insuredBirth} onChange={(e) => setInsuredBirth(e.target.value)} className={inputCls} />
             </Field>
           </div>
+          {hasSplitJamo(insuredName) ? (
+            <p className="text-[12px] font-semibold text-rose-600">성명이 자모 분리된 것 같습니다(예: 김ㅅ제ㅗㅇ) — 지우고 다시 입력해 주세요.</p>
+          ) : null}
+          <Field label="주민등록번호 뒷자리 (7자리, 선택)">
+            <div className="flex items-center gap-2">
+              <span className="shrink-0 rounded-lg bg-[#f1f5f9] px-2.5 py-2 text-[14px] font-bold tabular-nums text-[#334155]">
+                {birth6 || '생년월일'}-
+              </span>
+              <NfcInput
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={7}
+                value={rrnBack}
+                onValue={(v) => setRrnBack(v.replace(/\D/g, '').slice(0, 7))}
+                placeholder="예) 1234567"
+                className={inputCls}
+              />
+            </div>
+            <p className="mt-1 text-[12px] leading-4 text-[#64748b]">
+              뒷자리는 이 화면 메모리에만 두고 저장하지 않습니다 — 새로고침하면 지워집니다. 입력하면 PDF 주민번호 칸에{' '}
+              <b className="text-[#334155]">{rrnFull || '990419-1234567'}</b> 전체가 들어갑니다.
+            </p>
+          </Field>
           <Field label="연락처">
-            <input inputMode="tel" value={insuredPhone} onChange={(e) => setInsuredPhone(e.target.value)} className={inputCls} />
+            <NfcInput inputMode="tel" value={insuredPhone} onValue={setInsuredPhone} className={inputCls} />
           </Field>
           <div className="grid grid-cols-2 gap-2">
             <Field label="사고(발병)일">
               <input type="date" value={accidentDate} onChange={(e) => setAccidentDate(e.target.value)} className={inputCls} />
             </Field>
             <Field label="병원명">
-              <input value={hospital} onChange={(e) => setHospital(e.target.value)} className={inputCls} />
+              <NfcInput value={hospital} onValue={setHospital} className={inputCls} />
             </Field>
           </div>
           <Field label="진단명">
-            <input value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} className={inputCls} />
+            <NfcInput value={diagnosis} onValue={setDiagnosis} className={inputCls} />
           </Field>
           <Field label="사고 경위 · 치료 내용">
-            <textarea value={detail} onChange={(e) => setDetail(e.target.value)} rows={3} className={[inputCls, 'resize-y leading-6'].join(' ')} />
+            <NfcTextarea value={detail} onValue={setDetail} rows={3} className={[inputCls, 'resize-y leading-6'].join(' ')} />
           </Field>
           <div className="grid grid-cols-3 gap-2">
             <Field label="은행">
-              <input value={bank} onChange={(e) => setBank(e.target.value)} className={inputCls} />
+              <NfcInput value={bank} onValue={setBank} className={inputCls} />
             </Field>
             <Field label="계좌번호">
-              <input inputMode="numeric" value={account} onChange={(e) => setAccount(e.target.value)} className={inputCls} />
+              <NfcInput inputMode="numeric" value={account} onValue={setAccount} className={inputCls} />
             </Field>
             <Field label="예금주">
-              <input value={accountHolder} onChange={(e) => setAccountHolder(e.target.value)} className={inputCls} />
+              <NfcInput value={accountHolder} onValue={setAccountHolder} className={inputCls} />
             </Field>
           </div>
+          {hasSplitJamo(accountHolder) ? (
+            <p className="text-[12px] font-semibold text-rose-600">예금주가 자모 분리된 것 같습니다(예: 김ㅅ제ㅗㅇ) — 지우고 다시 입력해 주세요.</p>
+          ) : null}
           <Field label="청구일">
             <input type="date" value={claimDate} onChange={(e) => setClaimDate(e.target.value)} className={inputCls} />
           </Field>
+          <div>
+            <span className="mb-1 block text-[13.5px] font-bold text-[#475569]">서명 — 마우스·손가락으로 이름 쓰기 (선택)</span>
+            <SignaturePad value={signatureDataUrl} onChange={setSignatureDataUrl} />
+          </div>
+          <label className="flex items-start gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-[13px] leading-5 text-[#334155]">
+            <input
+              type="checkbox"
+              checked={consentChecks}
+              onChange={(e) => setConsentChecks(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[#2272eb]"
+            />
+            <span>
+              <b className="text-[#0e1e3a]">동의서 일괄 V체크</b> — 하단 동의서의 ‘동의함 □’ 칸을 한 번에 체크합니다. 서명란은 위에서 그린 서명이 있을 때만 채워지고, 없으면 비워 둘니다.
+            </span>
+          </label>
         </div>
       </Panel>
       <Panel>
@@ -728,7 +868,9 @@ function ClaimFormTab(): JSX.Element {
             <p className="text-[13.5px] font-semibold text-[#92400e]">양식 미등록 {missingTargets.length}곳({missingTargets.join(', ')})은 한꺼번에 받기에서 빠집니다.</p>
           ) : null}
           {!insuredName.trim() && targets.length > 0 ? <p className="text-[13.5px] text-[#64748b]">피보험자 성명을 입력하면 작성 버튼이 켜집니다.</p> : null}
-          <p className="text-[12.5px] leading-5 text-[#64748b]">체크·서명 칸은 비워서 나옵니다. 동의 표시와 서명은 고객이 직접 해야 합니다.</p>
+          <p className="text-[12.5px] leading-5 text-[#64748b]">
+            하단 동의서의 ‘동의함 □’은 왼쪽 ‘동의서 일괄 V체크’가 켜져 있으면 자동으로 체크됩니다. 서명은 왼쪽 서명 패드에 직접 쓴 이미지가 서명란에 들어갑니다(서명 이미지·주민번호 뒷자리는 기기에 저장하지 않습니다).
+          </p>
         </div>
       </Panel>
       {editing ? (
@@ -746,10 +888,15 @@ function ClaimFormTab(): JSX.Element {
             initialItems={buildClaimFormItemsForForm(
               editing.form,
               // 저장된 위치 우선, 없는 항목은 보험사 기본 위치(예: 삼성화재)로 채운다.
-              Object.fromEntries(presets.map((p) => [p.key, p.value]))
+              Object.fromEntries(presets.map((p) => [p.key, p.value])),
+              claimFillOpts
             )}
             onItemsSaved={(items) => {
-              void saveClaimFormTemplate(editing.form.id, items).then(loadForms)
+              // 템플릿에는 글자 칸 위치만 저장한다 — 서명 이미지(dataUrl)·체크 항목은 절대 저장하지 않는다.
+              void saveClaimFormTemplate(
+                editing.form.id,
+                items.filter((i) => i.kind === 'text' && !i.signatureDataUrl)
+              ).then(loadForms)
             }}
             onClose={() => setEditing(null)}
           />

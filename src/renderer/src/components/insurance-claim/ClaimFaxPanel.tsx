@@ -50,6 +50,7 @@ import { MAX_TOTAL_B64, checkFaxCapacity, estimateBase64Length, formatB64Mb } fr
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
 import InsurerFaxManagerCard from '@renderer/components/insurance-claim/InsurerFaxManagerCard'
+import SignaturePad from '@renderer/components/insurance-claim/SignaturePad'
 import { countFilePages, faxCost, formatWon } from '@renderer/services/insurance-claim/faxPages'
 
 const MAX_TARGETS = 3
@@ -119,6 +120,11 @@ export default function ClaimFaxPanel({
   const [fileSel, setFileSel] = useState<Record<string, Set<number>>>({})
   const [consent, setConsent] = useState(false)
   const [note, setNote] = useState('')
+  // 동의서 ‘동의함 □’ 일괄 V체크(기본 ON) · 서명 이미지와 주민번호 뒷자리는 메모리 전용(저장 금지)
+  const [consentChecks, setConsentChecks] = useState(true)
+  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null)
+  const [rrnBack, setRrnBack] = useState('')
+  const claimFillOpts = { consentChecks, signatureDataUrl }
 
   // 무료 모바일팩스 흐름 — 보험사별 PDF 저장·번호 복사 상태
   const [exporting, setExporting] = useState<string | null>(null)
@@ -357,7 +363,7 @@ export default function ClaimFaxPanel({
     const includeForm = Boolean(form) && (formInclude[insurer] ?? true)
     // 내보내기 직전에 초안을 다시 읽어 최신 입력값을 쓴다.
     const freshDraft = loadDraft<ClaimFormDraft>('fc-tools-claim', session.id) ?? claimDraft
-    const values = buildClaimFormValues({ customer, draft: freshDraft, insurer, docs: result.docs })
+    const values = buildClaimFormValues({ customer, draft: freshDraft, insurer, docs: result.docs, rrnBack })
     const hasFormValues = Boolean(values.insuredName?.trim())
     const wantForm = includeForm && hasFormValues
     if (idxs.length === 0 && !wantForm) return
@@ -379,7 +385,7 @@ export default function ClaimFaxPanel({
         } else {
           try {
             const { fillPdf } = await import('@renderer/services/files/pdfFill')
-            const built = await buildFilledClaimFormPdf(form, values, { download: downloadClaimForm, fill: fillPdf })
+            const built = await buildFilledClaimFormPdf(form, values, { download: downloadClaimForm, fill: fillPdf }, claimFillOpts)
             if (built.ok && built.bytes) {
               docs.push({ name: `${form.insurer}_청구서_자동채움.pdf`, type: 'application/pdf', bytes: built.bytes })
               formIncluded = true
@@ -441,6 +447,48 @@ export default function ClaimFaxPanel({
         않습니다(요금 없음).
       </p>
 
+      <div className="mb-3 space-y-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-2 text-[12px] font-bold text-[#0e1e3a]">
+            <input
+              type="checkbox"
+              checked={consentChecks}
+              onChange={(e) => setConsentChecks(e.target.checked)}
+              className="h-4 w-4 accent-[#2272eb]"
+            />
+            하단 동의서 ‘동의함 □’ 일괄 V체크
+          </label>
+          <span className="text-[11px] text-[#64748b]">주민번호 뒷자리·서명은 기기에 저장하지 않습니다(새로고침 시 초기화)</span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <span className="mb-1 block text-[12px] font-bold text-[#475569]">주민등록번호 뒷자리 (7자리, 선택)</span>
+            <input
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={7}
+              value={rrnBack}
+              onChange={(e) => setRrnBack(e.target.value.replace(/\D/g, '').slice(0, 7))}
+              placeholder="예) 1234567"
+              className="w-full rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
+            />
+            <p className="mt-1 text-[11px] leading-4 text-[#64748b]">
+              고객 생년월일(또는 고객 주민번호 앞 6자리)이 있으면 청구서 주민번호 칸에 함께 들어갑니다.
+            </p>
+          </div>
+          <div>
+            <span className="mb-1 block text-[12px] font-bold text-[#475569]">서명 — 마우스·손가락으로 이름 쓰기 (선택)</span>
+            <SignaturePad
+              value={signatureDataUrl}
+              onChange={setSignatureDataUrl}
+              width={300}
+              height={90}
+              hint="본인(서명권자)이 직접 서명한 이미지가 청구서 서명란에 들어갑니다 · 새로고침 시 초기화"
+            />
+          </div>
+        </div>
+      </div>
+
       {noCompanies ? (
         <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[12px] text-[#475569]">
           분석에서 청구 대상 보험사를 찾지 못했습니다. 증권을 함께 올리면 회사별 자동 배정이 정확해집니다.
@@ -457,10 +505,10 @@ export default function ClaimFaxPanel({
             const expState = exportStates[c.insurer]
             // 공식 양식이 등록된 보험사 — 자동 채움 청구서를 맨 앞장에 넣을지(기본 ON)
             const claimForm = findClaimForm(claimForms, c.insurer)
-            const formValues = claimForm ? buildClaimFormValues({ customer, draft: claimDraft, insurer: c.insurer, docs: result.docs }) : null
+            const formValues = claimForm ? buildClaimFormValues({ customer, draft: claimDraft, insurer: c.insurer, docs: result.docs, rrnBack }) : null
             const canFillForm = Boolean(claimForm && formValues?.insuredName?.trim())
             const formOn = canFillForm && (formInclude[c.insurer] ?? true)
-            const formLabels = claimForm && canFillForm && formValues ? filledClaimFieldLabels(claimForm, formValues) : []
+            const formLabels = claimForm && canFillForm && formValues ? filledClaimFieldLabels(claimForm, formValues, claimFillOpts) : []
             const exportReady = pickedCount > 0 || formOn
             return (
               <div

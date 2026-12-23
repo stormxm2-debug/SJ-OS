@@ -17,6 +17,11 @@ export interface DefaultSlot {
   sizePt?: number
   /** 텍스트가 넘지 않아야 할 칸 폭(페이지 폭 대비 비율) — 긴 글은 이 폭 안에 맞게 줄인다. */
   maxWidthF?: number
+  /** 'text'(기본) | 'check'(동의함 네모 V체크) | 'signature'(손으로 그린 서명 이미지) */
+  kind?: 'text' | 'check' | 'signature'
+  /** 서명 이미지가 들어갈 칸 크기(페이지 비율) — kind:'signature' */
+  widthF?: number
+  heightF?: number
 }
 
 /**
@@ -60,6 +65,10 @@ interface PtSlot {
   y: number
   size?: number
   maxW?: number
+  page?: number
+  kind?: 'text' | 'check' | 'signature'
+  widthF?: number
+  heightF?: number
 }
 
 function fromPt(pageW: number, pageH: number, rows: PtSlot[]): DefaultSlot[] {
@@ -67,12 +76,15 @@ function fromPt(pageW: number, pageH: number, rows: PtSlot[]): DefaultSlot[] {
   return rows.map((r) => {
     const slot: DefaultSlot = {
       fieldKey: r.fieldKey,
-      page: 0,
+      page: r.page ?? 0,
       xf: round4(r.x / pageW),
       yf: round4(r.y / pageH),
       sizePt: r.size ?? 10
     }
     if (r.maxW !== undefined) slot.maxWidthF = round4(r.maxW / pageW)
+    if (r.kind) slot.kind = r.kind
+    if (r.widthF !== undefined) slot.widthF = round4(r.widthF)
+    if (r.heightF !== undefined) slot.heightF = round4(r.heightF)
     return slot
   })
 }
@@ -100,25 +112,93 @@ const HYUNDAI_MARINE: DefaultSlot[] = fromPt(595.44, 841.68, [
   { fieldKey: 'claimDD', x: 200.0, y: 703.8, size: 10, maxW: 32.0 }
 ])
 
-/** DB손해보험 「보험금 청구서」 1페이지 (595.28×841.89pt) */
-const DB_INSURANCE: DefaultSlot[] = fromPt(595.28, 841.89, [
-  { fieldKey: 'insuredName', x: 148.6, y: 137.65, size: 10, maxW: 85.8 },
-  { fieldKey: 'insuredBirth6', x: 287.7, y: 137.65, size: 10, maxW: 130.7 },
-  { fieldKey: 'insuredPhone', x: 148.6, y: 229.75, size: 10, maxW: 85.8 },
-  { fieldKey: 'accidentYY', x: 110.0, y: 364.0, size: 9, maxW: 35.0 },
-  { fieldKey: 'accidentMM', x: 160.0, y: 364.0, size: 9, maxW: 17.0 },
-  { fieldKey: 'accidentDD', x: 190.0, y: 364.0, size: 9, maxW: 19.0 },
-  { fieldKey: 'diagnosis', x: 372.5, y: 363.55, size: 10, maxW: 190.4 },
-  { fieldKey: 'hospital', x: 372.5, y: 389.05, size: 10, maxW: 190.4 },
-  { fieldKey: 'detail', x: 103.2, y: 414.25, size: 9, maxW: 459.7 },
-  { fieldKey: 'account', x: 171.0, y: 545.45, size: 9, maxW: 167.0 },
-  { fieldKey: 'bank', x: 371.0, y: 545.45, size: 9, maxW: 65.0 },
-  { fieldKey: 'accountHolder', x: 471.0, y: 545.45, size: 9, maxW: 93.0 },
-  { fieldKey: 'claimYYYY', x: 60.0, y: 682.4, size: 10, maxW: 47.0 },
-  { fieldKey: 'claimMM', x: 120.0, y: 682.4, size: 10, maxW: 38.0 },
-  { fieldKey: 'claimDD', x: 171.0, y: 682.4, size: 10, maxW: 38.0 },
-  { fieldKey: 'insuredName', x: 418.0, y: 682.4, size: 10, maxW: 128.0 }
-])
+/**
+ * DB손해보험 「보험금 청구서」 (7쪽, 595.28×841.89pt)
+ * - 1쪽: 실제 칸 경계를 재서 글자를 칸 안 정중앙에 맞췄다.
+ *   주민번호는 앞 6자리만 있으면 `990419`, 뒷자리 7자리가 있으면 `990419-1234567` 전체(insuredRrn).
+ * - 2~5쪽: 상세 동의서의 '동의함 □' 네모 11곳(2쪽 3, 3쪽 3, 4쪽 2, 5쪽 3)에 V체크.
+ * - 1쪽·5쪽 하단: 서명란 6곳(피보험자·법정대리인·보험수익자)에 손으로 그린 서명 이미지.
+ *   (6~7쪽은 보험금 지급절차 안내문이라 체크·서명 칸이 없다.)
+ */
+const DB_PAGE_W = 595.28
+const DB_PAGE_H = 841.89
+
+function dbConsent(page: number, cx: number, cy: number, sizePt = 11): DefaultSlot {
+  const half = sizePt / 2
+  return {
+    fieldKey: 'consentCheck',
+    page,
+    kind: 'check',
+    xf: Math.round(((cx - half) / DB_PAGE_W) * 10000) / 10000,
+    yf: Math.round(((cy - half) / DB_PAGE_H) * 10000) / 10000,
+    sizePt
+  }
+}
+
+function dbSignature(page: number, x: number, y: number, w: number, h: number): DefaultSlot {
+  return {
+    fieldKey: 'signature',
+    page,
+    kind: 'signature',
+    xf: Math.round((x / DB_PAGE_W) * 10000) / 10000,
+    yf: Math.round((y / DB_PAGE_H) * 10000) / 10000,
+    widthF: Math.round((w / DB_PAGE_W) * 10000) / 10000,
+    heightF: Math.round((h / DB_PAGE_H) * 10000) / 10000
+  }
+}
+
+const DB_INSURANCE: DefaultSlot[] = [
+  ...fromPt(DB_PAGE_W, DB_PAGE_H, [
+    { fieldKey: 'insuredName', x: 149.1, y: 136.0, size: 10, maxW: 84.8 },
+    // 주민번호 — 앞 6자리(990419) 또는 뒤 7자리까지(990419-1234567, 82.4pt) 모두 여유(129.2pt)
+    { fieldKey: 'insuredRrn', x: 288.7, y: 136.0, size: 10, maxW: 129.2 },
+    { fieldKey: 'insuredPhone', x: 149.1, y: 228.1, size: 10, maxW: 84.8 },
+    // 사고발생일 — 인쇄된 '년/월/일' 앞 빈칸 가운데에 26·05·31 을 둔다.
+    { fieldKey: 'accidentYY', x: 117.89, y: 363.0, size: 10, maxW: 30.0 },
+    { fieldKey: 'accidentMM', x: 161.99, y: 363.0, size: 10, maxW: 16.5 },
+    { fieldKey: 'accidentDD', x: 193.39, y: 363.0, size: 10, maxW: 18.0 },
+    { fieldKey: 'diagnosis', x: 373.0, y: 363.0, size: 10, maxW: 189.4 },
+    { fieldKey: 'hospital', x: 373.0, y: 388.5, size: 10, maxW: 189.4 },
+    { fieldKey: 'detail', x: 103.7, y: 415.0, size: 9, maxW: 458.7 },
+    // '계좌번호 : ' / '은행명 : ' / '예금주 : ' 라벨 뒤 4pt 간격, 라벨과 같은 기준선.
+    { fieldKey: 'account', x: 173.0, y: 544.3, size: 9, maxW: 163.1 },
+    { fieldKey: 'bank', x: 373.1, y: 544.3, size: 9, maxW: 63.2 },
+    { fieldKey: 'accountHolder', x: 473.3, y: 544.3, size: 9, maxW: 89.6 },
+    // 작성일 — '년/월/일' 앞 빈칸 가운데(2026·12·23)와 인쇄 기준선에 맞춘 피보험자(성명).
+    { fieldKey: 'claimYYYY', x: 70.93, y: 682.4, size: 10, maxW: 40.0 },
+    { fieldKey: 'claimMM', x: 133.29, y: 682.4, size: 10, maxW: 30.0 },
+    { fieldKey: 'claimDD', x: 184.49, y: 682.4, size: 10, maxW: 30.0 },
+    { fieldKey: 'insuredName', x: 417.0, y: 682.4, size: 10, maxW: 50.0 },
+    // 5쪽(상세 동의서 마지막 장) 하단 작성일·피보험자(성명)
+    { fieldKey: 'claimYY', page: 4, x: 100.54, y: 668.2, size: 10, maxW: 24.0 },
+    { fieldKey: 'claimMM', page: 4, x: 144.14, y: 668.2, size: 10, maxW: 24.0 },
+    { fieldKey: 'claimDD', page: 4, x: 195.29, y: 668.2, size: 10, maxW: 24.0 },
+    { fieldKey: 'insuredName', page: 4, x: 417.0, y: 666.8, size: 10, maxW: 50.0 }
+  ]),
+  // 1쪽 하단 서명란 3곳 (피보험자·법정대리인·보험수익자) — 이름 글씨 기준선에 맞춰 조금 내렸다.
+  dbSignature(0, 470.0, 680.8, 75.0, 16.0),
+  dbSignature(0, 414.0, 697.8, 131.0, 16.0),
+  dbSignature(0, 414.0, 714.8, 131.0, 16.0),
+  // 2쪽 상세 동의서 — 고유식별정보·민감정보·개인(신용)정보 '동의함 □'
+  dbConsent(1, 546.94, 410.81),
+  dbConsent(1, 546.94, 499.06),
+  dbConsent(1, 546.94, 590.06),
+  // 3쪽 상세 동의서 — 제공 동의 3곳
+  dbConsent(2, 546.62, 501.69),
+  dbConsent(2, 546.62, 604.07),
+  dbConsent(2, 546.62, 741.81),
+  // 4쪽 상세 동의서 — 국외 제3자 제공 동의 2곳
+  dbConsent(3, 546.62, 497.56),
+  dbConsent(3, 546.62, 597.44),
+  // 5쪽 상세 동의서 — 조회 동의 3곳
+  dbConsent(4, 546.62, 176.81),
+  dbConsent(4, 546.62, 247.69),
+  dbConsent(4, 546.62, 382.69),
+  // 5쪽 하단 서명란 3곳
+  dbSignature(4, 470.0, 665.2, 75.0, 16.0),
+  dbSignature(4, 414.0, 683.2, 131.0, 16.0),
+  dbSignature(4, 414.0, 701.2, 131.0, 16.0)
+]
 
 /** KB손해보험 「보험금 청구서(인보험用)」 1페이지 (595.28×841.89pt) */
 const KB_INSURANCE: DefaultSlot[] = fromPt(595.28, 841.89, [
@@ -299,9 +379,24 @@ export function defaultClaimTemplate(insurer: string): DefaultSlot[] {
  * 저장된 위치 + 기본 위치 합치기. 저장된 위치가 우선이고,
  * 저장본에 없는 항목(그때 값이 비어 있어 배치되지 않은 칸)만 기본 위치로 보충한다.
  */
+function slotIdentity(s: { fieldKey: string; page?: number; xf: number; yf: number; kind?: string }): string {
+  const page = s.page ?? 0
+  // 동의 체크·서명처럼 한 페이지에 여러 개(같은 fieldKey) 있는 항목은 위치까지로 구분한다.
+  if (s.kind === 'check' || s.kind === 'signature') {
+    return `${s.fieldKey}|${page}|${Math.round(s.xf * 10000)}|${Math.round(s.yf * 10000)}`
+  }
+  return `${s.fieldKey}|${page}`
+}
+
 export function mergeClaimTemplate<T extends DefaultSlot>(saved: T[], defaults: DefaultSlot[]): DefaultSlot[] {
-  const have = new Set(saved.map((s) => s.fieldKey))
-  return [...saved, ...defaults.filter((d) => !have.has(d.fieldKey))]
+  // DB손해보험 이전 버전의 저장 템플릿(주민번호 insuredBirth6)은 새 기본 배치(정렬된 1쪽 칸 +
+  // 주민번호 전체 insuredRrn + 2~5쪽 동의 체크·1·5쪽 서명)로 갈아탄다.
+  const dbMigrated =
+    defaults.some((d) => d.fieldKey === 'insuredRrn') &&
+    saved.some((s) => s.fieldKey === 'insuredBirth6' && (!s.kind || s.kind === 'text'))
+  const base = dbMigrated ? [] : saved
+  const have = new Set(base.map((s) => slotIdentity(s)))
+  return [...base, ...defaults.filter((d) => !have.has(slotIdentity(d)))]
 }
 
 function splitDate(raw: string): { y: string; m: string; d: string } | null {
@@ -337,7 +432,9 @@ export function birthToYYMMDD(raw: string): string | undefined {
  *     청구일 2026.12.23 → claimYYYY '2026' · claimYY '26' · claimMM '12' · claimDD '23'
  */
 export function expandClaimValues(values: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = { ...values }
+  // 한글 IME 자소 분리(NFD)로 들어온 값도 항상 완성형(NFC)으로 맞춘다.
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(values)) if (typeof v === 'string') out[k] = v.normalize('NFC')
   const acc = splitDate(values.accidentDate ?? '')
   if (acc) {
     out.accidentYY = acc.y.slice(2)
@@ -351,8 +448,16 @@ export function expandClaimValues(values: Record<string, string>): Record<string
     out.claimMM = claim.m
     out.claimDD = claim.d
   }
-  const birth6 = birthToYYMMDD(values.insuredBirth ?? '')
-  if (birth6) out.insuredBirth6 = birth6
+  // 주민등록번호: 앞 6자리(YYMMDD)만 있으면 insuredBirth6/insuredRrn 모두 6자리,
+  // 뒷자리 7자리(insuredRrnBack 또는 13자리 insuredRrn)가 있으면 insuredRrn 은 `YYMMDD-XXXXXXX` 전체다.
+  const rrnDigits = String(values.insuredRrn ?? '').replace(/\D/g, '')
+  const birth6 = birthToYYMMDD(values.insuredBirth ?? '') ?? birthToYYMMDD(values.insuredRrn ?? '')
+  if (birth6) {
+    out.insuredBirth6 = birth6
+    const backRaw = String(values.insuredRrnBack ?? '').replace(/\D/g, '')
+    const back = backRaw.length === 7 ? backRaw : rrnDigits.length === 13 ? rrnDigits.slice(6) : ''
+    out.insuredRrn = back ? `${birth6}-${back}` : birth6
+  }
   return out
 }
 

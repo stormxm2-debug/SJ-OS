@@ -18,6 +18,19 @@ export interface ClaimFormTemplateSlot {
   sizePt?: number
   /** 텍스트가 넘지 않아야 할 칸 폭(페이지 폭 대비 비율) */
   maxWidthF?: number
+  /** 'text'(기본) | 'check'(동의함 네모 V체크) | 'signature'(손으로 그린 서명 이미지) */
+  kind?: 'text' | 'check' | 'signature'
+  /** 서명 이미지 칸 크기(페이지 비율) */
+  widthF?: number
+  heightF?: number
+}
+
+/** 양식 채우기 추가 옵션 — 동의 체크·서명은 화면의 메모리 상태에서만 넘긴다(저장 금지). */
+export interface BuildClaimFormItemsOptions {
+  /** 동의서 '동의함' 체크박스 일괄 V체크 (기본 true — 끄면 동의 칸을 비워 둔다) */
+  consentChecks?: boolean
+  /** 서명 패드에서 그린 서명 이미지(투명 PNG data URL). 메모리 전용 — localStorage·DB에 저장하지 않는다. */
+  signatureDataUrl?: string | null
 }
 
 /** InsurerClaimForm(claimFormLibrary)과 구조가 같다 — 순환 의존 없이 받기 위한 최소 인터페이스. */
@@ -67,6 +80,8 @@ export interface BuildClaimFormValuesInput {
   docs?: ClaimFormValuesDoc[] | null
   /** YYYY-MM-DD (없으면 오늘) */
   claimDate?: string | null
+  /** 주민등록번호 뒷자리 7자리 — 화면 메모리 state 에서만 넘긴다(localStorage·DB 저장 금지). */
+  rrnBack?: string | null
 }
 
 export interface ClaimFormPdfDeps {
@@ -180,49 +195,107 @@ export function buildClaimFormValues(input: BuildClaimFormValuesInput): Record<s
   // 고객 정보가 가장 정확하므로 항상 우선한다.
   if (customerName) out.insuredName = customerName
   if (input.customer?.phone?.trim()) out.insuredPhone = input.customer.phone.trim()
-  const birth = input.customer?.birthDate?.trim() || String(input.customer?.rrn ?? '').trim().slice(0, 6)
+  const customerRrn = String(input.customer?.rrn ?? '').trim()
+  const birth = input.customer?.birthDate?.trim() || customerRrn.slice(0, 6)
   if (birth) out.insuredBirth = birth
+  // 주민등록번호 뒷자리 — 화면에서 받은 rrnBack(메모리) 우선, 없으면 고객 레코드의 rrn 이 13자리일 때만 그 뒤 7자리.
+  const rrnBackInput = String(input.rrnBack ?? '').replace(/\D/g, '')
+  const customerRrnDigits = customerRrn.replace(/\D/g, '')
+  const rrnBack =
+    rrnBackInput.length === 7 ? rrnBackInput : customerRrnDigits.length === 13 ? customerRrnDigits.slice(6) : ''
+  if (rrnBack) out.insuredRrnBack = rrnBack
   if (customerName && !out.accountHolder) out.accountHolder = customerName
 
   const claimDate = (input.claimDate ?? '').trim() || formatToday()
   if (claimDate) out.claimDate = claimDate
+  // 한글 자소 분리(NFD)로 들어온 값도 완성형(NFC)으로 통일한다.
+  for (const k of Object.keys(out)) out[k] = String(out[k]).normalize('NFC')
   return out
 }
 
 /**
  * 템플릿 + 입력값 → 편집기/그리기 항목. 값이 빈 칸은 건너뛴다.
- * 파생값(사고일 YY/MM/DD, 청구일 YYYY/MM/DD, 생년월일 6자리)도 함께 채운다.
+ * 파생값(사고일 YY/MM/DD, 청구일 YYYY/MM/DD, 생년월일 6자리·주민번호 전체)도 함께 채운다.
+ * - kind:'check' 슬롯(동의함 □)은 consentChecks 가 false 가 아닌 한 모두 V체크한다(기본 ON).
+ * - kind:'signature' 슬롯은 signatureDataUrl 이 있을 때만 서명 이미지를 넣는다(없으면 서명란을 비워 둔다).
  */
-export function buildClaimFormItems(template: ClaimFormTemplateSlot[], values: Record<string, string>): FillItem[] {
+export function buildClaimFormItems(
+  template: ClaimFormTemplateSlot[],
+  values: Record<string, string>,
+  opts: BuildClaimFormItemsOptions = {}
+): FillItem[] {
   const expanded = expandClaimValues(values)
-  return template
-    .filter((t) => (expanded[t.fieldKey] ?? '').trim())
-    .map((t, i) => ({
-      id: `tpl-${i}-${t.fieldKey}`,
+  const consentOn = opts.consentChecks !== false
+  const sig =
+    typeof opts.signatureDataUrl === 'string' && opts.signatureDataUrl.startsWith('data:image/png')
+      ? opts.signatureDataUrl
+      : null
+  const items: FillItem[] = []
+  template.forEach((t, i) => {
+    const id = `tpl-${i}-${t.fieldKey}`
+    if (t.kind === 'check') {
+      if (!consentOn) return
+      items.push({
+        id,
+        page: t.page,
+        xf: t.xf,
+        yf: t.yf,
+        kind: 'check',
+        sizePt: t.sizePt ?? 11,
+        fieldKey: t.fieldKey
+      })
+      return
+    }
+    if (t.kind === 'signature') {
+      if (!sig) return
+      items.push({
+        id,
+        page: t.page,
+        xf: t.xf,
+        yf: t.yf,
+        kind: 'signature',
+        signatureDataUrl: sig,
+        widthF: t.widthF ?? t.maxWidthF,
+        heightF: t.heightF,
+        fieldKey: t.fieldKey
+      })
+      return
+    }
+    const text = String(expanded[t.fieldKey] ?? '').normalize('NFC').trim()
+    if (!text) return
+    items.push({
+      id,
       page: t.page,
       xf: t.xf,
       yf: t.yf,
-      kind: 'text' as const,
-      text: expanded[t.fieldKey].trim(),
+      kind: 'text',
+      text,
       sizePt: t.sizePt,
       maxWidthF: t.maxWidthF,
       fieldKey: t.fieldKey
-    }))
+    })
+  })
+  return items
 }
 
 /** 양식의 저장된 위치 + 보험사 기본 위치(예: 삼성화재) → 채울 항목. */
-export function buildClaimFormItemsForForm(form: ClaimFormLike, values: Record<string, string>): FillItem[] {
+export function buildClaimFormItemsForForm(
+  form: ClaimFormLike,
+  values: Record<string, string>,
+  opts: BuildClaimFormItemsOptions = {}
+): FillItem[] {
   const template = mergeClaimTemplate(form.template, defaultClaimTemplate(form.insurer))
-  return buildClaimFormItems(template, values)
+  return buildClaimFormItems(template, values, opts)
 }
 
 /** 공식 양식 PDF를 내려받아 자동 채움한 PDF 바이트를 만든다. */
 export async function buildFilledClaimFormPdf(
   form: ClaimFormLike,
   values: Record<string, string>,
-  deps: ClaimFormPdfDeps
+  deps: ClaimFormPdfDeps,
+  opts: BuildClaimFormItemsOptions = {}
 ): Promise<BuildClaimFormPdfResult> {
-  const items = buildClaimFormItemsForForm(form, values)
+  const items = buildClaimFormItemsForForm(form, values, opts)
   if (items.length === 0) return { ok: false, error: '채울 항목이 없습니다.' }
   let downloaded: { ok: boolean; data?: ArrayBuffer; error?: string }
   try {
@@ -243,6 +316,7 @@ const FIELD_LABELS: Record<string, string> = {
   insuredName: '성명',
   insuredBirth: '생년월일',
   insuredBirth6: '생년월일',
+  insuredRrn: '주민번호',
   insuredPhone: '연락처',
   policyNo: '증권번호',
   accidentDate: '사고일',
@@ -259,18 +333,36 @@ const FIELD_LABELS: Record<string, string> = {
   claimYYYY: '청구일',
   claimYY: '청구일',
   claimMM: '청구일',
-  claimDD: '청구일'
+  claimDD: '청구일',
+  consentCheck: '동의서 V체크',
+  signature: '서명'
 }
 
 /** 이 양식에서 실제로 채워질 항목 이름(중복 제거) — 화면 미리보기용. */
-export function filledClaimFieldLabels(form: ClaimFormLike, values: Record<string, string>): string[] {
+export function filledClaimFieldLabels(
+  form: ClaimFormLike,
+  values: Record<string, string>,
+  opts: BuildClaimFormItemsOptions = {}
+): string[] {
   const expanded = expandClaimValues(values)
   const template = mergeClaimTemplate(form.template, defaultClaimTemplate(form.insurer))
+  const consentOn = opts.consentChecks !== false
+  const hasSig = typeof opts.signatureDataUrl === 'string' && opts.signatureDataUrl.startsWith('data:image/png')
   const labels: string[] = []
-  for (const key of new Set(template.map((t) => t.fieldKey))) {
-    if (!(expanded[key] ?? '').trim()) continue
-    const label = FIELD_LABELS[key] ?? key
+  const add = (label: string): void => {
     if (!labels.includes(label)) labels.push(label)
+  }
+  for (const t of template) {
+    if (t.kind === 'check') {
+      if (consentOn) add(FIELD_LABELS.consentCheck)
+      continue
+    }
+    if (t.kind === 'signature') {
+      if (hasSig) add(FIELD_LABELS.signature)
+      continue
+    }
+    if (!(expanded[t.fieldKey] ?? '').trim()) continue
+    add(FIELD_LABELS[t.fieldKey] ?? t.fieldKey)
   }
   return labels
 }
