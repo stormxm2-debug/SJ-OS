@@ -1,7 +1,7 @@
 import DraftNotice from '@renderer/components/system/DraftNotice'
 import { useDraft } from '@renderer/services/draft/draftStore'
 import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
-import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate, inferInsurerFromFileName, COMMON_INSURERS } from '@renderer/services/insurance-claim/claimFormDefaults'
+import { defaultClaimTemplate, inferInsurerFromFileName, COMMON_INSURERS } from '@renderer/services/insurance-claim/claimFormDefaults'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ClipboardCheck, Coins, FileSignature, Loader2, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Upload, Search, PencilLine, Check } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
@@ -18,9 +18,13 @@ import {
   uploadClaimForm,
   downloadClaimForm,
   saveClaimFormTemplate,
-  templateToItems,
   type InsurerClaimForm
 } from '@renderer/services/insurance-claim/claimFormLibrary'
+import {
+  buildClaimFormItemsForForm,
+  buildFilledClaimFormPdf,
+  findClaimForm
+} from '@renderer/services/insurance-claim/claimFormFill'
 
 /** 작성 중인 청구서 임시 저장 내용 */
 interface ClaimDraft {
@@ -351,11 +355,7 @@ function ClaimFormTab(): JSX.Element {
     if (!key) return undefined
     return faxList.find((f) => norm(f.insurer) === key) ?? faxList.find((f) => norm(f.insurer).includes(key) || key.includes(norm(f.insurer)))
   }
-  const findForm = (name: string): InsurerClaimForm | undefined => {
-    const key = norm(name)
-    if (!key) return undefined
-    return forms.find((f) => norm(f.insurer) === key) ?? forms.find((f) => norm(f.insurer).includes(key) || key.includes(norm(f.insurer)))
-  }
+  const findForm = (name: string): InsurerClaimForm | undefined => findClaimForm(forms, name)
   // 보험사 이름이 팩스 목록과 맞으면 접수 팩스번호를 같이 띄운다.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const fax = useMemo(() => findFax(insurer), [insurer, faxList])
@@ -472,18 +472,18 @@ function ClaimFormTab(): JSX.Element {
     setFormNote(undefined)
     try {
       const { fillPdf, mergePdfs } = await import('@renderer/services/files/pdfFill')
-      const values = expandClaimValues(Object.fromEntries(presets.map((p) => [p.key, p.value])))
+      const values = Object.fromEntries(presets.map((p) => [p.key, p.value]))
       const parts: Uint8Array[] = []
       const failed: string[] = []
       for (const name of officialTargets) {
         const form = findForm(name)
         if (!form) continue
-        const res = await downloadClaimForm(form)
-        if (!res.ok || !res.data) {
+        const res = await buildFilledClaimFormPdf(form, values, { download: downloadClaimForm, fill: fillPdf })
+        if (!res.ok || !res.bytes) {
           failed.push(name)
           continue
         }
-        parts.push(await fillPdf(res.data, templateToItems(mergeClaimTemplate(form.template, defaultClaimTemplate(form.insurer)), values)))
+        parts.push(res.bytes)
       }
       if (parts.length > 0) {
         const merged = await mergePdfs(parts)
@@ -766,10 +766,10 @@ function ClaimFormTab(): JSX.Element {
             fileName={`${editing.form.insurer}_청구서_${insuredName.trim() || '고객'}.pdf`}
             data={editing.data}
             presets={presets}
-            initialItems={templateToItems(
+            initialItems={buildClaimFormItemsForForm(
+              editing.form,
               // 저장된 위치 우선, 없는 항목은 보험사 기본 위치(예: 삼성화재)로 채운다.
-              mergeClaimTemplate(editing.form.template, defaultClaimTemplate(editing.form.insurer)),
-              expandClaimValues(Object.fromEntries(presets.map((p) => [p.key, p.value])))
+              Object.fromEntries(presets.map((p) => [p.key, p.value]))
             )}
             onItemsSaved={(items) => {
               void saveClaimFormTemplate(editing.form.id, items).then(loadForms)

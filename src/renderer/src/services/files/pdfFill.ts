@@ -1,5 +1,6 @@
 import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
+import { fitClaimText } from './pdfTextLayout'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore — vite 에셋(?url) 임포트
 import koreanFontUrl from '@renderer/assets/fonts/NanumGothic-Regular.ttf?url'
@@ -27,6 +28,10 @@ export interface FillItem {
   text?: string
   /** A4(595pt) 기준 포인트 크기 — 페이지 폭에 비례 스케일 */
   sizePt?: number
+  /** 텍스트가 넘지 않아야 할 폭(페이지 폭 대비 비율). 없으면 페이지 오른쪽 여백 안까지. */
+  maxWidthF?: number
+  /** 최대 줄 수(기본 1 — 한 줄 양식 칸). 2 이상이면 개행을 보존해 여러 줄로 그린다. */
+  maxLines?: number
   sign?: { dataUrl: string; wf: number }
   /** 양식 자동 배치용 항목 키(예: insuredName) — 있으면 이 위치를 양식 템플릿으로 기억한다. */
   fieldKey?: string
@@ -72,8 +77,26 @@ export async function fillPdf(original: ArrayBuffer, items: FillItem[]): Promise
     const scale = width / 595 // A4 폭 기준 비례
 
     if (it.kind === 'text' && it.text?.trim() && font) {
-      const size = (it.sizePt ?? 14) * scale
-      page.drawText(it.text, { x, y: height - yTop - size, size, font, color: rgb(0.08, 0.1, 0.14) })
+      const baseSize = (it.sizePt ?? 14) * scale
+      // 칸 폭: 항목에 지정된 폭 → 없으면 페이지 오른쪽 여백(4%) 안까지
+      const maxWidthF =
+        typeof it.maxWidthF === 'number' && it.maxWidthF > 0
+          ? Math.min(it.maxWidthF, Math.max(0, 1 - it.xf))
+          : Math.max(0.05, 1 - it.xf - 0.04)
+      // 한 줄 칸은 개행을 공백으로 합치고, 폭을 넘으면 글자 크기를 줄이거나 '…'로 자른다.
+      // (maxLines>=2 인 칸만 개행을 보존해 여러 줄로 나눈다.)
+      const fitted = fitClaimText(it.text, {
+        fontSize: baseSize,
+        maxWidth: Math.max(8, maxWidthF * width),
+        maxLines: it.maxLines ?? 1,
+        minFontSize: Math.min(baseSize, 5 * scale),
+        measure: (text, size) => font.widthOfTextAtSize(text, size)
+      })
+      fitted.lines.forEach((line, idx) => {
+        const y = height - yTop - fitted.size - idx * fitted.lineHeight
+        if (y < 0) return // 페이지 아래로는 그리지 않는다
+        page.drawText(line, { x, y, size: fitted.size, font, color: rgb(0.08, 0.1, 0.14) })
+      })
     } else if (it.kind === 'check') {
       const s = 16 * scale
       const stroke = { thickness: Math.max(1.2, s * 0.14), color: rgb(0.05, 0.35, 0.85) }
