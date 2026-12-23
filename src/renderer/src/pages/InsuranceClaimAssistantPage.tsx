@@ -211,6 +211,8 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     })
   }, [customer])
 
+  // 고객 목록에 없는 사람도 이름만 적고 진행 (2026-12-23 대표 지시) — 저장은 안 하고 분석·결과만
+  const [manualName, setManualName] = useState('')
   const filteredCustomers = useMemo(() => {
     const q = customerQuery.trim().toLowerCase()
     // 검색칸에는 내 담당 고객만 — 전체 목록(customers)은 지난 청구 건의 고객 이름 조회에 그대로 쓴다.
@@ -314,7 +316,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     if (files.length === 0 || sizeIssues.length > 0) return
     const job = enqueueClaimJob({
       files,
-      customer: customer ? { id: customer.id, name: customer.name } : null,
+      customer: customer ? { id: customer.id, name: customer.name } : manualName.trim() ? { id: null, name: manualName.trim() } : null,
       policyTerms: terms.map((t) => ({ id: t.id, insurer: t.insurer, summary: t.summary, filePath: t.filePath })),
       forcedTermIds
     })
@@ -334,7 +336,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     removeClaimJob(j.id)
     const nj = enqueueClaimJob({
       files: j.files,
-      customer: j.customerId && j.customerName ? { id: j.customerId, name: j.customerName } : null,
+      customer: j.customerName ? { id: j.customerId, name: j.customerName } : null,
       policyTerms: j.policyTerms,
       forcedTermIds: j.forcedTermIds
     })
@@ -570,7 +572,20 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
               <div className="mb-1.5 text-[11px] font-semibold text-[#64748b]">
                 고객 선택 <span className="font-normal">(선택 시 분석 결과가 고객 기록에 자동 저장)</span>
               </div>
-              {customer ? (
+              {!customer && manualName ? (
+                <div className="flex items-center justify-between rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#b45309] text-[12px] font-bold text-white">{manualName.slice(0, 1)}</span>
+                    <div>
+                      <div className="text-[13px] font-bold text-[#0e1e3a]">{manualName}</div>
+                      <div className="text-[11px] text-[#92400e]">고객 목록에 없는 이름 · 분석만 하고 고객 기록에는 저장 안 함</div>
+                    </div>
+                  </div>
+                  <button type="button" onClick={() => setManualName('')} className="rounded p-1 text-[#475569] hover:text-rose-600" aria-label="이름 지우기">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : customer ? (
                 <div className="flex items-center justify-between rounded-xl border border-[#b3d4ff] bg-[#f5f9ff] px-3 py-2">
                   <div className="flex items-center gap-2">
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#2272eb] text-[12px] font-bold text-white">
@@ -596,12 +611,32 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                         setPickerOpen(true)
                       }}
                       onFocus={() => setPickerOpen(true)}
-                      placeholder="고객 이름/전화로 검색 (건너뛰어도 됩니다)"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && customerQuery.trim() && filteredCustomers.length === 0) {
+                          setManualName(customerQuery.trim())
+                          setCustomerQuery('')
+                          setPickerOpen(false)
+                        }
+                      }}
+                      placeholder="고객 이름 입력 — 목록에 없어도 됩니다 (건너뛰어도 됩니다)"
                       className="w-full bg-transparent text-[13px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8]"
                     />
                   </div>
                   {custLoadErr ? (
-                    <p className="mt-1 text-[11px] text-rose-600">고객 목록을 불러오지 못했습니다 — 네트워크 확인 후 새로고침해 주세요.</p>
+                    <p className="mt-1 text-[11px] text-rose-600">고객 목록을 불러오지 못했습니다 — 이름만 적고 진행할 수 있습니다.</p>
+                  ) : null}
+                  {customerQuery.trim() ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManualName(customerQuery.trim())
+                        setCustomerQuery('')
+                        setPickerOpen(false)
+                      }}
+                      className="mt-1.5 w-full rounded-xl border border-dashed border-[#cbd5e1] bg-white px-3 py-2 text-left text-[12.5px] font-bold text-[#0e1e3a] hover:bg-[#f8fafc]"
+                    >
+                      ‘{customerQuery.trim()}’ 이름으로 진행 <span className="font-semibold text-[#64748b]">(고객 목록에 없어도 됨)</span>
+                    </button>
                   ) : null}
                   {pickerOpen && filteredCustomers.length > 0 ? (
                     <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-[#e2e8f0] bg-white shadow-lg">

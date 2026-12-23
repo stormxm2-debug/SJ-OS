@@ -129,7 +129,8 @@ export function claimProgressPct(progress: ClaimProgress | null): number {
  */
 export function enqueueClaimJob(args: {
   files: File[]
-  customer: { id: string; name: string } | null
+  /** id 가 null 이면 고객 목록에 없는 이름만 입력한 경우 — 분석은 하고 고객 기록 저장은 하지 않는다. */
+  customer: { id: string | null; name: string } | null
   policyTerms: ClaimJobTermsRef[]
   forcedTermIds: string[]
 }): ClaimJob {
