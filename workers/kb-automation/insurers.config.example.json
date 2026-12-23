@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "insurers": [
+    {
+      "key": "kb손해",
+      "enabled": true,
+      "flowPath": "./kb-flow.json",
+      "autoFax": false,
+      "loginIdEnv": "KB_LOGIN_ID",
+      "loginPasswordEnv": "KB_LOGIN_PASSWORD",
+      "loginBirthEnv": "KB_LOGIN_BIRTH",
+      "signatureFile": ""
+    },
+    {
+      "key": "삼성손해",
+      "enabled": false,
+      "flowPath": "./flows/samsung.flow.json",
+      "slotsPath": "./flows/samsung.slots.json",
+      "autoFax": false,
+      "loginIdEnv": "REG_SAMSUNG_LOGIN_ID",
+      "loginPasswordEnv": "REG_SAMSUNG_LOGIN_PASSWORD",
+      "loginBirthEnv": "REG_SAMSUNG_LOGIN_BIRTH",
+      "signatureFile": ""
+    }
+  ]
+}

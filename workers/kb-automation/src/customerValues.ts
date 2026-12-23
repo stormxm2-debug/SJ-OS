@@ -19,6 +19,9 @@ export type KbFieldKey =
   | 'emailId'
   | 'emailDomain'
 
+/** 보험사 공통 이름 — 기존 Kb* 이름과 같은 타입. */
+export type RegistrationFieldKey = KbFieldKey
+
 export const KB_FIELD_KEYS: KbFieldKey[] = [
   'name',
   'rrnFront',
@@ -54,6 +57,8 @@ export const KB_FIELD_LABEL: Record<KbFieldKey, string> = {
   emailDomain: '이메일 도메인'
 }
 
+export const REGISTRATION_FIELD_LABEL = KB_FIELD_LABEL
+
 export interface KbCustomerSource {
   name?: string | null
   rrn?: string | null
@@ -61,6 +66,7 @@ export interface KbCustomerSource {
   address?: string | null
   email?: string | null
   addressDetail?: string | null
+  birthDate?: string | null
 }
 
 export function digitsOnly(v: unknown): string {

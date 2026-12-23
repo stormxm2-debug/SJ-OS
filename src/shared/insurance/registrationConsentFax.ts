@@ -31,8 +31,7 @@ export const REGISTRATION_FAX_DEFAULTS: Record<string, RegistrationFaxDefault> =
     insurer: 'KB손해보험',
     fax: '0505-136-4943',
     issuer: '김세종(4611801)',
-    memo:
-      'KB손해보험 [필수] 고객정보 관리 및 가입설계를 위한 상세 동의서(3쪽) 하단 인쇄값 · 원플러스사업단 시트 0505-045-2387 참고 · 총무 02-6916-5077',
+    memo: 'KB손해보험 [필수] 고객정보 관리 및 가입설계를 위한 상세 동의서(3쪽) 하단 인쇄값(0505-136-4943)',
     source: 'KB손해보험 [필수] 고객정보 관리 및 가입설계를 위한 상세 동의서(3쪽) 하단 인쇄값',
     verifiedAt: '2026-12-23'
   }

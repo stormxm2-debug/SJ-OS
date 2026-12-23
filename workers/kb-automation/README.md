@@ -93,6 +93,23 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 
 ---
 
+## 멀티 보험사 확장 (`insurers.config.json`)
+
+워커는 이제 보험사 여러 곳을 순회합니다. `insurers.config.json` 이 **없으면** 기존 `.env` 의 `KB_*` + `kb-flow.json` 으로 **KB손해보험 1항목을 자동 합성**하므로 지금 셋업은 그대로 동작합니다.
+여러 보험사를 쓰려면 `insurers.config.example.json` 을 `insurers.config.json` 으로 복사해 `insurers[]` 를 채웁니다(gitignored).
+
+- **`enabled: true`** 인 보험사만 처리합니다. `enabled: false` 인 보험사는 flow·슬롯 파일이 아직 없어도 됩니다.
+- **`autoFax` 기본값은 `false`** — 모든 보험사가 동의서 PDF **파일 저장까지**(`out/{보험사명}고객등록동의서_{이름}_{ts}.pdf`)만 합니다. 솔라피 발송은 항목에 `"autoFax": true` 를 넣을 때만.
+- 자격증명은 파일에 적지 않고 env 이름만 적습니다. 기본 관례: `REG_<SLUG>_LOGIN_ID` · `REG_<SLUG>_LOGIN_PASSWORD` · `REG_<SLUG>_LOGIN_BIRTH` (예: 삼성화재 = `samsung` → `REG_SAMSUNG_LOGIN_ID`). KB 기본값은 기존 `KB_LOGIN_*`.
+- 슬롯은 `slots`(배열) 또는 `slotsPath`(JSON 파일)로 보험사별 지정. KB는 기존 13슬롯이 기본.
+
+### 새 보험사(예: 삼성화재) 추가 — 3줄
+1. `insurers.config.json` 의 `insurers[]` 에 `{ "key": "삼성손해", "enabled": true, "flowPath": "./flows/samsung.flow.json", "slotsPath": "./flows/samsung.slots.json", "autoFax": false, "loginIdEnv": "REG_SAMSUNG_LOGIN_ID", "loginPasswordEnv": "REG_SAMSUNG_LOGIN_PASSWORD", "loginBirthEnv": "REG_SAMSUNG_LOGIN_BIRTH" }` 를 넣고 `portalUrl` 도 적습니다.
+2. `.env` 에 `REG_SAMSUNG_LOGIN_*` 값을 채우고, `npm run record -- --insurer 삼성손해` 로 1회 화면을 기록해 `flows/samsung.flow.json` 을 만들고, 동의서 빈 양식의 슬롯 좌표를 `flows/samsung.slots.json` 으로 저장합니다.
+3. `npm run typecheck && npm run build` 후 `npm run dry` — `out/` 에 `삼성화재고객등록동의서_{이름}_{ts}_DRYRUN.pdf` 가 생기면 파일 저장까지 완료입니다.
+
+---
+
 ## 클로드 코드 복붙용 1줄 프롬프트 (윈도우 PC 세팅)
 
 > `sj-os 저장소의 workers/kb-automation/README.md 를 읽고, 이 윈도우 PC에서 KB손보 자동화 워커를 세팅해줘. workers/kb-automation 에서 npm install·npm run build 하고, .env 를 채운 뒤(내가 값을 알려주면) npm run record 로 kb-flow.json 만들기까지 도와줘. DRY_RUN 은 true 로 유지하고 npm run dry 로 시험 실행까지 해줘.`
