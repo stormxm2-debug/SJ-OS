@@ -687,7 +687,7 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
               ['sum', '합계만 보기']
             ] as const
           ).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={seg === k} onClick={() => setSeg(k)} className={['rounded-lg px-3 py-1 transition', seg === k ? 'bg-[#0e1e3a] text-white shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
+            <button key={k} type="button" role="tab" aria-selected={seg === k} onClick={() => setSeg(k)} className={['rounded-lg px-3 py-1 transition', seg === k ? 'bg-white text-[#2272eb] shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
               {label}
             </button>
           ))}
@@ -700,17 +700,17 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
                 ['change', '변화 모드']
               ] as const
             ).map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={fullMode === k} onClick={() => setFullMode(k)} className={['rounded-lg px-3 py-1 transition', fullMode === k ? 'bg-[#2272eb] text-white shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
+              <button key={k} type="button" role="tab" aria-selected={fullMode === k} onClick={() => setFullMode(k)} className={['rounded-lg px-3 py-1 transition', fullMode === k ? 'bg-white text-[#2272eb] shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
                 {label}
               </button>
             ))}
           </div>
         ) : null}
         <span className="mr-auto text-[12px] font-semibold text-[#64748b]">단위 만원</span>
-        <button type="button" onClick={onCompany} className="rounded-xl border border-[#cbd5e1] bg-white px-3.5 py-1.5 text-[13px] font-bold text-[#0e1e3a]">
+        <button type="button" onClick={onCompany} className="rounded-xl border border-[#cfe3ff] bg-white px-3.5 py-1.5 text-[13px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]">
           회사별 보기 · 고치기
         </button>
-        <button type="button" onClick={onDownload} disabled={busy} className="inline-flex items-center gap-1 rounded-xl bg-[#0e1e3a] px-3.5 py-1.5 text-[13px] font-bold text-white disabled:opacity-60">
+        <button type="button" onClick={onDownload} disabled={busy} className="inline-flex items-center gap-1 rounded-xl bg-[#2272eb] px-3.5 py-1.5 text-[13px] font-bold text-white hover:bg-[#1b64da] disabled:opacity-60">
           <Download className="h-4 w-4" /> {busy ? '만드는 중…' : '엑셀 받기'}
         </button>
       </div>
