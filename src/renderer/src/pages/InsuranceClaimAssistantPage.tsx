@@ -316,7 +316,11 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     if (files.length === 0 || sizeIssues.length > 0) return
     const job = enqueueClaimJob({
       files,
-      customer: customer ? { id: customer.id, name: customer.name } : manualName.trim() ? { id: null, name: manualName.trim() } : null,
+      customer: customer
+        ? { id: customer.id, name: customer.name }
+        : (manualName.trim() || customerQuery.trim())
+          ? { id: null, name: (manualName.trim() || customerQuery.trim()).slice(0, 30) }
+          : null,
       policyTerms: terms.map((t) => ({ id: t.id, insurer: t.insurer, summary: t.summary, filePath: t.filePath })),
       forcedTermIds
     })
@@ -915,6 +919,8 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 ) : (
                   <span>{viewJob.customerName} 고객의 분석</span>
                 )
+              ) : viewJob?.customerName ? (
+                <span>{viewJob.customerName} — 고객 목록에 없는 이름이라 고객 기록에는 저장하지 않았습니다.</span>
               ) : viewJob ? (
                 <span>고객 미선택 — 저장되지 않는 1회성 분석입니다.</span>
               ) : customer ? (
@@ -990,7 +996,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           ) : null}
 
           {/* 병원서류만 모드 — 청구 가능성 가이드 */}
-          {result.claimGuide ? (
+          {result.claimGuide && result.companies.length === 0 ? (
             <>
               <div className="overflow-hidden rounded-[22px] bg-[#2272eb]">
                 <div className="relative px-5 py-6 sm:py-7">
@@ -1038,7 +1044,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           ) : null}
 
           {/* 총액 히어로 */}
-          {!result.claimGuide ? (
+          {!result.claimGuide || result.companies.length > 0 ? (
           <div className="overflow-hidden rounded-[22px] bg-[#2272eb]">
             <div className="relative px-5 py-6 text-center sm:py-8">
               <div className="pointer-events-none absolute -left-10 -bottom-16 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
