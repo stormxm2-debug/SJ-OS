@@ -10,7 +10,7 @@ import { silsonDetail } from '@renderer/services/commercial/coverageGrid'
 import { isSilsonGen } from '@renderer/services/commercial/silsonTerms'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp, Save, UserRound, FolderOpen, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp, Save, UserRound, FolderOpen, Trash2, RotateCcw } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 import { listCustomers } from '@renderer/services/commercial/customerService'
@@ -322,7 +322,29 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     setCustomerId(undefined)
     setCurrentId(undefined)
     setFromDraft(false)
+    setNote(undefined)
+    setSaveMsg(undefined)
+    setVerdictMsg(undefined)
+    setFilesOpen(false)
+    setResultTab('grid')
+    setOpenKinds(null)
   }
+  /** 전체 초기화 버튼 — 물어본 뒤 올린 파일·결과·고객 선택을 모두 비운다 (고객에 저장해 둔 분석은 지우지 않는다) */
+  const confirmResetAll = (): void => {
+    if (analyzing) return
+    if (!window.confirm('올린 파일과 분석 결과를 모두 지울까요?\n\n고객에 저장해 둔 분석은 그대로 남습니다.')) return
+    resetAll()
+  }
+  const resetButton = (
+    <button
+      type="button"
+      onClick={confirmResetAll}
+      disabled={analyzing}
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-[12.5px] font-bold text-[#475569] transition hover:bg-[#f8fafc] disabled:opacity-50"
+    >
+      <RotateCcw className="h-3.5 w-3.5" /> 전체 초기화
+    </button>
+  )
 
   // AI 총평
   const docsKey = activeDocs.map((d) => `${d.id}:${d.kind}`).join('|')
@@ -1008,11 +1030,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             {TAB_INFO[k].label}
           </button>
         ))}
-        {fromDraft ? (
-          <button type="button" onClick={resetAll} title="이전에 작업하던 내용을 비우고 새로 시작합니다" className="ml-auto rounded-lg px-2.5 py-1 text-[12.5px] font-bold text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0e1e3a]">
-            비우고 새로 시작
-          </button>
-        ) : null}
+        <span className="ml-auto">{resetButton}</span>
       </div>
     </div>
   )
@@ -1129,7 +1147,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       {hasResult ? tabBar : null}
       {onFiles ? (
       <>
-      <Card title="보장분석 이전이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#2272eb]" />}>
+      <Card title="보장분석 이전이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#2272eb]" />} action={hasResult ? undefined : resetButton}>
         <div className="space-y-3 p-1">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative w-full sm:max-w-xs">
