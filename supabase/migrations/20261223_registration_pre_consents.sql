@@ -4,7 +4,7 @@
 --  - 저장: 요청을 올린 담당자 또는 대표/관리자/총무(대기 상태이고 아직 팩스 전일 때). 저장한 사람·시각은 서버가 정한다.
 --  - 서명 조회·삭제: 대표/관리자/총무만. 담당자는 '받았는지·팩스 접수됐는지'만 함수로 확인한다.
 --  - 팩스가 접수되거나(consent_faxed_at) 요청이 완료·반려되면 트리거가 서명을 지운다.
--- 운영 DB(Supabase)에는 이 파일을 직접 적용하지 않았다 — 대표 승인 후, 앱 배포보다 먼저 적용한다.
+-- 적용 상태: 2026-12-23 대표 승인 후 운영 DB 에 적용함. 다른 회사 DB 에는 앱 배포보다 먼저 적용한다.
 
 -- 동의서 팩스 접수 시각 — 있으면 'KB 승인 대기' (상태값 requested/done/rejected 는 그대로).
 alter table public.customer_registrations add column if not exists consent_faxed_at timestamptz;
