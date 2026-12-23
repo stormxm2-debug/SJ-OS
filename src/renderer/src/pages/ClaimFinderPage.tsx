@@ -2,7 +2,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { Compass, AlertTriangle, Loader2, FileSearch, UploadCloud, Save } from 'lucide-react'
 import { listVaultPolicies, extractVaultPolicy, type VaultPolicy } from '@renderer/services/claim-finder/policyCoverageService'
 import { getSupabaseClient } from '@renderer/services/commercial/supabaseClient'
-import { listPendingUploads, extractUpload, type PendingUpload } from '@renderer/services/health-record/healthUploadAiService'
+import { listPendingUploads, extractUpload, readDocsWithAi, type PendingUpload } from '@renderer/services/health-record/healthUploadAiService'
 import { listCustomerHealthResults, healthProductLabel, codefServiceTypeOf, type HealthRecordRequest } from '@renderer/services/commercial/healthRecordService'
 import { syncAnalyses, type CoverageAnalysis } from '@renderer/services/commercial/coverageAnalysis'
 import { listPolicyTerms, type PolicyTerm } from '@renderer/services/insurance-claim/policyTermsService'
@@ -126,6 +126,7 @@ export default function ClaimFinderPage(): JSX.Element {
   const [ingestBusy, setIngestBusy] = useState(false)
   const [ingestResult, setIngestResult] = useState<IngestResult | null>(null)
   const [ingestConfirmed, setIngestConfirmed] = useState(false) // 업로드가 현재 고객의 자료임을 수동 확인
+  const [aiReading, setAiReading] = useState<string | null>(null) // 스캔 서류 AI 판독 진행 표시
 
   const [ui, dispatch] = useReducer(claimUiReducer, { ...INITIAL_UI_STATE, customerId: customer?.id ?? null })
   const { consent, result, review, filter, notice, error, savedRunId } = ui
@@ -415,6 +416,50 @@ export default function ClaimFinderPage(): JSX.Element {
       setIngestResult({ ok: false, fileName: file.name, bytes: file.size, warnings: [], errors: ['파일을 읽는 중 오류가 발생했습니다.'] })
     } finally {
       if (ingestGuard.current.isCurrent(gen)) setIngestBusy(false)
+    }
+  }
+
+  /**
+   * 스캔한 청구서류·진료서류(PDF·사진)를 AI로 읽어 진료 건으로 만든다 (2026-12-23 대표 지시).
+   * 글자가 없는 스캔 PDF는 원본 점검으로는 읽을 수 없어, 건강자료 판독(health-upload-extract)을 쓴다.
+   * 결과는 저장하지 않고 이번 분석에만 쓴다 — 현재 고객의 서류인지 확인 체크는 그대로 필요.
+   */
+  const onAiFiles = async (list: FileList | null): Promise<void> => {
+    const picked = Array.from(list ?? []).filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name) || f.type.startsWith('image/'))
+    if (picked.length === 0 || aiReading) return
+    const gen = ingestGuard.current.next()
+    setIngestResult(null)
+    setIngestConfirmed(false)
+    invalidateResult()
+    setAiReading('AI가 서류를 읽는 중…')
+    const bytes = picked.reduce((s, f) => s + f.size, 0)
+    const fileName = picked.length === 1 ? picked[0].name : `${picked[0].name} 외 ${picked.length - 1}개`
+    try {
+      const r = await readDocsWithAi(
+        picked.map((f) => ({ name: f.name, blob: f, mediaType: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : 'image/jpeg') })),
+        (done, total) => {
+          if (ingestGuard.current.isCurrent(gen)) setAiReading(total > 1 ? `AI가 서류를 읽는 중… (${done}/${total})` : 'AI가 서류를 읽는 중…')
+        }
+      )
+      if (!ingestGuard.current.isCurrent(gen)) return
+      if (!r.ok || !r.result) {
+        setIngestResult({ ok: false, fileName, bytes, warnings: [], errors: [r.error ?? 'AI 판독에 실패했습니다.'] })
+        return
+      }
+      const t = treatmentsFromHealthRecordResult(r.result)
+      setIngestResult({
+        ok: t.events.length > 0,
+        kind: 'health_record_json',
+        fileName: `AI 판독 · ${fileName}`,
+        bytes,
+        events: t.events,
+        warnings: ['AI가 스캔 서류에서 읽은 진료 건입니다 — 날짜·병명이 맞는지 원본과 한 번 확인해 주세요.', ...t.warnings],
+        errors: t.events.length ? [] : ['서류에서 날짜가 있는 진료 건을 찾지 못했습니다.']
+      })
+    } catch {
+      if (ingestGuard.current.isCurrent(gen)) setIngestResult({ ok: false, fileName, bytes, warnings: [], errors: ['서류를 읽는 중 오류가 발생했습니다.'] })
+    } finally {
+      if (ingestGuard.current.isCurrent(gen)) setAiReading(null)
     }
   }
 
@@ -730,6 +775,8 @@ export default function ClaimFinderPage(): JSX.Element {
               confirmed={ingestConfirmed}
               onFile={onIngestFile}
               onConfirm={setIngestConfirmed}
+              aiReading={aiReading}
+              onAiFiles={onAiFiles}
             />
           )}
           {/* 증권 보관함 — 고객 증권의 담보(AI 판독 저장분)를 가입 담보로 사용 */}
@@ -960,16 +1007,44 @@ function IngestControls({
   result,
   confirmed,
   onFile,
-  onConfirm
+  onConfirm,
+  aiReading,
+  onAiFiles
 }: {
   busy: boolean
   result: IngestResult | null
   confirmed: boolean
   onFile: (f: File | undefined) => void | Promise<void>
   onConfirm: (v: boolean) => void
+  aiReading: string | null
+  onAiFiles: (files: FileList | null) => void | Promise<void>
 }): JSX.Element {
   return (
     <div className="mt-2">
+      {/* 스캔 청구서류·진료서류 — AI로 읽기 */}
+      <div className="rounded-xl border border-[#bfdbfe] bg-[#eff6ff] p-3">
+        <div className="text-[13px] font-extrabold text-[#0e1e3a]">스캔 서류 AI로 읽기</div>
+        <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#334155]">
+          진단서·입퇴원확인서·진료비 영수증·진료내역 등 <b>스캔 PDF나 사진</b>을 올리면 AI가 진료 날짜·병명을 읽어 분석에 넣습니다. 여러 개 한 번에 올려도 됩니다.
+        </p>
+        <label className={`mt-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-[12.5px] font-bold text-white ${aiReading ? 'bg-[#94a3b8]' : 'bg-[#2272eb] hover:brightness-110'}`}>
+          {aiReading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UploadCloud className="h-3.5 w-3.5" />}
+          {aiReading ?? '서류 올리기 (PDF·사진)'}
+          <input
+            type="file"
+            multiple
+            accept=".pdf,application/pdf,image/*"
+            disabled={!!aiReading}
+            data-testid="ai-scan-files"
+            onChange={(e) => {
+              void onAiFiles(e.target.files)
+              e.target.value = ''
+            }}
+            className="hidden"
+          />
+        </label>
+      </div>
+      <div className="mt-3 text-[11px] font-bold text-[#475569]">또는 원본 파일 점검</div>
       <p className="text-[11px] leading-relaxed text-[#64748b]">
         심평원 진료 <b>JSON</b> 또는 KB 보장분석 <b>PDF</b> 원본의 형식·크기를 검증하고, 원본 해시(provenance)·추출 가능 여부를 확인합니다.
         JSON 은 관측된 필드만 매핑(추측 안 함), PDF 는 <b>자동 담보 추출 안 함</b>(페이지 원문만, 사람이 약관 대조·입력). 실포맷 정확도 미검증.

@@ -96,32 +96,25 @@ async function splitPdf(name: string, blob: Blob): Promise<Part[]> {
 }
 
 /**
- * 올린 자료 한 건을 AI로 읽고 결과를 저장한다. 성공 시 읽은 진료 건수.
+ * 파일(PDF·사진)을 AI로 읽어 건강보험 조회 결과와 같은 모양으로 돌려준다. 저장하지 않는다.
  * 긴 PDF는 몇 쪽씩 나눠 따로 읽고 합친다(통째로 읽히면 답이 잘려 '판독 형식 오류'가 났다).
- * onProgress 로 "2/5" 같은 진행 상황을 알려 준다.
+ * 보험금 발굴의 '스캔 서류 AI로 읽기'와 올린 자료 판독(extractUpload)이 함께 쓴다.
  */
-export async function extractUpload(upload: PendingUpload, onProgress?: (done: number, total: number) => void): Promise<{ ok: boolean; rows?: number; error?: string }> {
+export async function readDocsWithAi(
+  files: { name: string; blob: Blob; mediaType: string }[],
+  onProgress?: (done: number, total: number) => void
+): Promise<{ ok: boolean; result?: Record<string, unknown>; rows?: number; error?: string }> {
   const c = await client()
   if (!c) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
-  const docs = upload.files.filter((f) => f.kind !== 'audio').slice(0, 6)
-  if (docs.length === 0) return { ok: false, error: '읽을 파일이 없습니다.' }
-
-  // 1) 비공개 저장소에서 파일 내려받아 읽을 묶음으로 나눈다 (PDF는 몇 쪽씩, 사진은 한 장씩)
-  const urls = await signedUrlsFor(docs)
+  if (files.length === 0) return { ok: false, error: '읽을 파일이 없습니다.' }
   const parts: Part[] = []
   let total = 0
-  for (const a of docs) {
-    const u = urls.get(a.path)
-    if (!u) return { ok: false, error: `"${a.name}" 파일을 열 수 없습니다.` }
-    const blob = await fetch(u).then((r) => (r.ok ? r.blob() : null)).catch(() => null)
-    if (!blob) return { ok: false, error: `"${a.name}" 파일을 내려받지 못했습니다.` }
-    total += blob.size
+  for (const f of files) {
+    total += f.blob.size
     if (total > MAX_TOTAL_BYTES) return { ok: false, error: '자료 용량이 큽니다(30MB 초과). 파일을 나눠 올려 주세요.' }
-    const mediaType = mediaTypeOf(a, blob)
-    if (mediaType === 'application/pdf') parts.push(...(await splitPdf(a.name, blob)))
-    else parts.push({ name: a.name, data: await blobToBase64(blob), mediaType })
+    if (f.mediaType === 'application/pdf') parts.push(...(await splitPdf(f.name, f.blob)))
+    else parts.push({ name: f.name, data: await blobToBase64(f.blob), mediaType: f.mediaType })
   }
-
   // 2) AI 판독 — 묶음을 몇 개씩 동시에 읽는다
   const base = getFunctionsBaseUrl()
   const anon = getSupabaseAnonKey()
@@ -177,6 +170,36 @@ export async function extractUpload(upload: PendingUpload, onProgress?: (done: n
 
   const rows = merged.length
   if (rows === 0) return { ok: false, error: '자료에서 날짜가 있는 진료 건을 찾지 못했습니다. 진료내역 화면이 잘 보이게 다시 올려 주세요.' }
+  return { ok: true, result, rows }
+}
+
+/**
+ * 올린 자료 한 건을 AI로 읽고 결과를 저장한다. 성공 시 읽은 진료 건수.
+ * 긴 PDF는 몇 쪽씩 나눠 따로 읽고 합친다(통째로 읽히면 답이 잘려 '판독 형식 오류'가 났다).
+ * onProgress 로 "2/5" 같은 진행 상황을 알려 준다.
+ */
+export async function extractUpload(upload: PendingUpload, onProgress?: (done: number, total: number) => void): Promise<{ ok: boolean; rows?: number; error?: string }> {
+  const c = await client()
+  if (!c) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  const docs = upload.files.filter((f) => f.kind !== 'audio').slice(0, 6)
+  if (docs.length === 0) return { ok: false, error: '읽을 파일이 없습니다.' }
+
+  // 1) 비공개 저장소에서 파일 내려받기
+  const urls = await signedUrlsFor(docs)
+  const files: { name: string; blob: Blob; mediaType: string }[] = []
+  for (const a of docs) {
+    const u = urls.get(a.path)
+    if (!u) return { ok: false, error: `"${a.name}" 파일을 열 수 없습니다.` }
+    const blob = await fetch(u).then((r) => (r.ok ? r.blob() : null)).catch(() => null)
+    if (!blob) return { ok: false, error: `"${a.name}" 파일을 내려받지 못했습니다.` }
+    files.push({ name: a.name, blob, mediaType: mediaTypeOf(a, blob) })
+  }
+
+  // 2) AI 판독
+  const read = await readDocsWithAi(files, onProgress)
+  if (!read.ok || !read.result) return { ok: false, error: read.error }
+  const result = read.result
+  const rows = read.rows ?? 0
 
   // 3) 같은 업로드 줄에 저장 (RLS: 올린 FC·대표/관리자)
   const { error } = await c
