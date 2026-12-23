@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Check, Search } from 'lucide-react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, PencilLine, Search, X } from 'lucide-react'
 import {
   INSURER_CATEGORIES,
   buildInsurerPickerGroups,
@@ -19,6 +19,9 @@ import { normalizeInsurerName } from '@shared/insurance/insurerName'
  *
  * 선택 동작(다중 선택·해제·현재 보험사 변경)은 부모가 onToggle 로 처리한다 —
  * 기존 FcQuickToolsPage 의 picked/insurer 상태와 100% 같은 규칙을 유지한다.
+ *
+ * 맨 위에는 '선택된 보험사' 고정 칩 바(스크롤해도 따라옴) — 보험사명·접수 FAX·× 표시,
+ * 칩을 누르면 바로 해제된다. '목록에 없는 보험사 직접 입력'은 기본 접힘.
  */
 
 const ALL: InsurerCategoryFilter = '전체'
@@ -118,27 +121,40 @@ function InsurerCard({
   )
 }
 
+export interface ClaimInsurerFaxRow {
+  insurer: string
+  fax: string
+  label?: string
+}
+
 export interface ClaimInsurerPickerProps {
   /** 공식 청구서 양식이 등록된 보험사 이름 */
   forms: string[]
   /** 접수 팩스가 등록된 보험사 이름 */
   faxes?: string[]
+  /** 선택된 보험사 칩에 표시할 접수 팩스번호 (보험사명·번호) */
+  faxDirectory?: ClaimInsurerFaxRow[]
   picked: string[]
   current: string
   onToggle: (name: string) => void
+  /** '목록에 없는 보험사 직접 입력' 접힘 영역 안에 넣을 입력칸 (부모가 넘김) */
+  directInput?: ReactNode
   className?: string
 }
 
 export default function ClaimInsurerPicker({
   forms,
   faxes = [],
+  faxDirectory = [],
   picked,
   current,
   onToggle,
+  directInput,
   className = ''
 }: ClaimInsurerPickerProps): JSX.Element {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<InsurerCategoryFilter>(ALL)
+  const [directOpen, setDirectOpen] = useState(false)
 
   // 배열 참조가 매 렌더마다 새로 오므로 내용 기준으로만 다시 계산한다(입력 중 깜빡임 방지).
   const formKey = forms.join('|')
@@ -171,8 +187,79 @@ export default function ClaimInsurerPicker({
     return pickedKeys.has(key) || (picked.length === 0 && currentKey === key)
   }
 
+  // 상단 고정 칩에 보여 줄 '선택된 보험사' — 체크한 목록, 없으면 직접 입력한 현재 보험사 한 곳.
+  const selected = useMemo(() => {
+    const list = picked.length > 0 ? picked : current.trim() ? [current.trim()] : []
+    const seen = new Set<string>()
+    return list.filter((n) => {
+      const k = normalizeInsurerName(n) || n.trim()
+      if (!k || seen.has(k)) return false
+      seen.add(k)
+      return true
+    })
+  }, [picked, current])
+
+  const findFaxRow = (name: string): ClaimInsurerFaxRow | undefined => {
+    const key = normalizeInsurerName(name)
+    if (!name.trim() || faxDirectory.length === 0) return undefined
+    const keyOf = (f: ClaimInsurerFaxRow): string => normalizeInsurerName(f.insurer) || f.insurer.replace(/\s/g, '')
+    return (
+      faxDirectory.find((f) => (key && keyOf(f) === key) || f.insurer.replace(/\s/g, '') === name.replace(/\s/g, '')) ??
+      faxDirectory.find((f) => {
+        const fk = keyOf(f)
+        const nk = key || name.replace(/\s/g, '')
+        return fk.length > 0 && nk.length > 0 && (fk.includes(nk) || nk.includes(fk))
+      })
+    )
+  }
+
+  // 직접 입력칸에 목록에 없는 보험사명이 들어 있으면(예: 초안에서 복원) 접힘을 자동으로 펼친다.
+  const currentInList = useMemo(() => {
+    if (!currentKey) return true
+    return groups.some((g) => g.items.some((i) => normalizeInsurerName(i.name) === currentKey))
+  }, [groups, currentKey])
+  useEffect(() => {
+    if (currentKey && picked.length === 0 && !currentInList) setDirectOpen(true)
+  }, [currentKey, picked.length, currentInList])
+
   return (
     <div className={['space-y-2.5', className].join(' ')}>
+      {/* 선택된 보험사 고정 칩 바 — 스크롤해도 맨 위에 붙어 있고, 칩을 누르면 바로 해제 */}
+      <div className="sticky top-0 z-10 -mx-0.5 space-y-2 rounded-2xl border border-[#b3d4ff] bg-white/95 px-2.5 py-2.5 shadow-[0_2px_10px_rgba(15,23,42,0.06)] backdrop-blur">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[13.5px] font-extrabold text-[#0e1e3a]">선택된 보험사</span>
+          <span className="inline-flex min-h-[22px] items-center rounded-full bg-[#2272eb] px-2 py-0.5 text-[11.5px] font-black tabular-nums text-white">
+            {selected.length}곳
+          </span>
+          {selected.length > 0 ? <span className="text-[11.5px] font-semibold text-[#64748b]">칩을 누르면 바로 해제됩니다</span> : null}
+        </div>
+        {selected.length === 0 ? (
+          <p className="text-[12.5px] text-[#64748b]">아직 선택한 보험사가 없습니다 — 아래에서 고르거나 검색하세요.</p>
+        ) : (
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0" aria-label="선택된 보험사 목록">
+            {selected.map((name) => {
+              const fx = findFaxRow(name)
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => onToggle(name)}
+                  aria-label={`${name} 선택 해제`}
+                  title="눌러서 해제"
+                  className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#93c5fd] bg-[#e8f3ff] px-3 py-1.5 text-[13px] font-extrabold text-[#1957c2] transition hover:border-[#2272eb] hover:bg-[#dbeafe] sm:min-h-[34px] sm:text-[13.5px]"
+                >
+                  <span>{name}</span>
+                  {fx ? (
+                    <span className="text-[11.5px] font-bold tabular-nums text-[#1b64da]">· FAX {fx.fax}</span>
+                  ) : null}
+                  <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-1">
         <span className="text-[13.5px] font-bold text-[#475569]">보험사 선택</span>
         <span className="text-[12px] font-semibold text-[#64748b]">여러 곳 선택 가능 · 다시 누르면 해제</span>
@@ -221,7 +308,9 @@ export default function ClaimInsurerPicker({
 
       {shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-3 py-5 text-center text-[13px] text-[#64748b]">
-          찾는 보험사가 없습니다. 목록에 없으면 아래 ‘보험사’ 칸에 직접 입력하세요.
+          {directInput !== undefined
+            ? '찾는 보험사가 없습니다. 아래 ‘목록에 없는 보험사 직접 입력’을 펼쳐 입력하세요.'
+            : '찾는 보험사가 없습니다.'}
         </div>
       ) : (
         <div className="space-y-3">
@@ -253,6 +342,31 @@ export default function ClaimInsurerPicker({
         </span>
         표시는 공식 청구서 양식이 등록된 보험사입니다.
       </p>
+
+      {directInput !== undefined ? (
+        <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc]">
+          <button
+            type="button"
+            aria-expanded={directOpen}
+            aria-controls="claim-insurer-direct-input"
+            onClick={() => setDirectOpen((v) => !v)}
+            className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2.5 text-left text-[13.5px] font-bold text-[#334155] hover:text-[#0e1e3a]"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <PencilLine className="h-3.5 w-3.5 shrink-0 text-[#64748b]" aria-hidden="true" /> 목록에 없는 보험사 직접 입력
+            </span>
+            <ChevronDown
+              className={['h-4 w-4 shrink-0 text-[#64748b] transition-transform', directOpen ? 'rotate-180' : ''].join(' ')}
+              aria-hidden="true"
+            />
+          </button>
+          {directOpen ? (
+            <div id="claim-insurer-direct-input" className="border-t border-[#e2e8f0] bg-white px-3 py-3">
+              {directInput}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   )
 }
