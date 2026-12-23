@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "portalUrl": "https://nsales.kbinsure.co.kr/eus/ch/ch_index.jsp",
+  "login": {
+    "id": ["#로그인아이디-셀렉터"],
+    "password": ["#로그인비밀번호-셀렉터"],
+    "submit": ["#로그인-버튼-셀렉터"],
+    "successWait": ["#로그인-후-보여야하는-요소"],
+    "frameUrlIncludes": "nsales.kbinsure.co.kr"
+  },
+  "otp": {
+    "requestButton": ["#인증번호-요청-버튼"],
+    "input": ["#인증번호-입력칸"],
+    "submit": ["#인증번호-확인-버튼"],
+    "successWait": [],
+    "frameUrlIncludes": "nsales.kbinsure.co.kr"
+  },
+  "openCustomerRegister": {
+    "click": ["#고객등록-메뉴"],
+    "waitFor": ["#고객등록-화면-요소"],
+    "frameUrlIncludes": "nsales.kbinsure.co.kr"
+  },
+  "fillCustomer": {
+    "fields": {
+      "name": ["#custName"],
+      "rrnFront": ["#custRrn1"],
+      "rrnBack": ["#custRrn2"],
+      "phone": ["#custPhone"],
+      "address": ["#custAddr"]
+    },
+    "frameUrlIncludes": "nsales.kbinsure.co.kr"
+  },
+  "downloadConsentPdf": {
+    "click": ["#동의서-다운로드-버튼"],
+    "fileNameContains": ".pdf",
+    "timeoutMs": 30000,
+    "frameUrlIncludes": "nsales.kbinsure.co.kr"
+  },
+  "submit": {
+    "click": ["#최종-등록-버튼"],
+    "confirm": ["#확인-팝업-버튼"],
+    "successWait": ["#등록완료-표시"],
+    "frameUrlIncludes": "nsales.kbinsure.co.kr"
+  }
+}

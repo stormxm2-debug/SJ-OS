@@ -1,0 +1,488 @@
+import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName'
+import {
+  REGISTRATION_CONSENT_KB_TARGET,
+  REGISTRATION_FAX_DEFAULTS
+} from '../../../src/shared/insurance/registrationConsentFax'
+import type { Logger } from './logger'
+
+/**
+ * SJ-OS Supabase 클라이언트 (워커용).
+ *
+ * - `customer_registrations` 에서 status='requested' + KB손해보험(kb손해) 대기만 고른다.
+ * - `otp_codes` 에서 sinceIso 이후 · expires_at > now 인 최신 OTP 를 읽는다 (값은 로그 금지).
+ * - `send-claim-fax` 엣지 함수로 KB손해보험 고객등록동의서 전용 대상만 보낸다
+ *   (목적지 FAX 0505-136-4943 은 서버가 공유 화이트리스트로 결정).
+ * - DRY_RUN=true 이면 팩스 발송 · 상태 변경(메모/완료)을 절대 실행하지 않는다.
+ */
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+/** KB 고객등록 동의서 전용 대상 이름 (send-claim-fax 화이트리스트 키) */
+export const KB_CONSENT_TARGET = REGISTRATION_CONSENT_KB_TARGET
+/** KB 고객등록 동의서 공식 접수 FAX (표시용 — 실제 목적지는 서버가 정한다) */
+export const KB_CONSENT_FAX = REGISTRATION_FAX_DEFAULTS.KB손해보험.fax
+export const KB_CONSENT_FAX_DIGITS = KB_CONSENT_FAX.replace(/\D/g, '')
+export const KB_CONSENT_DOC_TYPE = '고객등록동의서'
+export const KB_INSURER_NAME = 'KB손해보험'
+
+export interface KbCustomerInfo {
+  name?: string
+  phone?: string
+  rrn?: string
+  birthDate?: string
+  address?: string
+  email?: string
+  memo?: string
+}
+
+export interface KbRegistration {
+  id: string
+  customerId: string
+  customerName: string
+  insurers: string[]
+  status: string
+  requestedAt: string
+  customer?: KbCustomerInfo
+}
+
+export interface OtpRow {
+  id: string
+  code: string | null
+  created_at: string
+  expires_at: string
+  insurer?: string | null
+}
+
+/** customer_registrations 원문 행 → 워커 모델 */
+export function mapKbRegistrationRow(r: Record<string, any>): KbRegistration {
+  const cust = (r.customer ?? null) as Record<string, any> | null
+  return {
+    id: String(r.id),
+    customerId: String(r.customer_id ?? cust?.id ?? ''),
+    customerName: cust && cust.name != null ? String(cust.name) : '',
+    insurers: Array.isArray(r.insurers) ? (r.insurers as unknown[]).map(String) : [],
+    status: String(r.status ?? ''),
+    requestedAt: String(r.requested_at ?? ''),
+    customer: cust
+      ? {
+          name: cust.name != null ? String(cust.name) : undefined,
+          phone: cust.phone != null ? String(cust.phone) : undefined,
+          rrn: cust.rrn != null ? String(cust.rrn) : undefined,
+          birthDate: cust.birth_date != null ? String(cust.birth_date) : undefined,
+          address: cust.address != null ? String(cust.address) : undefined,
+          email: cust.email != null ? String(cust.email) : undefined,
+          memo: cust.memo != null ? String(cust.memo) : undefined
+        }
+      : undefined
+  }
+}
+
+/** 이 행이 KB손해보험 고객등록 '대기(requested)' 인가. KB라이프·KB생명은 제외. */
+export function isKbPendingRegistration(row: Pick<KbRegistration, 'status' | 'insurers'> | null | undefined): boolean {
+  if (!row) return false
+  if (String(row.status ?? '') !== 'requested') return false
+  return Array.isArray(row.insurers) && row.insurers.some((i) => normalizeInsurerName(i) === 'kb손해')
+}
+
+/** 대기 목록에서 KB손해보험 건만 남긴다. */
+export function filterPendingKbRegistrations<T extends Pick<KbRegistration, 'status' | 'insurers'>>(rows: readonly T[] | null | undefined): T[] {
+  return (rows ?? []).filter((r) => isKbPendingRegistration(r))
+}
+
+/** KB 외 다른 보험사(기타 제외)가 같은 요청에 섞여 있는지 — 있으면 이 요청 전체를 '완료'로 바꾸면 안 된다. */
+export function otherInsurersInRegistration(insurers: readonly string[] | null | undefined): string[] {
+  return (insurers ?? []).filter((i) => {
+    const key = normalizeInsurerName(i)
+    return key !== '' && key !== 'kb손해' && String(i).trim() !== '기타'
+  })
+}
+
+export interface PickFreshOtpOptions {
+  /** 이 시각(ISO) 이후에 수신된 코드만 (보통 인증번호 요청 직전 시각) */
+  sinceIso: string
+  /** 현재 시각 (기본 Date.now()) */
+  now?: number | Date
+}
+
+/**
+ * otp_codes 행 중 sinceIso 이후 + 아직 살아 있는(expires_at > now) 최신 1건.
+ * 만료 경계(expires_at === now)는 이미 만료로 본다. (앱 otpRelayService.latestLiveCode 와 같은 규칙)
+ */
+export function pickFreshOtp<T extends Pick<OtpRow, 'code' | 'created_at' | 'expires_at'>>(
+  rows: readonly T[] | null | undefined,
+  opts: PickFreshOtpOptions
+): T | null {
+  const nowMs = opts.now instanceof Date ? opts.now.getTime() : Number(opts.now ?? Date.now())
+  const sinceMs = Date.parse(opts.sinceIso)
+  if (!Number.isFinite(nowMs) || !Number.isFinite(sinceMs)) return null
+  let best: T | null = null
+  let bestCreated = -Infinity
+  for (const row of rows ?? []) {
+    if (!row || !String(row.code ?? '').trim()) continue
+    const created = Date.parse(row.created_at)
+    if (!Number.isFinite(created) || created < sinceMs) continue
+    const expires = Date.parse(row.expires_at)
+    if (!Number.isFinite(expires) || expires <= nowMs) continue
+    if (!best || created > bestCreated) {
+      best = row
+      bestCreated = created
+    }
+  }
+  return best
+}
+
+// ── Supabase 클라이언트 ───────────────────────────────────────────────────────
+
+export interface SupabaseLike {
+  from: (table: string) => any
+  storage: { from: (bucket: string) => { upload: (path: string, file: any, opts?: any) => Promise<{ error?: any }> } }
+  auth?: {
+    getSession?: () => Promise<{ data?: { session?: { user?: { id?: string }; access_token?: string } } }>
+    getUser?: () => Promise<{ data?: { user?: { id?: string } } }>
+  }
+}
+
+export interface SjClientDeps {
+  client: SupabaseLike | null
+  dryRun: boolean
+  functionsUrl: string
+  anonKey: string
+  fetchFn?: typeof fetch
+  now?: () => Date
+  sleep?: (ms: number) => Promise<void>
+  otpPollMs?: number
+  logger?: Pick<Logger, 'info' | 'warn' | 'error'>
+}
+
+export interface WaitForFreshOtpInput {
+  sinceIso: string
+  timeoutMs: number
+}
+
+export interface OtpResult {
+  id: string
+  code: string
+  createdAt: string
+  expiresAt: string
+}
+
+export interface SendConsentFaxInput {
+  pdfBytes: Uint8Array
+  fileName: string
+  customerId?: string | null
+  customerName?: string | null
+  note?: string
+}
+
+export interface SendConsentFaxResult {
+  ok: boolean
+  /** DRY_RUN 등으로 실제 발송을 하지 않았는지 */
+  skipped?: boolean
+  reason?: string
+  submissionId?: string | null
+  fax?: string
+  target?: string
+  results?: { insurer: string; ok: boolean; error?: string }[]
+  error?: string
+}
+
+export interface MarkResult {
+  ok: boolean
+  skipped?: boolean
+  error?: string
+  /** 이 요청 행을 완료로 바꿨는지 (KB 외 다른 보험사가 섞여 있으면 false + 메모만) */
+  rowDone?: boolean
+  otherInsurers?: string[]
+}
+
+// customers 테이블에는 email 컬럼이 없다(스키마 baseline.sql 확인) — 존재하는 컬럼만 select 한다.
+const REG_SELECT_COLS =
+  'id, customer_id, insurers, status, requested_at, customer:customers(id, name, phone, rrn, birth_date, address, memo)'
+
+const defaultSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+export function createSjClient(deps: SjClientDeps) {
+  const { client, dryRun, functionsUrl, anonKey } = deps
+  const fetchFn = deps.fetchFn ?? fetch
+  const now = deps.now ?? (() => new Date())
+  const sleep = deps.sleep ?? defaultSleep
+  const otpPollMs = deps.otpPollMs ?? 2000
+  const log = deps.logger
+
+  async function markNote(id: string, note: string): Promise<MarkResult> {
+    if (dryRun) return { ok: true, skipped: true }
+    const text = String(note ?? '').trim()
+    if (!text) return { ok: false, error: '메모 내용이 비어 있습니다.' }
+    if (!client) return { ok: false, error: 'Supabase 클라이언트가 연결되지 않았습니다.' }
+    const { error } = await client.from('customer_registrations').update({ note: text }).eq('id', id)
+    if (error) return { ok: false, error: `메모 저장 실패: ${error.message ?? '알 수 없는 오류'}` }
+    return { ok: true }
+  }
+
+  async function sessionInfo(): Promise<{ userId: string | null; accessToken: string | null }> {
+    try {
+      const res = await client?.auth?.getSession?.()
+      const s = res?.data?.session
+      if (s?.user?.id) return { userId: s.user.id, accessToken: s.access_token ?? null }
+    } catch {
+      /* fallthrough */
+    }
+    try {
+      const res = await client?.auth?.getUser?.()
+      if (res?.data?.user?.id) return { userId: res.data.user.id, accessToken: null }
+    } catch {
+      /* ignore */
+    }
+    return { userId: null, accessToken: null }
+  }
+
+  return {
+    /** customer_registrations: status='requested' + KB손해보험(kb손해) 필터 */
+    async fetchPendingKbRegistrations(): Promise<KbRegistration[]> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const { data, error } = await client
+        .from('customer_registrations')
+        .select(REG_SELECT_COLS)
+        .eq('status', 'requested')
+        .order('requested_at', { ascending: true })
+        .limit(50)
+      if (error) throw new Error(`고객등록 대기 조회 실패: ${error.message ?? '알 수 없는 오류'}`)
+      const rows = ((data as Record<string, any>[]) ?? []).map(mapKbRegistrationRow)
+      return filterPendingKbRegistrations(rows)
+    },
+
+    /**
+     * sinceIso 이후에 수신된 살아 있는 OTP 를 기다린다.
+     * ⚠ 반환된 code 는 절대 로그에 찍지 않는다 — 호출자만 입력칸에 넣는다.
+     */
+    async waitForFreshOtp(input: WaitForFreshOtpInput): Promise<OtpResult | null> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const start = Date.now()
+      const deadline = start + Math.max(0, input.timeoutMs)
+      for (;;) {
+        const nowIso = now().toISOString()
+        const { data, error } = await client
+          .from('otp_codes')
+          .select('id, code, created_at, expires_at, insurer')
+          .gte('created_at', input.sinceIso)
+          .gt('expires_at', nowIso)
+          .order('created_at', { ascending: false })
+          .limit(10)
+        if (error) {
+          log?.warn(`OTP 조회 실패(재시도): ${error.message ?? '알 수 없는 오류'}`)
+        } else {
+          const picked = pickFreshOtp((data as OtpRow[]) ?? [], { sinceIso: input.sinceIso, now: now() })
+          if (picked) {
+            return {
+              id: String(picked.id),
+              code: String(picked.code).trim(),
+              createdAt: String(picked.created_at),
+              expiresAt: String(picked.expires_at)
+            }
+          }
+        }
+        if (Date.now() >= deadline) return null
+        await sleep(Math.min(otpPollMs, Math.max(200, deadline - Date.now())))
+      }
+    },
+
+    /**
+     * KB 고객등록 3쪽 동의서를 솔라피 팩스로 접수한다 (send-claim-fax 엣지 함수 경유).
+     * 목적지 FAX 는 보내지 않는다 — 서버가 REGISTRATION_CONSENT_KB_TARGET 화이트리스트로 0505-136-4943 을 고른다.
+     * DRY_RUN=true 이면 아무 호출도 하지 않고 skipped 로 돌아간다.
+     */
+    async sendConsentFaxSolapi(input: SendConsentFaxInput): Promise<SendConsentFaxResult> {
+      if (dryRun) {
+        return {
+          ok: true,
+          skipped: true,
+          reason: 'DRY_RUN',
+          submissionId: null,
+          fax: KB_CONSENT_FAX,
+          target: KB_CONSENT_TARGET
+        }
+      }
+      if (!client) return { ok: false, error: 'Supabase 클라이언트가 연결되지 않았습니다.' }
+      if (!input.pdfBytes || input.pdfBytes.byteLength === 0) return { ok: false, error: '보낼 동의서 PDF 가 비어 있습니다.' }
+
+      const { userId, accessToken } = await sessionInfo()
+      if (!userId) return { ok: false, error: 'SJ-OS 로그인 세션이 없습니다.' }
+
+      // 1) 감사용 원본을 claim-fax 버킷에 보관 (best-effort — 실패해도 발송은 진행)
+      const groupId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
+      const path = `${userId}/${groupId}/${globalThis.crypto?.randomUUID?.() ?? Date.now()}.pdf`
+      try {
+        const up = await client.storage
+          .from('claim-fax')
+          .upload(path, input.pdfBytes, { contentType: 'application/pdf', upsert: false })
+        if (up?.error) log?.warn(`동의서 원본 보관 실패(발송은 계속): ${up.error.message ?? '업로드 오류'}`)
+      } catch (e) {
+        log?.warn(`동의서 원본 보관 실패(발송은 계속): ${e instanceof Error ? e.message : '업로드 오류'}`)
+      }
+
+      // 2) 제출 + 대상 행 (send-claim-fax 는 이 행들과 요청을 대조한다)
+      const { data: subRow, error: subErr } = await client
+        .from('claim_fax_submissions')
+        .insert({
+          staff_id: userId,
+          customer_id: input.customerId ?? null,
+          customer_name: input.customerName ?? null,
+          analysis_id: null,
+          documents: [{ path, name: input.fileName, docType: KB_CONSENT_DOC_TYPE }],
+          consent: true,
+          note: input.note ?? 'KB손해보험 고객등록 3쪽 동의서'
+        })
+        .select('id')
+        .single()
+      if (subErr || !subRow?.id) {
+        return { ok: false, error: `팩스 접수 저장 실패: ${subErr?.message ?? '응답 없음'}` }
+      }
+      const submissionId = String(subRow.id)
+
+      const { error: tgtErr } = await client.from('claim_fax_targets').insert({
+        submission_id: submissionId,
+        insurer: KB_CONSENT_TARGET,
+        fax: '',
+        file_paths: [path],
+        status: 'queued'
+      })
+      if (tgtErr) {
+        return { ok: false, submissionId, error: `팩스 대상 저장 실패: ${tgtErr.message ?? '알 수 없는 오류'}` }
+      }
+
+      // 3) 엣지 함수 호출 — files 는 base64 그대로 패스스루
+      const b64 = Buffer.from(input.pdfBytes).toString('base64')
+      const token = accessToken ?? anonKey
+      let res: Response
+      try {
+        res = await fetchFn(`${functionsUrl.replace(/\/+$/, '')}/send-claim-fax`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: anonKey, Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            submissionId,
+            files: [{ path, name: input.fileName, mediaType: 'application/pdf', data: b64 }],
+            targets: [{ insurer: KB_CONSENT_TARGET, filePaths: [path] }]
+          })
+        })
+      } catch {
+        return { ok: false, submissionId, error: 'send-claim-fax 서버에 연결할 수 없습니다.' }
+      }
+      const data = (await res.json().catch(() => null)) as
+        | {
+            success?: boolean
+            code?: string
+            error?: string
+            results?: { insurer: string; ok: boolean; error?: string }[]
+          }
+        | null
+      if (res.status === 503 && data?.code === 'CLAIM_FAX_NOT_CONFIGURED') {
+        return { ok: false, submissionId, error: data.error ?? '자동청구(팩스) 설정 전입니다.' }
+      }
+      if (!res.ok || !data?.success) {
+        const detail = (data?.results ?? [])
+          .filter((r) => !r.ok)
+          .map((r) => `${r.insurer}: ${r.error ?? '실패'}`)
+          .join(' / ')
+        return {
+          ok: false,
+          submissionId,
+          error: String(data?.error ?? (detail || `팩스 발송 실패 (HTTP ${res.status})`)),
+          results: data?.results
+        }
+      }
+      return { ok: true, submissionId, fax: KB_CONSENT_FAX, target: KB_CONSENT_TARGET, results: data.results }
+    },
+
+    /** 총무 메모만 저장(상태 유지). DRY_RUN=true 이면 아무것도 하지 않는다. */
+    async markRegistrationNote(id: string, note: string): Promise<MarkResult> {
+      return markNote(id, note)
+    },
+
+    /**
+     * KB 등록 성공 시 완료 처리. DRY_RUN=true 이면 아무것도 하지 않는다.
+     * - KB 외 다른 보험사가 같은 요청에 섞여 있으면 이 요청 전체를 '완료'로 바꾸지 않고
+     *   완료 메모만 남긴다(다른 보험사까지 등록된 것으로 오기되지 않게).
+     */
+    async markRegistrationDone(reg: KbRegistration, note?: string): Promise<MarkResult> {
+      if (dryRun) return { ok: true, skipped: true }
+      if (!client) return { ok: false, error: 'Supabase 클라이언트가 연결되지 않았습니다.' }
+      const others = otherInsurersInRegistration(reg.insurers)
+      if (others.length > 0) {
+        const memo = `[KB자동화] KB손해보험 등록 완료 — 단, 같은 요청의 다른 보험사(${others.join(', ')})는 별도 처리 필요`
+        const r = await markNote(reg.id, memo)
+        return { ...r, rowDone: false, otherInsurers: others }
+      }
+      const { userId } = await sessionInfo()
+      if (reg.customerId) {
+        const { data: cust, error: cReadErr } = await client
+          .from('customers')
+          .select('registered_insurers')
+          .eq('id', reg.customerId)
+          .maybeSingle()
+        if (cReadErr) return { ok: false, error: `고객 보험사 조회 실패: ${cReadErr.message ?? '알 수 없는 오류'}` }
+        const existing: string[] = Array.isArray(cust?.registered_insurers) ? cust.registered_insurers : []
+        const merged = [...new Set([...existing, KB_INSURER_NAME])]
+        const { error: cErr } = await client
+          .from('customers')
+          .update({ registered_insurers: merged, updated_at: now().toISOString() })
+          .eq('id', reg.customerId)
+        if (cErr) return { ok: false, error: `고객 보험사 반영 실패: ${cErr.message ?? '알 수 없는 오류'}` }
+      }
+      const { error } = await client
+        .from('customer_registrations')
+        .update({
+          status: 'done',
+          ...(note?.trim() ? { note: note.trim() } : {}),
+          processed_at: now().toISOString(),
+          processed_by: userId
+        })
+        .eq('id', reg.id)
+      if (error) return { ok: false, error: `완료 처리 실패: ${error.message ?? '알 수 없는 오류'}` }
+      return { ok: true, rowDone: true }
+    }
+  }
+}
+
+export type SjClient = ReturnType<typeof createSjClient>
+
+/** Supabase JS 로 실제 클라이언트를 만든다 (동적 import — 테스트 번들에서 supabase-js 가 필요 없게). */
+export async function connectSjClient(opts: {
+  supabaseUrl: string
+  supabaseAnonKey: string
+  staffEmail: string
+  staffPassword: string
+  dryRun: boolean
+  functionsUrl?: string
+  logger?: Pick<Logger, 'info' | 'warn' | 'error'>
+  otpPollMs?: number
+  login?: boolean
+}): Promise<{ sj: SjClient; userId: string | null }> {
+  const mod: any = await import('@supabase/supabase-js')
+  const client = mod.createClient(opts.supabaseUrl, opts.supabaseAnonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+  })
+  let userId: string | null = null
+  if (opts.login !== false) {
+    if (!opts.staffEmail || !opts.staffPassword) {
+      throw new Error('SJ_STAFF_EMAIL / SJ_STAFF_PASSWORD 가 .env 에 없습니다. SJ-OS 계정으로 로그인해야 합니다.')
+    }
+    const { data, error } = await client.auth.signInWithPassword({
+      email: opts.staffEmail,
+      password: opts.staffPassword
+    })
+    if (error || !data?.session) {
+      throw new Error(`SJ-OS 로그인 실패: ${error?.message ?? '세션 없음'}`)
+    }
+    userId = data.session.user?.id ?? null
+  }
+  const functionsUrl = opts.functionsUrl ?? `${opts.supabaseUrl.replace(/\/+$/, '')}/functions/v1`
+  const sj = createSjClient({
+    client: client as SupabaseLike,
+    dryRun: opts.dryRun,
+    functionsUrl,
+    anonKey: opts.supabaseAnonKey,
+    otpPollMs: opts.otpPollMs,
+    logger: opts.logger
+  })
+  return { sj, userId }
+}

@@ -1,0 +1,156 @@
+# 🤖 KB손해보험 고객등록 완전 자동화 워커 (윈도우 PC 상주)
+
+> **한 줄 요약:** SJ-OS에 **KB손해보험 고객등록 대기**가 들어오면, 이 워커가 윈도우 PC에서
+> KB스마트비서 로그인 → OTP 입력 → 고객정보 입력 → 3쪽 동의서 PDF 수집 → 13슬롯(V체크 9·작성일 3·서명 1) 자동 채움
+> → 솔라피 팩스(**0505-136-4943**) 발송 → SJ-OS 완료 처리까지 자동으로 진행합니다.
+
+전체 흐름:
+
+```
+SJ-OS customer_registrations(KB손해보험 대기) 감지
+  → otp_codes 실시간 OTP 읽기 (3분 만료)
+  → KB스마트비서(nsales.kbinsure.co.kr) 로그인
+  → 고객등록 화면 이동 · 고객정보 입력
+  → 3쪽 동의서 PDF 자동 수집
+  → 기존 13슬롯 V체크·작성일·서명 자동 채움
+  → send-claim-fax(솔라피 → 0505-136-4943) 발송
+  → SJ-OS 완료 처리 (상태 done · 고객 보험사 반영)
+```
+
+---
+
+## ⚠ 안전 원칙 (꼭 읽어 주세요)
+
+1. **DRY_RUN 기본 ON** — `.env` 의 `DRY_RUN=true` 인 동안에는 **KB 최종 [등록/제출] 클릭 ✗ · 솔라피 팩스 발송 ✗ · SJ-OS 상태 변경 ✗**.
+   대신 3쪽 동의서를 13슬롯까지 채운 PDF(`out/`)와 로그·요약(`logs/`)만 남깁니다.
+   → 먼저 DRY_RUN 으로 한 번 돌려 **KB 화면에 값이 제대로 들어가는지 눈으로 확인**한 뒤에만 `DRY_RUN=false` 로 바꾸세요.
+2. **추측 셀렉터 없음** — KB는 MiAgent·등록PC 확인 뒤에만 화면이 보이므로, 모든 셀렉터는 세종님 PC에서
+   `npm run record` 로 1회 기록해 만든 **`kb-flow.json`** 에만 둡니다. (리눅스 개발 환경에는 셀렉터를 넣지 않았습니다.)
+3. **로그에 평문 금지** — 주민번호 뒷자리·비밀번호·OTP 코드·서명 이미지는 로그 파일/콘솔에 절대 출력되지 않습니다.
+   `.env` · `kb-flow.json` · 실명 PDF(`out/`, `downloads/`) · 서명 PNG · 브라우저 프로필은 모두 `.gitignore` 처리되어 있습니다.
+
+---
+
+## 초간단 5단계 (윈도우 PC)
+
+### 1) 워커 폴더로 이동 + 설치 · 빌드
+KB스마트비서에 로그인할 수 있는 **본인 PC**(MiAgent 설치 + 등록PC)에서, SJ-OS 저장소의 `workers\kb-automation` 폴더에서:
+
+```powershell
+cd workers\kb-automation
+npm install
+npm run build
+```
+
+### 2) `.env` 채우기
+`.env.example` 을 복사해 `.env` 로 만들고 아래 3가지만 채웁니다 (`DRY_RUN=true` 는 그대로!).
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+- `SJ_STAFF_EMAIL`, `SJ_STAFF_PASSWORD` — SJ-OS 총무/대표 계정
+- `KB_LOGIN_ID`, `KB_LOGIN_PASSWORD` — KB스마트비서 아이디/비밀번호
+- (선택) `KB_SIGNATURE_FILE=./signature.png` — 투명 배경 PNG 서명 파일을 워커 폴더에 두면 서명 칸까지 채워집니다.
+
+### 3) (처음 한 번만) KB 화면 기록 → `kb-flow.json`
+```powershell
+npm run record
+```
+- Chrome 창이 열리면 **직접 로그인 → OTP → 고객등록 메뉴 → 고객정보 입력 → 동의서 다운로드** 순서로 눌러 보세요.
+  (마지막 [등록/제출] 버튼은 눌러 보지 않아도 됩니다.)
+- 창을 닫으면 `kb-flow.recorded.js` 가 저장됩니다.
+- 이제 **클로드 코드**에게 아래 한 줄을 보내면 `kb-flow.json` 으로 변환해 줍니다:
+
+```
+workers/kb-automation/kb-flow.recorded.js 를 읽고 kb-flow.example.json 구조의 kb-flow.json 으로 변환해줘.
+비밀번호·OTP·고객정보는 kb-flow.json 에 넣지 말고 셀렉터만 남겨줘.
+```
+
+> 또는 `kb-flow.example.json` 을 복사해 셀렉터를 직접 적어도 됩니다. 구조는 아래 [kb-flow.json 구조](#kb-flowjson-구조) 참고.
+
+### 4) DRY_RUN 으로 시험 실행
+```powershell
+powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1 -Once -DryRun -Verbose
+```
+또는 `npm run dry`.
+- SJ-OS에 KB 고객등록 대기 카드가 있어야 실제 화면 단계가 돕니다(없으면 "대기 없음" 로그만 찍고 끝).
+- 확인할 것: `logs/` 로그에 채운 칸 이름만 나오는지 · `out/` 에 채워진 동의서 PDF(체크 9곳·작성일·서명)가 생겼는지 ·
+  KB 화면에 고객정보가 맞게 들어갔는지(제출은 안 눌림).
+
+### 5) 실전 가동 (상주 모드)
+`.env` 에서 `DRY_RUN=false` 로 바꾼 뒤, 스크립트 더블클릭 또는:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
+```
+
+- **15초마다**(`POLL_INTERVAL_MS`) SJ-OS의 KB손해보험 고객등록 대기를 확인합니다. 멈추려면 `Ctrl+C`.
+- 같은 세션에서 이미 처리(또는 실패)한 등록 건은 다시 건드리지 않습니다 — 재시도가 필요하면 워커를 다시 시작하세요.
+- 윈도우 시작 시 자동 실행: `Win+R` → `shell:startup` → `start-kb-worker.ps1` 바로가기 만들기.
+
+---
+
+## 클로드 코드 복붙용 1줄 프롬프트 (윈도우 PC 세팅)
+
+> `sj-os 저장소의 workers/kb-automation/README.md 를 읽고, 이 윈도우 PC에서 KB손보 자동화 워커를 세팅해줘. workers/kb-automation 에서 npm install·npm run build 하고, .env 를 채운 뒤(내가 값을 알려주면) npm run record 로 kb-flow.json 만들기까지 도와줘. DRY_RUN 은 true 로 유지하고 npm run dry 로 시험 실행까지 해줘.`
+
+---
+
+## `kb-flow.json` 구조
+
+모든 셀렉터는 **문자열 1개 또는 문자열 배열**(앞에서부터 첫 번째 보이는 것 사용). `frameUrlIncludes` 가 있으면 URL에 그 문자열이 포함된 iframe 안에서 먼저 찾습니다.
+
+| 단계 | 필수 키 | 설명 |
+|---|---|---|
+| `login` | `id` · `password` · `submit` (선택 `successWait`) | 아이디·비밀번호는 `.env` 의 `KB_LOGIN_ID`·`KB_LOGIN_PASSWORD` 를 씁니다. 로그인 화면이 안 보이면 저장된 Chrome 세션으로 이미 로그인된 것으로 보고 넘어갑니다. |
+| `otp` | `input` · `submit` (선택 `requestButton` · `successWait`) | `otp_codes` 에서 요청 직전 시각 이후·`expires_at > now` 인 최신 OTP 를 읽어 입력합니다. 6칸 분할 입력은 `input` 에 셀렉터 6개를 배열로 적으면 한 칸에 한 자리씩 넣습니다. |
+| `openCustomerRegister` | `click` (선택 `waitFor`) | 고객등록 메뉴 클릭. |
+| `fillCustomer` | `fields.name` + 채울 칸 `fields.<키>` | 키: `name` `rrnFront` `rrnBack` `rrnFull` `phone` `phone1` `phone2` `phone3` `zip` `address` `addressDetail` `email` `emailId` `emailDomain`. SJ-OS 고객 카드의 성명·주민번호·휴대폰·주소에서 자동 분해해 채웁니다. |
+| `downloadConsentPdf` | `click` (선택 `fileNameContains`, `timeoutMs`) | 클릭 후 Playwright 다운로드를 받아 `downloads/` 에 저장. 다운로드 이벤트가 없으면 `downloads/`(감시 폴더)에서 새 PDF 를 찾습니다. |
+| `submit` | `click` (선택 `confirm`, `successWait`) | **`DRY_RUN=true` 이면 절대 실행하지 않습니다.** |
+
+예시 파일: [`kb-flow.example.json`](./kb-flow.example.json)
+
+---
+
+## 동작 자세히
+
+- **대기 감지** — `customer_registrations` 에서 `status='requested'` + 보험사 정규화 키 `kb손해` (KB손해보험·KB손보). KB라이프·KB생명은 제외.
+- **OTP** — SJ-OS `otp_codes` 를 2초 간격으로 조회. `expires_at > now` 이고 요청 시각 이후에 수신된 최신 1건만 사용. OTP 값은 로그에 남기지 않음.
+- **13슬롯 자동 채움** — 앱의 실측 좌표(`registrationConsentDefaults.ts`)와 항목 생성(`registrationConsentForm.ts`)을 **그대로 재사용**해 Node(`pdf-lib`)에서 동일하게 그립니다.
+  - 1쪽 V체크 3 · 2쪽 V체크 4 · 3쪽 V체크 2 (동의함 9곳)
+  - 3쪽 작성일 `YY` `MM` `DD` 3칸
+  - 3쪽 서명(인) 1칸 (`KB_SIGNATURE_FILE` PNG 있으면 삽입)
+- **팩스** — `send-claim-fax` 엣지 함수에 **고정 대상 `KB손해보험 고객등록동의서`** 로만 호출합니다. 목적지 번호는 보내지 않고 서버가 공유 화이트리스트(`registrationConsentFax.ts`)로 **0505-136-4943** 을 정합니다.
+- **완료 처리** — 최종 제출 + 팩스 접수 성공 시에만 고객의 `registered_insurers` 에 KB손해보험을 병합하고 요청 상태를 `done` 으로 바꿉니다.
+  같은 요청에 다른 보험사가 섞여 있으면 전체를 완료로 바꾸지 않고 완료 메모만 남깁니다(다른 보험사는 직접 처리).
+
+## 문제 해결
+
+| 증상 | 해결 |
+|---|---|
+| `kb-flow.json 이 아직 없습니다` | 3단계 `npm run record` → 클로드 코드로 `kb-flow.json` 변환 |
+| 로그인 화면 셀렉터를 못 찾음 | `.env` 의 `KB_LOGIN_ID`·`KB_LOGIN_PASSWORD` 확인, 또는 `kb-flow.json` 의 `login.*` 셀렉터 재기록 |
+| OTP 가 수신되지 않음 | 폰 OTP 포워더 앱 상태 확인(3분 만료). `OTP_TIMEOUT_MS` 안에 못 받으면 실패로 기록 |
+| 동의서 PDF 다운로드 실패 | KB 화면이 PDF 를 새 창에서 여는 방식이면 다운로드로 저장되게 설정하거나 `downloadConsentPdf.fileNameContains` 확인 |
+| MiAgent·등록PC 확인 실패 | KB스마트비서는 **등록된 PC**에서만 됩니다. `KB_BROWSER_CHANNEL=chrome`, `KB_HEADLESS=false` 유지 |
+| 서명이 빠짐 | `KB_SIGNATURE_FILE` 경로에 투명 PNG 서명 파일 확인 (`out/` PDF 에 서명 칸 비어 있음 + 경고 로그) |
+
+## 폴더 설명
+
+```
+workers/kb-automation/
+  src/config.ts          env 로드 · DRY_RUN(기본 true) · 폴링 간격 · 경로 설정
+  src/logger.ts          모든 로그를 거치는 민감값 마스커 (주민번호·비밀번호·OTP·서명)
+  src/sjClient.ts        Supabase — KB 대기 조회 · OTP 대기 · 솔라피 팩스 · 상태 처리
+  src/customerValues.ts  고객 정보 → 화면 입력 필드 분해 (주민번호 앞/뒤 등)
+  src/pdfStamp.ts        13슬롯 동의서 PDF 채움 (pdf-lib, 앱 실측 좌표 재사용)
+  src/kbFlow.ts          kb-flow.json 로딩·검증
+  src/kbRunner.ts        Playwright 실행기 (login→otp→열기→입력→다운로드→제출)
+  src/record.ts          npm run record (playwright codegen 1회 기록)
+  src/index.ts           메인 워커 루프 (--watch / --once / --dry-run)
+  kb-flow.example.json   kb-flow.json 구조 예시
+  start-kb-worker.ps1    윈도우 더블클릭 실행 스크립트
+```

@@ -1,0 +1,25 @@
+# 의존성 · 빌드 산출물
+node_modules/
+dist/
+*.tsbuildinfo
+
+# ⚠ 비밀값 · 1회 기록 파일 — 절대 커밋 금지
+.env
+.env.*
+!.env.example
+kb-flow.json
+kb-flow.recorded.js
+kb-storage.json
+
+# ⚠ 개인정보 산출물(실명 PDF·원본 동의서·서명 이미지) — 절대 커밋 금지
+downloads/
+out/
+logs/
+signature.png
+signatures/
+*.pdf
+*.png
+
+# 브라우저 프로필(로그인 세션)
+.chrome-profile/
+.chrome-profile-*/
