@@ -14,16 +14,23 @@ import {
   Check
 } from 'lucide-react'
 import { copyText } from '@renderer/services/share/clipboard'
+import { saveClaimPdf } from '@renderer/services/insurance-claim/claimPdfBundle'
 import {
-  buildClaimPdfFilename,
-  mergeClaimDocuments,
-  saveClaimPdf,
-  type ClaimPdfInput
-} from '@renderer/services/insurance-claim/claimPdfBundle'
-import { listClaimForms, downloadClaimForm, type InsurerClaimForm } from '@renderer/services/insurance-claim/claimFormLibrary'
+  buildInsurerClaimPdf,
+  claimPdfBatchProgressMessage,
+  saveClaimPdfsBatch,
+  type ClaimPdfBatchItemResult,
+  type ClaimPdfBatchResult,
+  type SaveClaimPdfItem
+} from '@renderer/services/insurance-claim/claimPdfExport'
+import {
+  buildClaimRecommendations,
+  matchingInsurerNames,
+  recommendedInsurerNames
+} from '@renderer/services/insurance-claim/claimCoverageRecommendation'
+import { listClaimForms, type InsurerClaimForm } from '@renderer/services/insurance-claim/claimFormLibrary'
 import {
   buildClaimFormValues,
-  buildFilledClaimFormPdf,
   filledClaimFieldLabels,
   findClaimForm
 } from '@renderer/services/insurance-claim/claimFormFill'
@@ -56,6 +63,7 @@ import { MAX_TOTAL_B64, checkFaxCapacity, estimateBase64Length, formatB64Mb } fr
 import { useSession } from '@renderer/navigation/SessionContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
 import InsurerFaxManagerCard from '@renderer/components/insurance-claim/InsurerFaxManagerCard'
+import ClaimRecommendationCard from '@renderer/components/insurance-claim/ClaimRecommendationCard'
 import SignaturePad from '@renderer/components/insurance-claim/SignaturePad'
 import { countFilePages, faxCost, formatWon } from '@renderer/services/insurance-claim/faxPages'
 
@@ -140,6 +148,14 @@ export default function ClaimFaxPanel({
   const [exportStates, setExportStates] = useState<Record<string, { ok: boolean; text: string }>>({})
   const [copyStates, setCopyStates] = useState<Record<string, 'ok' | 'fail'>>({})
 
+  // 담보별 추천 카드 — 보험사별 PDF 일괄 저장 · 청구 완료 체크(메모리 상태, 새로고침 시 초기화)
+  const recommendations = useMemo(() => buildClaimRecommendations(result), [result])
+  const recommendedNames = useMemo(() => recommendedInsurerNames(recommendations), [recommendations])
+  const [batchBusy, setBatchBusy] = useState(false)
+  const [batchProgress, setBatchProgress] = useState<{ index: number; total: number; message: string } | null>(null)
+  const [batchResult, setBatchResult] = useState<ClaimPdfBatchResult | null>(null)
+  const [claimDone, setClaimDone] = useState<Record<string, boolean>>({})
+
   const [sending, setSending] = useState(false)
   const [sendMsg, setSendMsg] = useState('')
   const [warnMsg, setWarnMsg] = useState('')
@@ -222,6 +238,9 @@ export default function ClaimFaxPanel({
     setExportStates({})
     setCopyStates({})
     setFormInclude({})
+    setBatchResult(null)
+    setBatchProgress(null)
+    setClaimDone({})
   }, [plan])
 
   const selectedCount = Object.values(selected).filter(Boolean).length
@@ -359,76 +378,101 @@ export default function ClaimFaxPanel({
     })
   }
 
-  /**
-   * 보험사 1곳 — 체크한 서류(이미지·PDF)를 1개의 PDF로 병합해 저장(PC) 또는 공유(모바일).
-   * 전부 이 기기에서 처리하며 서버 호출·요금이 없다.
-   */
-  const onExportPdf = async (insurer: string): Promise<void> => {
-    const idxs = [...(fileSel[insurer] ?? new Set<number>())]
-      .filter((i) => Number.isInteger(i) && i >= 0 && i < files.length)
-      .sort((a, b) => a - b)
-    if (exporting) return
+  /** 추천 보험사(정규화 병합 이름) ↔ 라우팅 회사명(plan.perCompany) 매칭 — 칩 토글이 회사 선택(selected)과 동기화된다. */
+  const planInsurerNames = useMemo(() => plan.perCompany.map((c) => c.insurer), [plan])
+
+  const matchedPlanNames = (recInsurer: string): string[] =>
+    matchingInsurerNames(recInsurer, planInsurerNames)
+
+  const isRecInsurerSelected = (recInsurer: string): boolean =>
+    matchedPlanNames(recInsurer).some((n) => Boolean(selected[n]))
+
+  const toggleRecInsurer = (recInsurer: string): void => {
+    const names = matchedPlanNames(recInsurer)
+    if (names.length === 0) return
+    setSelected((prev) => {
+      const anyOn = names.some((n) => prev[n])
+      const count = Object.values(prev).filter(Boolean).length
+      if (PAID_FAX_UI_ENABLED && !anyOn && count >= MAX_TARGETS) return prev
+      const next = { ...prev }
+      for (const n of names) next[n] = !anyOn
+      return next
+    })
+  }
+
+  const toggleAllRecInsurers = (select: boolean): void => {
+    setSelected((prev) => {
+      const next = { ...prev }
+      for (const name of recommendedNames) {
+        for (const n of matchedPlanNames(name)) next[n] = select
+      }
+      return next
+    })
+  }
+
+  /** 이 보험사에 저장할 것이 있는지(체크한 서류 1개 이상 또는 자동 채움 청구서 포함). */
+  const isExportReady = (insurer: string): boolean => {
+    if ((fileSel[insurer]?.size ?? 0) > 0) return true
     const form = findClaimForm(claimForms, insurer)
-    const includeForm = Boolean(form) && (formInclude[insurer] ?? true)
-    // 내보내기 직전에 공용 저장소의 최신 입력값을 다시 읽어 쓴다.
-    const freshDraft = claimDraftFromWorkspace(getClaimWorkspaceState())
-    const values = buildClaimFormValues({ customer, draft: freshDraft, insurer, docs: result.docs, rrnBack })
-    const hasFormValues = Boolean(values.insuredName?.trim())
-    const wantForm = includeForm && hasFormValues
-    if (idxs.length === 0 && !wantForm) return
-    setExporting(insurer)
+    if (!form) return false
+    if (!(formInclude[insurer] ?? true)) return false
+    const values = buildClaimFormValues({ customer, draft: claimDraft, insurer, docs: result.docs, rrnBack })
+    return Boolean(values.insuredName?.trim())
+  }
+
+  /** 선택된 보험사 중 실제로 PDF를 만들 수 있는 회사(저장 버튼 숫자·일괄 저장 대상). */
+  const exportReadyTargets = planInsurerNames.filter((name) => Boolean(selected[name]) && isExportReady(name))
+
+  const clearExportState = (insurer: string): void => {
     setExportStates((prev) => {
       if (!(insurer in prev)) return prev
       const next = { ...prev }
       delete next[insurer]
       return next
     })
+  }
+
+  /**
+   * 보험사 1곳 — 체크한 서류(이미지·PDF)를 1개의 PDF로 병합해 저장(PC) 또는 공유(모바일).
+   * 전부 이 기기에서 처리하며 서버 호출·요금이 없다. 실제 PDF 생성은 공용 서비스(claimPdfExport)가 한다.
+   */
+  const onExportPdf = async (insurer: string): Promise<void> => {
+    if (exporting) return
+    const idxs = [...(fileSel[insurer] ?? new Set<number>())]
+      .filter((i) => Number.isInteger(i) && i >= 0 && i < files.length)
+      .sort((a, b) => a - b)
+    const form = findClaimForm(claimForms, insurer)
+    const includeForm = Boolean(form) && (formInclude[insurer] ?? true)
+    // 내보내기 직전에 공용 저장소의 최신 입력값을 다시 읽어 쓴다.
+    const freshDraft = claimDraftFromWorkspace(getClaimWorkspaceState())
+    setExporting(insurer)
+    clearExportState(insurer)
     try {
-      const docs: ClaimPdfInput[] = []
-      let formIncluded = false
-      let notice = ''
-      // 공식 양식이 등록된 보험사면 자동 채움 청구서 PDF를 맨 앞장(1쪽~)으로 넣는다.
-      if (includeForm && form) {
-        if (!hasFormValues) {
-          notice = '고객 이름이 없어 자동 채움 청구서는 넣지 않았습니다.'
-        } else {
-          try {
-            const { fillPdf } = await import('@renderer/services/files/pdfFill')
-            const built = await buildFilledClaimFormPdf(form, values, { download: downloadClaimForm, fill: fillPdf }, claimFillOpts)
-            if (built.ok && built.bytes) {
-              docs.push({ name: `${form.insurer}_청구서_자동채움.pdf`, type: 'application/pdf', bytes: built.bytes })
-              formIncluded = true
-            } else {
-              notice = `${built.error ?? '자동 채움 청구서를 만들지 못했습니다.'} 첨부 서류만 저장했습니다.`
-            }
-          } catch {
-            notice = '자동 채움 청구서를 만들지 못해 첨부 서류만 저장했습니다.'
-          }
-        }
-      }
-      const pickedDocs = await Promise.all(
-        idxs.map(async (i) => {
-          const f = files[i]
-          return { name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) }
-        })
-      )
-      docs.push(...pickedDocs)
-      if (docs.length === 0) throw new Error(notice || 'PDF로 저장할 서류가 없습니다.')
-      const bytes = await mergeClaimDocuments(docs)
-      const filename = buildClaimPdfFilename({
-        customerName: customer?.name ?? null,
+      const built = await buildInsurerClaimPdf({
         insurer,
-        date: new Date()
+        customer,
+        draft: freshDraft,
+        docs: result.docs,
+        rrnBack,
+        forms: claimForms,
+        includeForm,
+        fillOpts: claimFillOpts,
+        files,
+        fileIndexes: idxs
       })
-      const res = await saveClaimPdf(bytes, filename)
+      if (built.empty) return // 저장할 서류·청구서 없음 — 조용히 무시(기존 동작)
+      if (!built.ok || !built.bytes || !built.filename) {
+        throw new Error(built.error ?? 'PDF를 만들지 못했습니다.')
+      }
+      const res = await saveClaimPdf(built.bytes, built.filename)
       if (res.mode === 'cancelled') return // 공유 취소는 조용히 무시
-      const sizeMb = (bytes.byteLength / 1024 / 1024).toFixed(1)
+      const sizeMb = (built.bytes.byteLength / 1024 / 1024).toFixed(1)
       const text =
         (res.mode === 'share'
-          ? `공유 창으로 넘겼습니다 · ${filename} (${sizeMb}MB)`
-          : `PDF로 저장했습니다 · ${filename} (${sizeMb}MB)`) +
-        (formIncluded ? ' · 자동 채움 청구서 포함' : '') +
-        (notice ? ` · ${notice}` : '')
+          ? `공유 창으로 넘겼습니다 · ${built.filename} (${sizeMb}MB)`
+          : `PDF로 저장했습니다 · ${built.filename} (${sizeMb}MB)`) +
+        (built.formIncluded ? ' · 자동 채움 청구서 포함' : '') +
+        (built.notice ? ` · ${built.notice}` : '')
       setExportStates((prev) => ({ ...prev, [insurer]: { ok: true, text } }))
     } catch (e) {
       setExportStates((prev) => ({
@@ -437,6 +481,148 @@ export default function ClaimFaxPanel({
       }))
     } finally {
       setExporting(null)
+    }
+  }
+
+  /**
+   * [보험사별 PDF N개 한 번에 저장] — 선택된 보험사를 순서대로 하나씩 만들고(메모리 보호),
+   * 모바일은 다중 파일 공유창 1회 / PC는 300~400ms 간격 순차 다운로드로 넘긴다.
+   */
+  const onSaveAllPdfs = async (): Promise<void> => {
+    if (batchBusy) return
+    const targets = [...exportReadyTargets]
+    if (targets.length === 0) return
+    const total = targets.length
+    setBatchBusy(true)
+    setBatchResult(null)
+    setBatchProgress({
+      index: 1,
+      total,
+      message: claimPdfBatchProgressMessage(targets[0], 1, total, 'build')
+    })
+    const built: SaveClaimPdfItem[] = []
+    const builtInfo: Record<string, { size: number; formIncluded: boolean; notice?: string }> = {}
+    const failedBuilds = new Map<string, ClaimPdfBatchItemResult>()
+    try {
+      for (let i = 0; i < total; i += 1) {
+        const insurer = targets[i]
+        setBatchProgress({
+          index: i + 1,
+          total,
+          message: claimPdfBatchProgressMessage(insurer, i + 1, total, 'build')
+        })
+        const idxs = [...(fileSel[insurer] ?? new Set<number>())]
+          .filter((n) => Number.isInteger(n) && n >= 0 && n < files.length)
+          .sort((a, b) => a - b)
+        const form = findClaimForm(claimForms, insurer)
+        const includeForm = Boolean(form) && (formInclude[insurer] ?? true)
+        const freshDraft = claimDraftFromWorkspace(getClaimWorkspaceState())
+        const out = await buildInsurerClaimPdf({
+          insurer,
+          customer,
+          draft: freshDraft,
+          docs: result.docs,
+          rrnBack,
+          forms: claimForms,
+          includeForm,
+          fillOpts: claimFillOpts,
+          files,
+          fileIndexes: idxs
+        })
+        if (out.ok && out.bytes && out.filename) {
+          built.push({ insurer, bytes: out.bytes, filename: out.filename })
+          builtInfo[insurer] = {
+            size: out.bytes.byteLength,
+            formIncluded: out.formIncluded,
+            notice: out.notice
+          }
+        } else {
+          failedBuilds.set(insurer, {
+            insurer,
+            filename: '',
+            ok: false,
+            status: 'failed',
+            error: out.error ?? 'PDF를 만들지 못했습니다.'
+          })
+        }
+      }
+
+      const saveRes: ClaimPdfBatchResult | null =
+        built.length > 0
+          ? await saveClaimPdfsBatch(built, (p) =>
+              setBatchProgress({ index: p.index, total: p.total, message: p.message })
+            )
+          : null
+
+      // 최종 결과 — 보험사 순서 유지(빌드 실패 + 저장 결과)
+      const savedByInsurer = new Map((saveRes?.items ?? []).map((it) => [it.insurer, it]))
+      const items: ClaimPdfBatchItemResult[] = targets.map((insurer) => {
+        const saved = savedByInsurer.get(insurer)
+        if (saved) return saved
+        return (
+          failedBuilds.get(insurer) ?? {
+            insurer,
+            filename: '',
+            ok: false,
+            status: 'failed',
+            error: 'PDF를 저장하지 못했습니다.'
+          }
+        )
+      })
+      const successCount = items.filter((it) => it.ok).length
+      const failedCount = items.filter((it) => it.status === 'failed').length
+      const cancelledCount = items.filter((it) => it.status === 'cancelled').length
+      const final: ClaimPdfBatchResult = {
+        ok: failedCount === 0 && successCount > 0,
+        mode: saveRes?.mode ?? 'failed',
+        items,
+        successCount,
+        failedCount,
+        cancelledCount
+      }
+      setBatchResult(final)
+
+      // 보험사별 상세 카드의 결과 문구도 함께 갱신
+      setExportStates((prev) => {
+        const next = { ...prev }
+        for (const it of items) {
+          if (it.status === 'cancelled') continue
+          if (it.ok) {
+            const info = builtInfo[it.insurer]
+            const sizeMb = ((info?.size ?? 0) / 1024 / 1024).toFixed(1)
+            const text =
+              (it.status === 'shared'
+                ? `공유 창으로 넘겼습니다 · ${it.filename} (${sizeMb}MB)`
+                : `PDF로 저장했습니다 · ${it.filename} (${sizeMb}MB)`) +
+              (info?.formIncluded ? ' · 자동 채움 청구서 포함' : '') +
+              (info?.notice ? ` · ${info.notice}` : '')
+            next[it.insurer] = { ok: true, text }
+          } else {
+            next[it.insurer] = { ok: false, text: it.error ?? 'PDF를 저장하지 못했습니다.' }
+          }
+        }
+        return next
+      })
+    } catch (e) {
+      // 예기치 못한 오류 — 조용히 끝나지 않게 보험사별 실패로 표시한다.
+      const message = e instanceof Error && e.message ? e.message : 'PDF를 저장하지 못했습니다.'
+      setBatchResult({
+        ok: false,
+        mode: 'failed',
+        items: targets.map((insurer) => ({
+          insurer,
+          filename: '',
+          ok: false,
+          status: 'failed',
+          error: message
+        })),
+        successCount: 0,
+        failedCount: targets.length,
+        cancelledCount: 0
+      })
+    } finally {
+      setBatchBusy(false)
+      setBatchProgress(null)
     }
   }
 
@@ -497,6 +683,23 @@ export default function ClaimFaxPanel({
           </div>
         </div>
       </div>
+
+      {/* 담보별 청구 보험사 추천 — 보험사별 PDF 한 번에 저장 · 청구 완료 체크리스트 */}
+      {recommendations.length > 0 ? (
+        <ClaimRecommendationCard
+          recommendations={recommendations}
+          isInsurerSelected={isRecInsurerSelected}
+          onToggleInsurer={toggleRecInsurer}
+          onToggleAll={toggleAllRecInsurers}
+          exportCount={exportReadyTargets.length}
+          onSaveAll={() => void onSaveAllPdfs()}
+          batchBusy={batchBusy}
+          batchProgress={batchProgress}
+          batchResult={batchResult}
+          claimDone={claimDone}
+          onToggleClaimDone={(key) => setClaimDone((prev) => ({ ...prev, [key]: !prev[key] }))}
+        />
+      ) : null}
 
       {noCompanies ? (
         <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[12px] text-[#475569]">
