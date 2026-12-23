@@ -9,7 +9,14 @@ import {
   type KbRegistration,
   type SjClient
 } from './sjClient'
-import { KbFlowInvalidError, KbFlowMissingError, loadKbFlow, type KbFlow } from './kbFlow'
+import {
+  isLiveRunBlocked,
+  KB_DRY_RUN_ONLY_MESSAGE,
+  KbFlowInvalidError,
+  KbFlowMissingError,
+  loadKbFlow,
+  type KbFlow
+} from './kbFlow'
 import { runKbSession } from './kbRunner'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 
@@ -309,6 +316,11 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
       return { ctx: null, args, codes: 2 }
     }
     throw e
+  }
+
+  if (isLiveRunBlocked(flow, cfg.dryRun)) {
+    logger.error(KB_DRY_RUN_ONLY_MESSAGE)
+    return { ctx: null, args, codes: 2 }
   }
 
   if (!cfg.staffEmail || !cfg.staffPassword) {

@@ -33,6 +33,8 @@ export interface WorkerConfig {
   headless: boolean
   loginId: string
   loginPassword: string
+  /** KB 로그인 화면의 생년월일 칸 값 (선택 — kb-flow.json 에 login.birth 가 있을 때만 사용). */
+  loginBirth: string
   /** 고객 서명(인) PNG 경로 (선택). 없으면 빈 칸 + 경고. */
   signatureFile: string
   /** 13슬롯 텍스트용 나눔고딕 폰트 경로 */
@@ -135,6 +137,7 @@ export function loadConfig(
     headless: parseBool(env.KB_HEADLESS, false),
     loginId: String(env.KB_LOGIN_ID ?? '').trim(),
     loginPassword: String(env.KB_LOGIN_PASSWORD ?? ''),
+    loginBirth: String(env.KB_LOGIN_BIRTH ?? '').trim(),
     signatureFile: resolveFrom(baseDir, env.KB_SIGNATURE_FILE ?? '', './signature.png'),
     fontPath: resolve(repoRoot, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf')
   }
@@ -150,6 +153,7 @@ export function describeConfig(cfg: WorkerConfig): string {
     `browser=${cfg.browserChannel}${cfg.headless ? ' (headless)' : ''}`,
     `KB계정ID=${cfg.loginId ? '설정됨' : '미설정'}`,
     `KB인증정보=${cfg.loginPassword ? '설정됨' : '미설정'}`,
+    `KB생년월일=${cfg.loginBirth ? '설정됨' : '미설정'}`,
     `SJ계정=${cfg.staffEmail ? '설정됨' : '미설정'}`,
     `서명파일=${existsSync(cfg.signatureFile) ? '있음' : '없음'}`
   ].join(' · ')

@@ -82,6 +82,7 @@ const {
   validateKbFlow,
   parseKbFlow,
   shouldClickSubmit,
+  isLiveRunBlocked,
   filterPendingKbRegistrations,
   isKbPendingRegistration,
   otherInsurersInRegistration,
@@ -747,4 +748,27 @@ test('kb-flow.example.json 은 유효하고, 셀렉터가 빠지면 검증에 �
   const bad2 = validateKbFlow(noName)
   assert.equal(bad2.ok, false)
   assert.ok(bad2.errors.some((e) => e.includes('fillCustomer.fields.name')))
+})
+
+test('kb-flow.json — 주민번호 조회 화면(성명 칸 없음)·생년월일·클릭 순서 목록을 허용한다', () => {
+  const flow = {
+    version: 1,
+    dryRunOnly: true,
+    login: { id: '#id', password: '#pw', birth: '#birth', submit: '#go' },
+    otp: { beforeClicks: ['#phoneAuth'], input: '#otp', submit: '#ok' },
+    openCustomerRegister: { click: '#menu' },
+    fillCustomer: { beforeClicks: ['#path', 'text=소개'], fields: { rrnFull: '#rrn' } },
+    downloadConsentPdf: { beforeRegister: true, manualSave: true, beforeClicks: ['#consent'], fields: { rrnFull: '#rrn' }, click: '#print' },
+    submit: { click: '#save' }
+  }
+  assert.deepEqual(validateKbFlow(flow), { ok: true, errors: [] })
+  assert.equal(validateKbFlow({ ...flow, fillCustomer: { fields: { phone: '#p' } } }).ok, false)
+  assert.equal(validateKbFlow({ ...flow, otp: { ...flow.otp, beforeClicks: '#phoneAuth' } }).ok, false)
+  assert.equal(validateKbFlow({ ...flow, dryRunOnly: 'true' }).ok, false)
+})
+
+test('dryRunOnly — 시험 실행 전용 흐름은 DRY_RUN=false 로 실행할 수 없다', () => {
+  assert.equal(isLiveRunBlocked({ dryRunOnly: true }, false), true)
+  assert.equal(isLiveRunBlocked({ dryRunOnly: true }, true), false)
+  assert.equal(isLiveRunBlocked({}, false), false)
 })

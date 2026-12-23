@@ -52,6 +52,7 @@ notepad .env
 
 - `SJ_STAFF_EMAIL`, `SJ_STAFF_PASSWORD` — SJ-OS 총무/대표 계정
 - `KB_LOGIN_ID`, `KB_LOGIN_PASSWORD` — KB스마트비서 아이디/비밀번호
+- `KB_LOGIN_BIRTH` — KB 로그인 화면의 생년월일 칸 (평소 입력하는 형식 그대로)
 - (선택) `KB_SIGNATURE_FILE=./signature.png` — 투명 배경 PNG 서명 파일을 워커 폴더에 두면 서명 칸까지 채워집니다.
 
 ### 3) (처음 한 번만) KB 화면 기록 → `kb-flow.json`
@@ -100,15 +101,19 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 
 ## `kb-flow.json` 구조
 
-모든 셀렉터는 **문자열 1개 또는 문자열 배열**(앞에서부터 첫 번째 보이는 것 사용). `frameUrlIncludes` 가 있으면 URL에 그 문자열이 포함된 iframe 안에서 먼저 찾습니다.
+모든 셀렉터는 **문자열 1개 또는 문자열 배열**(앞에서부터 첫 번째 보이는 것 사용). `frameUrlIncludes` 가 있으면 URL에 그 문자열이 포함되거나 **이름이 같은** iframe 안에서만 찾습니다. 인증 팝업처럼 새로 열린 창도 함께 찾습니다.
+`beforeClicks`·`closeClicks` 는 **차례로 누를 셀렉터 목록**입니다(배열 한 칸 = 클릭 한 번).
+
+> 🔒 **`"dryRunOnly": true`** 이면 `DRY_RUN=false` 실행을 거부합니다. KB 실제 업무 순서는 **동의서 팩스 → KB 승인 → 고객등록**인데,
+> 이 워커의 실전 모드는 아직 등록 → 팩스 순서입니다. 승인 확인 단계가 만들어지기 전에는 이 값을 지우지 마세요.
 
 | 단계 | 필수 키 | 설명 |
 |---|---|---|
-| `login` | `id` · `password` · `submit` (선택 `successWait`) | 아이디·비밀번호는 `.env` 의 `KB_LOGIN_ID`·`KB_LOGIN_PASSWORD` 를 씁니다. 로그인 화면이 안 보이면 저장된 Chrome 세션으로 이미 로그인된 것으로 보고 넘어갑니다. |
-| `otp` | `input` · `submit` (선택 `requestButton` · `successWait`) | `otp_codes` 에서 요청 직전 시각 이후·`expires_at > now` 인 최신 OTP 를 읽어 입력합니다. 6칸 분할 입력은 `input` 에 셀렉터 6개를 배열로 적으면 한 칸에 한 자리씩 넣습니다. |
+| `login` | `id` · `password` · `submit` (선택 `birth` · `successWait`) | 아이디·비밀번호는 `.env` 의 `KB_LOGIN_ID`·`KB_LOGIN_PASSWORD` 를 씁니다. 로그인 화면이 안 보이면 저장된 Chrome 세션으로 이미 로그인된 것으로 보고 넘어갑니다. |
+| `otp` | `input` · `submit` (선택 `beforeClicks` · `requestButton` · `successWait`) | `otp_codes` 에서 요청 직전 시각 이후·`expires_at > now` 인 최신 OTP 를 읽어 입력합니다. 6칸 분할 입력은 `input` 에 셀렉터 6개를 배열로 적으면 한 칸에 한 자리씩 넣습니다. |
 | `openCustomerRegister` | `click` (선택 `waitFor`) | 고객등록 메뉴 클릭. |
-| `fillCustomer` | `fields.name` + 채울 칸 `fields.<키>` | 키: `name` `rrnFront` `rrnBack` `rrnFull` `phone` `phone1` `phone2` `phone3` `zip` `address` `addressDetail` `email` `emailId` `emailDomain`. SJ-OS 고객 카드의 성명·주민번호·휴대폰·주소에서 자동 분해해 채웁니다. |
-| `downloadConsentPdf` | `click` (선택 `fileNameContains`, `timeoutMs`) | 클릭 후 Playwright 다운로드를 받아 `downloads/` 에 저장. 다운로드 이벤트가 없으면 `downloads/`(감시 폴더)에서 새 PDF 를 찾습니다. |
+| `fillCustomer` | `fields.name` 또는 `fields.rrnFull` + 채울 칸 `fields.<키>` (선택 `beforeClicks`) | 키: `name` `rrnFront` `rrnBack` `rrnFull` `phone` `phone1` `phone2` `phone3` `zip` `address` `addressDetail` `email` `emailId` `emailDomain`. SJ-OS 고객 카드의 성명·주민번호·휴대폰·주소에서 자동 분해해 채웁니다. |
+| `downloadConsentPdf` | `click` (선택 `fileNameContains`, `timeoutMs`, `beforeRegister`, `beforeClicks`, `fields`, `manualSave`, `manualSaveTimeoutMs`, `closeClicks`) | 클릭 후 Playwright 다운로드를 받아 `downloads/` 에 저장. 다운로드 이벤트가 없으면 `downloads/`(감시 폴더)에서 새 PDF 를 찾습니다. `beforeRegister: true` 면 고객등록 화면보다 먼저 실행합니다. `manualSave: true` 면 동의서가 별도 프로그램에서 열리는 화면으로 보고, 사람이 PDF 로 `downloads/` 에 저장할 때까지(기본 5분) 기다립니다. |
 | `submit` | `click` (선택 `confirm`, `successWait`) | **`DRY_RUN=true` 이면 절대 실행하지 않습니다.** |
 
 예시 파일: [`kb-flow.example.json`](./kb-flow.example.json)
