@@ -219,7 +219,7 @@ export default function ComboDesignPage(): JSX.Element {
     <div className="mx-auto max-w-3xl space-y-3 pb-24 text-[#0e1e3a]">
       <div className="flex items-start justify-between gap-2 px-1">
         <div className="min-w-0">
-          <h1 className="text-[22px] font-extrabold leading-snug text-[#0e1e3a]">복합 설계</h1>
+          <h1 className="text-[22px] font-extrabold leading-snug text-[#0e1e3a]">최저가 복합설계</h1>
           <p className="mt-0.5 text-[13px] text-[#64748b]">같은 특약은 더 싼 회사 것만 남기고, 뺄 특약은 PDF에 X를 쳐 드려요.</p>
         </div>
         <button

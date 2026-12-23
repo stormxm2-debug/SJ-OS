@@ -80,7 +80,7 @@ import { useAppMode, type AppMode } from '@renderer/navigation/AppModeContext'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { DEMO_USERS, ROLE_LABEL, isAdminRole, canAccessRoute, canSeeAdminMenu } from '@renderer/navigation/roleAccess'
 import { pickHiddenMenuItems, pickVisibleMenuItems } from '@renderer/navigation/menuVisibility'
-import { HUB_MENU_ITEMS, menuItemAllowed, menuItemView, hiddenInStaffMode } from '@renderer/navigation/menuHubs'
+import { HUB_MENU_ITEMS, HUB_VIEW_KEYS, menuItemAllowed, menuItemView, hiddenInStaffMode } from '@renderer/navigation/menuHubs'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import { openFamilyBirthdayGate } from '@renderer/services/commercial/familyBirthdayService'
 import { openPasswordGate } from '@renderer/services/commercial/passwordService'
@@ -168,7 +168,6 @@ const NAV_GROUPS: NavGroup[] = [
       { key: 'pre-underwriting', label: 'AI 사전심사', icon: ShieldQuestion, view: { name: 'pre-underwriting' }, match: ['pre-underwriting'] },
       { key: 'disease-exceptions', label: '유병자 예외질환', icon: HeartPulse, view: { name: 'disease-exceptions' }, match: ['disease-exceptions'] },
       { key: 'leads', label: 'DB 배정', icon: ListChecks, view: { name: 'leads' }, match: ['leads'] },
-  { key: 'lead-sheets', label: 'DB 업체별 시트', icon: FileSpreadsheet, view: { name: 'lead-sheets' }, match: ['lead-sheets'] },
       { key: 'lead-sheets', label: 'DB 업체별 시트', icon: FileSpreadsheet, view: { name: 'lead-sheets' }, match: ['lead-sheets'] },
       { key: 'contacts', label: '매니저 연락처', icon: Phone, view: { name: 'contacts' }, match: ['contacts'] },
       { key: 'files', label: '자료실', icon: FolderOpen, view: { name: 'files' }, match: ['files'] },
@@ -357,6 +356,16 @@ const JARVIS_NAV_LIST: NavItem[] = JARVIS_UI_VISIBLE ? [{ key: 'jarvis', label: 
 const ALL_NAV_ITEMS: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), ...JARVIS_NAV_LIST]
 /** 메뉴 묶음 + (켜져 있으면) 자비스. 모든 사이드바 변형이 같은 묶음을 쓴다. */
 const HUB_NAV: NavItem[] = [...HUB_MENU_ITEMS, ...pickVisibleMenuItems(JARVIS_NAV_LIST)]
+/**
+ * '전체 메뉴' 항목 — 허브 탭으로 이미 닿는 화면은 빼고(중복 제거),
+ * 허브 탭에서 뺀 바로가기(한장보험료 비교·가족 간병인 접수)는 여기서 한 번 보이게 남긴다.
+ */
+const hiddenMenuItemsFor = (items: NavItem[]): NavItem[] => {
+  const coveredByHub = (it: NavItem): boolean => HUB_VIEW_KEYS.has(it.key) || (it.view ? HUB_VIEW_KEYS.has(it.view.name) : false)
+  const hidden = pickHiddenMenuItems(items).filter((it) => !coveredByHub(it))
+  const uncovered = pickVisibleMenuItems(items).filter((it) => !coveredByHub(it) && it.action !== 'jarvis')
+  return [...hidden, ...uncovered]
+}
 const VISIBLE_NAV_GROUPS: NavGroup[] = [
   // 고객등록 칸: 총무·대표·관리자는 상황판(처리), FC·팀장은 본인 등록 현황(읽기 전용).
   {
@@ -370,7 +379,7 @@ const VISIBLE_NAV_GROUPS: NavGroup[] = [
   // 메뉴 = 묶음(허브) 9~11개. 묶음 안 화면은 화면 위 탭 줄로 오간다 (빠른 실행은 '홈' 묶음 안).
   { label: '메뉴', items: HUB_NAV },
   // 나머지 메뉴는 접힌 '전체 메뉴' 칸 안에 (누르면 펼쳐진다)
-  { label: '전체 메뉴', collapsible: true, items: pickHiddenMenuItems(ALL_NAV_ITEMS) }
+  { label: '전체 메뉴', collapsible: true, items: hiddenMenuItemsFor(ALL_NAV_ITEMS) }
 ]
 
 /** '전체 메뉴' 칸 제목 버튼 (직원 모드용). */
@@ -581,13 +590,13 @@ export default function Sidebar(): JSX.Element {
           <div className="space-y-1">
             {renderList('mvp', staffNav)}
             <MoreMenuToggle open={staffMoreOpen} onToggle={() => setStaffMoreOpen((v) => !v)} />
-            {staffMoreOpen ? renderList('mvp-more', pickHiddenMenuItems(STAFF_NAV_MVP)) : null}
+            {staffMoreOpen ? renderList('mvp-more', hiddenMenuItemsFor(STAFF_NAV_MVP)) : null}
           </div>
         ) : admin && mode === 'staff' ? (
           <div className="space-y-1">
             {renderList('staff', HUB_NAV.filter((it) => !hiddenInStaffMode(it.key)))}
             <MoreMenuToggle open={staffMoreOpen} onToggle={() => setStaffMoreOpen((v) => !v)} />
-            {staffMoreOpen ? renderList('staff-more', pickHiddenMenuItems(STAFF_NAV)) : null}
+            {staffMoreOpen ? renderList('staff-more', hiddenMenuItemsFor(STAFF_NAV)) : null}
           </div>
         ) : (
           <div className="space-y-4">

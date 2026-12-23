@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import { pickHiddenMenuItems, pickVisibleMenuItems } from '@renderer/navigation/menuVisibility'
-import { HUB_MENU_ITEMS } from '@renderer/navigation/menuHubs'
+import { HUB_MENU_ITEMS, HUB_VIEW_KEYS } from '@renderer/navigation/menuHubs'
 import {
   Building2,
   Bell,
@@ -366,10 +366,16 @@ export function resetMenuPrefs(): void {
 }
 
 /** 모바일 메뉴 표시 목록: 요청한 항목만 한 묶음('메뉴')에. 나머지는 숨김(화면은 유지). */
+const ALL_MOBILE_MENU_ITEMS = MOBILE_MENU.flatMap((c) => c.items)
+const coveredByHub = (i: MobileMenuItem): boolean => HUB_VIEW_KEYS.has(i.key) || (i.view ? HUB_VIEW_KEYS.has(i.view.name) : false)
+const ALL_MENU_HIDDEN = pickHiddenMenuItems(ALL_MOBILE_MENU_ITEMS).filter((i) => !coveredByHub(i))
+// 허브 탭에서 뺀 바로가기(한장보험료 비교·가족 간병인 접수)는 '전체 메뉴'에 한 번 남긴다.
+const ALL_MENU_UNCOVERED = pickVisibleMenuItems(ALL_MOBILE_MENU_ITEMS).filter((i) => !coveredByHub(i) && i.action !== 'jarvis')
 export const VISIBLE_MOBILE_MENU: MobileMenuCategory[] = [
   // 고객등록 칸: 총무·대표·관리자는 상황판(처리), FC는 본인 등록 현황(읽기 전용).
   { title: '고객등록', items: [{ key: 'backoffice-desk', label: '고객등록 현황', icon: ClipboardCheck, view: { name: 'backoffice-desk' } }] },
   // 메뉴 = 묶음(허브). 묶음 안 화면은 화면 위 탭 줄로 오간다. 자비스는 켜져 있을 때만.
   { title: '메뉴', items: [...HUB_MENU_ITEMS, ...pickVisibleMenuItems(MOBILE_MENU.flatMap((c) => c.items).filter((i) => i.key === 'jarvis'))] },
-  { title: '전체 메뉴', collapsible: true, items: pickHiddenMenuItems(MOBILE_MENU.flatMap((c) => c.items)) }
+  // 허브 탭으로 이미 닿는 화면은 '전체 메뉴'에서 뺀다(허브와 같은 화면 중복 제거)
+  { title: '전체 메뉴', collapsible: true, items: [...ALL_MENU_HIDDEN, ...ALL_MENU_UNCOVERED] }
 ]

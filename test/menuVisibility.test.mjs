@@ -42,3 +42,9 @@ test('전체 메뉴 칸에는 표시 목록 밖의 항목이 모두 들어간다
   const shown = mv.pickVisibleMenuItems(all).map((x) => x.key)
   assert.equal(new Set([...shown, ...hidden]).size, 5)
 })
+
+test('보장·심사 숨김 4개 키는 이제 메뉴에서 빼지 않는다 (2026-12-23 PR 1)', () => {
+  for (const k of ['pre-underwriting', 'coverage-analysis', 'disease-exceptions', 'insurance-analysis']) {
+    assert.ok(!mv.REMOVED_MENU_KEYS.includes(k), k)
+  }
+})

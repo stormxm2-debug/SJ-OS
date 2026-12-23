@@ -94,25 +94,26 @@ export const MENU_HUBS: MenuHub[] = [
     key: 'hub-coverage',
     label: '보장·심사',
     icon: ShieldQuestion,
+    // 2026-12-23 전격 개편(PR 1): 업무 흐름 순서대로 — 보장분석 5탭 · 인수·심사 3탭.
+    // (한장보험료 비교 외부 링크는 허브에서 빼고 '전체 메뉴'에 한 번만 남긴다)
     members: [
-      // 2026-12-17 대표 지시: AI 보험분석은 메뉴에서 숨김 → 묶음의 첫 화면(부모)을 이전·이후 비교로
-      g('coverage-before-after', '보장분석', '이전·이후 비교'),
-      s('hospital-coverage', '가입제안서 담보', 'coverage-before-after'),
-      s('combo-design', '복합 설계', 'coverage-before-after'),
-      s('insurance-analysis', 'AI 보험분석', 'coverage-before-after'),
-      s('coverage-analysis', '직접 정리', 'coverage-before-after'),
-      { key: 'bojang114', label: '한장보험료 비교 ↗', href: 'https://samsung.bojang114.com/index.html' },
-      g('underwriting', '인수 기준 검색', '인수 가이드'),
-      s('disease-exceptions', '유병자 예외질환', 'underwriting'),
-      v('pre-underwriting', 'AI 사전심사')
+      g('coverage-before-after', '보장분석', '① 보장분석표 (이전→이후)'),
+      s('insurance-analysis', '② AI 부족보장 분석', 'coverage-before-after'),
+      s('hospital-coverage', '③ 제안서 담보 합산', 'coverage-before-after'),
+      s('combo-design', '④ 최저가 복합설계', 'coverage-before-after'),
+      s('coverage-analysis', '⑤ 직접 정리 (수기)', 'coverage-before-after'),
+      g('underwriting', '인수·심사', '① 질병별 인수 가이드'),
+      s('disease-exceptions', '② 유병자 예외질환', 'underwriting'),
+      s('pre-underwriting', '③ AI 사전심사', 'underwriting')
     ]
   },
   {
     key: 'hub-claim',
     label: '보험금',
     icon: ReceiptText,
-    // 보험금 찾기·청구 3개를 한 묶음으로 (면책기간 알람은 고객 → 증권 보관함으로)
-    members: [g('claim-finder', '보험금 찾기·청구', '보험금 발굴'), s('claim-assistant', '청구비서', 'claim-finder'), s('fc-tools', '설계사 1분 도구', 'claim-finder'), v('family-caregiver', '가족 간병인')]
+    // 2026-12-23 전격 개편(PR 1): 2겹 탭을 1겹 3칸으로 평탄화 + 번호.
+    // (가족 간병인은 보험금과 무관하므로 허브에서 빼고 '전체 메뉴'에 한 번만 남긴다)
+    members: [v('claim-finder', '① 보험금 발굴'), v('claim-assistant', '② 청구비서 (AI 계산)'), v('fc-tools', '③ 청구서·고지의무')]
   },
   {
     key: 'hub-library',
@@ -246,3 +247,6 @@ export const HUB_MENU_ITEMS: { key: string; label: string; icon: LucideIcon; vie
   view: (h.members.find((m) => m.view)?.view ?? { name: 'staff-home' }) as View,
   match: h.members.flatMap((m) => (m.view ? [m.view.name] : []))
 }))
+
+/** 허브 탭·하위 탭으로 이미 닿는 화면 키 — '전체 메뉴'에 같은 화면을 또 보여 주지 않을 때 쓴다. */
+export const HUB_VIEW_KEYS: Set<string> = new Set(HUB_MENU_ITEMS.flatMap((h) => h.match))
