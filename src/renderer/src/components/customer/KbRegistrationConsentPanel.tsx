@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import {
   AlertTriangle,
   Check,
@@ -28,7 +28,9 @@ import {
   REGISTRATION_FAX_DEFAULTS
 } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import { KB_CONSENT_ITEM_COUNT, type PreConsent } from '@renderer/services/insurance-claim/registrationPreConsent'
-import { deletePreConsent, loadPreConsent } from '@renderer/services/commercial/registrationPreConsentService'
+import { deletePreConsent, loadPreConsent, markConsentFaxed } from '@renderer/services/commercial/registrationPreConsentService'
+import type { CustomerRegistration } from '@renderer/services/commercial/registrationService'
+import KbPreConsentStatus from '@renderer/components/customer/KbPreConsentStatus'
 
 /**
  * KB손해보험 고객등록 3쪽 동의서 패널 — 고객등록 대기 카드 안에 붙는다.
@@ -36,8 +38,8 @@ import { deletePreConsent, loadPreConsent } from '@renderer/services/commercial/
  * 순서: SJ 인증번호(실시간) → 3쪽 동의서 PDF 올리기 → 동의함 9곳 체크(기본 ON) +
  *       서명 패드 → 솔라피 웹팩스 발송 / 모바일팩스용 PDF 저장·공유 / FAX 복사.
  *
- * 고객이 등록 요청 때 미리 서명했으면(registration_pre_consents) 그 동의 항목·이름·서명을 그대로 쓰고,
- * 팩스 접수가 끝나면 저장된 서명을 지운다.
+ * 휴대폰에서 받아 둔 고객 서명이 있으면(registration_pre_consents) 그 동의 항목·이름·서명을 그대로 쓰고,
+ * 팩스 접수가 끝나면 'KB 승인 대기'로 표시한다(저장된 서명은 이때 지워진다).
  *
  * 🔒 여기서 직접 그린 서명과 업로드 PDF 원본은 화면 메모리 state 에만 둔다(화면을 벗어나면 사라진다).
  *    단, 팩스로 보낸 완성 PDF(서명 포함)는 createAndSendFax 가 claim-fax 보관함에 접수 기록으로 남긴다.
@@ -47,14 +49,11 @@ type BusyKind = 'fax' | 'save' | null
 type PanelMessage = { tone: 'ok' | 'error' | 'info'; text: string } | null
 
 export default function KbRegistrationConsentPanel({
-  registrationId,
-  customerId,
-  customerName
+  reg
 }: {
-  registrationId: string
-  customerId?: string | null
-  customerName?: string | null
+  reg: CustomerRegistration
 }): JSX.Element {
+  const { id: registrationId, customerId, customerName } = reg
   const kbFax = REGISTRATION_FAX_DEFAULTS.KB손해보험.fax
   const [pdfFile, setPdfFile] = useState<File | null>(null)
   const [consentChecks, setConsentChecks] = useState(true)
@@ -68,22 +67,21 @@ export default function KbRegistrationConsentPanel({
   const [preConsent, setPreConsent] = useState<PreConsent | null>(null)
   const [preConsentNotice, setPreConsentNotice] = useState<string | null>(null)
 
-  useEffect(() => {
-    let alive = true
-    setPreConsent(null)
-    setPreConsentNotice(null)
-    void loadPreConsent(registrationId, customerName ?? '').then((res) => {
-      if (!alive) return
-      if (!res.ok) setPreConsentNotice(res.error ?? '고객 서명을 불러오지 못했습니다.')
-      else if (res.check?.ok) setPreConsent(res.check.consent)
-      else if (res.check) setPreConsentNotice(`미리 받은 서명을 쓸 수 없습니다 — ${res.check.reason}`)
-    })
-    return () => {
-      alive = false
-    }
+  const reloadPreConsent = useCallback(async (): Promise<void> => {
+    const res = await loadPreConsent(registrationId, customerName)
+    setPreConsent(res.check?.ok ? res.check.consent : null)
+    setPreConsentNotice(res.check && !res.check.ok ? `받아 둔 서명을 쓸 수 없습니다 — ${res.check.reason}` : null)
   }, [registrationId, customerName])
+  useEffect(() => void reloadPreConsent(), [reloadPreConsent])
 
-  // 미리 받은 동의가 있으면 고객이 고른 항목·서명·서명한 날짜를 쓴다.
+  const redoSignature = async (): Promise<void> => {
+    if (busy || !window.confirm('받아 둔 고객 서명을 지우고 다시 받을까요?')) return
+    const res = await deletePreConsent(registrationId)
+    if (res.ok) await reloadPreConsent()
+    else setMessage({ tone: 'error', text: res.error ?? '저장된 고객 서명을 지우지 못했습니다.' })
+  }
+
+  // 받아 둔 서명이 있으면 고객이 고른 항목·서명·서명한 날짜를 쓴다.
   const consentDate = preConsent ? new Date(preConsent.signedAt) : new Date()
   const consentSummary = preConsent
     ? `고객이 동의한 ${preConsent.agreedItems.length}/${KB_CONSENT_ITEM_COUNT}곳`
@@ -187,17 +185,21 @@ export default function KbRegistrationConsentPanel({
       note: 'KB손해보험 고객등록 3쪽 동의서',
       fileDocTypes: ['고객등록동의서']
     })
-    // 접수가 끝났으면 미리 받아 둔 서명을 서버에서 지운다.
-    const purge = res.ok && preConsent ? await deletePreConsent(registrationId) : null
+    // 접수가 끝났으면 'KB 승인 대기'로 표시한다 — 받아 둔 서명도 함께 지워진다.
+    const marked = res.ok ? await markConsentFaxed(registrationId) : null
     setBusy(null)
 
     if (res.ok) {
       const warns = [
         ...(res.warnings ?? []),
-        ...(purge && !purge.ok ? ['저장된 고객 서명을 지우지 못했습니다 — [완료] 처리하면 함께 지워집니다'] : [])
+        ...(marked && !marked.ok ? ['팩스 접수 표시를 저장하지 못했습니다 — 같은 고객에게 다시 보내지 않도록 확인해 주세요'] : [])
       ]
       const warn = warns.length ? ` 참고: ${warns.join(' / ')}` : ''
       setMessage({ tone: 'ok', text: `KB손해보험 ${kbFax}으로 팩스 발송을 접수했습니다.${warn}` })
+      // 같은 동의서를 실수로 두 번 보내지 않게 화면의 PDF·서명을 비우고 접수 상태를 보여준다.
+      setPdfFile(null)
+      setSignatureDataUrl(null)
+      await reloadPreConsent()
       return
     }
     if (res.code === 'NOT_CONFIGURED') {
@@ -315,7 +317,7 @@ export default function KbRegistrationConsentPanel({
             className="h-12 max-w-[140px] rounded-lg border border-[#e2e8f0] bg-white object-contain p-1"
           />
           <div className="min-w-0 flex-1">
-            <div className="font-extrabold">고객이 미리 서명했습니다 — {preConsent.signerName}</div>
+            <div className="font-extrabold">고객 서명을 받아 두었습니다 — {preConsent.signerName}</div>
             <div>
               {new Date(preConsent.signedAt).toLocaleString('ko-KR')} · 동의 {preConsent.agreedItems.length}/
               {KB_CONSENT_ITEM_COUNT} · 팩스 접수 후 저장된 서명은 지워집니다
@@ -326,6 +328,19 @@ export default function KbRegistrationConsentPanel({
       {preConsentNotice ? (
         <p className="mt-2.5 rounded-xl bg-[#fef3c7] px-2.5 py-2 text-[12.5px] font-semibold text-[#92400e]">{preConsentNotice}</p>
       ) : null}
+      {preConsent || preConsentNotice ? (
+        <button
+          type="button"
+          onClick={() => void redoSignature()}
+          disabled={Boolean(busy)}
+          className="mt-1.5 text-[12px] font-semibold text-[#475569] underline underline-offset-2 disabled:opacity-50"
+        >
+          서명 지우고 다시 받기
+        </button>
+      ) : (
+        // reg 가 새로 읽히거나 서명이 지워지면 상태를 다시 확인한다.
+        <KbPreConsentStatus reg={reg} onSigned={() => void reloadPreConsent()} />
+      )}
 
       <div className="mt-2.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2.5">
         {preConsent ? null : (
@@ -358,7 +373,7 @@ export default function KbRegistrationConsentPanel({
 
       {preConsent ? null : (
         <div className="mt-2.5">
-          <div className="mb-1 text-[12px] font-bold text-[#334155]">서명(인) — 고객 서명</div>
+          <div className="mb-1 text-[12px] font-bold text-[#334155]">서명(인) — 이 화면에서 바로 채울 때만</div>
           <SignaturePad
             value={signatureDataUrl}
             onChange={setSignatureDataUrl}

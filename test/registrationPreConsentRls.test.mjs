@@ -19,7 +19,7 @@ const FC_A = id(1), FC_B = id(2), OFFICE = id(3), OWNER = id(4)
 const REG_A = id(5), REG_B = id(6), REG_DONE = id(7), REG_A2 = id(8)
 const SIG = 'data:image/png;base64,iVBORw0KGgo='
 
-test('고객 사전 동의 — 실제 SQL 엔진에서 저장·조회·삭제 권한과 자동 삭제 검증', { skip }, async () => {
+test('KB 고객 서명 — 실제 SQL 엔진에서 저장·조회·삭제 권한과 자동 삭제 검증', { skip }, async () => {
   const db = new PGlite()
   try {
     // 운영 baseline.sql 과 같은 정의의 최소 구조
@@ -50,9 +50,9 @@ test('고객 사전 동의 — 실제 SQL 엔진에서 저장·조회·삭제 �
 
     const as = (uid, role = 'authenticated') => db.exec(`reset role; set role ${role}; select set_config('request.jwt.claim.sub','${uid}',false);`)
     const insert = (reg, { items = '{1,2,9}', sig = SIG, name = '홍길동' } = {}) =>
-      db.query('insert into public.registration_pre_consents(registration_id, signer_name, form_version, agreed_items, signature_png) values ($1,$2,$3,$4::smallint[],$5)', [reg, name, 'v1', items, sig])
+      db.query('insert into public.registration_pre_consents(registration_id, signer_name, agreed_items, signature_png) values ($1,$2,$3::smallint[],$4)', [reg, name, items, sig])
     const rows = async () => (await db.query('select registration_id, signature_png from public.registration_pre_consents order by 1')).rows
-    const status = async () => (await db.query('select * from public.registration_pre_consent_status($1::uuid[])', [`{${REG_A},${REG_B}}`])).rows
+    const status = async () => (await db.query('select * from public.registration_pre_consent_status($1::uuid[])', [`{${REG_A},${REG_A2},${REG_B}}`])).rows
     const raw = async () => {
       await db.exec('reset role')
       return (await db.query('select registration_id, staff_id from public.registration_pre_consents order by 1')).rows
@@ -70,12 +70,17 @@ test('고객 사전 동의 — 실제 SQL 엔진에서 저장·조회·삭제 �
     await assert.rejects(() => insert(REG_A), /duplicate key/, '한 요청에 한 번만')
     await insert(REG_A2)
     // 저장한 사람·시각은 위조할 수 없고, 저장 뒤 고칠 수도 없다
-    await assert.rejects(() => db.query(`insert into public.registration_pre_consents(registration_id, staff_id, signer_name, form_version, agreed_items, signature_png) values ('${REG_A2}','${FC_B}','a','v1','{1}','${SIG}')`), /permission denied/)
-    await assert.rejects(() => db.query(`insert into public.registration_pre_consents(registration_id, signed_at, signer_name, form_version, agreed_items, signature_png) values ('${REG_A2}', now(), 'a','v1','{1}','${SIG}')`), /permission denied/)
+    await assert.rejects(() => db.query(`insert into public.registration_pre_consents(registration_id, staff_id, signer_name, agreed_items, signature_png) values ('${REG_A2}','${FC_B}','a','{1}','${SIG}')`), /permission denied/)
+    await assert.rejects(() => db.query(`insert into public.registration_pre_consents(registration_id, signed_at, signer_name, agreed_items, signature_png) values ('${REG_A2}', now(), 'a','{1}','${SIG}')`), /permission denied/)
     await assert.rejects(() => db.query("update public.registration_pre_consents set signer_name = 'x'"), /permission denied/)
     // 담당자는 '받았는지'만 알 수 있고, 서명을 다시 꺼내거나 지울 수 없다
     assert.deepEqual(await rows(), [])
-    assert.deepEqual((await status()).map((r) => Object.keys(r).sort().join()), ['registration_id,signed_at'])
+    const mine = await status()
+    assert.deepEqual(mine.map((r) => r.registration_id).sort(), [REG_A, REG_A2])
+    assert.ok(mine.every((r) => r.signed_at && r.faxed_at === null && Object.keys(r).sort().join() === 'faxed_at,registration_id,signed_at'))
+    // 담당자는 팩스 접수 표시를 직접 바꿀 수 없다
+    await db.exec(`update public.customer_registrations set consent_faxed_at = now() where id = '${REG_A}'`)
+    assert.equal((await status()).filter((r) => r.faxed_at).length, 0)
     await db.query('delete from public.registration_pre_consents')
     assert.equal((await raw()).length, 2)
     assert.ok((await raw()).every((r) => r.staff_id === FC_A))
@@ -83,24 +88,39 @@ test('고객 사전 동의 — 실제 SQL 엔진에서 저장·조회·삭제 �
     // 다른 담당자·비로그인은 존재 여부도 모른다
     await as(FC_B)
     assert.deepEqual(await rows(), [])
-    assert.deepEqual(await status(), [])
+    assert.deepEqual((await status()).map((r) => r.registration_id), [REG_B])
     await as('', 'anon')
     await assert.rejects(rows, /permission denied/)
     await assert.rejects(status, /permission denied/)
     await assert.rejects(() => insert(REG_A), /permission denied/)
 
-    // 총무·대표는 읽고, 팩스 접수 후 지울 수 있다
+    // 대표·총무는 자기 휴대폰으로 담당자 요청의 서명도 받을 수 있고, 저장된 서명을 읽을 수 있다
     await as(OWNER)
-    assert.equal((await rows()).length, 2)
+    await insert(REG_B)
+    await assert.rejects(() => insert(REG_DONE), /row-level security/)
+    assert.equal((await rows()).length, 3)
     await as(OFFICE)
     assert.equal((await rows())[0].signature_png, SIG)
     await db.exec(`update public.customer_registrations set note = '메모' where id = '${REG_A}'`)
-    assert.equal((await rows()).length, 2, '메모 저장으로는 지워지지 않는다')
-    const del = await db.query('delete from public.registration_pre_consents where registration_id = $1 returning registration_id', [REG_A])
+    assert.equal((await rows()).length, 3, '메모 저장으로는 지워지지 않는다')
+
+    // 다시 받기: 지운 뒤 새로 저장
+    const del = await db.query('delete from public.registration_pre_consents where registration_id = $1 returning registration_id', [REG_B])
     assert.equal(del.rows.length, 1)
+    await insert(REG_B)
+
+    // 팩스 접수 표시 → 서명 자동 삭제, 담당자에게 접수 시각이 보이고, 다시 서명받을 수 없다
+    await db.exec(`update public.customer_registrations set consent_faxed_at = now() where id = '${REG_A}'`)
+    assert.deepEqual((await rows()).map((r) => r.registration_id), [REG_B, REG_A2])
+    await as(FC_A)
+    const faxed = (await status()).find((r) => r.registration_id === REG_A)
+    assert.ok(faxed.faxed_at && faxed.signed_at === null)
+    await assert.rejects(() => insert(REG_A), /row-level security/)
 
     // 완료·반려되면 남은 서명도 자동 삭제
+    await as(OFFICE)
     await db.exec(`update public.customer_registrations set status = 'rejected' where id = '${REG_A2}'`)
+    await db.exec(`update public.customer_registrations set status = 'done' where id = '${REG_B}'`)
     assert.deepEqual(await raw(), [])
   } finally {
     await db.close()

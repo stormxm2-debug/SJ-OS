@@ -236,37 +236,25 @@ test('latestLiveCode — 만료(expires_at <= now)는 거르고 살아 있는 �
   )
 })
 
-// ── 고객 사전 동의 (등록 요청 때 고객이 직접 남긴 동의·이름·서명) ──
+// ── 고객 서명 (직원 휴대폰의 SJ 앱에서 받은 서명·동의 항목) ──
 
-const {
-  slotsForAgreedItems,
-  isKbPreConsentReady,
-  isSameSigner,
-  preConsentProblem,
-  checkPreConsentRow,
-  KB_CONSENT_ITEMS,
-  KB_CONSENT_ITEM_COUNT,
-  KB_CONSENT_FORM_VERSION
-} = mod
+const { slotsForAgreedItems, isSameSigner, checkPreConsentRow, KB_CONSENT_CHECKS, KB_CONSENT_ITEM_COUNT } = mod
 
-const SAMPLE_ITEMS = Array.from({ length: 9 }, (_, i) => ({ no: i + 1, title: `항목 ${i + 1}`, body: '본문', required: i < 7 }))
 const ROW = {
   registration_id: 'reg-1',
   signer_name: '홍 길동',
-  form_version: 'v1',
   agreed_items: [3, 1, 2],
   signature_png: DUMMY_SIG,
   signed_at: '2026-12-23T05:00:00Z'
 }
 
-test('사전 동의는 동의 문구 9개와 버전이 모두 있어야 켜진다', () => {
+test('동의함 번호표 — 9곳, 쪽별 순서대로', () => {
   assert.equal(KB_CONSENT_ITEM_COUNT, 9)
-  assert.equal(isKbPreConsentReady(SAMPLE_ITEMS, 'v1'), true)
-  assert.equal(isKbPreConsentReady(SAMPLE_ITEMS, ''), false)
-  assert.equal(isKbPreConsentReady(SAMPLE_ITEMS.slice(1), 'v1'), false)
-  assert.equal(isKbPreConsentReady(SAMPLE_ITEMS.map((i) => (i.no === 4 ? { ...i, body: ' ' } : i)), 'v1'), false)
-  // 저장소에 든 실제 값은 '전부 준비됨' 아니면 '꺼짐' 둘 중 하나여야 한다(일부만 채운 채 켜지지 않게).
-  assert.equal(isKbPreConsentReady(), KB_CONSENT_ITEMS.length === 9 && KB_CONSENT_FORM_VERSION !== '')
+  assert.deepEqual(KB_CONSENT_CHECKS.map((c) => c.no), [1, 2, 3, 4, 5, 6, 7, 8, 9])
+  assert.deepEqual(
+    KB_CONSENT_CHECKS.map((c) => c.label),
+    ['1쪽 1번째', '1쪽 2번째', '1쪽 3번째', '2쪽 1번째', '2쪽 2번째', '2쪽 3번째', '2쪽 4번째', '3쪽 1번째', '3쪽 2번째']
+  )
 })
 
 test('동의한 항목만 V체크 — 번호는 1쪽 위에서 3쪽 아래 순서, 다른 칸은 그대로', () => {
@@ -299,26 +287,15 @@ test('buildRegistrationConsentPdf — 동의 항목·서명 날짜를 쓰고, �
   assert.deepEqual(named.filter((i) => i.kind === 'text').map((i) => i.text), ['26', '12', '20', '홍길동'])
 })
 
-test('제출 전 검사 — 필수 미동의·이름 불일치·서명 없음은 막고, 선택 항목은 안 골라도 된다', () => {
-  const base = { items: SAMPLE_ITEMS, agreedItems: [1, 2, 3, 4, 5, 6, 7], signerName: '홍길동', customerName: '홍길동', signatureDataUrl: DUMMY_SIG }
-  assert.equal(preConsentProblem(base), null)
-  assert.match(preConsentProblem({ ...base, agreedItems: [1, 2, 4, 5, 6] }), /3, 7번/)
-  assert.match(preConsentProblem({ ...base, signerName: ' ' }), /이름을 입력/)
-  assert.match(preConsentProblem({ ...base, signerName: '김길동' }), /다릅니다/)
-  assert.match(preConsentProblem({ ...base, signatureDataUrl: null }), /서명/)
-  assert.equal(isSameSigner('홍 길동', '홍길동'), true)
-  assert.equal(isSameSigner('', ''), false)
-})
-
-test('저장된 동의 검사 — 이름·문구 버전·항목·서명이 어긋나면 쓰지 않는다', () => {
-  const ok = checkPreConsentRow(ROW, { customerName: '홍길동', formVersion: 'v1' })
+test('저장된 서명 검사 — 고객 이름·항목·서명이 어긋나면 쓰지 않는다', () => {
+  const ok = checkPreConsentRow(ROW, '홍길동')
   assert.equal(ok.ok, true)
   assert.deepEqual(ok.consent.agreedItems, [1, 2, 3])
-  const bad = (patch, name = '홍길동', formVersion = 'v1') => checkPreConsentRow({ ...ROW, ...patch }, { customerName: name, formVersion })
+  const bad = (patch, name = '홍길동') => checkPreConsentRow({ ...ROW, ...patch }, name)
   assert.match(bad({}, '김철수').reason, /이름/)
-  assert.match(bad({}, '홍길동', 'v2').reason, /예전/)
   assert.match(bad({ agreed_items: [] }).reason, /항목/)
   assert.match(bad({ agreed_items: [0, 10] }).reason, /항목/)
   assert.match(bad({ signature_png: 'data:image/svg+xml;base64,AA' }).reason, /서명/)
   assert.match(bad({ signed_at: '' }).reason, /서명/)
+  assert.equal(isSameSigner('', ''), false)
 })

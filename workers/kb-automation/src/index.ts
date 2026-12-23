@@ -5,10 +5,11 @@ import { describeConfig, loadConfig, loadDotEnvFile, type WorkerConfig } from '.
 import { createLogger, maskName, maskSensitive, type Logger } from './logger'
 import {
   connectSjClient,
-  consentDecision,
+  consentHoldReason,
   KB_CONSENT_FAX,
   KB_CONSENT_TARGET,
   type KbRegistration,
+  type PreConsentLookup,
   type SjClient
 } from './sjClient'
 import {
@@ -23,15 +24,16 @@ import { runKbSession } from './kbRunner'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 
 /**
- * KB손해보험 고객등록 완전 자동화 워커 — 메인 루프.
+ * KB손해보험 고객등록 자동화 워커 — 메인 루프.
  *
- *   SJ-OS customer_registrations(KB손해보험 대기) 감지
+ *   SJ-OS customer_registrations(KB손해보험 대기) 중 SJ 앱에서 고객 서명을 받은 건 감지
  *   → otp_codes 에서 실시간 OTP 읽기
  *   → KB스마트비서 로그인(저장 세션/ID·비번) · OTP 입력
- *   → 고객등록 화면 이동 · 고객정보 입력
- *   → 3쪽 동의서 PDF 다운로드 → 고객이 SJ 앱에서 미리 남긴 동의 항목·서명·작성일 자동 채움
- *     (고객 사전 동의가 없으면 실제 실행에서는 KB 접속 전에 보류한다)
- *   → (DRY_RUN=false 일 때만) 최종 제출 → 솔라피 팩스(0505-136-4943) → 완료 처리
+ *   → 3쪽 동의서 PDF 출력 → 그 고객의 동의 항목·서명·서명한 날짜 자동 채움
+ *   → (DRY_RUN=false 일 때만) 솔라피 팩스(0505-136-4943) → 'KB 승인 대기' 표시
+ *
+ * KB 는 팩스를 승인한 뒤에 고객등록을 받으므로, downloadConsentPdf.beforeRegister 흐름은 여기서 끝난다.
+ * 그 외 흐름은 예전처럼 고객정보 입력 → 제출 → 팩스 → 완료 처리까지 한 번에 한다.
  *
  * 실행: node dist/index.js --watch | --once [--dry-run] [--verbose]
  */
@@ -101,7 +103,7 @@ interface ProcessSummary {
 async function processRegistration(
   ctx: WorkerContext,
   reg: KbRegistration,
-  consent: PreConsent | null,
+  consent: PreConsent,
   writeSummary: (s: ProcessSummary) => void
 ): Promise<void> {
   const { cfg, logger, flow, sj } = ctx
@@ -149,11 +151,11 @@ async function processRegistration(
         const outName = `KB고객등록동의서_${sanitizeFilenamePart(reg.customerName)}_${timestampForFile()}${cfg.dryRun ? '_DRYRUN' : ''}.pdf`
         stampedPath = join(cfg.outDir, outName)
         const stamp = await stampConsentPdfFile(rawPdfPath, stampedPath, {
-          // 고객이 서명한 날짜·동의한 항목·본인 서명만 넣는다. 사전 동의가 없는 시험 실행은 위치 확인용으로 9곳을 표시한다.
-          date: consent ? new Date(consent.signedAt) : new Date(),
-          agreedItems: consent?.agreedItems,
-          signerName: consent?.signerName,
-          signaturePng: consent ? new Uint8Array(Buffer.from(consent.signatureDataUrl.split(',')[1], 'base64')) : null,
+          // 고객이 서명한 날짜·동의한 항목·본인 서명만 넣는다.
+          date: new Date(consent.signedAt),
+          agreedItems: consent.agreedItems,
+          signerName: consent.signerName,
+          signaturePng: new Uint8Array(Buffer.from(consent.signatureDataUrl.split(',')[1], 'base64')),
           fontPath: cfg.fontPath
         })
         summary.stamp = {
@@ -182,14 +184,14 @@ async function processRegistration(
 
     if (cfg.dryRun) {
       logger.info(
-        `[DRY_RUN] 종료 — KB 최종 제출 건너뜀 · 솔라피 팩스 발송 건너뜀(대상 ${KB_CONSENT_TARGET} → ${KB_CONSENT_FAX}) · 상태 변경 안 함. ` +
+        `[DRY_RUN] 종료 — ${session.consentOnly ? '' : 'KB 최종 제출 건너뜀 · '}솔라피 팩스 발송 건너뜀(대상 ${KB_CONSENT_TARGET} → ${KB_CONSENT_FAX}) · 상태 변경 안 함. ` +
           `생성된 PDF: ${stampedPath ?? '없음'}`
       )
       writeSummary(summary)
       return
     }
 
-    if (!session.submitted) {
+    if (!session.consentOnly && !session.submitted) {
       logger.warn('KB 최종 제출이 완료되지 않아 팩스 발송·완료 처리를 진행하지 않습니다.')
       writeSummary(summary)
       return
@@ -214,7 +216,7 @@ async function processRegistration(
       await sj
         .markRegistrationNote(
           reg.id,
-          `[KB자동화] KB 고객등록은 완료됐지만 동의서 팩스 발송 실패 — 직접 팩스(${KB_CONSENT_FAX})로 보내주세요: ${msg}`
+          `[KB자동화] ${session.consentOnly ? '' : 'KB 고객등록은 완료됐지만 '}동의서 팩스 발송 실패 — 직접 팩스(${KB_CONSENT_FAX})로 보내주세요: ${msg}`
         )
         .catch(() => undefined)
       writeSummary(summary)
@@ -223,9 +225,17 @@ async function processRegistration(
     summary.fax = 'sent'
     logger.info(`솔라피 팩스 접수 완료 — ${KB_CONSENT_TARGET} → ${KB_CONSENT_FAX} (접수ID ${fax.submissionId ?? '-'})`)
 
-    const purged = await sj.deletePreConsent(reg.id).catch(() => ({ ok: false, error: '고객 서명 삭제 실패' }))
-    if (purged.ok) logger.info('서버에 저장된 고객 서명을 지웠습니다.')
-    else logger.error(maskSensitive(purged.error ?? '고객 서명 삭제 실패'))
+    const marked = await sj.markConsentFaxed(reg.id).catch(() => ({ ok: false, error: '팩스 접수 표시 실패' }))
+    if (!marked.ok) {
+      logger.error(
+        `${maskSensitive(marked.error ?? '팩스 접수 표시 실패')} — 팩스는 이미 접수됐습니다. 워커를 다시 켜기 전에 SJ 앱에서 이 요청의 서명을 지워 주세요(중복 발송 방지).`
+      )
+    }
+    if (session.consentOnly) {
+      if (marked.ok) logger.info('SJ 앱에 KB 승인 대기로 표시하고 저장된 고객 서명을 지웠습니다. KB 승인 뒤 고객등록을 진행해 주세요.')
+      writeSummary(summary)
+      return
+    }
 
     const done = await sj.markRegistrationDone(
       reg,
@@ -255,7 +265,7 @@ async function processRegistration(
   }
 }
 
-async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Set<string> = new Set()): Promise<number> {
+async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, string> = new Map()): Promise<number> {
   const { cfg, logger, sj } = ctx
   let regs: KbRegistration[]
   try {
@@ -284,19 +294,21 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Set<string> 
   }
 
   for (const reg of fresh) {
-    let decision: ReturnType<typeof consentDecision>
+    let lookup: PreConsentLookup
     try {
-      decision = consentDecision(await sj.fetchPreConsent(reg), cfg.dryRun)
+      lookup = await sj.fetchPreConsent(reg)
     } catch (e) {
-      decision = consentDecision({ status: 'invalid', reason: e instanceof Error ? e.message : String(e) }, cfg.dryRun)
+      lookup = { status: 'invalid', reason: e instanceof Error ? e.message : String(e) }
     }
-    if (decision.message && !held.has(reg.id)) logger.warn(`등록ID ${reg.id} — ${maskSensitive(decision.message)}`)
-    if (decision.hold) {
-      held.add(reg.id)
+    if (lookup.status !== 'ok') {
+      // 서명이 들어올 때까지 KB 에 접속하지 않는다. 같은 이유는 한 번만 알린다.
+      const reason = maskSensitive(consentHoldReason(lookup) ?? '')
+      if (held.get(reg.id) !== reason) logger.info(`${maskName(reg.customerName)} · 등록ID ${reg.id} — ${reason}`)
+      held.set(reg.id, reason)
       continue
     }
     seen.add(reg.id)
-    await processRegistration(ctx, reg, decision.consent, writeSummary)
+    await processRegistration(ctx, reg, lookup.consent, writeSummary)
   }
   return 0
 }
@@ -378,7 +390,7 @@ async function main(): Promise<void> {
   }
   const { ctx, args } = built
   const seen = new Set<string>()
-  const held = new Set<string>()
+  const held = new Map<string, string>()
 
   if (args.mode === 'once') {
     process.exitCode = await runOnce(ctx, seen)

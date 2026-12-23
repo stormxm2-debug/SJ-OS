@@ -813,61 +813,60 @@ test('stampConsentPdf — 보안(암호화) PDF 는 채웠다고 하지 않고 �
 })
 
 // ═══════════════════════════════════════════════════════════════════
-// 고객 사전 동의 — 그 고객이 남긴 동의·서명만 쓴다
+// 고객 서명 — 휴대폰에서 받은 그 고객의 동의·서명만 쓴다
 // ═══════════════════════════════════════════════════════════════════
 
-const PRE_ROW = {
+const SIGN_ROW = {
   registration_id: 'reg-1',
   signer_name: '홍길동',
-  form_version: 'v1',
   agreed_items: [1, 4, 9],
   signature_png: 'data:image/png;base64,iVBORw0KGgo=',
   signed_at: '2026-12-23T05:00:00Z'
 }
-const preClient = (result) => {
+/** 테이블별로 정해 둔 응답을 돌려주는 가짜 클라이언트 */
+const tableClient = (results) => {
   const calls = []
-  const q = new Proxy({}, {
-    get: (_t, k) => (k === 'then' ? (r) => Promise.resolve(result).then(r) : (...a) => (calls.push([k, ...a]), q))
-  })
-  return { calls, client: { from: (t) => (calls.push(['from', t]), q) } }
+  const from = (table) => {
+    const q = new Proxy({}, {
+      get: (_t, k) => (k === 'then' ? (r) => Promise.resolve(results[table]).then(r) : (...a) => (calls.push([table, k, ...a]), q))
+    })
+    return q
+  }
+  return { calls, client: { from } }
 }
-const preSj = (client, dryRun = false) =>
-  mod.createSjClient({ client, dryRun, functionsUrl: 'https://example.invalid/functions/v1', anonKey: 'anon' })
+const signSj = (client, dryRun = false) =>
+  mod.createSjClient({ client, dryRun, functionsUrl: 'https://example.invalid/functions/v1', anonKey: 'anon', now: () => new Date('2026-12-24T01:00:00Z') })
+const lookupWith = (row, state = [{ consent_faxed_at: null }], name = '홍길동') =>
+  signSj(tableClient({ customer_registrations: { data: state, error: null }, registration_pre_consents: { data: row ? [row] : [], error: null } }).client)
+    .fetchPreConsent({ id: 'reg-1', customerName: name })
 
-test('fetchPreConsent — 그 요청의 동의만 읽고, 없음·이름 불일치·조회 실패를 구분한다', async () => {
-  const reg = { id: 'reg-1', customerName: '홍길동' }
-  const hit = preClient({ data: [PRE_ROW], error: null })
-  const ok = await preSj(hit.client).fetchPreConsent(reg, 'v1')
+test('fetchPreConsent — 서명 있음·없음·팩스 접수됨·이름 바뀜·조회 실패를 구분한다', async () => {
+  const ok = await lookupWith(SIGN_ROW)
   assert.equal(ok.status, 'ok')
   assert.deepEqual(ok.consent.agreedItems, [1, 4, 9])
-  assert.ok(hit.calls.some((c) => c[0] === 'eq' && c[1] === 'registration_id' && c[2] === 'reg-1'))
-  assert.equal((await preSj(preClient({ data: [], error: null }).client).fetchPreConsent(reg, 'v1')).status, 'none')
-  assert.equal((await preSj(hit.client).fetchPreConsent({ ...reg, customerName: '김철수' }, 'v1')).status, 'invalid')
-  assert.equal((await preSj(preClient({ data: null, error: { message: 'x' } }).client).fetchPreConsent(reg, 'v1')).status, 'invalid')
-  // 문구가 준비되지 않았으면 서버를 부르지 않는다
-  assert.equal((await preSj(explodingClient()).fetchPreConsent(reg, '')).status, 'none')
+  assert.equal((await lookupWith(null)).status, 'none')
+  assert.equal((await lookupWith(SIGN_ROW, [{ consent_faxed_at: '2026-12-24T00:00:00Z' }])).status, 'faxed')
+  assert.equal((await lookupWith(SIGN_ROW, undefined, '김철수')).status, 'invalid')
+  const down = tableClient({ customer_registrations: { data: null, error: { message: 'x' } } })
+  assert.equal((await signSj(down.client).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' })).status, 'invalid')
 })
 
-test('사전 동의가 없거나 쓸 수 없으면 — 실제 실행은 보류, 시험 실행은 KB 발송 금지 경고 후 진행', () => {
-  for (const lookup of [{ status: 'none' }, { status: 'invalid', reason: '이름이 다릅니다.' }]) {
-    const live = mod.consentDecision(lookup, false)
-    assert.equal(live.hold, true)
-    assert.equal(live.consent, null)
-    const dry = mod.consentDecision(lookup, true)
-    assert.equal(dry.hold, false)
-    assert.equal(dry.consent, null)
-    assert.match(dry.message, /보내지 마세요/)
+test('서명이 준비된 요청만 진행하고, 나머지는 이유와 함께 보류한다', () => {
+  assert.equal(mod.consentHoldReason({ status: 'ok', consent: {} }), null)
+  assert.match(mod.consentHoldReason({ status: 'none' }), /서명 대기/)
+  assert.match(mod.consentHoldReason({ status: 'faxed' }), /승인/)
+  assert.match(mod.consentHoldReason({ status: 'invalid', reason: '조회 실패.' }), /보류/)
+})
+
+test('markConsentFaxed — DRY_RUN 은 건드리지 않고, 그 요청에만 시각을 남기며, 0건은 실패로 본다', async () => {
+  assert.equal((await signSj(explodingClient(), true).markConsentFaxed('reg-1')).skipped, true)
+  const hit = tableClient({ customer_registrations: { data: [{ id: 'reg-1' }], error: null } })
+  assert.equal((await signSj(hit.client).markConsentFaxed('reg-1')).ok, true)
+  assert.deepEqual(hit.calls.find((c) => c[1] === 'update')[2], { consent_faxed_at: '2026-12-24T01:00:00.000Z' })
+  assert.ok(hit.calls.some((c) => c[1] === 'eq' && c[2] === 'id' && c[3] === 'reg-1'))
+  for (const r of [{ data: [], error: null }, { data: null, error: { message: 'x' } }]) {
+    assert.equal((await signSj(tableClient({ customer_registrations: r }).client).markConsentFaxed('reg-1')).ok, false)
   }
-  const ok = mod.consentDecision({ status: 'ok', consent: { agreedItems: [1] } }, false)
-  assert.equal(ok.hold, false)
-  assert.equal(ok.message, undefined)
-})
-
-test('deletePreConsent — DRY_RUN 은 건드리지 않고, 0건 삭제는 성공으로 보지 않는다', async () => {
-  assert.equal((await preSj(explodingClient(), true).deletePreConsent('reg-1')).skipped, true)
-  assert.equal((await preSj(preClient({ data: [{ registration_id: 'reg-1' }], error: null }).client).deletePreConsent('reg-1')).ok, true)
-  assert.equal((await preSj(preClient({ data: [], error: null }).client).deletePreConsent('reg-1')).ok, false)
-  assert.equal((await preSj(preClient({ data: null, error: { message: 'x' } }).client).deletePreConsent('reg-1')).ok, false)
 })
 
 test('stampConsentPdf — 고객이 동의한 항목만 V체크하고 나머지는 비운다', async () => {

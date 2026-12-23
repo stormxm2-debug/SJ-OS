@@ -1,20 +1,20 @@
-# 🤖 KB손해보험 고객등록 완전 자동화 워커 (윈도우 PC 상주)
+# 🤖 KB손해보험 고객등록 자동화 워커 (윈도우 PC 상주)
 
-> **한 줄 요약:** SJ-OS에 **KB손해보험 고객등록 대기**가 들어오면, 이 워커가 윈도우 PC에서
-> KB스마트비서 로그인 → OTP 입력 → 고객정보 입력 → 3쪽 동의서 PDF 수집 → 13슬롯(V체크 9·작성일 3·서명 1) 자동 채움
-> → 솔라피 팩스(**0505-136-4943**) 발송 → SJ-OS 완료 처리까지 자동으로 진행합니다.
+> **한 줄 요약:** 직원 휴대폰의 SJ 앱에서 **고객 서명**을 받으면, 이 워커가 윈도우 PC에서
+> KB스마트비서 로그인 → OTP 입력 → 3쪽 동의서 출력 → 동의 항목·작성일·서명 자동 채움
+> → 솔라피 팩스(**0505-136-4943**) 발송 → SJ 앱에 **KB 승인 대기** 표시까지 이어서 진행합니다.
 
 전체 흐름:
 
 ```
-SJ-OS customer_registrations(KB손해보험 대기) 감지
-  → otp_codes 실시간 OTP 읽기 (3분 만료)
-  → KB스마트비서(nsales.kbinsure.co.kr) 로그인
-  → 고객등록 화면 이동 · 고객정보 입력
-  → 3쪽 동의서 PDF 자동 수집
-  → 기존 13슬롯 V체크·작성일·서명 자동 채움
+[휴대폰] 고객에게 KB 동의서 PDF 를 보여주고 → SJ 앱 [KB 고객 서명 받기]
+[PC 워커] 서명이 들어온 요청 감지 (15초마다)
+  → KB스마트비서 로그인 · OTP 자동 입력
+  → 3쪽 동의서 출력 (별도 프로그램이 열리면 사람이 downloads/ 에 PDF 로 저장 — manualSave)
+  → 그 고객의 동의 항목 · 서명 · 서명한 날짜 자동 채움
   → send-claim-fax(솔라피 → 0505-136-4943) 발송
-  → SJ-OS 완료 처리 (상태 done · 고객 보험사 반영)
+  → SJ 앱에 'KB 동의서 팩스 접수 · KB 승인 대기' 표시 + 저장된 서명 삭제
+[사람] KB 승인 확인 → KB 고객등록 → SJ 앱 [완료]
 ```
 
 ---
@@ -53,7 +53,7 @@ notepad .env
 - `SJ_STAFF_PHONE`, `SJ_STAFF_PASSWORD` — SJ-OS 총무/대표 계정 (앱에 로그인할 때 쓰는 휴대폰 번호)
 - `KB_LOGIN_ID`, `KB_LOGIN_PASSWORD` — KB스마트비서 아이디/비밀번호
 - `KB_LOGIN_BIRTH` — KB 로그인 화면의 생년월일 칸 (평소 입력하는 형식 그대로)
-- 서명 파일은 두지 않습니다 — 고객이 SJ 앱에서 등록 요청 때 직접 남긴 서명을 그 고객의 동의서에만 넣습니다. (예전 `KB_SIGNATURE_FILE` 설정은 더 이상 쓰지 않습니다.)
+- 서명 파일은 두지 않습니다 — SJ 앱에서 받은 고객 서명을 그 고객의 동의서에만 넣습니다. (예전 `KB_SIGNATURE_FILE` 설정은 더 이상 쓰지 않습니다.)
 
 ### 3) (처음 한 번만) KB 화면 기록 → `kb-flow.json`
 ```powershell
@@ -104,8 +104,8 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 모든 셀렉터는 **문자열 1개 또는 문자열 배열**(앞에서부터 첫 번째 보이는 것 사용). `frameUrlIncludes` 가 있으면 URL에 그 문자열이 포함되거나 **이름이 같은** iframe 안에서만 찾습니다. 인증 팝업처럼 새로 열린 창도 함께 찾습니다.
 `beforeClicks`·`closeClicks` 는 **차례로 누를 셀렉터 목록**입니다(배열 한 칸 = 클릭 한 번).
 
-> 🔒 **`"dryRunOnly": true`** 이면 `DRY_RUN=false` 실행을 거부합니다. KB 실제 업무 순서는 **동의서 팩스 → KB 승인 → 고객등록**인데,
-> 이 워커의 실전 모드는 아직 등록 → 팩스 순서입니다. 승인 확인 단계가 만들어지기 전에는 이 값을 지우지 마세요.
+> 🔒 **`"dryRunOnly": true`** 이면 `DRY_RUN=false` 실행을 거부합니다. 고객 서명이 들어간 시험 PDF(`out/`)를 눈으로 확인한 뒤,
+> 실제 팩스를 보내기로 결정했을 때만 `false` 로 바꾸세요.
 
 | 단계 | 필수 키 | 설명 |
 |---|---|---|
@@ -113,7 +113,7 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 | `otp` | `input` · `submit` (선택 `beforeClicks` · `requestButton` · `successWait`) | `otp_codes` 에서 요청 직전 시각 이후·`expires_at > now` 인 최신 OTP 를 읽어 입력합니다. 6칸 분할 입력은 `input` 에 셀렉터 6개를 배열로 적으면 한 칸에 한 자리씩 넣습니다. |
 | `openCustomerRegister` | `click` (선택 `waitFor`) | 고객등록 메뉴 클릭. |
 | `fillCustomer` | `fields.name` 또는 `fields.rrnFull` + 채울 칸 `fields.<키>` (선택 `beforeClicks`) | 키: `name` `rrnFront` `rrnBack` `rrnFull` `phone` `phone1` `phone2` `phone3` `zip` `address` `addressDetail` `email` `emailId` `emailDomain`. SJ-OS 고객 카드의 성명·주민번호·휴대폰·주소에서 자동 분해해 채웁니다. |
-| `downloadConsentPdf` | `click` (선택 `fileNameContains`, `timeoutMs`, `beforeRegister`, `beforeClicks`, `fields`, `manualSave`, `manualSaveTimeoutMs`, `closeClicks`) | 클릭 후 Playwright 다운로드를 받아 `downloads/` 에 저장. 다운로드 이벤트가 없으면 `downloads/`(감시 폴더)에서 새 PDF 를 찾습니다. `beforeRegister: true` 면 고객등록 화면보다 먼저 실행합니다. `manualSave: true` 면 동의서가 별도 프로그램에서 열리는 화면으로 보고, 사람이 PDF 로 `downloads/` 에 저장할 때까지(기본 5분) 기다립니다. |
+| `downloadConsentPdf` | `click` (선택 `fileNameContains`, `timeoutMs`, `beforeRegister`, `beforeClicks`, `fields`, `manualSave`, `manualSaveTimeoutMs`, `closeClicks`) | 클릭 후 Playwright 다운로드를 받아 `downloads/` 에 저장. 다운로드 이벤트가 없으면 `downloads/`(감시 폴더)에서 새 PDF 를 찾습니다. `beforeRegister: true` 면 고객등록 전에 동의서·팩스까지만 하고 끝냅니다(KB 승인 뒤 등록). `manualSave: true` 면 동의서가 별도 프로그램에서 열리는 화면으로 보고, 사람이 PDF 로 `downloads/` 에 저장할 때까지(기본 5분) 기다립니다. |
 | `submit` | `click` (선택 `confirm`, `successWait`) | **`DRY_RUN=true` 이면 절대 실행하지 않습니다.** |
 
 예시 파일: [`kb-flow.example.json`](./kb-flow.example.json)
@@ -128,13 +128,14 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
   - 1쪽 V체크 3 · 2쪽 V체크 4 · 3쪽 V체크 2 (동의함 9곳)
   - 3쪽 작성일 `YY` `MM` `DD` 3칸
   - 3쪽 서명(인) 1칸
-- **고객 사전 동의** — `registration_pre_consents` 에서 그 요청의 동의 항목·이름·서명을 읽어, **고객이 동의한 항목만** V체크하고 서명한 날짜를 작성일로 씁니다. 서명자 이름이 고객과 다르거나 예전 문구로 받은 서명이면 쓰지 않습니다.
-  - 실제 실행: 사전 동의가 없으면 KB 에 접속하지 않고 보류했다가, 서명을 받으면 다음 확인 때 진행합니다.
-  - 시험 실행(`DRY_RUN=true`): 사전 동의가 없어도 진행하지만 V체크는 **위치 확인용**입니다. 이 PDF 는 KB 에 보내지 마세요.
+- **고객 서명** — `registration_pre_consents` 에서 그 요청의 동의 항목·서명을 읽어, **고객이 동의한 항목만** V체크하고 서명한 날짜를 작성일로 씁니다.
+  - 서명이 없는 요청은 시험·실전 모두 KB 에 접속하지 않고 기다렸다가, 서명이 들어오면 다음 확인 때 바로 진행합니다.
+  - 서명받은 뒤 고객 이름이 바뀌었으면 쓰지 않습니다(다시 받아야 합니다).
   - 팩스 접수가 끝나면 서버에 저장된 서명을 지웁니다. 팩스로 보낸 PDF 사본(서명 포함)은 `claim-fax` 보관함에, 완성 PDF 는 이 PC 의 `out/` 에 남습니다.
 - **팩스** — `send-claim-fax` 엣지 함수에 **고정 대상 `KB손해보험 고객등록동의서`** 로만 호출합니다. 목적지 번호는 보내지 않고 서버가 공유 화이트리스트(`registrationConsentFax.ts`)로 **0505-136-4943** 을 정합니다.
-- **완료 처리** — 최종 제출 + 팩스 접수 성공 시에만 고객의 `registered_insurers` 에 KB손해보험을 병합하고 요청 상태를 `done` 으로 바꿉니다.
-  같은 요청에 다른 보험사가 섞여 있으면 전체를 완료로 바꾸지 않고 완료 메모만 남깁니다(다른 보험사는 직접 처리).
+- **팩스 접수 뒤** — `beforeRegister: true` 흐름은 요청을 'KB 승인 대기'로 표시하고 끝냅니다. 고객등록과 [완료] 처리는 KB 승인 뒤 사람이 합니다.
+  그 외 흐름은 최종 제출 + 팩스 접수 성공 시 `registered_insurers` 에 KB손해보험을 병합하고 요청 상태를 `done` 으로 바꿉니다
+  (같은 요청에 다른 보험사가 섞여 있으면 완료 메모만 남깁니다).
 
 ## 문제 해결
 
@@ -145,7 +146,7 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 | OTP 가 수신되지 않음 | 폰 OTP 포워더 앱 상태 확인(3분 만료). `OTP_TIMEOUT_MS` 안에 못 받으면 실패로 기록 |
 | 동의서 PDF 다운로드 실패 | KB 화면이 PDF 를 새 창에서 여는 방식이면 다운로드로 저장되게 설정하거나 `downloadConsentPdf.fileNameContains` 확인 |
 | MiAgent·등록PC 확인 실패 | KB스마트비서는 **등록된 PC**에서만 됩니다. `KB_BROWSER_CHANNEL=chrome`, `KB_HEADLESS=false` 유지 |
-| 서명이 빠짐 / `고객 사전 동의(서명)를 아직 받지 않았습니다` | SJ 앱 고객등록 현황에서 `KB 고객 서명 받기` 로 먼저 서명을 받기 |
+| `고객 서명 대기` 만 나오고 진행하지 않음 | SJ 앱 고객등록 현황에서 `KB 고객 서명 받기` 로 먼저 서명을 받기 |
 
 ## 폴더 설명
 

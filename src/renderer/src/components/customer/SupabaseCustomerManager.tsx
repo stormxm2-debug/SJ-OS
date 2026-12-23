@@ -33,7 +33,6 @@ import { deleteCustomerRecord, deleteCustomerRecords } from '@renderer/services/
 import { listSalesStaff, type SalesStaff } from '@renderer/services/commercial/leadService'
 import CustomerDetailModal from '@renderer/components/customer/CustomerDetailModal'
 import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog'
-import { isKbPreConsentReady } from '@renderer/services/insurance-claim/registrationPreConsent'
 import { isKbNonlifeRegistration } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import CustomerTodayStrip from '@renderer/components/customer/CustomerTodayStrip'
 import {
@@ -188,7 +187,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
   // 방금 만든 KB 요청 중 고객 서명을 받을 차례(가족도 각자 1건). 미성년은 본인 서명만으로 받지 않으므로 뺀다.
   const [consentQueue, setConsentQueue] = useState<{ registrationId: string; customerName: string }[]>([])
   const askPreConsent = (registrationId: string | undefined, customerName: string, rrn?: string): void => {
-    if (!registrationId || !isKbPreConsentReady() || !isKbNonlifeRegistration(regNames())) return
+    if (!registrationId || !isKbNonlifeRegistration(regNames())) return
     if ((parseRrn(rrn)?.age ?? 19) < 19) return
     setConsentQueue((q) => [...q, { registrationId, customerName }])
   }
@@ -352,7 +351,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
     const res = await createRegistration(form.editingId, regNames())
     setRegBusy(false)
     if (res.ok) {
-      // 화면에서 고치는 중일 수 있으므로 저장된 고객 이름을 쓴다(서명자 이름과 대조하는 값).
+      // 화면에서 고치는 중일 수 있으므로 저장된 고객 이름을 쓴다(동의서에 넣기 전 대조하는 값).
       const saved = customers.find((c) => c.id === form.editingId)
       askPreConsent(res.id, saved?.name ?? form.name, saved?.rrn ?? form.rrn)
       setRegMsg({ ok: true, text: `${regPick.length}개 보험사 고객등록을 요청했습니다 — 관리자에게 알림이 전송됐어요.` })

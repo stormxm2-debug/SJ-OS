@@ -55,7 +55,7 @@ export interface KbFillCustomerStep extends KbStepBase {
 }
 
 export interface KbDownloadConsentPdfStep extends KbStepBase {
-  /** true 면 고객등록 화면보다 먼저 동의서를 출력한다. */
+  /** true 면 동의서 출력·채움·팩스까지만 하고 끝낸다(고객등록은 KB 가 팩스를 승인한 뒤). */
   beforeRegister?: boolean
   /** 출력 화면까지 가려고 차례로 누를 요소(선택). */
   beforeClicks?: Selector[]
@@ -86,7 +86,7 @@ export interface KbFlow {
   version: 1
   /**
    * true 면 DRY_RUN=false 실행을 거부한다.
-   * KB 실제 업무 순서(팩스 → 승인 → 고객등록)를 이 워커가 아직 지원하지 않을 때의 잠금장치.
+   * 고객 서명이 들어간 시험 PDF 를 사람이 확인하기 전에 실제 팩스가 나가지 않게 하는 잠금장치.
    */
   dryRunOnly?: boolean
   portalUrl?: string
@@ -197,7 +197,7 @@ export function loadKbFlow(flowPath: string): KbFlow {
 }
 
 export const KB_DRY_RUN_ONLY_MESSAGE =
-  '이 kb-flow.json 은 시험 실행 전용입니다(dryRunOnly). KB 는 동의서 팩스가 승인된 뒤에 고객등록을 해야 하는데, 이 워커는 아직 그 순서를 지원하지 않습니다. .env 의 DRY_RUN=true 로 실행해 주세요.'
+  '이 kb-flow.json 은 시험 실행 전용입니다(dryRunOnly). 고객 서명이 들어간 시험 PDF(out 폴더)를 먼저 확인해 주세요. 지금은 .env 의 DRY_RUN=true 로 실행해 주세요.'
 
 /** 시험 실행 전용 흐름을 DRY_RUN=false 로 돌리려는 경우 true. */
 export function isLiveRunBlocked(flow: Pick<KbFlow, 'dryRunOnly'>, dryRun: boolean): boolean {

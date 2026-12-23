@@ -22,7 +22,7 @@ import type { Logger } from './logger'
  * KB스마트비서(nsales.kbinsure.co.kr) 화면 실행기 — Playwright Chromium(설치된 Chrome 채널).
  *
  * 흐름: login → otp → openCustomerRegister → fillCustomer → downloadConsentPdf → submit
- *  - downloadConsentPdf.beforeRegister=true 면 동의서 단계를 openCustomerRegister 보다 먼저 실행한다.
+ *  - downloadConsentPdf.beforeRegister=true 면 동의서까지만 받고 끝낸다 — KB 가 팩스를 승인해야 고객등록을 할 수 있다.
  *  - 셀렉터는 열려 있는 모든 창(인증 팝업 포함)에서 찾는다.
  *  - 셀렉터는 전부 kb-flow.json 에서 온다 (추측 셀렉터 없음).
  *  - DRY_RUN=true 이면 submit 단계(최종 등록/제출 클릭)를 절대 실행하지 않는다.
@@ -45,6 +45,8 @@ export interface KbSessionInput {
 }
 
 export interface KbSessionResult {
+  /** true 면 동의서까지만 진행했다(고객등록은 팩스 승인 뒤). */
+  consentOnly: boolean
   rawPdfPath: string
   submitted: boolean
   submitSkipped: boolean
@@ -337,7 +339,7 @@ export async function runKbSession(input: KbSessionInput): Promise<KbSessionResu
       addressDetail: customer.addressDetail
     })
 
-    // ── 동의서 출력·수집 (beforeRegister 면 고객등록보다 먼저 실행) ───────────
+    // ── 동의서 출력·수집 (beforeRegister 면 고객등록 전에 실행하고 끝낸다) ─────
     let resolvedPdfPath = ''
     let proceed = true
     const collectConsentPdf = async (): Promise<void> => {
@@ -403,7 +405,20 @@ export async function runKbSession(input: KbSessionInput): Promise<KbSessionResu
       : flow.openCustomerRegister.click
     await findVisible(page, firstTarget, { frameUrlIncludes: firstStep.frameUrlIncludes, timeoutMs: 60000 })
     authPhase = false
-    if (flow.downloadConsentPdf.beforeRegister) await collectConsentPdf()
+    if (flow.downloadConsentPdf.beforeRegister) {
+      await collectConsentPdf()
+      return {
+        consentOnly: true,
+        rawPdfPath: resolvedPdfPath,
+        submitted: false,
+        submitSkipped: false,
+        filledFields: [],
+        missingValueFields: [],
+        notFoundSelectors: [],
+        otpReceived: true,
+        stepsDone
+      }
+    }
 
     // ── 3) openCustomerRegister ─────────────────────────────────────────────
     const menu = await findVisible(page, flow.openCustomerRegister.click, {
@@ -457,7 +472,7 @@ export async function runKbSession(input: KbSessionInput): Promise<KbSessionResu
     if (flow.fillCustomer.waitAfterMs) await page.waitForTimeout(flow.fillCustomer.waitAfterMs)
     stepsDone.push('fillCustomer')
 
-    if (!flow.downloadConsentPdf.beforeRegister) await collectConsentPdf()
+    await collectConsentPdf()
 
     // ── 6) submit (DRY_RUN 이면 절대 클릭하지 않음) ─────────────────────────
     return await finishSubmit({
@@ -529,6 +544,7 @@ async function finishSubmit(args: {
     logger.info('KB 고객등록 최종 제출 완료')
   }
   return {
+    consentOnly: false,
     rawPdfPath,
     submitted,
     submitSkipped,
