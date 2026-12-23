@@ -92,9 +92,16 @@ interface AnalysisBase {
   demoSource: boolean
 }
 
+/** 고객 목록에 없는 이름으로 진행할 때 쓰는 빈 고객 ID (서버 어느 고객과도 맞지 않는다) */
+const MANUAL_CUSTOMER_ID = '00000000-0000-0000-0000-000000000000'
+
 export default function ClaimFinderPage(): JSX.Element {
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
   const [customer, setCustomer] = useState<CustomerRecord | null>(getHubCustomer())
+  // 고객 목록에 없는 사람도 이름만 적고 진행 (2026-12-23 대표 지시).
+  // 빈 UUID 를 쓰므로 서버의 다른 고객 자료와 섞이지 않고, 이름으로 찾은 진료기록만 확인 후 쓴다. 저장은 안 한다.
+  const [manualInput, setManualInput] = useState('')
+  const isManual = customer?.id === MANUAL_CUSTOMER_ID
 
   const [records, setRecords] = useState<HealthRecordRequest[]>([])
   const [recordId, setRecordId] = useState<string>('')
@@ -364,6 +371,13 @@ export default function ClaimFinderPage(): JSX.Element {
     invalidateResult()
   }
 
+  const applyManualName = (): void => {
+    const name = manualInput.trim()
+    if (!name) return
+    setCustomer({ id: MANUAL_CUSTOMER_ID, name, ownerStaffId: '', ownerStaffName: '', status: 'prospect', tags: [], attachments: [], registeredInsurers: [], createdAt: '', updatedAt: '' } as unknown as CustomerRecord)
+    setManualInput('')
+  }
+
   const selectCustomer = (id: string): void => {
     const c = customers.find((x) => x.id === id) ?? null
     setCustomer(c)
@@ -443,12 +457,15 @@ export default function ClaimFinderPage(): JSX.Element {
         // 확인했으면 이 기록을 고객에 연결(다음부터는 확인 없이 바로 사용)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const db = getSupabaseClient() as any
-        const { error: linkErr } = (await db?.from('health_record_requests').update({ customer_id: customer.id }).eq('id', rec.id)) ?? { error: true }
-        if (linkErr) return dispatch({ type: 'SET_ERROR', error: '진료기록을 고객에 연결하지 못했습니다(권한 확인).' })
-        rec.customerId = customer.id
-        ;(rec as { byName?: boolean }).byName = false
+        // 목록에 없는 이름으로 진행할 때는 서버의 진료기록을 고객에 묶지 않는다(이번 분석에만 쓴다)
+        if (!isManual) {
+          const { error: linkErr } = (await db?.from('health_record_requests').update({ customer_id: customer.id }).eq('id', rec.id)) ?? { error: true }
+          if (linkErr) return dispatch({ type: 'SET_ERROR', error: '진료기록을 고객에 연결하지 못했습니다(권한 확인).' })
+          rec.customerId = customer.id
+          ;(rec as { byName?: boolean }).byName = false
+        }
       }
-      if (rec.customerId !== customer.id) {
+      if (!isManual && rec.customerId !== customer.id) {
         return dispatch({ type: 'SET_ERROR', error: '선택한 진료기록이 현재 고객과 정확히 일치하지 않습니다(고객 식별자 누락/불일치 — 고객을 다시 확인하세요).' })
       }
       const t = treatmentsFromHealthRecordResult(rec.result, { requestId: rec.id })
@@ -509,9 +526,12 @@ export default function ClaimFinderPage(): JSX.Element {
   }
 
   // 저장: record(동의 앵커 보유)만 가능. upload·CODEF 데모 응답은 서버 저장 불가. (DEMO 는 운영 UI 에서 제거됨)
-  const savable = Boolean(result) && link?.kind === 'record' && !link.demoSource
+  const savable = Boolean(result) && link?.kind === 'record' && !link.demoSource && link.customerId !== MANUAL_CUSTOMER_ID
   const onSave = async (): Promise<void> => {
     if (!result || !link) return
+    if (link.customerId === MANUAL_CUSTOMER_ID) {
+      return dispatch({ type: 'SET_ERROR', error: '고객 목록에 없는 이름으로 분석한 결과는 저장하지 않습니다. 저장하려면 고객을 먼저 등록해 주세요.' })
+    }
     if (link.kind !== 'record') {
       return dispatch({ type: 'SET_ERROR', error: '업로드 원본 분석은 서버에 저장할 수 없습니다(동의 앵커 없음). 저장하려면 건강기록 조회 레코드를 연결해 분석하세요.' })
     }
@@ -607,13 +627,32 @@ export default function ClaimFinderPage(): JSX.Element {
         <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
           <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">① 고객 · 동의</h2>
           <label className="mt-2 block text-[11px] font-semibold text-[#475569]">고객 선택</label>
-          <select value={customer?.id ?? ''} onChange={(e) => selectCustomer(e.target.value)} data-testid="customer-select"
+          <select value={isManual ? '' : customer?.id ?? ''} onChange={(e) => selectCustomer(e.target.value)} data-testid="customer-select"
             className="mt-1 w-full rounded-lg border border-[#cbd5e1] bg-white px-2 py-2 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2272eb]">
             <option value="">— 고객 선택 —</option>
             {customers.map((c) => (
               <option key={c.id} value={c.id}>{c.name}{c.phone ? ` (${c.phone})` : ''}</option>
             ))}
           </select>
+          <div className="mt-2 flex gap-1.5">
+            <input
+              value={manualInput}
+              onChange={(e) => setManualInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') applyManualName()
+              }}
+              placeholder="목록에 없으면 고객 이름 직접 입력"
+              className="min-w-0 flex-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-2 text-[13px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
+            />
+            <button type="button" onClick={applyManualName} disabled={!manualInput.trim()} className="shrink-0 rounded-lg bg-[#2272eb] px-3 text-[12.5px] font-bold text-white disabled:opacity-40">
+              이 이름으로 진행
+            </button>
+          </div>
+          {isManual ? (
+            <p className="mt-1.5 rounded-lg bg-[#fffbeb] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#92400e]">
+              ‘{customer?.name}’ — 고객 목록에 없는 이름입니다. 분석·결과 보기는 되고, 서버 저장은 하지 않습니다.
+            </p>
+          ) : null}
           <label className="mt-3 flex items-start gap-2 text-[12px] text-[#1e293b]">
             <input type="checkbox" checked={consent} onChange={(e) => onConsent(e.target.checked)} className="mt-0.5" data-testid="consent" />
             <span>고객 동의 확인 — 본 고객의 진료기록·보장자료 대조 분석에 동의받았음. <span className="text-[#64748b]">(동의 없이는 분석 불가. 동의를 해제하면 표시된 결과·검토메모가 즉시 제거됩니다. 서버에서도 소유권·동의를 검증합니다.)</span></span>
