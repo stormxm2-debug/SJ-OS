@@ -618,3 +618,31 @@ test('26.12 김세종.pdf — 간병인 사용일당 40/50 · 상급종합 추�
   assert.equal(nrow.label, '통합간호간병')
   assert.deepEqual(nrow.pair.before, [24, 20])
 })
+
+test('납입완료 보험은 기존 월 보험료 합계에서 빠지고, 화면에서 켜고 끌 수 있다', async () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt), docId })
+  const c = {
+    ...cmp,
+    beforePremium: 54868,
+    beforeDocs: [
+      { id: 'b1', label: '한화손해보험', insurer: '한화손해보험', product: null, premium: 17801 },
+      { id: 'b2', label: 'DB손해보험', insurer: 'DB손해보험', product: null, premium: 37067 },
+      { id: 'b3', label: '신한라이프생명', insurer: '신한라이프생명', product: null, premium: 0, paidUp: true }
+    ],
+    rows: [{ category: '암진단', before: [d('일반암진단비', 3000, 'b1'), d('일반암진단비', 2000, 'b3')], plans: [[cell('일반암진단비', 5000)], []] }]
+  }
+  const grid = g.buildGrid(c)
+  const out = g.applyEdits(grid, g.EMPTY_EDITS)
+  assert.equal(out.beforePremium, 17801 + 37067, '납입완료 25,100원은 합계에 안 들어간다')
+  assert.deepEqual(out.beforePlans.map((p) => !!p.paidUp), [false, false, true])
+  assert.equal(byLabel(out, '일반암').before, 5000, '보장은 그대로 합계에 들어간다')
+  // AI가 놓친 보험을 직접 납입완료로 · 잘못 읽은 걸 다시 끄기
+  const fixed = g.applyEdits(grid, { ...g.EMPTY_EDITS, paidUp: { b1: true, b3: false }, premiums: { b3: 25100 } })
+  assert.equal(fixed.beforePremium, 37067 + 25100)
+  assert.equal(fixed.beforePlans[0].premium, 0)
+  // 엑셀 보험료 칸에는 '납입완료'
+  const wb = await g.buildGridWorkbook(out, { customerName: '홍길동', date: '2026-01-01' })
+  const texts = []
+  for (const ws of wb.worksheets) ws.eachRow((row) => row.eachCell((cl) => texts.push(String(cl.value ?? ''))))
+  assert.ok(texts.includes('납입완료'))
+})

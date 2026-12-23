@@ -18,6 +18,8 @@ export interface GridPlan {
   product: string
   /** 월 보험료(원) */
   premium: number
+  /** 납입완료(완납) — 보험료 합계에서 빠지고 보험료 칸에 '납입완료'로 보인다 */
+  paidUp?: boolean
   /** 화면에서 직접 추가한 증권 */
   manual?: boolean
   /** 기존 보험에 표시한 처리 — keep: 그대로 유지(이후 보험에도 들어감) · cancel: 해지할 보험 */
@@ -62,6 +64,8 @@ export interface GridEdits {
   extraPlans: { id: string; label: string; kind: '생명' | '손해' | '' }[]
   /** 기존 보험 증권별 처리 — planId → 유지/해지 */
   beforeStatus?: Record<string, 'keep' | 'cancel'>
+  /** 납입완료 고침 — planId → true(납입완료) / false(아님). AI 판독을 덮어쓴다 */
+  paidUp?: Record<string, boolean>
   /** 직접 추가한 기존 보험 증권 */
   extraBeforePlans?: { id: string; label: string; kind: '생명' | '손해' | '' }[]
   /** 줄 이름 고침 (직접 추가한 줄) */
@@ -307,12 +311,13 @@ function combine(vals: GridValue[], mode?: TplRow['mode'], names?: string[]): Gr
   return set[0].v
 }
 
-const toGridPlan = (p: { id: string; label: string; insurer: string | null; product: string | null; premium: number }): GridPlan => ({
+const toGridPlan = (p: { id: string; label: string; insurer: string | null; product: string | null; premium: number; paidUp?: boolean }): GridPlan => ({
   id: p.id,
   label: p.insurer?.trim() || p.label,
   kind: insurerKind(p.insurer ?? p.label),
   product: (p.product ?? '').replace(/무배당|\(무\)/g, '').trim().slice(0, 16),
-  premium: p.premium
+  premium: p.premium,
+  ...(p.paidUp ? { paidUp: true } : {})
 })
 
 /** 칸들의 합 — 숫자는 더하고, 숫자가 하나도 없으면 첫 글자값(가입 등). */
@@ -390,11 +395,18 @@ export const rowGroup = (r: { category: string; group?: string }): string => r.g
 /** 고친 내용을 덮어쓴 최종 격자. */
 export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
   const manualPlan = (p: { id: string; label: string; kind: '생명' | '손해' | '' }): GridPlan => ({ id: p.id, label: p.label, kind: p.kind, product: '', premium: e.premiums[p.id] ?? 0, manual: true })
-  const plans: GridPlan[] = [...grid.plans.map((p) => ({ ...p, premium: e.premiums[p.id] ?? p.premium })), ...e.extraPlans.map(manualPlan)]
+  // 납입완료면 보험료 0 — 화면에서 고친 표시(e.paidUp)가 AI 판독보다 우선
+  const paid = (p: GridPlan): GridPlan => {
+    const on = e.paidUp?.[p.id] ?? p.paidUp ?? false
+    const { paidUp: _drop, ...rest } = p
+    void _drop
+    return on ? { ...rest, premium: 0, paidUp: true } : rest
+  }
+  const plans: GridPlan[] = [...grid.plans.map((p) => ({ ...p, premium: e.premiums[p.id] ?? p.premium })), ...e.extraPlans.map(manualPlan)].map(paid)
   const extraBefore = e.extraBeforePlans ?? []
   // 기존 보험 증권 칸 — 판독된 증권 + 직접 넣은 증권. 하나도 없으면 예전처럼 합계만 쓴다.
   const status = e.beforeStatus ?? {}
-  const beforePlans: GridPlan[] = [...(grid.beforePlans ?? []).map((p) => ({ ...p, premium: e.premiums[p.id] ?? p.premium })), ...extraBefore.map(manualPlan)].map((p) => (status[p.id] ? { ...p, status: status[p.id] } : p))
+  const beforePlans: GridPlan[] = [...(grid.beforePlans ?? []).map((p) => ({ ...p, premium: e.premiums[p.id] ?? p.premium })), ...extraBefore.map(manualPlan)].map(paid).map((p) => (status[p.id] ? { ...p, status: status[p.id] } : p))
   // '유지'로 표시한 기존 보험은 이후 보험에도 같은 값으로 들어간다
   const keptIdx = beforePlans.map((p, i) => (p.status === 'keep' ? i : -1)).filter((i) => i >= 0)
   const keptPlans: GridPlan[] = keptIdx.map((i) => ({ ...beforePlans[i], id: `keep:${beforePlans[i].id}`, status: undefined, kept: true }))
@@ -796,11 +808,11 @@ function addGridSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: { c
   set(r, C_AFTER, after.toLocaleString('ko-KR'), { bg: GRAY, bold: true }, C_AFTER + 1)
   beforePlans.forEach((p, i) => {
     const c = C_BEFORE_PLAN + i * 2
-    set(r, c, p.premium ? p.premium.toLocaleString('ko-KR') : '', { bg: GRAY, bold: true }, c + 1)
+    set(r, c, p.paidUp ? '납입완료' : p.premium ? p.premium.toLocaleString('ko-KR') : '', { bg: GRAY, bold: true }, c + 1)
   })
   g.plans.forEach((p, i) => {
     const c = C_AFTER_PLAN + i * 2
-    set(r, c, p.premium ? p.premium.toLocaleString('ko-KR') : '', { bg: GRAY, bold: true }, c + 1)
+    set(r, c, p.paidUp ? '납입완료' : p.premium ? p.premium.toLocaleString('ko-KR') : '', { bg: GRAY, bold: true }, c + 1)
   })
   ws.getRow(r).height = 22
 
