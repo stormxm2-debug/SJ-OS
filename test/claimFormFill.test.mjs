@@ -171,6 +171,27 @@ test('양식 항목 생성 — 삼성화재 기본 위치 + 파생값(사고일�
   }
 })
 
+test('손해보험 기본 양식(메리츠화재·하나)도 보험사 이름으로 자동 배치 항목을 만든다', () => {
+  const v = buildClaimFormValues({
+    customer,
+    insurer: '메리츠화재',
+    claimDate: '2026-12-23',
+    draft: { insurer: '메리츠화재', picked: ['메리츠화재'], policyNo: '202612345678', insuredName: '홍길동' },
+    docs: [{ medicalFacts: [{ date: '2026-12-03', fact: '기침으로 내원' }] }]
+  })
+  const meritzItems = buildClaimFormItemsForForm({ ...samsungForm, insurer: '메리츠화재' }, v)
+  assert.equal(meritzItems.find((i) => i.fieldKey === 'policyNo')?.text, '202612345678')
+  assert.equal(meritzItems.find((i) => i.fieldKey === 'accidentYY')?.text, '26')
+  assert.equal(meritzItems.find((i) => i.fieldKey === 'claimYYYY')?.text, '2026')
+  assert.equal(meritzItems.find((i) => i.fieldKey === 'claimDD')?.text, '23')
+  assert.ok(meritzItems.some((i) => i.fieldKey === 'detail' && i.text === '기침으로 내원'))
+
+  // "20__ 년" 이 인쇄된 하나 양식은 청구일 연도를 뒤 두 자리(claimYY)로 넣는다
+  const hanaItems = buildClaimFormItemsForForm({ ...samsungForm, insurer: '하나' }, v)
+  assert.equal(hanaItems.find((i) => i.fieldKey === 'claimYY')?.text, '26')
+  assert.equal(hanaItems.find((i) => i.fieldKey === 'claimYYYY'), undefined)
+})
+
 test('미리보기 라벨 — 채워지는 항목 이름만 중복 없이 나온다', () => {
   const v = buildClaimFormValues({ customer, insurer: '삼성화재', claimDate: '2026-12-23' })
   const labels = filledClaimFieldLabels(samsungForm, v)

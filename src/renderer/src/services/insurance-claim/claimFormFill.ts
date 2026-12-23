@@ -257,6 +257,7 @@ const FIELD_LABELS: Record<string, string> = {
   accountHolder: '예금주',
   claimDate: '청구일',
   claimYYYY: '청구일',
+  claimYY: '청구일',
   claimMM: '청구일',
   claimDD: '청구일'
 }
