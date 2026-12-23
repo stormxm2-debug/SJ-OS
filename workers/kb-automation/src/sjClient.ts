@@ -466,6 +466,24 @@ export function buildStaffCredentials(input: {
   throw new Error('SJ_STAFF_PHONE / SJ_STAFF_PASSWORD 가 .env 에 없습니다. SJ-OS 계정으로 로그인해야 합니다.')
 }
 
+/**
+ * SJ-OS 로그인 실패 원인 안내. gate 는 앱 로그인 화면이 쓰는 phone_login_gate 결과
+ * (not-registered · inactive · needs-setup · attempt), 확인하지 못했으면 null.
+ * ⚠ 번호·암호 값은 넣지 않는다. ('비밀번호 …' 는 로그 마스킹에 걸려 문장이 깨지므로 '암호'로 적는다.)
+ */
+export function explainStaffLoginFailure(gate: string | null, password: string): string {
+  if (gate === 'not-registered') return 'SJ_STAFF_PHONE 번호가 SJ-OS 에 등록되어 있지 않습니다. 앱에 로그인할 때 쓰는 번호인지 확인해 주세요.'
+  if (gate === 'inactive') return 'SJ_STAFF_PHONE 번호는 SJ-OS 에서 비활성 상태인 계정입니다. 관리자에게 문의해 주세요.'
+  if (gate === 'needs-setup') return 'SJ_STAFF_PHONE 번호는 아직 SJ-OS 암호를 만들지 않았거나 재설정 중입니다. 앱에서 암호를 먼저 만들어 주세요.'
+  if (gate !== 'attempt') return '로그인 번호 또는 암호가 맞지 않습니다.'
+  const followsPolicy = password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password)
+  return (
+    '번호는 SJ-OS 에 등록되어 있습니다. .env 의 SJ-OS 암호가 앱 로그인 암호와 다릅니다.' +
+    (followsPolicy ? '' : ' (입력된 값이 SJ-OS 암호 규칙인 영문+숫자 8자 이상이 아닙니다 — 다른 암호를 넣었을 수 있습니다.)') +
+    (/\s|#/.test(password) ? ' (입력된 값에 공백이나 # 이 들어 있습니다 — 값 뒤에 설명을 붙였다면 지워 주세요.)' : '')
+  )
+}
+
 /** Supabase JS 로 실제 클라이언트를 만든다 (동적 import — 테스트 번들에서 supabase-js 가 필요 없게). */
 export async function connectSjClient(opts: {
   supabaseUrl: string
@@ -485,9 +503,18 @@ export async function connectSjClient(opts: {
   })
   let userId: string | null = null
   if (opts.login !== false) {
-    const { data, error } = await client.auth.signInWithPassword(buildStaffCredentials(opts))
+    const credentials = buildStaffCredentials(opts)
+    const { data, error } = await client.auth.signInWithPassword(credentials)
     if (error || !data?.session) {
-      throw new Error(`SJ-OS 로그인 실패: ${error?.message ?? '세션 없음'}`)
+      let hint = ''
+      if ('phone' in credentials && error?.message === 'Invalid login credentials') {
+        const gate = await client.rpc('phone_login_gate', { p_phone: credentials.phone }).then(
+          (r: { data?: unknown; error?: unknown }) => (r.error ? null : String(r.data ?? '')),
+          () => null
+        )
+        hint = ` — ${explainStaffLoginFailure(gate, credentials.password)}`
+      }
+      throw new Error(`SJ-OS 로그인 실패: ${error?.message ?? '세션 없음'}${hint}`)
     }
     userId = data.session.user?.id ?? null
   }

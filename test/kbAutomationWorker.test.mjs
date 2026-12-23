@@ -89,6 +89,7 @@ const {
   pickFreshOtp,
   createSjClient,
   buildStaffCredentials,
+  explainStaffLoginFailure,
   KB_CONSENT_TARGET,
   KB_CONSENT_FAX,
   KB_CONSENT_FAX_DIGITS,
@@ -784,4 +785,21 @@ test('SJ-OS 로그인 — 휴대폰 번호를 앱과 같은 +8210 형식으로 �
   assert.deepEqual(buildStaffCredentials({ staffEmail: 'a@example.com', staffPassword: 'pw' }), { email: 'a@example.com', password: 'pw' })
   assert.throws(() => buildStaffCredentials({ staffPhone: '123', staffPassword: 'pw' }), /SJ_STAFF_PHONE/)
   assert.throws(() => buildStaffCredentials({ staffPhone: '01000000000', staffPassword: '' }), /SJ_STAFF_PASSWORD/)
+})
+
+test('SJ-OS 로그인 실패 안내 — 번호 미등록과 암호 불일치를 구분하고, 마스킹에 깨지거나 값을 노출하지 않는다', () => {
+  assert.match(explainStaffLoginFailure('not-registered', 'x'), /등록되어 있지 않습니다/)
+  assert.match(explainStaffLoginFailure('inactive', 'x'), /비활성/)
+  assert.match(explainStaffLoginFailure('needs-setup', 'x'), /먼저 만들어/)
+  const ok = explainStaffLoginFailure('attempt', 'abcd1234')
+  assert.match(ok, /번호는 SJ-OS 에 등록되어 있습니다/)
+  assert.doesNotMatch(ok, /규칙|공백/)
+  const odd = explainStaffLoginFailure('attempt', '9999 #1')
+  assert.match(odd, /규칙/)
+  assert.match(odd, /공백이나 #/)
+  assert.ok(!odd.includes('9999'))
+  for (const gate of ['not-registered', 'inactive', 'needs-setup', 'attempt', null]) {
+    const text = explainStaffLoginFailure(gate, 'abc')
+    assert.equal(maskSensitive(text), text)
+  }
 })

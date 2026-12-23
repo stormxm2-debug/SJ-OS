@@ -159,7 +159,7 @@ export function describeConfig(cfg: WorkerConfig): string {
     `KB인증정보=${cfg.loginPassword ? '설정됨' : '미설정'}`,
     `KB생년월일=${cfg.loginBirth ? '설정됨' : '미설정'}`,
     `SJ계정=${cfg.staffPhone ? '설정됨(휴대폰)' : cfg.staffEmail ? '설정됨(이메일)' : '미설정'}`,
-    `SJ비밀번호=${cfg.staffPassword ? '설정됨' : '미설정'}`,
+    `SJ인증정보=${cfg.staffPassword ? '설정됨' : '미설정'}`,
     `서명파일=${existsSync(cfg.signatureFile) ? '있음' : '없음'}`
   ].join(' · ')
 }
