@@ -56,6 +56,7 @@ export default function HiraUploadPage(): JSX.Element {
 
   const [phase, setPhase] = useState<Phase>('loading')
   const [customerName, setCustomerName] = useState('')
+  const [kind, setKind] = useState<'medical-history' | 'medicine'>('medical-history')
   const [loadError, setLoadError] = useState<string | null>(null)
 
   const [consent, setConsent] = useState(false)
@@ -78,6 +79,7 @@ export default function HiraUploadPage(): JSX.Element {
     const info = await hiraUploadInfo(r, t)
     if (info.ok) {
       setCustomerName(info.customerName ?? '')
+      setKind(info.kind === 'medicine' ? 'medicine' : 'medical-history')
       setPhase('form')
       return
     }
@@ -224,6 +226,7 @@ export default function HiraUploadPage(): JSX.Element {
   const consentOk = consent
   const canPress = !busy && consent && files.length > 0
   const lockedCount = files.filter((f) => locked.has(fileKey(f))).length
+  const isMedicine = kind === 'medicine'
 
   return (
     <div className="min-h-screen bg-[#f1f5f9] px-4 py-6" style={{ colorScheme: 'light' }}>
@@ -341,7 +344,7 @@ export default function HiraUploadPage(): JSX.Element {
                 <span className="text-center text-[15px] font-black leading-snug" style={{ wordBreak: 'keep-all' }}>
                   건강보험심사평가원
                   <br />
-                  (내 진료정보 열람) 열기
+                  {isMedicine ? '(내가 먹는 약 한눈에) 열기' : '(내 진료정보 열람) 열기'}
                 </span>
               </a>
               <ol className="mt-3 space-y-1.5 text-[13px] leading-snug text-[#334155]">
@@ -349,10 +352,17 @@ export default function HiraUploadPage(): JSX.Element {
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e0f2fe] text-[11px] font-black text-[#075985]">1</span>
                   <span><b>본인인증</b>(간편인증)으로 로그인</span>
                 </li>
-                <li className="flex gap-2">
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e0f2fe] text-[11px] font-black text-[#075985]">2</span>
-                  <span><b>「상병항목 표시」 체크</b> <span className="text-[#64748b]">(민감상병 표시도 함께 체크)</span></span>
-                </li>
+                {isMedicine ? (
+                  <li className="flex gap-2">
+                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e0f2fe] text-[11px] font-black text-[#075985]">2</span>
+                    <span><b>「내가 먹는 약 한눈에」 조회</b></span>
+                  </li>
+                ) : (
+                  <li className="flex gap-2">
+                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e0f2fe] text-[11px] font-black text-[#075985]">2</span>
+                    <span><b>「상병항목 표시」 체크</b> <span className="text-[#64748b]">(민감상병 표시도 함께 체크)</span></span>
+                  </li>
+                )}
                 <li className="flex gap-2">
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e0f2fe] text-[11px] font-black text-[#075985]">3</span>
                   <span><b>「전체 다운로드」 → PDF로 저장</b></span>
