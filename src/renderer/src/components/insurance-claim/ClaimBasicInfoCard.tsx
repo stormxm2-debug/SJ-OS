@@ -206,7 +206,7 @@ export default function ClaimBasicInfoCard({
       </div>
 
       {/* ② 필수 — 성명 | 연락처 | 주민등록번호(생년월일=앞 6자리 + 뒤 7자리) */}
-      <div className="mt-2.5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <div className="mt-2.5 grid grid-cols-2 items-start gap-2 lg:grid-cols-4">
         <MiniField label="피보험자 성명" required error={nameError} htmlFor="claim-basic-name">
           <NfcInput
             id="claim-basic-name"
@@ -239,7 +239,7 @@ export default function ClaimBasicInfoCard({
               aria-label="생년월일 (주민등록번호 앞 6자리)"
               value={values.insuredBirth}
               onChange={(e) => onChange({ insuredBirth: e.target.value })}
-              className={`${requiredInputCls} min-w-[9.5rem] flex-1`}
+              className={`${requiredInputCls} w-[10.5rem] min-w-0 flex-none`}
             />
             <span className="shrink-0 text-[15px] font-extrabold text-[#64748b]" aria-hidden="true">
               -
@@ -253,18 +253,20 @@ export default function ClaimBasicInfoCard({
               value={values.rrnBack}
               onValue={(v) => onChange({ rrnBack: v.replace(/\D/g, '').slice(0, 7) })}
               placeholder="뒷자리 7자리"
-              className={`${requiredInputCls} w-[8.75rem] shrink-0`}
+              className={`${requiredInputCls} min-w-[7.5rem] flex-1`}
             />
           </div>
           <p className="mt-1 text-[11.5px] leading-4 text-[#475569]">
-            {rrnBackFull ? (
+            {rrnBackFull && birth6 ? (
               <>
-                앞 6자리 <b className="tabular-nums text-[#1b64da]">{birth6 || '생년월일'}</b> · 뒷자리 7자리 불러옴 (저장 안 함)
+                주민번호 13자리 준비됨 — 앞 6자리 <b className="tabular-nums text-[#1b64da]">{birth6}</b> · 뒷자리는 메모리에만 보관
               </>
             ) : birth6 ? (
               <>
                 앞 6자리 <b className="tabular-nums text-[#1b64da]">{birth6}</b> · 보안상 뒷자리는 직접 1회 입력해 주세요.
               </>
+            ) : rrnBackFull ? (
+              '생년월일을 고르면 주민번호 앞 6자리가 맞춰집니다.'
             ) : (
               '고객을 고르면 주민번호가 자동으로 들어옵니다. 직접 입력할 때는 생년월일을 고르세요.'
             )}
