@@ -3,7 +3,8 @@
 // POST { submissionId, files:[{path,name,mediaType,data(base64)}], targets:[{insurer,filePaths[]}] }
 //   - 로그인한 FC 본인(제출 소유자) 또는 owner/admin만 호출.
 //   - 최대 3개 보험사에 동시 청구 접수(팩스). 회사별 filePaths = 그 회사에 보낼 서류만.
-//   - 목적지 팩스번호는 서버가 insurer_fax에서 조회한다(클라이언트가 번호를 보내지 않음).
+//   - 목적지 팩스번호는 서버가 정한다(클라이언트가 번호를 보내지 않음): 일반 청구는 insurer_fax,
+//     KB 고객등록 동의서 전용 대상은 공식 동의서 번호(0505-136-4943) 고정.
 //   - 이미 발송(sent)된 대상은 재발송하지 않는다(중복 청구/이중 과금 차단).
 //
 // ⚠ 서버는 파일을 base64 인코딩하지 않는다 — 클라이언트가 보낸 base64를 솔라피에
@@ -21,6 +22,7 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName.ts'
 import { MAX_TOTAL_B64 } from '../../../src/shared/insurance/faxLimit.ts'
+import { registrationConsentFaxDigitsForTarget } from '../../../src/shared/insurance/registrationConsentFax.ts'
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -261,8 +263,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
       continue
     }
 
-    // 목적지 팩스번호 = 서버가 insurer_fax 에서 조회(클라이언트 신뢰 금지) — 정규화 키 매칭
-    const to = faxByKey.get(normalizeInsurerName(insurer)) ?? ''
+    // 목적지 팩스번호 = 서버가 정한다(클라이언트가 보낸 번호 신뢰 금지).
+    // 고객등록 동의서 전용 고정 대상은 공식 동의서 번호를, 일반 청구는 insurer_fax 등록번호를 쓴다.
+    const to =
+      registrationConsentFaxDigitsForTarget(insurer) || faxByKey.get(normalizeInsurerName(insurer)) || ''
     if (!to) {
       results.push({ insurer, ok: false, error: '등록된 청구 팩스번호가 없습니다.' })
       await admin.from('claim_fax_targets').update({ status: 'failed', error: '팩스번호 미등록' }).eq('id', ex.id)

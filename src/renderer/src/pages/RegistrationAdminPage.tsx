@@ -8,6 +8,8 @@ import {
   type CustomerRegistration
 } from '@renderer/services/commercial/registrationService'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
+import KbRegistrationConsentPanel from '@renderer/components/customer/KbRegistrationConsentPanel'
+import { isKbNonlifeRegistration } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 
 /**
  * 고객등록 관리 (관리자 전용) — 직원들의 보험사 고객등록 요청을 처리한다.
@@ -154,6 +156,9 @@ export default function RegistrationAdminPage(): JSX.Element {
                     </span>
                   ))}
                 </div>
+                {isKbNonlifeRegistration(r.insurers) ? (
+                  <KbRegistrationConsentPanel customerId={r.customerId} customerName={r.customerName} />
+                ) : null}
               </div>
             ))}
           </div>
