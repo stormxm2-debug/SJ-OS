@@ -207,7 +207,15 @@ export function subTabsFor(routeName: ViewName, role: UserRole): HubMember[] {
   if (!hub) return []
   const me = hub.members.find((m) => m.view?.name === routeName)
   if (!me) return []
-  const parentKey = me.subTab && me.tabOf ? me.tabOf : me.key
+  // tabOf 사슬을 끝까지 따라가 하위 탭 묶음의 뿌리를 찾는다 — 모드로 합친 화면(병원비
+  // 합산·예외질환)도 같은 하위 탭 줄을 보고, 그 탭이 켜진다 (2026-12-24 PR A).
+  let root = me
+  for (let i = 0; i < 4 && root.tabOf; i += 1) {
+    const up = hub.members.find((m) => m.key === root.tabOf)
+    if (!up) break
+    root = up
+  }
+  const parentKey = root.subTab && root.tabOf ? root.tabOf : root.key
   const parent = hub.members.find((m) => m.key === parentKey)
   const kids = hub.members.filter((m) => m.subTab && m.tabOf === parentKey)
   if (!parent || kids.length === 0) return []
@@ -218,7 +226,13 @@ export function subTabsFor(routeName: ViewName, role: UserRole): HubMember[] {
 
 export function hubTabActive(hub: MenuHub, tab: HubMember, routeName: ViewName): boolean {
   if (tab.view?.name === routeName) return true
-  return hub.members.some((m) => m.tabOf === tab.key && m.view?.name === routeName)
+  // 딸린 화면 — 그 아래 모드(예: combo-design → hospital-coverage)까지 따라가 부모 탭을 켜진다.
+  let cur = hub.members.find((m) => m.view?.name === routeName)
+  for (let i = 0; i < 4 && cur?.tabOf; i += 1) {
+    if (cur.tabOf === tab.key) return true
+    cur = hub.members.find((m) => m.key === cur?.tabOf)
+  }
+  return false
 }
 
 /** 이 화면이 속한 묶음 (첫 번째). */

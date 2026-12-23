@@ -1,7 +1,7 @@
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { useSession } from '@renderer/navigation/SessionContext'
 import type { ViewName } from '@renderer/navigation/types'
-import { subTabsFor } from '@renderer/navigation/menuHubs'
+import { hubOfView, hubTabActive, subTabsFor } from '@renderer/navigation/menuHubs'
 
 /**
  * 하위 탭 줄 — 겹치던 화면을 한 메뉴로 묶은 곳(보장분석·인수 기준 검색·보험금 찾기·소개·연락처 등)에서
@@ -11,12 +11,13 @@ export default function SubTabs({ canOpen }: { canOpen?: (name: ViewName) => boo
   const { route, navigate } = useNavigation()
   const { session } = useSession()
   const tabs = subTabsFor(route.name, session.role).filter((m) => !m.view || !canOpen || canOpen(m.view.name))
+  const hub = hubOfView(route.name)
   if (tabs.length < 2) return null
   return (
     <div className="-mx-1 -mt-1.5 mb-3 overflow-x-auto px-1">
       <div className="flex w-max items-center gap-1 border-b border-[#e2e8f0]">
         {tabs.map((m) => {
-          const active = m.view?.name === route.name
+          const active = hub ? hubTabActive(hub, m, route.name) : m.view?.name === route.name
           return (
             <button
               key={m.key}

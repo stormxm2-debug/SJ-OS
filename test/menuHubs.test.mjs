@@ -84,12 +84,14 @@ test('보장·심사 허브 (2026-12-24 PR A): 보장분석 3탭 · 인수·심�
   assert.equal(uw[0].group, '인수·심사')
   assert.ok(!uw.some((x) => x.key === 'disease-exceptions'), '유병자 예외질환 중복 탭 제거')
   assert.equal(m.hubEntryView(cov, 'fc').name, 'coverage-before-after')
-  // 모드 전환으로 합친 화면: 따로 탭은 없지만 부모 탭이 켜지고, 직접 진입 라우트는 그대로 살아 있다
-  assert.deepEqual(m.subTabsFor('hospital-coverage', 'fc'), [])
+  // 모드 전환으로 합친 화면: 탭은 늘리지 않고 부모 탭이 켜지며, 직접 진입 라우트도 같은 탭 줄을 본다
+  assert.deepEqual(m.subTabsFor('hospital-coverage', 'fc').map((x) => x.key), ['coverage-before-after', 'insurance-analysis', 'combo-design'])
   assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'combo-design'), 'hospital-coverage'))
   assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'coverage-before-after'), 'combo-design'))
+  assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'coverage-before-after'), 'hospital-coverage'))
   assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'coverage-before-after'), 'insurance-analysis'))
-  assert.deepEqual(m.subTabsFor('disease-exceptions', 'fc'), [])
+  assert.ok(!m.hubTabActive(cov, cov.members.find((x) => x.key === 'insurance-analysis') ?? { key: 'x' }, 'hospital-coverage'))
+  assert.deepEqual(m.subTabsFor('disease-exceptions', 'fc').map((x) => x.key), ['underwriting', 'pre-underwriting', 'fc-tools'])
   assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'underwriting'), 'disease-exceptions'))
   assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'underwriting'), 'pre-underwriting'))
   assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'underwriting'), 'fc-tools'), 'fc-tools 는 인수·심사 탭 아래')
