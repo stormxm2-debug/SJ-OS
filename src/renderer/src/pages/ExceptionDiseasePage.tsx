@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Search, AlertTriangle, CheckCircle2, Info, Pencil, Trash2, Loader2 } from 'lucide-react'
+import { Search, AlertTriangle, CheckCircle2, Info, Pencil, Trash2, Loader2, ShieldQuestion, FileSignature } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
+import CoverageNextSteps from '@renderer/components/coverage/CoverageNextSteps'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import InsuranceHubBar from '@renderer/components/insurance-hub/InsuranceHubBar'
 import { getHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
+import { setUnderwritingPrefill } from '@renderer/services/underwriting-ai/underwritingPrefill'
+import { setPlanRequestPrefill } from '@renderer/services/commercial/planRequestPrefill'
 import type { CustomerRecord } from '@shared/commercial/models'
 import {
   addException,
@@ -53,7 +56,7 @@ function dash(v?: string): string {
 
 export default function ExceptionDiseasePage(): JSX.Element {
   const { session } = useSession()
-  const { route } = useNavigation()
+  const { route, navigate } = useNavigation()
   const isAdmin = session.role === 'owner' || session.role === 'admin'
 
   const [rules, setRules] = useState<ExceptionRule[]>([])
@@ -177,6 +180,25 @@ export default function ExceptionDiseasePage(): JSX.Element {
     } else {
       setMsg({ ok: false, text: res.message })
     }
+  }
+
+  /** 예외질환 → AI 사전심사로 (작업 고객을 프리필로 넘김) */
+  const toPreUnderwriting = (): void => {
+    if (hubCustomer) setUnderwritingPrefill(hubCustomer)
+    navigate({ name: 'pre-underwriting' })
+  }
+
+  /** 예외질환 → 설계 요청서로 (작업 고객·검색한 질환을 프리필) */
+  const toPlanRequest = (): void => {
+    const q = query.trim()
+    setPlanRequestPrefill({
+      customer: hubCustomer ?? undefined,
+      insuranceKind: '간편심사(유병자)',
+      extraRequest: q ? `유병자 예외질환 검토: ${q}` : '유병자 예외질환 기준을 참고한 간편심사 설계 요청',
+      includeMedical: Boolean(hubCustomer?.medicalHistory),
+      medicalNotes: hubCustomer?.medicalHistory ?? undefined
+    })
+    navigate({ name: 'plan-request' })
   }
 
   return (
@@ -520,6 +542,29 @@ export default function ExceptionDiseasePage(): JSX.Element {
           </span>
         </p>
       </Card>
+
+      <CoverageNextSteps
+        note={
+          hubCustomer
+            ? `${hubCustomer.name} 고객과 병력이 다음 화면으로 이어집니다.`
+            : '작업 고객을 먼저 고르면 고객 정보·병력이 함께 넘어갑니다.'
+        }
+        steps={[
+          {
+            label: 'AI 사전심사로',
+            icon: <ShieldQuestion className="h-4 w-4" />,
+            primary: true,
+            onClick: toPreUnderwriting,
+            testId: 'next-pre-underwriting'
+          },
+          {
+            label: '설계 요청서',
+            icon: <FileSignature className="h-4 w-4" />,
+            onClick: toPlanRequest,
+            testId: 'next-plan-request'
+          }
+        ]}
+      />
     </div>
   )
 }

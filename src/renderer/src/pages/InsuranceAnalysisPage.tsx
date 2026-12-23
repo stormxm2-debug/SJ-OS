@@ -23,7 +23,8 @@ import {
   ChevronDown,
   ChevronUp,
   Wallet,
-  FileSignature
+  FileSignature,
+  ArrowRightLeft
 } from 'lucide-react'
 import {
   analyzeCoverage,
@@ -596,6 +597,14 @@ export default function InsuranceAnalysisPage(): JSX.Element {
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[13px] font-bold text-[#e6c877] shadow-md transition hover:brightness-125"
             >
               <FileSignature className="h-4 w-4" /> 부족 보장 설계 요청
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate({ name: 'hospital-coverage' })}
+              data-testid="next-proposal-compare"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff] px-4 py-2.5 text-[13px] font-bold text-[#1b64da] transition hover:border-[#2272eb] hover:bg-[#e8f3ff]"
+            >
+              <ArrowRightLeft className="h-4 w-4" /> 제안서 비교로
             </button>
             <button type="button" onClick={reset} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-800 bg-white px-4 py-2.5 text-[13px] font-bold text-slate-300 hover:border-[#c6982f]/40">
               <RotateCcw className="h-4 w-4" /> 새 보장분석
