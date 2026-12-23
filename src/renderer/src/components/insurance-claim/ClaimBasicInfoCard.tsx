@@ -239,7 +239,7 @@ export default function ClaimBasicInfoCard({
               aria-label="생년월일 (주민등록번호 앞 6자리)"
               value={values.insuredBirth}
               onChange={(e) => onChange({ insuredBirth: e.target.value })}
-              className={`${requiredInputCls} w-[10.5rem] min-w-0 flex-none`}
+              className={`${requiredInputCls.replace('w-full', '')} w-[10.5rem] min-w-0 flex-none`}
             />
             <span className="shrink-0 text-[15px] font-extrabold text-[#64748b]" aria-hidden="true">
               -
@@ -253,7 +253,7 @@ export default function ClaimBasicInfoCard({
               value={values.rrnBack}
               onValue={(v) => onChange({ rrnBack: v.replace(/\D/g, '').slice(0, 7) })}
               placeholder="뒷자리 7자리"
-              className={`${requiredInputCls} min-w-[7.5rem] flex-1`}
+              className={`${requiredInputCls.replace('w-full', '')} min-w-[7.5rem] flex-1`}
             />
           </div>
           <p className="mt-1 text-[11.5px] leading-4 text-[#475569]">
