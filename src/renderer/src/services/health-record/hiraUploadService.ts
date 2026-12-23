@@ -112,6 +112,28 @@ export async function hiraUploadInfo(r: string, t: string): Promise<HiraUploadIn
   }
 }
 
+export interface HiraConsentResult {
+  ok: boolean
+  consentAt?: string
+  alreadyConsented?: boolean
+  customerName?: string
+  error?: string
+  code?: string
+}
+
+/** 고객: STEP 1 동의 체크 즉시 서버에 기록(멱등) → 링크 주인 설계사에게 실시간 알림. */
+export async function hiraUploadConsent(r: string, t: string): Promise<HiraConsentResult> {
+  const data = await publicCall({ mode: 'consent', r, t })
+  return {
+    ok: data.ok,
+    consentAt: data.consentAt as string | undefined,
+    alreadyConsented: Boolean(data.alreadyConsented),
+    customerName: data.customerName as string | undefined,
+    error: data.error as string | undefined,
+    code: data.code as string | undefined
+  }
+}
+
 /** 고객: 파일마다 서명 업로드 경로·토큰 발급. */
 export async function hiraUploadSign(
   r: string,

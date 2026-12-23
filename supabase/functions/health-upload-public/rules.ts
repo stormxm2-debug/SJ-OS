@@ -157,6 +157,44 @@ export function canClaimLink(
   return { ok: true }
 }
 
+export type ConsentDecision =
+  | { ok: true; already: boolean; consentAt: string }
+  | { ok: false; code: 'LINK_USED' | 'LINK_INVALID'; error: string }
+
+/**
+ * 고객 STEP 1 동의 기록 판정(멱등).
+ *  - 아직 동의 전(awaiting_customer)이면 이번 호출에서 1회만 기록(already:false)
+ *  - 이미 동의가 기록된 링크(consented / consent_at 있음)는 새 기록 없이 already:true → 알림 중복 발송 금지
+ *  - 이미 제출(completed)됐거나 만료된 링크는 거절
+ */
+export function consentDecision(
+  row: { status?: string | null; link_used_at?: string | null; link_expires_at?: string | null; consent_at?: string | null },
+  nowMs: number
+): ConsentDecision {
+  const claim = canClaimLink(row.status, row.link_used_at, row.link_expires_at, nowMs)
+  if (!claim.ok) return claim
+  if (row.status === 'consented' || (typeof row.consent_at === 'string' && Number.isFinite(Date.parse(row.consent_at)))) {
+    const at = typeof row.consent_at === 'string' && Number.isFinite(Date.parse(row.consent_at)) ? row.consent_at : new Date(nowMs).toISOString()
+    return { ok: true, already: true, consentAt: at }
+  }
+  return { ok: true, already: false, consentAt: new Date(nowMs).toISOString() }
+}
+
+/** 담당 설계사 알림 문구(공개 업로드 → 설계사 웹 푸시). 고객명 외 개인정보를 넣지 않는다. */
+export function hiraNotifyMessage(kind: 'consent' | 'upload', customerName: string): { title: string; body: string } {
+  const name = normalizeName(customerName, '고객')
+  if (kind === 'consent') {
+    return {
+      title: `🔔 ${name}님 심평원 동의 완료!`,
+      body: `${name}님이 심평원 자료 동의를 완료했습니다. PDF를 올리면 바로 알려 드립니다.`
+    }
+  }
+  return {
+    title: `📤 ${name}님 업로드 완료 — 바로 AI 분석 가능`,
+    body: `${name}님이 심평원 PDF를 올렸습니다. 건강기록에서 AI 분석을 시작하세요.`
+  }
+}
+
 /** 예측 불가 랜덤 토큰(기본 24바이트 = 48 hex). */
 export function randomToken(byteLength: number = TOKEN_BYTES): string {
   const b = new Uint8Array(byteLength)
