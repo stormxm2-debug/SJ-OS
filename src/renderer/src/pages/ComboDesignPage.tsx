@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, Download, FileText, Loader2, Plus, Share2, Trash2, X } from 'lucide-react'
+import { Check, Copy, Download, FileText, Loader2, Plus, RotateCcw, Share2, Trash2, X } from 'lucide-react'
 import { documentLines, extractPdfPages, parseCoverageTable, type RowBox } from '@renderer/services/commercial/proposalParser'
 import { detectCompany } from '@renderer/services/commercial/hospitalCoverage'
 import { comboLines, comboRowsOf, decideCombo, docTotals, uniqueCompanies, type ComboRow } from '@renderer/services/commercial/comboDesign'
@@ -113,6 +113,21 @@ export default function ComboDesignPage(): JSX.Element {
     setPdfDoc(0)
   }
 
+  /** 전체 초기화 — 올린 제안서·X 표시·고른 내용을 모두 지우고 처음 화면으로 (가입제안서 담보 탭과 같은 동작) */
+  const resetAll = (): void => {
+    if (!window.confirm('올린 제안서와 X 표시를 모두 지울까요?')) return
+    setDocs([])
+    setOverride({})
+    setImages({})
+    setManual({})
+    setPdfDoc(0)
+    setTab('pdf')
+    setShowSole(false)
+    setSendMode('table')
+    setError(null)
+    setToast(null)
+  }
+
   // 비교는 회사 2곳 이상을 읽었을 때만. 그 전에는 PDF에 손으로 X 치기만 보여 준다.
   const view = ready ? tab : 'pdf'
 
@@ -202,9 +217,19 @@ export default function ComboDesignPage(): JSX.Element {
 
   return (
     <div className="mx-auto max-w-3xl space-y-3 pb-24 text-[#0e1e3a]">
-      <div className="px-1">
-        <h1 className="text-[22px] font-extrabold leading-snug text-[#0e1e3a]">복합 설계</h1>
-        <p className="mt-0.5 text-[13px] text-[#64748b]">같은 특약은 더 싼 회사 것만 남기고, 뺄 특약은 PDF에 X를 쳐 드려요.</p>
+      <div className="flex items-start justify-between gap-2 px-1">
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-extrabold leading-snug text-[#0e1e3a]">복합 설계</h1>
+          <p className="mt-0.5 text-[13px] text-[#64748b]">같은 특약은 더 싼 회사 것만 남기고, 뺄 특약은 PDF에 X를 쳐 드려요.</p>
+        </div>
+        <button
+          type="button"
+          onClick={resetAll}
+          disabled={busy || sending}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-[12.5px] font-bold text-[#475569] transition hover:bg-[#f8fafc] disabled:opacity-50"
+        >
+          <RotateCcw className="h-3.5 w-3.5" /> 전체 초기화
+        </button>
       </div>
 
       {/* ─── 가입제안서 올리기 ─── */}
