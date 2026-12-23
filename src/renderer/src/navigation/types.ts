@@ -36,6 +36,7 @@ export type View =
   | { name: 'hospital-coverage' }
   | { name: 'combo-design' }
   | { name: 'claim-assistant' }
+  | { name: 'claim-form' }
   | { name: 'exemptions' }
   | { name: 'wiki' }
   | { name: 'underwriting'; q?: string }
