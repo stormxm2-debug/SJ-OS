@@ -146,10 +146,11 @@ test('보험사 별칭(DB·KB·NH·동부화재·캐롯 등)도 같은 기본 �
   assert.deepEqual(defaultClaimTemplate('롯데'), defaultClaimTemplate('롯데손해보험'))
   assert.deepEqual(defaultClaimTemplate('하나'), defaultClaimTemplate('하나손해보험'))
   assert.deepEqual(defaultClaimTemplate('삼성화재해상보험(주)'), defaultClaimTemplate('삼성화재'))
-  // 생명보험은 손해보험 양식과 섞지 않는다
-  assert.deepEqual(defaultClaimTemplate('삼성생명'), [])
-  assert.deepEqual(defaultClaimTemplate('한화생명'), [])
-  assert.deepEqual(defaultClaimTemplate('KB라이프'), [])
+  // 생명보험은 손해보험 양식과 섞지 않는다 — 생명보험은 자기 양식(claimFormDefaultsLife)을 쓴다
+  assert.notDeepEqual(defaultClaimTemplate('삼성생명'), defaultClaimTemplate('삼성화재'))
+  assert.notDeepEqual(defaultClaimTemplate('한화생명'), defaultClaimTemplate('한화손해보험'))
+  assert.notDeepEqual(defaultClaimTemplate('KB라이프'), defaultClaimTemplate('KB손해보험'))
+  assert.ok(defaultClaimTemplate('삼성생명').length > 0)
 })
 
 test('청구일은 4자리 연도(claimYYYY)와 뒤 두 자리(claimYY)를 함께 만든다 — "20__ 년" 인쇄 양식용', () => {
