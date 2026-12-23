@@ -514,7 +514,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   }
   // ── 표 공통 모양 (2026-12-17) — 모든 탭이 같은 머리줄 색·글자 크기·빈칸 표시를 쓴다 ──
   //   머리줄: 구분=남색 / 이전=회색 / 회사안=초록 / 합계=남색+금색.  값: 이전=회색, 회사안=진초록.  빈칸='없음'
-  const TH = { first: 'bg-[#0e1e3a] text-white', before: 'bg-[#475569] text-white', plan: 'bg-[#047857] text-white', sum: 'bg-[#0e1e3a] text-[#e6c877]' } as const
+  const TH = { first: 'bg-[#334155] text-white', before: 'bg-[#475569] text-white', plan: 'bg-[#047857] text-white', sum: 'bg-[#2272eb] text-white' } as const
   const thOf = (kind: string): string => (kind === 'before' ? TH.before : kind === 'sum' ? TH.sum : TH.plan)
   const valColor = (kind: string): string => (kind === 'before' ? '#475569' : kind === 'sum' ? '#92400e' : '#065f46')
   const emptyCell = <span className={['font-medium text-[#94a3b8]', isMobile ? 'text-[11px]' : 'text-[13px]'].join(' ')}>없음</span>
@@ -568,7 +568,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               key={k}
               type="button"
               onClick={() => setDailyCare(k)}
-              className={['whitespace-nowrap py-1 font-bold transition', isMobile ? 'px-2 text-[11px]' : 'px-3 text-[12px]', dailyCare === k ? 'bg-[#0e1e3a] text-white' : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'].join(' ')}
+              className={['whitespace-nowrap py-1 font-bold transition', isMobile ? 'px-2 text-[11px]' : 'px-3 text-[12px]', dailyCare === k ? 'bg-[#2272eb] text-white' : 'bg-white text-[#64748b] hover:bg-[#f1f5f9]'].join(' ')}
             >
               {isMobile && k === 'integrated' ? '통합간병' : label}
             </button>
@@ -886,9 +886,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               const open = openCat === row.category
               return (
                 <div key={row.category} className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
-                  <button type="button" onClick={() => setOpenCat(open ? null : row.category)} className="flex w-full items-center justify-between bg-[#0e1e3a] px-2.5 py-1.5 text-left text-[12px] font-extrabold text-white">
+                  <button type="button" onClick={() => setOpenCat(open ? null : row.category)} className="flex w-full items-center justify-between bg-[#e8f3ff] px-2.5 py-1.5 text-left text-[12px] font-extrabold text-[#0e1e3a]">
                     {row.category}
-                    <span className="text-[10px] font-semibold text-[#e6c877]">{open ? '담보 접기' : '담보 보기'}</span>
+                    <span className="text-[10px] font-bold text-[#2272eb]">{open ? '담보 접기' : '담보 보기'}</span>
                   </button>
                   {cmp.hasBefore ? (
                     <div className="flex items-center justify-between gap-2 border-t border-[#e2e8f0] px-2.5 py-1.5">
@@ -1014,8 +1014,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   const TAB_BTN = 'rounded-lg px-3.5 py-1.5 text-[13.5px] font-extrabold transition'
   const tabBar = (
     <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#e2e8f0] bg-white p-1 text-[#0e1e3a]">
-        <button type="button" onClick={() => setFilesOpen(true)} className={[TAB_BTN, onFiles ? 'bg-[#0e1e3a] text-white' : 'bg-white text-[#475569] hover:bg-[#f1f5f9]'].join(' ')}>
+      <div className="flex flex-wrap items-center gap-1 rounded-2xl bg-[#f1f5f9] p-1 text-[#0e1e3a]">
+        <button type="button" onClick={() => setFilesOpen(true)} className={[TAB_BTN, onFiles ? 'bg-white text-[#2272eb] shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}>
           증권 올리기
         </button>
         {(['grid', 'summary', ...(KINDS.length ? (['kinds'] as const) : []), 'detail'] as (typeof tab)[]).map((k) => (
@@ -1026,7 +1026,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               setResultTab(k)
               setFilesOpen(false)
             }}
-            className={[TAB_BTN, !onFiles && tab === k ? 'bg-[#0e1e3a] text-white' : 'bg-white text-[#475569] hover:bg-[#f1f5f9]'].join(' ')}
+            className={[TAB_BTN, !onFiles && tab === k ? 'bg-white text-[#2272eb] shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}
           >
             {TAB_INFO[k].label}
           </button>
@@ -1143,6 +1143,20 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
   return (
     <div className="space-y-4">
+      {/* 헤더 */}
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
+            <ArrowRightLeft className="h-5 w-5 text-[#2272eb]" />
+          </span>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">보장분석표</h1>
+          <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">기존 보험 → 바꾼 뒤</span>
+          {customerName.trim() ? <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[11.5px] font-bold text-[#334155]">{customerName.trim()} 고객님</span> : null}
+        </div>
+        <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">
+          {onFiles ? '기존 보험 증권과 새로 가입할 제안서를 올리면 AI가 담보를 읽어 한 장의 표로 비교합니다.' : TAB_INFO[tab].hint}
+        </p>
+      </div>
       {fromDraft && !hasResult ? <DraftNotice onReset={resetAll} onClose={() => setFromDraft(false)} /> : null}
       {silsonModal ? <SilsonTermsModal entries={silsonModal.entries} initial={silsonModal.initial} onClose={() => setSilsonModal(null)} /> : null}
       {hasResult ? tabBar : null}
@@ -1248,7 +1262,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                       </span>
                     ) : it.status === 'done' ? (
                       <span className="inline-flex items-center gap-1 text-emerald-700">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> {it.fromFile ? '증권별 · ' : ''}{it.doc?.insurer ?? '완료'} · 담보 {it.doc?.items.length ?? 0}개{it.doc?.monthlyPremium ? ` · ${fmtWon(it.doc.monthlyPremium)}` : ''}
+                        <CheckCircle2 className="h-3.5 w-3.5" /> {it.fromFile ? '증권별 · ' : ''}{it.doc?.insurer ?? '완료'} · 담보 {it.doc?.items.length ?? 0}개{it.doc?.paidUp ? ' · 납입완료' : it.doc?.monthlyPremium ? ` · ${fmtWon(it.doc.monthlyPremium)}` : ''}
                       </span>
                     ) : it.status === 'error' ? (
                       <span className="text-rose-600">{it.error ?? '실패'}</span>
