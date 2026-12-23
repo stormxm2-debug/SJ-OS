@@ -199,7 +199,7 @@ export default function UnderwritingGuidePage(): JSX.Element {
     <div className="space-y-4">
       <InsuranceHubBar current="underwriting" />
       <Card
-        title="예외질병 인수 가이드"
+        title="질병별 인수 가이드"
         action={
           admin ? (
             <button

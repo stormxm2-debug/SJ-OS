@@ -1443,7 +1443,7 @@ export default function HospitalCoveragePage(): JSX.Element {
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
             <FileSpreadsheet className="h-5 w-5 text-[#2272eb]" />
           </span>
-          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">가입제안서 담보 정리</h1>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">제안서 담보 합산</h1>
           <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[12px] font-bold text-[#1b64da]">
             제안서 {docs.length}건 · 담보 {checkedCount}/{itemCount}
           </span>

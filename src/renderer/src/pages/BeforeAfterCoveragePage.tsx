@@ -1149,7 +1149,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
             <ArrowRightLeft className="h-5 w-5 text-[#2272eb]" />
           </span>
-          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">보장분석표</h1>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">보장분석표 — 이전→이후</h1>
           <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">기존 보험 → 바꾼 뒤</span>
           {customerName.trim() ? <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[11.5px] font-bold text-[#334155]">{customerName.trim()} 고객님</span> : null}
         </div>
@@ -1162,7 +1162,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       {hasResult ? tabBar : null}
       {onFiles ? (
       <>
-      <Card title="보장분석 이전이후" icon={<ArrowRightLeft className="h-4 w-4 text-[#2272eb]" />} action={hasResult ? undefined : resetButton}>
+      <Card icon={<ArrowRightLeft className="h-4 w-4 text-[#2272eb]" />} action={hasResult ? undefined : resetButton}>
         <div className="space-y-3 p-1">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative w-full sm:max-w-xs">

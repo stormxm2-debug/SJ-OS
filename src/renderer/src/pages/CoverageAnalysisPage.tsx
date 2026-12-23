@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Trash2 } from 'lucide-react'
+import { ClipboardCheck, Trash2 } from 'lucide-react'
 import {
   listAnalyses,
   syncAnalyses,
@@ -108,8 +108,13 @@ export default function CoverageAnalysisPage(): JSX.Element {
   return (
     <div className="space-y-4">
       {/* 헤더 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
+            <ClipboardCheck className="h-5 w-5 text-[#2272eb]" />
+          </span>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">직접 정리 (수기)</h1>
+          <p className="text-[13px] text-[#64748b]">보유 담보와 권장 금액을 직접 입력해 부족한 부분을 정리합니다.</p>
           <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[12px] font-bold text-[#64748b]">
             {a.customerName ? a.customerName : '새 분석'}
           </span>

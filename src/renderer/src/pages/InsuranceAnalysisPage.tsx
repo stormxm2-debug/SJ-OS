@@ -271,7 +271,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
           <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#c6982f]/15 blur-2xl" />
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6c877]/40 bg-[#c6982f]/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#e6c877]">
-              <ShieldCheck className="h-3 w-3" /> AI 보장분석 · Claude
+              <ShieldCheck className="h-3 w-3" /> AI 부족보장 분석 · Claude
             </span>
             {result && phase === 'result' ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
@@ -279,7 +279,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
               </span>
             ) : null}
           </div>
-          <h1 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">AI 보장분석</h1>
+          <h1 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">AI 부족보장 분석</h1>
           <p className="mt-1.5 max-w-2xl text-[13px] leading-6" style={{ color: 'rgba(203,213,225,0.92)' }}>
             고객 <b className="text-[#e6c877]">증권을 올리면</b> AI가 담보를 전부 읽어{' '}
             <b className="text-[#e6c877]">카테고리별 보장현황·공백·적정성</b>과 <b className="text-white">보완 제안</b>까지 정리합니다.
@@ -288,7 +288,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
           <div className="mt-4 flex items-center gap-2">
             {[
               { n: 1, label: '증권 업로드' },
-              { n: 2, label: 'AI 보장분석' },
+              { n: 2, label: 'AI 부족보장 분석' },
               { n: 3, label: '공백·제안' }
             ].map((s, i) => (
               <div key={s.n} className="flex items-center gap-2">
@@ -314,7 +314,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
           {disabled ? (
             <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-6 text-sky-800">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>AI 보장분석 서버(insurance-analysis)가 아직 준비되지 않았습니다. 관리자가 엣지 함수 배포를 완료하면 즉시 사용할 수 있습니다.</span>
+              <span>지금은 AI 부족보장 분석을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요. 계속 안 되면 관리자에게 알려 주세요.</span>
             </div>
           ) : null}
           {error ? (
@@ -457,7 +457,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
               onClick={() => void run()}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-3 text-sm font-bold text-[#e6c877] shadow-md transition hover:brightness-125"
             >
-              <ShieldCheck className="h-4 w-4" /> AI 보장분석 시작
+              <ShieldCheck className="h-4 w-4" /> AI 부족보장 분석 시작
             </button>
             <p className="mt-2 text-center text-[11px] text-slate-500">분석에 30초~1분 정도 걸립니다. 증권은 저장 전까지 서버에 남지 않습니다.</p>
           </div>

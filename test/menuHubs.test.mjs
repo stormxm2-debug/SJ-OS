@@ -64,23 +64,44 @@ test('총무: 계정·팀 관리 탭은 안 보이고 직원 현황은 보인다
   assert.ok(!tabs.includes('staff-manage'))
 })
 
-test('겹치던 화면 묶기 (2026-12-10): 하위 탭은 묶음 탭 줄에서 빠지고 하위 탭 줄로', () => {
+test('보장·심사 허브 (2026-12-23 PR 1): 보장분석 5탭 · 인수·심사 3탭, 숨김 해제', () => {
   const cov = m.findHub('hub-coverage')
   const row = m.hubMembersFor(cov, 'fc').map((x) => x.key)
-  assert.ok(row.includes('coverage-before-after') && row.includes('underwriting'))
-  for (const k of ['coverage-analysis', 'insurance-analysis', 'hospital-coverage', 'disease-exceptions']) assert.ok(!row.includes(k), k)
-  // 2026-12-11 대표 지시: 직접 정리·유병자 예외질환·AI 사전심사는 메뉴에서 숨김 (화면은 남김)
-  // 2026-12-17: AI 보험분석도 숨김 → 보장분석 묶음은 이전·이후 비교가 첫 화면
-  assert.deepEqual(m.subTabsFor('coverage-before-after', 'fc').map((x) => x.key), ['coverage-before-after', 'hospital-coverage', 'combo-design'])
+  assert.deepEqual(row, ['coverage-before-after', 'underwriting'], '허브 탭 줄에는 두 묶음만 (외부 한장보험료 링크 제거)')
+  assert.ok(!row.includes('bojang114'))
+  // 보장분석 5탭 — 업무 흐름 순서 + 번호
+  const ba = m.subTabsFor('coverage-before-after', 'fc')
+  assert.deepEqual(ba.map((x) => x.key), ['coverage-before-after', 'insurance-analysis', 'hospital-coverage', 'combo-design', 'coverage-analysis'])
+  assert.deepEqual(ba.map((x) => x.label), ['① 보장분석표 (이전→이후)', '② AI 부족보장 분석', '③ 제안서 담보 합산', '④ 최저가 복합설계', '⑤ 직접 정리 (수기)'])
+  assert.equal(ba[0].group, '보장분석')
+  // 인수·심사 3탭
+  const uw = m.subTabsFor('underwriting', 'fc')
+  assert.deepEqual(uw.map((x) => x.key), ['underwriting', 'disease-exceptions', 'pre-underwriting'])
+  assert.deepEqual(uw.map((x) => x.label), ['① 질병별 인수 가이드', '② 유병자 예외질환', '③ AI 사전심사'])
+  assert.equal(uw[0].group, '인수·심사')
   assert.equal(m.hubEntryView(cov, 'fc').name, 'coverage-before-after')
-  assert.deepEqual(m.subTabsFor('underwriting', 'fc'), [], '예외질환이 숨겨져 인수 가이드는 하위 탭 줄이 없다')
-  assert.ok(!row.includes('pre-underwriting'))
   assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'coverage-before-after'), 'hospital-coverage'))
+  assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'underwriting'), 'pre-underwriting'))
+})
+
+test('보험금 허브 (2026-12-23 PR 1): 1겹 3칸 번호 · 가족 간병인 중복 탭 제거', () => {
+  const claim = m.findHub('hub-claim')
+  const tabs = m.hubMembersFor(claim, 'fc')
+  assert.deepEqual(tabs.map((x) => x.key), ['claim-finder', 'claim-assistant', 'fc-tools'])
+  assert.deepEqual(tabs.map((x) => x.label), ['① 보험금 발굴', '② 청구비서 (AI 계산)', '③ 청구서·고지의무'])
+  assert.equal(m.hubEntryView(claim, 'fc').name, 'claim-finder')
+  assert.deepEqual(m.subTabsFor('claim-assistant', 'fc'), [], '평탄화되어 하위 탭 줄이 없다')
+  assert.ok(!tabs.some((x) => x.key === 'family-caregiver'), '가족 간병인 중복 탭 제거')
+})
+
+test('전체 메뉴 중복 제거용 HUB_VIEW_KEYS에 허브 화면이 모두 들어간다 (숨김 해제 4개 포함)', () => {
+  for (const k of ['insurance-analysis', 'hospital-coverage', 'combo-design', 'coverage-analysis', 'underwriting', 'disease-exceptions', 'pre-underwriting', 'claim-finder', 'claim-assistant', 'fc-tools']) {
+    assert.ok(m.HUB_VIEW_KEYS.has(k), k)
+  }
 })
 
 test('하위 탭: 연락처·보험금·소개·고객·증권 보관함 묶음', () => {
   assert.deepEqual(m.subTabsFor('manager-contacts', 'fc').map((x) => x.key), ['contacts', 'manager-contacts'])
-  assert.deepEqual(m.subTabsFor('claim-assistant', 'fc').map((x) => x.key), ['claim-finder', 'claim-assistant', 'fc-tools'])
   assert.deepEqual(m.subTabsFor('referrals', 'fc').map((x) => x.key), ['referral-board', 'referrals'])
   assert.deepEqual(m.subTabsFor('customer', 'fc').map((x) => x.key), ['customer', 'consultation'])
   assert.deepEqual(m.subTabsFor('birthdays', 'fc').map((x) => x.key), ['today-contacts', 'birthdays'])

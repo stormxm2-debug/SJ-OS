@@ -356,6 +356,10 @@ export default function PreUnderwritingPage(): JSX.Element {
               </span>
             ) : null}
           </div>
+          <h1 className="mt-3 text-xl font-extrabold text-[#0e1e3a] sm:text-2xl">AI 사전심사</h1>
+          <p className="mt-1.5 max-w-2xl text-[13.5px] leading-6 text-[#64748b]">
+            고객의 병력·고지 문답을 바탕으로 상품군별 인수 가능성과 부담보·할증 조건, 유병자 대안을 미리 살펴봅니다.
+          </p>
           <div className="mt-4 flex items-center gap-2">
             {[
               { n: 1, label: '고객 정보 · 고지 문답' },
@@ -386,8 +390,7 @@ export default function PreUnderwritingPage(): JSX.Element {
             <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-[14.5px] leading-6 text-sky-800">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                AI 사전심사 서버(underwriting-expert)가 아직 준비되지 않았습니다. 관리자(대표님)가 엣지 함수 배포와
-                ANTHROPIC_API_KEY 설정을 완료하면 즉시 사용할 수 있습니다.
+                지금은 AI 사전심사를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요. 계속 안 되면 관리자에게 알려 주세요.
               </span>
             </div>
           ) : null}

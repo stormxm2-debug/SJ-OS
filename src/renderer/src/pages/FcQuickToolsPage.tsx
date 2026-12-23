@@ -97,7 +97,7 @@ export default function FcQuickToolsPage(): JSX.Element {
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
             <ClipboardCheck className="h-5 w-5 text-[#2272eb]" />
           </span>
-          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">설계사 1분 도구</h1>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">청구서·고지의무 도구</h1>
           <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">고지의무 · 숨은 보험금 · 청구서</span>
         </div>
         <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">고객을 고르면 1분 안에 정리됩니다. 결과는 참고용이며 최종 판단은 약관·보험사 기준을 따릅니다.</p>

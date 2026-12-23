@@ -42,12 +42,8 @@ export const REMOVED_MENU_KEYS: string[] = [
   'approvals', // 승인 센터 (예전 개발용, 이 기기에만 저장)
   'dev-requests', // 개발 요청함 (대표 실험용)
   'sj-marketing', // SJ마케팅 (대표 실험용)
-  // 2026-12-11 대표 지시 — 안 쓰는 보장·심사 메뉴 숨김 (화면은 남김)
-  'pre-underwriting', // AI 사전심사
-  'coverage-analysis', // 보장분석 > 직접 정리
-  'disease-exceptions', // 유병자 예외질환
-  // 2026-12-17 대표 지시 — AI 보장분석은 메뉴에서 숨김 (화면은 남김)
-  'insurance-analysis' // 보장·심사 > AI 보험분석
+  // 2026-12-23 보장·심사·보험금 전격 개편(PR 1): pre-underwriting·coverage-analysis·
+  // disease-exceptions·insurance-analysis 4개는 숨김을 해제해 다시 메뉴에 보인다.
 ]
 
 /** 항목 목록에서 보이는 것만 골라 VISIBLE_MENU_KEYS 순서로 돌려준다. 같은 키는 첫 번째만. */
