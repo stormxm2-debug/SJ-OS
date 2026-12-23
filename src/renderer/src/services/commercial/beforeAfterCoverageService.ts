@@ -37,10 +37,14 @@ export interface CoverageItem {
   amountManwon: number | null
   premium: number | null
 }
+/** 지금 매달 내는 보험료 — 납입완료(완납)면 0. */
+export const payingPremium = (d: { monthlyPremium: number | null; paidUp?: boolean }): number => (d.paidUp ? 0 : d.monthlyPremium ?? 0)
 export interface ExtractedDoc {
   insurer: string | null
   product: string | null
   monthlyPremium: number | null
+  /** 납입완료(완납)·납입면제 상태 — 더 낼 보험료가 없어 월 보험료 합계에서 뺀다 */
+  paidUp?: boolean
   /** 계약일(가입일) 'YYYY-MM-DD' 또는 'YYYY-MM' — 실손 세대 판단용, 모르면 없음 */
   contractDate?: string | null
   items: CoverageItem[]
@@ -269,6 +273,7 @@ async function extractOne(file: File, cancel?: AbortSignal, chunk = false, split
       insurer: raw.insurer ? String(raw.insurer).trim().slice(0, 40) : null,
       product: raw.product ? String(raw.product).trim().slice(0, 80) : null,
       monthlyPremium: num(raw.monthlyPremium),
+      paidUp: raw.paidUp === true,
       contractDate: typeof raw.contractDate === 'string' && /^\d{4}(-\d{2})?(-\d{2})?$/.test(raw.contractDate.trim()) ? raw.contractDate.trim() : null,
       items: (Array.isArray(raw.items) ? (raw.items as Record<string, unknown>[]) : [])
         .map((it) => ({
@@ -316,7 +321,7 @@ export function buildBeforeAfter(docs: AnalysisDoc[]): BeforeAfter {
     const a = cellsFor(after, category)
     if (b.length || a.length) rows.push({ category, before: b, after: a })
   }
-  const sumPrem = (list: AnalysisDoc[]): number => list.reduce((s, d) => s + (d.monthlyPremium ?? 0), 0)
+  const sumPrem = (list: AnalysisDoc[]): number => list.reduce((s, d) => s + payingPremium(d), 0)
   return {
     rows,
     beforePremium: sumPrem(before),
@@ -334,6 +339,8 @@ export interface PlanCol {
   insurer: string | null
   product: string | null
   premium: number
+  /** 납입완료 — premium은 0으로 두고 화면에는 '납입완료'로 보인다 */
+  paidUp?: boolean
 }
 export interface CompareRow {
   category: CoverageCategory
@@ -382,7 +389,7 @@ export function buildComparison(docs: AnalysisDoc[]): Comparison {
       const baseName = (ins && (cnt.get(ins) ?? 0) > 1 && sp ? `${ins} · ${sp}` : ins) || d.fileName.replace(/\.[^.]+$/, '') || `안 ${i + 1}`
       const n = (used.get(baseName) ?? 0) + 1
       used.set(baseName, n)
-      return { id: d.id, label: n > 1 ? `${baseName} (${n})` : baseName, insurer: d.insurer, product: d.product, premium: d.monthlyPremium ?? 0 }
+      return { id: d.id, label: n > 1 ? `${baseName} (${n})` : baseName, insurer: d.insurer, product: d.product, premium: payingPremium(d), ...(d.paidUp ? { paidUp: true } : {}) }
     })
   }
   const plans = cols(after)
@@ -395,7 +402,7 @@ export function buildComparison(docs: AnalysisDoc[]): Comparison {
   }
   return {
     rows,
-    beforePremium: before.reduce((s, d) => s + (d.monthlyPremium ?? 0), 0),
+    beforePremium: before.reduce((s, d) => s + payingPremium(d), 0),
     beforeInsurers: uniq(before.map((d) => d.insurer)),
     hasBefore: before.length > 0,
     plans,
@@ -426,7 +433,7 @@ export async function comparePlans(docs: AnalysisDoc[]): Promise<{ ok: boolean; 
     before: beforeDocs.length ? { premium: cmp.beforePremium || null, items: beforeDocs.flatMap(slim) } : null,
     plans: docs
       .filter((d) => d.kind === 'after')
-      .map((d, i) => ({ label: cmp.plans[i].label, insurer: d.insurer, product: d.product, premium: d.monthlyPremium, items: slim(d) }))
+      .map((d, i) => ({ label: cmp.plans[i].label, insurer: d.insurer, product: d.product, premium: d.paidUp ? null : d.monthlyPremium, items: slim(d) }))
   }
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), 120000)

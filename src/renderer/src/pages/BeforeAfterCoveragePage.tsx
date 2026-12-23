@@ -28,6 +28,7 @@ import {
   listBAAnalyses,
   deleteBAAnalysis,
   fmtWon,
+  payingPremium,
   fmtManwon,
   cellAmountLabel,
   rowSums,
@@ -155,7 +156,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
       file: new File([], `${d.insurer || '저장'}.pdf`, { type: 'application/pdf' }),
       kind: d.kind,
       status: 'done' as const,
-      doc: { insurer: d.insurer, product: d.product, monthlyPremium: d.monthlyPremium, items: d.items }
+      doc: { insurer: d.insurer, product: d.product, monthlyPremium: d.monthlyPremium, ...(d.paidUp ? { paidUp: true } : {}), contractDate: d.contractDate ?? null, items: d.items }
     }))
     // 저장된 AI 총평도 함께 복원 (문서 구성이 바뀌면 아래 effect 가 지운다)
     restoredVerdict.current = { key: restored.map((it) => `${it.id}:${it.kind}`).join('|'), verdict: s.verdict }
@@ -1337,14 +1338,14 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                   >
                     <input type="checkbox" checked={on} onChange={() => togglePlan(d.id)} className="h-4 w-4 accent-[#475569]" />
                     {name}
-                    {(d.monthlyPremium ?? 0) > 0 ? <span className="text-[11px] font-semibold text-[#64748b] no-underline">{fmtWon(d.monthlyPremium ?? 0)}</span> : null}
+                    {d.paidUp ? <span className="text-[11px] font-bold text-[#475569] no-underline">납입완료</span> : (d.monthlyPremium ?? 0) > 0 ? <span className="text-[11px] font-semibold text-[#64748b] no-underline">{fmtWon(d.monthlyPremium ?? 0)}</span> : null}
                   </label>
                 )
               })}
             </div>
             <p className="text-[11px] font-medium text-[#64748b]">
               체크를 빼면 그 보험의 보장 금액과 보험료가 ‘현재’ 합계에서 빠집니다. (올린 {beforeDocs.length}개 중 {beforeDocs.filter((d) => !excluded.includes(d.id)).length}개 포함 · 현재 월 보험료{' '}
-              {fmtWon(beforeDocs.filter((d) => !excluded.includes(d.id)).reduce((t, d) => t + (d.monthlyPremium ?? 0), 0))})
+              {fmtWon(beforeDocs.filter((d) => !excluded.includes(d.id)).reduce((t, d) => t + payingPremium(d), 0))})
             </p>
           </div>
         </Card>
