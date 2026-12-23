@@ -64,6 +64,15 @@ import type {
   LearnedElement
 } from '@shared/securityLearning'
 import type { PackageOutputInspection, RegisteredPackageInfo } from '@shared/distributionPackage'
+import type {
+  KbAutoRegisterStatus,
+  KbConfigResult,
+  KbCustomerPayload,
+  KbExtractResult,
+  KbFillOptions,
+  KbFillResult,
+  KbOpenPortalResult
+} from '@shared/insurerAutoRegister/kbInsure'
 
 /**
  * Secure bridge between the renderer (UI) and the main process (backend).
@@ -323,6 +332,28 @@ const api = {
     inspectPackageOutputs: (): Promise<PackageOutputInspection> => ipcRenderer.invoke('sj-dist:inspect'),
     registerPackage: (detectedId: string): Promise<RegisteredPackageInfo> =>
       ipcRenderer.invoke('sj-dist:register', detectedId)
+  },
+  kbAutoRegister: {
+    /**
+     * KB손해보험 고객등록 로컬 자동 입력 — Electron 메인 전용 브리지.
+     * · KB 포털 창은 메모리 세션(디스크 쿠키 없음)으로 열리고, 로그인은 설계사가 직접 한다.
+     * · fill 로 넘긴 고객 값(주민번호 포함)은 메모리에서만 쓰이며 응답에는 값이 없다(키·라벨만).
+     * · 최종 저장/등록/제출 버튼은 절대 자동 클릭하지 않는다.
+     */
+    status: (): Promise<KbAutoRegisterStatus> => ipcRenderer.invoke('kb-auto-register:status'),
+    openPortal: (): Promise<KbOpenPortalResult> => ipcRenderer.invoke('kb-auto-register:open-portal'),
+    closePortal: (): Promise<KbOpenPortalResult> => ipcRenderer.invoke('kb-auto-register:close-portal'),
+    fill: (payload: KbCustomerPayload, options?: KbFillOptions): Promise<KbFillResult> =>
+      ipcRenderer.invoke('kb-auto-register:fill', payload, options ?? {}),
+    extract: (): Promise<KbExtractResult> => ipcRenderer.invoke('kb-auto-register:extract'),
+    getConfig: (): Promise<KbConfigResult> => ipcRenderer.invoke('kb-auto-register:get-config'),
+    saveConfig: (jsonText: string): Promise<KbConfigResult> =>
+      ipcRenderer.invoke('kb-auto-register:save-config', jsonText),
+    onStateChange: (callback: (state: KbAutoRegisterStatus) => void): (() => void) => {
+      const handler = (_event: IpcRendererEvent, payload: KbAutoRegisterStatus): void => callback(payload)
+      ipcRenderer.on('kb-auto-register:state', handler)
+      return () => ipcRenderer.removeListener('kb-auto-register:state', handler)
+    }
   },
   securityLearning: {
     /**

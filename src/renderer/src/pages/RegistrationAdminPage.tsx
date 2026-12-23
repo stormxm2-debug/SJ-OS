@@ -8,6 +8,7 @@ import {
   type CustomerRegistration
 } from '@renderer/services/commercial/registrationService'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
+import KbAutoRegisterPanel from '@renderer/components/customer/KbAutoRegisterPanel'
 
 /**
  * 고객등록 관리 (관리자 전용) — 직원들의 보험사 고객등록 요청을 처리한다.
@@ -154,6 +155,16 @@ export default function RegistrationAdminPage(): JSX.Element {
                     </span>
                   ))}
                 </div>
+                {r.customer && r.insurers.some((ins) => ins.includes('KB')) ? (
+                  <KbAutoRegisterPanel
+                    customer={{
+                      name: r.customerName || '',
+                      rrn: r.customer.rrn,
+                      phone: r.customer.phone,
+                      address: r.customer.address
+                    }}
+                  />
+                ) : null}
               </div>
             ))}
           </div>

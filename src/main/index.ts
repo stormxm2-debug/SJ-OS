@@ -32,6 +32,7 @@ import {
   runSafeCheck
 } from './claudeAutoBuild'
 import { registerJarvisTicketIpc } from './jarvisTicketStore'
+import { registerKbAutoRegisterIpc } from './insurerAutoRegister/kbInsure'
 import { registerJarvisReviewerIpc } from './jarvisReviewer'
 import { registerJarvisDirectorIpc } from './jarvisDirector'
 import { registerRemoteTaskIpc, startRemoteTaskRunner, loadRemoteConfig } from './remoteTaskRunner'
@@ -467,6 +468,10 @@ app.whenReady().then(() => {
     mergeApprovedWorktree(sourceJobId)
   )
 
+
+  // KB손해보험 고객등록 로컬 자동 입력(메모리 전용 · 최종 제출 버튼 자동 클릭 금지).
+  // 별도 메모리 세션 BrowserWindow 로 KB GA 포털을 열고, 라벨/kb-selectors.json 매칭으로 입력칸만 채운다.
+  registerKbAutoRegisterIpc()
 
   // 자동 보안 모듈 탐지 및 학습 엔진 (관찰·학습 전용; 종료/제어 채널 없음).
   // 상태 변경은 모든 창에 broadcast. 시스템 접근은 메인의 고정 PowerShell 스크립트뿐.
