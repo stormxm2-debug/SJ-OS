@@ -16,7 +16,7 @@ await build({
   outfile: resolve(outdir, 'm.mjs'),
   logLevel: 'silent'
 })
-const { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate, inferInsurerFromFileName } = await import(pathToFileURL(resolve(outdir, 'm.mjs')).href)
+const { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate, inferInsurerFromFileName, birthToYYMMDD } = await import(pathToFileURL(resolve(outdir, 'm.mjs')).href)
 
 test('삼성화재는 기본 위치가 있고, 좌표는 모두 페이지 안(0~1)이다', () => {
   const slots = defaultClaimTemplate('삼성 화재')
@@ -24,6 +24,10 @@ test('삼성화재는 기본 위치가 있고, 좌표는 모두 페이지 안(0~
   for (const s of slots) {
     assert.equal(s.page, 0)
     assert.ok(s.xf > 0 && s.xf < 1 && s.yf > 0 && s.yf < 1, s.fieldKey)
+    // 칸 폭이 있으면 0보다 크고 페이지 오른쪽 밖으로 나가지 않는다
+    if (s.maxWidthF !== undefined) {
+      assert.ok(s.maxWidthF > 0 && s.xf + s.maxWidthF <= 1, s.fieldKey)
+    }
   }
 })
 
@@ -48,6 +52,17 @@ test('날짜가 비어 있으면 파생 값을 만들지 않는다', () => {
   const v = expandClaimValues({ accidentDate: '', claimDate: '' })
   assert.equal(v.accidentYY, undefined)
   assert.equal(v.claimYYYY, undefined)
+})
+
+test('생년월일은 6자리 YYMMDD·8자리·주민번호 입력도 6자리로 바꾼다', () => {
+  assert.equal(expandClaimValues({ insuredBirth: '900101' }).insuredBirth6, '900101')
+  assert.equal(expandClaimValues({ insuredBirth: '1990-01-05' }).insuredBirth6, '900105')
+  assert.equal(expandClaimValues({ insuredBirth: '19900105' }).insuredBirth6, '900105')
+  assert.equal(expandClaimValues({ insuredBirth: '900101-1234567' }).insuredBirth6, '900101')
+  assert.equal(birthToYYMMDD('90.01.01'), '900101')
+  // 월·일이 말이 안 되면 만들지 않는다
+  assert.equal(expandClaimValues({ insuredBirth: '901301' }).insuredBirth6, undefined)
+  assert.equal(expandClaimValues({ insuredBirth: 'abc' }).insuredBirth6, undefined)
 })
 
 test('저장된 위치가 우선이고, 없는 항목만 기본 위치로 보충한다', () => {

@@ -12,31 +12,36 @@ export interface DefaultSlot {
   xf: number
   yf: number
   sizePt?: number
+  /** 텍스트가 넘지 않아야 할 칸 폭(페이지 폭 대비 비율) — 긴 글은 이 폭 안에 맞게 줄인다. */
+  maxWidthF?: number
 }
 
-/** 삼성화재 「보험금 청구서」 1페이지 (A4) */
+/**
+ * 삼성화재 「보험금 청구서」 1페이지 (A4)
+ * maxWidthF = 각 칸 상자 너비(페이지 폭 대비)의 92% — 라벨·상자 테두리 안에서 줄이도록 여유를 둔다.
+ */
 const SAMSUNG_FIRE: DefaultSlot[] = [
   // 1. 인적 사항
-  { fieldKey: 'insuredName', page: 0, xf: 0.212, yf: 0.2, sizePt: 10 },
-  { fieldKey: 'insuredBirth6', page: 0, xf: 0.475, yf: 0.2, sizePt: 10 },
-  { fieldKey: 'accountHolder', page: 0, xf: 0.322, yf: 0.248, sizePt: 10 }, // 보험금 수령인 성명
-  { fieldKey: 'insuredPhone', page: 0, xf: 0.528, yf: 0.248, sizePt: 10 },
+  { fieldKey: 'insuredName', page: 0, xf: 0.212, yf: 0.2, sizePt: 10, maxWidthF: 0.147 },
+  { fieldKey: 'insuredBirth6', page: 0, xf: 0.475, yf: 0.2, sizePt: 10, maxWidthF: 0.147 },
+  { fieldKey: 'accountHolder', page: 0, xf: 0.322, yf: 0.248, sizePt: 10, maxWidthF: 0.147 }, // 보험금 수령인 성명
+  { fieldKey: 'insuredPhone', page: 0, xf: 0.528, yf: 0.248, sizePt: 10, maxWidthF: 0.185 },
   // 2. 사고 사항
-  { fieldKey: 'accidentYY', page: 0, xf: 0.24, yf: 0.389, sizePt: 10 },
-  { fieldKey: 'accidentMM', page: 0, xf: 0.313, yf: 0.389, sizePt: 10 },
-  { fieldKey: 'accidentDD', page: 0, xf: 0.374, yf: 0.389, sizePt: 10 },
-  { fieldKey: 'detail', page: 0, xf: 0.192, yf: 0.413, sizePt: 9 },
-  { fieldKey: 'hospital', page: 0, xf: 0.192, yf: 0.436, sizePt: 10 },
-  { fieldKey: 'diagnosis', page: 0, xf: 0.562, yf: 0.436, sizePt: 10 },
+  { fieldKey: 'accidentYY', page: 0, xf: 0.24, yf: 0.389, sizePt: 10, maxWidthF: 0.034 },
+  { fieldKey: 'accidentMM', page: 0, xf: 0.313, yf: 0.389, sizePt: 10, maxWidthF: 0.034 },
+  { fieldKey: 'accidentDD', page: 0, xf: 0.374, yf: 0.389, sizePt: 10, maxWidthF: 0.034 },
+  { fieldKey: 'detail', page: 0, xf: 0.192, yf: 0.413, sizePt: 9, maxWidthF: 0.665 },
+  { fieldKey: 'hospital', page: 0, xf: 0.192, yf: 0.436, sizePt: 10, maxWidthF: 0.309 },
+  { fieldKey: 'diagnosis', page: 0, xf: 0.562, yf: 0.436, sizePt: 10, maxWidthF: 0.317 },
   // 3. 보험금 수령 계좌
-  { fieldKey: 'bank', page: 0, xf: 0.318, yf: 0.59, sizePt: 10 },
-  { fieldKey: 'account', page: 0, xf: 0.518, yf: 0.59, sizePt: 10 },
-  { fieldKey: 'accountHolder', page: 0, xf: 0.802, yf: 0.59, sizePt: 10 },
+  { fieldKey: 'bank', page: 0, xf: 0.318, yf: 0.59, sizePt: 10, maxWidthF: 0.147 },
+  { fieldKey: 'account', page: 0, xf: 0.518, yf: 0.59, sizePt: 10, maxWidthF: 0.224 },
+  { fieldKey: 'accountHolder', page: 0, xf: 0.802, yf: 0.59, sizePt: 10, maxWidthF: 0.124 },
   // 작성일 · 피보험자(성명)
-  { fieldKey: 'claimYYYY', page: 0, xf: 0.14, yf: 0.781, sizePt: 10 },
-  { fieldKey: 'claimMM', page: 0, xf: 0.203, yf: 0.781, sizePt: 10 },
-  { fieldKey: 'claimDD', page: 0, xf: 0.248, yf: 0.781, sizePt: 10 },
-  { fieldKey: 'insuredName', page: 0, xf: 0.735, yf: 0.781, sizePt: 10 }
+  { fieldKey: 'claimYYYY', page: 0, xf: 0.14, yf: 0.781, sizePt: 10, maxWidthF: 0.068 },
+  { fieldKey: 'claimMM', page: 0, xf: 0.203, yf: 0.781, sizePt: 10, maxWidthF: 0.037 },
+  { fieldKey: 'claimDD', page: 0, xf: 0.248, yf: 0.781, sizePt: 10, maxWidthF: 0.037 },
+  { fieldKey: 'insuredName', page: 0, xf: 0.735, yf: 0.781, sizePt: 10, maxWidthF: 0.155 }
 ]
 
 const DEFAULTS: { match: RegExp; slots: DefaultSlot[] }[] = [{ match: /삼성화재/, slots: SAMSUNG_FIRE }]
@@ -63,6 +68,27 @@ function splitDate(raw: string): { y: string; m: string; d: string } | null {
 }
 
 /**
+ * 생년월일을 주민번호 앞 6자리(YYMMDD)로 만든다.
+ * YYYY-MM-DD·YYYY.MM.DD·YYYYMMDD 뿐 아니라 6자리(900101)와 주민번호(900101-1234567)도 받는다.
+ */
+export function birthToYYMMDD(raw: string): string | undefined {
+  const s = (raw ?? '').trim()
+  if (!s) return undefined
+  const full = splitDate(s)
+  if (full) return `${full.y.slice(2)}${full.m}${full.d}`
+  const digits = s.replace(/\D/g, '')
+  let six: string | undefined
+  if (digits.length === 6) six = digits
+  else if (digits.length === 8) six = digits.slice(2)
+  else if (digits.length === 13) six = digits.slice(0, 6)
+  if (!six) return undefined
+  const mm = Number(six.slice(2, 4))
+  const dd = Number(six.slice(4, 6))
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return undefined
+  return six
+}
+
+/**
  * 입력값에 양식 칸 모양에 맞춘 파생 값을 더한다.
  * 예) 사고일 2026.12.03 → accidentYY '26' · accidentMM '12' · accidentDD '03'
  */
@@ -80,8 +106,8 @@ export function expandClaimValues(values: Record<string, string>): Record<string
     out.claimMM = claim.m
     out.claimDD = claim.d
   }
-  const birth = splitDate(values.insuredBirth ?? '')
-  if (birth) out.insuredBirth6 = `${birth.y.slice(2)}${birth.m}${birth.d}`
+  const birth6 = birthToYYMMDD(values.insuredBirth ?? '')
+  if (birth6) out.insuredBirth6 = birth6
   return out
 }
 

@@ -17,8 +17,18 @@ import { copyText } from '@renderer/services/share/clipboard'
 import {
   buildClaimPdfFilename,
   mergeClaimDocuments,
-  saveClaimPdf
+  saveClaimPdf,
+  type ClaimPdfInput
 } from '@renderer/services/insurance-claim/claimPdfBundle'
+import { listClaimForms, downloadClaimForm, type InsurerClaimForm } from '@renderer/services/insurance-claim/claimFormLibrary'
+import {
+  buildClaimFormValues,
+  buildFilledClaimFormPdf,
+  filledClaimFieldLabels,
+  findClaimForm,
+  type ClaimFormDraft
+} from '@renderer/services/insurance-claim/claimFormFill'
+import { loadDraft } from '@renderer/services/draft/draftStore'
 import type { ClaimExpertResult } from '@renderer/services/insurance-claim/claimExpertService'
 import {
   buildInsurerFaxMap,
@@ -94,6 +104,13 @@ export default function ClaimFaxPanel({
 
   const [faxList, setFaxList] = useState<InsurerFax[]>([])
   const [configured, setConfigured] = useState(true)
+
+  // 보험사 공식 청구서 양식(자동 채움용) — 등록된 보험사는 모바일팩스용 PDF 맨 앞장에 자동으로 넣는다.
+  const [claimForms, setClaimForms] = useState<InsurerClaimForm[]>([])
+  const [claimFormsChecked, setClaimFormsChecked] = useState(false)
+  const [formInclude, setFormInclude] = useState<Record<string, boolean>>({})
+  // 빠른도구 ③ 보험금 청구서의 최근 입력 초안 — 같은 고객 이름일 때만 사용한다(다른 고객 값 섞임 방지).
+  const claimDraft = useMemo(() => loadDraft<ClaimFormDraft>('fc-tools-claim', session.id), [session.id])
   // 보험사명 정규화 키로 매칭 — "삼성화재해상보험(주)"로 "삼성화재" 등록을 찾는다
   const faxByInsurer = useMemo(() => buildInsurerFaxMap(faxList), [faxList])
 
@@ -161,6 +178,17 @@ export default function ClaimFaxPanel({
   }
   useEffect(refreshFax, [])
   useEffect(() => {
+    let alive = true
+    void listClaimForms().then((items) => {
+      if (!alive) return
+      setClaimForms(items)
+      setClaimFormsChecked(true)
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  useEffect(() => {
     if (PAID_FAX_UI_ENABLED) refreshHistory()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -178,6 +206,7 @@ export default function ClaimFaxPanel({
     setFileSel(fsel)
     setExportStates({})
     setCopyStates({})
+    setFormInclude({})
   }, [plan])
 
   const selectedCount = Object.values(selected).filter(Boolean).length
@@ -323,7 +352,15 @@ export default function ClaimFaxPanel({
     const idxs = [...(fileSel[insurer] ?? new Set<number>())]
       .filter((i) => Number.isInteger(i) && i >= 0 && i < files.length)
       .sort((a, b) => a - b)
-    if (idxs.length === 0 || exporting) return
+    if (exporting) return
+    const form = findClaimForm(claimForms, insurer)
+    const includeForm = Boolean(form) && (formInclude[insurer] ?? true)
+    // 내보내기 직전에 초안을 다시 읽어 최신 입력값을 쓴다.
+    const freshDraft = loadDraft<ClaimFormDraft>('fc-tools-claim', session.id) ?? claimDraft
+    const values = buildClaimFormValues({ customer, draft: freshDraft, insurer, docs: result.docs })
+    const hasFormValues = Boolean(values.insuredName?.trim())
+    const wantForm = includeForm && hasFormValues
+    if (idxs.length === 0 && !wantForm) return
     setExporting(insurer)
     setExportStates((prev) => {
       if (!(insurer in prev)) return prev
@@ -332,12 +369,36 @@ export default function ClaimFaxPanel({
       return next
     })
     try {
-      const docs = await Promise.all(
+      const docs: ClaimPdfInput[] = []
+      let formIncluded = false
+      let notice = ''
+      // 공식 양식이 등록된 보험사면 자동 채움 청구서 PDF를 맨 앞장(1쪽~)으로 넣는다.
+      if (includeForm && form) {
+        if (!hasFormValues) {
+          notice = '고객 이름이 없어 자동 채움 청구서는 넣지 않았습니다.'
+        } else {
+          try {
+            const { fillPdf } = await import('@renderer/services/files/pdfFill')
+            const built = await buildFilledClaimFormPdf(form, values, { download: downloadClaimForm, fill: fillPdf })
+            if (built.ok && built.bytes) {
+              docs.push({ name: `${form.insurer}_청구서_자동채움.pdf`, type: 'application/pdf', bytes: built.bytes })
+              formIncluded = true
+            } else {
+              notice = `${built.error ?? '자동 채움 청구서를 만들지 못했습니다.'} 첨부 서류만 저장했습니다.`
+            }
+          } catch {
+            notice = '자동 채움 청구서를 만들지 못해 첨부 서류만 저장했습니다.'
+          }
+        }
+      }
+      const pickedDocs = await Promise.all(
         idxs.map(async (i) => {
           const f = files[i]
           return { name: f.name, type: f.type, bytes: new Uint8Array(await f.arrayBuffer()) }
         })
       )
+      docs.push(...pickedDocs)
+      if (docs.length === 0) throw new Error(notice || 'PDF로 저장할 서류가 없습니다.')
       const bytes = await mergeClaimDocuments(docs)
       const filename = buildClaimPdfFilename({
         customerName: customer?.name ?? null,
@@ -348,9 +409,11 @@ export default function ClaimFaxPanel({
       if (res.mode === 'cancelled') return // 공유 취소는 조용히 무시
       const sizeMb = (bytes.byteLength / 1024 / 1024).toFixed(1)
       const text =
-        res.mode === 'share'
+        (res.mode === 'share'
           ? `공유 창으로 넘겼습니다 · ${filename} (${sizeMb}MB)`
-          : `PDF로 저장했습니다 · ${filename} (${sizeMb}MB)`
+          : `PDF로 저장했습니다 · ${filename} (${sizeMb}MB)`) +
+        (formIncluded ? ' · 자동 채움 청구서 포함' : '') +
+        (notice ? ` · ${notice}` : '')
       setExportStates((prev) => ({ ...prev, [insurer]: { ok: true, text } }))
     } catch (e) {
       setExportStates((prev) => ({
@@ -373,8 +436,9 @@ export default function ClaimFaxPanel({
       <p className="mb-3 text-[12px] leading-5 text-[#64748b]">
         AI가 분석한 회사·담보에 맞춰 <b className="text-[#334155]">회사별로 필요한 서류만</b> 자동 배정했습니다. 보험사별{' '}
         <b className="text-[#334155]">PDF 저장</b>을 누르면 체크한 서류가 1개의 PDF로 만들어집니다. PC는 파일로 저장하고, 모바일은
-        모바일팩스·파일 앱으로 바로 넘깁니다. 등록된 팩스번호를 복사해 무료 모바일팩스에 붙여넣으세요. PDF는 이 기기에서
-        바로 만들며 서버로 보내지 않습니다(요금 없음).
+        모바일팩스·파일 앱으로 바로 넘깁니다. 공식 양식이 등록된 보험사는 고객 정보로 자동 채움한 청구서를 맨 앞장에 함께 넣습니다(원치 않으면
+        체크를 풀면 됩니다). 등록된 팩스번호를 복사해 무료 모바일팩스에 붙여넣으세요. PDF는 이 기기에서 바로 만들며 서버로 보내지
+        않습니다(요금 없음).
       </p>
 
       {noCompanies ? (
@@ -391,6 +455,13 @@ export default function ClaimFaxPanel({
             const pickedCount = pickedIdxs.length
             const pickedPages = pickedIdxs.reduce((n, i) => n + (filePages[i] ?? 1), 0)
             const expState = exportStates[c.insurer]
+            // 공식 양식이 등록된 보험사 — 자동 채움 청구서를 맨 앞장에 넣을지(기본 ON)
+            const claimForm = findClaimForm(claimForms, c.insurer)
+            const formValues = claimForm ? buildClaimFormValues({ customer, draft: claimDraft, insurer: c.insurer, docs: result.docs }) : null
+            const canFillForm = Boolean(claimForm && formValues?.insuredName?.trim())
+            const formOn = canFillForm && (formInclude[c.insurer] ?? true)
+            const formLabels = claimForm && canFillForm && formValues ? filledClaimFieldLabels(claimForm, formValues) : []
+            const exportReady = pickedCount > 0 || formOn
             return (
               <div
                 key={c.insurer}
@@ -467,15 +538,43 @@ export default function ClaimFaxPanel({
                         })
                       )}
                     </div>
-                    {plan.faxableIndexes.length > 0 ? (
+                    {claimFormsChecked ? (
+                      claimForm ? (
+                        <label
+                          className={[
+                            'mt-2 flex items-start gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] leading-4',
+                            formOn
+                              ? 'border-[#b3d4ff] bg-[#e8f3ff] text-[#1957c2]'
+                              : 'border-[#e2e8f0] bg-white text-[#475569]'
+                          ].join(' ')}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={formOn}
+                            disabled={!canFillForm}
+                            onChange={(e) => setFormInclude((prev) => ({ ...prev, [c.insurer]: e.target.checked }))}
+                            className="mt-0.5 h-3.5 w-3.5 accent-[#2272eb]"
+                          />
+                          <span>
+                            <b className="font-bold">자동 채움 청구서 포함</b>
+                            {canFillForm
+                              ? ` — ${claimForm.insurer} 공식 양식을 맨 앞장에 넣습니다${formLabels.length ? ` (${formLabels.join('·')})` : ''}`
+                              : ' — 고객 이름이 없어 자동으로 채울 수 없습니다'}
+                          </span>
+                        </label>
+                      ) : (
+                        <p className="mt-2 text-[10.5px] leading-4 text-[#64748b]">공식 양식이 등록되지 않아 자동 채움 청구서는 넣지 않습니다.</p>
+                      )
+                    ) : null}
+                    {plan.faxableIndexes.length > 0 || formOn ? (
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => void onExportPdf(c.insurer)}
-                          disabled={exporting !== null || pickedCount === 0}
+                          disabled={exporting !== null || !exportReady}
                           className={[
                             'inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-[12px] font-extrabold transition',
-                            exporting === null && pickedCount > 0
+                            exporting === null && exportReady
                               ? 'bg-[#2272eb] text-white hover:brightness-125'
                               : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
                           ].join(' ')}
@@ -487,14 +586,19 @@ export default function ClaimFaxPanel({
                           )}
                           {exporting === c.insurer
                             ? 'PDF 만드는 중…'
-                            : `모바일팩스용 PDF 저장 (${pickedCount}개 서류)`}
+                            : formOn
+                              ? pickedCount > 0
+                                ? `모바일팩스용 PDF 저장 (청구서 + ${pickedCount}개 서류)`
+                                : '모바일팩스용 PDF 저장 (청구서)'
+                              : `모바일팩스용 PDF 저장 (${pickedCount}개 서류)`}
                         </button>
                         <span className="text-[11px] text-[#64748b]">
-                          서류 {pickedCount}개 · 약 {pickedPages}장 → PDF 1개 파일
+                          {pickedCount > 0 ? `서류 ${pickedCount}개 · 약 ${pickedPages}장` : '첨부 서류 없음'}
+                          {formOn ? ' + 자동 채움 청구서 1장' : ''} → PDF 1개 파일
                         </span>
                       </div>
                     ) : null}
-                    {plan.faxableIndexes.length > 0 && pickedCount === 0 ? (
+                    {plan.faxableIndexes.length > 0 && !exportReady ? (
                       <p className="mt-1.5 text-[11px] text-[#64748b]">PDF로 저장할 서류를 1개 이상 골라주세요.</p>
                     ) : null}
                     {expState ? (

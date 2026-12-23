@@ -16,6 +16,8 @@ export interface TemplateSlot {
   xf: number
   yf: number
   sizePt?: number
+  /** 텍스트가 넘지 않아야 할 칸 폭(페이지 폭 대비 비율) */
+  maxWidthF?: number
 }
 
 export interface InsurerClaimForm {
@@ -41,7 +43,14 @@ function mapRow(r: Record<string, any>): InsurerClaimForm {
     fileName: r.file_name ?? null,
     template: tpl
       .filter((t) => typeof t.fieldKey === 'string' && Number.isFinite(Number(t.xf)) && Number.isFinite(Number(t.yf)))
-      .map((t) => ({ fieldKey: String(t.fieldKey), page: Number(t.page ?? 0), xf: Number(t.xf), yf: Number(t.yf), sizePt: t.sizePt != null ? Number(t.sizePt) : undefined })),
+      .map((t) => ({
+        fieldKey: String(t.fieldKey),
+        page: Number(t.page ?? 0),
+        xf: Number(t.xf),
+        yf: Number(t.yf),
+        sizePt: t.sizePt != null ? Number(t.sizePt) : undefined,
+        maxWidthF: t.maxWidthF != null && Number.isFinite(Number(t.maxWidthF)) ? Number(t.maxWidthF) : undefined
+      })),
     updatedAt: String(r.updated_at ?? '')
   }
 }
@@ -102,7 +111,14 @@ export async function downloadClaimForm(form: InsurerClaimForm): Promise<{ ok: b
 export async function saveClaimFormTemplate(formId: string, items: FillItem[]): Promise<void> {
   const slots: TemplateSlot[] = items
     .filter((i) => i.kind === 'text' && i.fieldKey)
-    .map((i) => ({ fieldKey: i.fieldKey as string, page: i.page, xf: i.xf, yf: i.yf, sizePt: i.sizePt }))
+    .map((i) => ({
+      fieldKey: i.fieldKey as string,
+      page: i.page,
+      xf: i.xf,
+      yf: i.yf,
+      sizePt: i.sizePt,
+      ...(typeof i.maxWidthF === 'number' && i.maxWidthF > 0 ? { maxWidthF: i.maxWidthF } : {})
+    }))
   if (slots.length === 0) return
   const c = await getClient()
   if (!c) return
@@ -117,7 +133,17 @@ export async function saveClaimFormTemplate(formId: string, items: FillItem[]): 
 export function templateToItems(template: TemplateSlot[], values: Record<string, string>): FillItem[] {
   return template
     .filter((t) => (values[t.fieldKey] ?? '').trim())
-    .map((t, i) => ({ id: `tpl-${i}-${t.fieldKey}`, page: t.page, xf: t.xf, yf: t.yf, kind: 'text' as const, text: values[t.fieldKey].trim(), sizePt: t.sizePt, fieldKey: t.fieldKey }))
+    .map((t, i) => ({
+      id: `tpl-${i}-${t.fieldKey}`,
+      page: t.page,
+      xf: t.xf,
+      yf: t.yf,
+      kind: 'text' as const,
+      text: values[t.fieldKey].trim(),
+      sizePt: t.sizePt,
+      maxWidthF: t.maxWidthF,
+      fieldKey: t.fieldKey
+    }))
 }
 
 export async function deleteClaimForm(form: InsurerClaimForm): Promise<{ ok: boolean; error?: string }> {
