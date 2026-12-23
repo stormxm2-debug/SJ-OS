@@ -1,9 +1,11 @@
 import DraftNotice from '@renderer/components/system/DraftNotice'
 import { useDraft } from '@renderer/services/draft/draftStore'
 import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
-import { defaultClaimTemplate, inferInsurerFromFileName, COMMON_INSURERS } from '@renderer/services/insurance-claim/claimFormDefaults'
+import { defaultClaimTemplate, inferInsurerFromFileName } from '@renderer/services/insurance-claim/claimFormDefaults'
+import { normalizeInsurerName } from '@shared/insurance/insurerName'
+import ClaimInsurerPicker from '@renderer/components/insurance-claim/ClaimInsurerPicker'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ClipboardCheck, Coins, FileSignature, Loader2, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Upload, Search, PencilLine, Check } from 'lucide-react'
+import { ClipboardCheck, Coins, FileSignature, Loader2, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Upload, Search, PencilLine } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -363,16 +365,14 @@ function ClaimFormTab(): JSX.Element {
   // 이번에 뽑을 보험사: 여러 개 체크했으면 그 목록, 아니면 입력한 한 곳
   const targets = useMemo(() => (picked.length > 0 ? picked : insurer.trim() ? [insurer.trim()] : []), [picked, insurer])
 
-  // 체크로 고를 보험사 목록: 공식 양식 등록된 곳 → 팩스 등록된 곳 → 자주 쓰는 보험사 (중복 제거)
-  const insurerChoices = useMemo(() => {
-    const seen = new Set<string>()
-    return [...forms.map((f) => f.insurer), ...faxList.map((f) => f.insurer), ...COMMON_INSURERS].filter((n) => {
-      const k = n.replace(/\s/g, '')
-      if (!k || seen.has(k)) return false
-      seen.add(k)
-      return true
-    })
-  }, [forms, faxList])
+  // 보험사 카드 토글 — 여러 곳 선택 가능, 마지막에 누른 곳이 아래 '현재 보험사'가 된다.
+  const toggleInsurer = (name: string): void => {
+    const k = normalizeInsurerName(name)
+    const on = picked.some((x) => normalizeInsurerName(x) === k) || (picked.length === 0 && normalizeInsurerName(insurer) === k)
+    const next = on ? picked.filter((x) => normalizeInsurerName(x) !== k) : [...picked, name]
+    setPicked(next)
+    setInsurer(on ? (next[next.length - 1] ?? '') : name)
+  }
 
   // 입력한 보험사와 이름이 맞는 공식 양식
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -549,36 +549,13 @@ function ClaimFormTab(): JSX.Element {
               </div>
             ) : null}
           </div>
-          <div>
-            <span className="mb-1 block text-[13.5px] font-bold text-[#475569]">보험사 체크 (여러 곳 선택 가능 · 📄 = 공식 양식 등록됨)</span>
-            <div className="flex flex-wrap gap-1.5">
-              {insurerChoices.map((name) => {
-                const on = picked.some((x) => norm(x) === norm(name)) || (picked.length === 0 && norm(insurer) === norm(name))
-                const hasForm = forms.some((f) => f.insurer.replace(/\s/g, '') === name.replace(/\s/g, ''))
-                return (
-                  <button
-                    key={name}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => {
-                      // 여러 곳 체크 가능 — 마지막에 누른 곳이 아래 '현재 보험사'가 된다.
-                      const next = on ? picked.filter((x) => norm(x) !== norm(name)) : [...picked, name]
-                      setPicked(next)
-                      setInsurer(on ? (next[next.length - 1] ?? '') : name)
-                    }}
-                    className={[
-                      'inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[13.5px] font-bold',
-                      on ? 'border-[#2272eb] bg-[#2272eb] text-white' : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f1f5f9]'
-                    ].join(' ')}
-                  >
-                    {on ? <Check className="h-3.5 w-3.5" /> : null}
-                    {name}
-                    {hasForm ? ' 📄' : ''}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
+          <ClaimInsurerPicker
+            forms={forms.map((f) => f.insurer)}
+            faxes={faxList.map((f) => f.insurer)}
+            picked={picked}
+            current={insurer}
+            onToggle={toggleInsurer}
+          />
           <div className="grid grid-cols-2 gap-2">
             <Field label="보험사 * (목록에 없으면 직접 입력)">
               <input list="fc-tools-insurers" value={insurer}
