@@ -1,0 +1,513 @@
+import { useSyncExternalStore } from 'react'
+import { normalizeInsurerName } from '@shared/insurance/insurerName'
+
+/**
+ * 보험금 청구서 작업 공용 메모리 저장소 (③ 보험금 청구서 ↔ 청구비서).
+ *
+ * - 두 화면(FcQuickToolsPage 안 ③ 보험금 청구서, InsuranceClaimAssistantPage 청구비서)이
+ *   같은 값(고객·기본정보, 고른 보험사, 첨부 서류, 동의 V체크, 서명, 주민번호 뒷자리)을
+ *   공유하도록 모듈 싱글톤 + useSyncExternalStore 구독으로 둔다.
+ * - **메모리 전용(저장 금지)**: 주민등록번호 뒷자리(rrnBack 7자리) · 서명 이미지(signatureDataUrl) ·
+ *   첨부 서류(attachedFiles File[]) 는 이 store 의 메모리에만 있고 localStorage·DB에 쓰지 않는다.
+ *   새로고침하면 사라진다.
+ * - 비민감 기본정보만 기존처럼 `fc-tools-claim` localStorage 초안으로 왕복한다
+ *   (`claimDraftFromWorkspace` · `applyClaimWorkspaceDraft` — 민감 키가 초안에 들어가지 않는다).
+ */
+
+export type ClaimWorkspaceStep = 1 | 2 | 3 | 4
+
+/** Step 1(고객 · 청구 기본 정보) 입력값 중 비민감 항목. rrnBack 은 별도 메모리 전용 필드. */
+export interface ClaimWorkspaceBasicInfo {
+  custQuery: string
+  insuredName: string
+  insuredBirth: string
+  insuredPhone: string
+  accidentDate: string
+  hospital: string
+  diagnosis: string
+  detail: string
+  bank: string
+  account: string
+  accountHolder: string
+  policyNo: string
+  claimDate: string
+}
+
+/** 청구비서가 판독한 서류 요약 중 ③ 청구서 자동 채움·팩스 제외 판단에 쓰는 최소 정보. */
+export interface ClaimWorkspaceAnalysisDoc {
+  fileName?: string
+  docType: string
+  insurer?: string | null
+  policyNo?: string | null
+  medicalFacts?: { date?: string; fact: string }[]
+}
+
+export interface ClaimWorkspaceState {
+  /** 비민감 기본 정보 — 기존 localStorage 초안(fc-tools-claim)에도 유지된다. */
+  basicInfo: ClaimWorkspaceBasicInfo
+  /** 주민등록번호 뒷자리 7자리 — **메모리 전용** (localStorage·DB 저장 금지). */
+  rrnBack: string
+  /** 서명 이미지(투명 PNG data URL) — **메모리 전용** (localStorage·DB 저장 금지). */
+  signatureDataUrl: string | null
+  /** 동의서 ‘동의함 □’ 일괄 V체크 — 기본 켜짐. */
+  consentChecked: boolean
+  /** 첨부 서류(사진·PDF) — **메모리 전용** (localStorage·DB 저장 금지). */
+  attachedFiles: File[]
+  /** 선택한 보험사 목록(선택 순서). 마지막에 고른 곳이 현재 보험사가 된다. */
+  selectedInsurers: string[]
+  /** 현재(마지막으로 고른/직접 입력한) 보험사. */
+  insurer: string
+  /** 청구비서 AI 판독 서류 요약 — Step 4 자동 채움·팩스 제외(증권·약관) 판단에 쓴다. */
+  analysisDocs: ClaimWorkspaceAnalysisDoc[]
+  /** 청구비서 분석 예상 총액(요약 표시용, 없으면 null). */
+  analysisGrandTotal: number | null
+  /** ③ 보험금 청구서의 현재 단계 — 청구비서 결과에서 Step 4로 바로 이동할 수 있게 공유한다. */
+  step: ClaimWorkspaceStep
+  /** 다른 화면(청구비서)에서 ③ 보험금 청구서 ‘form’ 탭으로 이동 요청을 보낸 횟수(0 = 없음). */
+  formTabRequested: number
+}
+
+/** 절대 localStorage 초안·DB에 넣으면 안 되는 키 목록(테스트·문서용 상수). */
+export const CLAIM_MEMORY_ONLY_KEYS = ['rrnBack', 'signatureDataUrl', 'attachedFiles'] as const
+
+/** YYYY-MM-DD 오늘 날짜(로컬 기준). */
+export function todayClaimDateIso(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+export function createInitialClaimWorkspace(): ClaimWorkspaceState {
+  return {
+    basicInfo: {
+      custQuery: '',
+      insuredName: '',
+      insuredBirth: '',
+      insuredPhone: '',
+      accidentDate: '',
+      hospital: '',
+      diagnosis: '',
+      detail: '',
+      bank: '',
+      account: '',
+      accountHolder: '',
+      policyNo: '',
+      claimDate: todayClaimDateIso()
+    },
+    rrnBack: '',
+    signatureDataUrl: null,
+    consentChecked: true,
+    attachedFiles: [],
+    selectedInsurers: [],
+    insurer: '',
+    analysisDocs: [],
+    analysisGrandTotal: null,
+    step: 1,
+    formTabRequested: 0
+  }
+}
+
+let state: ClaimWorkspaceState = createInitialClaimWorkspace()
+const listeners = new Set<() => void>()
+
+/** 현재 저장소 상태(읽기 전용 스냅샷). */
+export function getClaimWorkspaceState(): ClaimWorkspaceState {
+  return state
+}
+
+/** 구독 — React의 useSyncExternalStore 와 테스트에서 함께 쓴다. 해제 함수를 돌려준다. */
+export function subscribeClaimWorkspace(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function emit(): void {
+  for (const fn of [...listeners]) {
+    try {
+      fn()
+    } catch {
+      /* 구독자 오류가 저장소 갱신을 막지 않게 */
+    }
+  }
+}
+
+function setState(patch: Partial<ClaimWorkspaceState> | ((s: ClaimWorkspaceState) => Partial<ClaimWorkspaceState>)): void {
+  const p = typeof patch === 'function' ? patch(state) : patch
+  state = { ...state, ...p }
+  emit()
+}
+
+/** React 훅 — 구독형 store 스냅샷. */
+export function useClaimWorkspace(): ClaimWorkspaceState {
+  return useSyncExternalStore(subscribeClaimWorkspace, getClaimWorkspaceState, getClaimWorkspaceState)
+}
+
+// ── 기본정보(비민감) ────────────────────────────────────────────────────────────
+
+export function patchClaimBasicInfo(patch: Partial<ClaimWorkspaceBasicInfo>): void {
+  setState((s) => ({ basicInfo: { ...s.basicInfo, ...patch } }))
+}
+
+/** Step 1 고객 검색에서 고객을 고르면 이름·연락처·생년월일·예금주를 채운다(주민 뒷자리는 메모리로만). */
+export function pickClaimCustomer(c: {
+  name?: string | null
+  phone?: string | null
+  birthDate?: string | null
+  rrn?: string | null
+}): void {
+  const name = String(c.name ?? '').normalize('NFC')
+  const phone = String(c.phone ?? '').normalize('NFC')
+  const digits = String(c.rrn ?? '').replace(/\D/g, '')
+  setState((s) => ({
+    basicInfo: {
+      ...s.basicInfo,
+      insuredName: name,
+      insuredPhone: phone,
+      insuredBirth: c.birthDate ?? '',
+      accountHolder: name,
+      custQuery: name
+    },
+    // 고객 레코드에 주민번호가 있으면 뒷자리만 메모리로 가져온다(초안·DB에 새로 저장하지 않는다).
+    rrnBack: digits.length === 13 ? digits.slice(6) : ''
+  }))
+}
+
+// ── 메모리 전용 민감 항목 ────────────────────────────────────────────────────────
+
+export function setClaimRrnBack(v: string): void {
+  setState({ rrnBack: String(v ?? '').replace(/\D/g, '').slice(0, 7) })
+}
+
+export function setClaimSignatureDataUrl(dataUrl: string | null): void {
+  setState({ signatureDataUrl: dataUrl })
+}
+
+export function setClaimConsentChecked(checked: boolean): void {
+  setState({ consentChecked: checked })
+}
+
+/** 청구서 파일로 받을 수 있는 형식(PDF·이미지)인지. */
+export function isClaimDocFile(f: { type?: string }): boolean {
+  const t = String(f.type ?? '')
+  return t === 'application/pdf' || t.startsWith('image/')
+}
+
+/**
+ * 첨부 서류 추가 — 이름:크기 기준 중복 제거. 메모리에만 둔다.
+ * @returns 새로 추가된 개수
+ */
+export function addClaimAttachedFiles(incoming: ArrayLike<File> | File[]): number {
+  const list = Array.from(incoming as ArrayLike<File>)
+  let added = 0
+  setState((s) => {
+    const seen = new Set(s.attachedFiles.map((f) => `${f.name}:${f.size}`))
+    const next = [...s.attachedFiles]
+    for (const f of list) {
+      const key = `${f.name}:${f.size}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      next.push(f)
+      added += 1
+    }
+    return added > 0 ? { attachedFiles: next } : {}
+  })
+  return added
+}
+
+export function removeClaimAttachedFile(index: number): void {
+  setState((s) => ({ attachedFiles: s.attachedFiles.filter((_, i) => i !== index) }))
+}
+
+export function clearClaimAttachedFiles(): void {
+  setState((s) => (s.attachedFiles.length === 0 ? {} : { attachedFiles: [] }))
+}
+
+// ── 보험사 선택 ────────────────────────────────────────────────────────────────
+
+/**
+ * 보험사 카드 토글 — 여러 곳 선택 가능, 마지막에 누른 곳이 현재 보험사가 된다.
+ * (기존 FcQuickToolsPage 의 picked/insurer 규칙 그대로)
+ */
+export function toggleClaimInsurer(name: string): void {
+  setState((s) => {
+    const k = normalizeInsurerName(name)
+    const on =
+      s.selectedInsurers.some((x) => normalizeInsurerName(x) === k) ||
+      (s.selectedInsurers.length === 0 && normalizeInsurerName(s.insurer) === k)
+    const next = on ? s.selectedInsurers.filter((x) => normalizeInsurerName(x) !== k) : [...s.selectedInsurers, name]
+    return {
+      selectedInsurers: next,
+      insurer: on ? (next[next.length - 1] ?? '') : name
+    }
+  })
+}
+
+/** 직접 입력칸 — 입력한 이름이 현재 보험사가 된다(한 곳 체크는 풀리고, 여러 곳 체크는 유지). */
+export function setClaimInsurerDirect(name: string): void {
+  setState((s) => ({
+    insurer: name,
+    selectedInsurers: s.selectedInsurers.length < 2 ? [] : s.selectedInsurers
+  }))
+}
+
+export function setClaimSelectedInsurers(picked: string[], current?: string): void {
+  const list = picked.map((p) => p.trim()).filter(Boolean)
+  setState({ selectedInsurers: list, insurer: current ?? list[list.length - 1] ?? '' })
+}
+
+// ── 단계 · 화면 이동 연결 ────────────────────────────────────────────────────────
+
+export function setClaimWorkspaceStep(step: ClaimWorkspaceStep): void {
+  setState({ step })
+}
+
+/** 청구비서 → ③ 보험금 청구서(form 탭)로 이동 요청. `step`(기본 4) 카드로 바로 연다. */
+export function requestClaimFormTab(step: ClaimWorkspaceStep = 4): void {
+  setState((s) => ({ step, formTabRequested: s.formTabRequested + 1 }))
+}
+
+/** 이동 요청 소비 — FcQuickToolsPage 가 form 탭으로 전환한 뒤 부른다. */
+export function consumeClaimFormTabRequest(): void {
+  setState((s) => (s.formTabRequested === 0 ? {} : { formTabRequested: 0 }))
+}
+
+// ── localStorage 초안(비민감 항목만) ─────────────────────────────────────────────
+
+/** 빠른도구 ③ 보험금 청구서 localStorage 초안 형태 — 민감 항목(rrnBack·서명·첨부서류) 없음. */
+export interface ClaimWorkspaceDraft {
+  insurer: string
+  picked: string[]
+  policyNo: string
+  insuredName: string
+  insuredBirth: string
+  insuredPhone: string
+  accidentDate: string
+  hospital: string
+  diagnosis: string
+  detail: string
+  bank: string
+  account: string
+  accountHolder: string
+  custQuery: string
+}
+
+/** 저장소 상태 → localStorage 초안. 민감 항목은 절대 포함하지 않는다. */
+export function claimDraftFromWorkspace(s: ClaimWorkspaceState): ClaimWorkspaceDraft {
+  const b = s.basicInfo
+  return {
+    insurer: s.insurer,
+    picked: [...s.selectedInsurers],
+    policyNo: b.policyNo,
+    insuredName: b.insuredName,
+    insuredBirth: b.insuredBirth,
+    insuredPhone: b.insuredPhone,
+    accidentDate: b.accidentDate,
+    hospital: b.hospital,
+    diagnosis: b.diagnosis,
+    detail: b.detail,
+    bank: b.bank,
+    account: b.account,
+    accountHolder: b.accountHolder,
+    custQuery: b.custQuery
+  }
+}
+
+/** 초안이 비었는지 — 비면 null 로 넘겨 저장된 초안을 지운다. */
+export function isClaimWorkspaceDraftEmpty(d: ClaimWorkspaceDraft): boolean {
+  return (
+    !d.insurer &&
+    d.picked.length === 0 &&
+    !d.policyNo &&
+    !d.insuredName &&
+    !d.insuredBirth &&
+    !d.insuredPhone &&
+    !d.accidentDate &&
+    !d.hospital &&
+    !d.diagnosis &&
+    !d.detail &&
+    !d.bank &&
+    !d.account &&
+    !d.accountHolder
+  )
+}
+
+/** 저장된 초안 복원 — 비민감 항목만 반영한다(메모리 전용 항목은 건드리지 않는다). */
+export function applyClaimWorkspaceDraft(d: Partial<ClaimWorkspaceDraft> | null | undefined): void {
+  if (!d) return
+  setState((s) => ({
+    insurer: d.insurer ?? s.insurer,
+    selectedInsurers: Array.isArray(d.picked) ? [...d.picked] : s.selectedInsurers,
+    basicInfo: {
+      ...s.basicInfo,
+      policyNo: d.policyNo ?? '',
+      insuredName: d.insuredName ?? '',
+      insuredBirth: d.insuredBirth ?? '',
+      insuredPhone: d.insuredPhone ?? '',
+      accidentDate: d.accidentDate ?? '',
+      hospital: d.hospital ?? '',
+      diagnosis: d.diagnosis ?? '',
+      detail: d.detail ?? '',
+      bank: d.bank ?? '',
+      account: d.account ?? '',
+      accountHolder: d.accountHolder ?? '',
+      custQuery: d.custQuery ?? ''
+    }
+  }))
+}
+
+/** 팩스로 보내지 않는 보관용 서류(증권·약관)인지 — AI 판독 docType 기준. */
+export function isNeverFaxDocType(docType: string): boolean {
+  const t = String(docType ?? '')
+  return t.includes('증권') || t.includes('약관')
+}
+
+/** 첨부 서류 중 팩스로 보낼 수 있는 서류만 — AI 판독 docType 이 증권·약관인 파일은 뺀다. */
+export function selectFaxableClaimFiles(files: File[], docs: ClaimWorkspaceAnalysisDoc[]): File[] {
+  const byName = new Map<string, string>()
+  for (const d of docs ?? []) {
+    if (d.fileName) byName.set(d.fileName, d.docType || '기타')
+  }
+  return (files ?? []).filter((f) => {
+    const dt = byName.get(f.name)
+    return !(dt && isNeverFaxDocType(dt))
+  })
+}
+
+// ── 청구비서 AI 결과 → 청구서 작업으로 넘기기 ────────────────────────────────────
+
+export interface AssistantClaimCustomerLike {
+  name?: string | null
+  phone?: string | null
+  birthDate?: string | null
+  rrn?: string | null
+}
+
+export interface AssistantClaimResultLike {
+  companies?: { name: string }[]
+  docs?: ClaimWorkspaceAnalysisDoc[]
+  grandTotal?: number
+}
+
+export interface AssistantClaimBridgeInput {
+  customer?: AssistantClaimCustomerLike | null
+  /** 고객 목록에 없는 이름(직접 입력)으로 분석한 경우 */
+  manualName?: string | null
+  result: AssistantClaimResultLike
+  /** 분석에 쓴 원본 서류(File[]) — Step 4 PDF 저장에 그대로 쓴다. */
+  files?: File[]
+}
+
+/** 청구비서 판독 결과에서 ③ 청구서 칸에 채울 진료일·진단명·사고경위를 뽑는다. */
+export function deriveClaimInfoFromResult(result: AssistantClaimResultLike): {
+  accidentDate?: string
+  diagnosis?: string
+  detail?: string
+} {
+  const docs = Array.isArray(result.docs) ? result.docs : []
+  const facts = docs
+    .flatMap((d) => (Array.isArray(d.medicalFacts) ? d.medicalFacts : []))
+    .map((f) => ({ date: String(f?.date ?? '').trim(), fact: String(f?.fact ?? '').trim() }))
+    .filter((f) => f.fact !== '')
+  let accidentDate: string | undefined
+  const dateRe = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/
+  for (const f of [...facts.map((x) => x.date), ...facts.map((x) => x.fact)]) {
+    const m = dateRe.exec(f)
+    if (m) {
+      accidentDate = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+      break
+    }
+  }
+  // AI 결과에는 별도 '진단명' 필드가 없어, 판독된 진료 사실의 첫 문장을 진단명 칸 후보로 쓴다.
+  const diagnosis = facts[0] ? facts[0].fact.slice(0, 60) : undefined
+  const detail = facts.length > 0 ? facts.slice(0, 3).map((f) => f.fact).join(' / ') : undefined
+  return { accidentDate, diagnosis, detail }
+}
+
+export interface AssistantWorkspaceBridge {
+  basicInfo: Partial<ClaimWorkspaceBasicInfo>
+  rrnBack: string | null
+  selectedInsurers: string[]
+  insurer: string
+  attachedFiles: File[] | null
+  analysisDocs: ClaimWorkspaceAnalysisDoc[]
+  analysisGrandTotal: number | null
+}
+
+/** 순수 변환 — 청구비서 결과를 저장소에 넣을 값으로 바꾼다(테스트 대상). */
+export function buildAssistantWorkspaceBridge(input: AssistantClaimBridgeInput): AssistantWorkspaceBridge {
+  const result = input.result ?? {}
+  const companyNames: string[] = []
+  const seen = new Set<string>()
+  for (const c of result.companies ?? []) {
+    const name = String(c?.name ?? '').trim()
+    if (!name) continue
+    const key = normalizeInsurerName(name) || name
+    if (seen.has(key)) continue
+    seen.add(key)
+    companyNames.push(name)
+  }
+  const derived = deriveClaimInfoFromResult(result)
+  const basicInfo: Partial<ClaimWorkspaceBasicInfo> = {}
+  const custName = String(input.customer?.name ?? '').trim() || String(input.manualName ?? '').trim()
+  if (custName) basicInfo.insuredName = custName.normalize('NFC')
+  const phone = String(input.customer?.phone ?? '').trim()
+  if (phone) basicInfo.insuredPhone = phone.normalize('NFC')
+  const birth = String(input.customer?.birthDate ?? '').trim()
+  if (birth) basicInfo.insuredBirth = birth
+  if (derived.accidentDate) basicInfo.accidentDate = derived.accidentDate
+  if (derived.diagnosis) basicInfo.diagnosis = derived.diagnosis
+  if (derived.detail) basicInfo.detail = derived.detail
+
+  const rrnDigits = String(input.customer?.rrn ?? '').replace(/\D/g, '')
+  const docs = Array.isArray(result.docs)
+    ? result.docs.map((d) => ({
+        fileName: d.fileName,
+        docType: d.docType || '기타',
+        insurer: d.insurer ?? null,
+        policyNo: d.policyNo ?? null,
+        medicalFacts: Array.isArray(d.medicalFacts) ? d.medicalFacts : []
+      }))
+    : []
+  const files = Array.isArray(input.files) ? input.files.slice() : []
+  return {
+    basicInfo,
+    rrnBack: rrnDigits.length === 13 ? rrnDigits.slice(6) : null,
+    selectedInsurers: companyNames,
+    insurer: companyNames[companyNames.length - 1] ?? '',
+    attachedFiles: files.length > 0 ? files : null,
+    analysisDocs: docs,
+    analysisGrandTotal: typeof result.grandTotal === 'number' ? result.grandTotal : null
+  }
+}
+
+/** 청구비서 결과 화면의 [이 결과로 청구서 만들기 →] — 결과를 저장소에 넣고 Step 4로 맞춘다. */
+export function applyAssistantResultToWorkspace(input: AssistantClaimBridgeInput): void {
+  const bridge = buildAssistantWorkspaceBridge(input)
+  setState((s) => {
+    const cur = s.basicInfo
+    const merged: ClaimWorkspaceBasicInfo = { ...cur, ...bridge.basicInfo }
+    // 사고경위는 사용자가 이미 적어 둔 내용이 있으면 덮어쓰지 않는다.
+    if (cur.detail.trim()) merged.detail = cur.detail
+    // 예금주가 비어 있으면 방금 채운 성명으로 채운다(기존 고객 선택 동작과 동일).
+    if (!cur.accountHolder.trim() && merged.insuredName) merged.accountHolder = merged.insuredName
+    return {
+      basicInfo: merged,
+      rrnBack: bridge.rrnBack ?? s.rrnBack,
+      selectedInsurers: bridge.selectedInsurers.length > 0 ? bridge.selectedInsurers : s.selectedInsurers,
+      insurer: bridge.selectedInsurers.length > 0 ? bridge.insurer : s.insurer,
+      attachedFiles: bridge.attachedFiles ?? s.attachedFiles,
+      analysisDocs: bridge.analysisDocs,
+      analysisGrandTotal: bridge.analysisGrandTotal,
+      step: 4
+    }
+  })
+}
+
+// ── 초기화 ──────────────────────────────────────────────────────────────────
+
+/** 청구서 작업 전체 초기화 — 메모리 전용 항목도 함께 비운다(claimDate 는 오늘로, 동의 V체크 기본 켜짐). */
+export function resetClaimWorkspace(): void {
+  const fresh = createInitialClaimWorkspace()
+  setState(() => ({ ...fresh }))
+}

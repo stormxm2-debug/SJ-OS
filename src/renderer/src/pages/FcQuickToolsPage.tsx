@@ -4,9 +4,26 @@ import { inferInsurerFromFileName, birthToYYMMDD } from '@renderer/services/insu
 import { normalizeInsurerName } from '@shared/insurance/insurerName'
 import ClaimInsurerPicker from '@renderer/components/insurance-claim/ClaimInsurerPicker'
 import ClaimBasicInfoCard, { type ClaimBasicInfoValues } from '@renderer/components/insurance-claim/ClaimBasicInfoCard'
-import ClaimStepBar, { ClaimStepHeading, type ClaimStep } from '@renderer/components/insurance-claim/ClaimStepBar'
+import ClaimStepBar, { ClaimStepHeading } from '@renderer/components/insurance-claim/ClaimStepBar'
+import ClaimDocsStep from '@renderer/components/insurance-claim/ClaimDocsStep'
+import ClaimExportCard from '@renderer/components/insurance-claim/ClaimExportCard'
 import { Field, NfcInput, claimInputCls } from '@renderer/components/insurance-claim/ClaimTextFields'
-import SignaturePad from '@renderer/components/insurance-claim/SignaturePad'
+import {
+  applyClaimWorkspaceDraft,
+  claimDraftFromWorkspace,
+  consumeClaimFormTabRequest,
+  getClaimWorkspaceState,
+  isClaimWorkspaceDraftEmpty,
+  patchClaimBasicInfo,
+  pickClaimCustomer,
+  resetClaimWorkspace,
+  setClaimInsurerDirect,
+  setClaimRrnBack,
+  setClaimWorkspaceStep,
+  toggleClaimInsurer,
+  useClaimWorkspace,
+  type ClaimWorkspaceDraft
+} from '@renderer/services/insurance-claim/claimWorkspaceStore'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronDown, ClipboardCheck, Coins, FileSignature, Loader2, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Upload } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
@@ -25,29 +42,10 @@ import {
   saveClaimFormTemplate,
   type InsurerClaimForm
 } from '@renderer/services/insurance-claim/claimFormLibrary'
-import {
-  buildClaimFormItemsForForm,
-  buildFilledClaimFormPdf,
-  findClaimForm
-} from '@renderer/services/insurance-claim/claimFormFill'
+import { buildClaimFormItemsForForm, findClaimForm } from '@renderer/services/insurance-claim/claimFormFill'
 
-/** 작성 중인 청구서 임시 저장 내용 */
-interface ClaimDraft {
-  insurer: string
-  picked: string[]
-  policyNo: string
-  insuredName: string
-  insuredBirth: string
-  insuredPhone: string
-  accidentDate: string
-  hospital: string
-  diagnosis: string
-  detail: string
-  bank: string
-  account: string
-  accountHolder: string
-  custQuery: string
-}
+/** 작성 중인 청구서 임시 저장 내용 — 비민감 항목만(claimWorkspaceStore.ClaimWorkspaceDraft). */
+type ClaimDraft = ClaimWorkspaceDraft
 
 const PdfFillEditor = lazy(() => import('@renderer/components/files/PdfFillEditor'))
 
@@ -69,17 +67,29 @@ const STATUS_STYLE: Record<DisclosureStatus, string> = {
 const inputCls =
   'w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] text-[#0e1e3a] outline-none focus:border-[#2272eb]'
 
-function todayIso(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 const dotDate = (ymd: string): string => (/^\d{8}$/.test(ymd) ? `${ymd.slice(0, 4)}.${ymd.slice(4, 6)}.${ymd.slice(6)}` : ymd || '날짜 미확인')
 
 export default function FcQuickToolsPage(): JSX.Element {
-  const [tab, setTab] = useState<Tab>('disclosure')
   // 새로고침해도 보던 탭으로 돌아오게 한다.
   const { session: tabSession } = useSession()
-  useDraft<Tab>('fc-tools-tab', tabSession.id, tab, (t) => setTab(t))
+  const ws = useClaimWorkspace()
+  // 청구비서 결과의 [이 결과로 청구서 만들기 →] 요청이 있으면 ③ 보험금 청구서(form) 탭으로 바로 연다.
+  const [tab, setTab] = useState<Tab>(() => (getClaimWorkspaceState().formTabRequested > 0 ? 'form' : 'disclosure'))
+  const skipDraftTabRestore = useRef(getClaimWorkspaceState().formTabRequested > 0)
+  useDraft<Tab>('fc-tools-tab', tabSession.id, tab, (t) => {
+    if (skipDraftTabRestore.current) {
+      skipDraftTabRestore.current = false
+      return
+    }
+    setTab(t)
+  })
+  useEffect(() => {
+    if (ws.formTabRequested > 0) {
+      skipDraftTabRestore.current = false
+      setTab('form')
+      consumeClaimFormTabRequest()
+    }
+  }, [ws.formTabRequested])
   return (
     <div className="space-y-4 text-[#0e1e3a]">
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
@@ -284,27 +294,13 @@ function HiddenClaimTab(): JSX.Element {
 function ClaimFormTab(): JSX.Element {
   const { session } = useSession()
   const { navigate } = useNavigation()
+  const ws = useClaimWorkspace()
+  const basic = ws.basicInfo
+  const picked = ws.selectedInsurers
+  const insurer = ws.insurer
+  const step = ws.step
   const [faxList, setFaxList] = useState<InsurerFax[]>([])
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
-
-  const [insurer, setInsurer] = useState('')
-  const [policyNo, setPolicyNo] = useState('')
-  const [insuredName, setInsuredName] = useState('')
-  const [insuredBirth, setInsuredBirth] = useState('')
-  const [insuredPhone, setInsuredPhone] = useState('')
-  const [accidentDate, setAccidentDate] = useState('')
-  const [hospital, setHospital] = useState('')
-  const [diagnosis, setDiagnosis] = useState('')
-  const [detail, setDetail] = useState('')
-  const [bank, setBank] = useState('')
-  const [account, setAccount] = useState('')
-  const [accountHolder, setAccountHolder] = useState('')
-  const [claimDate, setClaimDate] = useState(todayIso())
-  // 주민번호 뒷자리·서명 이미지는 **메모리 state에만** 둔다 — localStorage 초안(fc-tools-claim)·DB에 저장 금지.
-  const [rrnBack, setRrnBack] = useState('')
-  const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null)
-  // 하단 동의서 '동의함 □' 일괄 V체크 (기본 켜짐 — 사용자가 확인 후 끌 수 있다)
-  const [consentChecks, setConsentChecks] = useState(true)
 
   // 보험사별 공식 양식(등록된 PDF)
   const canManageForms = isAdminRole(session.role) || isBackOffice(session.role)
@@ -314,10 +310,7 @@ function ClaimFormTab(): JSX.Element {
   const [editing, setEditing] = useState<{ form: InsurerClaimForm; data: ArrayBuffer } | null>(null)
   const uploadRef = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
-  const [picked, setPicked] = useState<string[]>([])
-  const [custQuery, setCustQuery] = useState('')
-  /** 4단계 진행 — PR-B는 Step 1·2 카드와 기존 동의·서명·작성 영역(Step 4)을 연결한다. */
-  const [step, setStep] = useState<ClaimStep>(1)
+  const [fromDraft, setFromDraft] = useState(false)
   const loadForms = (): void => void listClaimForms().then(setForms)
 
   useEffect(() => {
@@ -326,32 +319,22 @@ function ClaimFormTab(): JSX.Element {
     loadForms()
   }, [])
 
-  // 새로고침·앱 재실행에도 남도록 작성 중인 청구서 내용을 이 기기에 임시 저장한다.
-  const claimDraft: ClaimDraft = { insurer, picked, policyNo, insuredName, insuredBirth, insuredPhone, accidentDate, hospital, diagnosis, detail, bank, account, accountHolder, custQuery }
-  const claimDraftEmpty = !insurer && picked.length === 0 && !policyNo && !insuredName && !insuredBirth && !insuredPhone && !accidentDate && !hospital && !diagnosis && !detail && !bank && !account && !accountHolder
+  // 비민감 항목만 기존 localStorage 초안(fc-tools-claim)으로 왕복한다.
+  // 주민 뒷자리(rrnBack)·서명(signatureDataUrl)·첨부 서류(attachedFiles)는 메모리 전용이라 초안에 넣지 않는다.
+  // 청구비서의 [이 결과로 청구서 만들기 →] 로 막 들어온 경우에는 방금 넣은 결과를 옛 초안으로 덮지 않게 복원을 한 번 건넌다.
+  const skipDraftRestoreOnce = useRef(getClaimWorkspaceState().formTabRequested > 0)
+  const claimDraft = claimDraftFromWorkspace(ws)
+  const claimDraftEmpty = isClaimWorkspaceDraftEmpty(claimDraft)
   useDraft<ClaimDraft>('fc-tools-claim', session.id, claimDraftEmpty ? null : claimDraft, (d) => {
-    setInsurer(d.insurer ?? '')
-    setPicked(Array.isArray(d.picked) ? d.picked : [])
-    setPolicyNo(d.policyNo ?? '')
-    setInsuredName(d.insuredName ?? '')
-    setInsuredBirth(d.insuredBirth ?? '')
-    setInsuredPhone(d.insuredPhone ?? '')
-    setAccidentDate(d.accidentDate ?? '')
-    setHospital(d.hospital ?? '')
-    setDiagnosis(d.diagnosis ?? '')
-    setDetail(d.detail ?? '')
-    setBank(d.bank ?? '')
-    setAccount(d.account ?? '')
-    setAccountHolder(d.accountHolder ?? '')
-    setCustQuery(d.custQuery ?? '')
+    if (skipDraftRestoreOnce.current) {
+      skipDraftRestoreOnce.current = false
+      return
+    }
+    applyClaimWorkspaceDraft(d)
     setFromDraft(true)
   })
-  const [fromDraft, setFromDraft] = useState(false)
   const resetClaim = (): void => {
-    for (const set of [setInsurer, setPolicyNo, setInsuredName, setInsuredBirth, setInsuredPhone, setAccidentDate, setHospital, setDiagnosis, setDetail, setBank, setAccount, setAccountHolder, setCustQuery]) set('')
-    setPicked([])
-    setRrnBack('')
-    setSignatureDataUrl(null)
+    resetClaimWorkspace()
     setFromDraft(false)
   }
 
@@ -369,40 +352,31 @@ function ClaimFormTab(): JSX.Element {
   // 이번에 뽑을 보험사: 여러 개 체크했으면 그 목록, 아니면 입력한 한 곳
   const targets = useMemo(() => (picked.length > 0 ? picked : insurer.trim() ? [insurer.trim()] : []), [picked, insurer])
 
-  // 보험사 카드 토글 — 여러 곳 선택 가능, 마지막에 누른 곳이 아래 '현재 보험사'가 된다.
-  const toggleInsurer = (name: string): void => {
-    const k = normalizeInsurerName(name)
-    const on = picked.some((x) => normalizeInsurerName(x) === k) || (picked.length === 0 && normalizeInsurerName(insurer) === k)
-    const next = on ? picked.filter((x) => normalizeInsurerName(x) !== k) : [...picked, name]
-    setPicked(next)
-    setInsurer(on ? (next[next.length - 1] ?? '') : name)
-  }
-
   // 생년월일에서 주민번호 앞 6자리(YYMMDD)를 만든다. 뒷자리 7자리가 있으면 14자 전체를 채운다.
-  const birth6 = useMemo(() => birthToYYMMDD(insuredBirth) ?? '', [insuredBirth])
-  const rrnFull = birth6 && rrnBack.length === 7 ? `${birth6}-${rrnBack}` : birth6
+  const birth6 = useMemo(() => birthToYYMMDD(basic.insuredBirth) ?? '', [basic.insuredBirth])
+  const rrnFull = birth6 && ws.rrnBack.length === 7 ? `${birth6}-${ws.rrnBack}` : birth6
 
   // 공식 양식에 눌러서 넣을 값 (키는 양식 자동 배치 템플릿과 공유)
   const presets = useMemo(
     () => [
-      { key: 'insuredName', label: '성명', value: insuredName },
-      { key: 'insuredBirth', label: '생년월일', value: insuredBirth.replace(/-/g, '.') },
+      { key: 'insuredName', label: '성명', value: basic.insuredName },
+      { key: 'insuredBirth', label: '생년월일', value: basic.insuredBirth.replace(/-/g, '.') },
       { key: 'insuredRrn', label: '주민번호', value: rrnFull },
-      { key: 'insuredPhone', label: '연락처', value: insuredPhone },
-      { key: 'policyNo', label: '증권번호', value: policyNo },
-      { key: 'accidentDate', label: '사고일', value: accidentDate.replace(/-/g, '.') },
-      { key: 'hospital', label: '병원명', value: hospital },
-      { key: 'diagnosis', label: '진단명', value: diagnosis },
-      { key: 'detail', label: '사고경위', value: detail },
-      { key: 'bank', label: '은행', value: bank },
-      { key: 'account', label: '계좌번호', value: account },
-      { key: 'accountHolder', label: '예금주', value: accountHolder || insuredName },
-      { key: 'claimDate', label: '청구일', value: claimDate.replace(/-/g, '.') }
+      { key: 'insuredPhone', label: '연락처', value: basic.insuredPhone },
+      { key: 'policyNo', label: '증권번호', value: basic.policyNo },
+      { key: 'accidentDate', label: '사고일', value: basic.accidentDate.replace(/-/g, '.') },
+      { key: 'hospital', label: '병원명', value: basic.hospital },
+      { key: 'diagnosis', label: '진단명', value: basic.diagnosis },
+      { key: 'detail', label: '사고경위', value: basic.detail },
+      { key: 'bank', label: '은행', value: basic.bank },
+      { key: 'account', label: '계좌번호', value: basic.account },
+      { key: 'accountHolder', label: '예금주', value: basic.accountHolder || basic.insuredName },
+      { key: 'claimDate', label: '청구일', value: basic.claimDate.replace(/-/g, '.') }
     ],
-    [insuredName, insuredBirth, rrnFull, insuredPhone, policyNo, accidentDate, hospital, diagnosis, detail, bank, account, accountHolder, claimDate]
+    [basic, rrnFull]
   )
-  // 공식 양식 자동 채움 공통 옵션 — 동의 V체크·서명(메모리 전용)
-  const claimFillOpts = { consentChecks, signatureDataUrl }
+  // 공식 양식 자동 채움 공통 옵션 — 동의 V체크·서명(메모리 전용, 공용 저장소에서 읽음)
+  const claimFillOpts = { consentChecks: ws.consentChecked, signatureDataUrl: ws.signatureDataUrl }
 
   const openOfficial = async (form: InsurerClaimForm | undefined): Promise<void> => {
     if (!form || formBusy) return
@@ -441,114 +415,88 @@ function ClaimFormTab(): JSX.Element {
     setFormNote([done.length ? `등록 완료: ${done.join(', ')}` : '', failed.length ? `등록 안 됨: ${failed.join(' / ')}` : ''].filter(Boolean).join(' · '))
     if (done.length) {
       loadForms()
-      if (!insurer.trim()) setInsurer(done[0])
+      if (!insurer.trim()) setClaimInsurerDirect(done[0])
     }
   }
 
   const pickCustomer = (id: string): void => {
     const c = customers.find((x) => x.id === id)
-    if (!c) return
-    setInsuredName(c.name.normalize('NFC'))
-    setInsuredPhone((c.phone ?? '').normalize('NFC'))
-    setInsuredBirth(c.birthDate ?? '')
-    setAccountHolder(c.name.normalize('NFC'))
-    setCustQuery(c.name.normalize('NFC'))
-    // 고객 레코드에 주민번호가 있으면 뒷자리만 메모리로 가져온다(초안·DB에 새로 저장하지 않는다).
-    const digits = String(c.rrn ?? '').replace(/\D/g, '')
-    setRrnBack(digits.length === 13 ? digits.slice(6) : '')
-  }
-  // 체크한(또는 입력한) 보험사 중 공식 양식이 등록된 곳 / 아직 없는 곳
-  const officialTargets = useMemo(
-    () => targets.filter((n) => findForm(n)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [targets, forms]
-  )
-  const missingTargets = targets.filter((n) => !officialTargets.includes(n))
-
-  // 체크한 보험사 중 공식 양식이 있는 곳을 모두 채워 한 PDF로 합쳐 내려받는다.
-  const downloadOfficialBatch = async (): Promise<void> => {
-    if (officialTargets.length === 0 || formBusy) return
-    setFormBusy(true)
-    setFormNote(undefined)
-    try {
-      const { fillPdf, mergePdfs } = await import('@renderer/services/files/pdfFill')
-      const values = Object.fromEntries(presets.map((p) => [p.key, p.value]))
-      const parts: Uint8Array[] = []
-      const failed: string[] = []
-      for (const name of officialTargets) {
-        const form = findForm(name)
-        if (!form) continue
-        const res = await buildFilledClaimFormPdf(form, values, { download: downloadClaimForm, fill: fillPdf }, claimFillOpts)
-        if (!res.ok || !res.bytes) {
-          failed.push(name)
-          continue
-        }
-        parts.push(res.bytes)
-      }
-      if (parts.length > 0) {
-        const merged = await mergePdfs(parts)
-        const url = URL.createObjectURL(new Blob([merged.slice().buffer], { type: 'application/pdf' }))
-        const a = document.createElement('a')
-        a.href = url
-        a.download = `청구서_${insuredName.trim() || '고객'}_${parts.length}개사.pdf`
-        a.click()
-        setTimeout(() => URL.revokeObjectURL(url), 60_000)
-      }
-      setFormNote([parts.length ? `공식 양식 ${parts.length}곳을 한 PDF로 내려받았습니다.` : '', failed.length ? `불러오지 못함: ${failed.join(', ')}` : ''].filter(Boolean).join(' · '))
-    } catch {
-      setFormNote('한꺼번에 뽑는 중 오류가 발생했습니다. 보험사별 [양식으로 작성]을 이용해주세요.')
-    }
-    setFormBusy(false)
+    if (c) pickClaimCustomer(c)
   }
 
   const basicValues: ClaimBasicInfoValues = {
-    custQuery,
-    insuredName,
-    insuredBirth,
-    rrnBack,
-    insuredPhone,
-    accidentDate,
-    hospital,
-    diagnosis,
-    detail,
-    bank,
-    account,
-    accountHolder,
-    policyNo,
-    claimDate
-  }
-  const basicSetters: Record<keyof ClaimBasicInfoValues, (v: string) => void> = {
-    custQuery: setCustQuery,
-    insuredName: setInsuredName,
-    insuredBirth: setInsuredBirth,
-    rrnBack: (v) => setRrnBack(v.replace(/\D/g, '').slice(0, 7)),
-    insuredPhone: setInsuredPhone,
-    accidentDate: setAccidentDate,
-    hospital: setHospital,
-    diagnosis: setDiagnosis,
-    detail: setDetail,
-    bank: setBank,
-    account: setAccount,
-    accountHolder: setAccountHolder,
-    policyNo: setPolicyNo,
-    claimDate: setClaimDate
+    custQuery: basic.custQuery,
+    insuredName: basic.insuredName,
+    insuredBirth: basic.insuredBirth,
+    rrnBack: ws.rrnBack,
+    insuredPhone: basic.insuredPhone,
+    accidentDate: basic.accidentDate,
+    hospital: basic.hospital,
+    diagnosis: basic.diagnosis,
+    detail: basic.detail,
+    bank: basic.bank,
+    account: basic.account,
+    accountHolder: basic.accountHolder,
+    policyNo: basic.policyNo,
+    claimDate: basic.claimDate
   }
   const handleBasicChange = (patch: Partial<ClaimBasicInfoValues>): void => {
-    for (const key of Object.keys(patch) as (keyof ClaimBasicInfoValues)[]) {
-      const setter = basicSetters[key]
-      if (setter) setter(patch[key] ?? '')
-    }
+    const { rrnBack, ...rest } = patch
+    if (rrnBack !== undefined) setClaimRrnBack(rrnBack)
+    if (Object.keys(rest).length > 0) patchClaimBasicInfo(rest)
   }
+
   const prevBtnCls =
     'inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-4 py-2.5 text-[14.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] sm:w-auto'
   const nextBtnCls =
     'inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-5 py-3 text-[15px] font-extrabold text-white hover:brightness-110 sm:w-auto'
 
+  // 관리자 전용 — 공식 양식 PDF 등록(Step 4 카드 하단 접힘 안에 들어간다)
+  const adminSection = canManageForms ? (
+    <details className="group mt-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]">
+      <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-[13.5px] font-bold text-[#334155] [&::-webkit-details-marker]:hidden">
+        <span>
+          관리자: 공식 양식 PDF 등록 <span className="font-semibold text-[#64748b]">— 청구서 PDF를 끌어다 놓거나 파일 선택 (여러 개 가능)</span>
+        </span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-[#64748b] transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="border-t border-[#e2e8f0] px-3 py-3">
+        <div
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragOver(true)
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setDragOver(false)
+            void onUploadForms(e.dataTransfer.files)
+          }}
+          className={['rounded-xl border-2 border-dashed px-3 py-3 text-center', dragOver ? 'border-[#2272eb] bg-[#dbeafe]' : 'border-[#cbd5e1] bg-white'].join(' ')}
+        >
+          <input ref={uploadRef} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => void onUploadForms(e.target.files)} />
+          <p className="text-[13.5px] font-semibold text-[#334155]">공식 양식 PDF를 여기로 끌어다 놓으세요 (여러 개 가능)</p>
+          <p className="mt-0.5 text-[12.5px] text-[#64748b]">
+            파일 이름에 보험사 이름이 있으면 자동으로 그 보험사 양식으로 등록됩니다. 예) 삼성화재_청구서.pdf
+          </p>
+          <button
+            type="button"
+            onClick={() => uploadRef.current?.click()}
+            disabled={formBusy}
+            className="mt-2 inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[13.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-50"
+          >
+            {formBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} {formBusy ? '등록 중…' : '파일 선택'}
+          </button>
+        </div>
+      </div>
+    </details>
+  ) : null
+
   return (
     <div className="space-y-3 text-[#0e1e3a]">
       {fromDraft ? <DraftNotice onReset={resetClaim} onClose={() => setFromDraft(false)} /> : null}
 
-      <ClaimStepBar step={step} onStepChange={setStep} customerName={insuredName} insurerCount={targets.length} />
+      <ClaimStepBar step={step} onStepChange={setClaimWorkspaceStep} customerName={basic.insuredName} insurerCount={targets.length} />
 
       {step === 1 ? (
         <ClaimBasicInfoCard
@@ -556,7 +504,7 @@ function ClaimFormTab(): JSX.Element {
           onChange={handleBasicChange}
           customers={customers}
           onPickCustomer={pickCustomer}
-          onNext={() => setStep(2)}
+          onNext={() => setClaimWorkspaceStep(2)}
         />
       ) : null}
 
@@ -574,7 +522,7 @@ function ClaimFormTab(): JSX.Element {
             faxDirectory={faxList.map((f) => ({ insurer: f.insurer, fax: f.fax, label: f.label }))}
             picked={picked}
             current={insurer}
-            onToggle={toggleInsurer}
+            onToggle={toggleClaimInsurer}
             directInput={
               <Field
                 label="보험사 * (목록에 없으면 직접 입력)"
@@ -583,10 +531,7 @@ function ClaimFormTab(): JSX.Element {
                 <NfcInput
                   list="fc-tools-insurers"
                   value={insurer}
-                  onValue={(v) => {
-                    setInsurer(v)
-                    if (picked.length < 2) setPicked([]) // 직접 입력하면 한 곳 체크는 풀린다(여러 곳 체크는 유지)
-                  }}
+                  onValue={setClaimInsurerDirect}
                   placeholder="예) 삼성화재"
                   className={claimInputCls}
                 />
@@ -607,206 +552,36 @@ function ClaimFormTab(): JSX.Element {
             {fax ? `📠 ${fax.insurer} 접수 팩스 ${fax.fax}${fax.label ? ` (${fax.label})` : ''}` : '보험사를 고르면 등록된 접수 팩스번호가 여기 뜹니다.'}
           </div>
           <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <button type="button" onClick={() => setStep(1)} className={prevBtnCls}>
+            <button type="button" onClick={() => setClaimWorkspaceStep(1)} className={prevBtnCls}>
               <ArrowLeft className="h-4 w-4" /> 이전
             </button>
-            <button type="button" onClick={() => setStep(4)} className={nextBtnCls}>
-              다음: 동의·서명·PDF →
+            <button type="button" onClick={() => setClaimWorkspaceStep(3)} className={nextBtnCls}>
+              다음: 서류·AI 분석 →
             </button>
           </div>
         </section>
       ) : null}
 
       {step === 3 ? (
-        <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5" aria-label="서류 첨부 · AI 분석">
-          <ClaimStepHeading step={3} title="서류 첨부 · AI 분석 (선택)" desc="건너뛰어도 청구서는 만들 수 있습니다." />
-          <div className="mt-4 rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-4 py-6 text-center">
-            <p className="text-[14.5px] font-bold text-[#0e1e3a]">서류 첨부와 AI 분석은 ‘청구비서’ 화면에서 진행합니다.</p>
-            <p className="mt-1 text-[13px] leading-5 text-[#64748b]">
-              진료비 영수증·진단서 등을 올려 분석한 뒤, 이 화면에서 보험사 선택 → 동의·서명·PDF 순서로 청구서를 마무리하세요.
-            </p>
-            <button
-              type="button"
-              onClick={() => navigate({ name: 'claim-assistant' })}
-              className="mt-3 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14.5px] font-extrabold text-white hover:brightness-110"
-            >
-              청구비서 열기 <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <button type="button" onClick={() => setStep(2)} className={prevBtnCls}>
-              <ArrowLeft className="h-4 w-4" /> 이전
-            </button>
-            <button type="button" onClick={() => setStep(4)} className={nextBtnCls}>
-              건너뛰고 동의·서명·PDF →
-            </button>
-          </div>
-        </section>
+        <ClaimDocsStep
+          onAnalyze={() => navigate({ name: 'claim-assistant' })}
+          onSkip={() => setClaimWorkspaceStep(4)}
+          onPrev={() => setClaimWorkspaceStep(2)}
+        />
       ) : null}
 
       {step === 4 ? (
-        <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5" aria-label="동의 · 서명 · 최종 PDF">
-          <ClaimStepHeading
-            step={4}
-            title="동의 · 서명 · 최종 PDF"
-            desc="동의서 일괄 체크와 서명을 넣고, 보험사별 공식 청구서를 작성·다운로드하세요."
-          />
-
-          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="space-y-3">
-              <h3 className="text-[13.5px] font-extrabold text-[#1b64da]">동의 · 서명</h3>
-              <label className="flex items-start gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-[13px] leading-5 text-[#334155]">
-                <input
-                  type="checkbox"
-                  checked={consentChecks}
-                  onChange={(e) => setConsentChecks(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-[#2272eb]"
-                />
-                <span>
-                  <b className="text-[#0e1e3a]">동의서 일괄 V체크</b> — 하단 동의서의 ‘동의함 □’ 칸을 한 번에 체크합니다. 서명란은 아래에서 그린 서명이 있을 때만 채워지고, 없으면 비워 둡니다.
-                </span>
-              </label>
-              <div>
-                <span className="mb-1 block text-[13.5px] font-bold text-[#475569]">서명 — 마우스·손가락으로 이름 쓰기 (선택)</span>
-                <SignaturePad value={signatureDataUrl} onChange={setSignatureDataUrl} />
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <h3 className="text-[13.5px] font-extrabold text-[#1b64da]">보험사별 공식 청구서</h3>
-              <p className="text-[13px] leading-5 text-[#64748b]">
-                청구서는 각 보험사의 공식 양식으로만 작성합니다. 보험사 선택 단계에서 고른 보험사가 여기에 나옵니다.
-              </p>
-              {targets.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-[#cbd5e1] bg-[#f8fafc] px-3 py-8 text-center text-[14.5px] text-[#64748b]">
-                  보험사를 고르면 여기에 양식 목록이 나옵니다.
-                </div>
-              ) : (
-                <ul className="space-y-2">
-                  {targets.map((name) => {
-                    const form = findForm(name)
-                    const fx = findFax(name)
-                    return (
-                      <li
-                        key={name}
-                        className={['rounded-xl border px-3 py-2.5', form ? 'border-[#b3d4ff] bg-[#e8f3ff]' : 'border-[#fcd34d] bg-[#fef3c7]'].join(' ')}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className={['text-[14px] font-extrabold', form ? 'text-[#1957c2]' : 'text-[#92400e]'].join(' ')}>
-                              {name || '보험사 미상'}
-                            </div>
-                            <div className={['text-[13.5px]', form ? 'text-[#1b64da]' : 'text-[#92400e]'].join(' ')}>
-                              {form
-                                ? `공식 양식 등록됨${form.fileName ? ` · ${form.fileName}` : ''}`
-                                : `공식 양식 미등록 — ${
-                                    canManageForms
-                                      ? '아래 ‘관리자: 공식 양식 PDF 등록’에서 이 보험사 청구서 PDF를 등록하세요.'
-                                      : '총무·대표에게 양식 등록을 요청하세요.'
-                                  }`}
-                            </div>
-                            {fx ? (
-                              <div className="mt-0.5 text-[13.5px] font-semibold text-[#065f46]">
-                                📠 접수 팩스 {fx.fax}
-                                {fx.label ? ` (${fx.label})` : ''}
-                              </div>
-                            ) : null}
-                          </div>
-                          {form ? (
-                            <button
-                              type="button"
-                              onClick={() => void openOfficial(form)}
-                              disabled={formBusy || !insuredName.trim()}
-                              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-[#2272eb] px-3 py-2 text-[14.5px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                            >
-                              작성
-                            </button>
-                          ) : null}
-                        </div>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-              {officialTargets.length >= 2 ? (
-                <button
-                  type="button"
-                  onClick={() => void downloadOfficialBatch()}
-                  disabled={formBusy || !insuredName.trim()}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-3 text-[15px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
-                >
-                  {formBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSignature className="h-4 w-4" />} 공식 양식 {officialTargets.length}곳 한 PDF로 받기
-                </button>
-              ) : null}
-              {missingTargets.length > 0 && officialTargets.length > 0 ? (
-                <p className="text-[13.5px] font-semibold text-[#92400e]">
-                  양식 미등록 {missingTargets.length}곳({missingTargets.join(', ')})은 한꺼번에 받기에서 빠집니다.
-                </p>
-              ) : null}
-              {!insuredName.trim() && targets.length > 0 ? (
-                <p className="text-[13.5px] text-[#64748b]">피보험자 성명을 입력하면 작성 버튼이 켜집니다.</p>
-              ) : null}
-              <p className="text-[12.5px] leading-5 text-[#64748b]">
-                하단 동의서의 ‘동의함 □’은 ‘동의서 일괄 V체크’가 켜져 있으면 자동으로 체크됩니다. 서명은 서명 패드에 직접 쓴 이미지가 서명란에 들어갑니다(서명 이미지·주민번호 뒷자리는 기기에 저장하지 않습니다).
-              </p>
-            </div>
-          </div>
-
-          {formNote ? (
-            <p role="status" className="mt-3 rounded-xl border border-[#b3d4ff] bg-[#e8f3ff] px-3 py-2 text-[13.5px] font-semibold text-[#1957c2]">
-              {formNote}
-            </p>
-          ) : null}
-
-          {canManageForms ? (
-            <details className="group mt-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]">
-              <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-[13.5px] font-bold text-[#334155] [&::-webkit-details-marker]:hidden">
-                <span>
-                  관리자: 공식 양식 PDF 등록 <span className="font-semibold text-[#64748b]">— 청구서 PDF를 끌어다 놓거나 파일 선택 (여러 개 가능)</span>
-                </span>
-                <ChevronDown className="h-4 w-4 shrink-0 text-[#64748b] transition-transform group-open:rotate-180" aria-hidden="true" />
-              </summary>
-              <div className="border-t border-[#e2e8f0] px-3 py-3">
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault()
-                    setDragOver(true)
-                  }}
-                  onDragLeave={() => setDragOver(false)}
-                  onDrop={(e) => {
-                    e.preventDefault()
-                    setDragOver(false)
-                    void onUploadForms(e.dataTransfer.files)
-                  }}
-                  className={['rounded-xl border-2 border-dashed px-3 py-3 text-center', dragOver ? 'border-[#2272eb] bg-[#dbeafe]' : 'border-[#cbd5e1] bg-white'].join(' ')}
-                >
-                  <input ref={uploadRef} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => void onUploadForms(e.target.files)} />
-                  <p className="text-[13.5px] font-semibold text-[#334155]">공식 양식 PDF를 여기로 끌어다 놓으세요 (여러 개 가능)</p>
-                  <p className="mt-0.5 text-[12.5px] text-[#64748b]">
-                    파일 이름에 보험사 이름이 있으면 자동으로 그 보험사 양식으로 등록됩니다. 예) 삼성화재_청구서.pdf
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => uploadRef.current?.click()}
-                    disabled={formBusy}
-                    className="mt-2 inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[13.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-50"
-                  >
-                    {formBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} {formBusy ? '등록 중…' : '파일 선택'}
-                  </button>
-                </div>
-              </div>
-            </details>
-          ) : null}
-
-          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <button type="button" onClick={() => setStep(2)} className={prevBtnCls}>
-              <ArrowLeft className="h-4 w-4" /> 이전: 보험사 선택
-            </button>
-            <button type="button" onClick={() => setStep(1)} className="text-[13px] font-bold text-[#1b64da] underline-offset-4 hover:underline">
-              1 정보로 돌아가기
-            </button>
-          </div>
-        </section>
+        <ClaimExportCard
+          forms={forms}
+          faxList={faxList}
+          canManageForms={canManageForms}
+          formBusy={formBusy}
+          formNote={formNote}
+          onOpenForm={(form) => void openOfficial(form)}
+          onPrev={() => setClaimWorkspaceStep(2)}
+          onGoToStep1={() => setClaimWorkspaceStep(1)}
+          adminSection={adminSection}
+        />
       ) : null}
 
       {editing ? (
@@ -818,7 +593,7 @@ function ClaimFormTab(): JSX.Element {
           }
         >
           <PdfFillEditor
-            fileName={`${editing.form.insurer}_청구서_${insuredName.trim() || '고객'}.pdf`}
+            fileName={`${editing.form.insurer}_청구서_${basic.insuredName.trim() || '고객'}.pdf`}
             data={editing.data}
             presets={presets}
             initialItems={buildClaimFormItemsForForm(
