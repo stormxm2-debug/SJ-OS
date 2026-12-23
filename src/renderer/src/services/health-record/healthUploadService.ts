@@ -37,6 +37,8 @@ export interface HealthUpload {
   staffId: string
   /** AI로 읽어 분석 결과가 저장돼 있는지 (조회 결과 목록에서 열 수 있다). */
   analyzed: boolean
+  /** 올린 경로 — 'customer-link' 면 고객이 링크로 직접 올림. */
+  source?: string
 }
 
 async function client(): Promise<any | null> {
@@ -64,7 +66,8 @@ export async function listHealthUploads(): Promise<HealthUpload[]> {
       memo: r.request_meta?.memo ?? undefined,
       files: Array.isArray(r.request_meta?.files) ? (r.request_meta.files as CustomerAttachment[]) : [],
       createdAt: String(r.created_at ?? ''),
-      analyzed: Boolean(r.analyzed_at)
+      analyzed: Boolean(r.analyzed_at),
+      source: typeof r.request_meta?.source === 'string' ? r.request_meta.source : undefined
     }))
   } catch {
     return []
