@@ -1,5 +1,6 @@
 import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate } from './claimFormDefaults'
 import { insurerNamesMatch, normalizeInsurerName } from '@shared/insurance/insurerName'
+import { parseRrn } from '@renderer/services/commercial/customerValidation'
 import type { FillItem } from '@renderer/services/files/pdfFill'
 
 /**
@@ -196,7 +197,8 @@ export function buildClaimFormValues(input: BuildClaimFormValuesInput): Record<s
   if (customerName) out.insuredName = customerName
   if (input.customer?.phone?.trim()) out.insuredPhone = input.customer.phone.trim()
   const customerRrn = String(input.customer?.rrn ?? '').trim()
-  const birth = input.customer?.birthDate?.trim() || customerRrn.slice(0, 6)
+  // 생년월일이 비어 있으면 주민번호에서 계산한다(고객 등록 화면은 rrn 만 저장하는 경우가 많다).
+  const birth = input.customer?.birthDate?.trim() || parseRrn(customerRrn)?.birthDate || customerRrn.slice(0, 6)
   if (birth) out.insuredBirth = birth
   // 주민등록번호 뒷자리 — 화면에서 받은 rrnBack(메모리) 우선, 없으면 고객 레코드의 rrn 이 13자리일 때만 그 뒤 7자리.
   const rrnBackInput = String(input.rrnBack ?? '').replace(/\D/g, '')

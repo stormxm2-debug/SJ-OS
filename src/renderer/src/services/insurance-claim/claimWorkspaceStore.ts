@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { normalizeInsurerName } from '@shared/insurance/insurerName'
+import { parseRrn } from '@renderer/services/commercial/customerValidation'
 
 /**
  * 보험금 청구서 작업 공용 메모리 저장소 (③ 보험금 청구서 ↔ 청구비서).
@@ -158,6 +159,51 @@ export function patchClaimBasicInfo(patch: Partial<ClaimWorkspaceBasicInfo>): vo
   setState((s) => ({ basicInfo: { ...s.basicInfo, ...patch } }))
 }
 
+/**
+ * 주민번호 앞 6자리(YYMMDD)와 뒷자리(7자리, 첫 글자 = 성별·세기 코드)로 생년월일(YYYY-MM-DD)을 만든다.
+ * 뒷자리가 없으면 연도 두 자리로 세기를 추정한다(00~26 → 2000년대, 그 밖 → 1900년대).
+ * 달력에 없는 날짜면 빈 문자열.
+ */
+export function birthDateFromRrnParts(front6: string, rrnBack?: string | null): string {
+  const six = String(front6 ?? '').replace(/\D/g, '').slice(0, 6)
+  if (six.length !== 6) return ''
+  const yy = Number(six.slice(0, 2))
+  const mm = Number(six.slice(2, 4))
+  const dd = Number(six.slice(4, 6))
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return ''
+  const g = String(rrnBack ?? '').replace(/\D/g, '')[0] ?? ''
+  const century = g === '9' || g === '0' ? 1800 : g === '3' || g === '4' || g === '7' || g === '8' ? 2000 : g ? 1900 : yy <= 26 ? 2000 : 1900
+  const year = century + yy
+  const d = new Date(year, mm - 1, dd)
+  if (d.getFullYear() !== year || d.getMonth() !== mm - 1 || d.getDate() !== dd) return ''
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${year}-${p(mm)}-${p(dd)}`
+}
+
+/**
+ * 고객 레코드의 주민번호(rrn)에서 뒷자리 7자리를 뽑는다(13자리일 때만). 마스킹·부분 입력이면 빈 문자열.
+ */
+export function rrnBackFromCustomer(c: { rrn?: string | null } | null | undefined): string {
+  const digits = String(c?.rrn ?? '').replace(/\D/g, '')
+  return digits.length === 13 ? digits.slice(6) : ''
+}
+
+/**
+ * 고객 레코드에서 생년월일(YYYY-MM-DD)을 구한다.
+ * 앱의 고객 등록 화면은 주민번호(rrn)만 저장하고 birth_date 는 비워 두는 경우가 많아,
+ * birthDate 가 없으면 주민번호에서 생년월일을 계산한다(2026-12-24 주민번호 앞자리 미표시 버그 수정).
+ */
+export function birthDateFromCustomer(c: { birthDate?: string | null; rrn?: string | null } | null | undefined): string {
+  const given = String(c?.birthDate ?? '').trim()
+  if (given) return given
+  const raw = String(c?.rrn ?? '')
+  const digits = raw.replace(/\D/g, '')
+  const info = parseRrn(raw)
+  if (info) return info.birthDate
+  if (digits.length >= 6) return birthDateFromRrnParts(digits.slice(0, 6), digits.slice(6))
+  return ''
+}
+
 /** Step 1 고객 검색에서 고객을 고르면 이름·연락처·생년월일·예금주를 채운다(주민 뒷자리는 메모리로만). */
 export function pickClaimCustomer(c: {
   name?: string | null
@@ -167,18 +213,18 @@ export function pickClaimCustomer(c: {
 }): void {
   const name = String(c.name ?? '').normalize('NFC')
   const phone = String(c.phone ?? '').normalize('NFC')
-  const digits = String(c.rrn ?? '').replace(/\D/g, '')
+  const birthDate = birthDateFromCustomer(c)
   setState((s) => ({
     basicInfo: {
       ...s.basicInfo,
       insuredName: name,
       insuredPhone: phone,
-      insuredBirth: c.birthDate ?? '',
+      insuredBirth: birthDate,
       accountHolder: name,
       custQuery: name
     },
     // 고객 레코드에 주민번호가 있으면 뒷자리만 메모리로 가져온다(초안·DB에 새로 저장하지 않는다).
-    rrnBack: digits.length === 13 ? digits.slice(6) : ''
+    rrnBack: rrnBackFromCustomer(c)
   }))
 }
 
@@ -468,13 +514,13 @@ export function buildAssistantWorkspaceBridge(input: AssistantClaimBridgeInput):
   if (custName) basicInfo.insuredName = custName.normalize('NFC')
   const phone = String(input.customer?.phone ?? '').trim()
   if (phone) basicInfo.insuredPhone = phone.normalize('NFC')
-  const birth = String(input.customer?.birthDate ?? '').trim()
+  const birth = birthDateFromCustomer(input.customer)
   if (birth) basicInfo.insuredBirth = birth
   if (derived.accidentDate) basicInfo.accidentDate = derived.accidentDate
   if (derived.diagnosis) basicInfo.diagnosis = derived.diagnosis
   if (derived.detail) basicInfo.detail = derived.detail
 
-  const rrnDigits = String(input.customer?.rrn ?? '').replace(/\D/g, '')
+  const customerRrnBack = rrnBackFromCustomer(input.customer)
   const docs = Array.isArray(result.docs)
     ? result.docs.map((d) => ({
         fileName: d.fileName,
@@ -516,7 +562,7 @@ export function buildAssistantWorkspaceBridge(input: AssistantClaimBridgeInput):
   const files = Array.isArray(input.files) ? input.files.slice() : []
   return {
     basicInfo,
-    rrnBack: rrnDigits.length === 13 ? rrnDigits.slice(6) : null,
+    rrnBack: customerRrnBack || null,
     selectedInsurers: chosenInsurers,
     insurer: chosenInsurers[chosenInsurers.length - 1] ?? '',
     attachedFiles: files.length > 0 ? files : null,
@@ -570,8 +616,7 @@ export function applyClaimFinderSelectionToWorkspace(input: ClaimFinderBridgeInp
   const fresh = createInitialClaimWorkspace()
   const name = (String(input.customer?.name ?? '').trim() || String(input.manualName ?? '').trim()).normalize('NFC')
   const phone = String(input.customer?.phone ?? '').trim().normalize('NFC')
-  const birth = String(input.customer?.birthDate ?? '').trim()
-  const digits = String(input.customer?.rrn ?? '').replace(/\D/g, '')
+  const birth = birthDateFromCustomer(input.customer)
   const insurers: string[] = []
   const seen = new Set<string>()
   for (const raw of input.insurers ?? []) {
@@ -591,7 +636,7 @@ export function applyClaimFinderSelectionToWorkspace(input: ClaimFinderBridgeInp
       accountHolder: name,
       custQuery: name
     },
-    rrnBack: digits.length === 13 ? digits.slice(6) : '',
+    rrnBack: rrnBackFromCustomer(input.customer),
     // 서명·동의 설정은 사용자가 이미 해 둔 값을 유지하려고 건드리지 않으나, 이전 분석의 서류·판독결과는 이 사건의 것이 아니므로 비운다.
     signatureDataUrl: s.signatureDataUrl,
     consentChecked: s.consentChecked,
