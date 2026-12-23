@@ -408,7 +408,43 @@ const APPEAL_SYSTEM = [
   '모두 한국어.'
 ].join('\n')
 
-Deno.serve(async (req: Request): Promise<Response> => {
+/**
+ * 연결 유지 응답 (2026-12-23) — 판독·리서치·감사처럼 답이 한참 뒤에 오는 요청은 그동안 아무 바이트도
+ * 안 보내면 중간 게이트웨이가 연결을 끊어 'HTTP 504'가 났다. 주소에 ?ka=1 이 붙으면 10초마다 공백을
+ * 흘려 연결을 살려 두고, 마지막에 원래 JSON 을 그대로 보낸다(JSON 앞 공백은 파싱에 문제없음).
+ * 상태 코드는 200 으로 고정되지만 본문의 success/error/code 는 그대로라 앱 처리는 같다.
+ */
+function keepAlive(work: Promise<Response>): Response {
+  const enc = new TextEncoder()
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const tick = setInterval(() => {
+        try {
+          controller.enqueue(enc.encode(' '))
+        } catch {
+          /* 이미 닫힘 */
+        }
+      }, 10000)
+      try {
+        const r = await work
+        controller.enqueue(enc.encode(await r.text()))
+      } catch {
+        controller.enqueue(enc.encode(JSON.stringify({ success: false, error: '분석 중 오류가 발생했습니다. 다시 시도해 주세요.' })))
+      } finally {
+        clearInterval(tick)
+        controller.close()
+      }
+    }
+  })
+  return new Response(stream, { status: 200, headers: { ...CORS, 'Content-Type': 'application/json' } })
+}
+
+Deno.serve((req: Request): Promise<Response> | Response => {
+  if (req.method === 'POST' && new URL(req.url).searchParams.get('ka') === '1') return keepAlive(handle(req))
+  return handle(req)
+})
+
+async function handle(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ success: false, error: 'POST 요청만 지원합니다.' }, 405)
 
@@ -470,7 +506,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!res.ok) return json({ success: false, error: res.error }, 502)
     const parsed = parseJson(res.text ?? '')
     if (!parsed || !Array.isArray(parsed.docs)) return json({ success: false, error: '추출 결과 형식 오류 — 다시 시도해 주세요.' }, 502)
-    return json({ success: true, mode: 'extract', docs: parsed.docs })
+    return json({ success: true, mode: 'extract', docs: parsed.docs, truncated: Boolean(res.truncated) })
   }
 
   // ── synthesize / appeal: JSON body ─────────────────────────────────────────
@@ -538,7 +574,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!res.ok) return json({ success: false, error: res.error }, 502)
     const parsed = parseJson(res.text ?? '')
     if (!parsed || !Array.isArray(parsed.docs)) return json({ success: false, error: '추출 결과 형식 오류 — 다시 시도해 주세요.' }, 502)
-    return json({ success: true, mode: 'extract', docs: parsed.docs })
+    return json({ success: true, mode: 'extract', docs: parsed.docs, truncated: Boolean(res.truncated) })
   }
 
   // ── classify: 약관 원본에서 수술분류표를 찾아 특정 수술들의 종을 확정 ────────
@@ -764,4 +800,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   return json({ success: false, error: '알 수 없는 mode 입니다 (extract|research|synthesize|audit|exemption-extract|digest|classify|appeal).' }, 400)
-})
+}

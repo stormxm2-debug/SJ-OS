@@ -147,7 +147,9 @@ export async function postJson(
   const timer = window.setTimeout(() => controller.abort(), timeoutMs)
   try {
     const token = (await bearer()) ?? ep.anon
-    const res = await fetch(ep.url, {
+    // ?ka=1: 서버가 답을 기다리는 동안 10초마다 공백을 보내 연결을 유지한다(오래 걸리는 판독·감사에서 504 방지).
+    // 서버가 이 기능을 모르면 그냥 무시하므로 언제 배포해도 안전하다.
+    const res = await fetch(`${ep.url}?ka=1`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: ep.anon, Authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
@@ -394,15 +396,45 @@ export function splitBatches(docs: PreparedDoc[]): PreparedDoc[][] {
   return batches
 }
 
-async function extractBatch(batch: PreparedDoc[]): Promise<{ ok: boolean; docs?: ExtractedDoc[]; error?: string; disabled?: boolean }> {
+async function extractBatch(batch: PreparedDoc[]): Promise<{ ok: boolean; docs?: ExtractedDoc[]; error?: string; disabled?: boolean; truncated?: boolean }> {
   const res = await postJson({ mode: 'extract', files: batch }, EXTRACT_TIMEOUT_MS)
   if (!res.ok) return { ok: false, error: res.error, disabled: res.disabled }
+  const truncated = res.data?.truncated === true
   const raw = res.data?.docs
   if (!Array.isArray(raw)) return { ok: false, error: '서류 판독 결과가 비어 있습니다. 다시 시도해 주세요.' }
   // 모델이 문서 수를 다르게 반환하면 index→파일명 대응을 신뢰할 수 없다 — 그때는 파일명 생략.
   const names = raw.length === batch.length ? batch.map((b) => b.name) : []
   const docs = (raw as Record<string, unknown>[]).map((d, i) => normalizeDoc(d, i, names))
-  return { ok: true, docs }
+  return { ok: true, docs, truncated }
+}
+
+/**
+ * 한 묶음 판독 — 실패하거나 답이 잘리면(서류가 많아 담보가 빠짐) 파일 하나씩 다시 읽는다.
+ * 끝내 못 읽은 파일은 failed 로 돌려주고, 나머지 서류로 분석을 계속한다(2026-12-23: 한 파일 때문에 전체가 실패하던 문제).
+ */
+async function extractBatchSafe(batch: PreparedDoc[]): Promise<{ docs: ExtractedDoc[]; failed: string[]; truncated: string[]; disabled?: boolean; error?: string }> {
+  let res = await extractBatch(batch)
+  if (!res.ok && !res.disabled) {
+    await new Promise((r) => setTimeout(r, 3000))
+    res = await extractBatch(batch)
+  }
+  if (res.disabled) return { docs: [], failed: batch.map((b) => b.name), truncated: [], disabled: true, error: res.error }
+  if (res.ok && !res.truncated) return { docs: res.docs ?? [], failed: [], truncated: [] }
+  if (batch.length === 1) {
+    if (res.ok) return { docs: res.docs ?? [], failed: [], truncated: [batch[0].name] }
+    return { docs: [], failed: [batch[0].name], truncated: [], error: res.error }
+  }
+  // 여러 파일 묶음이 실패·잘림 → 하나씩
+  const out = { docs: [] as ExtractedDoc[], failed: [] as string[], truncated: [] as string[], error: res.error }
+  for (const one of batch) {
+    const r = await extractBatchSafe([one])
+    out.docs.push(...r.docs)
+    out.failed.push(...r.failed)
+    out.truncated.push(...r.truncated)
+    if (r.disabled) return { ...out, disabled: true, error: r.error }
+    if (r.error) out.error = r.error
+  }
+  return out
 }
 
 function normalizeDoc(d: Record<string, unknown>, i: number, names: string[]): ExtractedDoc {
@@ -659,22 +691,24 @@ export async function analyzeClaimExpert(args: {
   let nextIdx = 0
   let done = 0
   let firstError: { error?: string; disabled?: boolean; at: number } | null = null
+  const failedFiles: string[] = []
+  const truncatedFiles: string[] = []
+  let lastError: string | null = null
   const worker = async (): Promise<void> => {
     for (;;) {
       const i = nextIdx
       nextIdx += 1
       if (i >= batches.length || firstError) return
       args.onProgress?.({ stage: 'extract', batch: Math.min(done + 1, batches.length), totalBatches: batches.length, fileNames: batches[i].map((f) => f.name) })
-      let res = await extractBatch(batches[i])
-      if (!res.ok && !res.disabled) {
-        await new Promise((r) => setTimeout(r, 3000))
-        res = await extractBatch(batches[i])
-      }
-      if (!res.ok) {
-        if (!firstError) firstError = { error: res.error, disabled: res.disabled, at: i }
+      const res = await extractBatchSafe(batches[i])
+      if (res.disabled) {
+        if (!firstError) firstError = { error: res.error, disabled: true, at: i }
         return
       }
-      batchResults[i] = res.docs ?? []
+      failedFiles.push(...res.failed)
+      truncatedFiles.push(...res.truncated)
+      if (res.failed.length && !lastError) lastError = res.error ?? null
+      batchResults[i] = res.docs
       done += 1
       args.onProgress?.({ stage: 'extract', batch: Math.min(done + 1, batches.length), totalBatches: batches.length, fileNames: batches[Math.min(nextIdx, batches.length - 1)]?.map((f) => f.name) })
     }
@@ -689,7 +723,13 @@ export async function analyzeClaimExpert(args: {
   for (const docs of batchResults) {
     for (const d of docs ?? []) allDocs.push({ ...d, index: allDocs.length + 1 })
   }
-  if (allDocs.length === 0) return { ok: false, error: '서류에서 내용을 읽지 못했습니다. 선명한 사본으로 다시 시도해 주세요.' }
+  if (allDocs.length === 0) {
+    return { ok: false, error: failedFiles.length ? `서류를 읽지 못했습니다 — ${lastError ?? '다시 시도해 주세요.'}` : '서류에서 내용을 읽지 못했습니다. 선명한 사본으로 다시 시도해 주세요.' }
+  }
+  // 못 읽은·일부만 읽은 서류는 결과 맨 위 주의 문구로 알린다 (조용히 빠지지 않게)
+  const extractNotes: string[] = []
+  if (failedFiles.length) extractNotes.push(`⚠ 읽지 못한 서류 ${failedFiles.length}개: ${failedFiles.slice(0, 5).join(', ')}${failedFiles.length > 5 ? ' 외' : ''} — 이 서류의 담보·진료는 결과에 빠져 있습니다. 선명한 사본으로 따로 다시 분석해 주세요.`)
+  if (truncatedFiles.length) extractNotes.push(`⚠ 내용이 많아 일부만 읽힌 서류: ${truncatedFiles.slice(0, 5).join(', ')} — 담보가 빠졌을 수 있으니 서류를 나눠 다시 분석해 주세요.`)
 
   // 보관함 약관 매칭: 증권의 보험사명 ↔ 보관함 보험사명 (수동 강제 포함 병합)
   const normName = (s: string): string => s.replace(/\s/g, '').toLowerCase()
@@ -886,6 +926,7 @@ export async function analyzeClaimExpert(args: {
     result.cautions = ['⚠️ 결과가 매우 길어 마지막 일부 항목이 생략됐을 수 있습니다. 서류를 나눠 다시 분석하면 전체를 확인할 수 있습니다.', ...result.cautions]
   }
   // 웹에서 확인한 약관 조항(리서치 단계 + 종합 폴백) — 보관함에 자동 저장돼 다음 분석부터 재사용
+  if (extractNotes.length) result.cautions = [...extractNotes, ...result.cautions]
   return { ok: true, result, usedTerms: matched.map((t) => t.id), webTerms: [...researchedWebTerms, ...synthWebTerms] }
 }
 
