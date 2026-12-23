@@ -27,6 +27,29 @@ export interface OtpCode {
   staffName?: string
 }
 
+/**
+ * 아직 살아 있는(expires_at > now) 인증번호 중 가장 최근 수신된 1건을 고른다.
+ * 만료 시각이 같은 경계(expires_at === now)는 이미 만료로 본다.
+ */
+export function latestLiveCode(rows: readonly OtpCode[], now: number | Date = Date.now()): OtpCode | null {
+  const nowMs = now instanceof Date ? now.getTime() : Number(now)
+  if (!Number.isFinite(nowMs)) return null
+  let best: OtpCode | null = null
+  let bestCreated = -Infinity
+  for (const row of rows ?? []) {
+    if (!row || !String(row.code ?? '').trim()) continue
+    const expiresAt = Date.parse(row.expires_at)
+    if (!Number.isFinite(expiresAt) || expiresAt <= nowMs) continue
+    const created = Date.parse(row.created_at)
+    const createdMs = Number.isFinite(created) ? created : -Infinity
+    if (!best || createdMs > bestCreated) {
+      best = row
+      bestCreated = createdMs
+    }
+  }
+  return best
+}
+
 function genToken(): string {
   const a = new Uint8Array(24)
   crypto.getRandomValues(a)

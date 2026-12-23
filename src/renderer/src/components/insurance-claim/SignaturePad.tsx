@@ -149,7 +149,7 @@ export default function SignaturePad({
           style={{ maxWidth: width, aspectRatio: `${width} / ${height}` }}
         />
         <div className="mt-2 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1 text-[12px] font-bold text-[#475569]">
+          <span className="inline-flex min-w-0 items-center gap-1 text-[12px] font-bold text-[#475569]">
             <PenLine className="h-3.5 w-3.5" />
             {ready ? '서명 입력됨 — 서명란에 자동으로 들어갑니다' : '마우스·손가락으로 여기에 이름을 써 주세요'}
           </span>
@@ -157,7 +157,7 @@ export default function SignaturePad({
             type="button"
             onClick={clear}
             disabled={!ready && !value}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[12.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-40"
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[12.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-40"
           >
             <Eraser className="h-3.5 w-3.5" /> 지우기
           </button>
