@@ -1233,25 +1233,30 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     <div className="space-y-4">
       {/* 헤더 */}
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
-            <ArrowRightLeft className="h-5 w-5 text-[#2272eb]" />
-          </span>
-          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">보장분석표 — 이전→이후</h1>
-          <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">기존 보험 → 바꾼 뒤</span>
-          {customerName.trim() ? <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[11.5px] font-bold text-[#334155]">{customerName.trim()} 고객님</span> : null}
-          <HubCustomerChip />
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
+                <ArrowRightLeft className="h-5 w-5 text-[#2272eb]" />
+              </span>
+              <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">보장분석표 — 이전→이후</h1>
+              <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">기존 보험 → 바꾼 뒤</span>
+              {customerName.trim() ? <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[11.5px] font-bold text-[#334155]">{customerName.trim()} 고객님</span> : null}
+              <HubCustomerChip />
+            </div>
+            <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">
+              {onFiles ? '기존 보험 증권과 새로 가입할 제안서를 올리면 AI가 담보를 읽어 한 장의 표로 비교합니다.' : TAB_INFO[tab].hint}
+            </p>
+          </div>
+          {hasResult ? null : resetButton}
         </div>
-        <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">
-          {onFiles ? '기존 보험 증권과 새로 가입할 제안서를 올리면 AI가 담보를 읽어 한 장의 표로 비교합니다.' : TAB_INFO[tab].hint}
-        </p>
       </div>
       {fromDraft && !hasResult ? <DraftNotice onReset={resetAll} onClose={() => setFromDraft(false)} /> : null}
       {silsonModal ? <SilsonTermsModal entries={silsonModal.entries} initial={silsonModal.initial} onClose={() => setSilsonModal(null)} /> : null}
       {hasResult ? tabBar : null}
       {onFiles ? (
       <>
-      <Card icon={<ArrowRightLeft className="h-4 w-4 text-[#2272eb]" />} action={hasResult ? undefined : resetButton}>
+      <Card>
         <div className="space-y-3 p-1">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative w-full sm:max-w-xs">
@@ -1369,12 +1374,12 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             </div>
           ) : null}
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => void analyze()}
               disabled={analyzing || pendingCount === 0}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-6 py-3 text-[15px] font-extrabold text-white shadow-[0_2px_10px_rgba(34,114,235,0.22)] hover:brightness-110 disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] disabled:shadow-none"
             >
               {analyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {analyzing ? '판독 중…' : `AI 보장분석 (${pendingCount}건)`}
             </button>
