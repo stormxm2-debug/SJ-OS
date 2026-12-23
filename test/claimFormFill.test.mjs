@@ -206,7 +206,8 @@ test('손해보험 기본 양식(메리츠화재·하나)도 보험사 이름으
 test('미리보기 라벨 — 채워지는 항목 이름만 중복 없이 나온다', () => {
   const v = buildClaimFormValues({ customer, insurer: '삼성화재', claimDate: '2026-12-23' })
   const labels = filledClaimFieldLabels(samsungForm, v)
-  assert.deepEqual(labels, ['성명', '생년월일', '예금주', '연락처', '청구일'])
+  // 삼성화재도 주민번호 전체(insuredRrn)·동의 체크(기본 ON)가 들어간다
+  assert.deepEqual(labels, ['성명', '주민번호', '예금주', '연락처', '청구일', '동의서 V체크'])
   const v2 = buildClaimFormValues({
     customer,
     insurer: '삼성화재',
@@ -281,6 +282,24 @@ test('미리보기 라벨 — 동의 체크·서명도 옵션에 따라 이름�
   assert.ok(!off.includes('서명'))
 })
 
+test('손보 8곳 모두 — 주민번호 뒷자리(14자)·동의서 V체크·서명 항목이 만들어지고, 뒷자리 없으면 6자리만 나온다', () => {
+  const insurers = ['삼성화재', '현대해상', 'KB손해보험', '메리츠화재', '한화손해보험', '흥국화재', '하나손해보험', 'NH농협손해보험']
+  for (const insurer of insurers) {
+    const form = { ...samsungForm, id: `form-${insurer}`, insurer, fileName: `${insurer}_보험금청구서.pdf` }
+    const v = buildClaimFormValues({ customer, insurer, claimDate: '2026-12-23', rrnBack: '1234567' })
+    const items = buildClaimFormItemsForForm(form, v, { consentChecks: true, signatureDataUrl: DUMMY_SIG })
+    const rrn = items.find((i) => i.fieldKey === 'insuredRrn')
+    assert.equal(rrn?.text, '900101-1234567', insurer)
+    assert.ok(items.filter((i) => i.kind === 'check').length >= 10, insurer)
+    assert.ok(items.filter((i) => i.kind === 'signature').length >= 2, insurer)
+    // 서명 이미지가 없으면 서명란은 비워 둔다
+    assert.equal(buildClaimFormItemsForForm(form, v).filter((i) => i.kind === 'signature').length, 0, insurer)
+    // 뒷자리 없으면 앞 6자리만
+    const only6 = buildClaimFormValues({ customer, insurer, claimDate: '2026-12-23' })
+    assert.equal(buildClaimFormItemsForForm(form, only6).find((i) => i.fieldKey === 'insuredRrn')?.text, '900101', insurer)
+  }
+})
+
 test('한글 자소 분리(NFD) 입력도 NFC 완성형으로 정규화해 값을 만들고 그린다 (예금주 김세종 깨짐 방지)', () => {
   const nfdName = '홍길동'.normalize('NFD')
   const nfdHolder = '김세종'.normalize('NFD')
@@ -349,10 +368,16 @@ test('buildFilledClaimFormPdf — 양식 다운로드 실패·빈 값·채우기
   assert.equal(noDownload.ok, false)
   assert.match(noDownload.error, /불러오지/)
 
-  const empty = await buildFilledClaimFormPdf(samsungForm, {}, {
-    download: async () => ({ ok: true, data: new ArrayBuffer(1) }),
-    fill: async () => new Uint8Array([1])
-  })
+  // 값이 하나도 없으면(동의 체크도 끄면) 채울 항목이 없어 오류를 돌려준다
+  const empty = await buildFilledClaimFormPdf(
+    samsungForm,
+    {},
+    {
+      download: async () => ({ ok: true, data: new ArrayBuffer(1) }),
+      fill: async () => new Uint8Array([1])
+    },
+    { consentChecks: false }
+  )
   assert.equal(empty.ok, false)
   assert.match(empty.error, /채울 항목/)
 

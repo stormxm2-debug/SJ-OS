@@ -25,13 +25,17 @@ export interface DefaultSlot {
 }
 
 /**
- * 삼성화재 「보험금 청구서」 1페이지 (A4)
- * maxWidthF = 각 칸 상자 너비(페이지 폭 대비)의 92% — 라벨·상자 테두리 안에서 줄이도록 여유를 둔다.
+ * 삼성화재 「보험금 청구서」 (9쪽, 595.28×841.89pt)
+ * - 1쪽 주민번호: 인쇄된 '-' 자리에 글자의 '-'가 오게 x 를 맞춰 `900101-1234567`(82.4pt) 전체가 칸(267.2~399.5pt) 안에 들어간다.
+ * - 동의서 2·4·5·6쪽 '동의함 □' 12곳에 V체크(박스 22.5pt).
+ * - 1쪽 하단·5쪽·6쪽 서명란 9곳(피보험자·법정대리인·보험수익자)에 손으로 그린 서명.
+ *   (7~9쪽은 보험금 지급절차 안내문이라 체크·서명 칸이 없다. 3쪽도 체크·서명 없음)
  */
 const SAMSUNG_FIRE: DefaultSlot[] = [
   // 1. 인적 사항
   { fieldKey: 'insuredName', page: 0, xf: 0.212, yf: 0.2, sizePt: 10, maxWidthF: 0.147 },
-  { fieldKey: 'insuredBirth6', page: 0, xf: 0.475, yf: 0.2, sizePt: 10, maxWidthF: 0.147 },
+  // 주민번호 — 앞 6자리(900101) 또는 뒷자리까지(900101-1234567, 82.4pt). 인쇄 '-' 자리에 '-'가 오게 x 를 맞췄다.
+  { fieldKey: 'insuredRrn', page: 0, xf: 0.4971, yf: 0.2, sizePt: 10, maxWidthF: 0.168 },
   { fieldKey: 'accountHolder', page: 0, xf: 0.322, yf: 0.248, sizePt: 10, maxWidthF: 0.147 }, // 보험금 수령인 성명
   { fieldKey: 'insuredPhone', page: 0, xf: 0.528, yf: 0.248, sizePt: 10, maxWidthF: 0.185 },
   // 2. 사고 사항
@@ -45,11 +49,34 @@ const SAMSUNG_FIRE: DefaultSlot[] = [
   { fieldKey: 'bank', page: 0, xf: 0.318, yf: 0.59, sizePt: 10, maxWidthF: 0.147 },
   { fieldKey: 'account', page: 0, xf: 0.518, yf: 0.59, sizePt: 10, maxWidthF: 0.224 },
   { fieldKey: 'accountHolder', page: 0, xf: 0.802, yf: 0.59, sizePt: 10, maxWidthF: 0.124 },
-  // 작성일 · 피보험자(성명)
+  // 작성일 · 피보험자(성명) — 이름 뒤 빈칸(476~520pt)에 서명을 놓으므로 이름 폭을 좁힌다.
   { fieldKey: 'claimYYYY', page: 0, xf: 0.14, yf: 0.781, sizePt: 10, maxWidthF: 0.068 },
   { fieldKey: 'claimMM', page: 0, xf: 0.203, yf: 0.781, sizePt: 10, maxWidthF: 0.037 },
   { fieldKey: 'claimDD', page: 0, xf: 0.248, yf: 0.781, sizePt: 10, maxWidthF: 0.037 },
-  { fieldKey: 'insuredName', page: 0, xf: 0.735, yf: 0.781, sizePt: 10, maxWidthF: 0.155 }
+  { fieldKey: 'insuredName', page: 0, xf: 0.735, yf: 0.781, sizePt: 10, maxWidthF: 0.06 },
+  // 2·4·5·6쪽 '동의함 □' 체크 (박스 22.5pt 정중앙)
+  checkSlot(595.28, 841.89, 1, 496.38, 665.98, 16.6),
+  checkSlot(595.28, 841.89, 1, 496.38, 570.62, 16.7),
+  checkSlot(595.28, 841.89, 1, 496.38, 475.35, 16.6),
+  checkSlot(595.28, 841.89, 3, 496.38, 342.55, 16.6),
+  checkSlot(595.28, 841.89, 3, 496.38, 260.91, 16.6),
+  checkSlot(595.28, 841.89, 3, 496.38, 163.97, 16.7),
+  checkSlot(595.28, 841.89, 3, 496.38, 423.45, 16.6),
+  checkSlot(595.28, 841.89, 4, 496.38, 224.03, 16.6),
+  checkSlot(595.28, 841.89, 4, 496.38, 294.33, 16.6),
+  checkSlot(595.28, 841.89, 4, 496.38, 145.66, 16.7),
+  checkSlot(595.28, 841.89, 5, 488.73, 395.97, 16.7),
+  checkSlot(595.28, 841.89, 5, 488.73, 449.69, 16.7),
+  // 서명란 9곳 — 1쪽 하단 3곳(이름 뒤 ~ (서명) 앞), 5쪽 3곳, 6쪽 3곳
+  signatureSlot(595.28, 841.89, 0, 476, 657, 44, 12),
+  signatureSlot(595.28, 841.89, 0, 476, 671, 44, 12),
+  signatureSlot(595.28, 841.89, 0, 476, 685, 44, 12),
+  signatureSlot(595.28, 841.89, 4, 406, 391.2, 111, 16),
+  signatureSlot(595.28, 841.89, 4, 406, 411.2, 111, 16),
+  signatureSlot(595.28, 841.89, 4, 406, 431.2, 111, 16),
+  signatureSlot(595.28, 841.89, 5, 402, 499.4, 115, 16),
+  signatureSlot(595.28, 841.89, 5, 402, 519.4, 115, 16),
+  signatureSlot(595.28, 841.89, 5, 402, 539.4, 115, 16)
 ]
 
 /**
@@ -90,13 +117,46 @@ function fromPt(pageW: number, pageH: number, rows: PtSlot[]): DefaultSlot[] {
 }
 
 /**
- * 현대해상 「보험금청구서(질병·상해)」 1페이지 (595.44×841.68pt)
- * 주민등록번호 칸에는 6자리(YYMMDD)만, 연락처는 첫 칸부터 전화번호 전체를 넣는다.
+ * 동의서 '동의함 □' 체크박스 — 박스 정중앙(cx, cy)에 sizePt 크기의 V체크가 들어가게 왼쪽 위 좌표를 잡는다.
+ * (pdfFill.ts 의 check 는 (xf, yf) 를 왼쪽 위로 sizePt×sizePt 칸을 그린다 — DB손보 dbConsent 와 같은 방식)
+ */
+function checkSlot(pageW: number, pageH: number, page: number, cx: number, cy: number, sizePt: number): DefaultSlot {
+  const half = sizePt / 2
+  return {
+    fieldKey: 'consentCheck',
+    page,
+    kind: 'check',
+    xf: Math.round(((cx - half) / pageW) * 10000) / 10000,
+    yf: Math.round(((cy - half) / pageH) * 10000) / 10000,
+    sizePt
+  }
+}
+
+/** 서명란 — 페이지 좌표(pt, 좌상단 원점)로 적은 칸(x, y, w, h)을 비율로 바꾼다. */
+function signatureSlot(pageW: number, pageH: number, page: number, x: number, y: number, w: number, h: number): DefaultSlot {
+  const r = (v: number): number => Math.round(v * 10000) / 10000
+  return {
+    fieldKey: 'signature',
+    page,
+    kind: 'signature',
+    xf: r(x / pageW),
+    yf: r(y / pageH),
+    widthF: r(w / pageW),
+    heightF: r(h / pageH)
+  }
+}
+
+/**
+ * 현대해상 「보험금청구서(질병·상해)」 (7쪽, 595.44×841.68pt)
+ * - 주민번호: 인쇄된 '-' 자리에 글자의 '-'가 오게 x 를 맞춰 `900101-1234567`(82.4pt) 전체를 넣는다.
+ * - 2·3·4쪽 '동의함 □' 10곳에 V체크(박스 19.8pt).
+ * - 1쪽·4쪽 서명란 2곳(1쪽 하단 (서명) 칸, 4쪽 동의자 서명 칸)에 서명. 5쪽은 작성예시라 넣지 않는다.
  * 이 양식 1페이지에는 증권번호·진단명 칸이 없다.
  */
-const HYUNDAI_MARINE: DefaultSlot[] = fromPt(595.44, 841.68, [
+const HYUNDAI_MARINE: DefaultSlot[] = [
+  ...fromPt(595.44, 841.68, [
   { fieldKey: 'insuredName', x: 124.7, y: 224.3, size: 10, maxW: 76.6 },
-  { fieldKey: 'insuredBirth6', x: 257.0, y: 224.3, size: 10, maxW: 102.0 },
+  { fieldKey: 'insuredRrn', x: 359.3, y: 224.61, size: 10, maxW: 206.4 },
   { fieldKey: 'insuredPhone', x: 248.0, y: 291.9, size: 9, maxW: 210.0 },
   { fieldKey: 'accidentYY', x: 110.0, y: 397.0, size: 10, maxW: 31.0 },
   { fieldKey: 'accidentMM', x: 156.0, y: 397.0, size: 10, maxW: 36.0 },
@@ -110,7 +170,22 @@ const HYUNDAI_MARINE: DefaultSlot[] = fromPt(595.44, 841.68, [
   { fieldKey: 'claimYY', x: 109.0, y: 703.8, size: 10, maxW: 31.0 },
   { fieldKey: 'claimMM', x: 154.0, y: 703.8, size: 10, maxW: 32.0 },
   { fieldKey: 'claimDD', x: 200.0, y: 703.8, size: 10, maxW: 32.0 }
-])
+  ]),
+  // 2·3·4쪽 '동의함 □' 체크 (박스 19.8pt 정중앙)
+  checkSlot(595.44, 841.68, 1, 516.2, 430.6, 14.7),
+  checkSlot(595.44, 841.68, 1, 515.99, 535.72, 14.7),
+  checkSlot(595.44, 841.68, 1, 513.54, 660.56, 14.7),
+  checkSlot(595.44, 841.68, 2, 513.32, 521.53, 14.7),
+  checkSlot(595.44, 841.68, 2, 513.32, 620.75, 14.7),
+  checkSlot(595.44, 841.68, 2, 511.6, 723.28, 14.7),
+  checkSlot(595.44, 841.68, 3, 514.48, 546.3, 14.7),
+  checkSlot(595.44, 841.68, 3, 514.26, 457.09, 14.7),
+  checkSlot(595.44, 841.68, 3, 514.12, 410.87, 14.7),
+  checkSlot(595.44, 841.68, 3, 514.76, 197.82, 14.7),
+  // 서명 칸 2곳 — 1쪽 하단·4쪽 동의자 (서명) 칸
+  signatureSlot(595.44, 841.68, 0, 474.5, 700.5, 90, 18.5),
+  signatureSlot(595.44, 841.68, 3, 449.2, 625.0, 77, 26)
+]
 
 /**
  * DB손해보험 「보험금 청구서」 (7쪽, 595.28×841.89pt)
@@ -200,10 +275,16 @@ const DB_INSURANCE: DefaultSlot[] = [
   dbSignature(4, 414.0, 701.2, 131.0, 16.0)
 ]
 
-/** KB손해보험 「보험금 청구서(인보험用)」 1페이지 (595.28×841.89pt) */
-const KB_INSURANCE: DefaultSlot[] = fromPt(595.28, 841.89, [
+/**
+ * KB손해보험 「보험금 청구서(인보험用)」 (5쪽, 595.28×841.89pt)
+ * - 주민번호: 인쇄된 '-' 자리에 글자의 '-'가 오게 x 를 맞춘다.
+ * - 2·3·4쪽 '동의함 □' 11곳에 V체크(박스 14.7pt).
+ * - 1쪽 하단 청구자·법정대리인 서명(인) 2곳 + 4쪽 (서명/인) 3곳(동의자·법정대리인1·2) 서명.
+ */
+const KB_INSURANCE: DefaultSlot[] = [
+  ...fromPt(595.28, 841.89, [
   { fieldKey: 'insuredName', x: 112.2, y: 100.95, size: 10, maxW: 63.4 },
-  { fieldKey: 'insuredBirth6', x: 232.0, y: 100.95, size: 10, maxW: 137.0 },
+  { fieldKey: 'insuredRrn', x: 341.96, y: 99.23, size: 10, maxW: 225.6 },
   { fieldKey: 'insuredPhone', x: 129.0, y: 130.6, size: 10, maxW: 95.0 },
   { fieldKey: 'accidentYY', x: 162.0, y: 417.1, size: 10, maxW: 21.0 },
   { fieldKey: 'accidentMM', x: 207.0, y: 417.1, size: 10, maxW: 47.0 },
@@ -217,13 +298,39 @@ const KB_INSURANCE: DefaultSlot[] = fromPt(595.28, 841.89, [
   { fieldKey: 'claimYYYY', x: 22.0, y: 758.1, size: 10, maxW: 44.6 },
   { fieldKey: 'claimMM', x: 84.0, y: 758.1, size: 10, maxW: 22.6 },
   { fieldKey: 'claimDD', x: 122.0, y: 758.1, size: 10, maxW: 19.5 },
-  { fieldKey: 'insuredName', x: 190.0, y: 758.1, size: 10, maxW: 113.0 }
-])
+  // 성명 뒤 빈칸(238~304pt)에 서명을 놓으므로 이름 폭을 좁힌다(190~234).
+  { fieldKey: 'insuredName', x: 190.0, y: 758.1, size: 10, maxW: 44.0 }
+  ]),
+  // 2·3·4쪽 '동의함 □' 체크 (박스 14.7pt 정중앙)
+  checkSlot(595.28, 841.89, 1, 532.26, 328.37, 11.0),
+  checkSlot(595.28, 841.89, 1, 531.76, 405.01, 11.0),
+  checkSlot(595.28, 841.89, 1, 531.54, 491.58, 11.0),
+  checkSlot(595.28, 841.89, 2, 530.62, 305.88, 11.0),
+  checkSlot(595.28, 841.89, 2, 530.62, 218.18, 11.0),
+  checkSlot(595.28, 841.89, 2, 530.62, 139.61, 11.0),
+  checkSlot(595.28, 841.89, 2, 530.61, 717.16, 11.0),
+  checkSlot(595.28, 841.89, 2, 530.61, 641.45, 11.0),
+  checkSlot(595.28, 841.89, 3, 527.39, 391.6, 11.0),
+  checkSlot(595.28, 841.89, 3, 528.39, 280.04, 11.0),
+  checkSlot(595.28, 841.89, 3, 528.39, 252.92, 11.0),
+  // 서명 5곳 — 1쪽 청구자·법정대리인, 4쪽 동의자·법정대리인1·법정대리인2
+  signatureSlot(595.28, 841.89, 0, 238, 752, 66, 23),
+  signatureSlot(595.28, 841.89, 0, 440, 752, 90, 23),
+  signatureSlot(595.28, 841.89, 3, 127, 499.5, 101.5, 75),
+  signatureSlot(595.28, 841.89, 3, 232.5, 530.5, 172, 17),
+  signatureSlot(595.28, 841.89, 3, 407, 546, 166, 30)
+]
 
-/** 메리츠화재 「보험금 청구서」 1페이지 (595×842pt) — 증권번호 칸이 있다. */
-const MERITZ_FIRE: DefaultSlot[] = fromPt(595.0, 842.0, [
+/**
+ * 메리츠화재 「보험금 청구서」 (5쪽, 595×842pt) — 증권번호 칸이 있다.
+ * - 주민번호: 인쇄된 '-' 자리에 글자의 '-'가 오게 x 를 맞춘다.
+ * - 2·3·4쪽 '동의함 □' 11곳에 V체크(박스 11.7pt).
+ * - 1쪽 하단 서명 칸 1곳 + 4쪽 서명(인) 3곳·'동의 서명' 칸 1곳.
+ */
+const MERITZ_FIRE: DefaultSlot[] = [
+  ...fromPt(595.0, 842.0, [
   { fieldKey: 'insuredName', x: 99.0, y: 127.5, size: 10, maxW: 79.0 },
-  { fieldKey: 'insuredBirth6', x: 236.0, y: 127.5, size: 10, maxW: 134.0 },
+  { fieldKey: 'insuredRrn', x: 343.39, y: 128.58, size: 10, maxW: 224.9 },
   { fieldKey: 'policyNo', x: 99.0, y: 154.5, size: 10, maxW: 79.0 },
   { fieldKey: 'insuredPhone', x: 236.0, y: 208.5, size: 10, maxW: 282.0 },
   { fieldKey: 'accidentYY', x: 147.0, y: 408.0, size: 10, maxW: 20.0 },
@@ -239,16 +346,39 @@ const MERITZ_FIRE: DefaultSlot[] = fromPt(595.0, 842.0, [
   { fieldKey: 'claimMM', x: 181.0, y: 759.0, size: 9, maxW: 19.0 },
   { fieldKey: 'claimDD', x: 212.0, y: 759.0, size: 9, maxW: 17.0 },
   { fieldKey: 'insuredName', x: 277.0, y: 754.5, size: 9, maxW: 60.0 }
-])
+  ]),
+  // 2·3·4쪽 '동의함 □' 체크 (박스 11.7pt 정중앙)
+  checkSlot(595.0, 842.0, 1, 483.23, 284.52, 9.1),
+  checkSlot(595.0, 842.0, 1, 483.23, 355.52, 9.1),
+  checkSlot(595.0, 842.0, 1, 483.23, 446.52, 9.1),
+  checkSlot(595.0, 842.0, 2, 491.83, 76.52, 9.1),
+  checkSlot(595.0, 842.0, 2, 491.83, 142.52, 9.1),
+  checkSlot(595.0, 842.0, 2, 491.83, 223.52, 9.1),
+  checkSlot(595.0, 842.0, 2, 491.83, 617.52, 9.1),
+  checkSlot(595.0, 842.0, 2, 491.83, 715.52, 9.1),
+  checkSlot(595.0, 842.0, 3, 491.83, 231.52, 9.1),
+  checkSlot(595.0, 842.0, 3, 491.83, 283.52, 9.1),
+  checkSlot(595.0, 842.0, 3, 491.83, 365.52, 9.1),
+  // 서명 5곳 — 1쪽 하단 서명 칸, 4쪽 작성자·법정대리인1·법정대리인2 서명(인) 칸, '동의 서명' 칸
+  signatureSlot(595.0, 842.0, 0, 476.5, 752.5, 77, 22),
+  signatureSlot(595.0, 842.0, 3, 477, 414.5, 91, 27),
+  signatureSlot(595.0, 842.0, 3, 477, 469.5, 91, 31),
+  signatureSlot(595.0, 842.0, 3, 477, 503.5, 91, 31),
+  signatureSlot(595.0, 842.0, 3, 158, 470, 134, 64)
+]
 
 /**
- * 한화손해보험 「보험금 청구서」 1페이지 (595.28×841.89pt)
+ * 한화손해보험 「보험금 청구서」 (7쪽, 595.28×841.89pt)
  * 캐롯손해보험도 같은 한화 양식을 쓰므로 함께 매칭한다.
+ * - 주민번호: 13칸 상자에 인쇄된 '-' 자리에 글자의 '-'가 오게 x 를 맞춘다.
+ * - 2·3쪽 '동의함 □' 10곳에 V체크(박스 8.7pt).
+ * - 1쪽 하단 (서명) 2곳 + 3쪽 하단 (서명) 2곳. (4쪽은 작성예시라 넣지 않는다)
  * 이 양식 1페이지에는 증권번호·진단명 칸이 없다.
  */
-const HANWHA_FIRE: DefaultSlot[] = fromPt(595.28, 841.89, [
+const HANWHA_FIRE: DefaultSlot[] = [
+  ...fromPt(595.28, 841.89, [
   { fieldKey: 'insuredName', x: 114.6, y: 102.7, size: 10, maxW: 133.7 },
-  { fieldKey: 'insuredBirth6', x: 121.8, y: 124.55, size: 9, maxW: 101.2 },
+  { fieldKey: 'insuredRrn', x: 197.76, y: 124.55, size: 9, maxW: 165.2 },
   { fieldKey: 'insuredPhone', x: 120.0, y: 146.4, size: 8, maxW: 212.0 },
   { fieldKey: 'accidentYY', x: 164.0, y: 281.2, size: 9, maxW: 24.7 },
   { fieldKey: 'accidentMM', x: 210.0, y: 281.2, size: 9, maxW: 27.7 },
@@ -261,13 +391,36 @@ const HANWHA_FIRE: DefaultSlot[] = fromPt(595.28, 841.89, [
   { fieldKey: 'claimYYYY', x: 115.0, y: 690.3, size: 10, maxW: 51.0 },
   { fieldKey: 'claimMM', x: 183.0, y: 690.3, size: 10, maxW: 27.0 },
   { fieldKey: 'claimDD', x: 225.0, y: 690.3, size: 10, maxW: 27.0 },
-  { fieldKey: 'insuredName', x: 401.0, y: 690.3, size: 10, maxW: 119.0 }
-])
+  // 칸(401~559pt)에 이름 뒤 서명이 들어가므로 이름 폭을 좁힌다.
+  { fieldKey: 'insuredName', x: 401.0, y: 690.3, size: 10, maxW: 38.7 }
+  ]),
+  // 2·3쪽 '동의함 □' 체크 (박스 8.7pt 정중앙)
+  checkSlot(595.28, 841.89, 1, 525.75, 316.52, 6.8),
+  checkSlot(595.28, 841.89, 1, 525.75, 363.51, 6.8),
+  checkSlot(595.28, 841.89, 1, 525.75, 424.17, 6.8),
+  checkSlot(595.28, 841.89, 2, 526.11, 113.07, 6.8),
+  checkSlot(595.28, 841.89, 2, 527.52, 160.07, 6.8),
+  checkSlot(595.28, 841.89, 2, 526.11, 226.67, 6.8),
+  checkSlot(595.28, 841.89, 2, 526.11, 312.48, 6.8),
+  checkSlot(595.28, 841.89, 2, 526.04, 537.78, 6.8),
+  checkSlot(595.28, 841.89, 2, 526.04, 571.86, 6.8),
+  checkSlot(595.28, 841.89, 2, 526.04, 622.26, 6.8),
+  // 서명 4곳 — 1쪽 하단 보험금청구권자·법정대리인, 3쪽 하단 보험금청구권자·법정대리인
+  signatureSlot(595.28, 841.89, 0, 398.5, 686.3, 161, 20.5),
+  signatureSlot(595.28, 841.89, 0, 398.5, 709.0, 161, 20.5),
+  signatureSlot(595.28, 841.89, 2, 434, 682.7, 94, 16),
+  signatureSlot(595.28, 841.89, 2, 434, 705.7, 94, 16)
+]
 
-/** 흥국화재 「보험금 청구서」 1페이지 (595×842pt) — 사고일시는 한 칸에 날짜 전체를 넣는다. */
-const HEUNGKUK_FIRE: DefaultSlot[] = fromPt(595.0, 842.0, [
+/**
+ * 흥국화재 「보험금 청구서」 (6쪽, 595×842pt — 2~4쪽만 높이 841pt) — 사고일시는 한 칸에 날짜 전체를 넣는다.
+ * - 2·3·4·5쪽 '동의함 □' 13곳에 V체크(박스 9.4pt, 5쪽 8.7pt).
+ * - 1쪽·4쪽·5쪽 (서명) 5곳 본인·법정대리인 서명.
+ */
+const HEUNGKUK_FIRE: DefaultSlot[] = [
+  ...fromPt(595.0, 842.0, [
   { fieldKey: 'insuredName', x: 169.8, y: 119.5, size: 10, maxW: 102.3 },
-  { fieldKey: 'insuredBirth6', x: 399.8, y: 119.5, size: 10, maxW: 122.5 },
+  { fieldKey: 'insuredRrn', x: 399.8, y: 119.5, size: 10, maxW: 167.0 },
   { fieldKey: 'insuredPhone', x: 169.8, y: 141.5, size: 10, maxW: 102.3 },
   { fieldKey: 'accountHolder', x: 169.8, y: 186.5, size: 10, maxW: 102.3 }, // 보상관련 안내처 성명
   { fieldKey: 'insuredPhone', x: 169.8, y: 207.5, size: 10, maxW: 102.3 }, // 보상관련 안내처 연락처
@@ -281,8 +434,31 @@ const HEUNGKUK_FIRE: DefaultSlot[] = fromPt(595.0, 842.0, [
   { fieldKey: 'claimYYYY', x: 155.0, y: 733.5, size: 10, maxW: 46.0 },
   { fieldKey: 'claimMM', x: 220.0, y: 733.5, size: 10, maxW: 29.0 },
   { fieldKey: 'claimDD', x: 275.0, y: 733.5, size: 10, maxW: 31.0 },
-  { fieldKey: 'insuredName', x: 420.0, y: 733.5, size: 10, maxW: 120.0 }
-])
+  // '보험금 청구인' 뒤 빈칸(420~540pt)에 이름과 서명을 나란히 놓는다.
+  { fieldKey: 'insuredName', x: 420.0, y: 733.5, size: 10, maxW: 44.0 }
+  ]),
+  // 2·3·4쪽(높이 841pt) '동의함 □' 체크
+  checkSlot(595.0, 841.0, 1, 520.39, 492.86, 7.1),
+  checkSlot(595.0, 841.0, 1, 519.61, 606.74, 7.1),
+  checkSlot(595.0, 841.0, 1, 520.27, 739.94, 7.1),
+  checkSlot(595.0, 841.0, 2, 515.29, 496.46, 7.1),
+  checkSlot(595.0, 841.0, 2, 516.25, 602.66, 7.1),
+  checkSlot(595.0, 841.0, 2, 518.17, 713.3, 7.1),
+  checkSlot(595.0, 841.0, 3, 504.73, 363.38, 7.1),
+  checkSlot(595.0, 841.0, 3, 504.07, 434.54, 7.1),
+  checkSlot(595.0, 841.0, 3, 507.07, 622.7, 7.1),
+  checkSlot(595.0, 841.0, 3, 506.95, 654.5, 7.1),
+  checkSlot(595.0, 841.0, 3, 507.07, 721.7, 7.1),
+  // 5쪽(높이 842pt) '동의함 □' 체크
+  checkSlot(595.0, 842.0, 4, 502.79, 418.27, 6.6),
+  checkSlot(595.0, 842.0, 4, 503.79, 510.27, 6.6),
+  // 서명 5곳 — 1쪽 보험금 청구인, 4쪽 본인·법정대리인, 5쪽 본인·법정대리인
+  signatureSlot(595.0, 842.0, 0, 466, 729.6, 74, 20),
+  signatureSlot(595.0, 841.0, 3, 438, 742.0, 82, 14),
+  signatureSlot(595.0, 841.0, 3, 438, 757.4, 82, 14),
+  signatureSlot(595.0, 842.0, 4, 405, 580.8, 92, 15),
+  signatureSlot(595.0, 842.0, 4, 405, 606.8, 92, 15)
+]
 
 /**
  * 롯데손해보험 「보험금 청구서」 1페이지 (595×842pt)
@@ -305,10 +481,16 @@ const LOTTE_FIRE: DefaultSlot[] = fromPt(595.0, 842.0, [
   { fieldKey: 'claimDD', x: 324.0, y: 655.9, size: 8.5, maxW: 25.0 }
 ])
 
-/** 하나손해보험 「보험금청구서(상해/질병용)」 1페이지 (595.32×841.92pt) — 사고(발병)일은 한 칸에 날짜 전체를 넣는다. */
-const HANA_FIRE: DefaultSlot[] = fromPt(595.32, 841.92, [
+/**
+ * 하나손해보험 「보험금청구서(상해/질병용)」 (6쪽, 595.32×841.92pt) — 사고(발병)일은 한 칸에 날짜 전체를 넣는다.
+ * - 2·3·4·5쪽 '동의함 □' 11곳에 V체크(박스 9.05pt).
+ * - 1쪽 (인) 5곳(위임하는자·위임받는자·실명 확인·확인자·청구권자 서명) +
+ *   5쪽 서명 4곳(피보험자·법정대리인·보험수익자·법정대리인 1인 서명) 서명.
+ */
+const HANA_FIRE: DefaultSlot[] = [
+  ...fromPt(595.32, 841.92, [
   { fieldKey: 'insuredName', x: 146.1, y: 181.8, size: 9, maxW: 135.8 },
-  { fieldKey: 'insuredBirth6', x: 358.7, y: 181.8, size: 9, maxW: 210.3 },
+  { fieldKey: 'insuredRrn', x: 358.7, y: 181.8, size: 9, maxW: 205.8 },
   { fieldKey: 'insuredPhone', x: 358.7, y: 233.8, size: 9, maxW: 210.3 },
   { fieldKey: 'accidentDate', x: 103.5, y: 364.1, size: 9, maxW: 164.3 },
   { fieldKey: 'detail', x: 103.5, y: 381.25, size: 9, maxW: 462.5 },
@@ -321,13 +503,45 @@ const HANA_FIRE: DefaultSlot[] = fromPt(595.32, 841.92, [
   { fieldKey: 'claimYY', x: 88.0, y: 737.5, size: 10, maxW: 38.0 },
   { fieldKey: 'claimMM', x: 143.0, y: 737.5, size: 10, maxW: 39.0 },
   { fieldKey: 'claimDD', x: 198.0, y: 737.5, size: 10, maxW: 35.0 },
-  { fieldKey: 'insuredName', x: 418.0, y: 737.5, size: 10, maxW: 107.0 }
-])
+  // 청구권자 서명 칸(511~567pt) 앞까지 이름 폭을 줄인다(418~508).
+  { fieldKey: 'insuredName', x: 418.0, y: 737.5, size: 10, maxW: 90.0 }
+  ]),
+  // 2·3·4·5쪽 '동의함 □' 체크 (박스 9.05pt 정중앙) — 하나 양식은 라벨 오른쪽 네모가 '동의함' 칸이다.
+  // (라벨 왼쪽 468.85pt 박스는 '동의하지 않음' 칸)
+  checkSlot(595.32, 841.92, 1, 541.43, 389.78, 7.1),
+  checkSlot(595.32, 841.92, 1, 541.43, 452.13, 7.1),
+  checkSlot(595.32, 841.92, 1, 541.43, 544.83, 7.1),
+  checkSlot(595.32, 841.92, 2, 541.43, 546.53, 7.1),
+  checkSlot(595.32, 841.92, 2, 541.43, 611.88, 7.1),
+  checkSlot(595.32, 841.92, 2, 541.43, 703.5, 7.1),
+  checkSlot(595.32, 841.92, 3, 544.25, 480.13, 7.1),
+  checkSlot(595.32, 841.92, 3, 544.25, 544.0, 7.1),
+  checkSlot(595.32, 841.92, 4, 541.43, 282.05, 7.1),
+  checkSlot(595.32, 841.92, 4, 541.43, 333.08, 7.1),
+  checkSlot(595.32, 841.92, 4, 541.43, 401.68, 7.1),
+  // 서명 5곳 — 1쪽 위임하는자·위임받는자·실명 확인·확인자 칸과 청구권자 서명 칸
+  signatureSlot(595.32, 841.92, 0, 100.5, 566, 118.5, 15),
+  signatureSlot(595.32, 841.92, 0, 100.5, 583.5, 118.5, 15),
+  signatureSlot(595.32, 841.92, 0, 100.5, 600.5, 118.5, 15),
+  signatureSlot(595.32, 841.92, 0, 290.5, 600.5, 276, 15),
+  signatureSlot(595.32, 841.92, 0, 511.5, 725.5, 55.5, 25),
+  // 서명 4곳 — 5쪽 피보험자·법정대리인·보험수익자·법정대리인 1인 서명 칸
+  signatureSlot(595.32, 841.92, 4, 231, 447.5, 123, 19),
+  signatureSlot(595.32, 841.92, 4, 506, 447.5, 46.5, 19),
+  signatureSlot(595.32, 841.92, 4, 506, 468.5, 46.5, 18.5),
+  signatureSlot(595.32, 841.92, 4, 417, 488, 135, 26)
+]
 
-/** NH농협손해보험 「보험금 청구서」 1페이지 (595.44×841.68pt) */
-const NH_FIRE: DefaultSlot[] = fromPt(595.44, 841.68, [
+/**
+ * NH농협손해보험 「보험금 청구서」 (8쪽, 595.44×841.68pt)
+ * - 주민번호: 13칸 상자에 인쇄된 '-' 자리에 글자의 '-'가 오게 x 를 맞춘다.
+ * - 2·3·4·5쪽 '동의함 □' 11곳에 V체크(박스 28.3×25.5pt).
+ * - 1쪽 하단 서명 칸 1곳 + 5쪽 자필서명 2곳(보험금청구권자·법정대리인).
+ */
+const NH_FIRE: DefaultSlot[] = [
+  ...fromPt(595.44, 841.68, [
   { fieldKey: 'insuredName', x: 152.0, y: 169.55, size: 10, maxW: 117.7 },
-  { fieldKey: 'insuredBirth6', x: 355.4, y: 169.5, size: 9, maxW: 86.3 },
+  { fieldKey: 'insuredRrn', x: 414.29, y: 170.38, size: 9, maxW: 145.4 },
   { fieldKey: 'insuredPhone', x: 355.4, y: 273.35, size: 10, maxW: 201.2 },
   { fieldKey: 'accidentYY', x: 170.5, y: 460.5, size: 9, maxW: 11.3 },
   { fieldKey: 'accidentMM', x: 205.0, y: 460.5, size: 9, maxW: 28.0 },
@@ -342,7 +556,24 @@ const NH_FIRE: DefaultSlot[] = fromPt(595.44, 841.68, [
   { fieldKey: 'claimMM', x: 150.0, y: 703.2, size: 10, maxW: 19.0 },
   { fieldKey: 'claimDD', x: 183.0, y: 703.2, size: 10, maxW: 18.0 },
   { fieldKey: 'insuredName', x: 482.0, y: 703.2, size: 10, maxW: 33.0 }
-])
+  ]),
+  // 2·3·4·5쪽 '동의함 □' 체크 (박스 28.3×25.5pt 정중앙)
+  checkSlot(595.44, 841.68, 1, 500.15, 495.8, 17.8),
+  checkSlot(595.44, 841.68, 1, 500.15, 601.63, 17.8),
+  checkSlot(595.44, 841.68, 1, 500.15, 729.79, 17.8),
+  checkSlot(595.44, 841.68, 2, 490.5, 521.5, 17.8),
+  checkSlot(595.44, 841.68, 2, 490.5, 619.05, 17.8),
+  checkSlot(595.44, 841.68, 2, 490.5, 727.56, 17.8),
+  checkSlot(595.44, 841.68, 3, 500.8, 593.36, 17.8),
+  checkSlot(595.44, 841.68, 3, 500.8, 731.88, 17.8),
+  checkSlot(595.44, 841.68, 4, 499.86, 333.44, 17.8),
+  checkSlot(595.44, 841.68, 4, 499.86, 436.32, 17.8),
+  checkSlot(595.44, 841.68, 4, 499.86, 629.28, 17.8),
+  // 서명 3곳 — 1쪽 하단 서명 칸, 5쪽 보험금청구권자·법정대리인 자필서명 칸
+  signatureSlot(595.44, 841.68, 0, 527, 698, 33, 23),
+  signatureSlot(595.44, 841.68, 4, 158, 699.5, 205, 27),
+  signatureSlot(595.44, 841.68, 4, 366, 699.5, 208, 27)
+]
 
 /**
  * 보험사별 기본 위치 목록 — 보험사명은 normalizeInsurerName 기준 키로 비교한다.
@@ -389,12 +620,13 @@ function slotIdentity(s: { fieldKey: string; page?: number; xf: number; yf: numb
 }
 
 export function mergeClaimTemplate<T extends DefaultSlot>(saved: T[], defaults: DefaultSlot[]): DefaultSlot[] {
-  // DB손해보험 이전 버전의 저장 템플릿(주민번호 insuredBirth6)은 새 기본 배치(정렬된 1쪽 칸 +
-  // 주민번호 전체 insuredRrn + 2~5쪽 동의 체크·1·5쪽 서명)로 갈아탄다.
-  const dbMigrated =
+  // 손해보험 9곳(DB + 이번에 올린 8곳)의 이전 버전 저장 템플릿(주민번호 앞 6자리 insuredBirth6)은
+  // 새 기본 배치(주민번호 전체 insuredRrn + 동의함 체크 + 서명란)로 갈아탄다.
+  // — 생명보험 기본값에는 insuredRrn 이 없으므로 생명보험 저장본은 그대로 둔다.
+  const rrnMigrated =
     defaults.some((d) => d.fieldKey === 'insuredRrn') &&
     saved.some((s) => s.fieldKey === 'insuredBirth6' && (!s.kind || s.kind === 'text'))
-  const base = dbMigrated ? [] : saved
+  const base = rrnMigrated ? [] : saved
   const have = new Set(base.map((s) => slotIdentity(s)))
   return [...base, ...defaults.filter((d) => !have.has(slotIdentity(d)))]
 }
