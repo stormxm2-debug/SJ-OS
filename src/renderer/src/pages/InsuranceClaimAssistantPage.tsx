@@ -400,7 +400,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
   /**
    * [이 결과로 청구서 만들기 →] · [③ 청구서에서 PDF 만들기 →] — 고객·보험사·판독된 진료일/진단명/서류(files)를 공용 저장소에 넣고
-   * ③ 청구서 작성(claim-form) Step 4(동의·서명·최종 PDF)로 바로 이동한다.
+   * ③ 보험금 청구(claim-form) Step 4(동의·서명·최종 PDF)로 바로 이동한다.
    * selectedInsurers 를 넘기면 담보별 추천 카드에서 고른 보험사만 반영한다.
    */
   const makeClaimFromResult = (selectedInsurers?: string[]): void => {
@@ -447,7 +447,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           {[
             { n: 1, label: '영수증·진단서 올리기', sub: '사진·PDF 그대로' },
             { n: 2, label: 'AI 계산 버튼', sub: '한 번 누르면 끝' },
-            { n: 3, label: '청구서 작성으로 넘기기', sub: '③ 청구서 작성 Step 4' }
+            { n: 3, label: '보험금 청구로 넘기기', sub: '③ 보험금 청구 Step 4' }
           ].map((s, i) => {
             const done = stepNow > s.n
             const active = stepNow === s.n
@@ -982,7 +982,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             </button>
           </div>
 
-          {/* 결과 상단 — 이 분석 결과를 ③ 청구서 작성 Step 4로 바로 가져간다 */}
+          {/* 결과 상단 — 이 분석 결과를 ③ 보험금 청구 Step 4로 바로 가져간다 */}
           <button
             type="button"
             onClick={() => makeClaimFromResult()}
@@ -991,7 +991,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             이 결과로 청구서 만들기 <ArrowRight className="h-4 w-4" />
           </button>
           <p className="text-[12px] leading-5 text-[#64748b]">
-            고객·보험사({result.companies.length}곳)·판독된 진료일·진단명과 서류 {faxFiles.length}개가 ③ 청구서 작성 Step 4(동의·서명·최종 PDF)로
+            고객·보험사({result.companies.length}곳)·판독된 진료일·진단명과 서류 {faxFiles.length}개가 ③ 보험금 청구 Step 4(동의·서명·최종 PDF)로
             자동으로 넘어갑니다.
           </p>
 
@@ -1248,7 +1248,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             ) : null}
           </div>
 
-          {/* ③ 청구서 작성 Step 4 로 넘기기 — 담보별 추천 카드 + [③ 청구서에서 PDF 만들기 →] */}
+          {/* ③ 보험금 청구 Step 4 로 넘기기 — 담보별 추천 카드 + [③ 보험금 청구에서 PDF 만들기 →] */}
           <ClaimFaxPanel
             result={result}
             onOpenClaimForm={(selectedInsurers) => makeClaimFromResult(selectedInsurers)}

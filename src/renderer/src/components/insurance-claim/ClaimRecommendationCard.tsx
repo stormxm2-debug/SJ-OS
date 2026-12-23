@@ -50,9 +50,9 @@ export interface ClaimRecommendationCardProps {
   /** 청구 완료 체크 — insurerRecommendationKey 기준 */
   claimDone: Record<string, boolean>
   onToggleClaimDone: (insurerKey: string) => void
-  /** 일괄 저장 버튼 문구 재정의 — 청구비서 결과에서는 [③ 청구서에서 PDF 만들기 →] 로 연결한다. */
+  /** 일괄 저장 버튼 문구 재정의 — 청구비서 결과에서는 [③ 보험금 청구에서 PDF 만들기 →] 로 연결한다. */
   saveAllLabel?: string
-  /** 청구 완료 체크리스트 숨김(청구비서 결과의 핸드오프 모드 — 체크리스트는 ③ 청구서 Step 4 에서 동작). */
+  /** 청구 완료 체크리스트 숨김(청구비서 결과의 핸드오프 모드 — 체크리스트는 ③ 보험금 청구 Step 4 에서 동작). */
   hideChecklist?: boolean
 }
 
@@ -173,7 +173,7 @@ export default function ClaimRecommendationCard({
             담보마다 <b className="text-[#334155]">어느 보험사에 청구해야 하는지</b> 한눈에 봅니다. 보험사 이름을 눌러 원치
             않는 회사는 뺄 수 있고, 아래에서{' '}
             {saveAllLabel ? (
-              <b className="text-[#334155]">③ 청구서 작성으로 넘겨 보험사별 PDF를 저장</b>
+              <b className="text-[#334155]">③ 보험금 청구로 넘겨 보험사별 PDF를 저장</b>
             ) : (
               <b className="text-[#334155]">보험사별 PDF를 한 번에</b>
             )}{' '}

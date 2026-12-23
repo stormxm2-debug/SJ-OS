@@ -123,7 +123,7 @@ export default function FcQuickToolsPage(): JSX.Element {
   const { navigate } = useNavigation()
   const ws = useClaimWorkspace()
 
-  // 예전 링크·흐름(청구서 작성 요청)으로 이 화면에 들어오면 ③ 청구서 작성 독립 화면으로 자연스럽게 이어 준다.
+  // 예전 링크·흐름(청구서 작성 요청)으로 이 화면에 들어오면 ③ 보험금 청구 독립 화면으로 자연스럽게 이어 준다.
   useEffect(() => {
     if (getClaimWorkspaceState().formTabRequested > 0) navigate({ name: 'claim-form' })
   }, [ws.formTabRequested, navigate])
@@ -147,7 +147,7 @@ export default function FcQuickToolsPage(): JSX.Element {
             onClick={() => navigate({ name: 'claim-form' })}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff] px-3.5 py-2 text-[13.5px] font-bold text-[#1957c2] hover:border-[#2272eb]"
           >
-            <FileSignature className="h-4 w-4" /> ③ 청구서 작성으로 <ArrowRight className="h-3.5 w-3.5" />
+            <FileSignature className="h-4 w-4" /> ③ 보험금 청구로 <ArrowRight className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"

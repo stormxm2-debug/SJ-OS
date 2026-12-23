@@ -1168,7 +1168,7 @@ export default function ClaimFinderPage(): JSX.Element {
               data-testid="to-claim-form"
               className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2 text-[14.5px] font-extrabold text-white shadow-[0_2px_10px_rgba(34,114,235,0.22)] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
             >
-              청구서 작성 <ArrowRight className="h-4 w-4" />
+              보험금 청구 <ArrowRight className="h-4 w-4" />
             </button>
             <span className="w-full text-[11.5px] text-[#64748b] sm:w-auto">
               {customer?.name ?? '고객 미선택'} · 보험사 {claimInsurers.length}곳

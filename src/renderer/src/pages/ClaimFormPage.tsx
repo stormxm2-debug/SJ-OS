@@ -41,7 +41,7 @@ import {
 import { buildClaimFormItemsForForm, findClaimForm } from '@renderer/services/insurance-claim/claimFormFill'
 
 /**
- * ③ 청구서 작성 — 4단계 청구서 작성 독립 화면 (라우트 `claim-form`, 2026-12-23 PR 3).
+ * ③ 보험금 청구 — 4단계 보험금 청구서 작성 독립 화면 (라우트 `claim-form`, 2026-12-23 PR 3).
  *
  * 1) 정보 → 2) 보험사 → 3) 서류·분석 → 4) 동의·서명·최종 PDF.
  * 원래 설계사 1분 도구(FcQuickToolsPage) 안의 탭이었던 것을 보험금 허브 ③ 으로 독립시켰다.
@@ -84,7 +84,7 @@ export default function ClaimFormPage(): JSX.Element {
 
   // 비민감 항목만 기존 localStorage 초안(fc-tools-claim)으로 왕복한다.
   // 주민 뒷자리(rrnBack)·서명(signatureDataUrl)·첨부 서류(attachedFiles)는 메모리 전용이라 초안에 넣지 않는다.
-  // 청구비서의 [이 결과로 청구서 만들기 →]·보험금 발굴의 [청구서 작성 →] 로 막 들어온 경우에는
+  // 청구비서의 [이 결과로 청구서 만들기 →]·보험금 발굴의 [보험금 청구 →] 로 막 들어온 경우에는
   // 방금 넣은 값을 옛 초안으로 덮지 않게 복원을 한 번 건넌다.
   const skipDraftRestoreOnce = useRef(getClaimWorkspaceState().formTabRequested > 0)
   const claimDraft = claimDraftFromWorkspace(ws)
@@ -268,7 +268,7 @@ export default function ClaimFormPage(): JSX.Element {
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
             <FileSignature className="h-5 w-5 text-[#2272eb]" />
           </span>
-          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">③ 청구서 작성</h1>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">③ 보험금 청구</h1>
           <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">정보 → 보험사 → 서류·분석 → 동의·서명·PDF</span>
         </div>
         <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">

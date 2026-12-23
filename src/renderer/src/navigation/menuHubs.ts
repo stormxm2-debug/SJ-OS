@@ -119,12 +119,12 @@ export const MENU_HUBS: MenuHub[] = [
     key: 'hub-claim',
     label: '보험금',
     icon: ReceiptText,
-    // 2026-12-23 전격 개편(PR 3): 1겹 3칸 완성 — ① 보험금 발굴 → ② 청구비서 → ③ 청구서 작성.
+    // 2026-12-23 전격 개편(PR 3): 1겹 3칸 완성 — ① 보험금 발굴 → ② 청구비서 → ③ 보험금 청구.
     // (가족 간병인은 보험금과 무관하므로 허브에서 빼고 '전체 메뉴'에 한 번만 남긴다)
     members: [
       v('claim-finder', '① 보험금 발굴'),
       v('claim-assistant', '② 청구비서 (AI 계산)'),
-      v('claim-form', '③ 청구서 작성')
+      v('claim-form', '③ 보험금 청구')
     ]
   },
   {
