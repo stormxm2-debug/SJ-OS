@@ -5,6 +5,7 @@ import CoverageNextSteps from '@renderer/components/coverage/CoverageNextSteps'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import InsuranceHubBar from '@renderer/components/insurance-hub/InsuranceHubBar'
+import HubModeSwitch, { UNDERWRITING_MODE_OPTIONS } from '@renderer/components/coverage/HubModeSwitch'
 import { getHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
 import { setUnderwritingPrefill } from '@renderer/services/underwriting-ai/underwritingPrefill'
 import { setPlanRequestPrefill } from '@renderer/services/commercial/planRequestPrefill'
@@ -203,6 +204,8 @@ export default function ExceptionDiseasePage(): JSX.Element {
 
   return (
     <div className="space-y-5">
+      {/* 인수·심사 ① 인수기준·예외질환 — 질병별 인수 기준 | 유병자 예외질환 (2026-12-24 PR A) */}
+      <HubModeSwitch active="disease-exceptions" options={UNDERWRITING_MODE_OPTIONS} label="인수기준·예외질환 모드" />
       {/* 보험 허브 — 도구 이동 + 작업 중 고객 공유 */}
       <InsuranceHubBar current="disease-exceptions" />
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Upload, FileText, Trash2, Download, RotateCcw, FileSpreadsheet, CheckSquare, Square, Sparkles, FileSignature, Layers } from 'lucide-react'
 import CoverageNextSteps, { HubCustomerChip, ProposalWorkspaceLoader } from '@renderer/components/coverage/CoverageNextSteps'
+import HubModeSwitch, { COMBO_MODE_OPTIONS } from '@renderer/components/coverage/HubModeSwitch'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { addProposalFiles } from '@renderer/services/commercial/proposalWorkspaceStore'
 import { setPlanRequestPrefill } from '@renderer/services/commercial/planRequestPrefill'
@@ -1478,13 +1479,15 @@ export default function HospitalCoveragePage(): JSX.Element {
 
   return (
     <div className="space-y-4 pb-16">
+      {/* 보장분석 ③ 복합설계·담보 비교 — 최저가 복합설계 | 담보 합산·입원금 표 (2026-12-24 PR A) */}
+      <HubModeSwitch active="hospital-coverage" options={COMBO_MODE_OPTIONS} label="복합설계·담보 비교 모드" />
       {/* 헤더 */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
             <FileSpreadsheet className="h-5 w-5 text-[#2272eb]" />
           </span>
-          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">제안서 담보 합산</h1>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">담보 합산·입원금 표</h1>
           <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[12px] font-bold text-[#1b64da]">
             제안서 {docs.length}건 · 담보 {checkedCount}/{itemCount}
           </span>

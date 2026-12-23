@@ -39,6 +39,8 @@ import { listCustomers } from '@renderer/services/commercial/customerService'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
 import { getHubCustomer, setHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
 import InsuranceHubBar from '@renderer/components/insurance-hub/InsuranceHubBar'
+import FirstConsultScriptCards from '@renderer/components/insurance-analysis/FirstConsultScriptCards'
+import { buildFirstConsultCards } from '@renderer/services/insurance-analysis-ai/firstConsultScripts'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 import { copyText } from '@renderer/services/share/clipboard'
 import { setPlanRequestPrefill } from '@renderer/services/commercial/planRequestPrefill'
@@ -263,6 +265,12 @@ export default function InsuranceAnalysisPage(): JSX.Element {
 
   const stepNow = phase === 'input' ? 1 : phase === 'analyzing' ? 2 : 3
 
+  /** 부족·공백 담보별 화법 3종 카드 — AI scripts 가 없어도 템플릿으로 항상 만들어진다 */
+  const consultCards = useMemo(
+    () => (result ? buildFirstConsultCards({ gaps: result.gaps, categories: result.categories }) : []),
+    [result]
+  )
+
   return (
     <div className="space-y-5">
       <InsuranceHubBar current="insurance-analysis" />
@@ -272,7 +280,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
           <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#c6982f]/15 blur-2xl" />
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6c877]/40 bg-[#c6982f]/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#e6c877]">
-              <ShieldCheck className="h-3 w-3" /> AI 부족보장 분석 · Claude
+              <ShieldCheck className="h-3 w-3" /> 첫 상담 증권분석 · Claude
             </span>
             {result && phase === 'result' ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
@@ -280,17 +288,18 @@ export default function InsuranceAnalysisPage(): JSX.Element {
               </span>
             ) : null}
           </div>
-          <h1 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">AI 부족보장 분석</h1>
+          <h1 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">첫 상담 증권분석</h1>
           <p className="mt-1.5 max-w-2xl text-[13px] leading-6" style={{ color: 'rgba(203,213,225,0.92)' }}>
+            <b className="text-[#e6c877]">새 제안서 없이 기존 증권만으로 공백·화법·위험 시나리오 한 번에!</b>{' '}
             고객 <b className="text-[#e6c877]">증권을 올리면</b> AI가 담보를 전부 읽어{' '}
-            <b className="text-[#e6c877]">카테고리별 보장현황·공백·적정성</b>과 <b className="text-white">보완 제안</b>까지 정리합니다.
-            보험금 계산이 아니라 <b className="text-white">"뭐가 부족하고 뭘 제안할까"</b>에 초점을 둡니다.
+            <b className="text-[#e6c877]">카테고리별 보장현황·공백</b>과, 고객에게 바로 던질 <b className="text-white">🔥 강력한·💬 부드러운 화법</b>,
+            화면으로 보여 줄 <b className="text-white">⚠️ 위험 시나리오</b>까지 정리합니다.
           </p>
           <div className="mt-4 flex items-center gap-2">
             {[
               { n: 1, label: '증권 업로드' },
-              { n: 2, label: 'AI 부족보장 분석' },
-              { n: 3, label: '공백·제안' }
+              { n: 2, label: '첫 상담 증권분석' },
+              { n: 3, label: '공백·화법·시나리오' }
             ].map((s, i) => (
               <div key={s.n} className="flex items-center gap-2">
                 {i > 0 ? <div className="h-px w-4 bg-white/20 sm:w-8" /> : null}
@@ -315,7 +324,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
           {disabled ? (
             <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-6 text-sky-800">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>지금은 AI 부족보장 분석을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요. 계속 안 되면 관리자에게 알려 주세요.</span>
+              <span>지금은 첫 상담 증권분석을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요. 계속 안 되면 관리자에게 알려 주세요.</span>
             </div>
           ) : null}
           {error ? (
@@ -458,7 +467,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
               onClick={() => void run()}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-3 text-sm font-bold text-[#e6c877] shadow-md transition hover:brightness-125"
             >
-              <ShieldCheck className="h-4 w-4" /> AI 부족보장 분석 시작
+              <ShieldCheck className="h-4 w-4" /> 첫 상담 증권분석 시작
             </button>
             <p className="mt-2 text-center text-[11px] text-slate-500">분석에 30초~1분 정도 걸립니다. 증권은 저장 전까지 서버에 남지 않습니다.</p>
           </div>
@@ -549,6 +558,19 @@ export default function InsuranceAnalysisPage(): JSX.Element {
                   </div>
                 ))}
               </div>
+            </div>
+          ) : null}
+
+          {/* 공백 담보별 화법 3종 (2026-12-24 PR A) — 강력한 화법 · 부드러운 화법 · 위험 시나리오 */}
+          {consultCards.length > 0 ? (
+            <div className="rounded-2xl border border-slate-800 bg-[#f8fafc] p-4 shadow-sm sm:p-5">
+              <h3 className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-100">
+                <Sparkles className="h-4 w-4 text-[#b0821f]" /> 공백별 고객 화법 3종 — 바로 복사해서 고객에게
+              </h3>
+              <p className="mb-3 mt-1 text-[12px] leading-5 text-slate-500">
+                🔥 강력한 화법 · 💬 부드러운 화법은 [복사]로 카톡에 그대로 붙여 넣고, ⚠️ 경고 카드는 그대로 고객에게 화면으로 보여 주세요.
+              </p>
+              <FirstConsultScriptCards cards={consultCards} />
             </div>
           ) : null}
 

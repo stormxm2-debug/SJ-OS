@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Copy, Download, FileText, Loader2, Plus, RotateCcw, Share2, Trash2, X, ArrowRightLeft } from 'lucide-react'
 import CoverageNextSteps, { HubCustomerChip, ProposalWorkspaceLoader } from '@renderer/components/coverage/CoverageNextSteps'
+import HubModeSwitch, { COMBO_MODE_OPTIONS } from '@renderer/components/coverage/HubModeSwitch'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { addProposalFiles } from '@renderer/services/commercial/proposalWorkspaceStore'
 import { documentLines, extractPdfPages, parseCoverageTable, type RowBox } from '@renderer/services/commercial/proposalParser'
@@ -234,6 +235,8 @@ export default function ComboDesignPage(): JSX.Element {
 
   return (
     <div className="mx-auto max-w-3xl space-y-3 pb-24 text-[#0e1e3a]">
+      {/* 보장분석 ③ 복합설계·담보 비교 — 최저가 복합설계 | 담보 합산·입원금 표 (2026-12-24 PR A) */}
+      <HubModeSwitch active="combo-design" options={COMBO_MODE_OPTIONS} label="복합설계·담보 비교 모드" />
       <div className="flex items-start justify-between gap-2 px-1">
         <div className="min-w-0">
           <h1 className="text-[22px] font-extrabold leading-snug text-[#0e1e3a]">최저가 복합설계</h1>

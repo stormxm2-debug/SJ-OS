@@ -20,6 +20,7 @@ import {
 } from '@renderer/services/underwriting/underwritingService'
 import { getHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
 import InsuranceHubBar from '@renderer/components/insurance-hub/InsuranceHubBar'
+import HubModeSwitch, { UNDERWRITING_MODE_OPTIONS } from '@renderer/components/coverage/HubModeSwitch'
 
 /**
  * 예외질병 인수 가이드 — 질병을 검색하면 12개 보험사별 인수 기준(표준인수/유병자플랜/
@@ -219,9 +220,11 @@ export default function UnderwritingGuidePage(): JSX.Element {
 
   return (
     <div className="space-y-4">
+      {/* 인수·심사 ① 인수기준·예외질환 — 질병별 인수 기준 | 유병자 예외질환 (2026-12-24 PR A) */}
+      <HubModeSwitch active="underwriting" options={UNDERWRITING_MODE_OPTIONS} label="인수기준·예외질환 모드" />
       <InsuranceHubBar current="underwriting" />
       <Card
-        title="질병별 인수 가이드"
+        title="질병별 인수 기준"
         action={
           admin ? (
             <button
