@@ -119,7 +119,7 @@ export default function FirstConsultScriptCards({ cards }: { cards: FirstConsult
               className="mt-3 overflow-hidden rounded-2xl border-2 border-rose-300 bg-gradient-to-br from-[#7f1d1d] to-[#3b0a0a] text-white"
             >
               <div className="flex items-center justify-between gap-2 px-4 pt-3">
-                <span className="text-[12px] font-bold text-rose-100">⚠️ {CONSULT_LABELS.scenario}</span>
+                <span className="text-[12px] font-bold text-[#fecdd3]">⚠️ {CONSULT_LABELS.scenario}</span>
                 <button
                   type="button"
                   onClick={() => setPresenting(card)}
@@ -131,8 +131,8 @@ export default function FirstConsultScriptCards({ cards }: { cards: FirstConsult
               <div className="px-4 pb-4 pt-2">
                 <div className="text-[20px] font-extrabold leading-snug text-white sm:text-[24px]">{card.headline}</div>
                 <p className="mt-2 text-[15px] leading-7 text-rose-50 sm:text-[16px]">{card.scenario}</p>
-                <div className="mt-3 rounded-xl bg-white/10 px-3 py-2.5 text-[13px] leading-6 text-amber-100">
-                  <b className="text-amber-200">권장 보완 방향</b> · {card.action}
+                <div className="mt-3 rounded-xl bg-white/10 px-3 py-2.5 text-[13px] leading-6 text-[#fef3c7]">
+                  <b className="text-[#fcd34d]">권장 보완 방향</b> · {card.action}
                 </div>
               </div>
             </div>
@@ -150,7 +150,7 @@ export default function FirstConsultScriptCards({ cards }: { cards: FirstConsult
           className="fixed inset-0 z-[200] flex flex-col bg-[#3b0a0a] p-5 text-white sm:p-10"
         >
           <div className="flex items-start justify-between gap-3">
-            <span className="text-[13px] font-bold text-rose-200">⚠️ {CONSULT_LABELS.scenario} · {presenting.title}</span>
+            <span className="text-[13px] font-bold text-[#fecdd3]">⚠️ {CONSULT_LABELS.scenario} · {presenting.title}</span>
             <button
               type="button"
               onClick={(e) => {
@@ -165,11 +165,11 @@ export default function FirstConsultScriptCards({ cards }: { cards: FirstConsult
           <div className="flex flex-1 flex-col justify-center gap-5 sm:gap-7" onClick={(e) => e.stopPropagation()}>
             <div className="text-[30px] font-black leading-tight text-white sm:text-[52px]">{presenting.headline}</div>
             <p className="max-w-5xl text-[20px] leading-9 text-rose-50 sm:text-[30px] sm:leading-[1.55]">{presenting.scenario}</p>
-            <div className="max-w-5xl rounded-2xl bg-white/10 px-5 py-4 text-[17px] leading-8 text-amber-100 sm:text-[24px] sm:leading-10">
-              <b className="text-amber-200">권장 보완 방향</b> · {presenting.action}
+            <div className="max-w-5xl rounded-2xl bg-white/10 px-5 py-4 text-[17px] leading-8 text-[#fef3c7] sm:text-[24px] sm:leading-10">
+              <b className="text-[#fcd34d]">권장 보완 방향</b> · {presenting.action}
             </div>
           </div>
-          <div className="text-center text-[12px] text-rose-200/70">화면을 누르거나 [닫기]를 눌러 돌아갑니다</div>
+          <div className="text-center text-[12px] text-[#fda4af]">화면을 누르거나 [닫기]를 눌러 돌아갑니다</div>
         </div>
       ) : null}
     </>
