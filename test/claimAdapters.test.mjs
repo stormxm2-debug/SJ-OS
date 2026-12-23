@@ -18,7 +18,7 @@ async function load(src) {
   return import(file)
 }
 
-const { treatmentsFromHealthRecordResult, coverageCategoryOf, contractsFromCoverageAnalysis, attachPolicyTerms } = await load(
+const { treatmentsFromHealthRecordResult, coverageCategoryOf, contractsFromCoverageAnalysis, contractsFromBAAnalysis, attachPolicyTerms } = await load(
   'src/renderer/src/services/claim-finder/adapters.ts'
 )
 
@@ -232,4 +232,86 @@ test('상품 단위 매칭: 같은 보험사 다른 상품 약관은 적용 안 
   assert.equal(same.matched, 1)
   assert.equal(same.contracts[0].coverages[0].waitingDays, 90)
   assert.ok(!sameProduct('일반', 'KB 탑클래스 3.N.5 초경증 간편건강보험'), '너무 짧은 상품명은 매칭 안 함')
+})
+
+// ── 보장분석표 저장본(coverage_ba_analyses) → Contract[] ─────────────────────────
+
+test('보장분석표 저장본 → 계약: 기존(before) 문서만, 제안서(after)는 제외, 만원→원 환산', () => {
+  const saved = {
+    id: 'ba-1',
+    customerName: '홍길동',
+    docs: [
+      {
+        id: 'd-before',
+        fileName: 'KB 보장분석.pdf',
+        kind: 'before',
+        insurer: 'KB손해보험',
+        product: 'KB 종합건강보험',
+        contractDate: '2020-05-01',
+        items: [
+          { category: '암진단', label: '일반암진단비', amountText: '3,000만원', amountManwon: 3000 },
+          { category: '입원비', label: '질병입원일당', amountText: '3만원', amountManwon: 3 },
+          { category: '기타', label: '운전자벌금', amountText: '1,000만원', amountManwon: 1000 }
+        ]
+      },
+      {
+        id: 'd-after',
+        fileName: '제안서.pdf',
+        kind: 'after',
+        insurer: '삼성화재',
+        items: [{ category: '암진단', label: '암진단비', amountManwon: 5000 }]
+      }
+    ]
+  }
+  const { contracts, warnings } = contractsFromBAAnalysis(saved)
+  assert.equal(contracts.length, 1)
+  assert.equal(contracts[0].insurer, 'KB손해보험')
+  assert.equal(contracts[0].productName, 'KB 종합건강보험')
+  assert.equal(contracts[0].contractDate, '20200501')
+  assert.equal(contracts[0].coverages.length, 3)
+  const cancer = contracts[0].coverages[0]
+  assert.equal(cancer.name, '일반암진단비')
+  assert.equal(cancer.category, 'diagnosis')
+  assert.equal(cancer.subscribedAmount, 30000000) // 3,000만원 → 원
+  assert.equal(cancer.clauseId, null)
+  assert.equal(cancer.verifiedPayoutAmount, null)
+  assert.equal(cancer.startDate, '20200501')
+  assert.equal(cancer.dedupeGroup, 'CI')
+  const daily = contracts[0].coverages[1]
+  assert.equal(daily.category, 'hospitalization_daily')
+  assert.equal(daily.dedupeGroup, 'HOSPITAL_DAILY')
+  assert.equal(contracts[0].coverages[2].category, 'other')
+  assert.equal(warnings.length, 0)
+})
+
+test('보장분석표 저장본: 담보명만으로 분류 안 되면 카테고리로 보조 분류', () => {
+  const { contracts } = contractsFromBAAnalysis({
+    id: 'ba-2',
+    docs: [{ id: 'd1', kind: 'before', insurer: 'DB손해보험', contractDate: '20210501', items: [{ category: '실손의료비', label: '특약A', amountManwon: 100 }] }]
+  })
+  assert.equal(contracts.length, 1)
+  assert.equal(contracts[0].coverages[0].category, 'actual_loss')
+  assert.equal(contracts[0].coverages[0].subscribedAmount, 1000000)
+})
+
+test('보장분석표 저장본: 계약일 없으면 warning, 빈 문서는 계약 미생성', () => {
+  const { contracts, warnings } = contractsFromBAAnalysis({
+    id: 'ba-3',
+    docs: [
+      { id: 'd1', kind: 'before', insurer: '메리츠화재', items: [{ category: '암진단', label: '암진단비', amountManwon: 2000 }] },
+      { id: 'd2', kind: 'before', insurer: '흥국화재', items: [] }
+    ]
+  })
+  assert.equal(contracts.length, 1)
+  assert.equal(contracts[0].contractDate, null)
+  assert.ok(warnings.some((w) => w.includes('계약일 미확인')))
+})
+
+test('보장분석표 저장본 빈/오류 입력 · 제안서만 있는 경우 → 빈 계약 + warning', () => {
+  assert.deepEqual(contractsFromBAAnalysis(null).contracts, [])
+  assert.ok(contractsFromBAAnalysis(null).warnings.length >= 1)
+  assert.deepEqual(contractsFromBAAnalysis({ docs: [] }).contracts, [])
+  const afterOnly = contractsFromBAAnalysis({ id: 'ba-4', docs: [{ id: 'a1', kind: 'after', items: [{ label: '암진단비', amountManwon: 3000 }] }] })
+  assert.deepEqual(afterOnly.contracts, [])
+  assert.ok(afterOnly.warnings.some((w) => w.includes('기존(이전)')))
 })
