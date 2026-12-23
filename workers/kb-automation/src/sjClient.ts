@@ -3,6 +3,8 @@ import {
   REGISTRATION_CONSENT_KB_TARGET,
   REGISTRATION_FAX_DEFAULTS
 } from '../../../src/shared/insurance/registrationConsentFax'
+import { normalizeKoreanPhoneNumber } from '../../../src/shared/phone'
+import { checkPreConsentRow, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
 
 /**
@@ -51,6 +53,21 @@ export interface OtpRow {
   created_at: string
   expires_at: string
   insurer?: string | null
+}
+
+/** 고객 서명 조회 결과 — none: 아직 안 받음 · faxed: 팩스 접수 후 KB 승인 대기 · invalid: 쓸 수 없거나 조회 실패 */
+export type PreConsentLookup =
+  | { status: 'ok'; consent: PreConsent }
+  | { status: 'none' }
+  | { status: 'faxed' }
+  | { status: 'invalid'; reason: string }
+
+/** 이 요청을 지금 처리하지 않는 이유 — 서명이 준비됐으면 null. 시험 실행도 같은 기준을 쓴다. */
+export function consentHoldReason(lookup: PreConsentLookup): string | null {
+  if (lookup.status === 'ok') return null
+  if (lookup.status === 'faxed') return '동의서 팩스 접수 완료 — KB 승인을 기다리는 중입니다.'
+  if (lookup.status === 'none') return '고객 서명 대기 — SJ 앱에서 서명을 받으면 바로 진행합니다.'
+  return `${lookup.reason} 서명을 확인할 때까지 보류합니다.`
 }
 
 /** customer_registrations 원문 행 → 워커 모델 */
@@ -252,6 +269,47 @@ export function createSjClient(deps: SjClientDeps) {
     },
 
     /**
+     * 직원 휴대폰의 SJ 앱에서 받은 이 고객의 동의·서명 (registration_pre_consents).
+     * ⚠ 서명 값은 절대 로그에 찍지 않는다.
+     */
+    async fetchPreConsent(reg: Pick<KbRegistration, 'id' | 'customerName'>): Promise<PreConsentLookup> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const failed = (e: { message?: string }): PreConsentLookup => ({
+        status: 'invalid',
+        reason: `고객 서명 조회 실패: ${e.message ?? '알 수 없는 오류'}`
+      })
+      const state = await client.from('customer_registrations').select('consent_faxed_at').eq('id', reg.id).limit(1)
+      if (state.error) return failed(state.error)
+      if (state.data?.[0]?.consent_faxed_at) return { status: 'faxed' }
+      const { data, error } = await client
+        .from('registration_pre_consents')
+        .select('registration_id, signer_name, agreed_items, signature_png, signed_at')
+        .eq('registration_id', reg.id)
+        .limit(1)
+      if (error) return failed(error)
+      const row = (data as Record<string, unknown>[] | null)?.[0]
+      if (!row) return { status: 'none' }
+      const checked = checkPreConsentRow(row, reg.customerName)
+      return checked.ok ? { status: 'ok', consent: checked.consent } : { status: 'invalid', reason: checked.reason }
+    },
+
+    /**
+     * 동의서 팩스 접수 표시 — SJ 앱에 'KB 승인 대기'로 보이고, 저장된 고객 서명은 DB 트리거가 지운다.
+     * DRY_RUN=true 이면 아무것도 하지 않는다.
+     */
+    async markConsentFaxed(registrationId: string): Promise<MarkResult> {
+      if (dryRun) return { ok: true, skipped: true }
+      if (!client) return { ok: false, error: 'Supabase 클라이언트가 연결되지 않았습니다.' }
+      const { data, error } = await client
+        .from('customer_registrations')
+        .update({ consent_faxed_at: now().toISOString() })
+        .eq('id', registrationId)
+        .select('id')
+      if (error) return { ok: false, error: `팩스 접수 표시 실패: ${error.message ?? '알 수 없는 오류'}` }
+      return (data as unknown[] | null)?.length ? { ok: true } : { ok: false, error: '팩스 접수 표시 실패: 바뀐 요청이 없습니다.' }
+    },
+
+    /**
      * sinceIso 이후에 수신된 살아 있는 OTP 를 기다린다.
      * ⚠ 반환된 code 는 절대 로그에 찍지 않는다 — 호출자만 입력칸에 넣는다.
      */
@@ -445,11 +503,50 @@ export function createSjClient(deps: SjClientDeps) {
 
 export type SjClient = ReturnType<typeof createSjClient>
 
+export type StaffCredentials = { phone: string; password: string } | { email: string; password: string }
+
+/** SJ-OS 로그인 값 — 앱 로그인 화면과 같은 규칙으로 휴대폰 번호(+8210…)를 만든다. 휴대폰이 이메일보다 우선. */
+export function buildStaffCredentials(input: {
+  staffPhone?: string
+  staffEmail?: string
+  staffPassword: string
+}): StaffCredentials {
+  const password = input.staffPassword
+  if (input.staffPhone && password) {
+    const phone = normalizeKoreanPhoneNumber(input.staffPhone)
+    if (!phone.ok || !phone.value) {
+      throw new Error('.env 의 SJ_STAFF_PHONE 형식이 올바르지 않습니다. 010 으로 시작하는 휴대폰 번호를 넣어 주세요.')
+    }
+    return { phone: phone.value, password }
+  }
+  if (input.staffEmail && password) return { email: input.staffEmail, password }
+  throw new Error('SJ_STAFF_PHONE / SJ_STAFF_PASSWORD 가 .env 에 없습니다. SJ-OS 계정으로 로그인해야 합니다.')
+}
+
+/**
+ * SJ-OS 로그인 실패 원인 안내. gate 는 앱 로그인 화면이 쓰는 phone_login_gate 결과
+ * (not-registered · inactive · needs-setup · attempt), 확인하지 못했으면 null.
+ * ⚠ 번호·암호 값은 넣지 않는다. ('비밀번호 …' 는 로그 마스킹에 걸려 문장이 깨지므로 '암호'로 적는다.)
+ */
+export function explainStaffLoginFailure(gate: string | null, password: string): string {
+  if (gate === 'not-registered') return 'SJ_STAFF_PHONE 번호가 SJ-OS 에 등록되어 있지 않습니다. 앱에 로그인할 때 쓰는 번호인지 확인해 주세요.'
+  if (gate === 'inactive') return 'SJ_STAFF_PHONE 번호는 SJ-OS 에서 비활성 상태인 계정입니다. 관리자에게 문의해 주세요.'
+  if (gate === 'needs-setup') return 'SJ_STAFF_PHONE 번호는 아직 SJ-OS 암호를 만들지 않았거나 재설정 중입니다. 앱에서 암호를 먼저 만들어 주세요.'
+  if (gate !== 'attempt') return '로그인 번호 또는 암호가 맞지 않습니다.'
+  const followsPolicy = password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password)
+  return (
+    '번호는 SJ-OS 에 등록되어 있습니다. .env 의 SJ-OS 암호가 앱 로그인 암호와 다릅니다.' +
+    (followsPolicy ? '' : ' (입력된 값이 SJ-OS 암호 규칙인 영문+숫자 8자 이상이 아닙니다 — 다른 암호를 넣었을 수 있습니다.)') +
+    (/\s|#/.test(password) ? ' (입력된 값에 공백이나 # 이 들어 있습니다 — 값 뒤에 설명을 붙였다면 지워 주세요.)' : '')
+  )
+}
+
 /** Supabase JS 로 실제 클라이언트를 만든다 (동적 import — 테스트 번들에서 supabase-js 가 필요 없게). */
 export async function connectSjClient(opts: {
   supabaseUrl: string
   supabaseAnonKey: string
-  staffEmail: string
+  staffPhone?: string
+  staffEmail?: string
   staffPassword: string
   dryRun: boolean
   functionsUrl?: string
@@ -463,15 +560,18 @@ export async function connectSjClient(opts: {
   })
   let userId: string | null = null
   if (opts.login !== false) {
-    if (!opts.staffEmail || !opts.staffPassword) {
-      throw new Error('SJ_STAFF_EMAIL / SJ_STAFF_PASSWORD 가 .env 에 없습니다. SJ-OS 계정으로 로그인해야 합니다.')
-    }
-    const { data, error } = await client.auth.signInWithPassword({
-      email: opts.staffEmail,
-      password: opts.staffPassword
-    })
+    const credentials = buildStaffCredentials(opts)
+    const { data, error } = await client.auth.signInWithPassword(credentials)
     if (error || !data?.session) {
-      throw new Error(`SJ-OS 로그인 실패: ${error?.message ?? '세션 없음'}`)
+      let hint = ''
+      if ('phone' in credentials && error?.message === 'Invalid login credentials') {
+        const gate = await client.rpc('phone_login_gate', { p_phone: credentials.phone }).then(
+          (r: { data?: unknown; error?: unknown }) => (r.error ? null : String(r.data ?? '')),
+          () => null
+        )
+        hint = ` — ${explainStaffLoginFailure(gate, credentials.password)}`
+      }
+      throw new Error(`SJ-OS 로그인 실패: ${error?.message ?? '세션 없음'}${hint}`)
     }
     userId = data.session.user?.id ?? null
   }

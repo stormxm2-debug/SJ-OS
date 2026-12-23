@@ -18,6 +18,7 @@ import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorag
 import { ensureWebPushSubscription, webPushSupported } from '@renderer/services/push/webPush'
 import KbRegistrationConsentPanel from '@renderer/components/customer/KbRegistrationConsentPanel'
 import { isKbNonlifeRegistration } from '@renderer/services/insurance-claim/registrationConsentDefaults'
+import KbPreConsentStatus from '@renderer/components/customer/KbPreConsentStatus'
 
 /**
  * 총무 상황판 — FC가 고객등록을 저장하면 여기에 카드로 올라온다.
@@ -304,8 +305,9 @@ export default function BackOfficeDeskPage(): JSX.Element {
                     ))}
                   </div>
                   {canProcess && isKbNonlifeRegistration(r.insurers) ? (
-                    <KbRegistrationConsentPanel customerId={r.customerId} customerName={r.customerName} />
+                    <KbRegistrationConsentPanel reg={r} />
                   ) : null}
+                  {!canProcess && isKbNonlifeRegistration(r.insurers) ? <KbPreConsentStatus reg={r} /> : null}
                   {canProcess ? <CustomerInfoBox info={r.customer} /> : null}
                   {r.note && !editing ? (
                     <p className="mt-1.5 rounded-lg bg-white px-2.5 py-1.5 text-[12px] text-slate-300">📝 {canProcess ? '최근 메모' : '총무 메모'}: {r.note}</p>

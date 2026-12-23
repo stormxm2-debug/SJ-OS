@@ -6,7 +6,9 @@ import fontkit from '@pdf-lib/fontkit'
 import { fitClaimText } from '../../../src/renderer/src/services/files/pdfTextLayout'
 import {
   buildRegistrationConsentValues,
-  buildRegistrationConsentItems
+  buildRegistrationConsentItems,
+  slotsForAgreedItems,
+  PROTECTED_CONSENT_PDF_MESSAGE
 } from '../../../src/renderer/src/services/insurance-claim/registrationConsentForm'
 import { REGISTRATION_CONSENT_SLOTS } from '../../../src/renderer/src/services/insurance-claim/registrationConsentDefaults'
 import type { FillItem } from '../../../src/renderer/src/services/files/pdfFill'
@@ -29,9 +31,11 @@ export interface StampConsentOptions {
   date?: Date | string
   /** 동의함 9곳 V체크 (기본 true) */
   consentChecks?: boolean
-  /** 고객 서명 PNG 파일 경로 (선택) */
-  signaturePngPath?: string | null
-  /** 서명 PNG 바이트 직접 전달 (선택 — 테스트용) */
+  /** 고객이 실제로 동의한 항목 번호(1~9) — 주면 그 항목만 V체크한다 */
+  agreedItems?: readonly number[] | null
+  /** 서명자(고객) 이름 — 슬롯에 fieldKey 'signerName' 칸이 있을 때만 찍힌다 */
+  signerName?: string | null
+  /** 이 고객 본인의 서명 PNG 바이트 (선택) */
   signaturePng?: Uint8Array | null
   /** 나눔고딕 TTF 경로 (기본: 저장소 src/renderer/src/assets/fonts/NanumGothic-Regular.ttf) */
   fontPath?: string
@@ -43,7 +47,7 @@ export interface StampConsentResult {
   dateValues: { registrationYYYY: string; registrationMM: string; registrationDD: string }
   counts: { total: number; check: number; text: number; signature: number }
   signatureIncluded: boolean
-  /** 서명 파일이 지정됐는데 없을 때 경고 문구 */
+  /** 서명이 없을 때 경고 문구 */
   warning?: string
 }
 
@@ -68,10 +72,11 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 /** 13슬롯 항목 생성 (서명 제외 — 서명은 PNG 바이트로 따로 그린다). 로그·요약용으로 항목 메타만 돌려준다. */
 export function buildStampItems(
   date: Date | string = new Date(),
-  opts: { consentChecks?: boolean } = {}
+  opts: Pick<StampConsentOptions, 'consentChecks' | 'agreedItems' | 'signerName'> = {}
 ): { items: FillItem[]; dateValues: { registrationYYYY: string; registrationMM: string; registrationDD: string } } {
   const dateValues = buildRegistrationConsentValues(date)
-  const items = buildRegistrationConsentItems(REGISTRATION_CONSENT_SLOTS, dateValues, {
+  const slots = slotsForAgreedItems(REGISTRATION_CONSENT_SLOTS, opts.agreedItems)
+  const items = buildRegistrationConsentItems(slots, { ...dateValues, signerName: opts.signerName ?? '' }, {
     consentChecks: opts.consentChecks !== false,
     signatureDataUrl: null
   })
@@ -90,25 +95,17 @@ export async function stampConsentPdf(
   if (!input || input.byteLength === 0) throw new Error('동의서 PDF 파일이 비어 있습니다.')
 
   const { items, dateValues } = buildStampItems(opts.date ?? new Date(), {
-    consentChecks: opts.consentChecks
+    consentChecks: opts.consentChecks,
+    agreedItems: opts.agreedItems,
+    signerName: opts.signerName
   })
 
-  // 서명 바이트 준비 — 지정한 파일이 없으면 경고만 남기고 서명 칸은 비운다.
-  let signatureBytes: Uint8Array | null = null
-  let warning: string | undefined
-  if (opts.signaturePng && opts.signaturePng.byteLength > 0) {
-    signatureBytes = opts.signaturePng
-  } else if (opts.signaturePngPath) {
-    if (existsSync(opts.signaturePngPath)) {
-      signatureBytes = new Uint8Array(await readFile(opts.signaturePngPath))
-    } else {
-      warning = `서명 파일이 없어 서명 칸을 비워 둡니다: ${opts.signaturePngPath}`
-    }
-  } else {
-    warning = '서명 파일이 지정되지 않아 서명 칸을 비워 둡니다.'
-  }
+  // 고객 서명이 없으면 경고만 남기고 서명 칸은 비운다.
+  const signatureBytes = opts.signaturePng && opts.signaturePng.byteLength > 0 ? opts.signaturePng : null
+  const warning = signatureBytes ? undefined : '고객 서명이 없어 서명 칸을 비워 둡니다.'
 
   const doc = await PDFDocument.load(input, { ignoreEncryption: true })
+  if (doc.isEncrypted) throw new Error(PROTECTED_CONSENT_PDF_MESSAGE)
   const pages = doc.getPages()
 
   // 한글 텍스트(작성일 3칸)가 있으면 나눔고딕을 통째로 임베드 (앱 pdfFill 과 동일 — subset:false)

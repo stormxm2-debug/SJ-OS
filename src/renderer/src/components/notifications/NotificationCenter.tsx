@@ -140,6 +140,14 @@ export default function NotificationCenter(): JSX.Element | null {
             })
             return
           }
+          // 동의서 팩스가 방금 접수됐다 → 담당자에게 KB 승인 대기 안내 (예전 메모 알림이 다시 가지 않게)
+          const faxedMs = Date.parse(String(row.consent_faxed_at ?? ''))
+          if (!Number.isNaN(faxedMs) && Math.abs(Date.now() - faxedMs) < 20_000) {
+            void custName(client, row.customer_id).then((c) => {
+              if (active) push({ title: 'KB 동의서 팩스 접수 📠', body: `${c} · KB 승인을 기다리는 중입니다.`, target: 'backoffice-desk' })
+            })
+            return
+          }
           if (!memo) return
           void custName(client, row.customer_id).then((c) => {
             if (active) push({ title: '총무 메모 도착 📝', body: `${c} · ${memo}`, target: 'backoffice-desk' })

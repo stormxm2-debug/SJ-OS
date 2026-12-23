@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { chromium, type BrowserContext, type Download, type Frame, type Locator, type Page } from 'playwright'
+import { chromium, type BrowserContext, type Dialog, type Download, type Frame, type Locator, type Page } from 'playwright'
 import type { WorkerConfig } from './config'
 import {
   buildCustomerValues,
@@ -8,13 +8,22 @@ import {
   type KbCustomerSource,
   type KbFieldKey
 } from './customerValues'
-import { KB_PORTAL_URL, shouldClickSubmit, type KbFlow, type Selector } from './kbFlow'
+import {
+  isLiveRunBlocked,
+  KB_DRY_RUN_ONLY_MESSAGE,
+  KB_PORTAL_URL,
+  shouldClickSubmit,
+  type KbFlow,
+  type Selector
+} from './kbFlow'
 import type { Logger } from './logger'
 
 /**
  * KB스마트비서(nsales.kbinsure.co.kr) 화면 실행기 — Playwright Chromium(설치된 Chrome 채널).
  *
  * 흐름: login → otp → openCustomerRegister → fillCustomer → downloadConsentPdf → submit
+ *  - downloadConsentPdf.beforeRegister=true 면 동의서까지만 받고 끝낸다 — KB 가 팩스를 승인해야 고객등록을 할 수 있다.
+ *  - 셀렉터는 열려 있는 모든 창(인증 팝업 포함)에서 찾는다.
  *  - 셀렉터는 전부 kb-flow.json 에서 온다 (추측 셀렉터 없음).
  *  - DRY_RUN=true 이면 submit 단계(최종 등록/제출 클릭)를 절대 실행하지 않는다.
  *  - 비밀번호·OTP·주민번호는 입력칸에만 넣고 로그에 남기지 않는다 (Logger 가 한 번 더 마스킹).
@@ -36,6 +45,8 @@ export interface KbSessionInput {
 }
 
 export interface KbSessionResult {
+  /** true 면 동의서까지만 진행했다(고객등록은 팩스 승인 뒤). */
+  consentOnly: boolean
   rawPdfPath: string
   submitted: boolean
   submitSkipped: boolean
@@ -51,12 +62,17 @@ function selectorList(sel: Selector | undefined | null): string[] {
   return Array.isArray(sel) ? sel.filter((s) => typeof s === 'string' && s.trim()) : [sel]
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms))
+}
+
+/** 열려 있는 모든 창의 프레임 — 인증 팝업처럼 나중에 열린 창을 먼저 본다. */
 function candidateFrames(page: Page, frameUrlIncludes?: string): Frame[] {
-  const frames = page.frames()
+  const frames = [...page.context().pages()].reverse().flatMap((p) => p.frames())
   if (!frameUrlIncludes) return frames
   return frames.filter((f) => {
     try {
-      return f.url().includes(frameUrlIncludes)
+      return f.name() === frameUrlIncludes || f.url().includes(frameUrlIncludes)
     } catch {
       return false
     }
@@ -84,7 +100,7 @@ async function findVisible(
         }
       }
     }
-    await page.waitForTimeout(250)
+    await sleep(250)
   } while (Date.now() < deadline)
   return null
 }
@@ -93,6 +109,36 @@ async function waitForAnySelector(page: Page, sel: Selector | undefined, opts: {
   if (selectorList(sel).length === 0) return true
   const found = await findVisible(page, sel, opts)
   return Boolean(found)
+}
+
+/** 셀렉터를 적힌 순서대로 하나씩 누른다. optional 이면 안 보이는 것은 건너뛴다. */
+async function clickSequence(
+  page: Page,
+  sequence: Selector[] | undefined,
+  label: string,
+  opts: { frameUrlIncludes?: string; timeoutMs?: number; optional?: boolean } = {}
+): Promise<void> {
+  for (const [i, sel] of (sequence ?? []).entries()) {
+    const found = await findVisible(page, sel, opts)
+    if (!found) {
+      if (opts.optional) continue
+      throw new Error(`${i + 1}번째 클릭 대상을 찾지 못했습니다 — kb-flow.json 의 ${label} 을 확인해 주세요.`)
+    }
+    if (opts.optional) await found.locator.click({ timeout: 3000 }).catch(() => undefined)
+    else await found.locator.click()
+  }
+}
+
+/** 저장이 끝난 PDF 인지 — 크기가 그대로이고 %PDF 로 시작한다. */
+async function isCompletePdf(path: string): Promise<boolean> {
+  try {
+    const before = statSync(path).size
+    await sleep(700)
+    if (before === 0 || statSync(path).size !== before) return false
+    return readFileSync(path).subarray(0, 5).toString('latin1') === '%PDF-'
+  } catch {
+    return false
+  }
 }
 
 async function findNewPdfInDir(
@@ -116,11 +162,11 @@ async function findNewPdfInDir(
         })
         .map((name) => ({ name, mtime: statSync(join(dir, name)).mtimeMs }))
         .sort((a, b) => b.mtime - a.mtime)
-      if (entries.length > 0) return join(dir, entries[0].name)
+      if (entries.length > 0 && (await isCompletePdf(join(dir, entries[0].name)))) return join(dir, entries[0].name)
     } catch {
       /* 폴더가 아직 없을 수 있음 */
     }
-    await new Promise((r) => setTimeout(r, 500))
+    await sleep(500)
   } while (Date.now() < deadline)
   return null
 }
@@ -162,6 +208,7 @@ async function fillOtpValue(page: Page, sel: Selector, otp: string, frameUrlIncl
 /** 등록 1건에 대해 KB 화면 단계를 실행하고 내려받은 동의서 원본 경로를 돌려준다. */
 export async function runKbSession(input: KbSessionInput): Promise<KbSessionResult> {
   const { flow, config, customer, otpProvider, logger, beforeSubmit } = input
+  if (isLiveRunBlocked(flow, config.dryRun)) throw new Error(KB_DRY_RUN_ONLY_MESSAGE)
   const stepsDone: string[] = []
   const timeoutFor = (step: { timeoutMs?: number }, fallback = 15000): number => step.timeoutMs ?? fallback
 
@@ -172,11 +219,21 @@ export async function runKbSession(input: KbSessionInput): Promise<KbSessionResu
     logger.secret(rrnDigits.slice(6), '[주민번호]')
   }
   if (config.loginPassword) logger.secret(config.loginPassword, '[비밀번호]')
+  if (config.loginBirth) logger.secret(config.loginBirth, '[생년월일]')
 
   const context = await launchContext(config)
   try {
     const page = context.pages()[0] ?? (await context.newPage())
     page.setDefaultTimeout(15000)
+
+    // KB 는 인증 단계에서 알림창(alert/confirm)을 띄운다. 인증이 끝난 뒤의 확인창은
+    // 저장·제출일 수 있으므로 '확인'을 누르지 않는다.
+    let authPhase = true
+    context.on('dialog', (dialog: Dialog) => {
+      const accept = dialog.type() === 'alert' || dialog.type() === 'beforeunload' || authPhase
+      logger.info(`KB 알림창(${dialog.type()}) ${accept ? '확인' : '취소'}${authPhase ? ` — ${dialog.message()}` : ''}`)
+      void (accept ? dialog.accept() : dialog.dismiss()).catch(() => undefined)
+    })
 
     const portalUrl = flow.portalUrl || KB_PORTAL_URL
     logger.info(`KB스마트비서 접속: ${portalUrl}`)
@@ -206,6 +263,15 @@ export async function runKbSession(input: KbSessionInput): Promise<KbSessionResu
       if (!pwFound || !submitFound) throw new Error('KB 로그인 비밀번호/로그인 버튼을 찾지 못했습니다 — kb-flow.json 의 login 셀렉터를 확인해 주세요.')
       await idFound.locator.fill(config.loginId)
       await pwFound.locator.fill(config.loginPassword)
+      if (flow.login.birth) {
+        if (!config.loginBirth) throw new Error('KB_LOGIN_BIRTH 가 .env 에 없습니다. KB 로그인 화면의 생년월일 칸 값을 .env 에 넣어 주세요.')
+        const birthFound = await findVisible(page, flow.login.birth, {
+          frameUrlIncludes: flow.login.frameUrlIncludes,
+          timeoutMs: 8000
+        })
+        if (!birthFound) throw new Error('KB 로그인 생년월일 칸을 찾지 못했습니다 — kb-flow.json 의 login.birth 를 확인해 주세요.')
+        await birthFound.locator.fill(config.loginBirth)
+      }
       await submitFound.locator.click()
       logger.info('KB 로그인 정보 입력·제출 완료')
       if (flow.login.waitAfterMs) await page.waitForTimeout(flow.login.waitAfterMs)
@@ -224,6 +290,10 @@ export async function runKbSession(input: KbSessionInput): Promise<KbSessionResu
     // ── 2) otp ──────────────────────────────────────────────────────────────
     // OTP 는 3분 만료 — 요청 직전 시각 이후 수신분만 받는다(2초 여유).
     const sinceIso = new Date(Date.now() - 2000).toISOString()
+    await clickSequence(page, flow.otp.beforeClicks, 'otp.beforeClicks', {
+      frameUrlIncludes: flow.otp.frameUrlIncludes,
+      timeoutMs: timeoutFor(flow.otp)
+    })
     if (flow.otp.requestButton) {
       const reqFound = await findVisible(page, flow.otp.requestButton, {
         frameUrlIncludes: flow.otp.frameUrlIncludes,
@@ -260,6 +330,96 @@ export async function runKbSession(input: KbSessionInput): Promise<KbSessionResu
     }
     stepsDone.push('otp')
 
+    const values = buildCustomerValues({
+      name: customer.name,
+      rrn: customer.rrn,
+      phone: customer.phone,
+      address: customer.address,
+      email: customer.email,
+      addressDetail: customer.addressDetail
+    })
+
+    // ── 동의서 출력·수집 (beforeRegister 면 고객등록 전에 실행하고 끝낸다) ─────
+    let resolvedPdfPath = ''
+    let proceed = true
+    const collectConsentPdf = async (): Promise<void> => {
+      const dlStep = flow.downloadConsentPdf
+      const frameUrlIncludes = dlStep.frameUrlIncludes
+      await clickSequence(page, dlStep.beforeClicks, 'downloadConsentPdf.beforeClicks', {
+        frameUrlIncludes,
+        timeoutMs: timeoutFor(dlStep)
+      })
+      for (const [key, sel] of Object.entries(dlStep.fields ?? {}) as [KbFieldKey, Selector][]) {
+        const value = values[key]
+        if (!value) throw new Error(`동의서 출력에 필요한 고객 정보가 SJ-OS 에 없습니다: ${KB_FIELD_LABEL[key] ?? key}`)
+        const found = await findVisible(page, sel, { frameUrlIncludes, timeoutMs: timeoutFor(dlStep) })
+        if (!found) throw new Error(`동의서 출력 화면의 입력칸을 찾지 못했습니다 — kb-flow.json 의 downloadConsentPdf.fields.${key} 를 확인해 주세요.`)
+        await found.locator.fill(value)
+      }
+
+      const dlTimeout = timeoutFor(dlStep, 30000)
+      const fileNameContains = dlStep.fileNameContains || '.pdf'
+      const dlStartMs = Date.now()
+      const rawPdfPath = join(config.downloadDir, `kb-consent-raw-${timestampForFile()}.pdf`)
+      const downloadPromise = dlStep.manualSave
+        ? Promise.resolve(null)
+        : page.waitForEvent('download', { timeout: dlTimeout }).catch(() => null as Download | null)
+      const dlBtn = await findVisible(page, dlStep.click, { frameUrlIncludes, timeoutMs: timeoutFor(dlStep) })
+      if (!dlBtn) throw new Error('동의서 다운로드 버튼을 찾지 못했습니다 — kb-flow.json 의 downloadConsentPdf.click 을 확인해 주세요.')
+      await dlBtn.locator.click()
+      if (dlStep.manualSave) {
+        const waitMs = dlStep.manualSaveTimeoutMs ?? 300000
+        logger.info(`▶ 동의서가 별도 프로그램에서 열리면 PDF 로 저장해 주세요 → 저장 폴더: ${config.downloadDir} (최대 ${Math.round(waitMs / 1000)}초 대기)`)
+        const saved = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, waitMs)
+        if (!saved) throw new Error(`시간 안에 동의서 PDF 가 저장되지 않았습니다. 저장 폴더를 확인해 주세요: ${config.downloadDir}`)
+        resolvedPdfPath = saved
+        logger.info('저장된 동의서 PDF 를 찾았습니다.')
+      } else {
+        const download = await downloadPromise
+        if (download) {
+          await download.saveAs(rawPdfPath)
+          resolvedPdfPath = rawPdfPath
+          logger.info(`3쪽 동의서 PDF 다운로드 완료 (${download.suggestedFilename?.() ?? 'file.pdf'})`)
+        } else {
+          // 화면이 브라우저 다운로드 대신 폴더에 바로 저장하는 경우 — 감시 폴더에서 새 PDF 를 찾는다.
+          const found = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, 5000)
+          if (!found) throw new Error('동의서 PDF 다운로드를 받지 못했습니다. KB 화면에서 PDF 가 열리는 방식이면 Chrome 설정 또는 kb-flow.json 을 조정해 주세요.')
+          resolvedPdfPath = found
+          logger.info('감시 폴더에서 새 동의서 PDF 를 찾았습니다.')
+        }
+      }
+      stepsDone.push('downloadConsentPdf')
+      await clickSequence(page, dlStep.closeClicks, 'downloadConsentPdf.closeClicks', {
+        frameUrlIncludes,
+        timeoutMs: 2000,
+        optional: true
+      })
+      // 로컬 채움·검증 (최종 제출 전)
+      if (beforeSubmit) proceed = await beforeSubmit(resolvedPdfPath)
+    }
+
+    // 인증 알림창은 확인 버튼보다 늦게 뜰 수 있다 — 첫 업무 화면이 보인 뒤에 인증 단계를 끝낸다.
+    const firstStep = flow.downloadConsentPdf.beforeRegister ? flow.downloadConsentPdf : flow.openCustomerRegister
+    const firstTarget = flow.downloadConsentPdf.beforeRegister
+      ? (flow.downloadConsentPdf.beforeClicks?.[0] ?? flow.downloadConsentPdf.click)
+      : flow.openCustomerRegister.click
+    await findVisible(page, firstTarget, { frameUrlIncludes: firstStep.frameUrlIncludes, timeoutMs: 60000 })
+    authPhase = false
+    if (flow.downloadConsentPdf.beforeRegister) {
+      await collectConsentPdf()
+      return {
+        consentOnly: true,
+        rawPdfPath: resolvedPdfPath,
+        submitted: false,
+        submitSkipped: false,
+        filledFields: [],
+        missingValueFields: [],
+        notFoundSelectors: [],
+        otpReceived: true,
+        stepsDone
+      }
+    }
+
     // ── 3) openCustomerRegister ─────────────────────────────────────────────
     const menu = await findVisible(page, flow.openCustomerRegister.click, {
       frameUrlIncludes: flow.openCustomerRegister.frameUrlIncludes,
@@ -278,13 +438,9 @@ export async function runKbSession(input: KbSessionInput): Promise<KbSessionResu
     stepsDone.push('openCustomerRegister')
 
     // ── 4) fillCustomer ─────────────────────────────────────────────────────
-    const values = buildCustomerValues({
-      name: customer.name,
-      rrn: customer.rrn,
-      phone: customer.phone,
-      address: customer.address,
-      email: customer.email,
-      addressDetail: customer.addressDetail
+    await clickSequence(page, flow.fillCustomer.beforeClicks, 'fillCustomer.beforeClicks', {
+      frameUrlIncludes: flow.fillCustomer.frameUrlIncludes,
+      timeoutMs: timeoutFor(flow.fillCustomer)
     })
     const filledFields: KbFieldKey[] = []
     const missingValueFields: KbFieldKey[] = []
@@ -316,36 +472,7 @@ export async function runKbSession(input: KbSessionInput): Promise<KbSessionResu
     if (flow.fillCustomer.waitAfterMs) await page.waitForTimeout(flow.fillCustomer.waitAfterMs)
     stepsDone.push('fillCustomer')
 
-    // ── 5) downloadConsentPdf ───────────────────────────────────────────────
-    const dlStep = flow.downloadConsentPdf
-    const dlTimeout = timeoutFor(dlStep, 30000)
-    const fileNameContains = dlStep.fileNameContains || '.pdf'
-    const dlStartMs = Date.now()
-    const rawPdfPath = join(config.downloadDir, `kb-consent-raw-${timestampForFile()}.pdf`)
-    const downloadPromise = page.waitForEvent('download', { timeout: dlTimeout }).catch(() => null as Download | null)
-    const dlBtn = await findVisible(page, dlStep.click, {
-      frameUrlIncludes: dlStep.frameUrlIncludes,
-      timeoutMs: timeoutFor(dlStep)
-    })
-    if (!dlBtn) throw new Error('동의서 다운로드 버튼을 찾지 못했습니다 — kb-flow.json 의 downloadConsentPdf.click 을 확인해 주세요.')
-    await dlBtn.locator.click()
-    const download = await downloadPromise
-    let resolvedPdfPath: string
-    if (download) {
-      await download.saveAs(rawPdfPath)
-      resolvedPdfPath = rawPdfPath
-      logger.info(`3쪽 동의서 PDF 다운로드 완료 (${download.suggestedFilename?.() ?? 'file.pdf'})`)
-    } else {
-      // 화면이 브라우저 다운로드 대신 폴더에 바로 저장하는 경우 — 감시 폴더에서 새 PDF 를 찾는다.
-      const found = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, 5000)
-      if (!found) throw new Error('동의서 PDF 다운로드를 받지 못했습니다. KB 화면에서 PDF 가 열리는 방식이면 Chrome 설정 또는 kb-flow.json 을 조정해 주세요.')
-      resolvedPdfPath = found
-      logger.info('감시 폴더에서 새 동의서 PDF 를 찾았습니다.')
-    }
-    stepsDone.push('downloadConsentPdf')
-
-    // ── 5.5) 로컬 채움·검증 (최종 제출 전) ──────────────────────────────────
-    const proceed = beforeSubmit ? await beforeSubmit(resolvedPdfPath) : true
+    await collectConsentPdf()
 
     // ── 6) submit (DRY_RUN 이면 절대 클릭하지 않음) ─────────────────────────
     return await finishSubmit({
@@ -417,6 +544,7 @@ async function finishSubmit(args: {
     logger.info('KB 고객등록 최종 제출 완료')
   }
   return {
+    consentOnly: false,
     rawPdfPath,
     submitted,
     submitSkipped,

@@ -16,6 +16,7 @@ const bundled = await build({
     contents: `
       export * from './src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts'
       export * from './src/renderer/src/services/insurance-claim/registrationConsentForm.ts'
+      export * from './src/renderer/src/services/insurance-claim/registrationPreConsent.ts'
       export * from './src/renderer/src/services/commercial/otpRelayService.ts'
     `,
     resolveDir: root,
@@ -233,4 +234,68 @@ test('latestLiveCode — 만료(expires_at <= now)는 거르고 살아 있는 �
     latestLiveCode([{ ...row('bad-exp', '444444', -5, 100), expires_at: 'not-a-date' }], base),
     null
   )
+})
+
+// ── 고객 서명 (직원 휴대폰의 SJ 앱에서 받은 서명·동의 항목) ──
+
+const { slotsForAgreedItems, isSameSigner, checkPreConsentRow, KB_CONSENT_CHECKS, KB_CONSENT_ITEM_COUNT } = mod
+
+const ROW = {
+  registration_id: 'reg-1',
+  signer_name: '홍 길동',
+  agreed_items: [3, 1, 2],
+  signature_png: DUMMY_SIG,
+  signed_at: '2026-12-23T05:00:00Z'
+}
+
+test('동의함 번호표 — 9곳, 쪽별 순서대로', () => {
+  assert.equal(KB_CONSENT_ITEM_COUNT, 9)
+  assert.deepEqual(KB_CONSENT_CHECKS.map((c) => c.no), [1, 2, 3, 4, 5, 6, 7, 8, 9])
+  assert.deepEqual(
+    KB_CONSENT_CHECKS.map((c) => c.label),
+    ['1쪽 1번째', '1쪽 2번째', '1쪽 3번째', '2쪽 1번째', '2쪽 2번째', '2쪽 3번째', '2쪽 4번째', '3쪽 1번째', '3쪽 2번째']
+  )
+})
+
+test('동의한 항목만 V체크 — 번호는 1쪽 위에서 3쪽 아래 순서, 다른 칸은 그대로', () => {
+  const slots = slotsForAgreedItems(REGISTRATION_CONSENT_SLOTS, [1, 4, 9])
+  const checks = slots.filter((s) => s.kind === 'check')
+  const all = REGISTRATION_CONSENT_SLOTS.filter((s) => s.kind === 'check')
+  assert.deepEqual(checks, [all[0], all[3], all[8]])
+  assert.equal(slots.length, 3 + 4)
+  assert.equal(slotsForAgreedItems(REGISTRATION_CONSENT_SLOTS, []).filter((s) => s.kind === 'check').length, 0)
+  assert.equal(slotsForAgreedItems(REGISTRATION_CONSENT_SLOTS, null).length, 13)
+})
+
+test('buildRegistrationConsentPdf — 동의 항목·서명 날짜를 쓰고, 이름은 이름 칸이 있을 때만 넣는다', async () => {
+  const run = async (slots) => {
+    let items
+    await buildRegistrationConsentPdf(new Uint8Array([1]), {
+      date: new Date(2026, 11, 20),
+      agreedItems: [2, 5],
+      signerName: '홍길동',
+      signatureDataUrl: DUMMY_SIG,
+      slots,
+      fill: async (_o, i) => ((items = i), new Uint8Array([1]))
+    })
+    return items
+  }
+  const items = await run(undefined)
+  assert.equal(items.filter((i) => i.kind === 'check').length, 2)
+  assert.deepEqual(items.filter((i) => i.kind === 'text').map((i) => i.text), ['26', '12', '20'])
+  const named = await run([...REGISTRATION_CONSENT_SLOTS, { fieldKey: 'signerName', page: 2, kind: 'text', xf: 0.2, yf: 0.7 }])
+  assert.deepEqual(named.filter((i) => i.kind === 'text').map((i) => i.text), ['26', '12', '20', '홍길동'])
+})
+
+test('저장된 서명 검사 — 고객 이름·항목·서명이 어긋나면 쓰지 않는다', () => {
+  const ok = checkPreConsentRow(ROW, '홍길동')
+  assert.equal(ok.ok, true)
+  assert.deepEqual(ok.consent.agreedItems, [1, 2, 3])
+  const bad = (patch, name = '홍길동') => checkPreConsentRow({ ...ROW, ...patch }, name)
+  assert.match(bad({}, '김철수').reason, /이름/)
+  assert.match(bad({ agreed_items: [] }).reason, /항목/)
+  assert.match(bad({ agreed_items: [0, 10] }).reason, /항목/)
+  assert.match(bad({ signature_png: 'data:image/svg+xml;base64,AA' }).reason, /서명/)
+  assert.match(bad({ signed_at: '' }).reason, /서명/)
+  assert.equal(isSameSigner('', ''), false)
 })

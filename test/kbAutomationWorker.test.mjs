@@ -82,11 +82,14 @@ const {
   validateKbFlow,
   parseKbFlow,
   shouldClickSubmit,
+  isLiveRunBlocked,
   filterPendingKbRegistrations,
   isKbPendingRegistration,
   otherInsurersInRegistration,
   pickFreshOtp,
   createSjClient,
+  buildStaffCredentials,
+  explainStaffLoginFailure,
   KB_CONSENT_TARGET,
   KB_CONSENT_FAX,
   KB_CONSENT_FAX_DIGITS,
@@ -747,4 +750,134 @@ test('kb-flow.example.json 은 유효하고, 셀렉터가 빠지면 검증에 �
   const bad2 = validateKbFlow(noName)
   assert.equal(bad2.ok, false)
   assert.ok(bad2.errors.some((e) => e.includes('fillCustomer.fields.name')))
+})
+
+test('kb-flow.json — 주민번호 조회 화면(성명 칸 없음)·생년월일·클릭 순서 목록을 허용한다', () => {
+  const flow = {
+    version: 1,
+    dryRunOnly: true,
+    login: { id: '#id', password: '#pw', birth: '#birth', submit: '#go' },
+    otp: { beforeClicks: ['#phoneAuth'], input: '#otp', submit: '#ok' },
+    openCustomerRegister: { click: '#menu' },
+    fillCustomer: { beforeClicks: ['#path', 'text=소개'], fields: { rrnFull: '#rrn' } },
+    downloadConsentPdf: { beforeRegister: true, manualSave: true, beforeClicks: ['#consent'], fields: { rrnFull: '#rrn' }, click: '#print' },
+    submit: { click: '#save' }
+  }
+  assert.deepEqual(validateKbFlow(flow), { ok: true, errors: [] })
+  assert.equal(validateKbFlow({ ...flow, fillCustomer: { fields: { phone: '#p' } } }).ok, false)
+  assert.equal(validateKbFlow({ ...flow, otp: { ...flow.otp, beforeClicks: '#phoneAuth' } }).ok, false)
+  assert.equal(validateKbFlow({ ...flow, dryRunOnly: 'true' }).ok, false)
+})
+
+test('dryRunOnly — 시험 실행 전용 흐름은 DRY_RUN=false 로 실행할 수 없다', () => {
+  assert.equal(isLiveRunBlocked({ dryRunOnly: true }, false), true)
+  assert.equal(isLiveRunBlocked({ dryRunOnly: true }, true), false)
+  assert.equal(isLiveRunBlocked({}, false), false)
+})
+
+test('SJ-OS 로그인 — 휴대폰 번호를 앱과 같은 +8210 형식으로 보내고 이메일보다 우선한다', () => {
+  for (const staffPhone of ['01000000000', '010-0000-0000', '+821000000000']) {
+    assert.deepEqual(buildStaffCredentials({ staffPhone, staffEmail: 'a@example.com', staffPassword: 'pw' }), {
+      phone: '+821000000000',
+      password: 'pw'
+    })
+  }
+  assert.deepEqual(buildStaffCredentials({ staffEmail: 'a@example.com', staffPassword: 'pw' }), { email: 'a@example.com', password: 'pw' })
+  assert.throws(() => buildStaffCredentials({ staffPhone: '123', staffPassword: 'pw' }), /SJ_STAFF_PHONE/)
+  assert.throws(() => buildStaffCredentials({ staffPhone: '01000000000', staffPassword: '' }), /SJ_STAFF_PASSWORD/)
+})
+
+test('SJ-OS 로그인 실패 안내 — 번호 미등록과 암호 불일치를 구분하고, 마스킹에 깨지거나 값을 노출하지 않는다', () => {
+  assert.match(explainStaffLoginFailure('not-registered', 'x'), /등록되어 있지 않습니다/)
+  assert.match(explainStaffLoginFailure('inactive', 'x'), /비활성/)
+  assert.match(explainStaffLoginFailure('needs-setup', 'x'), /먼저 만들어/)
+  const ok = explainStaffLoginFailure('attempt', 'abcd1234')
+  assert.match(ok, /번호는 SJ-OS 에 등록되어 있습니다/)
+  assert.doesNotMatch(ok, /규칙|공백/)
+  const odd = explainStaffLoginFailure('attempt', '9999 #1')
+  assert.match(odd, /규칙/)
+  assert.match(odd, /공백이나 #/)
+  assert.ok(!odd.includes('9999'))
+  for (const gate of ['not-registered', 'inactive', 'needs-setup', 'attempt', null]) {
+    const text = explainStaffLoginFailure(gate, 'abc')
+    assert.equal(maskSensitive(text), text)
+  }
+})
+
+test('stampConsentPdf — 보안(암호화) PDF 는 채웠다고 하지 않고 안내와 함께 멈춘다', async () => {
+  const doc = await PDFDocument.create()
+  for (let i = 0; i < 3; i += 1) doc.addPage([595, 842])
+  doc.context.trailerInfo.Encrypt = doc.context.obj({ Filter: 'Standard', V: 1, R: 2, P: -4 })
+  const bytes = await doc.save({ useObjectStreams: false })
+  await assert.rejects(() => stampConsentPdf(bytes, { fontPath: FONT_PATH }), /보안이 걸린 PDF.*Microsoft Print to PDF/)
+})
+
+// ═══════════════════════════════════════════════════════════════════
+// 고객 서명 — 휴대폰에서 받은 그 고객의 동의·서명만 쓴다
+// ═══════════════════════════════════════════════════════════════════
+
+const SIGN_ROW = {
+  registration_id: 'reg-1',
+  signer_name: '홍길동',
+  agreed_items: [1, 4, 9],
+  signature_png: 'data:image/png;base64,iVBORw0KGgo=',
+  signed_at: '2026-12-23T05:00:00Z'
+}
+/** 테이블별로 정해 둔 응답을 돌려주는 가짜 클라이언트 */
+const tableClient = (results) => {
+  const calls = []
+  const from = (table) => {
+    const q = new Proxy({}, {
+      get: (_t, k) => (k === 'then' ? (r) => Promise.resolve(results[table]).then(r) : (...a) => (calls.push([table, k, ...a]), q))
+    })
+    return q
+  }
+  return { calls, client: { from } }
+}
+const signSj = (client, dryRun = false) =>
+  mod.createSjClient({ client, dryRun, functionsUrl: 'https://example.invalid/functions/v1', anonKey: 'anon', now: () => new Date('2026-12-24T01:00:00Z') })
+const lookupWith = (row, state = [{ consent_faxed_at: null }], name = '홍길동') =>
+  signSj(tableClient({ customer_registrations: { data: state, error: null }, registration_pre_consents: { data: row ? [row] : [], error: null } }).client)
+    .fetchPreConsent({ id: 'reg-1', customerName: name })
+
+test('fetchPreConsent — 서명 있음·없음·팩스 접수됨·이름 바뀜·조회 실패를 구분한다', async () => {
+  const ok = await lookupWith(SIGN_ROW)
+  assert.equal(ok.status, 'ok')
+  assert.deepEqual(ok.consent.agreedItems, [1, 4, 9])
+  assert.equal((await lookupWith(null)).status, 'none')
+  assert.equal((await lookupWith(SIGN_ROW, [{ consent_faxed_at: '2026-12-24T00:00:00Z' }])).status, 'faxed')
+  assert.equal((await lookupWith(SIGN_ROW, undefined, '김철수')).status, 'invalid')
+  const down = tableClient({ customer_registrations: { data: null, error: { message: 'x' } } })
+  assert.equal((await signSj(down.client).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' })).status, 'invalid')
+})
+
+test('서명이 준비된 요청만 진행하고, 나머지는 이유와 함께 보류한다', () => {
+  assert.equal(mod.consentHoldReason({ status: 'ok', consent: {} }), null)
+  assert.match(mod.consentHoldReason({ status: 'none' }), /서명 대기/)
+  assert.match(mod.consentHoldReason({ status: 'faxed' }), /승인/)
+  assert.match(mod.consentHoldReason({ status: 'invalid', reason: '조회 실패.' }), /보류/)
+})
+
+test('markConsentFaxed — DRY_RUN 은 건드리지 않고, 그 요청에만 시각을 남기며, 0건은 실패로 본다', async () => {
+  assert.equal((await signSj(explodingClient(), true).markConsentFaxed('reg-1')).skipped, true)
+  const hit = tableClient({ customer_registrations: { data: [{ id: 'reg-1' }], error: null } })
+  assert.equal((await signSj(hit.client).markConsentFaxed('reg-1')).ok, true)
+  assert.deepEqual(hit.calls.find((c) => c[1] === 'update')[2], { consent_faxed_at: '2026-12-24T01:00:00.000Z' })
+  assert.ok(hit.calls.some((c) => c[1] === 'eq' && c[2] === 'id' && c[3] === 'reg-1'))
+  for (const r of [{ data: [], error: null }, { data: null, error: { message: 'x' } }]) {
+    assert.equal((await signSj(tableClient({ customer_registrations: r }).client).markConsentFaxed('reg-1')).ok, false)
+  }
+})
+
+test('stampConsentPdf — 고객이 동의한 항목만 V체크하고 나머지는 비운다', async () => {
+  const res = await stampConsentPdf(await makeBlank3PagePdf(), {
+    date: new Date(2026, 11, 23),
+    agreedItems: [1, 4, 9],
+    signerName: '홍길동',
+    signaturePng: new Uint8Array(DUMMY_SIG_PNG),
+    fontPath: FONT_PATH
+  })
+  assert.deepEqual(res.counts, { total: 7, check: 3, text: 3, signature: 1 })
+  const doc = await PDFDocument.load(res.bytes)
+  assert.deepEqual([0, 1, 2].map((p) => opCount(contentStreamText(doc, p), 'l')), [2, 2, 2])
 })

@@ -157,7 +157,7 @@ export default function RegistrationAdminPage(): JSX.Element {
                   ))}
                 </div>
                 {isKbNonlifeRegistration(r.insurers) ? (
-                  <KbRegistrationConsentPanel customerId={r.customerId} customerName={r.customerName} />
+                  <KbRegistrationConsentPanel reg={r} />
                 ) : null}
               </div>
             ))}

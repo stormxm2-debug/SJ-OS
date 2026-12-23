@@ -2,7 +2,7 @@
   "name": "sj-kb-automation-worker",
   "version": "1.0.0",
   "private": true,
-  "description": "KB손해보험 고객등록 완전 자동화 워커 — SJ-OS 대기 감지 → KB스마트비서 로그인/OTP → 고객정보 입력 → 3쪽 동의서 자동 채움 → 솔라피 팩스(0505-136-4943) → 상태 보고 (윈도우 PC 상주)",
+  "description": "KB손해보험 고객등록 자동화 워커 — SJ 앱 고객 서명 감지 → KB스마트비서 로그인/OTP → 3쪽 동의서 자동 채움 → 솔라피 팩스(0505-136-4943) → KB 승인 대기 표시 (윈도우 PC 상주)",
   "license": "UNLICENSED",
   "main": "dist/index.js",
   "scripts": {
