@@ -1613,13 +1613,13 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           note="이 보장분석 결과를 그대로 다음 단계로 넘깁니다. 고객·부족 보장은 프리필로 전달됩니다."
           steps={[
             {
-              label: 'AI 부족보장 분석',
+              label: '첫 상담 증권분석',
               icon: <Sparkles className="h-4 w-4" />,
               onClick: () => navigate({ name: 'insurance-analysis' }),
               testId: 'next-insurance-analysis'
             },
             {
-              label: '제안서 담보 합산',
+              label: '담보 합산·입원금 표',
               icon: <FileSpreadsheet className="h-4 w-4" />,
               onClick: () => navigate({ name: 'hospital-coverage' }),
               testId: 'next-hospital-coverage'

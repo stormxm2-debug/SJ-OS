@@ -64,27 +64,39 @@ test('총무: 계정·팀 관리 탭은 안 보이고 직원 현황은 보인다
   assert.ok(!tabs.includes('staff-manage'))
 })
 
-test('보장·심사 허브 (2026-12-23 PR 1·3): 보장분석 5탭 · 인수·심사 4탭(고지의무 정리 포함), 숨김 해제', () => {
+test('보장·심사 허브 (2026-12-24 PR A): 보장분석 3탭 · 인수·심사 3탭으로 초압축', () => {
   const cov = m.findHub('hub-coverage')
   const row = m.hubMembersFor(cov, 'fc').map((x) => x.key)
   assert.deepEqual(row, ['coverage-before-after', 'underwriting'], '허브 탭 줄에는 두 묶음만 (외부 한장보험료 링크 제거)')
   assert.ok(!row.includes('bojang114'))
-  // 보장분석 5탭 — 업무 흐름 순서 + 번호
+  // 보장분석 3탭 — 보장분석표 · 첫 상담 증권분석 · 복합설계·담보 비교 (담보 합산은 모드 전환으로 통합)
   const ba = m.subTabsFor('coverage-before-after', 'fc')
-  assert.deepEqual(ba.map((x) => x.key), ['coverage-before-after', 'insurance-analysis', 'hospital-coverage', 'combo-design', 'coverage-analysis'])
-  assert.deepEqual(ba.map((x) => x.label), ['① 보장분석표 (이전→이후)', '② AI 부족보장 분석', '③ 제안서 담보 합산', '④ 최저가 복합설계', '⑤ 직접 정리 (수기)'])
+  assert.deepEqual(ba.map((x) => x.key), ['coverage-before-after', 'insurance-analysis', 'combo-design'])
+  assert.deepEqual(ba.map((x) => x.label), ['① 보장분석표 (이전→이후)', '② 첫 상담 증권분석', '③ 복합설계·담보 비교'])
   assert.equal(ba[0].group, '보장분석')
-  // 인수·심사 4탭 — ④ 고지의무 정리(fc-tools) 추가 (PR 3)
+  assert.ok(!ba.some((x) => x.key === 'coverage-analysis'), '직접 정리(수기)는 메뉴에서 제거')
+  assert.ok(!ba.some((x) => x.key === 'hospital-coverage'), '제안서 담보 합산 중복 탭 제거')
+  assert.ok(!ba.some((x) => x.label.includes('AI 부족보장')), '첫 상담 증권분석으로 이름 변경')
+  // 인수·심사 3탭 — 인수기준·예외질환 · AI 사전심사 · 고지의무 정리 (예외질환은 모드 전환으로 통합)
   const uw = m.subTabsFor('underwriting', 'fc')
-  assert.deepEqual(uw.map((x) => x.key), ['underwriting', 'disease-exceptions', 'pre-underwriting', 'fc-tools'])
-  assert.deepEqual(uw.map((x) => x.label), ['① 질병별 인수 가이드', '② 유병자 예외질환', '③ AI 사전심사', '④ 고지의무 정리'])
+  assert.deepEqual(uw.map((x) => x.key), ['underwriting', 'pre-underwriting', 'fc-tools'])
+  assert.deepEqual(uw.map((x) => x.label), ['① 인수기준·예외질환', '② AI 사전심사', '③ 고지의무 정리'])
   assert.equal(uw[0].group, '인수·심사')
+  assert.ok(!uw.some((x) => x.key === 'disease-exceptions'), '유병자 예외질환 중복 탭 제거')
   assert.equal(m.hubEntryView(cov, 'fc').name, 'coverage-before-after')
-  assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'coverage-before-after'), 'hospital-coverage'))
+  // 모드 전환으로 합친 화면: 따로 탭은 없지만 부모 탭이 켜지고, 직접 진입 라우트는 그대로 살아 있다
+  assert.deepEqual(m.subTabsFor('hospital-coverage', 'fc'), [])
+  assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'combo-design'), 'hospital-coverage'))
+  assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'coverage-before-after'), 'combo-design'))
+  assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'coverage-before-after'), 'insurance-analysis'))
+  assert.deepEqual(m.subTabsFor('disease-exceptions', 'fc'), [])
+  assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'underwriting'), 'disease-exceptions'))
   assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'underwriting'), 'pre-underwriting'))
   assert.ok(m.hubTabActive(cov, cov.members.find((x) => x.key === 'underwriting'), 'fc-tools'), 'fc-tools 는 인수·심사 탭 아래')
   assert.equal(m.hubOfView('fc-tools').key, 'hub-coverage')
-  assert.deepEqual(m.subTabsFor('fc-tools', 'fc').map((x) => x.key), ['underwriting', 'disease-exceptions', 'pre-underwriting', 'fc-tools'])
+  assert.equal(m.hubOfView('hospital-coverage').key, 'hub-coverage')
+  assert.equal(m.hubOfView('disease-exceptions').key, 'hub-coverage')
+  assert.deepEqual(m.subTabsFor('fc-tools', 'fc').map((x) => x.key), ['underwriting', 'pre-underwriting', 'fc-tools'])
 })
 
 test('보험금 허브 (2026-12-23 PR 1·3): 1겹 3칸 — 발굴·청구비서·청구서 작성', () => {
@@ -99,7 +111,7 @@ test('보험금 허브 (2026-12-23 PR 1·3): 1겹 3칸 — 발굴·청구비서�
   assert.ok(!tabs.some((x) => x.key === 'family-caregiver'), '가족 간병인 중복 탭 제거')
 })
 
-test('전체 메뉴 중복 제거용 HUB_VIEW_KEYS에 허브 화면이 모두 들어간다 (숨김 해제 4개 포함)', () => {
+test('전체 메뉴 중복 제거용 HUB_VIEW_KEYS에 허브 화면이 모두 들어간다 (모드 통합 화면 포함)', () => {
   for (const k of ['insurance-analysis', 'hospital-coverage', 'combo-design', 'coverage-analysis', 'underwriting', 'disease-exceptions', 'pre-underwriting', 'claim-finder', 'claim-assistant', 'claim-form', 'fc-tools']) {
     assert.ok(m.HUB_VIEW_KEYS.has(k), k)
   }

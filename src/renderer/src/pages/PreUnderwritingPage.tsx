@@ -343,6 +343,15 @@ export default function PreUnderwritingPage(): JSX.Element {
   return (
     <div className="space-y-5">
       <InsuranceHubBar current="pre-underwriting" />
+      {/* 정직한 배너 (2026-12-24 PR A): 보험사별 인수지침 데이터가 등록돼야 정확도가 올라간다 */}
+      <div
+        role="note"
+        data-testid="pre-underwriting-data-banner"
+        className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] font-semibold leading-6 text-amber-900"
+      >
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+        <span>※ 정확도를 높이려면 보험사별 인수지침 PDF/엑셀 등록이 필요합니다</span>
+      </div>
       {/* ── 히어로 (딥네이비 + 골드) ─────────────────────────────── */}
       <div className="overflow-hidden rounded-[22px] border border-[#e2e8f0] bg-white">
         <div className="relative px-5 py-6 sm:px-7">
