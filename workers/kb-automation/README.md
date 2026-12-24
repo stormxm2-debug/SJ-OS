@@ -53,6 +53,7 @@ notepad .env
 - `SJ_STAFF_PHONE`, `SJ_STAFF_PASSWORD` — SJ-OS 총무/대표 계정 (앱에 로그인할 때 쓰는 휴대폰 번호)
 - `KB_LOGIN_ID`, `KB_LOGIN_PASSWORD` — KB스마트비서 아이디/비밀번호
 - `KB_LOGIN_BIRTH` — KB 로그인 화면의 생년월일 칸 (평소 입력하는 형식 그대로)
+- (선택) `WORKER_NAME` — 두 대로 번갈아 쓸 때 이 PC 이름 (예: `집`, `사무실 노트북`)
 - 서명 파일은 두지 않습니다 — SJ 앱에서 받은 고객 서명을 그 고객의 동의서에만 넣습니다. (예전 `KB_SIGNATURE_FILE` 설정은 더 이상 쓰지 않습니다.)
 
 ### 3) (처음 한 번만) KB 화면 기록 → `kb-flow.json`
@@ -90,6 +91,34 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 - **15초마다**(`POLL_INTERVAL_MS`) SJ-OS의 KB손해보험 고객등록 대기를 확인합니다. 멈추려면 `Ctrl+C`.
 - 같은 세션에서 이미 처리(또는 실패)한 등록 건은 다시 건드리지 않습니다 — 재시도가 필요하면 워커를 다시 시작하세요.
 - 윈도우 시작 시 자동 실행: `Win+R` → `shell:startup` → `start-kb-worker.ps1` 바로가기 만들기.
+
+---
+
+## 두 대로 번갈아 쓰기 (예: 낮에는 사무실, 밤에는 집)
+
+두 PC 에 똑같이 설치하고(각 PC 의 `.env`·`kb-flow.json` 필요) `.env` 에 PC 이름만 다르게 적습니다.
+
+```
+WORKER_NAME=집
+```
+
+**나중에 켠 PC 가 일하고, 먼저 켜진 PC 는 쉽니다.** 끄는 걸 잊어도 같은 고객을 두 번 처리하지 않습니다.
+
+| 상황 | 동작 |
+|---|---|
+| 집이 켜진 채 노트북을 켬 | 노트북이 바로 이어받고, 집은 다음 확인 때(15초 안) `쉽니다` 로 바뀝니다 |
+| 집이 고객을 처리하는 중 | 노트북이 기다렸다가 그 고객이 끝나면 이어받습니다 |
+| 처리하던 PC 가 꺼지거나 인터넷이 끊김 | 신호가 2분 동안 없으면 이어받습니다 |
+| `Ctrl+C` 또는 cmd 창 닫기 | 표시를 지워 다른 PC 가 바로 이어받습니다. 크롬이 열려 있으면 하던 고객은 거기서 멈춥니다 |
+| 최종 제출·팩스 직전 | 아직 이 PC 차례인지 다시 확인하고, 아니면 보내지 않습니다 |
+
+- **쉬게 된 PC 는 저절로 다시 일하지 않습니다.** 그 PC 에서 다시 쓰려면 `Ctrl+C` 로 끄고 다시 켜 주세요.
+- `npm run dry` 로 한 번만 실행해도 나중에 켠 것으로 칩니다 — 켜 둔 다른 PC 의 워커는 쉬게 됩니다.
+- 시험 모드(`DRY_RUN=true`)에서는 끝난 고객도 대기로 남습니다. PC 를 바꾸기 전에 SJ 앱에서 **완료 처리**해 주세요.
+- 두 PC 모두 이 기능이 들어간 버전이어야 합니다. 옛 버전은 표시를 모르고 계속 일합니다.
+- 표시는 서버 `app_settings` 한 줄(`registration_worker_slot`)에 PC 이름·시각·처리 중 여부만 적습니다(시험 모드 포함). **대표·관리자 계정**이어야 적을 수 있습니다.
+  적지 못하면 시험 모드는 경고 후 계속하고, 실제 발송 모드(`DRY_RUN=false`)는 멈춥니다.
+- PC 마다 다른 보험사를 켜 두어도 일하는 PC 는 한 대입니다.
 
 ---
 
@@ -165,6 +194,8 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 | 동의서 PDF 다운로드 실패 | KB 화면이 PDF 를 새 창에서 여는 방식이면 다운로드로 저장되게 설정하거나 `downloadConsentPdf.fileNameContains` 확인 |
 | MiAgent·등록PC 확인 실패 | KB스마트비서는 **등록된 PC**에서만 됩니다. `KB_BROWSER_CHANNEL=chrome`, `KB_HEADLESS=false` 유지 |
 | `KB손해보험 안내 — … 주민번호를 확인…` | (`kb-flow.json` 에 `submit.confirm` 을 적어 둔 경우에만 안내 문구를 읽습니다) 한 번은 자동으로 다시 입력합니다. 그래도 뜨면 KB 크롬 창에서 직접 입력하고 [출력] → PDF 저장(이어서 진행). SJ 앱의 이름·주민번호가 맞는지도 확인 |
+| `이 PC('…')는 쉽니다` | 다른 PC 에서 워커를 켠 것입니다. 이 PC 에서 다시 쓰려면 `Ctrl+C` 로 끄고 다시 켜기 |
+| `겹침 방지 표시를 확인하지 못했습니다` | 인터넷 연결과 `.env` 의 SJ 계정이 대표·관리자인지 확인. 그동안 다른 PC 의 워커는 꺼 두기 |
 | `고객 서명 대기` 만 나오고 진행하지 않음 | SJ 앱 고객등록 현황에서 `일괄 동의서 서명 받기`(단일 보험사는 `KB손해보험 고객 서명 받기`)로 먼저 서명을 받기 |
 
 ## 폴더 설명
@@ -174,6 +205,7 @@ workers/kb-automation/
   src/config.ts          env 로드 · DRY_RUN(기본 true) · 폴링 간격 · 경로 설정
   src/logger.ts          모든 로그를 거치는 민감값 마스커 (주민번호·비밀번호·OTP·서명)
   src/sjClient.ts        Supabase — KB 대기 조회 · OTP 대기 · 솔라피 팩스 · 상태 처리
+  src/workerLease.ts     겹침 방지 — 두 대가 켜져도 나중에 켠 한 대만 일함
   src/customerValues.ts  고객 정보 → 화면 입력 필드 분해 (주민번호 앞/뒤 등)
   src/pdfStamp.ts        13슬롯 동의서 PDF 채움 (pdf-lib, 앱 실측 좌표 재사용)
   src/kbFlow.ts          kb-flow.json 로딩·검증

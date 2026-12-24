@@ -228,6 +228,19 @@ async function readKbMessage(
   return { text, confirm: found.locator }
 }
 
+let sessionOpen = false
+let openContext: BrowserContext | null = null
+
+/** 보험사 화면(크롬)을 쓰는 중인지 */
+export function isBrowserSessionOpen(): boolean {
+  return sessionOpen
+}
+
+/** 워커를 끌 때 열려 있는 크롬을 닫는다. */
+export async function closeBrowserSession(): Promise<void> {
+  await openContext?.close().catch(() => undefined)
+}
+
 async function launchContext(config: WorkerConfig): Promise<BrowserContext> {
   if (!existsSync(config.profileDir)) mkdirSync(config.profileDir, { recursive: true })
   if (!existsSync(config.downloadDir)) mkdirSync(config.downloadDir, { recursive: true })
@@ -236,6 +249,10 @@ async function launchContext(config: WorkerConfig): Promise<BrowserContext> {
     headless: config.headless,
     acceptDownloads: true,
     downloadsPath: config.downloadDir,
+    // Ctrl+C·창 닫기는 index.ts 가 처리한다 — 겹침 방지 표시를 지운 뒤 크롬을 닫고 끝낸다.
+    handleSIGINT: false,
+    handleSIGTERM: false,
+    handleSIGHUP: false,
     locale: 'ko-KR',
     viewport: { width: 1440, height: 900 }
   })
@@ -281,7 +298,12 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
   if (insurer.loginPassword) logger.secret(insurer.loginPassword, '[비밀번호]')
   if (insurer.loginBirth) logger.secret(insurer.loginBirth, '[생년월일]')
 
-  const context = await launchContext(config)
+  sessionOpen = true
+  const context = await launchContext(config).catch((e: unknown) => {
+    sessionOpen = false
+    throw e
+  })
+  openContext = context
   try {
     const page = context.pages()[0] ?? (await context.newPage())
     page.setDefaultTimeout(15000)
@@ -617,6 +639,8 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     })
   } finally {
     await context.close().catch(() => undefined)
+    openContext = null
+    sessionOpen = false
   }
 }
 
