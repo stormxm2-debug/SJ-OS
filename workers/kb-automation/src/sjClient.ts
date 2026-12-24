@@ -13,7 +13,6 @@ import {
 import { normalizeKoreanPhoneNumber } from '../../../src/shared/phone'
 import {
   checkPreConsentRow,
-  registrationConsentChecksFor,
   type PreConsent
 } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
@@ -338,12 +337,15 @@ export function createSjClient(deps: SjClientDeps) {
     },
 
     /**
-     * 직원 휴대폰의 SJ 앱에서 받은 이 고객의 동의·서명 (registration_pre_consents).
+     * 직원 휴대폰·PC의 SJ 앱에서 받은 이 고객의 **일괄** 동의·서명 (registration_pre_consents).
+     * 한 요청에 서명 1개 — 이 요청의 모든 손해보험사가 같은 서명을 쓴다.
+     * 저장된 동의 번호는 공통 상한(1~12)으로 검사하고, 이 보험사에 없는 번호(예: KB의 10~12)는
+     * PDF 를 채울 때 slotsForAgreedItems 가 자동으로 건너뛴다.
      * ⚠ 서명 값은 절대 로그에 찍지 않는다.
      */
     async fetchPreConsent(reg: Pick<KbRegistration, 'id' | 'customerName'>, insurerKey?: string): Promise<PreConsentLookup> {
-      // 보험사마다 동의함 개수가 다르다(8~12) — 그 보험사의 동의함 개수까지 허용한다.
-      const maxItems = insurerKey ? registrationConsentChecksFor(insurerKey).length || undefined : undefined
+      // insurerKey 는 기존 호출부 호환용 — 일괄 서명은 보험사와 무관하게 같은 상한(12)으로 읽는다.
+      void insurerKey
       if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
       const failed = (e: { message?: string }): PreConsentLookup => ({
         status: 'invalid',
@@ -360,7 +362,7 @@ export function createSjClient(deps: SjClientDeps) {
       if (error) return failed(error)
       const row = (data as Record<string, unknown>[] | null)?.[0]
       if (!row) return { status: 'none' }
-      const checked = checkPreConsentRow(row, reg.customerName, maxItems)
+      const checked = checkPreConsentRow(row, reg.customerName)
       return checked.ok ? { status: 'ok', consent: checked.consent } : { status: 'invalid', reason: checked.reason }
     },
 

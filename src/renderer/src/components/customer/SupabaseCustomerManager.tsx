@@ -33,7 +33,7 @@ import { deleteCustomerRecord, deleteCustomerRecords } from '@renderer/services/
 import { listSalesStaff, type SalesStaff } from '@renderer/services/commercial/leadService'
 import CustomerDetailModal from '@renderer/components/customer/CustomerDetailModal'
 import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog'
-import { registrationConsentInsurerFor } from '@renderer/services/insurance-claim/registrationConsentDefaults'
+import { registrationConsentInsurersFor } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import CustomerTodayStrip from '@renderer/components/customer/CustomerTodayStrip'
 import {
   bmiOf,
@@ -185,14 +185,15 @@ export default function SupabaseCustomerManager(): JSX.Element {
   const regNames = (): string[] => regPick.map((x) => (x === '기타' && regOther.trim() ? regOther.trim() : x))
   const [regBusy, setRegBusy] = useState(false)
   // 방금 만든 요청 중 고객 서명을 받을 차례(가족도 각자 1건). 미성년은 본인 서명만으로 받지 않으므로 뺀다.
-  // 슬롯이 등록된 손해보험사(KB·삼성·DB·현대·메리츠·한화·롯데·NH농협·흥국·하나·라이나)만 서명을 받는다.
-  const [consentQueue, setConsentQueue] = useState<{ registrationId: string; customerName: string; insurerName: string }[]>([])
+  // 슬롯이 등록된 손해보험사(KB·삼성·DB·현대·메리츠·한화·롯데·NH농협·흥국·하나·라이나) 전부를 넘겨
+  // 그 요청에 포함된 손해보험사 전체가 서명 1개를 함께 쓴다.
+  const [consentQueue, setConsentQueue] = useState<{ registrationId: string; customerName: string; insurers: string[] }[]>([])
   const askPreConsent = (registrationId: string | undefined, customerName: string, rrn?: string): void => {
     if (!registrationId) return
-    const spec = regNames().map((n) => registrationConsentInsurerFor(n)).find((s) => s !== undefined)
-    if (!spec) return
+    const specs = registrationConsentInsurersFor(regNames())
+    if (!specs.length) return
     if ((parseRrn(rrn)?.age ?? 19) < 19) return
-    setConsentQueue((q) => [...q, { registrationId, customerName, insurerName: spec.name }])
+    setConsentQueue((q) => [...q, { registrationId, customerName, insurers: specs.map((s) => s.name) }])
   }
   const [regMsg, setRegMsg] = useState<{ ok: boolean; text: string } | undefined>()
 
@@ -624,7 +625,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
           key={consentQueue[0].registrationId}
           registrationId={consentQueue[0].registrationId}
           customerName={consentQueue[0].customerName}
-          insurerName={consentQueue[0].insurerName}
+          insurers={consentQueue[0].insurers}
           onClose={() => setConsentQueue((q) => q.slice(1))}
         />
       ) : null}

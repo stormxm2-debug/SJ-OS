@@ -7,7 +7,7 @@
 전체 흐름:
 
 ```
-[휴대폰] 고객에게 KB 동의서 PDF 를 보여주고 → SJ 앱 [KB 고객 서명 받기]
+[휴대폰·PC] 고객에게 보험사 동의서 PDF 를 보여주고 → SJ 앱 [일괄 보험사 동의서 서명] (한 번 서명으로 요청에 포함된 모든 손해보험사 동의서가 같은 서명을 쓴다)
 [PC 워커] 서명이 들어온 요청 감지 (15초마다)
   → KB스마트비서 로그인 · OTP 자동 입력
   → 3쪽 동의서 출력 (별도 프로그램이 열리면 사람이 downloads/ 에 PDF 로 저장 — manualSave)
@@ -165,7 +165,7 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 | 동의서 PDF 다운로드 실패 | KB 화면이 PDF 를 새 창에서 여는 방식이면 다운로드로 저장되게 설정하거나 `downloadConsentPdf.fileNameContains` 확인 |
 | MiAgent·등록PC 확인 실패 | KB스마트비서는 **등록된 PC**에서만 됩니다. `KB_BROWSER_CHANNEL=chrome`, `KB_HEADLESS=false` 유지 |
 | `KB손해보험 안내 — … 주민번호를 확인…` | (`kb-flow.json` 에 `submit.confirm` 을 적어 둔 경우에만 안내 문구를 읽습니다) 한 번은 자동으로 다시 입력합니다. 그래도 뜨면 KB 크롬 창에서 직접 입력하고 [출력] → PDF 저장(이어서 진행). SJ 앱의 이름·주민번호가 맞는지도 확인 |
-| `고객 서명 대기` 만 나오고 진행하지 않음 | SJ 앱 고객등록 현황에서 `KB 고객 서명 받기` 로 먼저 서명을 받기 |
+| `고객 서명 대기` 만 나오고 진행하지 않음 | SJ 앱 고객등록 현황에서 `일괄 동의서 서명 받기`(단일 보험사는 `KB손해보험 고객 서명 받기`)로 먼저 서명을 받기 |
 
 ## 폴더 설명
 

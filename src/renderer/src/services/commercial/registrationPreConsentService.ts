@@ -2,7 +2,8 @@ import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
 import { checkPreConsentRow, type PreConsentCheck } from '@renderer/services/insurance-claim/registrationPreConsent'
 
 /**
- * KB 고객등록 서명 저장소 (registration_pre_consents).
+ * 손해보험 11곳 고객등록 **일괄** 서명 저장소 (registration_pre_consents).
+ * 요청 1건에 서명 1개 — 그 요청에 포함된 모든 손해보험사 동의서가 같은 서명을 재사용한다.
  * RLS: 저장=요청 담당자·대표/관리자/총무, 서명 조회·삭제=대표/관리자/총무. 서명 값은 로그에 남기지 않는다.
  */
 
@@ -24,8 +25,20 @@ export interface SavePreConsentInput {
   signatureDataUrl: string
 }
 
-/** 고객 서명을 저장한다. 요청 1건에 한 번만 저장된다. */
-export async function savePreConsent(input: SavePreConsentInput): Promise<{ ok: boolean; error?: string }> {
+export type SavePreConsentCode = 'AGREED_ITEMS_LIMIT'
+
+/**
+ * 동의 항목이 10곳 이상인 보험사(농협 10 · DB 11 · 롯데·한화 12 …)의 일괄 서명은
+ * 1~12를 저장해야 한다. 운영 DB 에 20261224_registration_pre_consents_max12.sql 이
+ * 아직 적용되지 않았으면 이 안내를 보여 준다(조용히 덜 저장하지 않는다).
+ */
+export const PRE_CONSENT_MAX12_HINT =
+  '동의 항목이 10곳 이상인 보험사가 포함되어 있어 저장하지 못했습니다. 운영 DB에 supabase/migrations/20261224_registration_pre_consents_max12.sql 마이그레이션을 적용한 뒤 다시 시도해 주세요. 그 전까지는 이 화면의 [서명(인)] 패드로 동의서를 채워 모바일팩스용 PDF로 저장할 수 있습니다.'
+
+/** 고객 서명을 저장한다. 요청 1건에 한 번만 저장되며 요청의 모든 손해보험사가 함께 쓴다. */
+export async function savePreConsent(
+  input: SavePreConsentInput
+): Promise<{ ok: boolean; error?: string; code?: SavePreConsentCode }> {
   const failed = { ok: false, error: '서명을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' }
   try {
     const client = await getClient()
@@ -38,13 +51,18 @@ export async function savePreConsent(input: SavePreConsentInput): Promise<{ ok: 
     })
     if (error?.code === '23505') return { ok: false, error: '이미 서명을 받은 요청입니다.' }
     if (error?.code === '42501') return { ok: false, error: '이미 팩스가 접수됐거나 처리가 끝난 요청입니다.' }
+    // check 제약 위반(23514) — agreed_items 가 1~9(구 제약) 밖이면 어떤 안내를 줄지 구분한다.
+    if (error?.code === '23514' && /agreed_items/i.test(String(error.message ?? ''))) {
+      return { ok: false, code: 'AGREED_ITEMS_LIMIT', error: PRE_CONSENT_MAX12_HINT }
+    }
     return error ? failed : { ok: true }
   } catch {
     return failed
   }
 }
 
-/** 총무 화면용 — 이 요청에 저장된 서명을 읽는다. 받은 서명이 없으면 check 가 null. maxItems 는 그 보험사 동의함 개수. */
+/** 총무 화면용 — 이 요청에 저장된 서명을 읽는다. 받은 서명이 없으면 check 가 null.
+ * maxItems 는 저장된 동의 번호 상한(기본 12 — 일괄 서명은 보험사 공통). */
 export async function loadPreConsent(
   registrationId: string,
   customerName: string,
@@ -79,7 +97,7 @@ export async function deletePreConsent(registrationId: string): Promise<{ ok: bo
   }
 }
 
-/** 동의서 팩스 접수 표시 — 'KB 승인 대기'로 바뀌고, 저장된 서명은 DB 트리거가 지운다. */
+/** 동의서 팩스 접수 표시 — '(보험사) 승인 대기'로 바뀌고, 저장된 서명은 DB 트리거가 지운다. */
 export async function markConsentFaxed(registrationId: string): Promise<{ ok: boolean }> {
   try {
     const client = await getClient()
