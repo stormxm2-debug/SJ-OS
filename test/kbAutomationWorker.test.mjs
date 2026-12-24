@@ -449,6 +449,35 @@ test('pickFreshOtp — sinceIso 이후 · expires_at > now 인 최신 1건만', 
   assert.equal(pickFreshOtp(rows, { sinceIso: 'not-a-date', now: OTP_BASE }), null)
 })
 
+test('pickFreshOtp — insurer 필터: 해당 보험사 OTP만 · 별칭 흡수 · KB라이프 제외 · 폴백 없음', () => {
+  const sinceIso = new Date(OTP_BASE - 30_000).toISOString()
+  const withInsurer = (id, code, insurer, createdOffsetSec, sender = '문자') => ({
+    ...otpRow(id, code, createdOffsetSec, 200),
+    insurer,
+    sender
+  })
+  const mixed = [
+    withInsurer('db-newest', '285632', 'DB손해보험', -2), // 더 최근이지만 다른 보험사 → 제외
+    withInsurer('kb-newest', '111222', 'KB손해보험', -10),
+    withInsurer('kb-older', '333444', 'KB손보', -60),
+    withInsurer('kb-life', '555666', 'KB라이프', -1), // KB 생명 계열 → 제외
+    withInsurer('kb-null', '777888', null, -3) // 보험사 미상 → 제외
+  ]
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE, insurer: 'KB손해보험' })?.id, 'kb-newest')
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE, insurer: 'KB' })?.id, 'kb-newest')
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE, insurer: 'kb손해' })?.id, 'kb-newest')
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE, insurer: 'DB손해보험' })?.id, 'db-newest')
+  // 해당 보험사 OTP가 없으면 다른 보험사 번호로 폴백하지 않고 null
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE, insurer: '삼성화재' }), null)
+  assert.equal(pickFreshOtp([withInsurer('only-db', '285632', 'DB손해보험', -2)], { sinceIso, now: OTP_BASE, insurer: 'KB손해보험' }), null)
+  // insurer 를 생략하면 기존처럼 보험사 무관 최신 1건(하위 호환)
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE })?.id, 'kb-life')
+  // insurer 가 null 이어도 sender 에 보험사명이 있으면 매칭
+  const senderOnly = [{ ...otpRow('s1', '999000', -1, 200), insurer: null, sender: 'KB손해보험' }]
+  assert.equal(pickFreshOtp(senderOnly, { sinceIso, now: OTP_BASE, insurer: 'KB손해보험' })?.id, 's1')
+  assert.equal(pickFreshOtp(senderOnly, { sinceIso, now: OTP_BASE, insurer: 'DB손해보험' }), null)
+})
+
 test('waitForFreshOtp — 빈 응답 후 새 OTP 수신 시 반환, 코드는 로그에 남지 않는다', async () => {
   const sinceIso = new Date(OTP_BASE - 2000).toISOString()
   const responses = [
@@ -518,6 +547,63 @@ test('waitForFreshOtp — 빈 응답 후 새 OTP 수신 시 반환, 코드는 �
     otpPollMs: 200
   })
   assert.equal(await sjEmpty.waitForFreshOtp({ sinceIso, timeoutMs: 0 }), null)
+})
+
+test('waitForFreshOtp — insurer 를 주면 그 보험사 OTP만 반환(다른 보험사 번호로 폴백하지 않음)', async () => {
+  const sinceIso = new Date(OTP_BASE - 60_000).toISOString()
+  const rows = [
+    { ...otpRow('db-newest', '285632', 0, 180), insurer: 'DB손해보험', sender: '문자' },
+    { ...otpRow('kb', '111222', -5, 180), insurer: 'KB손해보험', sender: '문자' },
+    { ...otpRow('kb-life', '555666', -1, 180), insurer: 'KB라이프', sender: '문자' }
+  ]
+  const client = {
+    from: (table) => {
+      assert.equal(table, 'otp_codes')
+      const api = {
+        select(sql) {
+          // insurer 필터에 필요한 컬럼(insurer·sender)을 실제로 select 하는지 확인
+          assert.ok(String(sql).includes('insurer') && String(sql).includes('sender'))
+          return api
+        },
+        gte() {
+          return api
+        },
+        gt() {
+          return api
+        },
+        order() {
+          return api
+        },
+        limit() {
+          return api
+        },
+        then(resolveP, rejectP) {
+          return Promise.resolve({ data: rows, error: null }).then(resolveP, rejectP)
+        }
+      }
+      return api
+    },
+    storage: { from: () => ({ upload: async () => ({}) }) }
+  }
+  const make = () =>
+    createSjClient({
+      client,
+      dryRun: true,
+      functionsUrl: 'https://example.invalid/functions/v1',
+      anonKey: 'anon',
+      now: () => new Date(OTP_BASE),
+      sleep: async () => undefined,
+      otpPollMs: 200
+    })
+  const kb = await make().waitForFreshOtp({ sinceIso, timeoutMs: 0, insurer: 'KB손해보험' })
+  assert.equal(kb?.id, 'kb')
+  assert.equal(kb?.code, '111222')
+  const db = await make().waitForFreshOtp({ sinceIso, timeoutMs: 0, insurer: 'DB손해보험' })
+  assert.equal(db?.id, 'db-newest')
+  // 해당 보험사 OTP가 없으면 null (다른 보험사 최신 번호를 집어오지 않는다)
+  assert.equal(await make().waitForFreshOtp({ sinceIso, timeoutMs: 0, insurer: '삼성화재' }), null)
+  // insurer 생략 시 기존처럼 최신 1건(하위 호환)
+  assert.equal((await make().waitForFreshOtp({ sinceIso, timeoutMs: 0 }))?.id, 'db-newest')
 })
 
 // ═══════════════════════════════════════════════════════════════════

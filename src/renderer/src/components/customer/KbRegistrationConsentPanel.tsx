@@ -261,8 +261,9 @@ export default function KbRegistrationConsentPanel({
         서버에 보관됩니다.
       </p>
 
+      {/* 이 카드는 KB손해보험 고객등록 전용 — KB손해보험 OTP만 표시(다른 보험사 번호는 제외) */}
       <div className="mt-2.5">
-        <OtpLiveStrip />
+        <OtpLiveStrip insurer="KB손해보험" />
       </div>
 
       <div

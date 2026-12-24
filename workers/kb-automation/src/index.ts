@@ -195,7 +195,8 @@ async function processRegistration(
       },
       logger,
       otpProvider: async (sinceIso: string) => {
-        const r = await sj.waitForFreshOtp({ sinceIso, timeoutMs: cfg.otpTimeoutMs })
+        // 이 보험사 OTP만 기다린다 — 다른 보험사 번호를 잘못 집어넣지 않게.
+        const r = await sj.waitForFreshOtp({ sinceIso, timeoutMs: cfg.otpTimeoutMs, insurer: insurer.name })
         return r ? r.code : null
       },
       beforeSubmit: async (rawPdfPath: string) => {
