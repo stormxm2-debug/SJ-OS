@@ -59,7 +59,7 @@ Copy-Item .env.example .env
 notepad .env
 ```
 
-- `SJ_STAFF_PHONE`, `SJ_STAFF_PASSWORD` — SJ-OS 총무/대표 계정 (앱에 로그인할 때 쓰는 휴대폰 번호)
+- `SJ_STAFF_PHONE`, `SJ_STAFF_PASSWORD` — **본인** SJ-OS 직원 계정 (앱에 로그인할 때 쓰는 휴대폰 번호). 워커는 이 계정으로 로그인한 **본인이 올린 요청·본인 폰으로 받은 OTP** 만 처리합니다 — 각 회원은 자기 계정·자기 보험사 계정·자기 엔팩스 계정으로 따로 돌립니다(아래 [회원별 격리](#회원별-격리--각자-본인-요청만-처리)).
 - `KB_LOGIN_ID`, `KB_LOGIN_PASSWORD` — KB스마트비서 아이디/비밀번호
 - `KB_LOGIN_BIRTH` — KB 로그인 화면의 생년월일 칸 (평소 입력하는 형식 그대로)
 - (선택) `WORKER_NAME` — 두 대로 번갈아 쓸 때 이 PC 이름 (예: `집`, `사무실 노트북`)
@@ -125,9 +125,30 @@ WORKER_NAME=집
 - `npm run dry` 로 한 번만 실행해도 나중에 켠 것으로 칩니다 — 켜 둔 다른 PC 의 워커는 쉬게 됩니다.
 - 시험 모드(`DRY_RUN=true`)에서는 끝난 고객도 대기로 남습니다. PC 를 바꾸기 전에 SJ 앱에서 **완료 처리**해 주세요.
 - 두 PC 모두 이 기능이 들어간 버전이어야 합니다. 옛 버전은 표시를 모르고 계속 일합니다.
-- 표시는 서버 `app_settings` 한 줄(`registration_worker_slot`)에 PC 이름·시각·처리 중 여부만 적습니다(시험 모드 포함). **대표·관리자 계정**이어야 적을 수 있습니다.
+- 표시는 서버 `app_settings` 의 **회원별 한 줄**(`registration_worker_slot:<내 staff_id>`)에 PC 이름·시각·처리 중 여부만 적습니다(시험 모드 포함). **재직 직원 계정**이면 본인 키를 적을 수 있습니다.
+  같은 회원이 두 PC 를 켜면 그 두 대끼리만 한 대가 일합니다 — **다른 회원이 자기 PC 에서 워커를 켜도 이 PC 는 '쉼'으로 꺼지지 않습니다.**
   적지 못하면 시험 모드는 경고 후 계속하고, 실제 발송 모드(`DRY_RUN=false`)는 멈춥니다.
 - PC 마다 다른 보험사를 켜 두어도 일하는 PC 는 한 대입니다.
+
+---
+
+## 회원별 격리 — 각자 본인 요청만 처리
+
+여러 회원(대표·총무·FC)이 각자 PC 에서 워커를 켜도 **서로 섞이지 않습니다.**
+
+| 항목 | 규칙 |
+|---|---|
+| 고객등록 대기 | `customer_registrations` 에서 **내 계정(staff_id = 로그인한 직원)** 이 올린 요청만 읽습니다. `staff_id` 필터 없이는 조회를 거부합니다 |
+| OTP | `otp_codes` 에서 **내 계정 폰으로 받은 OTP** (`staff_id = 내 계정`) 만 집습니다. 다른 회원 OTP 는 절대 쓰지 않습니다 |
+| 고객 서명 | `registration_pre_consents` — 내가 올린 요청의 서명만 읽습니다(대표·관리자·총무는 기존처럼 전체) |
+| 상태 갱신 | 메모·팩스 접수 표시·완료(+고객 보험사 병합)는 DB 함수 `registration_worker_mark_note` · `registration_worker_mark_faxed` · `registration_worker_mark_done` 으로 보내고, 서버가 "그 요청의 요청자 본인 또는 대표·관리자·총무"인지 확인합니다. 권한이 없으면 조용히 넘기지 않고 실패로 기록합니다 |
+| 겹침 방지 락 | 회원별 키 `registration_worker_slot:<내 staff_id>` — 다른 회원이 워커를 켜도 내 PC 는 꺼지지 않습니다 |
+| 엔팩스 대기열 | `enfax_fax_queue_claim` 은 **내가 요청한 건(requested_by = 내 계정)** 만 원자적으로 선점합니다 — 다른 회원이 올린 보험금 청구 PDF 가 내 엔팩스 계정으로 나가지 않습니다 |
+
+**각 회원 셋업**: 자기 SJ-OS 계정(`SJ_STAFF_PHONE`/`SJ_STAFF_PASSWORD`), 자기 보험사 계정(`KB_LOGIN_*` 등), 자기 엔팩스 계정(`ENFAX_LOGIN_*`)을 자기 PC 의 `.env` 에 적고 따로 실행합니다.
+**필요한 SQL (병합 후 대표가 1회)**: `supabase/migrations/20261224_kb_worker_per_staff.sql` (멱등). 이미 `20261223_registration_pre_consents.sql` · `20261224_registration_pre_consents_max12.sql` · `20261224_enfax_fax_queue.sql` 이 적용된 DB 를 전제로 합니다.
+- 이 SQL 전에도 대표·관리자 계정 워커는 기존처럼 동작합니다(예전 표 권한으로 내려감).
+- 앱의 **고객등록 관리** 화면(대표·관리자·총무 전체 조회·수동 완료/반려·확인·메모)은 그대로입니다.
 
 ---
 
@@ -189,8 +210,9 @@ SJ 앱 **③ 보험금 청구 Step 4** 에서 보험사별 **[📄 모바일팩�
 
 ### 필요한 것 (딱 한 번만)
 1. **SQL 1회 실행** — `supabase/migrations/20261224_enfax_fax_queue.sql` 을 Supabase SQL 편집기에서 실행(멱등).
+   회원별 격리(`20261224_kb_worker_per_staff.sql`)까지 적용해야 각자 자기 요청만 처리합니다.
    표·RLS·원자적 선점 함수(`enfax_fax_queue_claim`)·마감 함수(`enfax_fax_queue_finish`)가 생깁니다. 아직 실행하지 않으면 화면에는 “대기열이 아직 준비되지 않았습니다” 안내가 뜨고 발송되지 않습니다.
-2. `.env` — `KB_FAX_MODE=enfax`, 엔팩스 계정(`ENFAX_LOGIN_ID`·`ENFAX_LOGIN_PASSWORD`), 그리고 **대표·관리자 계정** `SJ_STAFF_PHONE`/`SJ_STAFF_PASSWORD`(대기열 선점 권한 + `claim-fax` 보관함 PDF 읽기 — 워커 공통).
+2. `.env` — `KB_FAX_MODE=enfax`, 엔팩스 계정(`ENFAX_LOGIN_ID`·`ENFAX_LOGIN_PASSWORD`), 그리고 **본인** SJ-OS 직원 계정 `SJ_STAFF_PHONE`/`SJ_STAFF_PASSWORD`(자기 요청만 선점 + `claim-fax` 보관함의 내 요청 PDF 읽기).
 3. `DRY_RUN=false` — 단, 처음에는 `DRY_RUN=true` 로 먼저 확인하세요. DRY_RUN 에서는 대기열 상태를 바꾸지 않고 pending 건을 `out/` 에 `_DRYRUN.pdf` 로 미리보기만 저장합니다.
 4. `ENFAX_CONFIRM_BEFORE_SEND=true`(기본) 이면 보험금 청구 발송도 엔팩스 창에서 사람이 `[팩스보내기]`를 누릅니다(고객등록과 같은 게이트).
 
@@ -206,7 +228,8 @@ SJ 앱 **③ 보험금 청구 Step 4** 에서 보험사별 **[📄 모바일팩�
 | 증상 | 해결 |
 |---|---|
 | “대기열이 아직 준비되지 않았습니다” | `20261224_enfax_fax_queue.sql` 을 Supabase SQL 편집기에서 1회 실행 |
-| `선점 실패: … 대표·관리자·총무 계정 필요` | `.env` 의 SJ 계정을 대표·관리자 계정으로 (총무는 보관함 PDF 읽기가 안 돼 발송이 실패로 마감됩니다) |
+| `선점 실패: … 재직 직원 계정으로 로그인 필요` | `.env` 의 SJ 계정이 비활성(퇴사) 상태입니다. 앱에 로그인할 때 쓰는 재직 직원 계정으로 넣어 주세요 |
+| `어느 대기열 건도 안 가져감` | 대기열 선점은 **본인이 요청한 건(requested_by = 내 계정)** 만 합니다. 요청한 사람의 계정으로 로그인한 워커가 켜져 있어야 합니다(`20261224_kb_worker_per_staff.sql` 적용 후) |
 | 보내기 요청이 `대기 중` 에서 안 바뀜 | 이 PC 워커가 켜져 있고 `KB_FAX_MODE=enfax`·`DRY_RUN=false` 인지 확인. 다른 PC 의 워커가 가져갔는지도 로그로 확인 |
 | `PC 발송 중` 에서 멈춤 (워커가 도중에 꺼짐) | 중복 발송 방지를 위해 자동으로 다시 잡지 않습니다. 엔팩스 발송결과를 확인한 뒤 SQL 편집기에서 그 행만 `update public.enfax_fax_queue set status='pending', claimed_by_worker=null where id='…';` 로 되돌리거나 `status='failed'` 처리 |
 | `발송 실패` · `수신 FAX 번호…` | 공식 FAX 가 미확인인 보험사입니다. 화면의 `[PDF 저장]` 으로 저장해 직접 보내세요 |

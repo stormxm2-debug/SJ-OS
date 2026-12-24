@@ -9,14 +9,26 @@ import type { Logger } from './logger'
  *  - 처리 중이던 PC 의 신호가 staleMs(2분) 동안 없으면 꺼진 것으로 보고 이어받는다.
  *  - 쉬게 된 PC 는 스스로 다시 일하지 않는다(동의서 저장은 사람이 해야 한다). 껐다 켜면 다시 일한다.
  *
- * 표시는 서버 app_settings 한 줄에 둔다. 바꿀 때마다 "내가 읽은 값 그대로일 때만" 쓰므로
- * 두 대가 동시에 켜져도 한 대만 성공한다. PC 시계가 서로 달라도 되도록, 신호가 끊겼는지는
- * 상대가 적은 시각이 아니라 "값이 안 바뀐 채 지난 시간"으로 잰다.
+ * 표시는 서버 app_settings 에 **회원(직원)별 한 줄**(`registration_worker_slot:<staff_id>`)로 둔다.
+ * 워커가 로그인한 직원의 표시만 읽고 쓰므로, 다른 회원이 자기 PC 에서 워커를 켜도
+ * 이 PC 는 '쉼'으로 꺼지지 않는다(각자는 각자 PC 안에서만 한 대).
+ * 바꿀 때마다 "내가 읽은 값 그대로일 때만" 쓰므로 같은 회원의 두 대가 동시에 켜져도 한 대만 성공한다.
+ * PC 시계가 서로 달라도 되도록, 신호가 끊겼는지는 상대가 적은 시각이 아니라
+ * "값이 안 바뀐 채 지난 시간"으로 잰다.
  *
  * ⚠ 표시에는 PC 이름·시각·처리 중 여부만 넣는다. 고객 정보는 넣지 않는다. 시험 모드에서도 쓴다.
  */
 
+/** 옛 전 회원 공용 키 — 더 이상 쓰지 않는다(회원별 키는 workerSlotKey 참고). */
 export const WORKER_SLOT_KEY = 'registration_worker_slot'
+export const WORKER_SLOT_PREFIX = 'registration_worker_slot'
+
+/** 회원(직원)별 락 키 — `registration_worker_slot:<staff_id>` */
+export function workerSlotKey(staffId: string | null | undefined): string {
+  const id = String(staffId ?? '').trim()
+  if (!id) throw new Error('회원별 워커 락 키를 만들려면 로그인한 직원 ID(staff_id)가 필요합니다.')
+  return `${WORKER_SLOT_PREFIX}:${id}`
+}
 
 export interface WorkerSlotRow {
   exists: boolean
@@ -51,6 +63,8 @@ export interface WorkerLeaseOptions {
   store: WorkerSlotStore
   /** 화면·서버에 보일 PC 이름 */
   name: string
+  /** 로그인한 직원 ID — 회원별 락(workerSlotKey(staffId))의 주인. 표시에는 쓰지 않고 검증만 한다. */
+  staffId?: string | null
   dryRun: boolean
   logger: Pick<Logger, 'info' | 'warn' | 'error'>
   id?: string
@@ -115,6 +129,8 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 
 export function createWorkerLease(opts: WorkerLeaseOptions): WorkerLease {
   const { store, dryRun, logger } = opts
+  // 회원별 락 — staffId 가 있으면 키가 만들어지는지(빈 값이 아닌지) 먼저 확인한다.
+  if (opts.staffId !== undefined && opts.staffId !== null) workerSlotKey(opts.staffId)
   const now = opts.now ?? (() => Date.now())
   const beatMs = opts.beatMs ?? 15_000
   const staleMs = opts.staleMs ?? 120_000
@@ -157,9 +173,9 @@ export function createWorkerLease(opts: WorkerLeaseOptions): WorkerLease {
     let refused: string | null | undefined
     for (let i = 0; i < MAX_TRIES; i += 1) {
       const row = await withTimeout(store.readWorkerSlot(), opTimeoutMs)
-      // 아무도 바꾸지 않았는데 쓰기가 안 됐다 = 이 계정에 쓰기 권한이 없다.
+      // 아무도 바꾸지 않았는데 쓰기가 안 됐다 = 이 계정에 표시를 쓸 권한이 없다(RLS).
       if (refused !== undefined && row.value === refused) {
-        throw new Error('이 SJ 계정은 표시를 남길 권한이 없습니다(대표·관리자 계정 필요)')
+        throw new Error('이 SJ 계정은 표시를 남길 권한이 없습니다(재직 직원 계정으로 로그인 필요)')
       }
       const { slot, result } = decide(parseWorkerSlot(row.value))
       if (!slot) return result
