@@ -24,6 +24,7 @@ import {
   type DisclosureStatus
 } from '@renderer/services/health-record/disclosureCheck'
 import { copyText } from '@renderer/services/share/clipboard'
+import HealthClassClassifierCard from '@renderer/components/customer/HealthClassClassifierCard'
 
 /**
  * 고지의무 정리 — 인수·심사 ④ (라우트 `fc-tools`).
@@ -306,6 +307,9 @@ export function DisclosureTab(): JSX.Element {
           </div>
         ) : null}
       </Panel>
+
+      {/* 건강체 vs 간편(3.x.5) 자동 분류 — AI 설계매니저 PR 1 */}
+      {report ? <HealthClassClassifierCard disclosure={report} resetKey={pickId} testIdPrefix="disclosure" /> : null}
 
       {/* 한눈에 표 뷰 */}
       {report ? (

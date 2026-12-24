@@ -21,6 +21,7 @@ import {
   Mic,
   Square,
   Briefcase,
+  ClipboardList,
   type LucideIcon
 } from 'lucide-react'
 import type { CustomerAttachment, CustomerRecord } from '@shared/commercial/models'
@@ -58,6 +59,9 @@ import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useAppMode } from '@renderer/navigation/AppModeContext'
 import CustomerUnderwritingHint from './CustomerUnderwritingHint'
+import HealthClassClassifierCard from './HealthClassClassifierCard'
+import DesignPlanCheckChips from './DesignPlanCheckChips'
+import { designPlanLabel, normalizeDesignPlans, type DesignPlanCode } from '@shared/insurance/designPlans'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 import { PhoneSegments, RrnSegments } from '@renderer/components/ui/SegmentedInputs'
 import { setUnderwritingPrefill } from '@renderer/services/underwriting-ai/underwritingPrefill'
@@ -104,6 +108,8 @@ interface FormState {
   attachments: CustomerAttachment[]
   relation: string
   family: FamilyDraft[]
+  /** AI 설계매니저가 설계할 플랜 — 정규화 코드(driver/comprehensive/...) */
+  requestedPlans: DesignPlanCode[]
 }
 
 function emptyForm(): FormState {
@@ -122,7 +128,8 @@ function emptyForm(): FormState {
     job: '',
     attachments: [],
     relation: '본인',
-    family: []
+    family: [],
+    requestedPlans: []
   }
 }
 
@@ -339,7 +346,8 @@ export default function SupabaseCustomerManager(): JSX.Element {
       job: c.job ?? '',
       attachments: c.attachments ?? [],
       relation: c.relation ?? '본인',
-      family: []
+      family: [],
+      requestedPlans: normalizeDesignPlans(c.requestedPlans ?? [])
     })
     setFormErrors([])
     setRegPick([]); setRegOther('')
@@ -514,6 +522,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
     weightKg: numOr(form.weightKg),
     attachments: form.attachments,
     relation: form.relation,
+    requestedPlans: normalizeDesignPlans(form.requestedPlans),
     ...over
   })
 
@@ -795,6 +804,14 @@ export default function SupabaseCustomerManager(): JSX.Element {
             </Field>
           </FormSection>
 
+          {/* 2-2) 설계 플랜 체크 — AI 설계매니저(PR 2 자동조회)가 읽는 정규화 플랜 코드 */}
+          <FormSection icon={ClipboardList} title="설계 플랜 체크 (원하는 플랜 1탭 선택)">
+            <DesignPlanCheckChips
+              value={form.requestedPlans}
+              onChange={(next) => setForm((f) => ({ ...f, requestedPlans: next }))}
+            />
+          </FormSection>
+
           {/* 3) 주소 */}
           <FormSection icon={MapPin} title="주소">
             <div>
@@ -871,6 +888,17 @@ export default function SupabaseCustomerManager(): JSX.Element {
 
           {/* 병력 → 인수 가능 보험사 자동 매칭 (매칭 없으면 렌더링 안 함) */}
           <CustomerUnderwritingHint medicalHistory={form.medicalHistory} />
+
+          {/* 병력 → 건강체 vs 간편(3.x.5) 자동 분류 (AI 설계매니저 PR 1) */}
+          <div className="mb-3">
+            <HealthClassClassifierCard
+              variant="compact"
+              medicalHistoryText={form.medicalHistory}
+              requestedPlans={form.requestedPlans}
+              resetKey={`${form.editingId ?? form.joinHouseholdId ?? 'new'}:${form.name}`}
+              testIdPrefix="customer"
+            />
+          </div>
 
           {/* 첨부 — 클릭 선택 + 파일 드래그&드롭 */}
           <div className="mb-3">
@@ -1226,6 +1254,16 @@ export default function SupabaseCustomerManager(): JSX.Element {
                     ) : null}
                     {head.source ? (
                       <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">{head.source}</span>
+                    ) : null}
+                    {normalizeDesignPlans(head.requestedPlans ?? []).length > 0 ? (
+                      <span className="inline-flex flex-wrap items-center gap-1" data-testid={`customer-plans-${head.id}`}>
+                        <ClipboardList className="h-3 w-3 text-[#1d6fe2]" />
+                        {normalizeDesignPlans(head.requestedPlans ?? []).map((code) => (
+                          <span key={code} className="rounded-full bg-[#e8f3ff] px-2 py-0.5 text-[10px] font-bold text-[#1b64da]">
+                            {designPlanLabel(code)}
+                          </span>
+                        ))}
+                      </span>
                     ) : null}
                     <span className="ml-auto flex items-center gap-1.5">
                       {members.length > 0 ? (

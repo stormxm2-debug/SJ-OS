@@ -68,6 +68,7 @@ export async function createCustomer(input: CustomerInput, ownerStaffId?: string
     relation: input.relation,
     attachments: input.attachments ?? [],
     registeredInsurers: [],
+    requestedPlans: input.requestedPlans ?? [],
     createdAt: now,
     updatedAt: now
   }
@@ -97,6 +98,7 @@ export async function updateCustomer(id: string, input: Partial<CustomerInput>):
   if (input.householdId !== undefined) patch.householdId = input.householdId
   if (input.relation !== undefined) patch.relation = input.relation
   if (input.attachments !== undefined) patch.attachments = input.attachments
+  if (input.requestedPlans !== undefined) patch.requestedPlans = input.requestedPlans
   const saved = await customerRepository.update(id, patch)
   return saved ? { ok: true, mode: 'local-mock', customer: saved } : { ok: false, mode: 'local-mock', error: '고객 저장에 실패했습니다.' }
 }
