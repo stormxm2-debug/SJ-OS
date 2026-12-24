@@ -11,23 +11,75 @@ import type { DefaultSlot } from './claimFormDefaults'
 
 interface PtSlot {
   fieldKey: string
-  x: number
-  y: number
+  /** boxGrid 를 쓰면 생략 가능하다 */
+  x?: number
+  y?: number
   size?: number
   maxW?: number
+  /** 최대 줄 수(2 이상이면 개행 보존 + 여러 줄) */
+  maxLines?: number
+  /** 여러 줄 글자 블록의 최대 높이(pt) */
+  maxH?: number
+  /** 박스형 글자 칸(pt 좌표) — 있으면 x·y·maxW 대신 이 칸 영역으로 슬롯을 만든다 */
+  boxGrid?: {
+    cells: number
+    x: number
+    w: number
+    pitch: number
+    hyphenAfter?: number | number[]
+    hyphenGap?: number | number[]
+    y: number
+    h: number
+  }
+  /** 인쇄 라벨 접미사(예: 은행) 제거 */
+  trimSuffix?: string
 }
 
 function lifeFromPt(pageW: number, pageH: number, rows: PtSlot[]): DefaultSlot[] {
   const round4 = (v: number): number => Math.round(v * 10000) / 10000
   return rows.map((r) => {
-    const slot: DefaultSlot = {
-      fieldKey: r.fieldKey,
-      page: 0,
-      xf: round4(r.x / pageW),
-      yf: round4(r.y / pageH),
-      sizePt: r.size ?? 10
-    }
-    if (r.maxW !== undefined) slot.maxWidthF = round4(r.maxW / pageW)
+    const slot: DefaultSlot = r.boxGrid
+      ? {
+          fieldKey: r.fieldKey,
+          page: 0,
+          xf: round4(r.boxGrid.x / pageW),
+          yf: round4(r.boxGrid.y / pageH),
+          sizePt: r.size ?? 10,
+          maxWidthF: round4(
+            ((r.boxGrid.cells - 1) * r.boxGrid.pitch +
+              (Array.isArray(r.boxGrid.hyphenGap)
+                ? r.boxGrid.hyphenGap.reduce((a, b) => a + b, 0)
+                : r.boxGrid.hyphenGap ?? 0) +
+              r.boxGrid.w) /
+              pageW
+          ),
+          boxGrid: {
+            cells: r.boxGrid.cells,
+            xf: round4(r.boxGrid.x / pageW),
+            cellWF: round4(r.boxGrid.w / pageW),
+            pitchF: round4(r.boxGrid.pitch / pageW),
+            ...(r.boxGrid.hyphenAfter !== undefined ? { hyphenAfter: r.boxGrid.hyphenAfter } : {}),
+            ...(r.boxGrid.hyphenGap !== undefined
+              ? {
+                  hyphenGapF: Array.isArray(r.boxGrid.hyphenGap)
+                    ? r.boxGrid.hyphenGap.map((g) => round4(g / pageW))
+                    : round4(r.boxGrid.hyphenGap / pageW)
+                }
+              : {}),
+            heightF: round4(r.boxGrid.h / pageH)
+          }
+        }
+      : {
+          fieldKey: r.fieldKey,
+          page: 0,
+          xf: round4((r.x ?? 0) / pageW),
+          yf: round4((r.y ?? 0) / pageH),
+          sizePt: r.size ?? 10
+        }
+    if (!r.boxGrid && r.maxW !== undefined) slot.maxWidthF = round4(r.maxW / pageW)
+    if (r.maxLines !== undefined) slot.maxLines = r.maxLines
+    if (r.maxH !== undefined) slot.maxHeightF = round4(r.maxH / pageH)
+    if (r.trimSuffix) slot.trimSuffix = r.trimSuffix
     return slot
   })
 }
@@ -208,8 +260,18 @@ const DONGYANG_LIFE: DefaultSlot[] = lifeFromPt(595.28, 841.89, [
  */
 const HEUNGKUK_LIFE: DefaultSlot[] = lifeFromPt(2480.0, 3463.0, [
   { fieldKey: 'insuredName', x: 385, y: 429.6, size: 10, maxW: 265 },
-  { fieldKey: 'insuredBirth6', x: 1035, y: 429.6, size: 10, maxW: 1320 },
-  { fieldKey: 'insuredPhone', x: 1150, y: 546.2, size: 10, maxW: 1200 },
+  // 주민번호 — 스캔 양식의 점선 13칸(1026~2323px, 6칸 뒤 '-' 자리)에 1칸=1글자로 가운데 정렬한다.
+  {
+    fieldKey: 'insuredRrn',
+    size: 10,
+    boxGrid: { cells: 13, x: 1026, w: 90, pitch: 96.45, hyphenAfter: 6, hyphenGap: 49.3, y: 405.5, h: 58 }
+  },
+  // 휴대폰 — 점선 11칸(1168~2323px, 3-4-4: 3칸 뒤·7칸 뒤 '-' 자리)에 1칸=1글자로 가운데 정렬한다.
+  {
+    fieldKey: 'insuredPhone',
+    size: 10,
+    boxGrid: { cells: 11, x: 1168, w: 90, pitch: 96.4, hyphenAfter: [3, 7], hyphenGap: [50.8, 50.4], y: 531, h: 65 }
+  },
   { fieldKey: 'bank', x: 360, y: 1414.2, size: 10, maxW: 1105 },
   { fieldKey: 'accountHolder', x: 1725, y: 1414.2, size: 10, maxW: 660 }, // 예금주명
   { fieldKey: 'account', x: 400, y: 1511.6, size: 10, maxW: 1950 }, // 계좌번호(숫자만)
@@ -243,8 +305,9 @@ const KB_LIFE: DefaultSlot[] = lifeFromPt(595.0, 842.0, [
   { fieldKey: 'account', x: 327.0, y: 426.5, size: 9, maxW: 123.1 },
   { fieldKey: 'accountHolder', x: 493.1, y: 426.5, size: 9, maxW: 76.1 }, // 예금주명
   { fieldKey: 'claimYYYY', x: 199.2, y: 656.5, size: 9, maxW: 72.6 },
-  { fieldKey: 'claimMM', x: 277.8, y: 656.5, size: 9, maxW: 32.1 },
-  { fieldKey: 'claimDD', x: 315.9, y: 656.5, size: 9, maxW: 32.1 },
+  // 하단 작성일 — 인쇄 '년'(274.8~283.8pt) 뒤·'월'(312.9~321.9pt) 앞 빈칸에 월, '월' 뒤·'일'(351.0~360.0pt) 앞 빈칸에 일.
+  { fieldKey: 'claimMM', x: 292.3, y: 656.5, size: 9, maxW: 20.0 },
+  { fieldKey: 'claimDD', x: 330.4, y: 656.5, size: 9, maxW: 20.0 },
   { fieldKey: 'insuredName', x: 98.2, y: 683.0, size: 9, maxW: 111.4 } // 수익자(청구자) 성명
 ])
 
@@ -310,7 +373,8 @@ const AIA_LIFE: DefaultSlot[] = lifeFromPt(595.0, 842.0, [
   { fieldKey: 'accountHolder', x: 273.5, y: 427.5, size: 9, maxW: 65.5 }, // 예금주
   { fieldKey: 'account', x: 401.5, y: 427.5, size: 9, maxW: 160.5 },
   { fieldKey: 'accidentDate', x: 146.5, y: 551.5, size: 9, maxW: 83.5 }, // 사고일시 (한 칸)
-  { fieldKey: 'detail', x: 146.5, y: 566.5, size: 9, maxW: 83.5 }, // 사고경위
+  // 사고경위 칸(144~234 × 565~580, 높이 15pt, 폭 90pt) — 2줄까지 래핑하고 칸 높이에 맞게 글씨를 줄인다.
+  { fieldKey: 'detail', x: 146.5, y: 565.8, size: 9, maxW: 83.0, maxLines: 2, maxH: 13.8 }, // 사고경위
   { fieldKey: 'diagnosis', x: 146.5, y: 582.5, size: 9, maxW: 83.5 }, // 질병명
   { fieldKey: 'claimYYYY', x: 444.0, y: 737.5, size: 9, maxW: 27.0 },
   { fieldKey: 'claimMM', x: 486.0, y: 737.5, size: 9, maxW: 26.0 },
@@ -351,7 +415,8 @@ const DB_LIFE: DefaultSlot[] = lifeFromPt(595.28, 841.89, [
   { fieldKey: 'insuredBirth6', x: 228.0, y: 128.7, size: 9, maxW: 110.0 },
   { fieldKey: 'insuredPhone', x: 377.0, y: 128.7, size: 9, maxW: 111.0 },
   { fieldKey: 'accountHolder', x: 116.0, y: 151.6, size: 9, maxW: 72.0 }, // 수익자 성명
-  { fieldKey: 'bank', x: 98.5, y: 325.0, size: 9, maxW: 83.6 },
+  // 인쇄 라벨 "은행"이 값 뒤에 붙어 있으므로 값 끝의 "은행"은 떼어 중복을 막는다(예: 테스트은행 → 테스트).
+  { fieldKey: 'bank', x: 98.5, y: 325.0, size: 9, maxW: 83.6, trimSuffix: '은행' },
   { fieldKey: 'account', x: 244.2, y: 325.4, size: 9, maxW: 149.7 },
   { fieldKey: 'accountHolder', x: 436.5, y: 325.5, size: 9, maxW: 143.1 }, // 예금주
   { fieldKey: 'accidentYY', x: 139.0, y: 475.0, size: 9, maxW: 37.0 },

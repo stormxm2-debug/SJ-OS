@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2, Trash2, FileText, ExternalLink, UploadCloud, X, Lock, CheckCircle2, Search } from 'lucide-react'
+import { Loader2, Trash2, FileText, ExternalLink, UploadCloud, X, Lock, CheckCircle2, Search, Link2, Copy, Check } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
+import { BRAND, brandSiteUrl } from '@renderer/brand/brand'
+import { copyText } from '@renderer/services/share/clipboard'
 import { pdfLockState, unlockPdf, UNLOCK_MAX_PAGES } from '@renderer/services/files/pdfUnlock'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
+import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { extractUpload } from '@renderer/services/health-record/healthUploadAiService'
+import { buildHiraUploadShareText } from '@renderer/services/health-record/hiraUploadLink'
+import { createHiraUploadLink } from '@renderer/services/health-record/hiraUploadService'
 import {
   HIRA_KINDS,
   UPLOAD_KINDS,
@@ -23,6 +28,8 @@ import {
  */
 
 const HIRA_URL = 'https://www.hira.or.kr'
+// 고객이 링크에서 동의(consented)하거나 업로드(provider='upload' INSERT)하면 목록을 바로 새로 읽는다.
+const HIRA_UPLOAD_RT_TABLES = ['health_record_requests']
 
 export default function HealthUploadPanel({ customers, onAnalyzed }: { customers: CustomerRecord[]; onAnalyzed?: (uploadId: string) => void }): JSX.Element {
   const { session } = useSession()
@@ -38,6 +45,12 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
   const [progress, setProgress] = useState('')
   const [pickOpen, setPickOpen] = useState(false)
+
+  // 고객용 '0원 · 10초 심평원 PDF 업로드' 링크 — 고객이 직접 올리면 이 설계사의 「올린 자료」에 저장된다
+  const [linkBusy, setLinkBusy] = useState(false)
+  const [link, setLink] = useState<{ url: string; shareText: string } | null>(null)
+  const [linkCopied, setLinkCopied] = useState(false)
+  const [linkError, setLinkError] = useState<string | null>(null)
 
   const [dragging, setDragging] = useState(false)
   // 비밀번호 걸린 PDF — 풀기 전에는 AI가 읽지 못하므로 올리기 전에 이 기기에서 푼다
@@ -97,6 +110,8 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
   useEffect(() => {
     void reload()
   }, [])
+  // 실시간: 고객 동의·업로드되면 「올린 자료」 목록과 상태 배지가 즉시 갱신(폴백 폴링 포함)
+  useRealtimeSync(HIRA_UPLOAD_RT_TABLES, () => void reload())
 
   const viewing = items.find((i) => i.id === viewId)
   useEffect(() => {
@@ -144,6 +159,44 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
 
   const kindLabel = (k: UploadKind): string => UPLOAD_KINDS.find((x) => x.v === k)?.label ?? '기타'
 
+  /** 고객용 업로드 링크 발급 + 카톡 안내 문구(링크 포함)를 한 번에 복사. */
+  const makeUploadLink = async (): Promise<void> => {
+    if (linkBusy) return
+    setLinkError(null)
+    const cname = customerName.trim()
+    if (!cname) {
+      setLinkError('먼저 아래 ①에서 고객을 고르거나 이름을 입력해 주세요.')
+      return
+    }
+    setLinkBusy(true)
+    const origin = brandSiteUrl(BRAND, typeof window !== 'undefined' ? window.location.origin : '')
+    const res = await createHiraUploadLink({
+      customerId: customerId || undefined,
+      customerName: cname,
+      kind: kind === 'medicine' ? 'medicine' : 'medical-history',
+      appOrigin: origin
+    })
+    setLinkBusy(false)
+    if (!res.ok || !res.url) {
+      setLinkError(res.error ?? '링크를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      return
+    }
+    const shareText = buildHiraUploadShareText({
+      customerName: cname,
+      brandName: BRAND.name,
+      url: res.url,
+      kindLabel: kindLabel(kind)
+    })
+    const copied = await copyText(shareText)
+    setLink({ url: res.url, shareText })
+    setLinkCopied(copied)
+  }
+
+  const copyUploadLinkText = async (): Promise<void> => {
+    if (!link) return
+    setLinkCopied(await copyText(link.shareText))
+  }
+
   /** 올린 자료를 AI로 읽어 조회 결과와 같은 표로 만든다 — 성공하면 결과 화면을 바로 연다. */
   const analyze = async (u: HealthUpload, extraNote = ''): Promise<void> => {
     if (analyzingId) return
@@ -170,6 +223,67 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
 
   return (
     <div className="space-y-4">
+      {/* 고객 직접 업로드 링크 — 0원 · 10초(고객이 심평원 PDF를 직접 올림) */}
+      <div className="rounded-2xl border border-[#bfdbfe] bg-[#eff6ff] p-4 text-[#0e1e3a] shadow-sm sm:p-5">
+        <div className="flex items-start gap-3">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#0e1e3a] text-[#e6c877]">
+            <Link2 className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 text-[15px] font-extrabold text-[#0e1e3a]">
+              고객이 직접 올리게 하기
+              <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[11px] font-black text-[#e6c877]">0원 · 10초</span>
+            </div>
+            <p className="mt-0.5 text-[12.5px] leading-5 text-[#475569]">
+              고객에게 링크를 카톡으로 보내면 고객이 심평원 PDF를 직접 올립니다. 아래 ①에 고객 이름을 넣고 누르세요. (24시간 1회용)
+            </p>
+          </div>
+        </div>
+        <button
+          id="hira-upload-link-btn"
+          type="button"
+          onClick={() => void makeUploadLink()}
+          disabled={linkBusy}
+          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0e1e3a] py-3 text-[15px] font-extrabold text-white transition hover:opacity-90 disabled:opacity-60"
+        >
+          {linkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4 text-[#e6c877]" />}
+          {linkBusy ? '링크 만드는 중…' : '고객용 10초 업로드 링크 만들기'}
+        </button>
+        {linkError ? (
+          <p role="alert" className="mt-2 rounded-lg bg-[#ffe4e6] px-3 py-2 text-[12.5px] font-semibold text-[#be123c]">
+            {linkError}
+          </p>
+        ) : null}
+        {link ? (
+          <div className="mt-3 rounded-xl border border-[#cbd5e1] bg-white p-3">
+            <div className="text-[12.5px] font-extrabold text-[#0e1e3a]">카톡에 붙여넣을 안내 문구 + 링크</div>
+            <textarea
+              readOnly
+              value={link.shareText}
+              rows={7}
+              aria-label="고객에게 보낼 안내 문구와 링크"
+              className="mt-1.5 w-full resize-none rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2.5 text-[12.5px] leading-5 text-[#0f172a]"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void copyUploadLinkText()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-2 text-[12.5px] font-extrabold text-white hover:brightness-110"
+              >
+                {linkCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {linkCopied ? '복사됨 · 다시 복사' : '안내 문구 복사'}
+              </button>
+              <span className="text-[11.5px] text-[#64748b]">
+                {linkCopied ? '카톡 대화창에 붙여넣기만 하세요.' : '복사가 막히면 위 문구를 길게 눌러 직접 복사하세요.'}
+              </span>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-[#64748b]">
+              고객이 올린 PDF는 아래 「올린 자료」에 '고객 직접 업로드'로 표시되고, [AI로 분석]을 누르면 다른 자료처럼 진료 내역을 정리합니다. 심평원 열람 정보는 보험사 제출용 증빙이 아닌 상담·검토 참고용입니다.
+            </p>
+          </div>
+        ) : null}
+      </div>
+
       <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] shadow-sm sm:p-5">
         {/* ① 누구 자료인가요? */}
         <div className="flex items-start gap-3">
@@ -368,37 +482,51 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
         ) : (
           <ul className="mt-1 divide-y divide-[#eef2f7]">
             {items.map((u) => (
-              <li key={u.id} className="py-2.5">
+              <li key={u.id} className="py-2.5" data-upload-status={u.pendingUpload ? 'consent-awaiting-upload' : u.status ?? ''}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px]">
-                  <button type="button" onClick={() => setViewId(viewId === u.id ? null : u.id)} title="올린 파일 보기" className="font-extrabold text-[#0e1e3a] hover:underline">
-                    {u.customerName || '이름 미상'}
-                  </button>
+                  {u.pendingUpload ? (
+                    <span className="font-extrabold text-[#0e1e3a]">{u.customerName || '이름 미상'}</span>
+                  ) : (
+                    <button type="button" onClick={() => setViewId(viewId === u.id ? null : u.id)} title="올린 파일 보기" className="font-extrabold text-[#0e1e3a] hover:underline">
+                      {u.customerName || '이름 미상'}
+                    </button>
+                  )}
                   <span className="rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[11.5px] font-bold text-[#475569]">{kindLabel(u.kind)}</span>
+                  {u.pendingUpload ? (
+                    <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#92400e]">동의 완료 · 업로드 대기</span>
+                  ) : u.source === 'customer-link' ? (
+                    <span className="rounded-full bg-[#e0f2fe] px-2.5 py-0.5 text-[11.5px] font-bold text-[#075985]">고객 직접 업로드 완료</span>
+                  ) : null}
                   <span className="text-[12px] text-[#64748b]">
-                    {new Date(u.createdAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · 파일 {u.files.length}개
+                    {new Date(u.createdAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    {u.pendingUpload ? ' · 동의 접수' : ` · 파일 ${u.files.length}개`}
                   </span>
-                  <span className="ml-auto flex items-center gap-1.5">
-                    {u.analyzed ? (
-                      <button type="button" onClick={() => onAnalyzed?.(u.id)} className="rounded-lg bg-[#d1fae5] px-3 py-1.5 text-[12.5px] font-extrabold text-[#065f46] hover:brightness-95">
-                        분석 완료 · 결과 보기
-                      </button>
-                    ) : analyzingId === u.id ? (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#fef3c7] px-3 py-1.5 text-[12.5px] font-extrabold text-[#92400e]">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI가 읽는 중…{progress ? ` ${progress}` : ''}
-                      </span>
-                    ) : (
-                      <button type="button" onClick={() => void analyze(u)} disabled={working} className="rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12.5px] font-extrabold text-white hover:brightness-110 disabled:opacity-50">
-                        다시 분석
-                      </button>
-                    )}
-                    {u.staffId === session.id ? (
-                      <button type="button" onClick={() => void remove(u)} aria-label="삭제" className="rounded p-1 text-[#64748b] hover:text-[#be123c]">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    ) : null}
-                  </span>
+                  {u.pendingUpload ? (
+                    <span className="ml-auto text-[11.5px] font-semibold text-[#92400e]">고객이 PDF를 올리면 여기에 나타납니다</span>
+                  ) : (
+                    <span className="ml-auto flex items-center gap-1.5">
+                      {u.analyzed ? (
+                        <button type="button" onClick={() => onAnalyzed?.(u.id)} className="rounded-lg bg-[#d1fae5] px-3 py-1.5 text-[12.5px] font-extrabold text-[#065f46] hover:brightness-95">
+                          분석 완료 · 결과 보기
+                        </button>
+                      ) : analyzingId === u.id ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#fef3c7] px-3 py-1.5 text-[12.5px] font-extrabold text-[#92400e]">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI가 읽는 중…{progress ? ` ${progress}` : ''}
+                        </span>
+                      ) : (
+                        <button type="button" onClick={() => void analyze(u)} disabled={working} className="rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12.5px] font-extrabold text-white hover:brightness-110 disabled:opacity-50">
+                          AI로 분석
+                        </button>
+                      )}
+                      {u.staffId === session.id ? (
+                        <button type="button" onClick={() => void remove(u)} aria-label="삭제" className="rounded p-1 text-[#64748b] hover:text-[#be123c]">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      ) : null}
+                    </span>
+                  )}
                 </div>
-                {viewId === u.id ? (
+                {!u.pendingUpload && viewId === u.id ? (
                   <div className="mt-2 space-y-2">
                     {u.files.map((f) => {
                       const url = urls.get(f.path)

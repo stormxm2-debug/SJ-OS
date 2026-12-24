@@ -1,39 +1,45 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
+import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName'
+import { registrationInsurerTag } from '../../../src/shared/insurance/registrationInsurerRegistry'
+import { registrationConsentFaxForInsurer } from '../../../src/shared/insurance/registrationConsentFax'
 import type { PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import { describeConfig, loadConfig, loadDotEnvFile, type WorkerConfig } from './config'
+import { describeInsurer, enabledInsurers, InsurersConfigInvalidError, type InsurerRuntimeConfig } from './insurerConfig'
 import { createLogger, maskName, maskSensitive, type Logger } from './logger'
 import {
   connectSjClient,
   consentHoldReason,
-  KB_CONSENT_FAX,
-  KB_CONSENT_TARGET,
   type KbRegistration,
+  type MarkResult,
   type PreConsentLookup,
   type SjClient
 } from './sjClient'
 import {
+  dryRunOnlyMessage,
   isLiveRunBlocked,
-  KB_DRY_RUN_ONLY_MESSAGE,
   KbFlowInvalidError,
   KbFlowMissingError,
-  loadKbFlow,
-  type KbFlow
+  loadRegistrationFlow,
+  type RegistrationFlow
 } from './kbFlow'
-import { runKbSession } from './kbRunner'
+import { runRegistrationSession } from './kbRunner'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
+import { sendConsentFaxIfEnabled } from './faxGate'
 
 /**
- * KB손해보험 고객등록 자동화 워커 — 메인 루프.
+ * 멀티 보험사 고객등록 자동화 워커 — 메인 루프.
  *
- *   SJ-OS customer_registrations(KB손해보험 대기) 중 SJ 앱에서 고객 서명을 받은 건 감지
+ *   SJ-OS customer_registrations(status='requested') 중 보험사별 대기 + SJ 앱에서 고객 서명을 받은 건 감지
  *   → otp_codes 에서 실시간 OTP 읽기
- *   → KB스마트비서 로그인(저장 세션/ID·비번) · OTP 입력
- *   → 3쪽 동의서 PDF 출력 → 그 고객의 동의 항목·서명·서명한 날짜 자동 채움
- *   → (DRY_RUN=false 일 때만) 솔라피 팩스(0505-136-4943) → 'KB 승인 대기' 표시
+ *   → 보험사 포털 로그인(저장 세션/ID·비번) · OTP 입력
+ *   → 동의서 PDF 출력 → 그 고객의 동의 항목·서명·서명한 날짜 자동 채움(보험사별 슬롯)
+ *   → out/{보험사명}고객등록동의서_{이름}_{ts}.pdf 저장
+ *   → (autoFax: true && DRY_RUN=false 일 때만) 솔라피 팩스 접수 → '승인 대기' 표시
  *
- * KB 는 팩스를 승인한 뒤에 고객등록을 받으므로, downloadConsentPdf.beforeRegister 흐름은 여기서 끝난다.
- * 그 외 흐름은 예전처럼 고객정보 입력 → 제출 → 팩스 → 완료 처리까지 한 번에 한다.
+ * 처리 대상은 `insurers.config.json` 의 enabled 보험사(파일이 없으면 기존 .env KB_* + kb-flow.json
+ * 으로 KB손해보험 1항목 자동 합성 — 하위 호환).
+ * `autoFax` 기본값은 false — 신규 보험사는 동의서 PDF 파일 저장까지.
  *
  * 실행: node dist/index.js --watch | --once [--dry-run] [--verbose]
  */
@@ -71,21 +77,35 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms))
 }
 
+interface RunnableInsurer {
+  insurer: InsurerRuntimeConfig
+  flow: RegistrationFlow
+  flowFileName: string
+}
+
 interface WorkerContext {
   cfg: WorkerConfig
   logger: Logger
-  flow: KbFlow
   sj: SjClient
+  /** 이번 실행에서 돌릴 활성 보험사 + 로드한 flow */
+  targets: RunnableInsurer[]
 }
 
 interface ProcessSummary {
   at: string
   dryRun: boolean
+  insurerKey: string
+  insurerName: string
+  target: string
+  autoFax: boolean
+  /** 표시용 FAX (KB 공개 동의서 인쇄값이 아니면 null) */
+  faxTarget: string | null
   registrationId: string
   stepsDone: string[]
   filledFields: string[]
   missingValueFields: string[]
   notFoundSelectors: string[]
+  pdfPath?: string
   stamp?: {
     outputPath: string
     pageCount: number
@@ -95,21 +115,44 @@ interface ProcessSummary {
   }
   submitted: boolean
   submitSkipped: boolean
-  fax: 'skipped_dry_run' | 'sent' | 'failed' | 'not_attempted'
+  faxStatus: 'skipped_dry_run' | 'skipped_auto_fax_off' | 'sent' | 'failed' | 'not_attempted'
   rowDone?: boolean
   error?: string
 }
 
+/** 표시용 공식 동의서 인쇄값 — 공식 접수 FAX 를 확인한 보험사만, 미확인은 ''. */
+function displayFaxFor(insurer: Pick<InsurerRuntimeConfig, 'key' | 'name'>): string {
+  return registrationConsentFaxForInsurer(insurer.name) || ''
+}
+
+function automationTagFor(insurer: Pick<InsurerRuntimeConfig, 'key' | 'name'>): string {
+  return registrationInsurerTag(insurer.key) || insurer.name
+}
+
+function compositeKey(insurerKey: string, registrationId: string): string {
+  return `${insurerKey}:${registrationId}`
+}
+
 async function processRegistration(
   ctx: WorkerContext,
+  runnable: RunnableInsurer,
   reg: KbRegistration,
   consent: PreConsent,
   writeSummary: (s: ProcessSummary) => void
 ): Promise<void> {
-  const { cfg, logger, flow, sj } = ctx
+  const { cfg, logger, sj } = ctx
+  const { insurer, flow, flowFileName } = runnable
+  const tag = automationTagFor(insurer)
+  const displayFax = displayFaxFor(insurer)
+  const slots = insurer.slots ?? []
   const summary: ProcessSummary = {
     at: new Date().toISOString(),
     dryRun: cfg.dryRun,
+    insurerKey: insurer.key,
+    insurerName: insurer.name,
+    target: insurer.target,
+    autoFax: insurer.autoFax,
+    faxTarget: displayFax || null,
     registrationId: reg.id,
     stepsDone: [],
     filledFields: [],
@@ -117,10 +160,12 @@ async function processRegistration(
     notFoundSelectors: [],
     submitted: false,
     submitSkipped: false,
-    fax: cfg.dryRun ? 'skipped_dry_run' : 'not_attempted'
+    faxStatus: cfg.dryRun ? 'skipped_dry_run' : 'not_attempted'
   }
 
-  logger.info(`KB 고객등록 처리 시작 — 등록ID ${reg.id} · 고객 ${maskName(reg.customerName)} · 보험사 ${reg.insurers.join(', ')}`)
+  logger.info(
+    `[${insurer.name}] 고객등록 처리 시작 — 등록ID ${reg.id} · 고객 ${maskName(reg.customerName)} · 대상 ${insurer.target} · autoFax ${insurer.autoFax ? 'ON' : 'OFF'}`
+  )
 
   const rrnDigits = String(reg.customer?.rrn ?? '').replace(/\D/g, '')
   if (rrnDigits.length === 13) {
@@ -131,33 +176,50 @@ async function processRegistration(
   let stampedPath: string | null = null
 
   try {
-    const session = await runKbSession({
+    if (slots.length === 0) {
+      throw new Error(`${insurer.name} 양식 슬롯이 없습니다. insurers.config.json 의 slots 또는 slotsPath 를 지정해 주세요.`)
+    }
+    const session = await runRegistrationSession({
+      insurer,
       flow,
+      flowFileName,
       config: cfg,
       customer: {
         name: reg.customerName || reg.customer?.name || '',
         rrn: reg.customer?.rrn,
         phone: reg.customer?.phone,
         address: reg.customer?.address,
-        email: reg.customer?.email
+        email: reg.customer?.email,
+        birthDate: reg.customer?.birthDate
       },
       logger,
       otpProvider: async (sinceIso: string) => {
-        const r = await sj.waitForFreshOtp({ sinceIso, timeoutMs: cfg.otpTimeoutMs })
+        // 이 보험사 OTP만 기다린다 — 다른 보험사 번호를 잘못 집어넣지 않게.
+        const r = await sj.waitForFreshOtp({ sinceIso, timeoutMs: cfg.otpTimeoutMs, insurer: insurer.name })
         return r ? r.code : null
       },
       beforeSubmit: async (rawPdfPath: string) => {
-        // 최종 제출 전에 13슬롯을 채운 동의서 PDF 를 먼저 만들어 검증한다.
-        const outName = `KB고객등록동의서_${sanitizeFilenamePart(reg.customerName)}_${timestampForFile()}${cfg.dryRun ? '_DRYRUN' : ''}.pdf`
+        // 최종 제출 전에 보험사 슬롯을 채운 동의서 PDF 를 먼저 만들어 검증한다.
+        const outName = `${insurer.name}고객등록동의서_${sanitizeFilenamePart(reg.customerName)}_${timestampForFile()}${cfg.dryRun ? '_DRYRUN' : ''}.pdf`
         stampedPath = join(cfg.outDir, outName)
         const stamp = await stampConsentPdfFile(rawPdfPath, stampedPath, {
+          slots,
           // 고객이 서명한 날짜·동의한 항목·본인 서명만 넣는다.
           date: new Date(consent.signedAt),
           agreedItems: consent.agreedItems,
           signerName: consent.signerName,
           signaturePng: new Uint8Array(Buffer.from(consent.signatureDataUrl.split(',')[1], 'base64')),
+          customer: {
+            name: reg.customerName || reg.customer?.name,
+            rrn: reg.customer?.rrn,
+            phone: reg.customer?.phone,
+            address: reg.customer?.address,
+            email: reg.customer?.email,
+            birthDate: reg.customer?.birthDate
+          },
           fontPath: cfg.fontPath
         })
+        summary.pdfPath = stampedPath
         summary.stamp = {
           outputPath: stampedPath,
           pageCount: stamp.pageCount,
@@ -166,9 +228,9 @@ async function processRegistration(
           signatureIncluded: stamp.signatureIncluded
         }
         logger.info(
-          `3쪽 동의서 자동 채움 완료 — ${stamp.pageCount}쪽 · V체크 ${stamp.counts.check}곳 · 작성일 ` +
+          `[${insurer.name}] 동의서 자동 채움 완료 — ${stamp.pageCount}쪽 · V체크 ${stamp.counts.check}곳 · 작성일 ` +
             `${stamp.dateValues.registrationYYYY}/${stamp.dateValues.registrationMM}/${stamp.dateValues.registrationDD} · ` +
-            `서명 ${stamp.signatureIncluded ? '포함' : '없음'} → ${stampedPath}`
+            `서명 ${stamp.counts.signature}곳${stamp.signatureIncluded ? '' : '(없음)'} → ${stampedPath}`
         )
         if (stamp.warning) logger.warn(stamp.warning)
         return true
@@ -184,7 +246,8 @@ async function processRegistration(
 
     if (cfg.dryRun) {
       logger.info(
-        `[DRY_RUN] 종료 — ${session.consentOnly ? '' : 'KB 최종 제출 건너뜀 · '}솔라피 팩스 발송 건너뜀(대상 ${KB_CONSENT_TARGET} → ${KB_CONSENT_FAX}) · 상태 변경 안 함. ` +
+        `[DRY_RUN] 종료 — ${session.consentOnly ? '' : `${insurer.name} 최종 제출 건너뜀 · `}` +
+          `팩스 발송 건너뜀(autoFax ${insurer.autoFax ? 'ON' : 'OFF'} · 대상 ${insurer.target}${displayFax ? ` → ${displayFax}` : ''}) · 상태 변경 안 함. ` +
           `생성된 PDF: ${stampedPath ?? '없음'}`
       )
       writeSummary(summary)
@@ -192,7 +255,7 @@ async function processRegistration(
     }
 
     if (!session.consentOnly && !session.submitted) {
-      logger.warn('KB 최종 제출이 완료되지 않아 팩스 발송·완료 처리를 진행하지 않습니다.')
+      logger.warn(`[${insurer.name}] 최종 제출이 완료되지 않아 팩스 발송·완료 처리를 진행하지 않습니다.`)
       writeSummary(summary)
       return
     }
@@ -200,65 +263,112 @@ async function processRegistration(
       throw new Error('채워진 동의서 PDF 경로가 없습니다.')
     }
 
-    // 솔라피 팩스 발송 — 목적지 0505-136-4943 은 send-claim-fax 서버가 화이트리스트로 정한다.
+    // autoFax: false(기본) — 솔라피 호출은 아예 하지 않는다. 파일 저장까지.
+    if (insurer.autoFax !== true) {
+      summary.faxStatus = 'skipped_auto_fax_off'
+      logger.info(
+        `[${insurer.name}] 자동 팩스 발송 꺼짐(autoFax=false) — 솔라피 호출을 건너뛰고 동의서 PDF 저장까지만 완료: ${stampedPath}`
+      )
+      if (session.consentOnly) {
+        await sj
+          .markRegistrationNote(
+            reg.id,
+            `[${tag}자동화] ${insurer.name} 고객등록 동의서 PDF 저장 완료(autoFax=false) — 파일 ${basename(stampedPath)}`
+          )
+          .catch(() => undefined)
+      } else {
+        const done = await sj
+          .markRegistrationDone(
+            reg,
+            `[${tag}자동화] ${insurer.name} 고객등록 완료 · 동의서 PDF 저장(autoFax=false) — 파일 ${basename(stampedPath)}`,
+            insurer.key
+          )
+          .catch((): MarkResult => ({ ok: false, error: '완료 처리 실패' }))
+        summary.rowDone = done.rowDone
+        if (!done.ok) logger.error(`[${insurer.name}] 완료 처리 실패: ${maskSensitive(done.error ?? '알 수 없는 오류')}`)
+      }
+      writeSummary(summary)
+      return
+    }
+
+    // 솔라피 팩스 발송 — 목적지 FAX 는 send-claim-fax 서버가 대상명으로 정한다.
     const pdfBytes = new Uint8Array(readFileSync(stampedPath))
-    const fax = await sj.sendConsentFaxSolapi({
-      pdfBytes,
-      fileName: basename(stampedPath),
-      customerId: reg.customerId,
-      customerName: reg.customerName,
-      note: 'KB손해보험 고객등록 3쪽 동의서'
+    const gate = await sendConsentFaxIfEnabled({
+      sj,
+      insurer,
+      fax: displayFax || undefined,
+      input: {
+        pdfBytes,
+        fileName: basename(stampedPath),
+        customerId: reg.customerId,
+        customerName: reg.customerName,
+        note: `${insurer.name} 고객등록 동의서`
+      }
     })
+    if (!gate.attempted || !gate.result) {
+      // 여기까지 왔으면 autoFax=true 이므로 방어적 처리만.
+      summary.faxStatus = 'skipped_auto_fax_off'
+      writeSummary(summary)
+      return
+    }
+    const fax = gate.result
     if (!fax.ok) {
-      summary.fax = 'failed'
+      summary.faxStatus = 'failed'
       const msg = maskSensitive(fax.error ?? '알 수 없는 오류')
-      logger.error(`솔라피 팩스 발송 실패: ${msg}`)
+      logger.error(`[${insurer.name}] 솔라피 팩스 발송 실패: ${msg}`)
       await sj
         .markRegistrationNote(
           reg.id,
-          `[KB자동화] ${session.consentOnly ? '' : 'KB 고객등록은 완료됐지만 '}동의서 팩스 발송 실패 — 직접 팩스(${KB_CONSENT_FAX})로 보내주세요: ${msg}`
+          `[${tag}자동화] ${session.consentOnly ? '' : `${insurer.name} 고객등록은 완료됐지만 `}동의서 팩스 발송 실패 — 직접 팩스${displayFax ? `(${displayFax})` : ''}로 보내주세요: ${msg}`
         )
         .catch(() => undefined)
       writeSummary(summary)
       return
     }
-    summary.fax = 'sent'
-    logger.info(`솔라피 팩스 접수 완료 — ${KB_CONSENT_TARGET} → ${KB_CONSENT_FAX} (접수ID ${fax.submissionId ?? '-'})`)
+    summary.faxStatus = 'sent'
+    logger.info(
+      `[${insurer.name}] 솔라피 팩스 접수 완료 — ${insurer.target}${displayFax ? ` → ${displayFax}` : ''} (접수ID ${fax.submissionId ?? '-'})`
+    )
 
-    const marked = await sj.markConsentFaxed(reg.id).catch(() => ({ ok: false, error: '팩스 접수 표시 실패' }))
+    const marked = await sj.markConsentFaxed(reg.id, insurer.key).catch(() => ({ ok: false, error: '팩스 접수 표시 실패' }))
     if (!marked.ok) {
       logger.error(
         `${maskSensitive(marked.error ?? '팩스 접수 표시 실패')} — 팩스는 이미 접수됐습니다. 워커를 다시 켜기 전에 SJ 앱에서 이 요청의 서명을 지워 주세요(중복 발송 방지).`
       )
     }
     if (session.consentOnly) {
-      if (marked.ok) logger.info('SJ 앱에 KB 승인 대기로 표시하고 저장된 고객 서명을 지웠습니다. KB 승인 뒤 고객등록을 진행해 주세요.')
+      if (marked.ok) {
+        logger.info(
+          `[${insurer.name}] SJ 앱에 승인 대기로 표시하고 저장된 고객 서명을 지웠습니다. ${insurer.name} 승인 뒤 고객등록을 진행해 주세요.`
+        )
+      }
       writeSummary(summary)
       return
     }
 
     const done = await sj.markRegistrationDone(
       reg,
-      `[KB자동화] KB손해보험 고객등록 완료 · 동의서 팩스 ${KB_CONSENT_FAX} 접수`
+      `[${tag}자동화] ${insurer.name} 고객등록 완료 · 동의서 팩스${displayFax ? ` ${displayFax}` : ''} 접수`,
+      insurer.key
     )
     summary.rowDone = done.rowDone
     if (!done.ok) {
-      logger.error(`완료 처리 실패: ${maskSensitive(done.error ?? '알 수 없는 오류')}`)
+      logger.error(`[${insurer.name}] 완료 처리 실패: ${maskSensitive(done.error ?? '알 수 없는 오류')}`)
     } else if (done.rowDone === false) {
       logger.info(
-        `이 요청에는 다른 보험사(${(done.otherInsurers ?? []).join(', ')})가 함께 있어 전체 완료 처리 대신 메모만 남겼습니다.`
+        `[${insurer.name}] 이 요청에는 다른 보험사(${(done.otherInsurers ?? []).join(', ')})가 함께 있어 전체 완료 처리 대신 메모만 남겼습니다.`
       )
     } else {
-      logger.info('SJ-OS 고객등록 완료 처리 완료 (고객 보험사 반영 + 상태 done)')
+      logger.info(`[${insurer.name}] SJ-OS 고객등록 완료 처리 완료 (고객 보험사 반영 + 상태 done)`)
     }
     writeSummary(summary)
   } catch (e) {
     const msg = maskSensitive(e instanceof Error ? e.message : String(e))
     summary.error = msg
-    logger.error(`처리 실패: ${msg}`)
+    logger.error(`[${insurer.name}] 처리 실패: ${msg}`)
     if (!cfg.dryRun) {
       await sj
-        .markRegistrationNote(reg.id, `[KB자동화] 처리 실패 — ${msg}`)
+        .markRegistrationNote(reg.id, `[${tag}자동화] 처리 실패 — ${msg}`)
         .catch(() => undefined)
     }
     writeSummary(summary)
@@ -266,58 +376,73 @@ async function processRegistration(
 }
 
 async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, string> = new Map()): Promise<number> {
-  const { cfg, logger, sj } = ctx
-  let regs: KbRegistration[]
-  try {
-    regs = await sj.fetchPendingKbRegistrations()
-  } catch (e) {
-    logger.error(`대기 목록 조회 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
-    return 1
-  }
-  const fresh = regs.filter((r) => !seen.has(r.id))
-  if (regs.length === 0) {
-    logger.info('KB손해보험 고객등록 대기 없음')
-    return 0
-  }
-  if (fresh.length === 0) {
-    logger.debug(`대기 ${regs.length}건은 이번 세션에서 이미 처리(또는 시도)했습니다.`)
-    return 0
-  }
-  const summaries: ProcessSummary[] = []
-  const writeSummary = (s: ProcessSummary): void => {
-    summaries.push(s)
+  const { cfg, logger, sj, targets } = ctx
+  let hadError = false
+
+  const writeSummaryFor = (s: ProcessSummary): void => {
     const dir = join(cfg.logDir, 'summaries')
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
-    const file = join(dir, `summary_${s.registrationId}_${timestampForFile(new Date(s.at))}.json`)
+    const file = join(dir, `summary_${s.insurerKey}_${s.registrationId}_${timestampForFile(new Date(s.at))}.json`)
     writeFileSync(file, JSON.stringify(s, null, 2), 'utf8')
     logger.info(`요약 저장: ${file}`)
   }
 
-  for (const reg of fresh) {
-    let lookup: PreConsentLookup
+  for (const runnable of targets) {
+    const { insurer } = runnable
+    let regs: KbRegistration[]
     try {
-      lookup = await sj.fetchPreConsent(reg)
+      regs = await sj.fetchPendingRegistrationsForInsurer(insurer.key)
     } catch (e) {
-      lookup = { status: 'invalid', reason: e instanceof Error ? e.message : String(e) }
-    }
-    if (lookup.status !== 'ok') {
-      // 서명이 들어올 때까지 KB 에 접속하지 않는다. 같은 이유는 한 번만 알린다.
-      const reason = maskSensitive(consentHoldReason(lookup) ?? '')
-      if (held.get(reg.id) !== reason) logger.info(`${maskName(reg.customerName)} · 등록ID ${reg.id} — ${reason}`)
-      held.set(reg.id, reason)
+      hadError = true
+      logger.error(`[${insurer.name}] 대기 목록 조회 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
       continue
     }
-    seen.add(reg.id)
-    await processRegistration(ctx, reg, lookup.consent, writeSummary)
+    if (regs.length === 0) {
+      logger.info(`${insurer.name} 고객등록 대기 없음`)
+      continue
+    }
+    const fresh = regs.filter((r) => !seen.has(compositeKey(insurer.key, r.id)))
+    if (fresh.length === 0) {
+      logger.debug(`[${insurer.name}] 대기 ${regs.length}건은 이번 세션에서 이미 처리(또는 시도)했습니다.`)
+      continue
+    }
+
+    for (const reg of fresh) {
+      const ck = compositeKey(insurer.key, reg.id)
+      let lookup: PreConsentLookup
+      try {
+        lookup = await sj.fetchPreConsent(reg, insurer.key)
+      } catch (e) {
+        lookup = { status: 'invalid', reason: e instanceof Error ? e.message : String(e) }
+      }
+      if (lookup.status !== 'ok') {
+        // 서명이 들어올 때까지 보험사 포털에 접속하지 않는다. 같은 이유는 한 번만 알린다.
+        const reason = maskSensitive(consentHoldReason(lookup, insurer.name) ?? '')
+        if (held.get(ck) !== reason) {
+          logger.info(`${insurer.name} · ${maskName(reg.customerName)} · 등록ID ${reg.id} — ${reason}`)
+        }
+        held.set(ck, reason)
+        continue
+      }
+      seen.add(ck)
+      await processRegistration(ctx, runnable, reg, lookup.consent, writeSummaryFor)
+    }
   }
-  return 0
+  return hadError ? 1 : 0
 }
 
 async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArgs; codes: number | null }> {
   const args = parseCliArgs(process.argv.slice(2))
   const baseDir = resolve(__dirname, '..')
   loadDotEnvFile(join(baseDir, '.env'))
-  const cfg = loadConfig(process.env, { baseDir, forceDryRun: args.dryRunFlag })
+  let cfg: WorkerConfig
+  try {
+    cfg = loadConfig(process.env, { baseDir, forceDryRun: args.dryRunFlag })
+  } catch (e) {
+    const msg = e instanceof InsurersConfigInvalidError || e instanceof Error ? e.message : String(e)
+    console.error(`[KB] 설정 오류: ${msg}`)
+    return { ctx: null, args, codes: 2 }
+  }
 
   for (const dir of [cfg.logDir, cfg.outDir, cfg.downloadDir]) {
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
@@ -337,22 +462,48 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     }
   })
 
-  logger.info('KB 고객등록 자동화 워커 시작 — ' + describeConfig(cfg))
+  logger.info('보험사 고객등록 자동화 워커 시작 — ' + describeConfig(cfg))
   if (cfg.dryRun) logger.info('안전 스위치 DRY_RUN=true — 실제 제출·팩스·상태변경은 절대 하지 않습니다.')
 
-  let flow: KbFlow
-  try {
-    flow = loadKbFlow(cfg.flowPath)
-  } catch (e) {
-    if (e instanceof KbFlowMissingError || e instanceof KbFlowInvalidError) {
-      logger.error(e.message)
-      return { ctx: null, args, codes: 2 }
-    }
-    throw e
+  const enabled = enabledInsurers(cfg.insurers)
+  if (enabled.length === 0) {
+    logger.error('활성 보험사가 없습니다. insurers.config.json 의 insurers[] 에 enabled: true 항목을 1개 이상 두세요.')
+    return { ctx: null, args, codes: 2 }
   }
 
-  if (isLiveRunBlocked(flow, cfg.dryRun)) {
-    logger.error(KB_DRY_RUN_ONLY_MESSAGE)
+  const targets: RunnableInsurer[] = []
+  for (const insurer of enabled) {
+    logger.info(`보험사 설정 — ${describeInsurer(insurer)}`)
+    const flowFileName = basename(insurer.flowPath) || 'kb-flow.json'
+    let flow: RegistrationFlow
+    try {
+      flow = loadRegistrationFlow(insurer.flowPath)
+    } catch (e) {
+      if (e instanceof KbFlowMissingError || e instanceof KbFlowInvalidError) {
+        logger.error(`[${insurer.name}] ${e.message}`)
+        continue
+      }
+      throw e
+    }
+    if (flow.insurerKey && normalizeInsurerName(flow.insurerKey) !== insurer.key) {
+      logger.warn(
+        `[${insurer.name}] ${flowFileName} 의 insurerKey(${flow.insurerKey})가 insurers.config.json 의 key(${insurer.key})와 다릅니다 — 설정의 key 기준으로 진행합니다.`
+      )
+    }
+    if (isLiveRunBlocked(flow, cfg.dryRun)) {
+      logger.error(`[${insurer.name}] ${dryRunOnlyMessage(flowFileName)}`)
+      continue
+    }
+    if (!insurer.slots || insurer.slots.length === 0) {
+      logger.error(
+        `[${insurer.name}] 양식 슬롯이 없습니다 — insurers.config.json 에 slots(배열) 또는 slotsPath(JSON 파일)를 지정해 주세요.`
+      )
+      continue
+    }
+    targets.push({ insurer, flow, flowFileName })
+  }
+  if (targets.length === 0) {
+    logger.error('실행할 수 있는 활성 보험사가 없습니다 — 위 오류를 확인해 주세요.')
     return { ctx: null, args, codes: 2 }
   }
 
@@ -378,8 +529,9 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     return { ctx: null, args, codes: 3 }
   }
   logger.info(`SJ-OS 연결 완료 (직원 ID ${connected.userId ? connected.userId.slice(0, 8) + '…' : '알 수 없음'})`)
+  logger.info(`처리 대상 보험사 ${targets.length}곳: ${targets.map((t) => t.insurer.name).join(', ')}`)
 
-  return { ctx: { cfg, logger, flow, sj: connected.sj }, args, codes: null }
+  return { ctx: { cfg, logger, sj: connected.sj, targets }, args, codes: null }
 }
 
 async function main(): Promise<void> {

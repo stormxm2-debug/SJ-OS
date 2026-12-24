@@ -5,33 +5,35 @@ import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { fitClaimText } from '../../../src/renderer/src/services/files/pdfTextLayout'
 import {
-  buildRegistrationConsentValues,
+  buildRegistrationConsentValuesForSlots,
   buildRegistrationConsentItems,
   slotsForAgreedItems,
-  PROTECTED_CONSENT_PDF_MESSAGE
+  PROTECTED_CONSENT_PDF_MESSAGE,
+  type RegistrationDateValues
 } from '../../../src/renderer/src/services/insurance-claim/registrationConsentForm'
+import type { ClaimFormTemplateSlot } from '../../../src/renderer/src/services/insurance-claim/claimFormFill'
 import { REGISTRATION_CONSENT_SLOTS } from '../../../src/renderer/src/services/insurance-claim/registrationConsentDefaults'
 import type { FillItem } from '../../../src/renderer/src/services/files/pdfFill'
+import { buildCustomerValues, digitsOnly, type KbCustomerSource } from './customerValues'
 
 /**
- * KB손해보험 고객등록 3쪽 동의서 — Node(pdf-lib) 13슬롯 자동 채움.
+ * 보험사 고객등록 동의서 — Node(pdf-lib) 슬롯 자동 채움.
  *
- * 기존 앱 코드를 그대로 재사용한다:
- *  - 13슬롯 실측 좌표: src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts
- *  - 값·항목 생성: registrationConsentForm.ts (buildRegistrationConsentValues / buildRegistrationConsentItems)
- *  - 그리기 규칙: src/renderer/src/services/files/pdfFill.ts 의 fillPdf 와 동일한 좌표·크기 계산
- *    (앱은 한글 폰트를 `?url` 에셋으로 불러오지만, Node 워커는 같은 NanumGothic TTF 파일을 fs 로 읽는다)
+ * - 슬롯은 보험사별로 넘긴다(`opts.slots`). 생략하면 기존 KB손해보험 13슬롯
+ *   (src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts).
+ * - 값·항목 생성은 앱과 같은 규칙(registrationConsentForm.ts)을 재사용한다.
+ * - 슬롯 종류: check(동의함 V체크) · text(작성일·고객 정보 등) · signature(서명 이미지, 여러 곳 지원)
+ * - 서명 이미지는 메모리에서만 읽어 PDF 에 심고 어떤 로그에도 남기지 않는다.
  *
- * 13슬롯 = 1쪽 V체크 3 · 2쪽 V체크 4 · 3쪽 V체크 2 (총 9) + 3쪽 작성일 YY/MM/DD 3칸 + 3쪽 서명(인) 1칸.
- * 서명 이미지는 메모리에서만 읽어 PDF 에 심고 어떤 로그에도 남기지 않는다.
+ * KB 13슬롯 = 1쪽 V체크 3 · 2쪽 V체크 4 · 3쪽 V체크 2 (총 9) + 3쪽 작성일 YY/MM/DD 3칸 + 3쪽 서명(인) 1칸.
  */
 
 export interface StampConsentOptions {
   /** 작성일 — 생략하면 오늘(로컬 날짜) */
   date?: Date | string
-  /** 동의함 9곳 V체크 (기본 true) */
+  /** 동의함 V체크 (기본 true) */
   consentChecks?: boolean
-  /** 고객이 실제로 동의한 항목 번호(1~9) — 주면 그 항목만 V체크한다 */
+  /** 고객이 실제로 동의한 항목 번호(1~N, 체크 슬롯 순서) — 주면 그 항목만 V체크한다 */
   agreedItems?: readonly number[] | null
   /** 서명자(고객) 이름 — 슬롯에 fieldKey 'signerName' 칸이 있을 때만 찍힌다 */
   signerName?: string | null
@@ -39,13 +41,20 @@ export interface StampConsentOptions {
   signaturePng?: Uint8Array | null
   /** 나눔고딕 TTF 경로 (기본: 저장소 src/renderer/src/assets/fonts/NanumGothic-Regular.ttf) */
   fontPath?: string
+  /** 보험사별 양식 슬롯 — 생략하면 KB손해보험 13슬롯 */
+  slots?: ClaimFormTemplateSlot[]
+  /** 고객 정보 (고객 이름·주민번호·전화·주소·이메일·생년월일 슬롯 값으로 쓰임) */
+  customer?: KbCustomerSource | null
+  /** 추가로 넣을 텍스트 값 (보험사 양식 전용 fieldKey) — 마지막에 덮어쓴다 */
+  extraValues?: Record<string, string> | null
 }
 
 export interface StampConsentResult {
   bytes: Uint8Array
   pageCount: number
-  dateValues: { registrationYYYY: string; registrationMM: string; registrationDD: string }
+  dateValues: RegistrationDateValues
   counts: { total: number; check: number; text: number; signature: number }
+  /** 서명 이미지를 1곳 이상 넣었는지 */
   signatureIncluded: boolean
   /** 서명이 없을 때 경고 문구 */
   warning?: string
@@ -69,14 +78,83 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer
 }
 
-/** 13슬롯 항목 생성 (서명 제외 — 서명은 PNG 바이트로 따로 그린다). 로그·요약용으로 항목 메타만 돌려준다. */
+function resolveStampDate(date?: Date | string): Date {
+  if (date instanceof Date) return Number.isNaN(date.getTime()) ? new Date() : date
+  if (typeof date === 'string') {
+    const m = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/.exec(date.trim())
+    if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    const parsed = new Date(date)
+    if (!Number.isNaN(parsed.getTime())) return parsed
+  }
+  return new Date()
+}
+
+/**
+ * 슬롯에 채울 텍스트 값 맵.
+ * - 작성일(기존 KB: registrationYYYY/MM/DD, 범용: claimDate·consentDate 파생값)
+ * - 고객 정보(customerName·customerRrn·customerPhone·customerAddress·customerEmail·customerBirth + buildCustomerValues 키)
+ * - 서명자 이름(signerName) · 호출자 추가 값(extraValues)
+ */
+export function buildStampValueMap(
+  date: Date | string | undefined,
+  opts: Pick<StampConsentOptions, 'signerName' | 'customer' | 'extraValues'> = {}
+): Record<string, string> {
+  const d = resolveStampDate(date)
+  const yyyy = String(d.getFullYear())
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  const yy = yyyy.slice(2)
+  const iso = `${yyyy}-${mm}-${dd}`
+  const values: Record<string, string> = {
+    registrationYYYY: yy,
+    registrationMM: mm,
+    registrationDD: dd,
+    claimDate: iso,
+    claimYYYY: yyyy,
+    claimYY: yy,
+    claimMM: mm,
+    claimDD: dd,
+    consentDate: iso,
+    consentYYYY: yyyy,
+    consentYY: yy,
+    consentMM: mm,
+    consentDD: dd,
+    signerName: opts.signerName ? String(opts.signerName).trim() : ''
+  }
+  const c = opts.customer
+  if (c) {
+    values.customerName = String(c.name ?? '').trim()
+    values.customerPhone = String(c.phone ?? '').trim()
+    values.customerRrn = digitsOnly(c.rrn)
+    values.customerBirth = String(c.birthDate ?? '').trim() || digitsOnly(c.rrn).slice(0, 6)
+    values.customerAddress = String(c.address ?? '').trim()
+    values.customerEmail = String(c.email ?? '').trim()
+    const decomposed = buildCustomerValues(c)
+    for (const [k, v] of Object.entries(decomposed)) {
+      if (v && !values[k]) values[k] = v
+    }
+  }
+  if (opts.extraValues) {
+    for (const [k, v] of Object.entries(opts.extraValues)) {
+      if (typeof v === 'string') values[k] = v
+    }
+  }
+  return values
+}
+
+/** 슬롯 항목 생성 (서명 제외 — 서명은 PNG 바이트로 따로 그린다). 로그·요약용으로 항목 메타만 돌려준다. */
 export function buildStampItems(
   date: Date | string = new Date(),
-  opts: Pick<StampConsentOptions, 'consentChecks' | 'agreedItems' | 'signerName'> = {}
-): { items: FillItem[]; dateValues: { registrationYYYY: string; registrationMM: string; registrationDD: string } } {
-  const dateValues = buildRegistrationConsentValues(date)
-  const slots = slotsForAgreedItems(REGISTRATION_CONSENT_SLOTS, opts.agreedItems)
-  const items = buildRegistrationConsentItems(slots, { ...dateValues, signerName: opts.signerName ?? '' }, {
+  opts: Pick<
+    StampConsentOptions,
+    'consentChecks' | 'agreedItems' | 'signerName' | 'slots' | 'customer' | 'extraValues'
+  > = {}
+): { items: FillItem[]; dateValues: RegistrationDateValues } {
+  const slots = opts.slots ?? REGISTRATION_CONSENT_SLOTS
+  const dateValues = buildRegistrationConsentValuesForSlots(date, slots)
+  const chosen = slotsForAgreedItems(slots, opts.agreedItems)
+  const values = buildStampValueMap(date, opts)
+  const items = buildRegistrationConsentItems(chosen, { ...values, ...dateValues }, {
     consentChecks: opts.consentChecks !== false,
     signatureDataUrl: null
   })
@@ -84,7 +162,7 @@ export function buildStampItems(
 }
 
 /**
- * 원본 3쪽 동의서 PDF(메모리)에 체크 9 · 작성일 3 · 서명 1 을 그려 새 PDF 바이트를 만든다.
+ * 원본 동의서 PDF(메모리)에 체크·작성일·서명을 그려 새 PDF 바이트를 만든다.
  * 원본 파일은 수정하지 않는다.
  */
 export async function stampConsentPdf(
@@ -94,10 +172,14 @@ export async function stampConsentPdf(
   const input = pdfBytes instanceof Uint8Array ? toArrayBuffer(pdfBytes) : pdfBytes
   if (!input || input.byteLength === 0) throw new Error('동의서 PDF 파일이 비어 있습니다.')
 
+  const slots = opts.slots ?? REGISTRATION_CONSENT_SLOTS
   const { items, dateValues } = buildStampItems(opts.date ?? new Date(), {
     consentChecks: opts.consentChecks,
     agreedItems: opts.agreedItems,
-    signerName: opts.signerName
+    signerName: opts.signerName,
+    slots,
+    customer: opts.customer,
+    extraValues: opts.extraValues
   })
 
   // 고객 서명이 없으면 경고만 남기고 서명 칸은 비운다.
@@ -108,7 +190,7 @@ export async function stampConsentPdf(
   if (doc.isEncrypted) throw new Error(PROTECTED_CONSENT_PDF_MESSAGE)
   const pages = doc.getPages()
 
-  // 한글 텍스트(작성일 3칸)가 있으면 나눔고딕을 통째로 임베드 (앱 pdfFill 과 동일 — subset:false)
+  // 한글 텍스트가 있으면 나눔고딕을 통째로 임베드 (앱 pdfFill 과 동일 — subset:false)
   let font: Awaited<ReturnType<typeof doc.embedFont>> | undefined
   if (items.some((i) => i.kind === 'text' && (i.text ?? '').trim())) {
     const fontPath = resolveFontPath(opts.fontPath)
@@ -160,34 +242,38 @@ export async function stampConsentPdf(
     }
   }
 
-  // 서명(인) 1칸 — 실측 슬롯(kind:'signature') 위치에 투명 PNG 를 비율 유지로 가운데 배치
-  let signatureIncluded = false
+  // 서명(인) 슬롯 — kind:'signature' 전체(보험사 양식에 따라 여러 곳). 투명 PNG 를 비율 유지로 가운데 배치
+  let signatureCount = 0
   if (signatureBytes) {
-    const sigSlot = REGISTRATION_CONSENT_SLOTS.find((s) => s.kind === 'signature')
-    const page = sigSlot ? pages[sigSlot.page] : undefined
-    if (sigSlot && page) {
+    const sigSlots = slots.filter((s) => s.kind === 'signature')
+    if (sigSlots.length > 0) {
       const png = await doc.embedPng(signatureBytes)
-      const { width, height } = page.getSize()
-      const x = sigSlot.xf * width
-      const yTop = sigSlot.yf * height
-      const boxW = Math.max(12, (sigSlot.widthF ?? 0.14) * width)
-      const boxH = Math.max(8, (sigSlot.heightF ?? 0.04) * height)
-      const ratio = Math.min(boxW / png.width, boxH / png.height)
-      const drawW = png.width * ratio
-      const drawH = png.height * ratio
-      const dx = x + (boxW - drawW) / 2
-      const dyTop = yTop + (boxH - drawH) / 2
-      page.drawImage(png, { x: dx, y: height - dyTop - drawH, width: drawW, height: drawH })
-      signatureIncluded = true
+      for (const sigSlot of sigSlots) {
+        const page = pages[sigSlot.page]
+        if (!page) continue
+        const { width, height } = page.getSize()
+        const x = sigSlot.xf * width
+        const yTop = sigSlot.yf * height
+        const boxW = Math.max(12, (sigSlot.widthF ?? 0.14) * width)
+        const boxH = Math.max(8, (sigSlot.heightF ?? 0.04) * height)
+        const ratio = Math.min(boxW / png.width, boxH / png.height)
+        const drawW = png.width * ratio
+        const drawH = png.height * ratio
+        const dx = x + (boxW - drawW) / 2
+        const dyTop = yTop + (boxH - drawH) / 2
+        page.drawImage(png, { x: dx, y: height - dyTop - drawH, width: drawW, height: drawH })
+        signatureCount += 1
+      }
     }
   }
+  const signatureIncluded = signatureCount > 0
 
   const bytes = await doc.save()
   const counts = {
-    total: items.length + (signatureIncluded ? 1 : 0),
+    total: items.length + signatureCount,
     check: items.filter((i) => i.kind === 'check').length,
     text: items.filter((i) => i.kind === 'text').length,
-    signature: signatureIncluded ? 1 : 0
+    signature: signatureCount
   }
   return { bytes, pageCount: pages.length, dateValues, counts, signatureIncluded, warning }
 }

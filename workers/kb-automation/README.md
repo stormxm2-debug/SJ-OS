@@ -7,7 +7,7 @@
 전체 흐름:
 
 ```
-[휴대폰] 고객에게 KB 동의서 PDF 를 보여주고 → SJ 앱 [KB 고객 서명 받기]
+[휴대폰·PC] 고객에게 보험사 동의서 PDF 를 보여주고 → SJ 앱 [일괄 보험사 동의서 서명] (한 번 서명으로 요청에 포함된 모든 손해보험사 동의서가 같은 서명을 쓴다)
 [PC 워커] 서명이 들어온 요청 감지 (15초마다)
   → KB스마트비서 로그인 · OTP 자동 입력
   → 3쪽 동의서 출력 (별도 프로그램이 열리면 사람이 downloads/ 에 PDF 로 저장 — manualSave)
@@ -93,6 +93,24 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 
 ---
 
+## 멀티 보험사 확장 (`insurers.config.json`)
+
+워커는 이제 보험사 여러 곳을 순회합니다. `insurers.config.json` 이 **없으면** 기존 `.env` 의 `KB_*` + `kb-flow.json` 으로 **KB손해보험 1항목을 자동 합성**하므로 지금 셋업은 그대로 동작합니다.
+여러 보험사를 쓰려면 `insurers.config.example.json` 을 `insurers.config.json` 으로 복사해 `insurers[]` 를 채웁니다(gitignored).
+
+- **`enabled: true`** 인 보험사만 처리합니다. `enabled: false` 인 보험사는 flow·슬롯 파일이 아직 없어도 됩니다.
+- **`autoFax` 기본값은 `false`** — 모든 보험사가 동의서 PDF **파일 저장까지**(`out/{보험사명}고객등록동의서_{이름}_{ts}.pdf`)만 합니다. 솔라피 발송은 항목에 `"autoFax": true` 를 넣을 때만.
+- 자격증명은 파일에 적지 않고 env 이름만 적습니다. 기본 관례: `REG_<SLUG>_LOGIN_ID` · `REG_<SLUG>_LOGIN_PASSWORD` · `REG_<SLUG>_LOGIN_BIRTH` (예: 삼성화재 = `samsung` → `REG_SAMSUNG_LOGIN_ID`). KB 기본값은 기존 `KB_LOGIN_*`.
+- 슬롯은 `slots`(배열) 또는 `slotsPath`(JSON 파일)로 보험사별 지정. **손해보험 11곳**(KB·NH농협·DB·라이나·롯데·메리츠·삼성·하나·한화·현대·흥국)은 실측 슬롯이 내장돼 있고, 예시 설정이 가리키는 `flows/*.slots.json` 10개 파일도 그대로 커밋돼 있습니다(로컬 녹화 `flows/*.flow.json` 은 gitignored).
+- **공식 접수 FAX**는 `src/shared/insurance/registrationConsentFax.ts` 하나만 씁니다(화이트리스트 8곳 — KB·NH농협·DB·라이나·롯데·삼성·하나·흥국). 메리츠화재·한화손해보험·현대해상 3곳은 FAX 미확인으로 화이트리스트에서 빠져 자동 채움·PDF 저장만 됩니다(`autoFax: true` 로 켜도 발송 불가).
+
+### 새 보험사(예: 삼성화재) 추가 — 3줄
+1. `insurers.config.json` 의 `insurers[]` 에 `{ "key": "삼성손해", "enabled": true, "flowPath": "./flows/samsung.flow.json", "slotsPath": "./flows/samsung.slots.json", "autoFax": false, "loginIdEnv": "REG_SAMSUNG_LOGIN_ID", "loginPasswordEnv": "REG_SAMSUNG_LOGIN_PASSWORD", "loginBirthEnv": "REG_SAMSUNG_LOGIN_BIRTH" }` 를 넣고 `portalUrl` 도 적습니다.
+2. `.env` 에 `REG_SAMSUNG_LOGIN_*` 값을 채우고, `npm run record -- --insurer 삼성손해` 로 1회 화면을 기록해 `flows/samsung.flow.json` 을 만들고, 동의서 빈 양식의 슬롯 좌표를 `flows/samsung.slots.json` 으로 저장합니다.
+3. `npm run typecheck && npm run build` 후 `npm run dry` — `out/` 에 `삼성화재고객등록동의서_{이름}_{ts}_DRYRUN.pdf` 가 생기면 파일 저장까지 완료입니다.
+
+---
+
 ## 클로드 코드 복붙용 1줄 프롬프트 (윈도우 PC 세팅)
 
 > `sj-os 저장소의 workers/kb-automation/README.md 를 읽고, 이 윈도우 PC에서 KB손보 자동화 워커를 세팅해줘. workers/kb-automation 에서 npm install·npm run build 하고, .env 를 채운 뒤(내가 값을 알려주면) npm run record 로 kb-flow.json 만들기까지 도와줘. DRY_RUN 은 true 로 유지하고 npm run dry 로 시험 실행까지 해줘.`
@@ -146,8 +164,8 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 | OTP 가 수신되지 않음 | 폰 OTP 포워더 앱 상태 확인(3분 만료). `OTP_TIMEOUT_MS` 안에 못 받으면 실패로 기록 |
 | 동의서 PDF 다운로드 실패 | KB 화면이 PDF 를 새 창에서 여는 방식이면 다운로드로 저장되게 설정하거나 `downloadConsentPdf.fileNameContains` 확인 |
 | MiAgent·등록PC 확인 실패 | KB스마트비서는 **등록된 PC**에서만 됩니다. `KB_BROWSER_CHANNEL=chrome`, `KB_HEADLESS=false` 유지 |
-| `KB 안내 — … 주민번호를 확인…` | 한 번은 자동으로 다시 입력합니다. 그래도 뜨면 KB 크롬 창에서 직접 입력하고 [출력] → PDF 저장(이어서 진행). SJ 앱의 이름·주민번호가 맞는지도 확인 |
-| `고객 서명 대기` 만 나오고 진행하지 않음 | SJ 앱 고객등록 현황에서 `KB 고객 서명 받기` 로 먼저 서명을 받기 |
+| `KB손해보험 안내 — … 주민번호를 확인…` | (`kb-flow.json` 에 `submit.confirm` 을 적어 둔 경우에만 안내 문구를 읽습니다) 한 번은 자동으로 다시 입력합니다. 그래도 뜨면 KB 크롬 창에서 직접 입력하고 [출력] → PDF 저장(이어서 진행). SJ 앱의 이름·주민번호가 맞는지도 확인 |
+| `고객 서명 대기` 만 나오고 진행하지 않음 | SJ 앱 고객등록 현황에서 `일괄 동의서 서명 받기`(단일 보험사는 `KB손해보험 고객 서명 받기`)로 먼저 서명을 받기 |
 
 ## 폴더 설명
 

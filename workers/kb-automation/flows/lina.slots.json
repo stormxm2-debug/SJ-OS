@@ -1,0 +1,98 @@
+{
+  "insurer": "라이나손해보험",
+  "key": "라이나손해",
+  "slug": "lina",
+  "pages": 2,
+  "slots": [
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8433,
+      "yf": 0.4327,
+      "sizePt": 7.4
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8433,
+      "yf": 0.4758,
+      "sizePt": 7.4
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8433,
+      "yf": 0.5732,
+      "sizePt": 7.4
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8433,
+      "yf": 0.8026,
+      "sizePt": 7.4
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8433,
+      "yf": 0.8476,
+      "sizePt": 7.4
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8433,
+      "yf": 0.1531,
+      "sizePt": 7.4
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8433,
+      "yf": 0.4362,
+      "sizePt": 7.4
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8433,
+      "yf": 0.4803,
+      "sizePt": 7.4
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8433,
+      "yf": 0.5994,
+      "sizePt": 7.4
+    },
+    {
+      "fieldKey": "registrationDate",
+      "page": 1,
+      "kind": "text",
+      "xf": 0.603,
+      "yf": 0.6474,
+      "sizePt": 10,
+      "format": "YYYY년 MM월 DD일"
+    },
+    {
+      "fieldKey": "signature",
+      "page": 1,
+      "kind": "signature",
+      "xf": 0.8114,
+      "yf": 0.6653,
+      "widthF": 0.1284,
+      "heightF": 0.0368
+    }
+  ]
+}

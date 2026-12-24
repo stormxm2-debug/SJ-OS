@@ -234,7 +234,7 @@ export default function ComboDesignPage(): JSX.Element {
   const pdfImgs = images[pdfDoc]
 
   return (
-    <div className="mx-auto max-w-3xl space-y-3 pb-24 text-[#0e1e3a]">
+    <div className="mx-auto w-full max-w-[1160px] space-y-3 pb-24 text-[#0e1e3a]">
       {/* 보장분석 ③ 복합설계·담보 비교 — 최저가 복합설계 | 담보 합산·입원금 표 (2026-12-24 PR A) */}
       <HubModeSwitch active="combo-design" options={COMBO_MODE_OPTIONS} label="복합설계·담보 비교 모드" />
       <div className="flex items-start justify-between gap-2 px-1">

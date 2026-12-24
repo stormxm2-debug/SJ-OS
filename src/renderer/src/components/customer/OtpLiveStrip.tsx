@@ -4,6 +4,7 @@ import { useSession } from '@renderer/navigation/SessionContext'
 import { copyText } from '@renderer/services/share/clipboard'
 import {
   latestLiveCode,
+  latestLiveCodeForInsurer,
   listRecentCodes,
   subscribeCodes,
   type OtpCode
@@ -16,12 +17,14 @@ import {
  *  - subscribeCodes 로 새 INSERT 즉시 반영
  *  - 5초 폴링 폴백(WebSocket 이 간헐적으로 안 붙는 환경 대비)
  *  - 3분 만료 필터 후 가장 최근 '살아 있는' 코드 1건만 표시(직원명·남은 초·복사)
+ *  - insurer 를 넘기면 **그 보험사 OTP만** 표시한다(보험사가 다르면 다른 번호로 폴백하지 않고 대기 문구).
  */
 
 const OTP_STRIP_ROLES = new Set(['owner', 'admin', 'back-office'])
 const POLL_MS = 5000
 
-export default function OtpLiveStrip(): JSX.Element | null {
+export default function OtpLiveStrip({ insurer }: { insurer?: string } = {}): JSX.Element | null {
+  const insurerName = String(insurer ?? '').trim()
   const { session } = useSession()
   const enabled = session.isLoggedIn && OTP_STRIP_ROLES.has(session.role)
   const [rows, setRows] = useState<OtpCode[]>([])
@@ -55,7 +58,7 @@ export default function OtpLiveStrip(): JSX.Element | null {
     }
   }, [enabled])
 
-  const live = latestLiveCode(rows, now)
+  const live = insurerName ? latestLiveCodeForInsurer(rows, insurerName, now) : latestLiveCode(rows, now)
   const liveId = live?.id
   useEffect(() => {
     if (!liveId) return
@@ -90,7 +93,9 @@ export default function OtpLiveStrip(): JSX.Element | null {
 
       {!live ? (
         <p className="mt-2 text-[12.5px] leading-5 text-white/70">
-          지금 살아 있는 인증번호가 없습니다. 직원이 보험사 전산에 로그인하면 여기에 자동으로 뜹니다.
+          {insurerName
+            ? `${insurerName} 인증번호 대기 중`
+            : '지금 살아 있는 인증번호가 없습니다. 직원이 보험사 전산에 로그인하면 여기에 자동으로 뜹니다.'}
         </p>
       ) : (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">

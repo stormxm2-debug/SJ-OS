@@ -65,13 +65,13 @@ export function SilsonTermsModal({ entries, initial = 0, onClose }: { entries: S
   return (
     <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={onClose} role="dialog" aria-modal="true" aria-label="실손 약관 상세">
       <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white text-[#0e1e3a] shadow-2xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex shrink-0 items-start gap-2 bg-[#0e1e3a] px-4 py-3 text-white">
+        <div className="flex shrink-0 items-start gap-2 border-b border-[#dbe6f5] bg-[#f5f9ff] px-4 py-3 text-[#0f172a]">
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-bold text-[#e6c877]">실손의료비 — 가입 당시 약관 기준</div>
+            <div className="text-[11px] font-bold text-[#1d4ed8]">실손의료비 — 가입 당시 약관 기준</div>
             <div className="truncate text-[16px] font-extrabold">{terms ? terms.name : '세대를 확인해 주세요'}</div>
-            {terms ? <div className="text-[12px] text-white/80">{terms.period}{entry.contractDate ? ` · 이 계약: ${entry.contractDate}` : ''}</div> : null}
+            {terms ? <div className="text-[12px] text-[#475569]">{terms.period}{entry.contractDate ? ` · 이 계약: ${entry.contractDate}` : ''}</div> : null}
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1 text-white/80 hover:bg-white/10 hover:text-white" aria-label="닫기">
+          <button type="button" onClick={onClose} className="rounded-lg p-1 text-[#475569] hover:bg-white hover:text-[#0f172a]" aria-label="닫기">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -83,7 +83,7 @@ export function SilsonTermsModal({ entries, initial = 0, onClose }: { entries: S
                 key={i}
                 type="button"
                 onClick={() => setIdx(i)}
-                className={`shrink-0 rounded-full border px-3 py-1 text-[12px] font-bold ${i === idx ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : 'border-[#cbd5e1] bg-white text-[#334155]'}`}
+                className={`shrink-0 rounded-full border px-3 py-1 text-[12px] font-bold ${i === idx ? 'border-[#1d6fe2] bg-[#1d6fe2] text-white' : 'border-[#cbd5e1] bg-white text-[#334155]'}`}
               >
                 {e.title || '이름 없음'}
                 {picked[i] ?? e.gen ? ` · ${picked[i] ?? e.gen}세대` : ''}

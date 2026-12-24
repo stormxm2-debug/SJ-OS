@@ -1,5 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
+import {
+  describeInsurer,
+  loadInsurerConfigs,
+  type InsurerRuntimeConfig
+} from './insurerConfig'
 
 /**
  * 워커 환경설정 — env 로드 + 안전 기본값.
@@ -41,6 +46,11 @@ export interface WorkerConfig {
   /** 고객 서명(인) PNG 경로 (선택). 없으면 빈 칸 + 경고. */
   /** 13슬롯 텍스트용 나눔고딕 폰트 경로 */
   fontPath: string
+  /**
+   * 이 PC가 돌릴 보험사 목록(insurers.config.json 또는 KB legacy 자동 합성).
+   * 실제 처리 대상은 enabled: true 인 항목뿐이다.
+   */
+  insurers: InsurerRuntimeConfig[]
 }
 
 export interface LoadConfigOptions {
@@ -121,6 +131,7 @@ export function loadConfig(
   const baseDir = opts.baseDir ?? defaultBaseDir()
   const dryRun = opts.forceDryRun === true ? true : parseDryRun(env.DRY_RUN)
   const repoRoot = resolve(baseDir, '..', '..')
+  const insurers = loadInsurerConfigs(baseDir, env)
   return {
     supabaseUrl: String(env.SJ_SUPABASE_URL ?? '').trim() || DEFAULT_SUPABASE_URL,
     supabaseAnonKey: String(env.SJ_SUPABASE_ANON_KEY ?? '').trim() || DEFAULT_SUPABASE_ANON_KEY,
@@ -141,7 +152,8 @@ export function loadConfig(
     loginId: String(env.KB_LOGIN_ID ?? '').trim(),
     loginPassword: String(env.KB_LOGIN_PASSWORD ?? ''),
     loginBirth: String(env.KB_LOGIN_BIRTH ?? '').trim(),
-    fontPath: resolve(repoRoot, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf')
+    fontPath: resolve(repoRoot, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf'),
+    insurers
   }
 }
 
@@ -157,7 +169,8 @@ export function describeConfig(cfg: WorkerConfig): string {
     `KB인증정보=${cfg.loginPassword ? '설정됨' : '미설정'}`,
     `KB생년월일=${cfg.loginBirth ? '설정됨' : '미설정'}`,
     `SJ계정=${cfg.staffPhone ? '설정됨(휴대폰)' : cfg.staffEmail ? '설정됨(이메일)' : '미설정'}`,
-    `SJ인증정보=${cfg.staffPassword ? '설정됨' : '미설정'}`
+    `SJ인증정보=${cfg.staffPassword ? '설정됨' : '미설정'}`,
+    ...(cfg.insurers ?? []).map((i) => `보험사 ${describeInsurer(i)}`)
   ].join(' · ')
 }
 

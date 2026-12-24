@@ -1,4 +1,4 @@
-import { PDFDocument, rgb } from 'pdf-lib'
+import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { fitClaimText } from './pdfTextLayout'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -17,6 +17,36 @@ import koreanFontUrl from '@renderer/assets/fonts/NanumGothic-Regular.ttf?url'
 
 export type FillKind = 'text' | 'check' | 'sign' | 'signature'
 
+/**
+ * 박스형 글자 칸(예: 주민등록번호 13칸) 배치.
+ * 한 문자열을 글자별로 잘라 1칸=1글자로 칸 가운데에 그린다. 하이픈('-')은 칸을 차지하지 않고,
+ * hyphenAfter 칸 뒤에서 hyphenGapF 만큼 자리를 건너뛴다(인쇄된 '-' 자리).
+ */
+export interface ClaimBoxGrid {
+  /** 전체 칸 수 */
+  cells: number
+  /** 첫 칸 왼쪽 x(페이지 폭 비율) */
+  xf: number
+  /** 칸 하나의 폭(페이지 폭 비율) */
+  cellWF: number
+  /** 이웃 칸 왼쪽 사이 간격(페이지 폭 비율) */
+  pitchF: number
+  /** 앞 몇 칸 뒤에 하이픈 자리를 건너뛴다 (예: 주민등록번호 6, 휴대폰 [3, 7] = 3-4-4) */
+  hyphenAfter?: number | number[]
+  /** 하이픈 자리에서 더 건너뛸 폭(페이지 폭 비율) — hyphenAfter 와 같은 순서(단일 숫자·배열 모두 가능) */
+  hyphenGapF?: number | number[]
+  /** 칸 높이(페이지 높이 비율) — 있으면 항목 yf 를 칸 위쪽으로 보고 글자를 세로 가운데에 놓는다 */
+  heightF?: number
+}
+
+/** 인쇄된 안내문·라벨 자리를 흰색으로 덮고 그 위에 값을 그리는 영역(페이지 비율, 좌상단 원점) */
+export interface ClaimFillMask {
+  xf: number
+  yf: number
+  widthF: number
+  heightF: number
+}
+
 export interface FillItem {
   id: string
   /** 0-based 페이지 번호 */
@@ -32,6 +62,12 @@ export interface FillItem {
   maxWidthF?: number
   /** 최대 줄 수(기본 1 — 한 줄 양식 칸). 2 이상이면 개행을 보존해 여러 줄로 그린다. */
   maxLines?: number
+  /** 여러 줄 글자 블록이 넘지 않아야 할 높이(페이지 높이 비율) */
+  maxHeightF?: number
+  /** 박스형 글자 칸(주민번호 13칸 등) — 있으면 한 글자씩 칸 가운데에 그린다 */
+  boxGrid?: ClaimBoxGrid
+  /** 인쇄된 안내문·라벨 자리를 흰색으로 덮는다 */
+  mask?: ClaimFillMask
   sign?: { dataUrl: string; wf: number }
   /** 서명 이미지(투명 PNG data URL) — kind:'signature' 에서만 쓴다. 메모리에만 둔다(저장 금지). */
   signatureDataUrl?: string
@@ -86,9 +122,22 @@ export async function fillPdf(original: ArrayBuffer, items: FillItem[]): Promise
     const yTop = it.yf * height
     const scale = width / 595 // A4 폭 기준 비례
 
+    // 안내문·서명 라벨 자리를 흰색으로 덮고 값(글자·서명)을 그 위에 그린다.
+    if (it.mask && (it.kind === 'text' || it.kind === 'signature')) {
+      const mx = it.mask.xf * width
+      const myTop = it.mask.yf * height
+      const mw = it.mask.widthF * width
+      const mh = it.mask.heightF * height
+      page.drawRectangle({ x: mx, y: height - myTop - mh, width: mw, height: mh, color: rgb(1, 1, 1) })
+    }
+
     if (it.kind === 'text' && it.text?.trim() && font) {
       const baseSize = (it.sizePt ?? 14) * scale
       const text = normalizePdfText(it.text)
+      if (it.boxGrid && it.boxGrid.cells > 0 && it.boxGrid.cellWF > 0) {
+        drawBoxGridText(page, it, text, font, width, height, baseSize)
+        continue
+      }
       // 칸 폭: 항목에 지정된 폭 → 없으면 페이지 오른쪽 여백(4%) 안까지
       const maxWidthF =
         typeof it.maxWidthF === 'number' && it.maxWidthF > 0
@@ -100,6 +149,8 @@ export async function fillPdf(original: ArrayBuffer, items: FillItem[]): Promise
         fontSize: baseSize,
         maxWidth: Math.max(8, maxWidthF * width),
         maxLines: it.maxLines ?? 1,
+        maxHeight:
+          typeof it.maxHeightF === 'number' && it.maxHeightF > 0 ? it.maxHeightF * height : undefined,
         minFontSize: Math.min(baseSize, 5 * scale),
         measure: (t, size) => font.widthOfTextAtSize(t, size)
       })
@@ -133,6 +184,51 @@ export async function fillPdf(original: ArrayBuffer, items: FillItem[]): Promise
     }
   }
   return doc.save()
+}
+
+/**
+ * 박스형 글자 칸(주민번호 13칸 등) — 문자열의 글자를 '-'·공백을 빼고 1칸씩 칸 가운데에 그린다.
+ * 앞 6자리만 있는 값은 첫 6칸만 채운다.
+ */
+function drawBoxGridText(
+  page: PDFPage,
+  it: FillItem,
+  text: string,
+  font: PDFFont,
+  width: number,
+  height: number,
+  baseSize: number
+): void {
+  const g = it.boxGrid
+  if (!g) return
+  const chars = Array.from(text.replace(/[\s-]/g, ''))
+  const cellW = g.cellWF * width
+  const cellH = typeof g.heightF === 'number' && g.heightF > 0 ? g.heightF * height : undefined
+  const hyphens = g.hyphenAfter === undefined ? [] : Array.isArray(g.hyphenAfter) ? g.hyphenAfter : [g.hyphenAfter]
+  const hyphenGaps = g.hyphenGapF === undefined ? [] : Array.isArray(g.hyphenGapF) ? g.hyphenGapF : [g.hyphenGapF]
+  for (let i = 0; i < chars.length && i < g.cells; i++) {
+    const ch = chars[i]
+    const hyphenGap = hyphens.reduce((acc, h, k) => acc + (i >= h ? hyphenGaps[k] ?? 0 : 0), 0)
+    const leftF = g.xf + i * g.pitchF + hyphenGap
+    const cx = leftF * width + cellW / 2
+    let size = baseSize
+    let tw = font.widthOfTextAtSize(ch, size)
+    if (tw > cellW * 0.92) {
+      size = Math.max(1, (size * cellW * 0.92) / tw)
+      tw = font.widthOfTextAtSize(ch, size)
+    }
+    const tx = cx - tw / 2
+    let ty: number
+    if (cellH !== undefined) {
+      const cellTop = it.yf * height
+      const top = cellTop + (cellH - size) / 2
+      ty = height - top - size
+    } else {
+      ty = height - it.yf * height - size
+    }
+    if (ty < 0) continue
+    page.drawText(ch, { x: tx, y: ty, size, font, color: rgb(0.08, 0.1, 0.14) })
+  }
 }
 
 /** 여러 PDF를 순서대로 한 파일로 합친다. */

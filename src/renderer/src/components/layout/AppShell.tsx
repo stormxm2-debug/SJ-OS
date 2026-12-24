@@ -5,6 +5,7 @@ import { setCustomerOwnOnlyDefault } from '@renderer/services/commercial/custome
 import { Fragment, useEffect } from 'react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import OtpLiveToast from '@renderer/components/notifications/OtpLiveToast'
+import HiraConsentLiveToast from '@renderer/components/notifications/HiraConsentLiveToast'
 import HubTabs from './HubTabs'
 import SubTabs from './SubTabs'
 import Sidebar from './Sidebar'
@@ -57,6 +58,8 @@ export default function AppShell(): JSX.Element {
       <div className="flex flex-1 flex-col overflow-hidden">
         <Topbar />
         <main className="flex-1 overflow-y-auto p-6">
+          {/* 모든 창의 화면 폭 통일 — 1920 와이드에서도 좌우로 퍼지지 않고 한눈에 들어오게 1160px 중앙 정렬 */}
+          <div className="mx-auto w-full max-w-[1160px]">
           <Fragment key={wakeKey}>
             {/* 알림 꺼진 기기에 '알림 켜기' 안내 (각자 한 번만 허용하면 됨) */}
             <NotificationPromptBanner />
@@ -76,6 +79,7 @@ export default function AppShell(): JSX.Element {
               </ErrorBoundary>
             )}
           />
+          </div>
         </main>
       </div>
       {/* 자비스 플로팅 버튼은 대표 지시로 제거 (2026-07) — 자비스는 대시보드
@@ -89,6 +93,8 @@ export default function AppShell(): JSX.Element {
       <NotificationCenter key={`nc-${wakeKey}`} />
       {/* 인증번호 도착 카드 — 대표·관리자·총무, 어느 화면에서든 */}
       <OtpLiveToast />
+      {/* 심평원 고객 동의·업로드 도착 카드 — 링크 주인 설계사에게만, 어느 화면에서든 */}
+      <HiraConsentLiveToast key={`hira-toast-${wakeKey}`} />
       {/* 하루 첫 접속 시 "오늘 접촉할 고객 N명" 브리핑 (자체생산 루틴 시작점) */}
       <MorningBriefing />
       <ResolutionLockGate key={`rg-${wakeKey}`} />

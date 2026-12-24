@@ -1,19 +1,31 @@
 import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName'
+import { otpMatchesInsurer } from '../../../src/shared/insurance/otpInsurerFilter'
 import {
   REGISTRATION_CONSENT_KB_TARGET,
-  REGISTRATION_FAX_DEFAULTS
+  REGISTRATION_FAX_DEFAULTS,
+  registrationConsentFaxForInsurer
 } from '../../../src/shared/insurance/registrationConsentFax'
+import {
+  registrationInsurerDef,
+  registrationInsurerFromTarget,
+  registrationInsurerTag
+} from '../../../src/shared/insurance/registrationInsurerRegistry'
 import { normalizeKoreanPhoneNumber } from '../../../src/shared/phone'
-import { checkPreConsentRow, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
+import {
+  checkPreConsentRow,
+  type PreConsent
+} from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
 
 /**
  * SJ-OS Supabase 클라이언트 (워커용).
  *
- * - `customer_registrations` 에서 status='requested' + KB손해보험(kb손해) 대기만 고른다.
- * - `otp_codes` 에서 sinceIso 이후 · expires_at > now 인 최신 OTP 를 읽는다 (값은 로그 금지).
- * - `send-claim-fax` 엣지 함수로 KB손해보험 고객등록동의서 전용 대상만 보낸다
- *   (목적지 FAX 0505-136-4943 은 서버가 공유 화이트리스트로 결정).
+ * - `customer_registrations` 에서 status='requested' 인 행을 보험사별로 필터해 고른다
+ *   (예: 'kb손해' · '삼성손해' — normalizeInsurerName 정확 매칭).
+ * - `otp_codes` 에서 sinceIso 이후 · expires_at > now 인 최신 OTP 를 읽는다 — insurer 를 주면
+ *   그 보험사(normalizeInsurerName 별칭 허용) OTP만 고른다(다른 보험사 번호로 폴백하지 않음). 값은 로그 금지.
+ * - `send-claim-fax` 엣지 함수로 그 보험사의 고객등록동의서 전용 대상만 보낸다
+ *   (목적지 FAX 는 서버가 정한다 — 클라이언트는 번호를 보내지 않는다).
  * - DRY_RUN=true 이면 팩스 발송 · 상태 변경(메모/완료)을 절대 실행하지 않는다.
  */
 
@@ -53,6 +65,7 @@ export interface OtpRow {
   created_at: string
   expires_at: string
   insurer?: string | null
+  sender?: string | null
 }
 
 /** 고객 서명 조회 결과 — none: 아직 안 받음 · faxed: 팩스 접수 후 KB 승인 대기 · invalid: 쓸 수 없거나 조회 실패 */
@@ -63,9 +76,9 @@ export type PreConsentLookup =
   | { status: 'invalid'; reason: string }
 
 /** 이 요청을 지금 처리하지 않는 이유 — 서명이 준비됐으면 null. 시험 실행도 같은 기준을 쓴다. */
-export function consentHoldReason(lookup: PreConsentLookup): string | null {
+export function consentHoldReason(lookup: PreConsentLookup, insurerName = 'KB'): string | null {
   if (lookup.status === 'ok') return null
-  if (lookup.status === 'faxed') return '동의서 팩스 접수 완료 — KB 승인을 기다리는 중입니다.'
+  if (lookup.status === 'faxed') return `동의서 팩스 접수 완료 — ${insurerName} 승인을 기다리는 중입니다.`
   if (lookup.status === 'none') return '고객 서명 대기 — SJ 앱에서 서명을 받으면 바로 진행합니다.'
   return `${lookup.reason} 서명을 확인할 때까지 보류합니다.`
 }
@@ -94,23 +107,45 @@ export function mapKbRegistrationRow(r: Record<string, any>): KbRegistration {
   }
 }
 
-/** 이 행이 KB손해보험 고객등록 '대기(requested)' 인가. KB라이프·KB생명은 제외. */
-export function isKbPendingRegistration(row: Pick<KbRegistration, 'status' | 'insurers'> | null | undefined): boolean {
+/** 이 행이 지정 보험사(key)의 고객등록 '대기(requested)' 인가. 다른 회사(예: KB라이프·KB생명)는 키가 달라 자동 제외된다. */
+export function isPendingRegistrationFor(
+  row: Pick<KbRegistration, 'status' | 'insurers'> | null | undefined,
+  insurerKey: string
+): boolean {
   if (!row) return false
   if (String(row.status ?? '') !== 'requested') return false
-  return Array.isArray(row.insurers) && row.insurers.some((i) => normalizeInsurerName(i) === 'kb손해')
+  const want = normalizeInsurerName(insurerKey)
+  if (!want) return false
+  return Array.isArray(row.insurers) && row.insurers.some((i) => normalizeInsurerName(i) === want)
+}
+
+/** 대기 목록에서 지정 보험사(key) 건만 남긴다. */
+export function filterPendingRegistrationsFor<T extends Pick<KbRegistration, 'status' | 'insurers'>>(
+  rows: readonly T[] | null | undefined,
+  insurerKey: string
+): T[] {
+  return (rows ?? []).filter((r) => isPendingRegistrationFor(r, insurerKey))
+}
+
+/** 이 행이 KB손해보험 고객등록 '대기(requested)' 인가. KB라이프·KB생명은 제외. */
+export function isKbPendingRegistration(row: Pick<KbRegistration, 'status' | 'insurers'> | null | undefined): boolean {
+  return isPendingRegistrationFor(row, 'kb손해')
 }
 
 /** 대기 목록에서 KB손해보험 건만 남긴다. */
 export function filterPendingKbRegistrations<T extends Pick<KbRegistration, 'status' | 'insurers'>>(rows: readonly T[] | null | undefined): T[] {
-  return (rows ?? []).filter((r) => isKbPendingRegistration(r))
+  return filterPendingRegistrationsFor(rows, 'kb손해')
 }
 
-/** KB 외 다른 보험사(기타 제외)가 같은 요청에 섞여 있는지 — 있으면 이 요청 전체를 '완료'로 바꾸면 안 된다. */
-export function otherInsurersInRegistration(insurers: readonly string[] | null | undefined): string[] {
+/** 지정 보험사(key) 외 다른 보험사(기타 제외)가 같은 요청에 섞여 있는지 — 있으면 이 요청 전체를 '완료'로 바꾸면 안 된다. */
+export function otherInsurersInRegistration(
+  insurers: readonly string[] | null | undefined,
+  currentInsurerKey = 'kb손해'
+): string[] {
+  const current = normalizeInsurerName(currentInsurerKey) || currentInsurerKey
   return (insurers ?? []).filter((i) => {
     const key = normalizeInsurerName(i)
-    return key !== '' && key !== 'kb손해' && String(i).trim() !== '기타'
+    return key !== '' && key !== current && String(i).trim() !== '기타'
   })
 }
 
@@ -119,23 +154,31 @@ export interface PickFreshOtpOptions {
   sinceIso: string
   /** 현재 시각 (기본 Date.now()) */
   now?: number | Date
+  /**
+   * 지정 보험사명(예: 'KB손해보험' · 'kb손해'). 주면 그 보험사 OTP만 고른다
+   * (normalizeInsurerName 별칭 혼용 · KB라이프 제외 · 다른 보험사 번호로 폴백하지 않음). 생략하면 보험사 무관.
+   */
+  insurer?: string | null
 }
 
 /**
  * otp_codes 행 중 sinceIso 이후 + 아직 살아 있는(expires_at > now) 최신 1건.
  * 만료 경계(expires_at === now)는 이미 만료로 본다. (앱 otpRelayService.latestLiveCode 와 같은 규칙)
+ * insurer 를 주면 그 보험사 OTP만 후보로 본다.
  */
-export function pickFreshOtp<T extends Pick<OtpRow, 'code' | 'created_at' | 'expires_at'>>(
+export function pickFreshOtp<T extends Pick<OtpRow, 'code' | 'created_at' | 'expires_at' | 'insurer' | 'sender'>>(
   rows: readonly T[] | null | undefined,
   opts: PickFreshOtpOptions
 ): T | null {
   const nowMs = opts.now instanceof Date ? opts.now.getTime() : Number(opts.now ?? Date.now())
   const sinceMs = Date.parse(opts.sinceIso)
   if (!Number.isFinite(nowMs) || !Number.isFinite(sinceMs)) return null
+  const wantInsurer = String(opts.insurer ?? '').trim()
   let best: T | null = null
   let bestCreated = -Infinity
   for (const row of rows ?? []) {
     if (!row || !String(row.code ?? '').trim()) continue
+    if (wantInsurer && !otpMatchesInsurer(row, wantInsurer)) continue
     const created = Date.parse(row.created_at)
     if (!Number.isFinite(created) || created < sinceMs) continue
     const expires = Date.parse(row.expires_at)
@@ -174,6 +217,8 @@ export interface SjClientDeps {
 export interface WaitForFreshOtpInput {
   sinceIso: string
   timeoutMs: number
+  /** 지정 보험사명(예: 'KB손해보험') — 주면 그 보험사 OTP만 기다린다. 생략하면 보험사 무관. */
+  insurer?: string | null
 }
 
 export interface OtpResult {
@@ -189,6 +234,14 @@ export interface SendConsentFaxInput {
   customerId?: string | null
   customerName?: string | null
   note?: string
+  /** 고객등록 동의서 고정 대상명 (생략 시 KB손해보험 고객등록동의서) */
+  target?: string
+  /** 표시용 FAX — 서버 목적지는 서버가 정한다. 생략 시 KB 대상의 공개 동의서 인쇄값 */
+  fax?: string
+  /** 보험사명 — 메모·문서 종류 표시용 */
+  insurerName?: string
+  /** 문서 종류 (기본 '고객등록동의서') */
+  docType?: string
 }
 
 export interface SendConsentFaxResult {
@@ -236,6 +289,18 @@ export function createSjClient(deps: SjClientDeps) {
     return { ok: true }
   }
 
+  async function fetchRequestedRegistrations(): Promise<KbRegistration[]> {
+    if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+    const { data, error } = await client
+      .from('customer_registrations')
+      .select(REG_SELECT_COLS)
+      .eq('status', 'requested')
+      .order('requested_at', { ascending: true })
+      .limit(50)
+    if (error) throw new Error(`고객등록 대기 조회 실패: ${error.message ?? '알 수 없는 오류'}`)
+    return ((data as Record<string, any>[]) ?? []).map(mapKbRegistrationRow)
+  }
+
   async function sessionInfo(): Promise<{ userId: string | null; accessToken: string | null }> {
     try {
       const res = await client?.auth?.getSession?.()
@@ -254,25 +319,33 @@ export function createSjClient(deps: SjClientDeps) {
   }
 
   return {
-    /** customer_registrations: status='requested' + KB손해보험(kb손해) 필터 */
+    /** customer_registrations: status='requested' 전체 (보험사 필터 전) */
+    async fetchRequestedRegistrations(): Promise<KbRegistration[]> {
+      return fetchRequestedRegistrations()
+    },
+
+    /** customer_registrations: status='requested' + 지정 보험사(key) 필터 */
+    async fetchPendingRegistrationsForInsurer(insurerKey: string): Promise<KbRegistration[]> {
+      const rows = await fetchRequestedRegistrations()
+      return filterPendingRegistrationsFor(rows, insurerKey)
+    },
+
+    /** customer_registrations: status='requested' + KB손해보험(kb손해) 필터 (기존 이름 유지) */
     async fetchPendingKbRegistrations(): Promise<KbRegistration[]> {
-      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
-      const { data, error } = await client
-        .from('customer_registrations')
-        .select(REG_SELECT_COLS)
-        .eq('status', 'requested')
-        .order('requested_at', { ascending: true })
-        .limit(50)
-      if (error) throw new Error(`고객등록 대기 조회 실패: ${error.message ?? '알 수 없는 오류'}`)
-      const rows = ((data as Record<string, any>[]) ?? []).map(mapKbRegistrationRow)
+      const rows = await fetchRequestedRegistrations()
       return filterPendingKbRegistrations(rows)
     },
 
     /**
-     * 직원 휴대폰의 SJ 앱에서 받은 이 고객의 동의·서명 (registration_pre_consents).
+     * 직원 휴대폰·PC의 SJ 앱에서 받은 이 고객의 **일괄** 동의·서명 (registration_pre_consents).
+     * 한 요청에 서명 1개 — 이 요청의 모든 손해보험사가 같은 서명을 쓴다.
+     * 저장된 동의 번호는 공통 상한(1~12)으로 검사하고, 이 보험사에 없는 번호(예: KB의 10~12)는
+     * PDF 를 채울 때 slotsForAgreedItems 가 자동으로 건너뛴다.
      * ⚠ 서명 값은 절대 로그에 찍지 않는다.
      */
-    async fetchPreConsent(reg: Pick<KbRegistration, 'id' | 'customerName'>): Promise<PreConsentLookup> {
+    async fetchPreConsent(reg: Pick<KbRegistration, 'id' | 'customerName'>, insurerKey?: string): Promise<PreConsentLookup> {
+      // insurerKey 는 기존 호출부 호환용 — 일괄 서명은 보험사와 무관하게 같은 상한(12)으로 읽는다.
+      void insurerKey
       if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
       const failed = (e: { message?: string }): PreConsentLookup => ({
         status: 'invalid',
@@ -297,7 +370,8 @@ export function createSjClient(deps: SjClientDeps) {
      * 동의서 팩스 접수 표시 — SJ 앱에 'KB 승인 대기'로 보이고, 저장된 고객 서명은 DB 트리거가 지운다.
      * DRY_RUN=true 이면 아무것도 하지 않는다.
      */
-    async markConsentFaxed(registrationId: string): Promise<MarkResult> {
+    async markConsentFaxed(registrationId: string, _insurerKey?: string): Promise<MarkResult> {
+      void _insurerKey
       if (dryRun) return { ok: true, skipped: true }
       if (!client) return { ok: false, error: 'Supabase 클라이언트가 연결되지 않았습니다.' }
       const { data, error } = await client
@@ -321,7 +395,7 @@ export function createSjClient(deps: SjClientDeps) {
         const nowIso = now().toISOString()
         const { data, error } = await client
           .from('otp_codes')
-          .select('id, code, created_at, expires_at, insurer')
+          .select('id, code, created_at, expires_at, insurer, sender')
           .gte('created_at', input.sinceIso)
           .gt('expires_at', nowIso)
           .order('created_at', { ascending: false })
@@ -329,7 +403,11 @@ export function createSjClient(deps: SjClientDeps) {
         if (error) {
           log?.warn(`OTP 조회 실패(재시도): ${error.message ?? '알 수 없는 오류'}`)
         } else {
-          const picked = pickFreshOtp((data as OtpRow[]) ?? [], { sinceIso: input.sinceIso, now: now() })
+          const picked = pickFreshOtp((data as OtpRow[]) ?? [], {
+            sinceIso: input.sinceIso,
+            now: now(),
+            insurer: input.insurer
+          })
           if (picked) {
             return {
               id: String(picked.id),
@@ -345,19 +423,25 @@ export function createSjClient(deps: SjClientDeps) {
     },
 
     /**
-     * KB 고객등록 3쪽 동의서를 솔라피 팩스로 접수한다 (send-claim-fax 엣지 함수 경유).
-     * 목적지 FAX 는 보내지 않는다 — 서버가 REGISTRATION_CONSENT_KB_TARGET 화이트리스트로 0505-136-4943 을 고른다.
+     * 보험사 고객등록 동의서를 솔라피 팩스로 접수한다 (send-claim-fax 엣지 함수 경유).
+     * 목적지 FAX 는 보내지 않는다 — 서버가 대상명 화이트리스트로 정한다.
      * DRY_RUN=true 이면 아무 호출도 하지 않고 skipped 로 돌아간다.
+     * (이번 PR에서는 신규 보험사 autoFax:false 기본 — index.ts 의 autoFax 가드가 먼저 막는다)
      */
     async sendConsentFaxSolapi(input: SendConsentFaxInput): Promise<SendConsentFaxResult> {
+      const target = String(input.target ?? '').trim() || KB_CONSENT_TARGET
+      const targetDef = registrationInsurerFromTarget(target)
+      const insurerName = input.insurerName?.trim() || targetDef?.name || KB_INSURER_NAME
+      const fax = input.fax ?? (registrationConsentFaxForInsurer(insurerName) || undefined)
+      const docType = input.docType?.trim() || KB_CONSENT_DOC_TYPE
       if (dryRun) {
         return {
           ok: true,
           skipped: true,
           reason: 'DRY_RUN',
           submissionId: null,
-          fax: KB_CONSENT_FAX,
-          target: KB_CONSENT_TARGET
+          fax,
+          target
         }
       }
       if (!client) return { ok: false, error: 'Supabase 클라이언트가 연결되지 않았습니다.' }
@@ -386,9 +470,9 @@ export function createSjClient(deps: SjClientDeps) {
           customer_id: input.customerId ?? null,
           customer_name: input.customerName ?? null,
           analysis_id: null,
-          documents: [{ path, name: input.fileName, docType: KB_CONSENT_DOC_TYPE }],
+          documents: [{ path, name: input.fileName, docType }],
           consent: true,
-          note: input.note ?? 'KB손해보험 고객등록 3쪽 동의서'
+          note: input.note ?? `${insurerName} 고객등록 동의서`
         })
         .select('id')
         .single()
@@ -399,7 +483,7 @@ export function createSjClient(deps: SjClientDeps) {
 
       const { error: tgtErr } = await client.from('claim_fax_targets').insert({
         submission_id: submissionId,
-        insurer: KB_CONSENT_TARGET,
+        insurer: target,
         fax: '',
         file_paths: [path],
         status: 'queued'
@@ -419,7 +503,7 @@ export function createSjClient(deps: SjClientDeps) {
           body: JSON.stringify({
             submissionId,
             files: [{ path, name: input.fileName, mediaType: 'application/pdf', data: b64 }],
-            targets: [{ insurer: KB_CONSENT_TARGET, filePaths: [path] }]
+            targets: [{ insurer: target, filePaths: [path] }]
           })
         })
       } catch {
@@ -448,7 +532,7 @@ export function createSjClient(deps: SjClientDeps) {
           results: data?.results
         }
       }
-      return { ok: true, submissionId, fax: KB_CONSENT_FAX, target: KB_CONSENT_TARGET, results: data.results }
+      return { ok: true, submissionId, fax, target, results: data.results }
     },
 
     /** 총무 메모만 저장(상태 유지). DRY_RUN=true 이면 아무것도 하지 않는다. */
@@ -457,16 +541,20 @@ export function createSjClient(deps: SjClientDeps) {
     },
 
     /**
-     * KB 등록 성공 시 완료 처리. DRY_RUN=true 이면 아무것도 하지 않는다.
-     * - KB 외 다른 보험사가 같은 요청에 섞여 있으면 이 요청 전체를 '완료'로 바꾸지 않고
+     * 등록 성공 시 완료 처리. DRY_RUN=true 이면 아무것도 하지 않는다.
+     * - 지정 보험사(key) 외 다른 보험사가 같은 요청에 섞여 있으면 이 요청 전체를 '완료'로 바꾸지 않고
      *   완료 메모만 남긴다(다른 보험사까지 등록된 것으로 오기되지 않게).
      */
-    async markRegistrationDone(reg: KbRegistration, note?: string): Promise<MarkResult> {
+    async markRegistrationDone(reg: KbRegistration, note?: string, insurerKey = 'kb손해'): Promise<MarkResult> {
       if (dryRun) return { ok: true, skipped: true }
       if (!client) return { ok: false, error: 'Supabase 클라이언트가 연결되지 않았습니다.' }
-      const others = otherInsurersInRegistration(reg.insurers)
+      const def = registrationInsurerDef(insurerKey)
+      const key = def?.key || normalizeInsurerName(insurerKey) || String(insurerKey)
+      const insurerName = def?.name ?? String(insurerKey)
+      const tag = registrationInsurerTag(key) || insurerName
+      const others = otherInsurersInRegistration(reg.insurers, key)
       if (others.length > 0) {
-        const memo = `[KB자동화] KB손해보험 등록 완료 — 단, 같은 요청의 다른 보험사(${others.join(', ')})는 별도 처리 필요`
+        const memo = `[${tag}자동화] ${insurerName} 등록 완료 — 단, 같은 요청의 다른 보험사(${others.join(', ')})는 별도 처리 필요`
         const r = await markNote(reg.id, memo)
         return { ...r, rowDone: false, otherInsurers: others }
       }
@@ -479,7 +567,7 @@ export function createSjClient(deps: SjClientDeps) {
           .maybeSingle()
         if (cReadErr) return { ok: false, error: `고객 보험사 조회 실패: ${cReadErr.message ?? '알 수 없는 오류'}` }
         const existing: string[] = Array.isArray(cust?.registered_insurers) ? cust.registered_insurers : []
-        const merged = [...new Set([...existing, KB_INSURER_NAME])]
+        const merged = [...new Set([...existing, insurerName])]
         const { error: cErr } = await client
           .from('customers')
           .update({ registered_insurers: merged, updated_at: now().toISOString() })

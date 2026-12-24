@@ -1,6 +1,7 @@
 import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate } from './claimFormDefaults'
 import { insurerNamesMatch, normalizeInsurerName } from '@shared/insurance/insurerName'
-import type { FillItem } from '@renderer/services/files/pdfFill'
+import { parseRrn } from '@renderer/services/commercial/customerValidation'
+import type { ClaimBoxGrid, ClaimFillMask, FillItem } from '@renderer/services/files/pdfFill'
 
 /**
  * 보험사 공식 청구서 양식 자동 채움 — 공통 유틸.
@@ -18,11 +19,23 @@ export interface ClaimFormTemplateSlot {
   sizePt?: number
   /** 텍스트가 넘지 않아야 할 칸 폭(페이지 폭 대비 비율) */
   maxWidthF?: number
+  /** 최대 줄 수(기본 1). 2 이상이면 개행을 보존해 여러 줄로 그린다. */
+  maxLines?: number
+  /** 여러 줄 글자 블록이 넘지 않아야 할 높이(페이지 높이 비율) */
+  maxHeightF?: number
+  /** 박스형 글자 칸(주민번호 13칸 등) — 한 글자씩 칸 가운데에 그린다 */
+  boxGrid?: ClaimBoxGrid
+  /** 인쇄된 안내문·라벨 자리를 흰색으로 덮는다 */
+  mask?: ClaimFillMask
+  /** 인쇄 라벨에 이미 붙어 있는 접미사(예: 병원·은행) — 값 끝에 같은 말이 있으면 뗀다 */
+  trimSuffix?: string
   /** 'text'(기본) | 'check'(동의함 네모 V체크) | 'signature'(손으로 그린 서명 이미지) */
   kind?: 'text' | 'check' | 'signature'
   /** 서명 이미지 칸 크기(페이지 비율) */
   widthF?: number
   heightF?: number
+  /** 날짜 슬롯 표기 형식 — 예: 'YYYY'(4자리 연도) · 'YYYY-MM-DD' · 'YYYY/MM/DD' · 'YYYY년 MM월 DD일' */
+  format?: string
 }
 
 /** 양식 채우기 추가 옵션 — 동의 체크·서명은 화면의 메모리 상태에서만 넘긴다(저장 금지). */
@@ -196,7 +209,8 @@ export function buildClaimFormValues(input: BuildClaimFormValuesInput): Record<s
   if (customerName) out.insuredName = customerName
   if (input.customer?.phone?.trim()) out.insuredPhone = input.customer.phone.trim()
   const customerRrn = String(input.customer?.rrn ?? '').trim()
-  const birth = input.customer?.birthDate?.trim() || customerRrn.slice(0, 6)
+  // 생년월일이 비어 있으면 주민번호에서 계산한다(고객 등록 화면은 rrn 만 저장하는 경우가 많다).
+  const birth = input.customer?.birthDate?.trim() || parseRrn(customerRrn)?.birthDate || customerRrn.slice(0, 6)
   if (birth) out.insuredBirth = birth
   // 주민등록번호 뒷자리 — 화면에서 받은 rrnBack(메모리) 우선, 없으면 고객 레코드의 rrn 이 13자리일 때만 그 뒤 7자리.
   const rrnBackInput = String(input.rrnBack ?? '').replace(/\D/g, '')
@@ -257,12 +271,18 @@ export function buildClaimFormItems(
         signatureDataUrl: sig,
         widthF: t.widthF ?? t.maxWidthF,
         heightF: t.heightF,
+        ...(t.mask ? { mask: t.mask } : {}),
         fieldKey: t.fieldKey
       })
       return
     }
-    const text = String(expanded[t.fieldKey] ?? '').normalize('NFC').trim()
+    let text = String(expanded[t.fieldKey] ?? '').normalize('NFC').trim()
     if (!text) return
+    // 인쇄 라벨에 이미 붙어 있는 접미사(병원·은행)가 값 끝에도 있으면 떼어 중복을 막는다(예: "테스트 병원" + 인쇄 "병원").
+    if (t.trimSuffix && text.length > t.trimSuffix.length && text.endsWith(t.trimSuffix)) {
+      const cut = text.slice(0, -t.trimSuffix.length).trimEnd()
+      if (cut) text = cut
+    }
     items.push({
       id,
       page: t.page,
@@ -272,6 +292,10 @@ export function buildClaimFormItems(
       text,
       sizePt: t.sizePt,
       maxWidthF: t.maxWidthF,
+      ...(t.maxLines !== undefined ? { maxLines: t.maxLines } : {}),
+      ...(t.maxHeightF !== undefined ? { maxHeightF: t.maxHeightF } : {}),
+      ...(t.boxGrid ? { boxGrid: t.boxGrid } : {}),
+      ...(t.mask ? { mask: t.mask } : {}),
       fieldKey: t.fieldKey
     })
   })

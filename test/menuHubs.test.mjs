@@ -101,14 +101,14 @@ test('보장·심사 허브 (2026-12-24 PR A): 보장분석 3탭 · 인수·심�
   assert.deepEqual(m.subTabsFor('fc-tools', 'fc').map((x) => x.key), ['underwriting', 'pre-underwriting', 'fc-tools'])
 })
 
-test('보험금 허브 (2026-12-23 PR 1·3): 1겹 3칸 — 발굴·청구비서·청구서 작성', () => {
+test('보험금 허브 (2026-12-23 PR 1·3, 12-24 제목 개편): 1겹 3칸 — 보험금 발굴·청구비서·보험금 청구', () => {
   const claim = m.findHub('hub-claim')
   const tabs = m.hubMembersFor(claim, 'fc')
   assert.deepEqual(tabs.map((x) => x.key), ['claim-finder', 'claim-assistant', 'claim-form'])
-  assert.deepEqual(tabs.map((x) => x.label), ['① 보험금 발굴', '② 청구비서 (AI 계산)', '③ 청구서 작성'])
+  assert.deepEqual(tabs.map((x) => x.label), ['① 보험금 발굴', '② 청구비서 (AI 계산)', '③ 보험금 청구'])
   assert.equal(m.hubEntryView(claim, 'fc').name, 'claim-finder')
   assert.deepEqual(m.subTabsFor('claim-assistant', 'fc'), [], '평탄화되어 하위 탭 줄이 없다')
-  assert.deepEqual(m.subTabsFor('claim-form', 'fc'), [], '청구서 작성은 독립 화면 — 하위 탭 없음')
+  assert.deepEqual(m.subTabsFor('claim-form', 'fc'), [], '보험금 청구는 독립 화면 — 하위 탭 없음')
   assert.equal(m.hubOfView('claim-form').key, 'hub-claim')
   assert.ok(!tabs.some((x) => x.key === 'family-caregiver'), '가족 간병인 중복 탭 제거')
 })

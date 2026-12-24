@@ -2192,7 +2192,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                         <table className="w-full border-collapse text-[12px]">
                           <thead>
                             <tr>
-                              <th className="sticky left-0 z-10 min-w-[200px] border-b-2 border-[#e2e8f0] bg-[#0e1e3a] px-3 py-2 text-left text-[12px] font-bold text-white">
+                              <th className="sticky left-0 z-10 min-w-[200px] border-b-2 border-[#dbe6f5] bg-[#e8f3ff] px-3 py-2 text-left text-[12px] font-bold text-[#1d4ed8]">
                                 담보 <span className="font-normal opacity-70">/ 가입금액</span>
                               </th>
                               {compareCompanies.map((company) => {
@@ -2200,15 +2200,15 @@ export default function HospitalCoveragePage(): JSX.Element {
                                 const best = cheapestTotal !== null && total === cheapestTotal
                                 const worst = dearestTotal !== null && total === dearestTotal && !best
                                 return (
-                                  <th key={company} className="min-w-[108px] border-b-2 border-l border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2 text-center align-top">
-                                    <div className="text-[12px] font-bold text-white">{company}</div>
-                                    <div className={['mt-0.5 text-[16px] font-extrabold tabular-nums', best ? 'text-sky-300' : worst ? 'text-rose-300' : 'text-white'].join(' ')}>
+                                  <th key={company} className="min-w-[108px] border-b-2 border-l border-[#dbe6f5] bg-[#f5f9ff] px-2 py-2 text-center align-top">
+                                    <div className="text-[12px] font-bold text-[#0f172a]">{company}</div>
+                                    <div className={['mt-0.5 text-[16px] font-extrabold tabular-nums', best ? 'text-[#047857]' : worst ? 'text-[#be123c]' : 'text-[#0f172a]'].join(' ')}>
                                       {total ? total.toLocaleString('ko-KR') : '-'}
                                     </div>
                                     {best ? (
-                                      <div className="mt-0.5 inline-block rounded-full bg-sky-400 px-1.5 py-0.5 text-[9px] font-bold text-[#0e1e3a]">가장 쌈</div>
+                                      <div className="mt-0.5 inline-block rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[9px] font-bold text-[#065f46]">가장 쌈</div>
                                     ) : worst ? (
-                                      <div className="mt-0.5 inline-block rounded-full bg-rose-400 px-1.5 py-0.5 text-[9px] font-bold text-[#0e1e3a]">가장 비쌈</div>
+                                      <div className="mt-0.5 inline-block rounded-full bg-[#ffe4e6] px-1.5 py-0.5 text-[9px] font-bold text-[#be123c]">가장 비쌈</div>
                                     ) : null}
                                   </th>
                                 )
@@ -2479,8 +2479,8 @@ export default function HospitalCoveragePage(): JSX.Element {
                 <table data-no-stack className="w-full border-collapse text-center text-[12px]">
                   <thead>
                     <tr className="text-[12px]">
-                      <th rowSpan={2} className="sticky left-0 z-[1] border border-[#e2e8f0] bg-[#0e1e3a] px-1.5 py-1.5 text-left font-bold text-white sm:px-3">항목</th>
-                      {companies.map((c) => <th key={c} colSpan={2} className="border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-1.5 font-bold text-white">{c}</th>)}
+                      <th rowSpan={2} className="sticky left-0 z-[1] border border-[#e2e8f0] bg-[#e8f3ff] px-1.5 py-1.5 text-left font-bold text-[#1d4ed8] sm:px-3">항목</th>
+                      {companies.map((c) => <th key={c} colSpan={2} className="border border-[#e2e8f0] bg-[#e8f3ff] px-2 py-1.5 font-bold text-[#1d4ed8]">{c}</th>)}
                     </tr>
                     <tr className="text-[11px] text-[#64748b]">
                       {companies.flatMap((c) => SIDES.map((s) => <th key={`${c}-${s}`} className="border border-[#e2e8f0] bg-[#f8fafc] px-1 py-1 font-semibold sm:px-2">{s}</th>))}
@@ -2520,8 +2520,8 @@ export default function HospitalCoveragePage(): JSX.Element {
                       })}
                     </tr>
                     <tr>
-                      <th colSpan={1 + companies.length * 2} className="border border-[#e2e8f0] bg-[#0e1e3a] px-3 py-1.5 text-left text-[12px] font-bold text-white">
-                        합계 <span className="font-medium text-white/70">하루 입원 시 받는 금액(만원) · 회사별</span>
+                      <th colSpan={1 + companies.length * 2} className="border border-[#e2e8f0] bg-[#e8f3ff] px-3 py-1.5 text-left text-[12px] font-bold text-[#1d4ed8]">
+                        합계 <span className="font-medium text-[#475569]">하루 입원 시 받는 금액(만원) · 회사별</span>
                       </th>
                     </tr>
                     {summary.map((row) => (

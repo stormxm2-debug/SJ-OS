@@ -30,6 +30,9 @@ const bundled = await build({
       export * from './workers/kb-automation/src/sjClient.ts'
       export * from './workers/kb-automation/src/pdfStamp.ts'
       export * from './workers/kb-automation/src/kbInput.ts'
+      export * from './workers/kb-automation/src/insurerConfig.ts'
+      export * from './workers/kb-automation/src/faxGate.ts'
+      export * from './src/shared/insurance/registrationInsurerRegistry.ts'
       export { REGISTRATION_CONSENT_SLOTS } from './src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts'
       export {
         REGISTRATION_CONSENT_KB_TARGET,
@@ -99,7 +102,19 @@ const {
   REGISTRATION_CONSENT_SLOTS,
   REGISTRATION_CONSENT_KB_TARGET,
   REGISTRATION_FAX_DEFAULTS,
-  registrationConsentFaxDigitsForTarget
+  registrationConsentFaxDigitsForTarget,
+  loadInsurerConfigs,
+  parseInsurersConfig,
+  legacyKbInsurerConfig,
+  enabledInsurers,
+  sendConsentFaxIfEnabled,
+  registrationInsurerDef,
+  registrationInsurerFromTarget,
+  registrationInsurerBySlug,
+  registrationTargetForInsurer,
+  REGISTRATION_INSURER_DEFS,
+  isPendingRegistrationFor,
+  filterPendingRegistrationsFor
 } = mod
 
 const FONT_PATH = resolve(root, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf')
@@ -435,6 +450,35 @@ test('pickFreshOtp — sinceIso 이후 · expires_at > now 인 최신 1건만', 
   assert.equal(pickFreshOtp(rows, { sinceIso: 'not-a-date', now: OTP_BASE }), null)
 })
 
+test('pickFreshOtp — insurer 필터: 해당 보험사 OTP만 · 별칭 흡수 · KB라이프 제외 · 폴백 없음', () => {
+  const sinceIso = new Date(OTP_BASE - 30_000).toISOString()
+  const withInsurer = (id, code, insurer, createdOffsetSec, sender = '문자') => ({
+    ...otpRow(id, code, createdOffsetSec, 200),
+    insurer,
+    sender
+  })
+  const mixed = [
+    withInsurer('db-newest', '285632', 'DB손해보험', -2), // 더 최근이지만 다른 보험사 → 제외
+    withInsurer('kb-newest', '111222', 'KB손해보험', -10),
+    withInsurer('kb-older', '333444', 'KB손보', -60),
+    withInsurer('kb-life', '555666', 'KB라이프', -1), // KB 생명 계열 → 제외
+    withInsurer('kb-null', '777888', null, -3) // 보험사 미상 → 제외
+  ]
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE, insurer: 'KB손해보험' })?.id, 'kb-newest')
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE, insurer: 'KB' })?.id, 'kb-newest')
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE, insurer: 'kb손해' })?.id, 'kb-newest')
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE, insurer: 'DB손해보험' })?.id, 'db-newest')
+  // 해당 보험사 OTP가 없으면 다른 보험사 번호로 폴백하지 않고 null
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE, insurer: '삼성화재' }), null)
+  assert.equal(pickFreshOtp([withInsurer('only-db', '285632', 'DB손해보험', -2)], { sinceIso, now: OTP_BASE, insurer: 'KB손해보험' }), null)
+  // insurer 를 생략하면 기존처럼 보험사 무관 최신 1건(하위 호환)
+  assert.equal(pickFreshOtp(mixed, { sinceIso, now: OTP_BASE })?.id, 'kb-life')
+  // insurer 가 null 이어도 sender 에 보험사명이 있으면 매칭
+  const senderOnly = [{ ...otpRow('s1', '999000', -1, 200), insurer: null, sender: 'KB손해보험' }]
+  assert.equal(pickFreshOtp(senderOnly, { sinceIso, now: OTP_BASE, insurer: 'KB손해보험' })?.id, 's1')
+  assert.equal(pickFreshOtp(senderOnly, { sinceIso, now: OTP_BASE, insurer: 'DB손해보험' }), null)
+})
+
 test('waitForFreshOtp — 빈 응답 후 새 OTP 수신 시 반환, 코드는 로그에 남지 않는다', async () => {
   const sinceIso = new Date(OTP_BASE - 2000).toISOString()
   const responses = [
@@ -504,6 +548,63 @@ test('waitForFreshOtp — 빈 응답 후 새 OTP 수신 시 반환, 코드는 �
     otpPollMs: 200
   })
   assert.equal(await sjEmpty.waitForFreshOtp({ sinceIso, timeoutMs: 0 }), null)
+})
+
+test('waitForFreshOtp — insurer 를 주면 그 보험사 OTP만 반환(다른 보험사 번호로 폴백하지 않음)', async () => {
+  const sinceIso = new Date(OTP_BASE - 60_000).toISOString()
+  const rows = [
+    { ...otpRow('db-newest', '285632', 0, 180), insurer: 'DB손해보험', sender: '문자' },
+    { ...otpRow('kb', '111222', -5, 180), insurer: 'KB손해보험', sender: '문자' },
+    { ...otpRow('kb-life', '555666', -1, 180), insurer: 'KB라이프', sender: '문자' }
+  ]
+  const client = {
+    from: (table) => {
+      assert.equal(table, 'otp_codes')
+      const api = {
+        select(sql) {
+          // insurer 필터에 필요한 컬럼(insurer·sender)을 실제로 select 하는지 확인
+          assert.ok(String(sql).includes('insurer') && String(sql).includes('sender'))
+          return api
+        },
+        gte() {
+          return api
+        },
+        gt() {
+          return api
+        },
+        order() {
+          return api
+        },
+        limit() {
+          return api
+        },
+        then(resolveP, rejectP) {
+          return Promise.resolve({ data: rows, error: null }).then(resolveP, rejectP)
+        }
+      }
+      return api
+    },
+    storage: { from: () => ({ upload: async () => ({}) }) }
+  }
+  const make = () =>
+    createSjClient({
+      client,
+      dryRun: true,
+      functionsUrl: 'https://example.invalid/functions/v1',
+      anonKey: 'anon',
+      now: () => new Date(OTP_BASE),
+      sleep: async () => undefined,
+      otpPollMs: 200
+    })
+  const kb = await make().waitForFreshOtp({ sinceIso, timeoutMs: 0, insurer: 'KB손해보험' })
+  assert.equal(kb?.id, 'kb')
+  assert.equal(kb?.code, '111222')
+  const db = await make().waitForFreshOtp({ sinceIso, timeoutMs: 0, insurer: 'DB손해보험' })
+  assert.equal(db?.id, 'db-newest')
+  // 해당 보험사 OTP가 없으면 null (다른 보험사 최신 번호를 집어오지 않는다)
+  assert.equal(await make().waitForFreshOtp({ sinceIso, timeoutMs: 0, insurer: '삼성화재' }), null)
+  // insurer 생략 시 기존처럼 최신 1건(하위 호환)
+  assert.equal((await make().waitForFreshOtp({ sinceIso, timeoutMs: 0 }))?.id, 'db-newest')
 })
 
 // ═══════════════════════════════════════════════════════════════════
@@ -852,6 +953,20 @@ test('fetchPreConsent — 서명 있음·없음·팩스 접수됨·이름 바뀜
   assert.equal((await signSj(down.client).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' })).status, 'invalid')
 })
 
+test('fetchPreConsent — 일괄 서명 [1..12]는 KB·롯데 어느 보험사 워커든 그대로 쓴다(그 보험사에 없는 번호는 채울 때 무시)', async () => {
+  const row12 = { ...SIGN_ROW, agreed_items: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }
+  const client = () =>
+    tableClient({ customer_registrations: { data: [{ consent_faxed_at: null }], error: null }, registration_pre_consents: { data: [row12], error: null } }).client
+  for (const key of ['롯데손해', 'KB손해', '하나손해', undefined]) {
+    const r = await signSj(client()).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' }, key)
+    assert.equal(r.status, 'ok', `보험사 ${String(key)}`)
+    assert.deepEqual(r.consent.agreedItems, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+  }
+  // 1~12 밖의 번호·빈 동의는 여전히 쓸 수 없다
+  const bad = tableClient({ customer_registrations: { data: [{ consent_faxed_at: null }], error: null }, registration_pre_consents: { data: [{ ...SIGN_ROW, agreed_items: [1, 13] }], error: null } }).client
+  assert.equal((await signSj(bad).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' }, 'KB손해')).status, 'invalid')
+})
+
 test('서명이 준비된 요청만 진행하고, 나머지는 이유와 함께 보류한다', () => {
   assert.equal(mod.consentHoldReason({ status: 'ok', consent: {} }), null)
   assert.match(mod.consentHoldReason({ status: 'none' }), /서명 대기/)
@@ -881,6 +996,352 @@ test('stampConsentPdf — 고객이 동의한 항목만 V체크하고 나머지�
   assert.deepEqual(res.counts, { total: 7, check: 3, text: 3, signature: 1 })
   const doc = await PDFDocument.load(res.bytes)
   assert.deepEqual([0, 1, 2].map((p) => opCount(contentStreamText(doc, p), 'l')), [2, 2, 2])
+})
+
+// ═══════════════════════════════════════════════════════════════════
+// 7) 멀티 보험사 확장 — 레지스트리 · 설정 · 필터 · autoFax 가드 · 슬롯
+// ═══════════════════════════════════════════════════════════════════
+
+test('보험사 레지스트리 — INSURER_CATALOG 기반 key·slug·name·category·target (팩스번호 없음)', () => {
+  assert.ok(REGISTRATION_INSURER_DEFS.length >= 42)
+  assert.deepEqual(registrationInsurerDef('KB손해보험'), {
+    key: 'kb손해',
+    slug: 'kb',
+    name: 'KB손해보험',
+    category: '손해보험',
+    target: 'KB손해보험 고객등록동의서'
+  })
+  assert.equal(registrationInsurerDef('KB손보').key, 'kb손해')
+  assert.equal(registrationInsurerDef('KB라이프').key, 'kb라이프')
+  assert.notEqual(registrationInsurerDef('KB라이프').key, 'kb손해')
+  assert.deepEqual(registrationInsurerDef('삼성화재해상보험(주)'), {
+    key: '삼성손해',
+    slug: 'samsung',
+    name: '삼성화재',
+    category: '손해보험',
+    target: '삼성화재 고객등록동의서'
+  })
+  assert.equal(registrationInsurerDef('삼성생명').key, '삼성생명')
+  assert.notEqual(registrationInsurerDef('삼성생명').slug, 'samsung')
+  assert.equal(registrationInsurerBySlug('samsung').key, '삼성손해')
+  assert.equal(registrationTargetForInsurer('삼성화재'), '삼성화재 고객등록동의서')
+  assert.equal(registrationTargetForInsurer('KB손보'), REGISTRATION_CONSENT_KB_TARGET)
+  assert.equal(registrationTargetForInsurer('카탈로그에없는보험'), '')
+  assert.equal(registrationInsurerFromTarget('삼성화재 고객등록동의서')?.key, '삼성손해')
+  assert.equal(registrationInsurerFromTarget(REGISTRATION_CONSENT_KB_TARGET)?.key, 'kb손해')
+  // 별칭·임의 변형은 화이트리스트 대상이 아니다
+  assert.equal(registrationInsurerFromTarget('KB손보 고객등록동의서'), undefined)
+  assert.equal(registrationInsurerFromTarget('KB손해보험'), undefined)
+
+  const slugs = new Set()
+  const keys = new Set()
+  for (const d of REGISTRATION_INSURER_DEFS) {
+    assert.equal(d.target, `${d.name} 고객등록동의서`)
+    assert.match(d.slug, /^[a-z0-9]+$/, d.slug)
+    assert.equal(slugs.has(d.slug), false, `슬러그 중복: ${d.slug}`)
+    assert.equal(keys.has(d.key), false, `키 중복: ${d.key}`)
+    slugs.add(d.slug)
+    keys.add(d.key)
+    // 레지스트리에는 팩스번호 같은 운영 데이터가 없다
+    assert.equal(/\d{4}-\d{3}-\d{4}/.test(JSON.stringify(d)), false)
+  }
+})
+
+test('멀티 보험사 대기 필터 — 보험사 키별 정확 매칭(삼성화재 vs 삼성생명, KB라이프 제외)', () => {
+  const rows = [
+    { id: 's1', status: 'requested', insurers: ['삼성화재'] },
+    { id: 's2', status: 'requested', insurers: ['삼성화재해상보험(주)', 'KB손해보험'] },
+    { id: 's3', status: 'requested', insurers: ['삼성생명'] },
+    { id: 's4', status: 'requested', insurers: ['현대해상'] },
+    { id: 's5', status: 'done', insurers: ['삼성화재'] },
+    { id: 's6', status: 'requested', insurers: ['KB손해보험'] },
+    { id: 's7', status: 'requested', insurers: ['기타'] },
+    { id: 's8', status: 'requested', insurers: [] }
+  ]
+  assert.deepEqual(filterPendingRegistrationsFor(rows, '삼성손해').map((r) => r.id), ['s1', 's2'])
+  assert.deepEqual(filterPendingRegistrationsFor(rows, '삼성생명').map((r) => r.id), ['s3'])
+  assert.deepEqual(filterPendingRegistrationsFor(rows, 'kb손해').map((r) => r.id), ['s2', 's6'])
+  assert.deepEqual(filterPendingRegistrationsFor(rows, 'kb라이프'), [])
+  assert.equal(isPendingRegistrationFor(rows[0], '삼성손해'), true)
+  assert.equal(isPendingRegistrationFor(rows[0], '삼성생명'), false)
+  assert.equal(isPendingRegistrationFor(rows[4], '삼성손해'), false)
+  assert.equal(isPendingRegistrationFor(rows[5], 'KB손해보험'), true)
+  assert.equal(isPendingRegistrationFor(null, '삼성손해'), false)
+  // 같은 요청에 섞인 다른 보험사 — 지정 보험사 기준으로 판단
+  assert.deepEqual(otherInsurersInRegistration(['삼성화재', 'KB손해보험'], '삼성손해'), ['KB손해보험'])
+  assert.deepEqual(otherInsurersInRegistration(['삼성화재', '기타'], '삼성손해'), [])
+  assert.deepEqual(otherInsurersInRegistration(['삼성화재', 'KB손해보험'], 'kb손해'), ['삼성화재'])
+  assert.deepEqual(otherInsurersInRegistration(['KB손해보험', '삼성화재']), ['삼성화재'])
+})
+
+test('KB 하위 호환 자동 합성 — insurers.config.json 이 없으면 .env KB_* + kb-flow.json 으로 KB 1항목', () => {
+  const baseDir = join(bundleDir, 'legacy-kb-synth')
+  const cfg = loadConfig(
+    { KB_LOGIN_ID: 'kb-user', KB_LOGIN_PASSWORD: 'kb-pass', KB_LOGIN_BIRTH: '900101', KB_FLOW_PATH: './kb-flow.json' },
+    { baseDir }
+  )
+  assert.equal(cfg.insurers.length, 1)
+  const kb = cfg.insurers[0]
+  assert.equal(kb.key, 'kb손해')
+  assert.equal(kb.name, 'KB손해보험')
+  assert.equal(kb.category, '손해보험')
+  assert.equal(kb.target, REGISTRATION_CONSENT_KB_TARGET)
+  assert.equal(kb.enabled, true)
+  assert.equal(kb.flowPath, join(baseDir, 'kb-flow.json'))
+  assert.equal(kb.autoFax, false, '솔라피 OFF 기본 — 명시적으로 켜기 전에는 발송하지 않는다')
+  assert.equal(kb.loginId, 'kb-user')
+  assert.equal(kb.loginPassword, 'kb-pass')
+  assert.equal(kb.loginBirth, '900101')
+  assert.equal(kb.loginIdEnv, 'KB_LOGIN_ID')
+  assert.equal(kb.slots.length, 13)
+  assert.deepEqual(kb.slots, REGISTRATION_CONSENT_SLOTS)
+  assert.deepEqual(enabledInsurers(cfg.insurers).map((i) => i.key), ['kb손해'])
+  // .env 의 KB_AUTO_FAX=true 로 기존 KB 솔라피 경로를 켤 수 있다
+  assert.equal(legacyKbInsurerConfig(baseDir, { KB_AUTO_FAX: 'true' }).autoFax, true)
+  assert.equal(legacyKbInsurerConfig(baseDir, { KB_AUTO_FAX: 'false' }).autoFax, false)
+})
+
+test('insurers.config.json — enabled 보험사만 · 신규 보험사 autoFax 기본 false · 관례 env · 슬롯 파일', async () => {
+  const baseDir = await mkdtemp(join(tmpdir(), 'sj-kb-insurers-'))
+  const ssSlots = [
+    { fieldKey: 'agree1', page: 0, kind: 'check', xf: 0.8, yf: 0.2, sizePt: 18 },
+    { fieldKey: 'consentDate', page: 0, kind: 'text', xf: 0.2, yf: 0.5, sizePt: 10 },
+    { fieldKey: 'signature', page: 0, kind: 'signature', xf: 0.3, yf: 0.7, widthF: 0.15, heightF: 0.05 }
+  ]
+  await writeFile(join(baseDir, 'samsung.slots.json'), JSON.stringify(ssSlots), 'utf8')
+  const config = {
+    version: 1,
+    insurers: [
+      {
+        key: 'kb손해',
+        enabled: true,
+        flowPath: './kb-flow.json',
+        autoFax: false,
+        loginIdEnv: 'KB_LOGIN_ID',
+        loginPasswordEnv: 'KB_LOGIN_PASSWORD',
+        loginBirthEnv: 'KB_LOGIN_BIRTH'
+      },
+      {
+        key: '삼성손해',
+        enabled: true,
+        flowPath: './flows/samsung.flow.json',
+        slotsPath: './samsung.slots.json',
+        loginIdEnv: 'REG_SAMSUNG_LOGIN_ID',
+        loginPasswordEnv: 'REG_SAMSUNG_LOGIN_PASSWORD',
+        loginBirthEnv: 'REG_SAMSUNG_LOGIN_BIRTH'
+      },
+      { key: '현대손해', enabled: false, flowPath: './flows/hyundai.flow.json' }
+    ]
+  }
+  await writeFile(join(baseDir, 'insurers.config.json'), JSON.stringify(config), 'utf8')
+  const env = {
+    KB_LOGIN_ID: 'kb-id',
+    KB_LOGIN_PASSWORD: 'kb-pw',
+    REG_SAMSUNG_LOGIN_ID: 'ss-id',
+    REG_SAMSUNG_LOGIN_PASSWORD: 'ss-pw',
+    REG_SAMSUNG_LOGIN_BIRTH: '19800505'
+  }
+  const cfg = loadConfig(env, { baseDir })
+  assert.equal(cfg.insurers.length, 3)
+  const [kb, ss, hy] = cfg.insurers
+  assert.equal(kb.autoFax, false)
+  assert.equal(kb.slots.length, 13)
+  assert.equal(kb.loginId, 'kb-id')
+
+  assert.equal(ss.key, '삼성손해')
+  assert.equal(ss.slug, 'samsung')
+  assert.equal(ss.name, '삼성화재')
+  assert.equal(ss.target, '삼성화재 고객등록동의서')
+  assert.equal(ss.enabled, true)
+  assert.equal(ss.autoFax, false, '신규 보험사 autoFax 기본 false')
+  assert.equal(ss.flowPath, join(baseDir, 'flows', 'samsung.flow.json'))
+  assert.equal(ss.loginId, 'ss-id')
+  assert.equal(ss.loginPassword, 'ss-pw')
+  assert.equal(ss.loginBirth, '19800505')
+  assert.equal(ss.loginIdEnv, 'REG_SAMSUNG_LOGIN_ID')
+  assert.deepEqual(ss.slots, ssSlots)
+
+  // env 이름을 생략하면 관례(REG_<SLUG>_LOGIN_*)를 쓴다
+  assert.equal(hy.autoFax, false)
+  assert.equal(hy.loginIdEnv, 'REG_HYUNDAI_LOGIN_ID')
+  assert.equal(hy.loginPasswordEnv, 'REG_HYUNDAI_LOGIN_PASSWORD')
+  assert.equal(hy.loginBirthEnv, 'REG_HYUNDAI_LOGIN_BIRTH')
+  assert.equal(hy.slots, null)
+  assert.deepEqual(enabledInsurers(cfg.insurers).map((i) => i.key), ['kb손해', '삼성손해'])
+
+  // 예시 파일(insurers.config.example.json)도 그대로 파싱된다
+  const example = JSON.parse(await readFile(resolve(root, 'workers/kb-automation/insurers.config.example.json'), 'utf8'))
+  const parsedExample = parseInsurersConfig(example, { baseDir, env: {} })
+  assert.deepEqual(parsedExample.map((i) => i.key), [
+    'kb손해',
+    '농협손해',
+    'db손해',
+    '라이나손해',
+    '롯데손해',
+    '메리츠손해',
+    '삼성손해',
+    '하나손해',
+    '한화손해',
+    '현대손해',
+    '흥국손해'
+  ])
+  assert.equal(parsedExample.length, 11)
+  assert.equal(parsedExample[0].enabled, true, '예시에서 KB만 기존 셋업으로 켜져 있다')
+  for (const i of parsedExample) {
+    assert.equal(i.autoFax, false, `${i.name} autoFax 기본 false (솔라피 OFF)`)
+  }
+  for (const i of parsedExample.slice(1)) {
+    assert.equal(i.enabled, false, `${i.name} 예시는 꺼진 상태`)
+  }
+
+  // credentials 객체 형태(예시 파일 구버전)도 받는다
+  const legacyShape = parseInsurersConfig(
+    { version: 1, insurers: [{ key: '삼성손해', credentials: { idEnv: 'MY_ID', passwordEnv: 'MY_PW', birthEnv: 'MY_BIRTH' } }] },
+    { baseDir, env: { MY_ID: 'u', MY_PW: 'p', MY_BIRTH: 'b' } }
+  )
+  assert.equal(legacyShape[0].loginIdEnv, 'MY_ID')
+  assert.equal(legacyShape[0].loginId, 'u')
+  assert.equal(legacyShape[0].loginPassword, 'p')
+  assert.equal(legacyShape[0].autoFax, false)
+
+  // 잘못된 설정은 명확히 거부한다
+  assert.throws(() => parseInsurersConfig({ version: 1, insurers: [{ key: '없는보험사' }] }, { baseDir, env: {} }), /카탈로그/)
+  assert.throws(
+    () => parseInsurersConfig({ version: 1, insurers: [{ key: 'kb손해' }, { key: 'kb손해' }] }, { baseDir, env: {} }),
+    /중복/
+  )
+  assert.throws(
+    () => parseInsurersConfig({ version: 1, insurers: [{ key: '삼성손해', slots: [{ fieldKey: 'x', page: 0, xf: 2, yf: 0.1 }] }] }, { baseDir, env: {} }),
+    /xf/
+  )
+  assert.throws(() => parseInsurersConfig({ version: 2, insurers: [] }, { baseDir, env: {} }), /version/)
+})
+
+test('autoFax:false — 솔라피 호출을 아예 하지 않는다 (sendConsentFaxIfEnabled)', async () => {
+  const calls = []
+  const fakeSj = {
+    sendConsentFaxSolapi: async (input) => {
+      calls.push(input)
+      return { ok: true, submissionId: 'sub-x', target: input.target }
+    }
+  }
+  const insurerOff = { key: '삼성손해', name: '삼성화재', target: '삼성화재 고객등록동의서', autoFax: false }
+  const off = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer: insurerOff,
+    input: { pdfBytes: new Uint8Array([1, 2, 3]), fileName: '삼성화재고객등록동의서_홍길동.pdf' }
+  })
+  assert.equal(off.attempted, false)
+  assert.equal(off.result, undefined)
+  assert.equal(calls.length, 0, 'autoFax=false 이면 sendConsentFaxSolapi 를 호출하지 않는다')
+
+  // autoFax:true 이면 그 보험사의 대상·이름을 실어 보낸다 (팩스번호는 보내지 않음)
+  const on = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer: { ...insurerOff, autoFax: true },
+    input: { pdfBytes: new Uint8Array([1]), fileName: 'f.pdf' }
+  })
+  assert.equal(on.attempted, true)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].target, '삼성화재 고객등록동의서')
+  assert.equal(calls[0].insurerName, '삼성화재')
+  assert.equal(calls[0].fax, undefined)
+  assert.equal(JSON.stringify(calls[0]).includes('0505'), false)
+})
+
+test('보험사별 슬롯 — 임의 슬롯(체크 1·텍스트 3·서명 2곳)과 고객 정보 슬롯을 채운다', async () => {
+  const slots = [
+    { fieldKey: 'agree1', page: 0, kind: 'check', xf: 0.8, yf: 0.2, sizePt: 18 },
+    { fieldKey: 'agree2', page: 0, kind: 'check', xf: 0.8, yf: 0.4, sizePt: 18 },
+    { fieldKey: 'consentDate', page: 0, kind: 'text', xf: 0.2, yf: 0.6, sizePt: 10 },
+    { fieldKey: 'customerName', page: 0, kind: 'text', xf: 0.2, yf: 0.7, sizePt: 10 },
+    { fieldKey: 'customerPhone', page: 0, kind: 'text', xf: 0.2, yf: 0.75, sizePt: 10 },
+    { fieldKey: 'signature', page: 0, kind: 'signature', xf: 0.2, yf: 0.8, widthF: 0.15, heightF: 0.05 },
+    { fieldKey: 'signature2', page: 1, kind: 'signature', xf: 0.5, yf: 0.5, widthF: 0.15, heightF: 0.05 }
+  ]
+  const customer = { name: '홍길동', rrn: '900101-1234567', phone: '010-9945-8675', birthDate: '900101' }
+  const { items } = buildStampItems(new Date(2026, 11, 24), {
+    slots,
+    agreedItems: [2],
+    signerName: '홍길동',
+    customer
+  })
+  assert.equal(items.filter((i) => i.kind === 'check').length, 1)
+  assert.equal(items.filter((i) => i.kind === 'text').length, 3)
+  const byKey = Object.fromEntries(items.filter((i) => i.kind === 'text').map((i) => [i.fieldKey, i.text]))
+  assert.equal(byKey.consentDate, '2026-12-24')
+  assert.equal(byKey.customerName, '홍길동')
+  assert.equal(byKey.customerPhone, '010-9945-8675')
+
+  const res = await stampConsentPdf(await makeBlank3PagePdf(), {
+    slots,
+    date: new Date(2026, 11, 24),
+    agreedItems: [2],
+    signerName: '홍길동',
+    signaturePng: new Uint8Array(DUMMY_SIG_PNG),
+    fontPath: FONT_PATH,
+    customer
+  })
+  assert.equal(res.counts.check, 1)
+  assert.equal(res.counts.text, 3)
+  assert.equal(res.counts.signature, 2)
+  assert.equal(res.signatureIncluded, true)
+  assert.equal(res.counts.total, 6)
+  const doc = await PDFDocument.load(res.bytes)
+  const p0 = contentStreamText(doc, 0)
+  const p1 = contentStreamText(doc, 1)
+  assert.equal(opCount(p0, 'l'), 2, '체크 1곳 = 선 2개')
+  assert.equal(opCount(p0, 'Tj'), 3, '텍스트 3칸')
+  assert.equal(opCount(p0, 'Do'), 1, '1쪽 서명 1곳')
+  assert.equal(opCount(p1, 'Do'), 1, '2쪽 서명 1곳')
+  // 기본 KB 슬롯은 그대로 13슬롯(서명 제외 항목 12개) — 하위 호환
+  assert.equal(buildStampItems(new Date(2026, 11, 23)).items.length, 12)
+})
+
+test('타 사업단 참조 0건 — 동의서·레지스트리·워커 소스에 원플러스/스마트사업단/0505-045-2387 이 없다', async () => {
+  const files = [
+    'src/shared/insurance/registrationConsentFax.ts',
+    'src/shared/insurance/registrationInsurerRegistry.ts',
+    'src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts',
+    'workers/kb-automation/insurers.config.example.json',
+    'workers/kb-automation/src/config.ts',
+    'workers/kb-automation/src/insurerConfig.ts',
+    'workers/kb-automation/src/faxGate.ts',
+    'workers/kb-automation/src/index.ts',
+    'workers/kb-automation/src/kbFlow.ts',
+    'workers/kb-automation/src/kbRunner.ts',
+    'workers/kb-automation/src/customerValues.ts',
+    'workers/kb-automation/src/pdfStamp.ts',
+    'workers/kb-automation/src/record.ts',
+    'workers/kb-automation/src/sjClient.ts',
+    'workers/kb-automation/src/logger.ts'
+  ]
+  const forbidden = /원플러스|스마트사업단|0505-045-2387|02-6916-5077/
+  for (const rel of files) {
+    const text = await readFile(resolve(root, rel), 'utf8')
+    assert.equal(forbidden.test(text), false, `${rel} 에 타 사업단 참조가 남아 있습니다`)
+  }
+  // 공유 FAX 기본값 — 공식 동의서 인쇄값으로 확인한 8곳(확인 완료) + 미확인 3곳
+  assert.deepEqual(Object.keys(REGISTRATION_FAX_DEFAULTS), [
+    'KB손해보험',
+    'NH농협손해보험',
+    'DB손해보험',
+    '라이나손해보험',
+    '롯데손해보험',
+    '삼성화재',
+    '하나손해보험',
+    '흥국화재',
+    '메리츠화재',
+    '한화손해보험',
+    '현대해상'
+  ])
+  assert.equal(REGISTRATION_FAX_DEFAULTS.KB손해보험.fax, '0505-136-4943')
+  assert.match(REGISTRATION_FAX_DEFAULTS.KB손해보험.memo, /0505-136-4943/)
+  const confirmed = Object.values(REGISTRATION_FAX_DEFAULTS).filter((d) => d.confirmed)
+  const unconfirmed = Object.values(REGISTRATION_FAX_DEFAULTS).filter((d) => !d.confirmed)
+  assert.equal(confirmed.length, 8)
+  assert.equal(unconfirmed.length, 3)
+  for (const d of unconfirmed) assert.equal(d.fax, '')
 })
 
 test('typeAndVerify — 칸을 누르고 키로 입력하며, 덜 들어가면 다시 넣는다', async () => {

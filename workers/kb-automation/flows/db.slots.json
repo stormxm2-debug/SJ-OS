@@ -1,0 +1,114 @@
+{
+  "insurer": "DB손해보험",
+  "key": "db손해",
+  "slug": "db",
+  "pages": 2,
+  "slots": [
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.9311,
+      "yf": 0.3045,
+      "sizePt": 9.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.9304,
+      "yf": 0.3483,
+      "sizePt": 9.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.9271,
+      "yf": 0.4776,
+      "sizePt": 9.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.931,
+      "yf": 0.6964,
+      "sizePt": 9.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.9332,
+      "yf": 0.74,
+      "sizePt": 9.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.9332,
+      "yf": 0.8455,
+      "sizePt": 9.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.9344,
+      "yf": 0.3308,
+      "sizePt": 9.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.9336,
+      "yf": 0.3993,
+      "sizePt": 9.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.9235,
+      "yf": 0.5998,
+      "sizePt": 9.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.925,
+      "yf": 0.6409,
+      "sizePt": 9.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.9256,
+      "yf": 0.7545,
+      "sizePt": 9.1
+    },
+    {
+      "fieldKey": "registrationDate",
+      "page": 1,
+      "kind": "text",
+      "xf": 0.1117,
+      "yf": 0.8385,
+      "sizePt": 14,
+      "format": "YYYY-MM-DD"
+    },
+    {
+      "fieldKey": "signature",
+      "page": 1,
+      "kind": "signature",
+      "xf": 0.4149,
+      "yf": 0.8158,
+      "widthF": 0.0838,
+      "heightF": 0.0485
+    }
+  ]
+}

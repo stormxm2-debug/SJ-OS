@@ -1,13 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { basename } from 'node:path'
 import type { KbFieldKey } from './customerValues'
 
 /**
- * kb-flow.json — KB스마트비서 화면 단계 정의.
+ * `<보험사>-flow.json` — 보험사 포털 화면 단계 정의 (기존 kb-flow.json 스키마 그대로).
  *
  * ⚠ 추측 셀렉터 금지 원칙
- *   리눅스 개발 환경에서는 MiAgent·등록PC 확인 뒤의 KB 로그인 이후 DOM 을 볼 수 없다.
- *   그래서 모든 KB 화면 셀렉터는 이 설정 파일에만 둔다. 세종님 PC에서 `npm run record`
+ *   리눅스 개발 환경에서는 보험사 포털 로그인 이후 DOM 을 볼 수 없다.
+ *   그래서 모든 화면 셀렉터는 이 설정 파일에만 둔다. 세종님 PC에서 `npm run record`
  *   (playwright codegen)로 실제 화면을 1회 기록해 만든다.
+ *
+ * 멀티 보험사 확장 메모:
+ *  - `portalUrl` 은 보험사별 포털 주소(예: KB스마트비서). 새 보험사 flow 에서는 필수다.
+ *    (기존 kb-flow.json 에 없으면 KB 포털 기본 주소로 폴백)
+ *  - `insurerKey`(선택) — 예: "삼성손해". 없으면 insurers.config.json 의 key 로 간주한다.
  */
 
 export const KB_PORTAL_URL = 'https://nsales.kbinsure.co.kr/eus/ch/ch_index.jsp'
@@ -24,7 +30,7 @@ export interface KbStepBase {
 export interface KbLoginStep extends KbStepBase {
   id: Selector
   password: Selector
-  /** 생년월일 칸(선택). 값은 .env 의 KB_LOGIN_BIRTH. */
+  /** 생년월일 칸(선택). 값은 보험사 자격증명 env. */
   birth?: Selector
   submit: Selector
   /** 로그인 성공 후 보여야 하는 요소(선택). */
@@ -55,7 +61,7 @@ export interface KbFillCustomerStep extends KbStepBase {
 }
 
 export interface KbDownloadConsentPdfStep extends KbStepBase {
-  /** true 면 동의서 출력·채움·팩스까지만 하고 끝낸다(고객등록은 KB 가 팩스를 승인한 뒤). */
+  /** true 면 동의서 출력·채움·팩스까지만 하고 끝낸다(고객등록은 보험사가 팩스를 승인한 뒤). */
   beforeRegister?: boolean
   /** 출력 화면까지 가려고 차례로 누를 요소(선택). */
   beforeClicks?: Selector[]
@@ -82,14 +88,17 @@ export interface KbSubmitStep extends KbStepBase {
   successWait?: Selector
 }
 
-export interface KbFlow {
+export interface RegistrationFlow {
   version: 1
   /**
    * true 면 DRY_RUN=false 실행을 거부한다.
    * 고객 서명이 들어간 시험 PDF 를 사람이 확인하기 전에 실제 팩스가 나가지 않게 하는 잠금장치.
    */
   dryRunOnly?: boolean
+  /** 보험사 포털 주소 (새 보험사 flow 에서는 필수, 기존 KB flow 는 없으면 KB 기본값) */
   portalUrl?: string
+  /** 보험사 키(선택) — 없으면 insurers.config.json 의 key 로 간주 */
+  insurerKey?: string
   login: KbLoginStep
   otp: KbOtpStep
   openCustomerRegister: KbOpenCustomerRegisterStep
@@ -97,6 +106,9 @@ export interface KbFlow {
   downloadConsentPdf: KbDownloadConsentPdfStep
   submit: KbSubmitStep
 }
+
+/** 기존 import 호환용 별칭. */
+export type KbFlow = RegistrationFlow
 
 export const KB_FLOW_STEPS = [
   'login',
@@ -110,9 +122,18 @@ export const KB_FLOW_STEPS = [
 export const KB_FLOW_MISSING_GUIDANCE =
   'kb-flow.json 이 아직 없습니다. 이 PC에서 먼저 `npm run record`(playwright codegen)로 KB스마트비서 화면을 1회 기록해 kb-flow.json 을 만들어 주세요. 방법은 workers/kb-automation/README.md 를 보세요.'
 
+/** 보험사별 flow 파일 안내 — 기본 kb-flow.json 이면 기존 문구 그대로. */
+export function flowMissingGuidance(fileName = 'kb-flow.json'): string {
+  if (fileName === 'kb-flow.json') return KB_FLOW_MISSING_GUIDANCE
+  return (
+    `${fileName} 이 아직 없습니다. 이 PC에서 먼저 \`npm run record -- --insurer <보험사키>\`(playwright codegen)로 ` +
+    `화면을 1회 기록해 ${fileName} 을 만들어 주세요. 방법은 workers/kb-automation/README.md 를 보세요.`
+  )
+}
+
 export class KbFlowMissingError extends Error {
-  constructor(public readonly flowPath: string) {
-    super(`${KB_FLOW_MISSING_GUIDANCE} (경로: ${flowPath})`)
+  constructor(public readonly flowPath: string, fileName = 'kb-flow.json') {
+    super(`${flowMissingGuidance(fileName)} (경로: ${flowPath})`)
     this.name = 'KbFlowMissingError'
   }
 }
@@ -120,9 +141,10 @@ export class KbFlowMissingError extends Error {
 export class KbFlowInvalidError extends Error {
   constructor(
     public readonly flowPath: string,
-    public readonly errors: string[]
+    public readonly errors: string[],
+    fileName = 'kb-flow.json'
   ) {
-    super(`kb-flow.json 형식이 올바르지 않습니다: ${errors.join(' / ')} (경로: ${flowPath})`)
+    super(`${fileName} 형식이 올바르지 않습니다: ${errors.join(' / ')} (경로: ${flowPath})`)
     this.name = 'KbFlowInvalidError'
   }
 }
@@ -133,12 +155,18 @@ function hasSelector(v: unknown): boolean {
   return false
 }
 
-/** kb-flow.json 검증. errors 가 비어 있으면 통과. */
-export function validateKbFlow(raw: unknown): { ok: boolean; errors: string[] } {
+/** flow JSON 검증. errors 가 비어 있으면 통과. */
+export function validateRegistrationFlow(raw: unknown): { ok: boolean; errors: string[] } {
   const errors: string[] = []
   if (!raw || typeof raw !== 'object') return { ok: false, errors: ['최상위가 JSON 객체가 아닙니다.'] }
   const flow = raw as Record<string, any>
   if (flow.version !== 1) errors.push('version 은 1 이어야 합니다.')
+  if (flow.portalUrl !== undefined && (typeof flow.portalUrl !== 'string' || !flow.portalUrl.trim())) {
+    errors.push('portalUrl 은 비어 있지 않은 문자열이어야 합니다.')
+  }
+  if (flow.insurerKey !== undefined && (typeof flow.insurerKey !== 'string' || !flow.insurerKey.trim())) {
+    errors.push('insurerKey 는 비어 있지 않은 문자열이어야 합니다.')
+  }
   const login = flow.login ?? {}
   for (const k of ['id', 'password', 'submit']) {
     if (!hasSelector(login[k])) errors.push(`login.${k} 셀렉터가 필요합니다.`)
@@ -179,32 +207,50 @@ export function validateKbFlow(raw: unknown): { ok: boolean; errors: string[] } 
   return { ok: errors.length === 0, errors }
 }
 
-export function parseKbFlow(raw: unknown, flowPath = 'kb-flow.json'): KbFlow {
-  const check = validateKbFlow(raw)
-  if (!check.ok) throw new KbFlowInvalidError(flowPath, check.errors)
-  return raw as KbFlow
+/** 기존 이름 호환. */
+export const validateKbFlow = validateRegistrationFlow
+
+export function parseRegistrationFlow(raw: unknown, flowPath = 'kb-flow.json'): RegistrationFlow {
+  const check = validateRegistrationFlow(raw)
+  const fileName = basename(flowPath) || 'kb-flow.json'
+  if (!check.ok) throw new KbFlowInvalidError(flowPath, check.errors, fileName)
+  return raw as RegistrationFlow
 }
 
-export function loadKbFlow(flowPath: string): KbFlow {
-  if (!existsSync(flowPath)) throw new KbFlowMissingError(flowPath)
+export const parseKbFlow = parseRegistrationFlow
+
+export function loadRegistrationFlow(flowPath: string, fileName?: string): RegistrationFlow {
+  const label = fileName || basename(flowPath) || 'kb-flow.json'
+  if (!existsSync(flowPath)) throw new KbFlowMissingError(flowPath, label)
   let raw: unknown
   try {
     raw = JSON.parse(readFileSync(flowPath, 'utf8'))
   } catch {
-    throw new KbFlowInvalidError(flowPath, ['JSON 파싱 실패 — 파일이 깨졌습니다.'])
+    throw new KbFlowInvalidError(flowPath, ['JSON 파싱 실패 — 파일이 깨졌습니다.'], label)
   }
-  return parseKbFlow(raw, flowPath)
+  return parseRegistrationFlow(raw, flowPath)
 }
 
-export const KB_DRY_RUN_ONLY_MESSAGE =
-  '이 kb-flow.json 은 시험 실행 전용입니다(dryRunOnly). 고객 서명이 들어간 시험 PDF(out 폴더)를 먼저 확인해 주세요. 지금은 .env 의 DRY_RUN=true 로 실행해 주세요.'
+/** 기존 이름 호환 — kb-flow.json 안내 문구를 그대로 유지한다. */
+export function loadKbFlow(flowPath: string): RegistrationFlow {
+  return loadRegistrationFlow(flowPath, 'kb-flow.json')
+}
+
+export function dryRunOnlyMessage(fileName = 'kb-flow.json'): string {
+  return (
+    `이 ${fileName} 은 시험 실행 전용입니다(dryRunOnly). 고객 서명이 들어간 시험 PDF(out 폴더)를 먼저 확인해 주세요. ` +
+    '지금은 .env 의 DRY_RUN=true 로 실행해 주세요.'
+  )
+}
+
+export const KB_DRY_RUN_ONLY_MESSAGE = dryRunOnlyMessage('kb-flow.json')
 
 /** 시험 실행 전용 흐름을 DRY_RUN=false 로 돌리려는 경우 true. */
-export function isLiveRunBlocked(flow: Pick<KbFlow, 'dryRunOnly'>, dryRun: boolean): boolean {
+export function isLiveRunBlocked(flow: Pick<RegistrationFlow, 'dryRunOnly'>, dryRun: boolean): boolean {
   return flow.dryRunOnly === true && dryRun !== true
 }
 
-/** DRY_RUN=true 이면 KB 최종 등록/제출 클릭은 절대 하지 않는다. */
+/** DRY_RUN=true 이면 최종 등록/제출 클릭은 절대 하지 않는다. */
 export function shouldClickSubmit(dryRun: boolean): boolean {
   return dryRun !== true
 }

@@ -47,6 +47,10 @@ test('KB 고객 서명 — 실제 SQL 엔진에서 저장·조회·삭제 권한
     const sql = await readFile(new URL('../supabase/migrations/20261223_registration_pre_consents.sql', import.meta.url), 'utf8')
     await db.exec(sql)
     await db.exec(sql) // 두 번 적용해도 깨지지 않는다
+    // 손해보험 10곳 추가 — 동의함 8~12곳(1~12 허용)
+    const sqlMax12 = await readFile(new URL('../supabase/migrations/20261224_registration_pre_consents_max12.sql', import.meta.url), 'utf8')
+    await db.exec(sqlMax12)
+    await db.exec(sqlMax12) // 두 번 적용해도 깨지지 않는다
 
     const as = (uid, role = 'authenticated') => db.exec(`reset role; set role ${role}; select set_config('request.jwt.claim.sub','${uid}',false);`)
     const insert = (reg, { items = '{1,2,9}', sig = SIG, name = '홍길동' } = {}) =>
@@ -63,7 +67,9 @@ test('KB 고객 서명 — 실제 SQL 엔진에서 저장·조회·삭제 권한
     await assert.rejects(() => insert(REG_B), /row-level security/, '남의 요청')
     await assert.rejects(() => insert(REG_DONE), /row-level security/, '완료된 요청')
     await assert.rejects(() => insert(REG_A, { items: '{}' }), /check constraint/)
-    await assert.rejects(() => insert(REG_A, { items: '{1,10}' }), /check constraint/)
+    await assert.rejects(() => insert(REG_A, { items: '{1,13}' }), /check constraint/)
+    await insert(REG_A2, { items: '{1,2,3,4,5,6,7,8,9,10,11,12}' })
+    await db.query('delete from public.registration_pre_consents where registration_id = $1', [REG_A2])
     await assert.rejects(() => insert(REG_A, { sig: 'https://example.invalid/x.png' }), /check constraint/)
     await assert.rejects(() => insert(REG_A, { name: '  ' }), /check constraint/)
     await insert(REG_A)
