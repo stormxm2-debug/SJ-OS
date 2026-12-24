@@ -1,0 +1,25 @@
+# 의존성 · 빌드 산출물
+node_modules/
+dist/
+*.tsbuildinfo
+
+# ⚠ 비밀값 — 절대 커밋 금지
+.env
+.env.*
+!.env.example
+
+# 1회 기록 파일(로그인 화면 조작·고객 화면이 들어갈 수 있음) — 절대 커밋 금지
+recordings/
+bojang-selectors.json
+bojang-selectors.recorded.js
+*.recorded.js
+
+# ⚠ 개인정보 산출물(화면 캡처·PDF·조회 결과 JSON) — 절대 커밋 금지
+out/
+logs/
+*.pdf
+*.png
+
+# 브라우저 프로필(로그인 세션)
+.chrome-profile/
+.chrome-profile-*/
