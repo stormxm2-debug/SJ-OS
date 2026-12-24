@@ -16,15 +16,27 @@ import {
   type PreConsent
 } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
-import { WORKER_SLOT_KEY, type WorkerSlotRow } from './workerLease'
+import {
+  mapEnfaxQueueRow,
+  type EnfaxQueueFinishStatus,
+  type EnfaxQueueItem,
+  type EnfaxQueueKind
+} from './enfaxQueueWorker'
+import { workerSlotKey, type WorkerSlotRow } from './workerLease'
 
 /**
  * SJ-OS Supabase 클라이언트 (워커용).
  *
- * - `customer_registrations` 에서 status='requested' 인 행을 보험사별로 필터해 고른다
+ * - **회원별 격리**: 이 클라이언트는 로그인한 직원(`staffId` = auth uid) **본인의 요청·본인의 OTP 만** 읽는다.
+ *   `staff_id = staffId` 필터가 없으면 조회를 거부한다(다른 회원 요청을 자기 보험사 계정으로 처리하지 않게).
+ * - `customer_registrations` 에서 status='requested' + staff_id=본인 인 행을 보험사별로 필터해 고른다
  *   (예: 'kb손해' · '삼성손해' — normalizeInsurerName 정확 매칭).
- * - `otp_codes` 에서 sinceIso 이후 · expires_at > now 인 최신 OTP 를 읽는다 — insurer 를 주면
+ * - `otp_codes` 에서 **staff_id=본인** · sinceIso 이후 · expires_at > now 인 최신 OTP 를 읽는다 — insurer 를 주면
  *   그 보험사(normalizeInsurerName 별칭 허용) OTP만 고른다(다른 보험사 번호로 폴백하지 않음). 값은 로그 금지.
+ * - 워커가 수행하는 갱신(메모·팩스 접수 표시·완료 + 고객 보험사 병합)은 SECURITY DEFINER RPC
+ *   (`registration_worker_mark_note` · `registration_worker_mark_faxed` · `registration_worker_mark_done`)로 보낸다
+ *   — 서버가 "그 요청의 staff_id 본인 또는 대표·관리자·총무"인지 확인한다. RPC 가 아직 없는 DB 에서는
+ *   기존 표 UPDATE 로 내려가되 `.select('id')` 로 0행(권한 없음)을 조용한 성공으로 넘기지 않는다.
  * - `send-claim-fax` 엣지 함수로 그 보험사의 고객등록동의서 전용 대상만 보낸다
  *   (목적지 FAX 는 서버가 정한다 — 클라이언트는 번호를 보내지 않는다).
  * - DRY_RUN=true 이면 팩스 발송 · 상태 변경(메모/완료)을 절대 실행하지 않는다.
@@ -52,6 +64,8 @@ export interface KbCustomerInfo {
 
 export interface KbRegistration {
   id: string
+  /** 이 요청을 올린 직원(auth uid) — 워커는 본인 요청만 처리한다 */
+  staffId: string
   customerId: string
   customerName: string
   insurers: string[]
@@ -67,6 +81,8 @@ export interface OtpRow {
   expires_at: string
   insurer?: string | null
   sender?: string | null
+  /** OTP 를 받은 직원 — 워커는 본인 OTP 만 쓴다 */
+  staff_id?: string | null
 }
 
 /** 고객 서명 조회 결과 — none: 아직 안 받음 · faxed: 팩스 접수 후 KB 승인 대기 · invalid: 쓸 수 없거나 조회 실패 */
@@ -89,6 +105,7 @@ export function mapKbRegistrationRow(r: Record<string, any>): KbRegistration {
   const cust = (r.customer ?? null) as Record<string, any> | null
   return {
     id: String(r.id),
+    staffId: String(r.staff_id ?? ''),
     customerId: String(r.customer_id ?? cust?.id ?? ''),
     customerName: cust && cust.name != null ? String(cust.name) : '',
     insurers: Array.isArray(r.insurers) ? (r.insurers as unknown[]).map(String) : [],
@@ -196,7 +213,14 @@ export function pickFreshOtp<T extends Pick<OtpRow, 'code' | 'created_at' | 'exp
 
 export interface SupabaseLike {
   from: (table: string) => any
-  storage: { from: (bucket: string) => { upload: (path: string, file: any, opts?: any) => Promise<{ error?: any }> } }
+  rpc?: (fn: string, args?: Record<string, unknown>) => Promise<{ data?: any; error?: any }>
+  storage: {
+    from: (bucket: string) => {
+      upload: (path: string, file: any, opts?: any) => Promise<{ error?: any }>
+      /** 비공개 버킷 파일 내려받기(claim-fax 보관함의 청구서 PDF) */
+      download?: (path: string) => Promise<{ data?: any; error?: any }>
+    }
+  }
   auth?: {
     getSession?: () => Promise<{ data?: { session?: { user?: { id?: string }; access_token?: string } } }>
     getUser?: () => Promise<{ data?: { user?: { id?: string } } }>
@@ -206,6 +230,8 @@ export interface SupabaseLike {
 export interface SjClientDeps {
   client: SupabaseLike | null
   dryRun: boolean
+  /** 로그인한 직원 ID(auth uid). 본인 요청·본인 OTP 조회와 회원별 워커 락 키에 필수. */
+  staffId?: string | null
   functionsUrl: string
   anonKey: string
   fetchFn?: typeof fetch
@@ -268,9 +294,20 @@ export interface MarkResult {
 
 // customers 테이블에는 email 컬럼이 없다(스키마 baseline.sql 확인) — 존재하는 컬럼만 select 한다.
 const REG_SELECT_COLS =
-  'id, customer_id, insurers, status, requested_at, customer:customers(id, name, phone, rrn, birth_date, address, memo)'
+  'id, staff_id, customer_id, insurers, status, requested_at, customer:customers(id, name, phone, rrn, birth_date, address, memo)'
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+/** 워커 갱신 RPC 호출 결과 — handled=false 는 "RPC 가 아직 없는 DB"(기존 표 UPDATE 로 내려간다). */
+type WorkerRpcOutcome = { handled: boolean; ok: boolean; error?: string }
+
+function isMissingFunctionError(code: string, message: string): boolean {
+  return (
+    code === '42883' ||
+    code === 'PGRST202' ||
+    /could not find the function|function .* does not exist/i.test(message)
+  )
+}
 
 export function createSjClient(deps: SjClientDeps) {
   const { client, dryRun, functionsUrl, anonKey } = deps
@@ -279,31 +316,95 @@ export function createSjClient(deps: SjClientDeps) {
   const sleep = deps.sleep ?? defaultSleep
   const otpPollMs = deps.otpPollMs ?? 2000
   const log = deps.logger
+  const staffId = String(deps.staffId ?? '').trim()
+
+  /** 회원별 격리 — 본인 staff_id 없이 요청·OTP 를 조회하면 다른 회원 것을 집을 수 있으므로 거부한다. */
+  function requireStaffId(action: string): string {
+    if (!staffId) {
+      throw new Error(
+        `${action}: 로그인한 직원 ID(staff_id)를 확인할 수 없습니다 — SJ-OS 직원 계정으로 로그인해야 본인 요청만 처리할 수 있습니다.`
+      )
+    }
+    return staffId
+  }
+
+  /**
+   * 워커 갱신은 SECURITY DEFINER RPC 로 보낸다(서버가 요청자 본인/대표·관리자·총무인지 확인).
+   * RPC 가 아직 없는 DB(마이그레이션 전)면 handled=false 로 돌려 기존 표 UPDATE 로 내려간다.
+   */
+  async function callWorkerRpc(fn: string, args: Record<string, unknown>): Promise<WorkerRpcOutcome> {
+    const rpc = client?.rpc
+    if (!client || typeof rpc !== 'function') return { handled: false, ok: false }
+    let res: { data?: any; error?: any }
+    try {
+      res = await rpc.call(client, fn, args)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '알 수 없는 오류'
+      if (isMissingFunctionError('', msg)) return { handled: false, ok: false }
+      return { handled: true, ok: false, error: msg }
+    }
+    const error = res?.error
+    if (error) {
+      const code = String(error.code ?? '')
+      const msg = String(error.message ?? '')
+      if (isMissingFunctionError(code, msg)) return { handled: false, ok: false }
+      if (code === '42501') {
+        return {
+          handled: true,
+          ok: false,
+          error: '이 계정으로는 바꿀 수 없습니다 — 요청한 본인 또는 대표·관리자·총무만 바꿀 수 있습니다.'
+        }
+      }
+      return { handled: true, ok: false, error: msg || '알 수 없는 오류' }
+    }
+    const data = res?.data
+    const ok =
+      data === true ||
+      (Array.isArray(data) && data[0] === true) ||
+      (data !== null && typeof data === 'object' && (data as { ok?: unknown }).ok === true)
+    return { handled: true, ok }
+  }
 
   async function markNote(id: string, note: string): Promise<MarkResult> {
     if (dryRun) return { ok: true, skipped: true }
     const text = String(note ?? '').trim()
     if (!text) return { ok: false, error: '메모 내용이 비어 있습니다.' }
     if (!client) return { ok: false, error: 'Supabase 클라이언트가 연결되지 않았습니다.' }
-    const { error } = await client.from('customer_registrations').update({ note: text }).eq('id', id)
+    const viaRpc = await callWorkerRpc('registration_worker_mark_note', {
+      p_registration_id: id,
+      p_note: text
+    })
+    if (viaRpc.handled) {
+      return viaRpc.ok ? { ok: true } : { ok: false, error: `메모 저장 실패: ${viaRpc.error ?? '바뀐 요청이 없습니다.'}` }
+    }
+    // 마이그레이션 전 — 대표·관리자·총무만 RLS 로 성공한다. 0행이면 조용한 성공 대신 실패.
+    const { data, error } = await client.from('customer_registrations').update({ note: text }).eq('id', id).select('id')
     if (error) return { ok: false, error: `메모 저장 실패: ${error.message ?? '알 수 없는 오류'}` }
+    if (!Array.isArray(data) || data.length === 0) {
+      return { ok: false, error: '메모 저장 실패: 바뀐 요청이 없습니다(본인 요청이 아니거나 권한이 없습니다).' }
+    }
     return { ok: true }
   }
 
   async function fetchRequestedRegistrations(): Promise<KbRegistration[]> {
     if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+    const me = requireStaffId('고객등록 대기 조회')
     const { data, error } = await client
       .from('customer_registrations')
       .select(REG_SELECT_COLS)
       .eq('status', 'requested')
+      .eq('staff_id', me)
       .order('requested_at', { ascending: true })
       .limit(50)
     if (error) throw new Error(`고객등록 대기 조회 실패: ${error.message ?? '알 수 없는 오류'}`)
-    return ((data as Record<string, any>[]) ?? []).map(mapKbRegistrationRow)
+    // 서버 필터(.eq('staff_id'))에 더해 응답 행도 한 번 더 거른다 — 남의 요청은 절대 처리하지 않는다.
+    return ((data as Record<string, any>[]) ?? []).map(mapKbRegistrationRow).filter((r) => r.staffId === me)
   }
 
   function slotError(error: { message?: string; code?: string }): Error {
-    if (String(error.code ?? '') === '42501') return new Error('이 SJ 계정은 표시를 남길 권한이 없습니다(대표·관리자 계정 필요)')
+    if (String(error.code ?? '') === '42501') {
+      return new Error('이 SJ 계정은 표시를 남길 권한이 없습니다(재직 직원 계정으로 로그인 필요)')
+    }
     return new Error(error.message ?? '알 수 없는 오류')
   }
 
@@ -325,26 +426,28 @@ export function createSjClient(deps: SjClientDeps) {
   }
 
   return {
-    /** 겹침 방지 표시(어느 PC 가 일하는지) 읽기 — workerLease.ts 참고. */
+    /** 겹침 방지 표시(어느 PC 가 일하는지) 읽기 — 회원별 키(registration_worker_slot:<staffId>)만. workerLease.ts 참고. */
     async readWorkerSlot(): Promise<WorkerSlotRow> {
       if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
-      const { data, error } = await client.from('app_settings').select('value').eq('key', WORKER_SLOT_KEY).limit(1)
+      const key = workerSlotKey(requireStaffId('겹침 방지 표시 조회'))
+      const { data, error } = await client.from('app_settings').select('value').eq('key', key).limit(1)
       if (error) throw slotError(error)
       const row = (data as { value: string | null }[] | null)?.[0]
       return { exists: Boolean(row), value: row?.value ?? null }
     },
 
-    /** 겹침 방지 표시 쓰기 — 읽은 값 그대로일 때만. PC 이름·시각뿐이라 DRY_RUN 에서도 쓴다. */
+    /** 겹침 방지 표시 쓰기 — 회원별 키에, 읽은 값 그대로일 때만. PC 이름·시각뿐이라 DRY_RUN 에서도 쓴다. */
     async writeWorkerSlot(prev: WorkerSlotRow, value: string): Promise<boolean> {
       if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const key = workerSlotKey(requireStaffId('겹침 방지 표시 저장'))
       const updated_at = now().toISOString()
       if (!prev.exists) {
-        const { error } = await client.from('app_settings').insert({ key: WORKER_SLOT_KEY, value, updated_at })
+        const { error } = await client.from('app_settings').insert({ key, value, updated_at })
         if (!error) return true
         if (String(error.code ?? '') === '23505') return false
         throw slotError(error)
       }
-      const target = client.from('app_settings').update({ value, updated_at }).eq('key', WORKER_SLOT_KEY)
+      const target = client.from('app_settings').update({ value, updated_at }).eq('key', key)
       const { data, error } = await (prev.value === null ? target.is('value', null) : target.eq('value', prev.value)).select('key')
       if (error) throw slotError(error)
       return Array.isArray(data) && data.length > 0
@@ -405,6 +508,12 @@ export function createSjClient(deps: SjClientDeps) {
       void _insurerKey
       if (dryRun) return { ok: true, skipped: true }
       if (!client) return { ok: false, error: 'Supabase 클라이언트가 연결되지 않았습니다.' }
+      const viaRpc = await callWorkerRpc('registration_worker_mark_faxed', { p_registration_id: registrationId })
+      if (viaRpc.handled) {
+        return viaRpc.ok
+          ? { ok: true }
+          : { ok: false, error: `팩스 접수 표시 실패: ${viaRpc.error ?? '바뀐 요청이 없습니다.'}` }
+      }
       const { data, error } = await client
         .from('customer_registrations')
         .update({ consent_faxed_at: now().toISOString() })
@@ -420,13 +529,15 @@ export function createSjClient(deps: SjClientDeps) {
      */
     async waitForFreshOtp(input: WaitForFreshOtpInput): Promise<OtpResult | null> {
       if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const me = requireStaffId('OTP 조회')
       const start = Date.now()
       const deadline = start + Math.max(0, input.timeoutMs)
       for (;;) {
         const nowIso = now().toISOString()
         const { data, error } = await client
           .from('otp_codes')
-          .select('id, code, created_at, expires_at, insurer, sender')
+          .select('id, staff_id, code, created_at, expires_at, insurer, sender')
+          .eq('staff_id', me)
           .gte('created_at', input.sinceIso)
           .gt('expires_at', nowIso)
           .order('created_at', { ascending: false })
@@ -434,7 +545,9 @@ export function createSjClient(deps: SjClientDeps) {
         if (error) {
           log?.warn(`OTP 조회 실패(재시도): ${error.message ?? '알 수 없는 오류'}`)
         } else {
-          const picked = pickFreshOtp((data as OtpRow[]) ?? [], {
+          // 서버 필터(.eq('staff_id'))에 더해 응답 행도 한 번 더 거른다 — 남의 OTP 는 절대 집지 않는다.
+          const mine = ((data as OtpRow[]) ?? []).filter((r) => r.staff_id == null || String(r.staff_id) === me)
+          const picked = pickFreshOtp(mine, {
             sinceIso: input.sinceIso,
             now: now(),
             insurer: input.insurer
@@ -571,6 +684,80 @@ export function createSjClient(deps: SjClientDeps) {
       return markNote(id, note)
     },
 
+    // ── 엔팩스 팩스 대기열 (enfax_fax_queue) — 보험금 청구 [📠 엔팩스로 보내기] 건 ──────────
+    /** 대기(pending) 목록 — **본인 요청만** DRY_RUN 미리보기용. 상태를 바꾸지 않는다. */
+    async listPendingEnfaxQueue(kind: EnfaxQueueKind, limit = 5): Promise<EnfaxQueueItem[]> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const me = requireStaffId('엔팩스 대기열 조회')
+      const { data, error } = await client
+        .from('enfax_fax_queue')
+        .select('*')
+        .eq('kind', kind)
+        .eq('status', 'pending')
+        .eq('requested_by', me)
+        .order('created_at', { ascending: true })
+        .limit(Math.max(1, Math.min(20, Number(limit) || 5)))
+      if (error) throw new Error(`엔팩스 대기열 조회 실패: ${error.message ?? '알 수 없는 오류'}`)
+      return ((data as Record<string, unknown>[]) ?? [])
+        .map(mapEnfaxQueueRow)
+        .filter((it) => it.requestedBy == null || it.requestedBy === me)
+    },
+
+    /** pending 1건을 원자적으로 processing 선점(DB 함수 enfax_fax_queue_claim). 없으면 null. */
+    async claimEnfaxQueue(kind: EnfaxQueueKind, workerName: string): Promise<EnfaxQueueItem | null> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      if (typeof client.rpc !== 'function') throw new Error('Supabase rpc 를 사용할 수 없습니다.')
+      const { data, error } = await client.rpc('enfax_fax_queue_claim', {
+        p_kind: kind,
+        p_worker: String(workerName ?? '').trim() || 'worker'
+      })
+      if (error) {
+        if (String(error.code ?? '') === '42501') {
+          throw new Error('이 SJ 계정은 엔팩스 대기열을 가져갈 권한이 없습니다(재직 직원 계정으로 로그인 필요)')
+        }
+        if (String(error.code ?? '') === '42P01' || /enfax_fax_queue_claim/.test(String(error.message ?? ''))) {
+          throw new Error('엔팩스 대기열 함수가 없습니다 — 20261224_enfax_fax_queue.sql 을 먼저 실행해 주세요.')
+        }
+        throw new Error(`엔팩스 대기열 선점 실패: ${error.message ?? '알 수 없는 오류'}`)
+      }
+      const row = Array.isArray(data) ? data[0] : data
+      return row ? mapEnfaxQueueRow(row as Record<string, unknown>) : null
+    },
+
+    /** 비공개 Storage(claim-fax 버킷)에서 청구서 PDF 내려받기 — 없으면 null (오류는 던진다). */
+    async downloadEnfaxQueueFile(filePath: string): Promise<Uint8Array | null> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const path = String(filePath ?? '').trim()
+      if (!path) return null
+      const bucket = client.storage.from('claim-fax')
+      if (typeof bucket?.download !== 'function') throw new Error('Storage download 를 사용할 수 없습니다.')
+      const { data, error } = await bucket.download(path)
+      if (error || !data) return null
+      if (data instanceof Uint8Array) return data
+      if (typeof data.arrayBuffer === 'function') return new Uint8Array(await data.arrayBuffer())
+      if (data instanceof ArrayBuffer) return new Uint8Array(data)
+      return null
+    },
+
+    /** processing 행을 sent / failed / canceled 로 마감(DB 함수 enfax_fax_queue_finish). */
+    async finishEnfaxQueue(id: string, status: EnfaxQueueFinishStatus, resultNote: string): Promise<boolean> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      if (typeof client.rpc !== 'function') throw new Error('Supabase rpc 를 사용할 수 없습니다.')
+      const { data, error } = await client.rpc('enfax_fax_queue_finish', {
+        p_id: id,
+        p_status: status,
+        p_result_note: String(resultNote ?? '').slice(0, 500)
+      })
+      if (error) {
+        if (String(error.code ?? '') === '42501') {
+          throw new Error('이 SJ 계정은 엔팩스 대기열 상태를 바꿀 권한이 없습니다(요청한 본인 또는 대표·관리자·총무 계정 필요)')
+        }
+        throw new Error(`엔팩스 대기열 상태 저장 실패: ${error.message ?? '알 수 없는 오류'}`)
+      }
+      const rows = Array.isArray(data) ? data : data ? [data] : []
+      return rows.length > 0
+    },
+
     /**
      * 등록 성공 시 완료 처리. DRY_RUN=true 이면 아무것도 하지 않는다.
      * - 지정 보험사(key) 외 다른 보험사가 같은 요청에 섞여 있으면 이 요청 전체를 '완료'로 바꾸지 않고
@@ -589,6 +776,19 @@ export function createSjClient(deps: SjClientDeps) {
         const r = await markNote(reg.id, memo)
         return { ...r, rowDone: false, otherInsurers: others }
       }
+      // 1순위: SECURITY DEFINER RPC — 서버가 "그 요청의 staff_id 본인 또는 대표·관리자·총무"인지 확인하고
+      //         상태 완료 + 고객 보험사 병합을 한 번에 한다(일반 회원 계정도 자기 요청이면 성공).
+      const viaRpc = await callWorkerRpc('registration_worker_mark_done', {
+        p_registration_id: reg.id,
+        p_note: note?.trim() ? note.trim() : null,
+        p_insurer_name: insurerName
+      })
+      if (viaRpc.handled) {
+        return viaRpc.ok
+          ? { ok: true, rowDone: true }
+          : { ok: false, error: `완료 처리 실패: ${viaRpc.error ?? '바뀐 요청이 없습니다.'}` }
+      }
+      // 마이그레이션 전 — 기존 표 UPDATE(대표·관리자·총무만 RLS 로 성공). 0행이면 조용한 성공 대신 실패.
       const { userId } = await sessionInfo()
       if (reg.customerId) {
         const { data: cust, error: cReadErr } = await client
@@ -599,13 +799,17 @@ export function createSjClient(deps: SjClientDeps) {
         if (cReadErr) return { ok: false, error: `고객 보험사 조회 실패: ${cReadErr.message ?? '알 수 없는 오류'}` }
         const existing: string[] = Array.isArray(cust?.registered_insurers) ? cust.registered_insurers : []
         const merged = [...new Set([...existing, insurerName])]
-        const { error: cErr } = await client
+        const { data: cUpdated, error: cErr } = await client
           .from('customers')
           .update({ registered_insurers: merged, updated_at: now().toISOString() })
           .eq('id', reg.customerId)
+          .select('id')
         if (cErr) return { ok: false, error: `고객 보험사 반영 실패: ${cErr.message ?? '알 수 없는 오류'}` }
+        if (!Array.isArray(cUpdated) || cUpdated.length === 0) {
+          return { ok: false, error: '고객 보험사 반영 실패: 바뀐 고객이 없습니다(본인 고객이 아니거나 권한이 없습니다).' }
+        }
       }
-      const { error } = await client
+      const { data: rUpdated, error } = await client
         .from('customer_registrations')
         .update({
           status: 'done',
@@ -614,7 +818,11 @@ export function createSjClient(deps: SjClientDeps) {
           processed_by: userId
         })
         .eq('id', reg.id)
+        .select('id')
       if (error) return { ok: false, error: `완료 처리 실패: ${error.message ?? '알 수 없는 오류'}` }
+      if (!Array.isArray(rUpdated) || rUpdated.length === 0) {
+        return { ok: false, error: '완료 처리 실패: 바뀐 요청이 없습니다(본인 요청이 아니거나 권한이 없습니다).' }
+      }
       return { ok: true, rowDone: true }
     }
   }
@@ -698,6 +906,7 @@ export async function connectSjClient(opts: {
   const sj = createSjClient({
     client: client as SupabaseLike,
     dryRun: opts.dryRun,
+    staffId: userId,
     functionsUrl,
     anonKey: opts.supabaseAnonKey,
     otpPollMs: opts.otpPollMs,

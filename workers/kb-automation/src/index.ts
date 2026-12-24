@@ -26,6 +26,13 @@ import {
 import { closeBrowserSession, isBrowserSessionOpen, runRegistrationSession } from './kbRunner'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 import { sendConsentFaxIfEnabled } from './faxGate'
+import {
+  runEnfaxClaimQueueOnce,
+  type EnfaxQueueFinishStatus,
+  type EnfaxQueueGateway,
+  type EnfaxQueueItem,
+  type EnfaxQueueKind
+} from './enfaxQueueWorker'
 import { createWorkerLease, type WorkerLease } from './workerLease'
 
 /**
@@ -36,11 +43,15 @@ import { createWorkerLease, type WorkerLease } from './workerLease'
  *   → 보험사 포털 로그인(저장 세션/ID·비번) · OTP 입력
  *   → 동의서 PDF 출력 → 그 고객의 동의 항목·서명·서명한 날짜 자동 채움(보험사별 슬롯)
  *   → out/{보험사명}고객등록동의서_{이름}_{ts}.pdf 저장
- *   → (autoFax: true && DRY_RUN=false 일 때만) 솔라피 팩스 접수 → '승인 대기' 표시
+ *   → (KB_FAX_MODE=solapi·enfax 이고 autoFax: true && DRY_RUN=false 일 때만) 솔라피 또는 엔팩스(PC 크롬)로 팩스 발송 → '승인 대기' 표시
+ *   → 같은 확인 주기 안에 enfax_fax_queue 대기열(보험금 청구 · kind='claim')도 하나씩 꺼내 엔팩스로 발송(KB_FAX_MODE=enfax 일 때만)
+ *
+ * **회원별 격리** — 워커는 로그인한 직원(본인) 계정의 요청·OTP 만 처리한다. 각 회원이 자기 SJ 계정 +
+ * 자기 보험사 계정 + 자기 엔팩스 계정으로 자기 PC 에서 돌려야 한다(다른 회원 요청을 내 계정으로 처리하지 않음).
  *
  * 처리 대상은 `insurers.config.json` 의 enabled 보험사(파일이 없으면 기존 .env KB_* + kb-flow.json
  * 으로 KB손해보험 1항목 자동 합성 — 하위 호환).
- * `autoFax` 기본값은 false — 신규 보험사는 동의서 PDF 파일 저장까지.
+ * `autoFax` 기본값은 false · KB_FAX_MODE 기본값은 none — 신규 보험사는 동의서 PDF 파일 저장까지.
  *
  * 실행: node dist/index.js --watch | --once [--dry-run] [--verbose]
  */
@@ -90,8 +101,21 @@ interface WorkerContext {
   sj: SjClient
   /** 겹침 방지 — 두 대가 켜져 있어도 한 대만 일한다 */
   lease: WorkerLease
+  /** 엔팩스 팩스 대기열(보험금 청구) — PC 크롬으로 발송 */
+  queue: EnfaxQueueGateway
   /** 이번 실행에서 돌릴 활성 보험사 + 로드한 flow */
   targets: RunnableInsurer[]
+}
+
+/** SjClient 의 대기열 함수를 enfaxQueueWorker 가 쓰는 입구로 묶는다. */
+function enfaxQueueGatewayFrom(sj: SjClient): EnfaxQueueGateway {
+  return {
+    listPending: (kind: EnfaxQueueKind, limit: number): Promise<EnfaxQueueItem[]> => sj.listPendingEnfaxQueue(kind, limit),
+    claimNext: (kind: EnfaxQueueKind, workerName: string): Promise<EnfaxQueueItem | null> => sj.claimEnfaxQueue(kind, workerName),
+    downloadFile: (filePath: string): Promise<Uint8Array | null> => sj.downloadEnfaxQueueFile(filePath),
+    finish: (id: string, status: EnfaxQueueFinishStatus, resultNote: string): Promise<boolean> =>
+      sj.finishEnfaxQueue(id, status, resultNote)
+  }
 }
 
 interface ProcessSummary {
@@ -118,7 +142,15 @@ interface ProcessSummary {
   }
   submitted: boolean
   submitSkipped: boolean
-  faxStatus: 'skipped_dry_run' | 'skipped_auto_fax_off' | 'skipped_other_pc' | 'sent' | 'failed' | 'not_attempted'
+  faxStatus:
+    | 'skipped_dry_run'
+    | 'skipped_auto_fax_off'
+    | 'skipped_mode_none'
+    | 'skipped_no_fax_target'
+    | 'skipped_other_pc'
+    | 'sent'
+    | 'failed'
+    | 'not_attempted'
   rowDone?: boolean
   error?: string
 }
@@ -167,7 +199,7 @@ async function processRegistration(
   }
 
   logger.info(
-    `[${insurer.name}] 고객등록 처리 시작 — 등록ID ${reg.id} · 고객 ${maskName(reg.customerName)} · 대상 ${insurer.target} · autoFax ${insurer.autoFax ? 'ON' : 'OFF'}`
+    `[${insurer.name}] 고객등록 처리 시작 — 등록ID ${reg.id} · 고객 ${maskName(reg.customerName)} · 대상 ${insurer.target} · autoFax ${insurer.autoFax ? 'ON' : 'OFF'} · 팩스모드 ${cfg.faxMode}`
   )
 
   const rrnDigits = String(reg.customer?.rrn ?? '').replace(/\D/g, '')
@@ -254,7 +286,7 @@ async function processRegistration(
     if (cfg.dryRun) {
       logger.info(
         `[DRY_RUN] 종료 — ${session.consentOnly ? '' : `${insurer.name} 최종 제출 건너뜀 · `}` +
-          `팩스 발송 건너뜀(autoFax ${insurer.autoFax ? 'ON' : 'OFF'} · 대상 ${insurer.target}${displayFax ? ` → ${displayFax}` : ''}) · 상태 변경 안 함. ` +
+          `팩스 발송 건너뜀(autoFax ${insurer.autoFax ? 'ON' : 'OFF'} · 팩스모드 ${cfg.faxMode} · 대상 ${insurer.target}${displayFax ? ` → ${displayFax}` : ''}) · 상태 변경 안 함. ` +
           `생성된 PDF: ${stampedPath ?? '없음'}`
       )
       writeSummary(summary)
@@ -270,24 +302,26 @@ async function processRegistration(
       throw new Error('채워진 동의서 PDF 경로가 없습니다.')
     }
 
-    // autoFax: false(기본) — 솔라피 호출은 아예 하지 않는다. 파일 저장까지.
-    if (insurer.autoFax !== true) {
-      summary.faxStatus = 'skipped_auto_fax_off'
+    // 팩스 발송을 하지 않고 파일 저장까지만 하는 경우:
+    //   · KB_FAX_MODE=none (기본) — 발송 모드 자체가 꺼짐
+    //   · 보험사 autoFax !== true — 자동 발송 꺼짐
+    if (cfg.faxMode === 'none' || insurer.autoFax !== true) {
+      const modeOff = cfg.faxMode === 'none'
+      summary.faxStatus = modeOff ? 'skipped_mode_none' : 'skipped_auto_fax_off'
+      const why = modeOff ? 'KB_FAX_MODE=none' : 'autoFax=false'
+      const savedNote = `동의서 PDF 저장 완료(${why}) — 파일 ${basename(stampedPath)}`
       logger.info(
-        `[${insurer.name}] 자동 팩스 발송 꺼짐(autoFax=false) — 솔라피 호출을 건너뛰고 동의서 PDF 저장까지만 완료: ${stampedPath}`
+        `[${insurer.name}] ${modeOff ? '팩스 발송 모드 꺼짐(KB_FAX_MODE=none)' : '자동 팩스 발송 꺼짐(autoFax=false)'} — 발송을 건너뛰고 동의서 PDF 저장까지만 완료: ${stampedPath}`
       )
       if (session.consentOnly) {
         await sj
-          .markRegistrationNote(
-            reg.id,
-            `[${tag}자동화] ${insurer.name} 고객등록 동의서 PDF 저장 완료(autoFax=false) — 파일 ${basename(stampedPath)}`
-          )
+          .markRegistrationNote(reg.id, `[${tag}자동화] ${insurer.name} 고객등록 ${savedNote}`)
           .catch(() => undefined)
       } else {
         const done = await sj
           .markRegistrationDone(
             reg,
-            `[${tag}자동화] ${insurer.name} 고객등록 완료 · 동의서 PDF 저장(autoFax=false) — 파일 ${basename(stampedPath)}`,
+            `[${tag}자동화] ${insurer.name} 고객등록 완료 · ${savedNote}`,
             insurer.key
           )
           .catch((): MarkResult => ({ ok: false, error: '완료 처리 실패' }))
@@ -306,12 +340,22 @@ async function processRegistration(
       return
     }
 
-    // 솔라피 팩스 발송 — 목적지 FAX 는 send-claim-fax 서버가 대상명으로 정한다.
+    // 팩스 발송 — 솔라피(send-claim-fax 엣지함수) 또는 엔팩스(PC 크롬 웹 발송).
+    // 목적지 FAX 는 솔라피는 서버가, 엔팩스는 보험사 공식 접수 FAX 표시값으로 정한다.
+    const faxSenderLabel = cfg.faxMode === 'enfax' ? '엔팩스' : '솔라피'
     const pdfBytes = new Uint8Array(readFileSync(stampedPath))
     const gate = await sendConsentFaxIfEnabled({
       sj,
       insurer,
       fax: displayFax || undefined,
+      faxMode: cfg.faxMode,
+      dryRun: cfg.dryRun,
+      enfax: cfg.enfax,
+      pdfPath: stampedPath,
+      logDir: cfg.logDir,
+      browserChannel: cfg.browserChannel,
+      headless: cfg.headless,
+      logger,
       input: {
         pdfBytes,
         fileName: basename(stampedPath),
@@ -320,30 +364,50 @@ async function processRegistration(
         note: `${insurer.name} 고객등록 동의서`
       }
     })
-    if (!gate.attempted || !gate.result) {
+    if (!gate.attempted) {
       // 여기까지 왔으면 autoFax=true 이므로 방어적 처리만.
-      summary.faxStatus = 'skipped_auto_fax_off'
+      if (gate.skipped === 'no_fax_target') {
+        summary.faxStatus = 'skipped_no_fax_target'
+        const msg = `${insurer.name} 공식 접수 FAX 번호가 확인되지 않아 엔팩스로 보내지 않았습니다. 동의서 PDF(${basename(stampedPath)})를 직접 팩스로 보내주세요.`
+        logger.warn(`[${insurer.name}] ${msg}`)
+        await sj.markRegistrationNote(reg.id, `[${tag}자동화] ${msg}`).catch(() => undefined)
+      } else if (gate.skipped === 'dry_run') {
+        summary.faxStatus = 'skipped_dry_run'
+        logger.warn(`[${insurer.name}] DRY_RUN 이라 팩스를 보내지 않았습니다 — 동의서 PDF: ${stampedPath}`)
+      } else {
+        summary.faxStatus = gate.skipped === 'mode_none' ? 'skipped_mode_none' : 'skipped_auto_fax_off'
+        logger.warn(`[${insurer.name}] 팩스 발송을 건너뜀(${gate.skipped ?? '알 수 없음'}) — 동의서 PDF: ${stampedPath}`)
+      }
       writeSummary(summary)
       return
     }
     const fax = gate.result
+    if (!fax) {
+      summary.faxStatus = 'failed'
+      writeSummary(summary)
+      return
+    }
     if (!fax.ok) {
       summary.faxStatus = 'failed'
       const msg = maskSensitive(fax.error ?? '알 수 없는 오류')
-      logger.error(`[${insurer.name}] 솔라피 팩스 발송 실패: ${msg}`)
+      logger.error(`[${insurer.name}] ${faxSenderLabel} 팩스 발송 실패: ${msg}`)
       await sj
         .markRegistrationNote(
           reg.id,
-          `[${tag}자동화] ${session.consentOnly ? '' : `${insurer.name} 고객등록은 완료됐지만 `}동의서 팩스 발송 실패 — 직접 팩스${displayFax ? `(${displayFax})` : ''}로 보내주세요: ${msg}`
+          `[${tag}자동화] ${session.consentOnly ? '' : `${insurer.name} 고객등록은 완료됐지만 `}동의서 팩스 발송 실패(${faxSenderLabel}) — 직접 팩스${displayFax ? `(${displayFax})` : ''}로 보내주세요: ${msg}`
         )
         .catch(() => undefined)
       writeSummary(summary)
       return
     }
     summary.faxStatus = 'sent'
-    logger.info(
-      `[${insurer.name}] 솔라피 팩스 접수 완료 — ${insurer.target}${displayFax ? ` → ${displayFax}` : ''} (접수ID ${fax.submissionId ?? '-'})`
-    )
+    if (cfg.faxMode === 'enfax') {
+      logger.info(`[${insurer.name}] 엔팩스 팩스 발송 완료 — ${insurer.target}${displayFax ? ` → ${displayFax}` : ''}`)
+    } else {
+      logger.info(
+        `[${insurer.name}] 솔라피 팩스 접수 완료 — ${insurer.target}${displayFax ? ` → ${displayFax}` : ''} (접수ID ${fax.submissionId ?? '-'})`
+      )
+    }
 
     const marked = await sj.markConsentFaxed(reg.id, insurer.key).catch(() => ({ ok: false, error: '팩스 접수 표시 실패' }))
     if (!marked.ok) {
@@ -448,6 +512,23 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       }
     }
   }
+
+  // 보험금 청구 엔팩스 대기열 (enfax_fax_queue · kind='claim') — KB_FAX_MODE=enfax 일 때만.
+  // 두 PC 가 동시에 돌아도 DB 함수가 pending 1건을 원자적으로 선점하므로 같은 건을 두 번 보내지 않는다.
+  if (cfg.faxMode === 'enfax') {
+    try {
+      const q = await runEnfaxClaimQueueOnce({ cfg, gateway: ctx.queue, logger })
+      if (q.error) hadError = true
+      if (q.claimed > 0) {
+        logger.info(
+          `[청구 팩스 대기열] ${q.claimed}건 처리 — 발송 완료 ${q.sent} · 실패 ${q.failed}`
+        )
+      }
+    } catch (e) {
+      hadError = true
+      logger.error(`[청구 팩스 대기열] 처리 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
+    }
+  }
   return hadError ? 1 : 0
 }
 
@@ -548,11 +629,25 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     logger.error(`SJ-OS 연결 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
     return { ctx: null, args, codes: 3 }
   }
-  logger.info(`SJ-OS 연결 완료 (직원 ID ${connected.userId ? connected.userId.slice(0, 8) + '…' : '알 수 없음'})`)
+  if (!connected.userId) {
+    logger.error(
+      'SJ-OS 로그인은 됐지만 직원 ID(staff_id)를 확인하지 못했습니다 — 본인 요청만 처리할 수 없어 임춥니다.'
+    )
+    return { ctx: null, args, codes: 3 }
+  }
+  logger.info(`SJ-OS 연결 완료 (직원 ID ${connected.userId.slice(0, 8)}…)`)
+  logger.info('회원별 격리 — 이 계정으로 올라온 고객등록 요청과 이 계정 폰으로 받은 OTP 만 처리합니다.')
   logger.info(`처리 대상 보험사 ${targets.length}곳: ${targets.map((t) => t.insurer.name).join(', ')}`)
 
-  const lease = createWorkerLease({ store: connected.sj, name: cfg.workerName, dryRun: cfg.dryRun, logger })
-  return { ctx: { cfg, logger, sj: connected.sj, lease, targets }, args, codes: null }
+  const lease = createWorkerLease({
+    store: connected.sj,
+    name: cfg.workerName,
+    staffId: connected.userId,
+    dryRun: cfg.dryRun,
+    logger
+  })
+  const queue = enfaxQueueGatewayFrom(connected.sj)
+  return { ctx: { cfg, logger, sj: connected.sj, lease, queue, targets }, args, codes: null }
 }
 
 async function main(): Promise<void> {

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "comment": "손해보험 11곳 고객등록 자동화 설정 예시 — 복사해서 insurers.config.json 으로 씁니다(gitignored). autoFax 는 전부 false(솔라피 OFF). FAX 번호는 이 파일이 아니라 src/shared/insurance/registrationConsentFax.ts 에서만 씁니다. 메리츠화재·한화손해보험·현대해상 3곳은 공식 접수 FAX 미확인(화이트리스트 미등록 — 자동 채움·파일 저장만).",
+  "comment": "손해보험 11곳 고객등록 자동화 설정 예시 — 복사해서 insurers.config.json 으로 씁니다(gitignored). 이 파일은 고객등록 경로만 정합니다: 고객등록 = 엔팩스 자동 발송 모드(KB_FAX_MODE=enfax · autoFax: true 인 보험사만 발송, autoFax: false 면 동의서 PDF 저장까지). 발송 방식은 .env 의 KB_FAX_MODE 로 고릅니다(기본 none=발송 안 함 · solapi=기존 솔라피 · enfax=엔팩스 PC 웹 발송). 보험금 청구는 이 파일과 무관하게 KB_FAX_MODE=enfax 일 때 PC 워커가 enfax_fax_queue 대기열(kind='claim')을 감시해 발송합니다(SJ 앱 ③ 보험금 청구 Step 4 [📠 엔팩스로 보내기]). FAX 번호는 이 파일에 적지 않습니다 — 고객등록 동의서 접수 FAX 는 src/shared/insurance/registrationConsentFax.ts 의 공유 화이트리스트, 보험금 청구 접수 FAX 는 SJ-OS insurer_fax·claimFaxDefaults.ts(공식 검증 번호)에서만 씁니다. 메리츠화재·한화손해보험·현대해상 3곳은 공식 접수 FAX 미확인(화이트리스트 미등록 — 자동 채움·파일 저장만).",
   "insurers": [
     {
       "key": "kb손해",

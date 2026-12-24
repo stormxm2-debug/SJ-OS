@@ -33,6 +33,7 @@ const bundled = await build({
       export * from './workers/kb-automation/src/kbInput.ts'
       export * from './workers/kb-automation/src/insurerConfig.ts'
       export * from './workers/kb-automation/src/faxGate.ts'
+      export * from './workers/kb-automation/src/enfaxSender.ts'
       export * from './workers/kb-automation/src/workerLease.ts'
       export * from './src/shared/insurance/registrationInsurerRegistry.ts'
       export { REGISTRATION_CONSENT_SLOTS } from './src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts'
@@ -56,6 +57,18 @@ const bundled = await build({
   },
   plugins: [
     {
+      // 엔팩스 발송기(Playwright)는 단위 테스트에서 브라우저를 띄우지 않는다 — 모듈 로드만 stub.
+      name: 'stub-playwright',
+      setup(b) {
+        b.onResolve({ filter: /^playwright$/ }, () => ({ path: 'playwright-stub', namespace: 'pwstub' }))
+        b.onLoad({ filter: /.*/, namespace: 'pwstub' }, () => ({
+          contents:
+            'export const chromium = { launchPersistentContext: async () => { throw new Error("playwright stub: 브라우저 실행 안 함") } }; export default {}',
+          loader: 'js'
+        }))
+      }
+    },
+    {
       // 앱의 브라우저용 pdfFill(?url 폰트 에셋)은 워커가 쓰지 않는다 — 지연 import stub
       name: 'stub-pdffill',
       setup(b) {
@@ -75,6 +88,8 @@ const mod = await import(bundleFile)
 
 const {
   parseDryRun,
+  parseFaxMode,
+  describeConfig,
   loadConfig,
   parseDotEnv,
   maskSensitive,
@@ -110,10 +125,21 @@ const {
   legacyKbInsurerConfig,
   enabledInsurers,
   sendConsentFaxIfEnabled,
+  sendEnfaxFax,
+  clipEnfaxTitle,
+  ENFAX_ORIGIN,
+  isEnfaxCompleteMessage,
+  isEnfaxFailureMessage,
+  isSecurityLoginPrompt,
+  isEnfaxLoginUrl,
+  isEnfaxSendUrl,
   createWorkerLease,
   parseWorkerSlot,
   parseWorkerName,
   WORKER_SLOT_KEY,
+  WORKER_SLOT_PREFIX,
+  workerSlotKey,
+  mapKbRegistrationRow,
   registrationInsurerDef,
   registrationInsurerFromTarget,
   registrationInsurerBySlug,
@@ -267,16 +293,21 @@ function makeFakeSupabase({ ops, customers = { registered_insurers: ['삼성화�
     single: { claim_fax_submissions: { id: 'sub-1' } }
   }
   function builder(table) {
+    let op = null
+    let sawSelectAfterWrite = false
     const api = {
       select(cols) {
         record.push({ op: 'select', table, cols })
+        if (op === 'update' || op === 'insert') sawSelectAfterWrite = true
         return api
       },
       insert(row) {
+        op = 'insert'
         record.push({ op: 'insert', table, row })
         return api
       },
       update(patch) {
+        op = 'update'
         record.push({ op: 'update', table, patch })
         return api
       },
@@ -293,7 +324,9 @@ function makeFakeSupabase({ ops, customers = { registered_insurers: ['삼성화�
       maybeSingle: async () => ({ data: dataset.maybe[table] ?? null, error: null }),
       single: async () => ({ data: dataset.single[table] ?? null, error: null }),
       then(resolveP, rejectP) {
-        return Promise.resolve({ data: null, error: null }).then(resolveP, rejectP)
+        // `.update(...).select('id')` — 바뀐 행 1건을 돌려준다(0행이면 권한 없음으로 보는 검사용)
+        const data = sawSelectAfterWrite ? [{ id: 'row-1' }] : null
+        return Promise.resolve({ data, error: null }).then(resolveP, rejectP)
       }
     }
     return api
@@ -499,6 +532,9 @@ test('waitForFreshOtp — 빈 응답 후 새 OTP 수신 시 반환, 코드는 �
         select() {
           return api
         },
+        eq() {
+          return api
+        },
         gte() {
           return api
         },
@@ -527,6 +563,7 @@ test('waitForFreshOtp — 빈 응답 후 새 OTP 수신 시 반환, 코드는 �
   const sj = createSjClient({
     client,
     dryRun: true,
+    staffId: 'staff-a',
     functionsUrl: 'https://example.invalid/functions/v1',
     anonKey: 'anon',
     now: () => new Date(OTP_BASE),
@@ -545,8 +582,9 @@ test('waitForFreshOtp — 빈 응답 후 새 OTP 수신 시 반환, 코드는 �
   assert.equal(sinkLines.join('\n').includes('654321'), false)
   // 타임아웃 시 null
   const sjEmpty = createSjClient({
-    client: { ...client, from: () => ({ select() { return this }, gte() { return this }, gt() { return this }, order() { return this }, limit() { return this }, then: (r) => Promise.resolve({ data: [], error: null }).then(r) }) },
+    client: { ...client, from: () => ({ select() { return this }, eq() { return this }, gte() { return this }, gt() { return this }, order() { return this }, limit() { return this }, then: (r) => Promise.resolve({ data: [], error: null }).then(r) }) },
     dryRun: true,
+    staffId: 'staff-a',
     functionsUrl: 'https://example.invalid/functions/v1',
     anonKey: 'anon',
     now: () => new Date(OTP_BASE),
@@ -570,6 +608,9 @@ test('waitForFreshOtp — insurer 를 주면 그 보험사 OTP만 반환(다른 
         select(sql) {
           // insurer 필터에 필요한 컬럼(insurer·sender)을 실제로 select 하는지 확인
           assert.ok(String(sql).includes('insurer') && String(sql).includes('sender'))
+          return api
+        },
+        eq() {
           return api
         },
         gte() {
@@ -596,6 +637,7 @@ test('waitForFreshOtp — insurer 를 주면 그 보험사 OTP만 반환(다른 
     createSjClient({
       client,
       dryRun: true,
+      staffId: 'staff-a',
       functionsUrl: 'https://example.invalid/functions/v1',
       anonKey: 'anon',
       now: () => new Date(OTP_BASE),
@@ -1234,16 +1276,19 @@ test('autoFax:false — 솔라피 호출을 아예 하지 않는다 (sendConsent
   const insurerOff = { key: '삼성손해', name: '삼성화재', target: '삼성화재 고객등록동의서', autoFax: false }
   const off = await sendConsentFaxIfEnabled({
     sj: fakeSj,
+    faxMode: 'solapi',
     insurer: insurerOff,
     input: { pdfBytes: new Uint8Array([1, 2, 3]), fileName: '삼성화재고객등록동의서_홍길동.pdf' }
   })
   assert.equal(off.attempted, false)
+  assert.equal(off.skipped, 'auto_fax_off')
   assert.equal(off.result, undefined)
   assert.equal(calls.length, 0, 'autoFax=false 이면 sendConsentFaxSolapi 를 호출하지 않는다')
 
   // autoFax:true 이면 그 보험사의 대상·이름을 실어 보낸다 (팩스번호는 보내지 않음)
   const on = await sendConsentFaxIfEnabled({
     sj: fakeSj,
+    faxMode: 'solapi',
     insurer: { ...insurerOff, autoFax: true },
     input: { pdfBytes: new Uint8Array([1]), fileName: 'f.pdf' }
   })
@@ -1545,7 +1590,7 @@ test('겹침 방지 — 표시를 못 남기면 시험 모드는 계속하고 �
     assert.equal(await live.lease.begin(), false)
     assert.equal(await live.lease.confirm(), false)
     assert.match(live.logs.join(), /두 번 보내지 않도록 멈춥니다/)
-    if (problem === 'readOnly') assert.match(live.logs.join(), /대표·관리자 계정 필요/)
+    if (problem === 'readOnly') assert.match(live.logs.join(), /재직 직원 계정으로 로그인 필요/)
     server[problem] = false
     assert.equal(await live.lease.myTurn(), true, '풀리면 다음 확인 때 다시 일한다')
   }
@@ -1561,9 +1606,10 @@ test('겹침 방지 — 팩스 직전에 서버를 확인하지 못하면 실제
   assert.equal(await pc.lease.confirm(), true)
 })
 
-test('겹침 방지 — 서버 표시는 읽은 값 그대로일 때만 쓰고, DRY_RUN 에서도 쓰며, 고객 정보는 없다', async () => {
+test('겹침 방지 — 서버 표시는 회원별 키로 읽은 값 그대로일 때만 쓰고, DRY_RUN 에서도 쓰며, 고객 정보는 없다', async () => {
   const calls = []
-  let updated = [{ key: WORKER_SLOT_KEY }]
+  const myKey = workerSlotKey('user-1')
+  let updated = [{ key: myKey }]
   let insertError = null
   const client = {
     from: (table) => {
@@ -1581,19 +1627,26 @@ test('겹침 방지 — 서버 표시는 읽은 값 그대로일 때만 쓰고, 
     },
     storage: { from: () => ({}) }
   }
-  const sj = createSjClient({ client, dryRun: true, functionsUrl: 'http://x', anonKey: 'k' })
+  const sj = createSjClient({ client, dryRun: true, staffId: 'user-1', functionsUrl: 'http://x', anonKey: 'k' })
   assert.deepEqual(await sj.readWorkerSlot(), { exists: true, value: 'v0' })
+  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', myKey]], '회원별 키(registration_worker_slot:<staff_id>)로 읽는다')
   assert.equal(await sj.writeWorkerSlot({ exists: true, value: 'v0' }, 'v1'), true)
-  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', WORKER_SLOT_KEY], ['eq', 'value', 'v0']])
+  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', myKey], ['eq', 'value', 'v0']])
   updated = []
   assert.equal(await sj.writeWorkerSlot({ exists: true, value: null }, 'v1'), false)
-  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', WORKER_SLOT_KEY], ['is', 'value', null]])
+  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', myKey], ['is', 'value', null]])
   assert.equal(await sj.writeWorkerSlot({ exists: false, value: null }, 'v1'), true)
+  assert.equal(calls.at(-1).insert.key, myKey, '새 회원별 락 행도 자기 키로 만든다')
   insertError = { code: '23505', message: 'duplicate' }
   assert.equal(await sj.writeWorkerSlot({ exists: false, value: null }, 'v1'), false)
   insertError = { code: '42501', message: 'row-level security' }
-  await assert.rejects(sj.writeWorkerSlot({ exists: false, value: null }, 'v1'), /대표·관리자 계정 필요/)
+  await assert.rejects(sj.writeWorkerSlot({ exists: false, value: null }, 'v1'), /재직 직원 계정으로 로그인 필요/)
   assert.ok(calls.every((c) => c.table === 'app_settings'))
+
+  // staffId 가 없으면 회원별 락 키를 만들 수 없어 조회/저장을 거부한다(남의 락에 붙지 않게)
+  const noStaff = createSjClient({ client: explodingClient(), dryRun: true, functionsUrl: 'http://x', anonKey: 'k' })
+  await assert.rejects(() => noStaff.readWorkerSlot(), /직원 ID\(staff_id\)/)
+  await assert.rejects(() => noStaff.writeWorkerSlot({ exists: false, value: null }, 'v1'), /직원 ID\(staff_id\)/)
 
   const server = makeSlotServer()
   await makePc(server, '집', newClock()).lease.begin()
@@ -1602,10 +1655,510 @@ test('겹침 방지 — 서버 표시는 읽은 값 그대로일 때만 쓰고, 
   assert.deepEqual(Object.keys(saved.holder).sort(), ['id', 'name', 'since'])
 })
 
+test('회원별 락 키 — workerSlotKey(staffId) 로 분리되고, 다른 회원의 워커는 서로 끄지 않는다', async () => {
+  assert.equal(workerSlotKey('staff-a'), 'registration_worker_slot:staff-a')
+  assert.equal(WORKER_SLOT_PREFIX, 'registration_worker_slot')
+  assert.notEqual(workerSlotKey('staff-a'), workerSlotKey('staff-b'))
+  assert.notEqual(workerSlotKey('staff-a'), WORKER_SLOT_KEY, '옛 공용 키를 쓰지 않는다')
+  assert.throws(() => workerSlotKey('  '), /직원 ID\(staff_id\)/)
+
+  // 회원별 키마다 따로 CAS 하는 서버
+  const rows = new Map()
+  const clock = newClock()
+  const storeFor = (staffId) => {
+    const key = workerSlotKey(staffId)
+    return {
+      async readWorkerSlot() {
+        await null
+        return { exists: rows.has(key), value: rows.has(key) ? rows.get(key) : null }
+      },
+      async writeWorkerSlot(prev, value) {
+        await null
+        const exists = rows.has(key)
+        const cur = exists ? rows.get(key) : null
+        if (prev.exists !== exists || prev.value !== cur) return false
+        rows.set(key, value)
+        return true
+      }
+    }
+  }
+  const pc = (staffId, name) =>
+    createWorkerLease({ store: storeFor(staffId), name, staffId, dryRun: true, logger: { info: () => undefined, warn: () => undefined, error: () => undefined }, now: () => clock.ms, beatMs: 1_000_000 })
+
+  const a1 = pc('staff-a', 'A집')
+  const b1 = pc('staff-b', 'B집')
+  assert.equal(await a1.myTurn(), true)
+  assert.equal(await b1.myTurn(), true, 'B 회원이 워커를 켜도 A 와 별개로 일한다')
+  const a2 = pc('staff-a', 'A노트북')
+  assert.equal(await a2.myTurn(), true)
+  assert.equal(await a1.myTurn(), false, '같은 회원 A 의 두 PC 끼리만 한 대가 일한다')
+  assert.equal(a1.isResting(), true)
+  assert.equal(await b1.myTurn(), true, 'A 의 두 번째 PC 가 켜져도 B 는 계속 일한다')
+  assert.equal(b1.isResting(), false)
+  assert.deepEqual([...rows.keys()].sort(), ['registration_worker_slot:staff-a', 'registration_worker_slot:staff-b'])
+})
+
+// ═══════════════════════════════════════════════════════════════════
+// 13) 회원별 격리 — 본인 요청 · 본인 OTP · 본인 요청만 갱신
+// ═══════════════════════════════════════════════════════════════════
+
+test('회원별 격리 — 대기 목록은 본인 staff_id 만 조회·반환하고, staffId 없으면 조회를 거부한다', async () => {
+  const filters = []
+  let selected = ''
+  const rows = [
+    { id: 'reg-a', staff_id: 'staff-a', customer_id: 'c1', insurers: ['KB손해보험'], status: 'requested', requested_at: '2026-12-24T00:00:00Z', customer: { id: 'c1', name: 'A고객' } },
+    { id: 'reg-b', staff_id: 'staff-b', customer_id: 'c2', insurers: ['KB손해보험'], status: 'requested', requested_at: '2026-12-24T00:01:00Z', customer: { id: 'c2', name: 'B고객' } },
+    { id: 'reg-a2', staff_id: 'staff-a', customer_id: 'c3', insurers: ['삼성화재'], status: 'requested', requested_at: '2026-12-24T00:02:00Z', customer: { id: 'c3', name: 'A고객2' } }
+  ]
+  const chain = {
+    select(cols) {
+      selected = String(cols)
+      return chain
+    },
+    eq(col, val) {
+      filters.push([col, val])
+      return chain
+    },
+    order() {
+      return chain
+    },
+    limit() {
+      return chain
+    },
+    then(ok) {
+      return ok({ data: rows, error: null })
+    }
+  }
+  const client = { from: (t) => (assert.equal(t, 'customer_registrations'), chain), storage: { from: () => ({}) } }
+  const sj = createSjClient({ client, dryRun: true, staffId: 'staff-a', functionsUrl: 'http://x', anonKey: 'k' })
+  const kb = await sj.fetchPendingKbRegistrations()
+  assert.match(selected, /staff_id/, 'staff_id 컬럼을 실제로 select 한다')
+  assert.ok(filters.some(([c, v]) => c === 'staff_id' && v === 'staff-a'), '.eq(\'staff_id\', 내 id) 필수')
+  assert.ok(filters.some(([c, v]) => c === 'status' && v === 'requested'))
+  assert.deepEqual(kb.map((r) => r.id), ['reg-a'], '다른 회원(B)의 요청은 응답에 섞여 와도 걸러진다')
+  assert.equal(kb[0].staffId, 'staff-a')
+  assert.equal(mapKbRegistrationRow(rows[1]).staffId, 'staff-b')
+
+  // staffId 없이 조회하면 남의 요청을 집을 수 있으므로 거부한다
+  const noStaff = createSjClient({ client: explodingClient(), dryRun: true, functionsUrl: 'http://x', anonKey: 'k' })
+  await assert.rejects(() => noStaff.fetchPendingKbRegistrations(), /직원 ID\(staff_id\)/)
+  await assert.rejects(() => noStaff.fetchRequestedRegistrations(), /직원 ID\(staff_id\)/)
+})
+
+test('회원별 격리 — OTP 는 본인 staff_id 것만 집고(남의 OTP 가 더 최신이어도 제외), staffId 없으면 거부한다', async () => {
+  const filters = []
+  let selected = ''
+  const sinceIso = new Date(OTP_BASE - 60_000).toISOString()
+  const rows = [
+    { ...otpRow('other-newest', '999999', -1, 180), staff_id: 'staff-b', insurer: 'KB손해보험', sender: '문자' },
+    { ...otpRow('mine', '123456', -5, 180), staff_id: 'staff-a', insurer: 'KB손해보험', sender: '문자' },
+    { ...otpRow('mine-db', '888888', -20, 180), staff_id: 'staff-b', insurer: 'KB손해보험', sender: '문자' }
+  ]
+  const chain = {
+    select(cols) {
+      selected = String(cols)
+      return chain
+    },
+    eq(col, val) {
+      filters.push([col, val])
+      return chain
+    },
+    gte() {
+      return chain
+    },
+    gt() {
+      return chain
+    },
+    order() {
+      return chain
+    },
+    limit() {
+      return chain
+    },
+    then(ok) {
+      return ok({ data: rows, error: null })
+    }
+  }
+  const client = { from: (t) => (assert.equal(t, 'otp_codes'), chain), storage: { from: () => ({}) } }
+  const sj = createSjClient({ client, dryRun: true, staffId: 'staff-a', functionsUrl: 'http://x', anonKey: 'k', now: () => new Date(OTP_BASE), sleep: async () => undefined })
+  const res = await sj.waitForFreshOtp({ sinceIso, timeoutMs: 0, insurer: 'KB손해보험' })
+  assert.equal(res?.id, 'mine')
+  assert.equal(res?.code, '123456')
+  assert.match(selected, /staff_id/, 'staff_id 를 실제로 select 한다')
+  assert.ok(filters.some(([c, v]) => c === 'staff_id' && v === 'staff-a'), '.eq(\'staff_id\', 내 id) 필수')
+
+  const noStaff = createSjClient({ client: explodingClient(), dryRun: true, functionsUrl: 'http://x', anonKey: 'k', now: () => new Date(OTP_BASE), sleep: async () => undefined })
+  await assert.rejects(() => noStaff.waitForFreshOtp({ sinceIso, timeoutMs: 0 }), /직원 ID\(staff_id\)/)
+})
+
+test('회원별 격리 — 워커 갱신은 SECURITY DEFINER RPC 로 보낸다(메모·팩스 접수·완료+보험사 병합)', async () => {
+  const rpcCalls = []
+  let rpcData = true
+  let rpcError = null
+  const client = {
+    rpc: async (fn, args) => {
+      rpcCalls.push([fn, args])
+      return { data: rpcError ? null : rpcData, error: rpcError }
+    },
+    from: () => {
+      throw new Error('RPC 가 있으면 표를 직접 쓰지 않는다')
+    },
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'staff-a' }, access_token: 't' } } }) },
+    storage: { from: () => ({}) }
+  }
+  const sj = createSjClient({ client, dryRun: false, staffId: 'staff-a', functionsUrl: 'http://x', anonKey: 'k', now: () => new Date('2026-12-24T01:00:00Z') })
+  const reg = { id: 'reg-1', staffId: 'staff-a', customerId: 'cust-1', customerName: '홍길동', insurers: ['KB손해보험'], status: 'requested', requestedAt: '' }
+
+  const done = await sj.markRegistrationDone(reg, '[KB자동화] 완료')
+  assert.equal(done.ok, true)
+  assert.equal(done.rowDone, true)
+  assert.deepEqual(rpcCalls.at(-1), [
+    'registration_worker_mark_done',
+    { p_registration_id: 'reg-1', p_note: '[KB자동화] 완료', p_insurer_name: 'KB손해보험' }
+  ])
+  assert.equal((await sj.markRegistrationNote('reg-1', '[KB자동화] 메모')).ok, true)
+  assert.deepEqual(rpcCalls.at(-1), ['registration_worker_mark_note', { p_registration_id: 'reg-1', p_note: '[KB자동화] 메모' }])
+  assert.equal((await sj.markConsentFaxed('reg-1')).ok, true)
+  assert.deepEqual(rpcCalls.at(-1), ['registration_worker_mark_faxed', { p_registration_id: 'reg-1' }])
+  // 메모를 안 넘기면 p_note=null (기존 메모 유지)
+  await sj.markRegistrationDone(reg)
+  assert.equal(rpcCalls.at(-1)[1].p_note, null)
+
+  // RPC 가 false(남의 요청이라 바뀌지 않음) → 조용한 성공이 아니라 실패
+  rpcData = false
+  const denied = await sj.markRegistrationDone(reg, 'x')
+  assert.equal(denied.ok, false)
+  assert.match(denied.error, /바뀐 요청이 없습니다/) 
+  assert.equal((await sj.markRegistrationNote('reg-1', '메모')).ok, false)
+  assert.equal((await sj.markConsentFaxed('reg-1')).ok, false)
+  assert.equal((await sj.markRegistrationDone(reg, 'x')).rowDone, undefined)
+
+  // 42501 → 권한 안내
+  rpcError = { code: '42501', message: 'permission denied' }
+  const forbidden = await sj.markRegistrationNote('reg-1', '메모')
+  assert.equal(forbidden.ok, false)
+  assert.match(forbidden.error, /본인 또는 대표·관리자·총무/)
+
+  // RPC 가 아직 없는 DB(42883/PGRST202) → 기존 표 UPDATE 로 내려가되 0행이면 실패로 본다
+  for (const code of ['42883', 'PGRST202']) {
+    const zeroClient = {
+      rpc: async () => ({ data: null, error: { code, message: 'Could not find the function' } }),
+      auth: { getSession: async () => ({ data: { session: { user: { id: 'staff-a' } } } }) },
+      storage: { from: () => ({}) },
+      from: () => {
+        const chain = {
+          select() { return chain },
+          update() { return chain },
+          eq() { return chain },
+          order() { return chain },
+          limit() { return chain },
+          maybeSingle: async () => ({ data: { registered_insurers: [] }, error: null }),
+          then: (ok) => ok({ data: [], error: null })
+        }
+        return chain
+      }
+    }
+    const fb = createSjClient({ client: zeroClient, dryRun: false, staffId: 'staff-a', functionsUrl: 'http://x', anonKey: 'k' })
+    const note = await fb.markRegistrationNote('reg-1', '메모')
+    assert.equal(note.ok, false, `${code}: 0행 UPDATE 는 실패로 반환`)
+    assert.match(note.error, /바뀐 요청이 없습니다/)
+    const faxed = await fb.markConsentFaxed('reg-1')
+    assert.equal(faxed.ok, false)
+    const done0 = await fb.markRegistrationDone(reg, '완료')
+    assert.equal(done0.ok, false)
+    assert.match(done0.error, /바뀐 고객이 없습니다/)
+  }
+})
+
 test('PC 이름 — WORKER_NAME 이 없으면 컴퓨터 이름을 쓰고, 깨진 표시는 빈 것으로 본다', () => {
   assert.equal(parseWorkerName(' 사무실  노트북\n', 'DESKTOP-1'), '사무실 노트북')
   assert.equal(parseWorkerName('', 'DESKTOP-1'), 'DESKTOP-1')
   assert.equal(parseWorkerName('가'.repeat(50), 'x').length, 30)
   assert.equal(loadConfig({ WORKER_NAME: '집' }, { baseDir: root }).workerName, '집')
   for (const broken of [null, '', '{', '[]', '"x"', '{"holder":{}}']) assert.equal(parseWorkerSlot(broken).holder, null)
+})
+
+// ═══════════════════════════════════════════════════════════════════
+// 12) 엔팩스(EnFax) PC 웹 발송 모드 — 기본 꺼짐 · 확인 후 발송
+// ═══════════════════════════════════════════════════════════════════
+
+test('KB_FAX_MODE 파싱 — 기본 none · enfax · solapi · 모르는 값은 none', () => {
+  assert.equal(parseFaxMode(undefined), 'none')
+  assert.equal(parseFaxMode(''), 'none')
+  assert.equal(parseFaxMode('none'), 'none')
+  assert.equal(parseFaxMode('enfax'), 'enfax')
+  assert.equal(parseFaxMode(' ENFAX '), 'enfax')
+  assert.equal(parseFaxMode('solapi'), 'solapi')
+  assert.equal(parseFaxMode('SOLAPI'), 'solapi')
+  assert.equal(parseFaxMode('enfaxx'), 'none', '오타는 발송 안 함(none)으로 본다')
+  assert.equal(parseFaxMode('true'), 'none')
+})
+
+test('엔팩스 설정 기본값 — KB_FAX_MODE=none · 발신번호 031-601-8448 · 전용 프로필 · confirmBeforeSend=true', () => {
+  const baseDir = join(bundleDir, 'worker-enfax-base')
+  const off = loadConfig({}, { baseDir })
+  assert.equal(off.faxMode, 'none', 'KB_FAX_MODE 기본은 발송 안 함(none)')
+  assert.equal(off.enfax.loginId, '')
+  assert.equal(off.enfax.loginPassword, '')
+  assert.equal(off.enfax.senderNumber, '031-601-8448', '비우면 엔팩스 기본 발신번호')
+  assert.equal(off.enfax.chromeProfileDir, join(baseDir, '.chrome-profile-enfax'))
+  assert.equal(off.enfax.confirmBeforeSend, true, '수동 확인 게이트 기본 ON')
+  // KB 프로필과 분리된 전용 프로필
+  assert.notEqual(off.enfax.chromeProfileDir, off.profileDir)
+
+  // 발신번호를 비워도 기본값, 다른 번호는 그대로
+  assert.equal(loadConfig({ ENFAX_SENDER_NUMBER: '   ' }, { baseDir }).enfax.senderNumber, '031-601-8448')
+  assert.equal(loadConfig({ ENFAX_SENDER_NUMBER: '051-123-4567' }, { baseDir }).enfax.senderNumber, '051-123-4567')
+
+  const on = loadConfig(
+    {
+      KB_FAX_MODE: 'enfax',
+      ENFAX_LOGIN_ID: ' enfax-id ',
+      ENFAX_LOGIN_PASSWORD: 'super-secret-pw',
+      ENFAX_SENDER_NUMBER: '',
+      ENFAX_CHROME_PROFILE_DIR: './my-enfax-profile',
+      ENFAX_CONFIRM_BEFORE_SEND: 'false'
+    },
+    { baseDir }
+  )
+  assert.equal(on.faxMode, 'enfax')
+  assert.equal(on.enfax.loginId, 'enfax-id')
+  assert.equal(on.enfax.loginPassword, 'super-secret-pw')
+  assert.equal(on.enfax.senderNumber, '031-601-8448')
+  assert.equal(on.enfax.chromeProfileDir, join(baseDir, 'my-enfax-profile'))
+  assert.equal(on.enfax.confirmBeforeSend, false, 'ENFAX_CONFIRM_BEFORE_SEND=false 일 때만 자동 클릭')
+
+  // 대소문자·공백도 해석
+  assert.equal(loadConfig({ ENFAX_CONFIRM_BEFORE_SEND: ' TRUE ' }, { baseDir }).enfax.confirmBeforeSend, true)
+  assert.equal(loadConfig({ ENFAX_CONFIRM_BEFORE_SEND: '0' }, { baseDir }).enfax.confirmBeforeSend, false)
+  assert.equal(loadConfig({ ENFAX_CONFIRM_BEFORE_SEND: '아무값' }, { baseDir }).enfax.confirmBeforeSend, true)
+
+  // describeConfig — 비밀번호 원문 없이 설정 여부만(마스킹 요약)
+  const summary = describeConfig(on)
+  assert.match(summary, /팩스모드=enfax/)
+  assert.match(summary, /엔팩스ID=설정됨/)
+  assert.match(summary, /엔팩스비밀번호=설정됨\(마스킹\)/)
+  assert.match(summary, /엔팩스발신번호=031-601-8448/)
+  assert.equal(summary.includes('super-secret-pw'), false, '비밀번호는 요약에 절대 나오지 않는다')
+  assert.equal(describeConfig(off).includes('엔팩스비밀번호='), false, '모드가 none 이면 엔팩스 항목을 늘어놓지 않는다')
+  assert.match(describeConfig(off), /팩스모드=none/)
+})
+
+test('faxGate 3모드 — none 은 아무것도 안 보내고, solapi 는 기존 솔라피, enfax 는 autoFax+DRY_RUN=false 일 때만', async () => {
+  const solapiCalls = []
+  const enfaxCalls = []
+  const fakeSj = {
+    sendConsentFaxSolapi: async (input) => {
+      solapiCalls.push(input)
+      return { ok: true, submissionId: 'sub-1', target: input.target }
+    }
+  }
+  const fakeEnfax = async (args) => {
+    enfaxCalls.push(args)
+    return { ok: true, detail: '발송 완료', via: 'manual' }
+  }
+  const insurer = { key: 'kb손해', name: 'KB손해보험', target: 'KB손해보험 고객등록동의서', autoFax: true }
+  const enfaxCfg = {
+    loginId: 'enfax-id',
+    loginPassword: 'enfax-pw-secret',
+    senderNumber: '031-601-8448',
+    chromeProfileDir: '/tmp/cp',
+    confirmBeforeSend: true
+  }
+  const input = { pdfBytes: new Uint8Array([1]), fileName: 'KB손해보험고객등록동의서_홍길동.pdf' }
+
+  // ① none — autoFax=true · DRY_RUN=false 여도 발송하지 않는다 (기본)
+  const none = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'none',
+    dryRun: false,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/a.pdf',
+    logDir: '/tmp/logs',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.deepEqual({ attempted: none.attempted, skipped: none.skipped }, { attempted: false, skipped: 'mode_none' })
+  assert.equal(solapiCalls.length + enfaxCalls.length, 0)
+  // faxMode 생략도 none(안전 기본값)
+  const omitted = await sendConsentFaxIfEnabled({ sj: fakeSj, insurer, input })
+  assert.equal(omitted.skipped, 'mode_none')
+
+  // ② solapi — autoFax=false 면 건너뛰고, true 면 솔라피만 호출(enfax 호출 없음)
+  const solOff = await sendConsentFaxIfEnabled({ sj: fakeSj, insurer: { ...insurer, autoFax: false }, faxMode: 'solapi', input })
+  assert.equal(solOff.skipped, 'auto_fax_off')
+  const solOn = await sendConsentFaxIfEnabled({ sj: fakeSj, insurer, faxMode: 'solapi', input })
+  assert.equal(solOn.attempted, true)
+  assert.equal(solOn.result.ok, true)
+  assert.equal(solapiCalls.length, 1)
+  assert.equal(enfaxCalls.length, 0, 'solapi 모드에서는 엔팩스를 부르지 않는다')
+
+  // ③ enfax — autoFax=false → auto_fax_off
+  const enOff = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer: { ...insurer, autoFax: false },
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    dryRun: false,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/a.pdf',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.equal(enOff.skipped, 'auto_fax_off')
+  // ③-1 enfax — DRY_RUN=true(기본) 또는 생략이면 실발송 안 함
+  const enDry = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    dryRun: true,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/a.pdf',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.equal(enDry.skipped, 'dry_run')
+  const enDryOmitted = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/a.pdf',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.equal(enDryOmitted.skipped, 'dry_run', 'dryRun 생략 시 안전하게 발송 안 함')
+  assert.equal(enfaxCalls.length, 0)
+
+  // ③-2 enfax — 공식 접수 FAX 번호가 없으면 보내지 않는다
+  const enNoFax = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '',
+    faxMode: 'enfax',
+    dryRun: false,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/a.pdf',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.deepEqual({ attempted: enNoFax.attempted, skipped: enNoFax.skipped }, { attempted: false, skipped: 'no_fax_target' })
+  assert.equal(enfaxCalls.length, 0)
+
+  // ③-3 enfax — PDF 경로가 없으면 실패로 돌려주고 부르지 않는다
+  const enNoPdf = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    dryRun: false,
+    enfax: enfaxCfg,
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.equal(enNoPdf.attempted, true)
+  assert.equal(enNoPdf.result.ok, false)
+  assert.equal(enfaxCalls.length, 0)
+
+  // ③-4 enfax — 모든 조건이 맞을 때만 엔팩스 1회 호출 (솔라피는 그대로 1회)
+  const enOn = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    dryRun: false,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/KB.pdf',
+    logDir: '/tmp/logs',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.equal(enOn.attempted, true)
+  assert.equal(enOn.result.ok, true)
+  assert.equal(enOn.result.target, 'KB손해보험 고객등록동의서')
+  assert.equal(enOn.result.fax, '0505-136-4943')
+  assert.equal(solapiCalls.length, 1, 'enfax 모드에서는 솔라피를 부르지 않는다')
+  assert.equal(enfaxCalls.length, 1)
+  const call = enfaxCalls[0]
+  assert.equal(call.pdfPath, '/tmp/out/KB.pdf')
+  assert.equal(call.receiverNumber, '0505-136-4943')
+  assert.equal(call.receiverName, 'KB손해보험')
+  assert.equal(call.subject, 'KB손해보험 고객등록동의서')
+  assert.ok(call.subject.length <= 30 && call.title.length <= 30)
+  assert.equal(call.config, enfaxCfg)
+  assert.equal(call.logDir, '/tmp/logs')
+  assert.equal(JSON.stringify(call).includes('홍길동'), false, '고객 이름은 넘기지 않는다')
+
+  // ③-5 enfax 실패 — { ok:false, detail } 이 게이트 결과 error 로 전달된다
+  const failing = async () => ({ ok: false, detail: '알림창: 발송문서를 첨부해주세요' })
+  const enFail = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    dryRun: false,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/KB.pdf',
+    sendEnfax: failing,
+    input
+  })
+  assert.equal(enFail.attempted, true)
+  assert.equal(enFail.result.ok, false)
+  assert.match(enFail.result.error, /발송문서를 첨부해주세요/)
+  assert.equal(solapiCalls.length, 1)
+})
+
+test('enfaxSender 도우미 — 30자 제목 · 완료/실패 문구 구분 · 보안로그인 안내 · 비밀번호 로그 금지', async () => {
+  assert.equal(clipEnfaxTitle('  KB손해보험   고객등록동의서  '), 'KB손해보험 고객등록동의서')
+  assert.equal(clipEnfaxTitle('가'.repeat(50)).length, 30)
+  assert.equal(clipEnfaxTitle(null), '')
+  assert.equal(ENFAX_ORIGIN, 'https://www.enfax.com')
+  assert.equal(isEnfaxLoginUrl('https://www.enfax.com/common/login?x=1'), true)
+  assert.equal(isEnfaxLoginUrl('https://www.enfax.com/fax/view/send'), false)
+  assert.equal(isEnfaxSendUrl('https://www.enfax.com/fax/view/send'), true)
+
+  assert.equal(isEnfaxCompleteMessage('발송이 완료되었습니다. 전송결과에서 발송내역을 확인하실 수 있습니다.'), true)
+  assert.equal(isEnfaxCompleteMessage('정상적으로 접수되었습니다'), true)
+  assert.equal(isEnfaxCompleteMessage('발송 하시겠습니까?'), false, '확인 질문은 완료가 아니다')
+  assert.equal(isEnfaxCompleteMessage('발송문서를 첨부해주세요'), false)
+  assert.equal(isEnfaxFailureMessage('발송문서를 첨부해주세요'), true)
+  assert.equal(isEnfaxFailureMessage('변환을 실패하였습니다.'), true)
+  assert.equal(isEnfaxFailureMessage('발송이 완료되었습니다'), false)
+  assert.equal(isSecurityLoginPrompt('휴대폰으로 받은 인증번호를 입력해주세요'), true)
+  assert.equal(isSecurityLoginPrompt('아이디를 입력해주세요'), false)
+
+  // 브라우저 없이(Playwright stub) — PDF 가 없으면 브라우저를 띄우지 않고 실패를 돌려준다
+  const logger = createLogger({ prefix: 'KB' })
+  const res = await sendEnfaxFax({
+    pdfPath: join(bundleDir, '없는파일.pdf'),
+    receiverNumber: '0505-136-4943',
+    receiverName: 'KB손해보험',
+    subject: 'KB손해보험 고객등록동의서',
+    config: {
+      loginId: 'enfax-id',
+      loginPassword: 'enfax-pw-secret',
+      senderNumber: '031-601-8448',
+      chromeProfileDir: join(bundleDir, 'cp'),
+      confirmBeforeSend: true
+    },
+    logDir: join(bundleDir, 'logs'),
+    logger
+  })
+  assert.equal(res.ok, false)
+  assert.match(res.detail, /PDF/)
+  assert.equal(logger.lines.join('\n').includes('enfax-pw-secret'), false)
+
+  // 소스 불변식 — 확인 게이트(기본)가 켜져 있으면 #btnSendFax 클릭은 자동 모드 블록에만 있다
+  const src = await readFile(resolve(root, 'workers/kb-automation/src/enfaxSender.ts'), 'utf8')
+  const gateIdx = src.indexOf('if (cfg.confirmBeforeSend)')
+  const clickLocator = src.indexOf("page.locator('#btnSendFax')")
+  const clickCall = src.indexOf('await sendBtn.click()')
+  assert.ok(gateIdx >= 0 && clickLocator > gateIdx && clickCall > clickLocator, 'confirmBeforeSend 분기 뒤에만 [팩스보내기] 클릭이 있다')
+  assert.match(src, /process\.once\('SIGINT'/, '사람 확인 대기 중 Ctrl+C 로 취소할 수 있다')
+  assert.match(src, /enfax-failure-/, '실패 스크린샷을 logs/ 에 저장한다')
+  assert.match(src, /if \(isEnfaxLoginUrl\(page\.url\(\)\)\) \{\s*await page\s*\.locator\('#userPwd'\)\s*\.fill\(''\)/, '로그인 화면 스크린샷 전에는 비밀번호 칸을 비운다')
 })
