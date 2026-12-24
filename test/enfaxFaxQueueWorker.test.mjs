@@ -518,7 +518,7 @@ test('sjClient 대기열 연결 — rpc 선점/마감 · Storage download · 권
       throw new Error('이 테스트에서는 from 을 쓰지 않는다')
     }
   }
-  const sj = createSjClient({ client, dryRun: false, functionsUrl: 'http://x', anonKey: 'k' })
+  const sj = createSjClient({ client, dryRun: false, staffId: 'u-1', functionsUrl: 'http://x', anonKey: 'k' })
 
   const claimed = await sj.claimEnfaxQueue('claim', '사무실PC')
   assert.equal(claimed.id, ITEM_ID)
@@ -547,15 +547,16 @@ test('sjClient 대기열 연결 — rpc 선점/마감 · Storage download · 권
   assert.equal(await sjDone.claimEnfaxQueue('claim', 'PC'), null)
   assert.equal(await sjDone.finishEnfaxQueue(ITEM_ID, 'sent', 'x'), false)
 
-  // 권한 오류(42501)는 대표·관리자 계정 안내로 바꾼다
+  // 권한 오류(42501)는 안내 문구로 바꾼다 — 선점은 재직 직원이면 자기 요청만, 마감은 요청자 본인 또는 대표·관리자·총무
   const sjForbidden = createSjClient({
     client: { ...client, rpc: async () => ({ data: null, error: { code: '42501', message: 'permission denied' } }) },
     dryRun: false,
+    staffId: 'u-1',
     functionsUrl: 'http://x',
     anonKey: 'k'
   })
-  await assert.rejects(() => sjForbidden.claimEnfaxQueue('claim', 'PC'), /대표·관리자·총무 계정 필요/)
-  await assert.rejects(() => sjForbidden.finishEnfaxQueue(ITEM_ID, 'sent', 'x'), /대표·관리자·총무 계정 필요/)
+  await assert.rejects(() => sjForbidden.claimEnfaxQueue('claim', 'PC'), /재직 직원 계정으로 로그인 필요/)
+  await assert.rejects(() => sjForbidden.finishEnfaxQueue(ITEM_ID, 'sent', 'x'), /요청한 본인 또는 대표·관리자·총무 계정 필요/)
 })
 
 test('sjClient 대기열 — pending 목록 조회(listPendingEnfaxQueue)는 kind·status 로 걸러 최신 서버 행을 매핑한다', async () => {
@@ -593,7 +594,7 @@ test('sjClient 대기열 — pending 목록 조회(listPendingEnfaxQueue)는 kin
     from: (t) => (calls.push(['from', t]), chain),
     storage: { from: () => ({ upload: async () => ({}) }) }
   }
-  const sj = createSjClient({ client, dryRun: true, functionsUrl: 'http://x', anonKey: 'k' })
+  const sj = createSjClient({ client, dryRun: true, staffId: 'u-1', functionsUrl: 'http://x', anonKey: 'k' })
   const rows = await sj.listPendingEnfaxQueue('claim', 50)
   assert.equal(rows.length, 1)
   assert.equal(rows[0].id, ITEM_ID)
@@ -601,7 +602,11 @@ test('sjClient 대기열 — pending 목록 조회(listPendingEnfaxQueue)는 kin
   assert.deepEqual(calls[1], ['select', '*'])
   assert.deepEqual(calls[2], ['eq', 'kind', 'claim'])
   assert.deepEqual(calls[3], ['eq', 'status', 'pending'])
-  assert.deepEqual(calls[5], ['limit', 20], 'limit 은 최대 20으로 제한')
+  assert.deepEqual(calls[4], ['eq', 'requested_by', 'u-1'], '미리보기 목록도 본인 요청만')
+  assert.deepEqual(calls[6], ['limit', 20], 'limit 은 최대 20으로 제한')
+  // staffId 없이 조회하면 거부(남의 요청 PDF 를 내려받지 않게)
+  const noStaff = createSjClient({ client, dryRun: true, functionsUrl: 'http://x', anonKey: 'k' })
+  await assert.rejects(() => noStaff.listPendingEnfaxQueue('claim', 5), /직원 ID\(staff_id\)/)
 })
 
 test('저장소 기본값 파일 — .env.example 은 DRY_RUN=true · KB_FAX_MODE=none · ENFAX_CONFIRM_BEFORE_SEND=true 그대로다', () => {

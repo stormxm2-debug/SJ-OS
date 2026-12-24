@@ -137,6 +137,9 @@ const {
   parseWorkerSlot,
   parseWorkerName,
   WORKER_SLOT_KEY,
+  WORKER_SLOT_PREFIX,
+  workerSlotKey,
+  mapKbRegistrationRow,
   registrationInsurerDef,
   registrationInsurerFromTarget,
   registrationInsurerBySlug,
@@ -290,16 +293,21 @@ function makeFakeSupabase({ ops, customers = { registered_insurers: ['삼성화�
     single: { claim_fax_submissions: { id: 'sub-1' } }
   }
   function builder(table) {
+    let op = null
+    let sawSelectAfterWrite = false
     const api = {
       select(cols) {
         record.push({ op: 'select', table, cols })
+        if (op === 'update' || op === 'insert') sawSelectAfterWrite = true
         return api
       },
       insert(row) {
+        op = 'insert'
         record.push({ op: 'insert', table, row })
         return api
       },
       update(patch) {
+        op = 'update'
         record.push({ op: 'update', table, patch })
         return api
       },
@@ -316,7 +324,9 @@ function makeFakeSupabase({ ops, customers = { registered_insurers: ['삼성화�
       maybeSingle: async () => ({ data: dataset.maybe[table] ?? null, error: null }),
       single: async () => ({ data: dataset.single[table] ?? null, error: null }),
       then(resolveP, rejectP) {
-        return Promise.resolve({ data: null, error: null }).then(resolveP, rejectP)
+        // `.update(...).select('id')` — 바뀐 행 1건을 돌려준다(0행이면 권한 없음으로 보는 검사용)
+        const data = sawSelectAfterWrite ? [{ id: 'row-1' }] : null
+        return Promise.resolve({ data, error: null }).then(resolveP, rejectP)
       }
     }
     return api
@@ -522,6 +532,9 @@ test('waitForFreshOtp — 빈 응답 후 새 OTP 수신 시 반환, 코드는 �
         select() {
           return api
         },
+        eq() {
+          return api
+        },
         gte() {
           return api
         },
@@ -550,6 +563,7 @@ test('waitForFreshOtp — 빈 응답 후 새 OTP 수신 시 반환, 코드는 �
   const sj = createSjClient({
     client,
     dryRun: true,
+    staffId: 'staff-a',
     functionsUrl: 'https://example.invalid/functions/v1',
     anonKey: 'anon',
     now: () => new Date(OTP_BASE),
@@ -568,8 +582,9 @@ test('waitForFreshOtp — 빈 응답 후 새 OTP 수신 시 반환, 코드는 �
   assert.equal(sinkLines.join('\n').includes('654321'), false)
   // 타임아웃 시 null
   const sjEmpty = createSjClient({
-    client: { ...client, from: () => ({ select() { return this }, gte() { return this }, gt() { return this }, order() { return this }, limit() { return this }, then: (r) => Promise.resolve({ data: [], error: null }).then(r) }) },
+    client: { ...client, from: () => ({ select() { return this }, eq() { return this }, gte() { return this }, gt() { return this }, order() { return this }, limit() { return this }, then: (r) => Promise.resolve({ data: [], error: null }).then(r) }) },
     dryRun: true,
+    staffId: 'staff-a',
     functionsUrl: 'https://example.invalid/functions/v1',
     anonKey: 'anon',
     now: () => new Date(OTP_BASE),
@@ -593,6 +608,9 @@ test('waitForFreshOtp — insurer 를 주면 그 보험사 OTP만 반환(다른 
         select(sql) {
           // insurer 필터에 필요한 컬럼(insurer·sender)을 실제로 select 하는지 확인
           assert.ok(String(sql).includes('insurer') && String(sql).includes('sender'))
+          return api
+        },
+        eq() {
           return api
         },
         gte() {
@@ -619,6 +637,7 @@ test('waitForFreshOtp — insurer 를 주면 그 보험사 OTP만 반환(다른 
     createSjClient({
       client,
       dryRun: true,
+      staffId: 'staff-a',
       functionsUrl: 'https://example.invalid/functions/v1',
       anonKey: 'anon',
       now: () => new Date(OTP_BASE),
@@ -1571,7 +1590,7 @@ test('겹침 방지 — 표시를 못 남기면 시험 모드는 계속하고 �
     assert.equal(await live.lease.begin(), false)
     assert.equal(await live.lease.confirm(), false)
     assert.match(live.logs.join(), /두 번 보내지 않도록 멈춥니다/)
-    if (problem === 'readOnly') assert.match(live.logs.join(), /대표·관리자 계정 필요/)
+    if (problem === 'readOnly') assert.match(live.logs.join(), /재직 직원 계정으로 로그인 필요/)
     server[problem] = false
     assert.equal(await live.lease.myTurn(), true, '풀리면 다음 확인 때 다시 일한다')
   }
@@ -1587,9 +1606,10 @@ test('겹침 방지 — 팩스 직전에 서버를 확인하지 못하면 실제
   assert.equal(await pc.lease.confirm(), true)
 })
 
-test('겹침 방지 — 서버 표시는 읽은 값 그대로일 때만 쓰고, DRY_RUN 에서도 쓰며, 고객 정보는 없다', async () => {
+test('겹침 방지 — 서버 표시는 회원별 키로 읽은 값 그대로일 때만 쓰고, DRY_RUN 에서도 쓰며, 고객 정보는 없다', async () => {
   const calls = []
-  let updated = [{ key: WORKER_SLOT_KEY }]
+  const myKey = workerSlotKey('user-1')
+  let updated = [{ key: myKey }]
   let insertError = null
   const client = {
     from: (table) => {
@@ -1607,25 +1627,247 @@ test('겹침 방지 — 서버 표시는 읽은 값 그대로일 때만 쓰고, 
     },
     storage: { from: () => ({}) }
   }
-  const sj = createSjClient({ client, dryRun: true, functionsUrl: 'http://x', anonKey: 'k' })
+  const sj = createSjClient({ client, dryRun: true, staffId: 'user-1', functionsUrl: 'http://x', anonKey: 'k' })
   assert.deepEqual(await sj.readWorkerSlot(), { exists: true, value: 'v0' })
+  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', myKey]], '회원별 키(registration_worker_slot:<staff_id>)로 읽는다')
   assert.equal(await sj.writeWorkerSlot({ exists: true, value: 'v0' }, 'v1'), true)
-  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', WORKER_SLOT_KEY], ['eq', 'value', 'v0']])
+  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', myKey], ['eq', 'value', 'v0']])
   updated = []
   assert.equal(await sj.writeWorkerSlot({ exists: true, value: null }, 'v1'), false)
-  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', WORKER_SLOT_KEY], ['is', 'value', null]])
+  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', myKey], ['is', 'value', null]])
   assert.equal(await sj.writeWorkerSlot({ exists: false, value: null }, 'v1'), true)
+  assert.equal(calls.at(-1).insert.key, myKey, '새 회원별 락 행도 자기 키로 만든다')
   insertError = { code: '23505', message: 'duplicate' }
   assert.equal(await sj.writeWorkerSlot({ exists: false, value: null }, 'v1'), false)
   insertError = { code: '42501', message: 'row-level security' }
-  await assert.rejects(sj.writeWorkerSlot({ exists: false, value: null }, 'v1'), /대표·관리자 계정 필요/)
+  await assert.rejects(sj.writeWorkerSlot({ exists: false, value: null }, 'v1'), /재직 직원 계정으로 로그인 필요/)
   assert.ok(calls.every((c) => c.table === 'app_settings'))
+
+  // staffId 가 없으면 회원별 락 키를 만들 수 없어 조회/저장을 거부한다(남의 락에 붙지 않게)
+  const noStaff = createSjClient({ client: explodingClient(), dryRun: true, functionsUrl: 'http://x', anonKey: 'k' })
+  await assert.rejects(() => noStaff.readWorkerSlot(), /직원 ID\(staff_id\)/)
+  await assert.rejects(() => noStaff.writeWorkerSlot({ exists: false, value: null }, 'v1'), /직원 ID\(staff_id\)/)
 
   const server = makeSlotServer()
   await makePc(server, '집', newClock()).lease.begin()
   const saved = JSON.parse(server.row.value)
   assert.deepEqual(Object.keys(saved).sort(), ['beat', 'busy', 'holder', 'next', 'v'])
   assert.deepEqual(Object.keys(saved.holder).sort(), ['id', 'name', 'since'])
+})
+
+test('회원별 락 키 — workerSlotKey(staffId) 로 분리되고, 다른 회원의 워커는 서로 끄지 않는다', async () => {
+  assert.equal(workerSlotKey('staff-a'), 'registration_worker_slot:staff-a')
+  assert.equal(WORKER_SLOT_PREFIX, 'registration_worker_slot')
+  assert.notEqual(workerSlotKey('staff-a'), workerSlotKey('staff-b'))
+  assert.notEqual(workerSlotKey('staff-a'), WORKER_SLOT_KEY, '옛 공용 키를 쓰지 않는다')
+  assert.throws(() => workerSlotKey('  '), /직원 ID\(staff_id\)/)
+
+  // 회원별 키마다 따로 CAS 하는 서버
+  const rows = new Map()
+  const clock = newClock()
+  const storeFor = (staffId) => {
+    const key = workerSlotKey(staffId)
+    return {
+      async readWorkerSlot() {
+        await null
+        return { exists: rows.has(key), value: rows.has(key) ? rows.get(key) : null }
+      },
+      async writeWorkerSlot(prev, value) {
+        await null
+        const exists = rows.has(key)
+        const cur = exists ? rows.get(key) : null
+        if (prev.exists !== exists || prev.value !== cur) return false
+        rows.set(key, value)
+        return true
+      }
+    }
+  }
+  const pc = (staffId, name) =>
+    createWorkerLease({ store: storeFor(staffId), name, staffId, dryRun: true, logger: { info: () => undefined, warn: () => undefined, error: () => undefined }, now: () => clock.ms, beatMs: 1_000_000 })
+
+  const a1 = pc('staff-a', 'A집')
+  const b1 = pc('staff-b', 'B집')
+  assert.equal(await a1.myTurn(), true)
+  assert.equal(await b1.myTurn(), true, 'B 회원이 워커를 켜도 A 와 별개로 일한다')
+  const a2 = pc('staff-a', 'A노트북')
+  assert.equal(await a2.myTurn(), true)
+  assert.equal(await a1.myTurn(), false, '같은 회원 A 의 두 PC 끼리만 한 대가 일한다')
+  assert.equal(a1.isResting(), true)
+  assert.equal(await b1.myTurn(), true, 'A 의 두 번째 PC 가 켜져도 B 는 계속 일한다')
+  assert.equal(b1.isResting(), false)
+  assert.deepEqual([...rows.keys()].sort(), ['registration_worker_slot:staff-a', 'registration_worker_slot:staff-b'])
+})
+
+// ═══════════════════════════════════════════════════════════════════
+// 13) 회원별 격리 — 본인 요청 · 본인 OTP · 본인 요청만 갱신
+// ═══════════════════════════════════════════════════════════════════
+
+test('회원별 격리 — 대기 목록은 본인 staff_id 만 조회·반환하고, staffId 없으면 조회를 거부한다', async () => {
+  const filters = []
+  let selected = ''
+  const rows = [
+    { id: 'reg-a', staff_id: 'staff-a', customer_id: 'c1', insurers: ['KB손해보험'], status: 'requested', requested_at: '2026-12-24T00:00:00Z', customer: { id: 'c1', name: 'A고객' } },
+    { id: 'reg-b', staff_id: 'staff-b', customer_id: 'c2', insurers: ['KB손해보험'], status: 'requested', requested_at: '2026-12-24T00:01:00Z', customer: { id: 'c2', name: 'B고객' } },
+    { id: 'reg-a2', staff_id: 'staff-a', customer_id: 'c3', insurers: ['삼성화재'], status: 'requested', requested_at: '2026-12-24T00:02:00Z', customer: { id: 'c3', name: 'A고객2' } }
+  ]
+  const chain = {
+    select(cols) {
+      selected = String(cols)
+      return chain
+    },
+    eq(col, val) {
+      filters.push([col, val])
+      return chain
+    },
+    order() {
+      return chain
+    },
+    limit() {
+      return chain
+    },
+    then(ok) {
+      return ok({ data: rows, error: null })
+    }
+  }
+  const client = { from: (t) => (assert.equal(t, 'customer_registrations'), chain), storage: { from: () => ({}) } }
+  const sj = createSjClient({ client, dryRun: true, staffId: 'staff-a', functionsUrl: 'http://x', anonKey: 'k' })
+  const kb = await sj.fetchPendingKbRegistrations()
+  assert.match(selected, /staff_id/, 'staff_id 컬럼을 실제로 select 한다')
+  assert.ok(filters.some(([c, v]) => c === 'staff_id' && v === 'staff-a'), '.eq(\'staff_id\', 내 id) 필수')
+  assert.ok(filters.some(([c, v]) => c === 'status' && v === 'requested'))
+  assert.deepEqual(kb.map((r) => r.id), ['reg-a'], '다른 회원(B)의 요청은 응답에 섞여 와도 걸러진다')
+  assert.equal(kb[0].staffId, 'staff-a')
+  assert.equal(mapKbRegistrationRow(rows[1]).staffId, 'staff-b')
+
+  // staffId 없이 조회하면 남의 요청을 집을 수 있으므로 거부한다
+  const noStaff = createSjClient({ client: explodingClient(), dryRun: true, functionsUrl: 'http://x', anonKey: 'k' })
+  await assert.rejects(() => noStaff.fetchPendingKbRegistrations(), /직원 ID\(staff_id\)/)
+  await assert.rejects(() => noStaff.fetchRequestedRegistrations(), /직원 ID\(staff_id\)/)
+})
+
+test('회원별 격리 — OTP 는 본인 staff_id 것만 집고(남의 OTP 가 더 최신이어도 제외), staffId 없으면 거부한다', async () => {
+  const filters = []
+  let selected = ''
+  const sinceIso = new Date(OTP_BASE - 60_000).toISOString()
+  const rows = [
+    { ...otpRow('other-newest', '999999', -1, 180), staff_id: 'staff-b', insurer: 'KB손해보험', sender: '문자' },
+    { ...otpRow('mine', '123456', -5, 180), staff_id: 'staff-a', insurer: 'KB손해보험', sender: '문자' },
+    { ...otpRow('mine-db', '888888', -20, 180), staff_id: 'staff-b', insurer: 'KB손해보험', sender: '문자' }
+  ]
+  const chain = {
+    select(cols) {
+      selected = String(cols)
+      return chain
+    },
+    eq(col, val) {
+      filters.push([col, val])
+      return chain
+    },
+    gte() {
+      return chain
+    },
+    gt() {
+      return chain
+    },
+    order() {
+      return chain
+    },
+    limit() {
+      return chain
+    },
+    then(ok) {
+      return ok({ data: rows, error: null })
+    }
+  }
+  const client = { from: (t) => (assert.equal(t, 'otp_codes'), chain), storage: { from: () => ({}) } }
+  const sj = createSjClient({ client, dryRun: true, staffId: 'staff-a', functionsUrl: 'http://x', anonKey: 'k', now: () => new Date(OTP_BASE), sleep: async () => undefined })
+  const res = await sj.waitForFreshOtp({ sinceIso, timeoutMs: 0, insurer: 'KB손해보험' })
+  assert.equal(res?.id, 'mine')
+  assert.equal(res?.code, '123456')
+  assert.match(selected, /staff_id/, 'staff_id 를 실제로 select 한다')
+  assert.ok(filters.some(([c, v]) => c === 'staff_id' && v === 'staff-a'), '.eq(\'staff_id\', 내 id) 필수')
+
+  const noStaff = createSjClient({ client: explodingClient(), dryRun: true, functionsUrl: 'http://x', anonKey: 'k', now: () => new Date(OTP_BASE), sleep: async () => undefined })
+  await assert.rejects(() => noStaff.waitForFreshOtp({ sinceIso, timeoutMs: 0 }), /직원 ID\(staff_id\)/)
+})
+
+test('회원별 격리 — 워커 갱신은 SECURITY DEFINER RPC 로 보낸다(메모·팩스 접수·완료+보험사 병합)', async () => {
+  const rpcCalls = []
+  let rpcData = true
+  let rpcError = null
+  const client = {
+    rpc: async (fn, args) => {
+      rpcCalls.push([fn, args])
+      return { data: rpcError ? null : rpcData, error: rpcError }
+    },
+    from: () => {
+      throw new Error('RPC 가 있으면 표를 직접 쓰지 않는다')
+    },
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'staff-a' }, access_token: 't' } } }) },
+    storage: { from: () => ({}) }
+  }
+  const sj = createSjClient({ client, dryRun: false, staffId: 'staff-a', functionsUrl: 'http://x', anonKey: 'k', now: () => new Date('2026-12-24T01:00:00Z') })
+  const reg = { id: 'reg-1', staffId: 'staff-a', customerId: 'cust-1', customerName: '홍길동', insurers: ['KB손해보험'], status: 'requested', requestedAt: '' }
+
+  const done = await sj.markRegistrationDone(reg, '[KB자동화] 완료')
+  assert.equal(done.ok, true)
+  assert.equal(done.rowDone, true)
+  assert.deepEqual(rpcCalls.at(-1), [
+    'registration_worker_mark_done',
+    { p_registration_id: 'reg-1', p_note: '[KB자동화] 완료', p_insurer_name: 'KB손해보험' }
+  ])
+  assert.equal((await sj.markRegistrationNote('reg-1', '[KB자동화] 메모')).ok, true)
+  assert.deepEqual(rpcCalls.at(-1), ['registration_worker_mark_note', { p_registration_id: 'reg-1', p_note: '[KB자동화] 메모' }])
+  assert.equal((await sj.markConsentFaxed('reg-1')).ok, true)
+  assert.deepEqual(rpcCalls.at(-1), ['registration_worker_mark_faxed', { p_registration_id: 'reg-1' }])
+  // 메모를 안 넘기면 p_note=null (기존 메모 유지)
+  await sj.markRegistrationDone(reg)
+  assert.equal(rpcCalls.at(-1)[1].p_note, null)
+
+  // RPC 가 false(남의 요청이라 바뀌지 않음) → 조용한 성공이 아니라 실패
+  rpcData = false
+  const denied = await sj.markRegistrationDone(reg, 'x')
+  assert.equal(denied.ok, false)
+  assert.match(denied.error, /바뀐 요청이 없습니다/) 
+  assert.equal((await sj.markRegistrationNote('reg-1', '메모')).ok, false)
+  assert.equal((await sj.markConsentFaxed('reg-1')).ok, false)
+  assert.equal((await sj.markRegistrationDone(reg, 'x')).rowDone, undefined)
+
+  // 42501 → 권한 안내
+  rpcError = { code: '42501', message: 'permission denied' }
+  const forbidden = await sj.markRegistrationNote('reg-1', '메모')
+  assert.equal(forbidden.ok, false)
+  assert.match(forbidden.error, /본인 또는 대표·관리자·총무/)
+
+  // RPC 가 아직 없는 DB(42883/PGRST202) → 기존 표 UPDATE 로 내려가되 0행이면 실패로 본다
+  for (const code of ['42883', 'PGRST202']) {
+    const zeroClient = {
+      rpc: async () => ({ data: null, error: { code, message: 'Could not find the function' } }),
+      auth: { getSession: async () => ({ data: { session: { user: { id: 'staff-a' } } } }) },
+      storage: { from: () => ({}) },
+      from: () => {
+        const chain = {
+          select() { return chain },
+          update() { return chain },
+          eq() { return chain },
+          order() { return chain },
+          limit() { return chain },
+          maybeSingle: async () => ({ data: { registered_insurers: [] }, error: null }),
+          then: (ok) => ok({ data: [], error: null })
+        }
+        return chain
+      }
+    }
+    const fb = createSjClient({ client: zeroClient, dryRun: false, staffId: 'staff-a', functionsUrl: 'http://x', anonKey: 'k' })
+    const note = await fb.markRegistrationNote('reg-1', '메모')
+    assert.equal(note.ok, false, `${code}: 0행 UPDATE 는 실패로 반환`)
+    assert.match(note.error, /바뀐 요청이 없습니다/)
+    const faxed = await fb.markConsentFaxed('reg-1')
+    assert.equal(faxed.ok, false)
+    const done0 = await fb.markRegistrationDone(reg, '완료')
+    assert.equal(done0.ok, false)
+    assert.match(done0.error, /바뀐 고객이 없습니다/)
+  }
 })
 
 test('PC 이름 — WORKER_NAME 이 없으면 컴퓨터 이름을 쓰고, 깨진 표시는 빈 것으로 본다', () => {

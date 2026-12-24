@@ -46,6 +46,9 @@ import { createWorkerLease, type WorkerLease } from './workerLease'
  *   → (KB_FAX_MODE=solapi·enfax 이고 autoFax: true && DRY_RUN=false 일 때만) 솔라피 또는 엔팩스(PC 크롬)로 팩스 발송 → '승인 대기' 표시
  *   → 같은 확인 주기 안에 enfax_fax_queue 대기열(보험금 청구 · kind='claim')도 하나씩 꺼내 엔팩스로 발송(KB_FAX_MODE=enfax 일 때만)
  *
+ * **회원별 격리** — 워커는 로그인한 직원(본인) 계정의 요청·OTP 만 처리한다. 각 회원이 자기 SJ 계정 +
+ * 자기 보험사 계정 + 자기 엔팩스 계정으로 자기 PC 에서 돌려야 한다(다른 회원 요청을 내 계정으로 처리하지 않음).
+ *
  * 처리 대상은 `insurers.config.json` 의 enabled 보험사(파일이 없으면 기존 .env KB_* + kb-flow.json
  * 으로 KB손해보험 1항목 자동 합성 — 하위 호환).
  * `autoFax` 기본값은 false · KB_FAX_MODE 기본값은 none — 신규 보험사는 동의서 PDF 파일 저장까지.
@@ -626,10 +629,23 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     logger.error(`SJ-OS 연결 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
     return { ctx: null, args, codes: 3 }
   }
-  logger.info(`SJ-OS 연결 완료 (직원 ID ${connected.userId ? connected.userId.slice(0, 8) + '…' : '알 수 없음'})`)
+  if (!connected.userId) {
+    logger.error(
+      'SJ-OS 로그인은 됐지만 직원 ID(staff_id)를 확인하지 못했습니다 — 본인 요청만 처리할 수 없어 임춥니다.'
+    )
+    return { ctx: null, args, codes: 3 }
+  }
+  logger.info(`SJ-OS 연결 완료 (직원 ID ${connected.userId.slice(0, 8)}…)`)
+  logger.info('회원별 격리 — 이 계정으로 올라온 고객등록 요청과 이 계정 폰으로 받은 OTP 만 처리합니다.')
   logger.info(`처리 대상 보험사 ${targets.length}곳: ${targets.map((t) => t.insurer.name).join(', ')}`)
 
-  const lease = createWorkerLease({ store: connected.sj, name: cfg.workerName, dryRun: cfg.dryRun, logger })
+  const lease = createWorkerLease({
+    store: connected.sj,
+    name: cfg.workerName,
+    staffId: connected.userId,
+    dryRun: cfg.dryRun,
+    logger
+  })
   const queue = enfaxQueueGatewayFrom(connected.sj)
   return { ctx: { cfg, logger, sj: connected.sj, lease, queue, targets }, args, codes: null }
 }

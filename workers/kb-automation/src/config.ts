@@ -46,7 +46,7 @@ export interface WorkerConfig {
   enfax: EnfaxConfig
   supabaseUrl: string
   supabaseAnonKey: string
-  /** SJ-OS 로그인 휴대폰 번호 — 직원 계정은 휴대폰 번호로 만들어진다. */
+  /** SJ-OS 로그인 휴대폰 번호 — 본인 직원 계정(각자 자기 계정으로 자기 요청·자기 OTP 만 처리). */
   staffPhone: string
   /** 이메일 계정이 따로 있을 때만 사용 (staffPhone 이 있으면 무시). */
   staffEmail: string
