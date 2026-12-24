@@ -1,6 +1,7 @@
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { fitClaimText } from './pdfTextLayout'
+import { ProtectedPdfError } from './pdfProtection'
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore — vite 에셋(?url) 임포트
 import koreanFontUrl from '@renderer/assets/fonts/NanumGothic-Regular.ttf?url'
@@ -104,9 +105,10 @@ export async function loadPdfjs(): Promise<typeof import('pdfjs-dist')> {
   return pdfjs
 }
 
-/** 원본 PDF 위에 입력 항목들을 그려 새 PDF 바이트를 만든다. */
+/** 원본 PDF 위에 입력 항목들을 그려 새 PDF 바이트를 만든다. 보안(암호화) PDF면 ProtectedPdfError. */
 export async function fillPdf(original: ArrayBuffer, items: FillItem[]): Promise<Uint8Array> {
   const doc = await PDFDocument.load(original, { ignoreEncryption: true })
+  if (doc.isEncrypted) throw new ProtectedPdfError()
   let font: Awaited<ReturnType<typeof doc.embedFont>> | undefined
   if (items.some((i) => i.kind === 'text' && (i.text ?? '').trim())) {
     doc.registerFontkit(fontkit)
@@ -231,11 +233,12 @@ function drawBoxGridText(
   }
 }
 
-/** 여러 PDF를 순서대로 한 파일로 합친다. */
+/** 여러 PDF를 순서대로 한 파일로 합친다. 보안(암호화) PDF가 섞이면 ProtectedPdfError. */
 export async function mergePdfs(parts: (ArrayBuffer | Uint8Array)[]): Promise<Uint8Array> {
   const out = await PDFDocument.create()
   for (const part of parts) {
     const src = await PDFDocument.load(part, { ignoreEncryption: true })
+    if (src.isEncrypted) throw new ProtectedPdfError()
     const pages = await out.copyPages(src, src.getPageIndices())
     pages.forEach((pg) => out.addPage(pg))
   }

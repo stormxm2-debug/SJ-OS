@@ -1,4 +1,5 @@
 import { PDFDocument } from 'pdf-lib'
+import { ProtectedPdfError } from '../files/pdfProtection'
 
 /**
  * 모바일팩스용 청구서류 PDF 묶음 — 전부 브라우저 메모리에서 만든다(서버 호출·비용 없음).
@@ -57,10 +58,12 @@ export function detectClaimPdfKind(doc: ClaimPdfInput): ClaimPdfKind | null {
 /**
  * 서류들을 순서대로 1개의 PDF로 병합한다.
  * 지원하지 않는 형식이거나 읽을 수 없는 PDF가 있으면 해당 파일명을 포함한 Error를 던진다.
+ * 보안(암호화) PDF는 복사하면 빈 쪽이 되므로 합치지 않고, 해당 파일을 모두 모아 한 번에 알린다.
  */
 export async function mergeClaimDocuments(docs: ClaimPdfInput[]): Promise<Uint8Array> {
   if (docs.length === 0) throw new Error('PDF로 저장할 서류가 없습니다.')
   const out = await PDFDocument.create()
+  const protectedNames: string[] = []
 
   for (const doc of docs) {
     const bytes = toBytes(doc.bytes)
@@ -68,6 +71,10 @@ export async function mergeClaimDocuments(docs: ClaimPdfInput[]): Promise<Uint8A
     if (kind === 'pdf') {
       try {
         const src = await PDFDocument.load(bytes, { ignoreEncryption: true })
+        if (src.isEncrypted) {
+          protectedNames.push(doc.name)
+          continue
+        }
         const copied = await out.copyPages(src, src.getPageIndices())
         copied.forEach((page) => out.addPage(page))
       } catch {
@@ -99,6 +106,7 @@ export async function mergeClaimDocuments(docs: ClaimPdfInput[]): Promise<Uint8A
     throw new Error(`"${doc.name}" 파일은 PDF·JPG·PNG만 PDF로 합칠 수 있습니다.`)
   }
 
+  if (protectedNames.length > 0) throw new ProtectedPdfError(protectedNames)
   if (out.getPageCount() === 0) throw new Error('PDF로 만들 페이지가 없습니다.')
   return await out.save()
 }

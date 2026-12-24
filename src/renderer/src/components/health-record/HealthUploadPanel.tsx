@@ -5,6 +5,7 @@ import { useSession } from '@renderer/navigation/SessionContext'
 import { BRAND, brandSiteUrl } from '@renderer/brand/brand'
 import { copyText } from '@renderer/services/share/clipboard'
 import { pdfLockState, unlockPdf, UNLOCK_MAX_PAGES } from '@renderer/services/files/pdfUnlock'
+import { isProtectedPdfMessage } from '@renderer/services/files/pdfProtection'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { extractUpload } from '@renderer/services/health-record/healthUploadAiService'
@@ -210,6 +211,8 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
       const raw = res.error ?? ''
       // 비밀번호 걸린 PDF는 AI가 열지 못한다 — 영어 오류 대신 해결 방법을 안내
       if (/password protected/i.test(raw)) return setMsg({ ok: false, text: '이 자료의 PDF에 비밀번호가 걸려 있어 AI가 읽지 못했습니다. 아래 목록에서 이 자료를 지우고, 파일을 다시 골라 비밀번호(보통 고객 생년월일)로 잠금을 푼 뒤 올려 주세요.' })
+      // 보안 PDF는 다시 분석해도 같다 — 새로 저장한 파일로 바꿔 올려야 한다
+      if (isProtectedPdfMessage(raw)) return setMsg({ ok: false, text: `${raw} 아래 목록에서 이 자료를 지우고 다시 저장한 파일로 올려 주세요.` })
       await reload()
       return setMsg({ ok: false, text: `${raw || 'AI 분석에 실패했습니다.'} 자료는 저장돼 있으니 아래 목록에서 [다시 분석]을 눌러 주세요.` })
     }

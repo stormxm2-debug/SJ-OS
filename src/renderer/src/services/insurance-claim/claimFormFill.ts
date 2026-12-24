@@ -2,6 +2,7 @@ import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate } from './c
 import { insurerNamesMatch, normalizeInsurerName } from '@shared/insurance/insurerName'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
 import type { ClaimBoxGrid, ClaimFillMask, FillItem } from '@renderer/services/files/pdfFill'
+import { isProtectedPdfError, protectedPdfMessage } from '@renderer/services/files/pdfProtection'
 
 /**
  * 보험사 공식 청구서 양식 자동 채움 — 공통 유틸.
@@ -331,7 +332,11 @@ export async function buildFilledClaimFormPdf(
   try {
     const bytes = await deps.fill(downloaded.data, items)
     return { ok: true, bytes, itemCount: items.length }
-  } catch {
+  } catch (e) {
+    if (isProtectedPdfError(e)) {
+      const name = form.fileName || `${form.insurer} 공식 양식`
+      return { ok: false, error: `${protectedPdfMessage(name)} (공식 양식은 총무·관리자가 다시 등록)` }
+    }
     return { ok: false, error: '청구서 PDF를 만들지 못했습니다.' }
   }
 }

@@ -1,5 +1,6 @@
 import { getFunctionsBaseUrl, getSupabaseAnonKey, getSupabaseClient, initSupabaseClient } from './supabaseClient'
 import { chunkRanges } from './coverageChunks'
+import { ProtectedPdfError, isProtectedPdfError } from '@renderer/services/files/pdfProtection'
 import { defaultItemsFor, endDate, isLifeInsurer, normalizeStart, type LifeRow, type RegisterCall } from './lifePolicyEntry'
 
 /**
@@ -35,6 +36,8 @@ async function partsOf(file: File): Promise<Part[]> {
     const src = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()), { ignoreEncryption: true })
     const total = src.getPageCount()
     if (total > CHUNK_PAGES) {
+      // 보안 PDF를 쪽별로 나누면 빈 쪽이 나가 계약이 없는 것처럼 읽힌다
+      if (src.isEncrypted) throw new ProtectedPdfError(file.name)
       const parts: Part[] = []
       for (const pages of chunkRanges(total, CHUNK_PAGES)) {
         const out = await PDFDocument.create()
@@ -43,7 +46,8 @@ async function partsOf(file: File): Promise<Part[]> {
       }
       return parts
     }
-  } catch {
+  } catch (e) {
+    if (isProtectedPdfError(e)) throw e
     /* 통째로 보낸다 */
   }
   return [{ name: file.name, data: await toBase64(file), mediaType: 'application/pdf' }]
@@ -67,8 +71,8 @@ export async function readPolicyList(files: File[], onProgress?: (done: number, 
   const parts: Part[] = []
   try {
     for (const f of files) parts.push(...(await partsOf(f)))
-  } catch {
-    return { ok: false, error: '파일을 읽지 못했습니다. 다시 골라 주세요.' }
+  } catch (e) {
+    return { ok: false, error: isProtectedPdfError(e) ? e.message : '파일을 읽지 못했습니다. 다시 골라 주세요.' }
   }
 
   const found: { insurer: string | null; productName: string | null; startDate: string | null }[] = []
