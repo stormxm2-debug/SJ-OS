@@ -20,7 +20,30 @@ export const DEFAULT_SUPABASE_URL = 'https://kmjnluubjgyxkppxxjel.supabase.co'
 export const DEFAULT_SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imttam5sdXViamd5eGtwcHh4amVsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxNzQ1MjMsImV4cCI6MjA5ODc1MDUyM30.7bCGFTRIx-GwZg7h4V015O1QZnKGKXumeFgqEcvbHPw'
 
+/** 팩스 발송 방식 — 기본은 'none'(발송 안 함). */
+export type FaxMode = 'none' | 'enfax' | 'solapi'
+
+/** 엔팩스에 등록된 기본 발신번호 (발신번호를 비워 두면 이 번호로 나간다). */
+export const DEFAULT_ENFAX_SENDER_NUMBER = '031-601-8448'
+export const DEFAULT_ENFAX_CHROME_PROFILE_DIR = './.chrome-profile-enfax'
+
+/** 엔팩스(EnFax) 웹 발송 설정 — 비밀번호는 로그에 절대 남기지 않는다. */
+export interface EnfaxConfig {
+  loginId: string
+  loginPassword: string
+  /** 비어 있으면 기본 031-601-8448 */
+  senderNumber: string
+  /** 엔팩스 전용 영구 크롬 세션 폴더 (KB 프로필과 분리) */
+  chromeProfileDir: string
+  /** true(기본)이면 [팩스보내기]를 자동으로 누르지 않고 사람이 화면에서 확인 후 직접 누른다. */
+  confirmBeforeSend: boolean
+}
+
 export interface WorkerConfig {
+  /** 팩스 발송 모드 (KB_FAX_MODE, 기본 none) */
+  faxMode: FaxMode
+  /** 엔팩스 웹 발송 설정 (KB_FAX_MODE=enfax 일 때 사용) */
+  enfax: EnfaxConfig
   supabaseUrl: string
   supabaseAnonKey: string
   /** SJ-OS 로그인 휴대폰 번호 — 직원 계정은 휴대폰 번호로 만들어진다. */
@@ -105,6 +128,17 @@ export function parseDryRun(raw: unknown): boolean {
   return true
 }
 
+/**
+ * KB_FAX_MODE 해석 — 기본 'none'.
+ * 'enfax' / 'solapi' 만 그 모드로 인식하고, 그 밖의 값(오타·미설정 포함)은 모두 'none'(발송 안 함).
+ */
+export function parseFaxMode(raw: unknown): FaxMode {
+  const v = String(raw ?? '').trim().toLowerCase()
+  if (v === 'enfax') return 'enfax'
+  if (v === 'solapi') return 'solapi'
+  return 'none'
+}
+
 function parsePositiveInt(raw: unknown, fallback: number): number {
   const n = Number(String(raw ?? '').trim())
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback
@@ -141,6 +175,8 @@ export function loadConfig(
   const dryRun = opts.forceDryRun === true ? true : parseDryRun(env.DRY_RUN)
   const repoRoot = resolve(baseDir, '..', '..')
   const insurers = loadInsurerConfigs(baseDir, env)
+  const faxMode = parseFaxMode(env.KB_FAX_MODE)
+  const enfaxSenderNumber = String(env.ENFAX_SENDER_NUMBER ?? '').trim() || DEFAULT_ENFAX_SENDER_NUMBER
   return {
     supabaseUrl: String(env.SJ_SUPABASE_URL ?? '').trim() || DEFAULT_SUPABASE_URL,
     supabaseAnonKey: String(env.SJ_SUPABASE_ANON_KEY ?? '').trim() || DEFAULT_SUPABASE_ANON_KEY,
@@ -162,6 +198,15 @@ export function loadConfig(
     loginId: String(env.KB_LOGIN_ID ?? '').trim(),
     loginPassword: String(env.KB_LOGIN_PASSWORD ?? ''),
     loginBirth: String(env.KB_LOGIN_BIRTH ?? '').trim(),
+    faxMode,
+    enfax: {
+      loginId: String(env.ENFAX_LOGIN_ID ?? '').trim(),
+      loginPassword: String(env.ENFAX_LOGIN_PASSWORD ?? ''),
+      senderNumber: enfaxSenderNumber,
+      chromeProfileDir: resolveFrom(baseDir, env.ENFAX_CHROME_PROFILE_DIR ?? '', DEFAULT_ENFAX_CHROME_PROFILE_DIR),
+      // 기본 true — [팩스보내기]는 사람이 화면에서 확인 후 직접 누른다.
+      confirmBeforeSend: parseBool(env.ENFAX_CONFIRM_BEFORE_SEND, true)
+    },
     fontPath: resolve(repoRoot, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf'),
     insurers
   }
@@ -169,6 +214,16 @@ export function loadConfig(
 
 /** 로그에 안전하게 보여 줄 설정 요약 (비밀값 없음). */
 export function describeConfig(cfg: WorkerConfig): string {
+  const enfax = cfg.enfax
+  const enfaxSummary =
+    cfg.faxMode === 'enfax'
+      ? [
+          `엔팩스ID=${enfax.loginId ? '설정됨' : '미설정'}`,
+          `엔팩스비밀번호=${enfax.loginPassword ? '설정됨(마스킹)' : '미설정'}`,
+          `엔팩스발신번호=${enfax.senderNumber}`,
+          `엔팩스발송확인=${enfax.confirmBeforeSend ? '사람 확인 후 직접 클릭(기본)' : '자동 클릭'}`
+        ]
+      : []
   return [
     `DRY_RUN=${cfg.dryRun ? 'true (제출·팩스·상태변경 안 함)' : 'false (실제 실행!)'}`,
     `PC이름=${cfg.workerName}`,
@@ -176,6 +231,8 @@ export function describeConfig(cfg: WorkerConfig): string {
     `flow=${cfg.flowPath}`,
     `download=${cfg.downloadDir}`,
     `browser=${cfg.browserChannel}${cfg.headless ? ' (headless)' : ''}`,
+    `팩스모드=${cfg.faxMode}`,
+    ...enfaxSummary,
     `KB계정ID=${cfg.loginId ? '설정됨' : '미설정'}`,
     `KB인증정보=${cfg.loginPassword ? '설정됨' : '미설정'}`,
     `KB생년월일=${cfg.loginBirth ? '설정됨' : '미설정'}`,
