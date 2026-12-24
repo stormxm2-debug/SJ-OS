@@ -1,4 +1,5 @@
 import { getFunctionsBaseUrl, getSupabaseClient, initSupabaseClient } from '@renderer/services/commercial/supabaseClient'
+import { filterOtpsByInsurer, otpMatchesInsurer } from '@shared/insurance/otpInsurerFilter'
 
 /**
  * OTP 전달 시스템 — 보험사 전산 로그인 인증번호를 폰 앱이 자동 수신 → 총무 보드에 실시간 표시.
@@ -48,6 +49,21 @@ export function latestLiveCode(rows: readonly OtpCode[], now: number | Date = Da
     }
   }
   return best
+}
+
+/** 보험사별 OTP 필터 — 카드의 보험사 OTP만 통과(다른 보험사·미상은 제외). 워커와 같은 규칙. */
+export { filterOtpsByInsurer, otpMatchesInsurer }
+
+/**
+ * 지정 보험사의 아직 살아 있는 OTP 중 가장 최근 1건.
+ * 해당 보험사 OTP가 없으면 다른 보험사 번호로 폴백하지 않고 null.
+ */
+export function latestLiveCodeForInsurer(
+  rows: readonly OtpCode[],
+  insurer: string | null | undefined,
+  now: number | Date = Date.now()
+): OtpCode | null {
+  return latestLiveCode(filterOtpsByInsurer(rows, insurer), now)
 }
 
 function genToken(): string {

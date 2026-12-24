@@ -1,4 +1,5 @@
 import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName'
+import { otpMatchesInsurer } from '../../../src/shared/insurance/otpInsurerFilter'
 import {
   REGISTRATION_CONSENT_KB_TARGET,
   REGISTRATION_FAX_DEFAULTS
@@ -17,7 +18,8 @@ import type { Logger } from './logger'
  *
  * - `customer_registrations` 에서 status='requested' 인 행을 보험사별로 필터해 고른다
  *   (예: 'kb손해' · '삼성손해' — normalizeInsurerName 정확 매칭).
- * - `otp_codes` 에서 sinceIso 이후 · expires_at > now 인 최신 OTP 를 읽는다 (값은 로그 금지).
+ * - `otp_codes` 에서 sinceIso 이후 · expires_at > now 인 최신 OTP 를 읽는다 — insurer 를 주면
+ *   그 보험사(normalizeInsurerName 별칭 허용) OTP만 고른다(다른 보험사 번호로 폴백하지 않음). 값은 로그 금지.
  * - `send-claim-fax` 엣지 함수로 그 보험사의 고객등록동의서 전용 대상만 보낸다
  *   (목적지 FAX 는 서버가 정한다 — 클라이언트는 번호를 보내지 않는다).
  * - DRY_RUN=true 이면 팩스 발송 · 상태 변경(메모/완료)을 절대 실행하지 않는다.
@@ -59,6 +61,7 @@ export interface OtpRow {
   created_at: string
   expires_at: string
   insurer?: string | null
+  sender?: string | null
 }
 
 /** 고객 서명 조회 결과 — none: 아직 안 받음 · faxed: 팩스 접수 후 KB 승인 대기 · invalid: 쓸 수 없거나 조회 실패 */
@@ -147,23 +150,31 @@ export interface PickFreshOtpOptions {
   sinceIso: string
   /** 현재 시각 (기본 Date.now()) */
   now?: number | Date
+  /**
+   * 지정 보험사명(예: 'KB손해보험' · 'kb손해'). 주면 그 보험사 OTP만 고른다
+   * (normalizeInsurerName 별칭 혼용 · KB라이프 제외 · 다른 보험사 번호로 폴백하지 않음). 생략하면 보험사 무관.
+   */
+  insurer?: string | null
 }
 
 /**
  * otp_codes 행 중 sinceIso 이후 + 아직 살아 있는(expires_at > now) 최신 1건.
  * 만료 경계(expires_at === now)는 이미 만료로 본다. (앱 otpRelayService.latestLiveCode 와 같은 규칙)
+ * insurer 를 주면 그 보험사 OTP만 후보로 본다.
  */
-export function pickFreshOtp<T extends Pick<OtpRow, 'code' | 'created_at' | 'expires_at'>>(
+export function pickFreshOtp<T extends Pick<OtpRow, 'code' | 'created_at' | 'expires_at' | 'insurer' | 'sender'>>(
   rows: readonly T[] | null | undefined,
   opts: PickFreshOtpOptions
 ): T | null {
   const nowMs = opts.now instanceof Date ? opts.now.getTime() : Number(opts.now ?? Date.now())
   const sinceMs = Date.parse(opts.sinceIso)
   if (!Number.isFinite(nowMs) || !Number.isFinite(sinceMs)) return null
+  const wantInsurer = String(opts.insurer ?? '').trim()
   let best: T | null = null
   let bestCreated = -Infinity
   for (const row of rows ?? []) {
     if (!row || !String(row.code ?? '').trim()) continue
+    if (wantInsurer && !otpMatchesInsurer(row, wantInsurer)) continue
     const created = Date.parse(row.created_at)
     if (!Number.isFinite(created) || created < sinceMs) continue
     const expires = Date.parse(row.expires_at)
@@ -202,6 +213,8 @@ export interface SjClientDeps {
 export interface WaitForFreshOtpInput {
   sinceIso: string
   timeoutMs: number
+  /** 지정 보험사명(예: 'KB손해보험') — 주면 그 보험사 OTP만 기다린다. 생략하면 보험사 무관. */
+  insurer?: string | null
 }
 
 export interface OtpResult {
@@ -374,7 +387,7 @@ export function createSjClient(deps: SjClientDeps) {
         const nowIso = now().toISOString()
         const { data, error } = await client
           .from('otp_codes')
-          .select('id, code, created_at, expires_at, insurer')
+          .select('id, code, created_at, expires_at, insurer, sender')
           .gte('created_at', input.sinceIso)
           .gt('expires_at', nowIso)
           .order('created_at', { ascending: false })
@@ -382,7 +395,11 @@ export function createSjClient(deps: SjClientDeps) {
         if (error) {
           log?.warn(`OTP 조회 실패(재시도): ${error.message ?? '알 수 없는 오류'}`)
         } else {
-          const picked = pickFreshOtp((data as OtpRow[]) ?? [], { sinceIso: input.sinceIso, now: now() })
+          const picked = pickFreshOtp((data as OtpRow[]) ?? [], {
+            sinceIso: input.sinceIso,
+            now: now(),
+            insurer: input.insurer
+          })
           if (picked) {
             return {
               id: String(picked.id),

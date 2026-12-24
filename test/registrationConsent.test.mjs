@@ -62,7 +62,10 @@ const {
   buildRegistrationConsentValues,
   buildRegistrationConsentItems,
   buildRegistrationConsentPdf,
-  latestLiveCode
+  latestLiveCode,
+  latestLiveCodeForInsurer,
+  otpMatchesInsurer,
+  filterOtpsByInsurer
 } = mod
 
 const DUMMY_SIG = 'data:image/png;base64,iVBORw0KGgo='
@@ -235,6 +238,86 @@ test('latestLiveCode — 만료(expires_at <= now)는 거르고 살아 있는 �
     latestLiveCode([{ ...row('bad-exp', '444444', -5, 100), expires_at: 'not-a-date' }], base),
     null
   )
+})
+
+// ── 보험사별 OTP 필터 (SJ 인증번호 스트립) ──
+
+test('otpMatchesInsurer — 보험사 별칭 매칭 · KB라이프/KB생명/타 보험사는 제외', () => {
+  // normalizeInsurerName 별칭 — 모두 'kb손해'
+  for (const name of ['KB손해보험', 'KB손보', 'KB', '케이비손해보험', '(주)KB손해보험', 'kb손해보험 ']) {
+    assert.equal(otpMatchesInsurer({ insurer: name, sender: '1588-1560' }, 'KB손해보험'), true, name)
+    assert.equal(otpMatchesInsurer({ insurer: null, sender: name }, 'KB손해보험'), true, `sender ${name}`)
+    assert.equal(otpMatchesInsurer({ insurer: 'KB손해보험' }, name), true, `filter ${name}`)
+  }
+  // 다른 보험사·KB 생명 계열은 절대 통과하지 않는다
+  for (const other of ['DB손해보험', '삼성화재', '한화손해보험', '현대해상', 'KB라이프', 'KB라이프생명', 'KB생명', '메리츠화재']) {
+    assert.equal(otpMatchesInsurer({ insurer: other, sender: other }, 'KB손해보험'), false, other)
+  }
+  // 보험사를 알 수 없는 행(insurer null · sender 일반값)은 제외 — 다른 번호로 폴백하지 않는다
+  assert.equal(otpMatchesInsurer({ insurer: null, sender: '문자' }, 'KB손해보험'), false)
+  assert.equal(otpMatchesInsurer({ insurer: null, sender: null }, 'KB손해보험'), false)
+  assert.equal(otpMatchesInsurer(null, 'KB손해보험'), false)
+  // 대상 보험사가 비면 매칭하지 않는다
+  assert.equal(otpMatchesInsurer({ insurer: 'KB손해보험' }, ''), false)
+})
+
+test('SJ 인증번호 스트립 — DB손해보험 OTP만 있을 때 KB 카드 스트립은 빈 상태(노출 0건)', () => {
+  const base = Date.parse('2026-12-24T00:00:00.000Z')
+  const row = (id, code, insurer, createdOffsetSec) => ({
+    id,
+    staff_id: 'staff-1',
+    insurer,
+    code,
+    sender: '문자',
+    created_at: new Date(base + createdOffsetSec * 1000).toISOString(),
+    expires_at: new Date(base + 120_000).toISOString(),
+    staffName: '김직원'
+  })
+  const onlyDb = [row('db-1', '285632', 'DB손해보험', -5)]
+  assert.equal(latestLiveCodeForInsurer(onlyDb, 'KB손해보험', base), null)
+  assert.deepEqual(filterOtpsByInsurer(onlyDb, 'KB손해보험'), [])
+  // 같은 행을 DB 카드(KB 아님)가 아니라 일반 latestLiveCode 로 보면 그대로 보인다(기존 동작 불변)
+  assert.equal(latestLiveCode(onlyDb, base)?.code, '285632')
+})
+
+test('SJ 인증번호 스트립 — DB·KB OTP가 섞여 있을 때 KB 카드 스트립은 KB 최신 1건만', () => {
+  const base = Date.parse('2026-12-24T00:00:00.000Z')
+  const row = (id, code, insurer, createdOffsetSec, expiresOffsetSec = 120) => ({
+    id,
+    staff_id: 'staff-1',
+    insurer,
+    code,
+    sender: '문자',
+    created_at: new Date(base + createdOffsetSec * 1000).toISOString(),
+    expires_at: new Date(base + expiresOffsetSec * 1000).toISOString(),
+    staffName: '김직원'
+  })
+  const mixed = [
+    row('db-newest', '285632', 'DB손해보험', -3), // 더 최근이지만 DB → KB 스트립에서 제외
+    row('kb-newest', '111222', 'KB손해보험', -10),
+    row('kb-older', '333444', 'KB손보', -60),
+    row('kb-life', '555666', 'KB라이프', -1), // KB 생명 계열 → 제외
+    row('kb-null-sender', '777888', null, -2, 120)
+  ]
+  const picked = latestLiveCodeForInsurer(mixed, 'KB손해보험', base)
+  assert.equal(picked?.id, 'kb-newest')
+  assert.equal(picked?.code, '111222')
+  // DB 최신이 만료되면 KB 최신은 그대로 유지
+  assert.equal(latestLiveCodeForInsurer(mixed, 'KB손해보험', base + 115_000)?.id, 'kb-newest')
+  // 보험사 필터를 안 주면 기존처럼 전체 최신(latestLiveCode)을 본다 — 다른 호출부 동작 불변
+  assert.equal(latestLiveCode(mixed, base)?.id, 'kb-life')
+  assert.equal(latestLiveCodeForInsurer(mixed, 'DB손해보험', base)?.code, '285632')
+  assert.equal(latestLiveCodeForInsurer(mixed, '삼성화재', base), null)
+})
+
+test('OtpLiveStrip — insurer prop 과 대기 문구 · KB 고객등록 카드가 보험사를 넘긴다(소스 불변식)', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const strip = await readFile(resolve(root, 'src/renderer/src/components/customer/OtpLiveStrip.tsx'), 'utf8')
+  assert.ok(strip.includes('insurer?: string'), 'OtpLiveStrip insurer prop')
+  assert.ok(strip.includes('latestLiveCodeForInsurer'), '보험사 필터 적용')
+  assert.ok(strip.includes('인증번호 대기 중'), '빈 상태 대기 문구')
+  const panel = await readFile(resolve(root, 'src/renderer/src/components/customer/KbRegistrationConsentPanel.tsx'), 'utf8')
+  assert.ok(/<OtpLiveStrip\s+insurer="KB손해보험"\s*\/>/.test(panel), 'KB 패널이 보험사를 넘김')
 })
 
 // ── 고객 서명 (직원 휴대폰의 SJ 앱에서 받은 서명·동의 항목) ──
