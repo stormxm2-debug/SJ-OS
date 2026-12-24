@@ -23,9 +23,10 @@ import {
   loadRegistrationFlow,
   type RegistrationFlow
 } from './kbFlow'
-import { runRegistrationSession } from './kbRunner'
+import { closeBrowserSession, isBrowserSessionOpen, runRegistrationSession } from './kbRunner'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 import { sendConsentFaxIfEnabled } from './faxGate'
+import { createWorkerLease, type WorkerLease } from './workerLease'
 
 /**
  * 멀티 보험사 고객등록 자동화 워커 — 메인 루프.
@@ -87,6 +88,8 @@ interface WorkerContext {
   cfg: WorkerConfig
   logger: Logger
   sj: SjClient
+  /** 겹침 방지 — 두 대가 켜져 있어도 한 대만 일한다 */
+  lease: WorkerLease
   /** 이번 실행에서 돌릴 활성 보험사 + 로드한 flow */
   targets: RunnableInsurer[]
 }
@@ -115,7 +118,7 @@ interface ProcessSummary {
   }
   submitted: boolean
   submitSkipped: boolean
-  faxStatus: 'skipped_dry_run' | 'skipped_auto_fax_off' | 'sent' | 'failed' | 'not_attempted'
+  faxStatus: 'skipped_dry_run' | 'skipped_auto_fax_off' | 'skipped_other_pc' | 'sent' | 'failed' | 'not_attempted'
   rowDone?: boolean
   error?: string
 }
@@ -233,6 +236,10 @@ async function processRegistration(
             `서명 ${stamp.counts.signature}곳${stamp.signatureIncluded ? '' : '(없음)'} → ${stampedPath}`
         )
         if (stamp.warning) logger.warn(stamp.warning)
+        if (!cfg.dryRun && !(await ctx.lease.confirm())) {
+          logger.warn(`[${insurer.name}] 다른 PC 가 이어받아 최종 제출을 하지 않습니다.`)
+          return false
+        }
         return true
       }
     })
@@ -287,6 +294,14 @@ async function processRegistration(
         summary.rowDone = done.rowDone
         if (!done.ok) logger.error(`[${insurer.name}] 완료 처리 실패: ${maskSensitive(done.error ?? '알 수 없는 오류')}`)
       }
+      writeSummary(summary)
+      return
+    }
+
+    // 다른 PC 가 이어받았으면 같은 동의서를 두 번 보내지 않는다.
+    if (!(await ctx.lease.confirm())) {
+      summary.faxStatus = 'skipped_other_pc'
+      logger.warn(`[${insurer.name}] 이 PC 차례가 아니어서 팩스를 보내지 않았습니다 — 동의서 PDF: ${stampedPath}`)
       writeSummary(summary)
       return
     }
@@ -424,8 +439,13 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
         held.set(ck, reason)
         continue
       }
+      if (!(await ctx.lease.begin())) return hadError ? 1 : 0
       seen.add(ck)
-      await processRegistration(ctx, runnable, reg, lookup.consent, writeSummaryFor)
+      try {
+        await processRegistration(ctx, runnable, reg, lookup.consent, writeSummaryFor)
+      } finally {
+        await ctx.lease.end()
+      }
     }
   }
   return hadError ? 1 : 0
@@ -531,7 +551,8 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
   logger.info(`SJ-OS 연결 완료 (직원 ID ${connected.userId ? connected.userId.slice(0, 8) + '…' : '알 수 없음'})`)
   logger.info(`처리 대상 보험사 ${targets.length}곳: ${targets.map((t) => t.insurer.name).join(', ')}`)
 
-  return { ctx: { cfg, logger, sj: connected.sj, targets }, args, codes: null }
+  const lease = createWorkerLease({ store: connected.sj, name: cfg.workerName, dryRun: cfg.dryRun, logger })
+  return { ctx: { cfg, logger, sj: connected.sj, lease, targets }, args, codes: null }
 }
 
 async function main(): Promise<void> {
@@ -544,21 +565,60 @@ async function main(): Promise<void> {
   const seen = new Set<string>()
   const held = new Map<string, string>()
 
-  if (args.mode === 'once') {
-    process.exitCode = await runOnce(ctx, seen)
-    return
-  }
+  const { lease, logger } = ctx
 
   let stopping = false
-  process.on('SIGINT', () => {
+  let wake = (): void => undefined
+  const pause = (ms: number): Promise<void> =>
+    new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms)
+      wake = () => {
+        clearTimeout(timer)
+        resolve()
+      }
+    })
+
+  // Ctrl+C · cmd 창 닫기 — 표시를 지워 다른 PC 가 바로 이어받게 한다.
+  const onStop = (signal: string): void => {
+    if (stopping) return
     stopping = true
-    ctx.logger.info('종료 신호(SIGINT) — 다음 확인에서 멈춥니다.')
-  })
-  ctx.logger.info(`상주 모드(--watch) — ${Math.round(ctx.cfg.pollIntervalMs / 1000)}초마다 확인합니다. 멈추려면 Ctrl+C.`)
-  while (!stopping) {
-    await runOnce(ctx, seen, held)
-    if (stopping) break
-    await sleep(ctx.cfg.pollIntervalMs)
+    wake()
+    if (isBrowserSessionOpen()) {
+      // 보험사 화면을 쓰는 중이면 기다리지 않고 끝낸다(동의서 저장을 몇 분씩 기다릴 수 있다).
+      logger.info(`종료 신호(${signal}) — 크롬을 닫고 끝냅니다.`)
+      const limit = (work: Promise<void>): Promise<void> => Promise.race([work, sleep(3000)])
+      void limit(lease.release())
+        .then(() => limit(closeBrowserSession()))
+        .finally(() => process.exit(130))
+      return
+    }
+    logger.info(`종료 신호(${signal}) — 하던 일을 마치고 끝냅니다.`)
+    void lease.stop()
+  }
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => onStop(signal))
+
+  try {
+    if (args.mode === 'once') {
+      while (!stopping && !(await lease.myTurn())) {
+        if (lease.isResting()) return
+        if (!ctx.cfg.dryRun && !lease.isWaitingForOther()) {
+          process.exitCode = 1
+          return
+        }
+        await pause(ctx.cfg.pollIntervalMs)
+      }
+      if (!stopping) process.exitCode = await runOnce(ctx, seen)
+      return
+    }
+
+    logger.info(`상주 모드(--watch) — ${Math.round(ctx.cfg.pollIntervalMs / 1000)}초마다 확인합니다. 멈추려면 Ctrl+C.`)
+    while (!stopping) {
+      if (await lease.myTurn()) await runOnce(ctx, seen, held)
+      if (stopping) break
+      await pause(ctx.cfg.pollIntervalMs)
+    }
+  } finally {
+    await lease.release()
   }
 }
 

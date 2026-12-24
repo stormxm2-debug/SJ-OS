@@ -8,6 +8,7 @@
  *  3) OTP 만료·신규(수신 시각) 필터
  *  4) 13슬롯 동의서 PDF 실제 채움 (1쪽 3 · 2쪽 4 · 3쪽 2 V체크 + 작성일 3 + 서명 1)
  *  5) 민감값 로그 마스킹 (주민번호 뒷자리·비밀번호·OTP·서명 이미지)
+ *  6) 겹침 방지 — 워커를 두 대에서 켜도 나중에 켠 한 대만 일한다
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -32,6 +33,7 @@ const bundled = await build({
       export * from './workers/kb-automation/src/kbInput.ts'
       export * from './workers/kb-automation/src/insurerConfig.ts'
       export * from './workers/kb-automation/src/faxGate.ts'
+      export * from './workers/kb-automation/src/workerLease.ts'
       export * from './src/shared/insurance/registrationInsurerRegistry.ts'
       export { REGISTRATION_CONSENT_SLOTS } from './src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts'
       export {
@@ -108,6 +110,10 @@ const {
   legacyKbInsurerConfig,
   enabledInsurers,
   sendConsentFaxIfEnabled,
+  createWorkerLease,
+  parseWorkerSlot,
+  parseWorkerName,
+  WORKER_SLOT_KEY,
   registrationInsurerDef,
   registrationInsurerFromTarget,
   registrationInsurerBySlug,
@@ -1307,6 +1313,7 @@ test('타 사업단 참조 0건 — 동의서·레지스트리·워커 소스에
     'workers/kb-automation/src/config.ts',
     'workers/kb-automation/src/insurerConfig.ts',
     'workers/kb-automation/src/faxGate.ts',
+    'workers/kb-automation/src/workerLease.ts',
     'workers/kb-automation/src/index.ts',
     'workers/kb-automation/src/kbFlow.ts',
     'workers/kb-automation/src/kbRunner.ts',
@@ -1365,4 +1372,240 @@ test('typeAndVerify — 칸을 누르고 키로 입력하며, 덜 들어가면 �
   assert.equal(await mod.typeAndVerify(second, '8001011234567', 0), true)
   assert.equal(second.calls.filter((c) => c === 'type').length, 2)
   assert.equal(await mod.typeAndVerify(field(() => ''), '8001011234567', 0), false)
+})
+
+// ── 겹침 방지 (workerLease.ts) ────────────────────────────────────────────────
+
+/** 서버 app_settings 1줄 흉내 — 읽은 값 그대로일 때만 바뀐다. */
+function makeSlotServer() {
+  const server = {
+    row: { exists: false, value: null },
+    down: false,
+    readOnly: false,
+    writes: 0,
+    async readWorkerSlot() {
+      await null
+      if (server.down) throw new Error('fetch failed')
+      return { ...server.row }
+    },
+    async writeWorkerSlot(prev, value) {
+      await null
+      if (server.down) throw new Error('fetch failed')
+      if (server.readOnly) return false
+      if (prev.exists !== server.row.exists || prev.value !== server.row.value) return false
+      server.row = { exists: true, value }
+      server.writes += 1
+      return true
+    },
+    slot: () => parseWorkerSlot(server.row.value)
+  }
+  return server
+}
+
+function makePc(server, name, clock, over = {}) {
+  const logs = []
+  const push = (m) => logs.push(m)
+  const lease = createWorkerLease({
+    store: server,
+    name,
+    dryRun: true,
+    logger: { info: push, warn: push, error: push },
+    now: () => clock.ms + (over.skewMs ?? 0),
+    beatMs: 1_000_000,
+    ...over
+  })
+  return { lease, logs, name }
+}
+
+const newClock = () => ({ ms: Date.parse('2026-12-24T09:00:00Z') })
+
+test('겹침 방지 — 나중에 켠 PC 가 바로 이어받고, 먼저 켜진 PC 는 쉬며 스스로 돌아오지 않는다', async () => {
+  const server = makeSlotServer()
+  const clock = newClock()
+  const home = makePc(server, '집', clock)
+  assert.equal(await home.lease.myTurn(), true)
+  const idleWrites = server.writes
+  assert.equal(await home.lease.myTurn(), true)
+  assert.equal(server.writes, idleWrites, '놀고 있을 때는 읽기만 한다')
+
+  const laptop = makePc(server, '노트북', clock)
+  assert.equal(await laptop.lease.myTurn(), true)
+  assert.match(laptop.logs.join('\n'), /'집'은\(는\) 쉽니다/)
+  assert.equal(await home.lease.myTurn(), false)
+  assert.equal(await home.lease.begin(), false)
+  assert.equal(home.lease.isResting(), true)
+  assert.match(home.logs.join('\n'), /'노트북'에서 워커를 켰습니다/)
+
+  // 노트북을 꺼도 집은 저절로 다시 일하지 않는다 — 껐다 켜야 한다.
+  await laptop.lease.release()
+  assert.equal(server.slot().holder, null)
+  assert.equal(await home.lease.myTurn(), false)
+  const homeAgain = makePc(server, '집', clock)
+  assert.equal(await homeAgain.lease.myTurn(), true)
+})
+
+test('겹침 방지 — 처리 중이면 그 고객이 끝난 뒤 이어받고, 먼저 켜진 PC 는 다음 고객을 시작하지 않는다', async () => {
+  const server = makeSlotServer()
+  const clock = newClock()
+  const home = makePc(server, '집', clock)
+  const laptop = makePc(server, '노트북', clock)
+  await home.lease.myTurn()
+  assert.equal(await home.lease.begin(), true)
+
+  assert.equal(await laptop.lease.myTurn(), false)
+  assert.equal(laptop.lease.isWaitingForOther(), true)
+  assert.equal(await laptop.lease.begin(), false)
+  assert.equal(await home.lease.confirm(), true, '하던 고객은 끝까지 집이 맡는다')
+  assert.equal(laptop.logs.length, 1, '같은 안내를 되풀이하지 않는다')
+
+  await home.lease.end()
+  assert.equal(await home.lease.begin(), false)
+  assert.equal(await laptop.lease.begin(), true)
+  assert.equal(await home.lease.confirm(), false)
+})
+
+test('겹침 방지 — 처리 중이던 PC 의 신호가 2분 끊기면 이어받고, 되살아난 PC 는 보내지 않는다', async () => {
+  const server = makeSlotServer()
+  const clock = newClock()
+  const home = makePc(server, '집', clock, { dryRun: false })
+  // PC 시계가 3시간 어긋나 있어도 판단이 달라지지 않는다.
+  const laptop = makePc(server, '노트북', clock, { dryRun: false, skewMs: 3 * 3600_000 })
+  await home.lease.myTurn()
+  await home.lease.begin()
+  assert.equal(await laptop.lease.myTurn(), false)
+  clock.ms += 100_000
+  assert.equal(await home.lease.confirm(), true) // 신호가 다시 왔다 — 처음부터 다시 잰다
+  assert.equal(await laptop.lease.myTurn(), false)
+  clock.ms += 119_000
+  assert.equal(await laptop.lease.myTurn(), false)
+  clock.ms += 1_000
+  assert.equal(await laptop.lease.myTurn(), true)
+  assert.equal(await home.lease.confirm(), false)
+  assert.match(home.logs.at(-1), /제출·팩스를 하지 않습니다/)
+  await home.lease.end()
+  assert.equal(server.slot().holder.name, '노트북', '늦게 끝난 PC 가 남의 표시를 지우지 않는다')
+})
+
+test('겹침 방지 — 여러 대를 동시에 켜도 한 대만 일한다', async () => {
+  for (let round = 0; round < 20; round += 1) {
+    const server = makeSlotServer()
+    const clock = newClock()
+    const pcs = ['집', '노트북', '사무실'].map((n) => makePc(server, n, clock))
+    await Promise.all(pcs.map((p) => p.lease.myTurn()))
+    const started = await Promise.all(pcs.map((p) => p.lease.begin()))
+    assert.equal(started.filter(Boolean).length, 1)
+  }
+})
+
+test('겹침 방지 — 기다리는 사이 더 늦게 켠 PC 가 있으면 그 PC 가 이어받는다', async () => {
+  const server = makeSlotServer()
+  const clock = newClock()
+  const [home, laptop, office] = ['집', '노트북', '사무실'].map((n) => makePc(server, n, clock))
+  await home.lease.myTurn()
+  await home.lease.begin()
+  await laptop.lease.myTurn()
+  await office.lease.myTurn()
+  assert.equal(await laptop.lease.myTurn(), false)
+  assert.equal(laptop.lease.isResting(), true)
+  await home.lease.end()
+  assert.equal(await office.lease.myTurn(), true)
+})
+
+test('겹침 방지 — 끄면 표시를 지우고, 기다리다 끄면 먼저 켜진 PC 가 계속 일한다', async () => {
+  const server = makeSlotServer()
+  const clock = newClock()
+  const home = makePc(server, '집', clock)
+  const laptop = makePc(server, '노트북', clock)
+  await home.lease.myTurn()
+  await home.lease.begin()
+  await laptop.lease.myTurn()
+  await laptop.lease.stop()
+  assert.equal(server.slot().next, null)
+  await home.lease.end()
+  assert.equal(await home.lease.begin(), true)
+
+  // 처리 중에 끄라고 하면 하던 고객을 마친 뒤 표시를 지우고, 다음 고객은 시작하지 않는다.
+  await home.lease.stop()
+  assert.equal(server.slot().busy, true)
+  await home.lease.end()
+  assert.equal(server.slot().holder, null)
+  assert.equal(await home.lease.begin(), false)
+})
+
+test('겹침 방지 — 표시를 못 남기면 시험 모드는 계속하고 실제 발송 모드는 멈춘다', async () => {
+  for (const problem of ['down', 'readOnly']) {
+    const server = makeSlotServer()
+    server.row = { exists: true, value: null }
+    server[problem] = true
+    const trial = makePc(server, '집', newClock())
+    assert.equal(await trial.lease.begin(), true)
+    assert.match(trial.logs.join(), /시험 모드라 계속합니다/)
+    const live = makePc(server, '집', newClock(), { dryRun: false })
+    assert.equal(await live.lease.myTurn(), false)
+    assert.equal(await live.lease.begin(), false)
+    assert.equal(await live.lease.confirm(), false)
+    assert.match(live.logs.join(), /두 번 보내지 않도록 멈춥니다/)
+    if (problem === 'readOnly') assert.match(live.logs.join(), /대표·관리자 계정 필요/)
+    server[problem] = false
+    assert.equal(await live.lease.myTurn(), true, '풀리면 다음 확인 때 다시 일한다')
+  }
+})
+
+test('겹침 방지 — 팩스 직전에 서버를 확인하지 못하면 실제 발송 모드는 보내지 않는다', async () => {
+  const server = makeSlotServer()
+  const pc = makePc(server, '집', newClock(), { dryRun: false })
+  await pc.lease.begin()
+  server.down = true
+  assert.equal(await pc.lease.confirm(), false)
+  server.down = false
+  assert.equal(await pc.lease.confirm(), true)
+})
+
+test('겹침 방지 — 서버 표시는 읽은 값 그대로일 때만 쓰고, DRY_RUN 에서도 쓰며, 고객 정보는 없다', async () => {
+  const calls = []
+  let updated = [{ key: WORKER_SLOT_KEY }]
+  let insertError = null
+  const client = {
+    from: (table) => {
+      const q = { table, filters: [] }
+      const chain = {
+        select: (cols) => ((q.select = cols), chain),
+        insert: (row) => (calls.push({ ...q, insert: row }), Promise.resolve({ error: insertError })),
+        update: (row) => ((q.update = row), chain),
+        eq: (c, v) => (q.filters.push(['eq', c, v]), chain),
+        is: (c, v) => (q.filters.push(['is', c, v]), chain),
+        limit: () => chain,
+        then: (ok) => (calls.push(q), ok({ data: q.update ? updated : [{ value: 'v0' }], error: null }))
+      }
+      return chain
+    },
+    storage: { from: () => ({}) }
+  }
+  const sj = createSjClient({ client, dryRun: true, functionsUrl: 'http://x', anonKey: 'k' })
+  assert.deepEqual(await sj.readWorkerSlot(), { exists: true, value: 'v0' })
+  assert.equal(await sj.writeWorkerSlot({ exists: true, value: 'v0' }, 'v1'), true)
+  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', WORKER_SLOT_KEY], ['eq', 'value', 'v0']])
+  updated = []
+  assert.equal(await sj.writeWorkerSlot({ exists: true, value: null }, 'v1'), false)
+  assert.deepEqual(calls.at(-1).filters, [['eq', 'key', WORKER_SLOT_KEY], ['is', 'value', null]])
+  assert.equal(await sj.writeWorkerSlot({ exists: false, value: null }, 'v1'), true)
+  insertError = { code: '23505', message: 'duplicate' }
+  assert.equal(await sj.writeWorkerSlot({ exists: false, value: null }, 'v1'), false)
+  insertError = { code: '42501', message: 'row-level security' }
+  await assert.rejects(sj.writeWorkerSlot({ exists: false, value: null }, 'v1'), /대표·관리자 계정 필요/)
+  assert.ok(calls.every((c) => c.table === 'app_settings'))
+
+  const server = makeSlotServer()
+  await makePc(server, '집', newClock()).lease.begin()
+  const saved = JSON.parse(server.row.value)
+  assert.deepEqual(Object.keys(saved).sort(), ['beat', 'busy', 'holder', 'next', 'v'])
+  assert.deepEqual(Object.keys(saved.holder).sort(), ['id', 'name', 'since'])
+})
+
+test('PC 이름 — WORKER_NAME 이 없으면 컴퓨터 이름을 쓰고, 깨진 표시는 빈 것으로 본다', () => {
+  assert.equal(parseWorkerName(' 사무실  노트북\n', 'DESKTOP-1'), '사무실 노트북')
+  assert.equal(parseWorkerName('', 'DESKTOP-1'), 'DESKTOP-1')
+  assert.equal(parseWorkerName('가'.repeat(50), 'x').length, 30)
+  assert.equal(loadConfig({ WORKER_NAME: '집' }, { baseDir: root }).workerName, '집')
+  for (const broken of [null, '', '{', '[]', '"x"', '{"holder":{}}']) assert.equal(parseWorkerSlot(broken).holder, null)
 })

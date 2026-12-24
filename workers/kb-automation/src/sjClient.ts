@@ -16,6 +16,7 @@ import {
   type PreConsent
 } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
+import { WORKER_SLOT_KEY, type WorkerSlotRow } from './workerLease'
 
 /**
  * SJ-OS Supabase 클라이언트 (워커용).
@@ -301,6 +302,11 @@ export function createSjClient(deps: SjClientDeps) {
     return ((data as Record<string, any>[]) ?? []).map(mapKbRegistrationRow)
   }
 
+  function slotError(error: { message?: string; code?: string }): Error {
+    if (String(error.code ?? '') === '42501') return new Error('이 SJ 계정은 표시를 남길 권한이 없습니다(대표·관리자 계정 필요)')
+    return new Error(error.message ?? '알 수 없는 오류')
+  }
+
   async function sessionInfo(): Promise<{ userId: string | null; accessToken: string | null }> {
     try {
       const res = await client?.auth?.getSession?.()
@@ -319,6 +325,31 @@ export function createSjClient(deps: SjClientDeps) {
   }
 
   return {
+    /** 겹침 방지 표시(어느 PC 가 일하는지) 읽기 — workerLease.ts 참고. */
+    async readWorkerSlot(): Promise<WorkerSlotRow> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const { data, error } = await client.from('app_settings').select('value').eq('key', WORKER_SLOT_KEY).limit(1)
+      if (error) throw slotError(error)
+      const row = (data as { value: string | null }[] | null)?.[0]
+      return { exists: Boolean(row), value: row?.value ?? null }
+    },
+
+    /** 겹침 방지 표시 쓰기 — 읽은 값 그대로일 때만. PC 이름·시각뿐이라 DRY_RUN 에서도 쓴다. */
+    async writeWorkerSlot(prev: WorkerSlotRow, value: string): Promise<boolean> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const updated_at = now().toISOString()
+      if (!prev.exists) {
+        const { error } = await client.from('app_settings').insert({ key: WORKER_SLOT_KEY, value, updated_at })
+        if (!error) return true
+        if (String(error.code ?? '') === '23505') return false
+        throw slotError(error)
+      }
+      const target = client.from('app_settings').update({ value, updated_at }).eq('key', WORKER_SLOT_KEY)
+      const { data, error } = await (prev.value === null ? target.is('value', null) : target.eq('value', prev.value)).select('key')
+      if (error) throw slotError(error)
+      return Array.isArray(data) && data.length > 0
+    },
+
     /** customer_registrations: status='requested' 전체 (보험사 필터 전) */
     async fetchRequestedRegistrations(): Promise<KbRegistration[]> {
       return fetchRequestedRegistrations()

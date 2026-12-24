@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import {
   describeInsurer,
@@ -29,6 +30,8 @@ export interface WorkerConfig {
   staffPassword: string
   /** 안전 스위치 — 기본 true. true 면 실제 제출/팩스/상태변경을 절대 하지 않는다. */
   dryRun: boolean
+  /** 두 대로 번갈아 쓸 때 화면·서버에 보일 이 PC 이름 (WORKER_NAME, 없으면 윈도우 컴퓨터 이름) */
+  workerName: string
   pollIntervalMs: number
   otpTimeoutMs: number
   otpPollMs: number
@@ -124,6 +127,12 @@ export function defaultBaseDir(): string {
   return resolve(__dirname, '..')
 }
 
+/** PC 이름 정리 — 줄바꿈·제어문자 제거, 30자까지. */
+export function parseWorkerName(raw: string | undefined, fallback: string): string {
+  const clean = (v: string): string => v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30)
+  return clean(String(raw ?? '')) || clean(fallback) || '이름 없는 PC'
+}
+
 export function loadConfig(
   env: Record<string, string | undefined> = process.env,
   opts: LoadConfigOptions = {}
@@ -139,6 +148,7 @@ export function loadConfig(
     staffEmail: String(env.SJ_STAFF_EMAIL ?? '').trim(),
     staffPassword: String(env.SJ_STAFF_PASSWORD ?? ''),
     dryRun,
+    workerName: parseWorkerName(env.WORKER_NAME, hostname()),
     pollIntervalMs: parsePositiveInt(env.POLL_INTERVAL_MS, 15000),
     otpTimeoutMs: parsePositiveInt(env.OTP_TIMEOUT_MS, 180000),
     otpPollMs: parsePositiveInt(env.OTP_POLL_MS, 2000),
@@ -161,6 +171,7 @@ export function loadConfig(
 export function describeConfig(cfg: WorkerConfig): string {
   return [
     `DRY_RUN=${cfg.dryRun ? 'true (제출·팩스·상태변경 안 함)' : 'false (실제 실행!)'}`,
+    `PC이름=${cfg.workerName}`,
     `poll=${cfg.pollIntervalMs}ms`,
     `flow=${cfg.flowPath}`,
     `download=${cfg.downloadDir}`,
