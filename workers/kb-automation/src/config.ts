@@ -63,6 +63,8 @@ export interface WorkerConfig {
   logDir: string
   flowPath: string
   profileDir: string
+  /** 별도 프로그램(오즈 리포트 뷰어)에 뜬 동의서를 자동으로 PDF 저장할지 (KB_AUTO_SAVE_PDF, 기본 true) */
+  autoSavePdf: boolean
   browserChannel: string
   headless: boolean
   loginId: string
@@ -193,6 +195,7 @@ export function loadConfig(
     logDir: resolveFrom(baseDir, env.KB_LOG_DIR ?? '', './logs'),
     flowPath: resolveFrom(baseDir, env.KB_FLOW_PATH ?? '', './kb-flow.json'),
     profileDir: resolveFrom(baseDir, env.KB_CHROME_PROFILE_DIR ?? '', './.chrome-profile'),
+    autoSavePdf: parseBool(env.KB_AUTO_SAVE_PDF, true),
     browserChannel: String(env.KB_BROWSER_CHANNEL ?? '').trim() || 'chrome',
     headless: parseBool(env.KB_HEADLESS, false),
     loginId: String(env.KB_LOGIN_ID ?? '').trim(),
@@ -230,6 +233,7 @@ export function describeConfig(cfg: WorkerConfig): string {
     `poll=${cfg.pollIntervalMs}ms`,
     `flow=${cfg.flowPath}`,
     `download=${cfg.downloadDir}`,
+    `동의서자동저장=${cfg.autoSavePdf ? 'ON' : 'OFF'}`,
     `browser=${cfg.browserChannel}${cfg.headless ? ' (headless)' : ''}`,
     `팩스모드=${cfg.faxMode}`,
     ...enfaxSummary,
