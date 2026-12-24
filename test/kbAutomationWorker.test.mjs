@@ -953,15 +953,18 @@ test('fetchPreConsent — 서명 있음·없음·팩스 접수됨·이름 바뀜
   assert.equal((await signSj(down.client).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' })).status, 'invalid')
 })
 
-test('fetchPreConsent — 보험사별 동의함 개수(롯데 12곳)까지 허용, KB 기준(9)으로는 거부', async () => {
+test('fetchPreConsent — 일괄 서명 [1..12]는 KB·롯데 어느 보험사 워커든 그대로 쓴다(그 보험사에 없는 번호는 채울 때 무시)', async () => {
   const row12 = { ...SIGN_ROW, agreed_items: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }
   const client = () =>
     tableClient({ customer_registrations: { data: [{ consent_faxed_at: null }], error: null }, registration_pre_consents: { data: [row12], error: null } }).client
-  const lotte = await signSj(client()).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' }, '롯데손해')
-  assert.equal(lotte.status, 'ok')
-  assert.deepEqual(lotte.consent.agreedItems, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
-  assert.equal((await signSj(client()).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' }, 'KB손해')).status, 'invalid')
-  assert.equal((await signSj(client()).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' })).status, 'invalid')
+  for (const key of ['롯데손해', 'KB손해', '하나손해', undefined]) {
+    const r = await signSj(client()).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' }, key)
+    assert.equal(r.status, 'ok', `보험사 ${String(key)}`)
+    assert.deepEqual(r.consent.agreedItems, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+  }
+  // 1~12 밖의 번호·빈 동의는 여전히 쓸 수 없다
+  const bad = tableClient({ customer_registrations: { data: [{ consent_faxed_at: null }], error: null }, registration_pre_consents: { data: [{ ...SIGN_ROW, agreed_items: [1, 13] }], error: null } }).client
+  assert.equal((await signSj(bad).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' }, 'KB손해')).status, 'invalid')
 })
 
 test('서명이 준비된 요청만 진행하고, 나머지는 이유와 함께 보류한다', () => {

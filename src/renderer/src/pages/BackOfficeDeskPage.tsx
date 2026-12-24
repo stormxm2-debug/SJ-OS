@@ -313,7 +313,7 @@ export default function BackOfficeDeskPage(): JSX.Element {
                   {!canProcess && hasRegistrationConsentInsurer(r.insurers) ? (
                     <KbPreConsentStatus
                       reg={r}
-                      insurerName={registrationConsentInsurersFor(r.insurers)[0]?.name}
+                      insurers={registrationConsentInsurersFor(r.insurers).map((i) => i.name)}
                     />
                   ) : null}
                   {canProcess ? <CustomerInfoBox info={r.customer} /> : null}

@@ -555,7 +555,8 @@ test('보험사별 동의함 번호표 — 8~12개, 최대 12개까지 서명 �
     signed_at: '2026-12-24T05:00:00Z'
   }
   assert.equal(mod.checkPreConsentRow(row, '홍길동', 12).ok, true)
-  assert.equal(mod.checkPreConsentRow(row, '홍길동').ok, false, 'KB 기본 9개 기준으로는 거부')
+  assert.equal(mod.checkPreConsentRow(row, '홍길동').ok, true, '일괄 서명 공통 상한 12 — KB·롯데 어느 탭에서도 통과')
+  assert.equal(mod.checkPreConsentRow({ ...row, agreed_items: [1, 13] }, '홍길동').ok, false, '12 밖의 번호는 거부')
 })
 
 test('워커 flows/*.slots.json — 10곳 슬롯 파일이 내장 슬롯 테이블과 일치', async () => {
@@ -580,4 +581,134 @@ test('insurers.config.example.json — 11곳 · 전부 autoFax:false · 슬롯 �
     if (entry.key !== 'kb손해') assert.equal(entry.slotsPath, `./flows/${spec.slug}.slots.json`)
   }
   assert.equal(JSON.stringify(cfg).includes('0505-'), false, '설정 예시에 FAX 번호 없음(화이트리스트는 shared)')
+})
+
+// ── 일괄 동의서 서명 1회 → 손해보험 11곳 전체 재사용 ──
+
+test('일괄 서명 1건([1..12]) → 손보 11곳 모두 동의함 전체가 채워지고 서명란 1곳이 들어간다', () => {
+  const all = mod.REGISTRATION_CONSENT_INSURERS
+  assert.equal(all.length, 11)
+  const batch = mod.batchAgreedItemsForCheckCounts(all.map((i) => i.checkCount))
+  assert.deepEqual(batch, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+  const row = {
+    registration_id: 'reg-1',
+    signer_name: '홍길동',
+    agreed_items: batch,
+    signature_png: DUMMY_SIG,
+    signed_at: '2026-12-24T05:00:00Z'
+  }
+  // 저장된 서명 1건이 어느 보험사 탭(=어느 보험사 워커)에서도 같은 상한(12)으로 통과한다
+  assert.equal(checkPreConsentRow(row, '홍길동').ok, true)
+  assert.equal(checkPreConsentRow({ ...row, agreed_items: [1, 4, 9] }, '홍길동').ok, true, '기존 KB 1~9 일괄 서명도 그대로 호환')
+  for (const spec of all) {
+    const mapped = mod.agreedItemsForInsurer(batch, spec.checkCount)
+    assert.deepEqual(mapped, Array.from({ length: spec.checkCount }, (_, i) => i + 1), `${spec.name} 동의함 전체`)
+    assert.equal(mod.isAllAgreedForInsurer(batch, spec.checkCount), true, spec.name)
+    const slots = slotsForAgreedItems(spec.slots, mapped)
+    assert.equal(slots.filter((s) => s.kind === 'check').length, spec.checkCount, `${spec.name} 체크`)
+    assert.equal(slots.filter((s) => s.kind === 'signature').length, 1, `${spec.name} 서명란`)
+  }
+})
+
+test('일괄 동의 항목은 선택 보험사 최대 동의함 개수까지 — KB·삼성 1~9 · 농협 포함 1~10 · 롯데·한화 포함 1~12', () => {
+  const counts = (names) => mod.registrationConsentInsurersFor(names).map((s) => s.checkCount)
+  const range = (n) => Array.from({ length: n }, (_, i) => i + 1)
+  assert.deepEqual(mod.batchAgreedItemsForCheckCounts(counts(['KB손해보험', '삼성화재'])), range(9))
+  assert.deepEqual(mod.batchAgreedItemsForCheckCounts(counts(['KB손해보험', 'NH농협손해보험'])), range(10))
+  assert.deepEqual(mod.batchAgreedItemsForCheckCounts(counts(['하나손해보험'])), range(8))
+  assert.deepEqual(mod.batchAgreedItemsForCheckCounts(counts(['삼성화재', '롯데손해보험'])), range(12))
+  assert.deepEqual(mod.batchAgreedItemsForCheckCounts(counts(['롯데손해보험', '한화손해보험'])), range(12))
+  assert.deepEqual(mod.batchAgreedItemsForCheckCounts([]), [])
+  // KB 없이 고른 보험사(롯데·하나)도 일괄 서명 대상이 된다
+  const only = mod.registrationConsentInsurersFor(['롯데손해보험', '하나손해보험'])
+  assert.deepEqual(only.map((s) => s.name), ['롯데손해보험', '하나손해보험'])
+  const onlyBatch = mod.batchAgreedItemsForCheckCounts(only.map((s) => s.checkCount))
+  for (const spec of only) assert.equal(mod.isAllAgreedForInsurer(onlyBatch, spec.checkCount), true, spec.name)
+  // 구 DB 제약(1~9 · 카디널리티 1~9)으로 저장 가능한지 — 10곳 이상 보험사 포함이면 마이그레이션 필요
+  assert.equal(mod.fitsLegacyAgreedItems(range(9)), true)
+  assert.equal(mod.fitsLegacyAgreedItems([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), false)
+  assert.equal(mod.fitsLegacyAgreedItems(range(12)), false)
+  assert.equal(mod.fitsLegacyAgreedItems([]), false)
+})
+
+test('동의 일부([1,4,9])만 받으면 그 보험사에 있는 번호만 V체크 — 하나(8)는 [1,4]', () => {
+  assert.deepEqual(mod.agreedItemsForInsurer([1, 4, 9], 9), [1, 4, 9])
+  assert.deepEqual(mod.agreedItemsForInsurer([1, 4, 9], 8), [1, 4])
+  assert.deepEqual(mod.agreedItemsForInsurer([1, 4, 9], 12), [1, 4, 9])
+  assert.deepEqual(mod.agreedItemsForInsurer(['2', '2', 0, 13, 'x', 3], 12), [2, 3])
+  assert.deepEqual(mod.agreedItemsForInsurer(null, 9), [])
+  assert.equal(mod.isAllAgreedForInsurer([1, 4, 9], 8), false)
+  assert.equal(mod.isAllAgreedForInsurer(Array.from({ length: 12 }, (_, i) => i + 1), 8), true)
+  assert.equal(mod.isAllAgreedForInsurer(Array.from({ length: 9 }, (_, i) => i + 1), 12), false)
+})
+
+test('KB 없이 선택한 보험사(롯데 12 · 하나 8)도 일괄 서명으로 체크 전체·서명란이 채워진다', async () => {
+  let captured
+  const fill = async (_o, items) => ((captured = items), new Uint8Array([1]))
+  for (const [name, count] of [['롯데손해보험', 12], ['하나손해보험', 8], ['삼성화재', 9]]) {
+    const spec = mod.registrationConsentInsurerFor(name)
+    const mapped = mod.agreedItemsForInsurer(mod.batchAgreedItemsForCheckCounts([count]), count)
+    await mod.buildRegistrationConsentPdf(new Uint8Array([1]), {
+      date: new Date(2026, 11, 24),
+      slots: spec.slots,
+      agreedItems: mapped,
+      signerName: '홍길동',
+      signatureDataUrl: DUMMY_SIG,
+      fill
+    })
+    assert.equal(captured.filter((i) => i.kind === 'check').length, count, `${name} 체크 전체`)
+    assert.equal(captured.filter((i) => i.kind === 'signature').length, 1, `${name} 서명란`)
+  }
+})
+
+test('일괄 서명 UI — 보험사 전부 전달·KB 전용 문구 제거·공용 서명 매핑·PC/모바일 터치(소스 불변식)', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const read = (p) => readFile(resolve(root, p), 'utf8')
+  const dialog = await read('src/renderer/src/components/customer/KbPreConsentDialog.tsx')
+  const status = await read('src/renderer/src/components/customer/KbPreConsentStatus.tsx')
+  const panel = await read('src/renderer/src/components/customer/KbRegistrationConsentPanel.tsx')
+  const manager = await read('src/renderer/src/components/customer/SupabaseCustomerManager.tsx')
+  const desk = await read('src/renderer/src/pages/BackOfficeDeskPage.tsx')
+  const pad = await read('src/renderer/src/components/insurance-claim/SignaturePad.tsx')
+  const svc = await read('src/renderer/src/services/commercial/registrationPreConsentService.ts')
+
+  // 대화상자: 여러 보험사(insurers[])를 받아 적용 보험사 배지로 보여주고, 일괄 제목·공용 안내
+  assert.ok(dialog.includes('insurers?: string[]'))
+  assert.ok(dialog.includes('일괄 보험사 동의서 서명'))
+  assert.ok(dialog.includes('registrationConsentInsurersFor(inputNames)'))
+  assert.ok(dialog.includes('agreedItemsRange(itemCount)'))
+  assert.ok(dialog.includes('aria-label="서명이 적용되는 보험사"'))
+  assert.ok(dialog.includes('동의하지 않는 항목이 있어요'))
+  // 고객관리: 첫 보험사 하나만이 아니라 요청의 손해보험사 전부를 넘긴다
+  assert.ok(manager.includes('registrationConsentInsurersFor(regNames())'))
+  assert.ok(manager.includes('insurers: specs.map((s) => s.name)'))
+  assert.ok(manager.includes('insurers={consentQueue[0].insurers}'))
+  assert.ok(!manager.includes('insurerName: spec.name'))
+  // 상태 컴포넌트: 일괄 문구 + 전 보험사 전달
+  assert.ok(status.includes('insurers?: string[]'))
+  assert.ok(status.includes('일괄 동의서 서명 받기'))
+  assert.ok(status.includes('insurers={labels}'))
+  assert.ok(status.includes('일괄 서명 적용 보험사'))
+  // 패널: 모든 보험사 공용 서명을 매핑해 쓰고, 상태에 보험사 전부를 넘긴다
+  assert.ok(panel.includes('agreedItemsForInsurer(preConsent.agreedItems, checkCount)'))
+  assert.ok(panel.includes('isAllAgreedForInsurer(preConsent.agreedItems, i.checkCount)'))
+  assert.ok(panel.includes('<KbPreConsentStatus reg={reg} insurers={insurerNames}'))
+  assert.ok(panel.includes('일괄 보험사 동의서 서명'))
+  assert.ok(panel.includes('탭을 바꿔도 모든 보험사 동의서에 이 서명이 자동으로 들어갑니다'))
+  assert.ok(panel.includes('이 화면에서 서명 다시 그리기'))
+  assert.ok(!panel.includes('loadPreConsent(registrationId, customerName, checkCount)'), '탭의 동의함 개수로 서명을 거부하지 않는다')
+  // FC(총무 상황판 읽기 전용)도 요청의 손해보험사 전부를 넘긴다
+  assert.ok(desk.includes('insurers={registrationConsentInsurersFor(r.insurers).map((i) => i.name)}'))
+  // 서명 패드: PC 마우스(Pointer Events) + 모바일 터치(touch-action: none) + touchcancel
+  for (const token of ['onPointerDown', 'onPointerMove', 'onPointerUp', 'touch-none', "touchAction: 'none'", 'onTouchCancel']) {
+    assert.ok(pad.includes(token), token)
+  }
+  // 모바일 390px 대응: 바텀 시트·버튼 줄바꿈·번호표 4열·긴 문구 줄바꿈
+  assert.ok(dialog.includes('items-end justify-center') && dialog.includes('sm:items-center'))
+  assert.ok(dialog.includes('grid-cols-4 gap-1.5 sm:grid-cols-6'))
+  assert.ok(dialog.includes('break-words'))
+  // DB 제약(max12 마이그레이션 미적용) 오류는 조용히 삼키지 않고 파일명과 함께 안내한다
+  assert.ok(svc.includes("error?.code === '23514'"))
+  assert.ok(svc.includes("AGREED_ITEMS_LIMIT"))
+  assert.ok(svc.includes('20261224_registration_pre_consents_max12.sql'))
 })
