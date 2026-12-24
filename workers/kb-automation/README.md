@@ -13,7 +13,7 @@
 [휴대폰·PC] 고객에게 보험사 동의서 PDF 를 보여주고 → SJ 앱 [일괄 보험사 동의서 서명] (한 번 서명으로 요청에 포함된 모든 손해보험사 동의서가 같은 서명을 쓴다)
 [PC 워커] 서명이 들어온 요청 감지 (15초마다)
   → KB스마트비서 로그인 · OTP 자동 입력
-  → 3쪽 동의서 출력 (별도 프로그램이 열리면 사람이 downloads/ 에 PDF 로 저장 — manualSave)
+  → 3쪽 동의서 출력 (별도 프로그램이 열리면 downloads/ 에 PDF 로 자동 저장, 안 되면 사람이 저장 — manualSave)
   → 그 고객의 동의 항목 · 서명 · 서명한 날짜 자동 채움
   → 엔팩스(www.enfax.com) 웹 발송 — 기본은 사람이 확인 후 [팩스보내기] 클릭 (solapi=기존 솔라피 경로도 그대로 있음)
   → SJ 앱에 'KB 동의서 팩스 접수 · KB 승인 대기' 표시 + 저장된 서명 삭제
@@ -256,8 +256,18 @@ SJ 앱 **③ 보험금 청구 Step 4** 에서 보험사별 **[📄 모바일팩�
 | `otp` | `input` · `submit` (선택 `beforeClicks` · `requestButton` · `successWait`) | `otp_codes` 에서 요청 직전 시각 이후·`expires_at > now` 인 최신 OTP 를 읽어 입력합니다. 6칸 분할 입력은 `input` 에 셀렉터 6개를 배열로 적으면 한 칸에 한 자리씩 넣습니다. |
 | `openCustomerRegister` | `click` (선택 `waitFor`) | 고객등록 메뉴 클릭. |
 | `fillCustomer` | `fields.name` 또는 `fields.rrnFull` + 채울 칸 `fields.<키>` (선택 `beforeClicks`) | 키: `name` `rrnFront` `rrnBack` `rrnFull` `phone` `phone1` `phone2` `phone3` `zip` `address` `addressDetail` `email` `emailId` `emailDomain`. SJ-OS 고객 카드의 성명·주민번호·휴대폰·주소에서 자동 분해해 채웁니다. |
-| `downloadConsentPdf` | `click` (선택 `fileNameContains`, `timeoutMs`, `beforeRegister`, `beforeClicks`, `fields`, `manualSave`, `manualSaveTimeoutMs`, `closeClicks`) | 클릭 후 Playwright 다운로드를 받아 `downloads/` 에 저장. 다운로드 이벤트가 없으면 `downloads/`(감시 폴더)에서 새 PDF 를 찾습니다. `beforeRegister: true` 면 고객등록 전에 동의서·팩스까지만 하고 끝냅니다(KB 승인 뒤 등록). `manualSave: true` 면 동의서가 별도 프로그램에서 열리는 화면으로 보고, 사람이 PDF 로 `downloads/` 에 저장할 때까지(기본 5분) 기다립니다. |
+| `downloadConsentPdf` | `click` (선택 `fileNameContains`, `timeoutMs`, `beforeRegister`, `beforeClicks`, `fields`, `manualSave`, `manualSaveTimeoutMs`, `closeClicks`) | 클릭 후 Playwright 다운로드를 받아 `downloads/` 에 저장. 다운로드 이벤트가 없으면 `downloads/`(감시 폴더)에서 새 PDF 를 찾습니다. `beforeRegister: true` 면 고객등록 전에 동의서·팩스까지만 하고 끝냅니다(KB 승인 뒤 등록). `manualSave: true` 면 동의서가 별도 프로그램에서 열리는 화면으로 보고, PDF 로 `downloads/` 에 저장될 때까지(기본 5분) 기다립니다. 저장은 워커가 자동으로 하고, 안 되면 사람이 합니다(아래 '동의서 자동 저장'). |
 | `submit` | `click` (선택 `confirm`, `successWait`) | **`DRY_RUN=true` 이면 절대 실행하지 않습니다.** |
+
+### 동의서 자동 저장 (오즈 리포트 뷰어)
+
+KB [출력]을 누르면 동의서가 크롬이 아니라 **오즈 리포트 뷰어** 창으로 열립니다. 워커가 그 창에서 `Ctrl+S` → 저장 경로 입력 → [확인]을 대신 누르고 창을 닫습니다.
+
+- [출력] 뒤에 **새로 뜬 창만** 저장합니다. 전에 열어 둔 동의서 창은 건드리지 않습니다.
+- 저장하는 10초 남짓은 마우스·키보드를 쓰지 말아 주세요. 화면이 잠겨 있으면 저장할 수 없습니다.
+- 실패하면 `자동 저장을 하지 못했습니다 — (이유)` 가 나오고 창은 그대로 남습니다. **창 안의 고객 이름을 확인하고** 직접 저장하면 이어서 진행합니다.
+- 항상 직접 저장하려면 `.env` 에 `KB_AUTO_SAVE_PDF=false` 를 적습니다.
+- 창 조작은 `scripts/oz-save.ps1` 이 하며, 윈도우 기본 PowerShell 만 씁니다(추가 설치 없음).
 
 예시 파일: [`kb-flow.example.json`](./kb-flow.example.json)
 
