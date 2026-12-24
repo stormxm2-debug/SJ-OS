@@ -8,8 +8,9 @@
 //  - invite   (설계사 로그인 필요): { customerId?, customerName, kind, appOrigin }
 //             → health_record_requests 에 provider='upload-link' 행 생성 + 24시간 랜덤 토큰(해시만 저장) → { url }
 //  - info     (공개): { r, t } → { customerName, kind, expiresAt }
+//  - consent  (공개): { r, t } → STEP 1 동의 체크 즉시 status='consented'·consent_at 기록 + 담당 설계사 실시간 알림(멱등: 1회만)
 //  - sign     (공개): { r, t, files:[{name,size,contentType}] } → 파일마다 저장소 서명 업로드 URL 발급
-//  - complete (공개): { r, t, consent:true, files:[{path,name}] } → 실제 저장 확인 후 provider='upload' 행 생성 + 링크 1회 잠금
+//  - complete (공개): { r, t, consent:true, files:[{path,name}] } → 실제 저장 확인 후 provider='upload' 행 생성 + 링크 1회 잠금 + 업로드 완료 알림
 //
 // 보안:
 //  - 토큰은 24바이트 랜덤, DB에는 sha256(`${id}:${token}`) 해시만. 24시간 만료 · 성공 시 1회 잠금.
@@ -19,12 +20,15 @@
 // Deploy: supabase functions deploy health-upload-public   (새 SQL 마이그레이션 없음 — 기존 컬럼·상태 재사용)
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import webpush from 'npm:web-push@3.6.7'
 import {
   HIRA_UPLOAD_TTL_MS,
   MAX_PUBLIC_FILES,
   MAX_SIGN_TOTAL,
   UPLOAD_BUCKET,
   canClaimLink,
+  consentDecision,
+  hiraNotifyMessage,
   isUuid,
   isValidUploadPath,
   issueLinkToken,
@@ -45,6 +49,45 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 }
 
+// ── 담당 설계사 알림(기존 웹 푸시 인프라 재사용) ────────────────────────────────
+// VAPID 시크릿·구독이 없으면 조용히 스킵한다. 어떤 실패도 고객 흐름을 막지 않는다(최대 1.5초).
+// 고객(D일 때)에게는 전혀 영향을 주지 않고, 링크 주인(staff_id)에게만 보낸다.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AdminClient = any
+async function pushToStaff(admin: AdminClient, staffId: string, kind: 'consent' | 'upload', customerName: string): Promise<void> {
+  try {
+    const pub = Deno.env.get('VAPID_PUBLIC_KEY') ?? ''
+    const priv = Deno.env.get('VAPID_PRIVATE_KEY') ?? ''
+    if (!pub || !priv || !staffId) return
+    const { data } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', staffId)
+    const subs = (data ?? []) as { id: string; endpoint: string; p256dh: string; auth: string }[]
+    if (subs.length === 0) return
+    const subject = Deno.env.get('VAPID_SUBJECT') ?? 'https://sj-invest.pages.dev'
+    webpush.setVapidDetails(subject, pub, priv)
+    const msg = hiraNotifyMessage(kind, customerName)
+    const payload = JSON.stringify({ ...msg, url: '/', tag: `hira-${kind}-${Date.now()}` })
+    await Promise.all(
+      subs.map(async (s) => {
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600 })
+        } catch (e) {
+          const code = (e as { statusCode?: number })?.statusCode
+          if (code === 404 || code === 410) await admin.from('push_subscriptions').delete().eq('id', s.id)
+        }
+      })
+    )
+  } catch {
+    console.error('[hira-upload] push skipped')
+  }
+}
+async function notifyStaffSafe(admin: AdminClient, staffId: string, kind: 'consent' | 'upload', customerName: string): Promise<void> {
+  try {
+    await Promise.race([pushToStaff(admin, staffId, kind, customerName), new Promise<void>((resolve) => setTimeout(resolve, 1500))])
+  } catch {
+    /* 알림 실패는 무시 — 고객 흐름은 계속 진행 */
+  }
+}
+
 interface LinkRow {
   id: string
   staff_id: string
@@ -53,6 +96,7 @@ interface LinkRow {
   provider: string | null
   status: string
   request_meta: Record<string, unknown> | null
+  consent_at: string | null
   link_token_hash: string | null
   link_expires_at: string | null
   link_used_at: string | null
@@ -129,7 +173,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   const { data } = await admin
     .from('health_record_requests')
-    .select('id, staff_id, customer_id, customer_name, provider, status, request_meta, link_token_hash, link_expires_at, link_used_at')
+    .select('id, staff_id, customer_id, customer_name, provider, status, request_meta, consent_at, link_token_hash, link_expires_at, link_used_at')
     .eq('id', id)
     .maybeSingle()
   const row = data as LinkRow | null
@@ -146,6 +190,42 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
   if (mode === 'info') {
     return json({ ok: true, customerName: row.customer_name ?? '', kind, expiresAt: row.link_expires_at })
+  }
+
+  // ── 1.5) 고객: STEP 1 민감정보 동의 체크 → 즉시 기록 + 담당 설계사 실시간 알림 ──
+  if (mode === 'consent') {
+    const decision = consentDecision(row, Date.now())
+    if (!decision.ok) return json({ ok: false, code: decision.code, error: decision.error }, decision.code === 'LINK_USED' ? 409 : 400)
+    if (decision.already) {
+      return json({ ok: true, alreadyConsented: true, consentAt: decision.consentAt, customerName: row.customer_name ?? '' })
+    }
+    const consentAt = decision.consentAt
+    const upd = await admin
+      .from('health_record_requests')
+      .update({
+        status: 'consented',
+        consent_at: consentAt,
+        request_meta: { ...meta, kind, consent: true, consentAt }
+      })
+      .eq('id', id)
+      .eq('status', 'awaiting_customer')
+      .select('id')
+    if (upd.error) {
+      console.error('[hira-upload] consent update failed', { code: upd.error.code ?? '' })
+      return json({ ok: false, error: '동의 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+    }
+    if (!Array.isArray(upd.data) || upd.data.length === 0) {
+      // 동시 호출로 다른 요청이 먼저 기록했는지 확인 — 이미 기록됐으면 중복 알림을 보내지 않는다.
+      const { data: fresh } = await admin.from('health_record_requests').select('status, consent_at').eq('id', id).maybeSingle()
+      const freshRow = fresh as { status?: string | null; consent_at?: string | null } | null
+      if (freshRow && (freshRow.status === 'consented' || freshRow.status === 'completed')) {
+        return json({ ok: true, alreadyConsented: true, consentAt: freshRow.consent_at ?? consentAt, customerName: row.customer_name ?? '' })
+      }
+      return json({ ok: false, code: 'LINK_USED', error: '이미 자료가 제출된 링크입니다.' }, 409)
+    }
+    await notifyStaffSafe(admin, row.staff_id, 'consent', row.customer_name ?? '')
+    console.log('[hira-upload] consented', { kind })
+    return json({ ok: true, consentAt, customerName: row.customer_name ?? '' })
   }
 
   // ── 2) 고객: 서명 업로드 URL 발급 ──────────────────────────────────────────
@@ -198,11 +278,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     // 링크 1회 잠금 — 먼저 잠그고(동시 제출 차단), 저장이 실패하면 되돌린다.
+    // 고객이 STEP 1 동의를 먼저 기록했으면 status='consented' 이므로 둘 다 받는다.
+    const prevStatus = row.status === 'consented' ? 'consented' : 'awaiting_customer'
     const lock = await admin
       .from('health_record_requests')
       .update({ status: 'completed', link_used_at: nowIso, request_meta: { ...meta, uploadedAt: nowIso } })
       .eq('id', id)
-      .eq('status', 'awaiting_customer')
+      .in('status', ['awaiting_customer', 'consented'])
       .select('id')
     if (lock.error) return json({ ok: false, error: '자료 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
     if (!Array.isArray(lock.data) || lock.data.length === 0) {
@@ -218,18 +300,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
         provider: 'upload',
         product: `upload:${kind}`,
         status: 'completed',
-        consent_at: nowIso,
-        request_meta: { kind, files: attachments, source: 'customer-link', consent: true, consentAt: nowIso, linkRequestId: id }
+        consent_at: row.consent_at ?? nowIso,
+        request_meta: { kind, files: attachments, source: 'customer-link', consent: true, consentAt: row.consent_at ?? nowIso, linkRequestId: id }
       })
       .select('id')
       .single()
     const uploadId = (ins.data as { id?: string } | null)?.id
     if (ins.error || !uploadId) {
-      await admin.from('health_record_requests').update({ status: 'awaiting_customer', link_used_at: null, request_meta: meta }).eq('id', id)
+      await admin.from('health_record_requests').update({ status: prevStatus, link_used_at: null, request_meta: meta }).eq('id', id)
       console.error('[hira-upload] upload insert failed', { code: ins.error?.code ?? '' })
       return json({ ok: false, error: '자료 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
     }
     await admin.from('health_record_requests').update({ request_meta: { ...meta, uploadedAt: nowIso, uploadedRequestId: String(uploadId) } }).eq('id', id)
+    await notifyStaffSafe(admin, row.staff_id, 'upload', row.customer_name ?? '')
     console.log('[hira-upload] completed', { files: attachments.length })
     return json({ ok: true, files: attachments.length })
   }

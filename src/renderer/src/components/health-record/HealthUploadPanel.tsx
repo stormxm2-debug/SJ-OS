@@ -6,6 +6,7 @@ import { BRAND, brandSiteUrl } from '@renderer/brand/brand'
 import { copyText } from '@renderer/services/share/clipboard'
 import { pdfLockState, unlockPdf, UNLOCK_MAX_PAGES } from '@renderer/services/files/pdfUnlock'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
+import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { extractUpload } from '@renderer/services/health-record/healthUploadAiService'
 import { buildHiraUploadShareText } from '@renderer/services/health-record/hiraUploadLink'
 import { createHiraUploadLink } from '@renderer/services/health-record/hiraUploadService'
@@ -27,6 +28,8 @@ import {
  */
 
 const HIRA_URL = 'https://www.hira.or.kr'
+// 고객이 링크에서 동의(consented)하거나 업로드(provider='upload' INSERT)하면 목록을 바로 새로 읽는다.
+const HIRA_UPLOAD_RT_TABLES = ['health_record_requests']
 
 export default function HealthUploadPanel({ customers, onAnalyzed }: { customers: CustomerRecord[]; onAnalyzed?: (uploadId: string) => void }): JSX.Element {
   const { session } = useSession()
@@ -107,6 +110,8 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
   useEffect(() => {
     void reload()
   }, [])
+  // 실시간: 고객 동의·업로드되면 「올린 자료」 목록과 상태 배지가 즉시 갱신(폴백 폴링 포함)
+  useRealtimeSync(HIRA_UPLOAD_RT_TABLES, () => void reload())
 
   const viewing = items.find((i) => i.id === viewId)
   useEffect(() => {
@@ -477,40 +482,51 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
         ) : (
           <ul className="mt-1 divide-y divide-[#eef2f7]">
             {items.map((u) => (
-              <li key={u.id} className="py-2.5">
+              <li key={u.id} className="py-2.5" data-upload-status={u.pendingUpload ? 'consent-awaiting-upload' : u.status ?? ''}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px]">
-                  <button type="button" onClick={() => setViewId(viewId === u.id ? null : u.id)} title="올린 파일 보기" className="font-extrabold text-[#0e1e3a] hover:underline">
-                    {u.customerName || '이름 미상'}
-                  </button>
+                  {u.pendingUpload ? (
+                    <span className="font-extrabold text-[#0e1e3a]">{u.customerName || '이름 미상'}</span>
+                  ) : (
+                    <button type="button" onClick={() => setViewId(viewId === u.id ? null : u.id)} title="올린 파일 보기" className="font-extrabold text-[#0e1e3a] hover:underline">
+                      {u.customerName || '이름 미상'}
+                    </button>
+                  )}
                   <span className="rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[11.5px] font-bold text-[#475569]">{kindLabel(u.kind)}</span>
-                  {u.source === 'customer-link' ? (
-                    <span className="rounded-full bg-[#e0f2fe] px-2.5 py-0.5 text-[11.5px] font-bold text-[#075985]">고객 직접 업로드</span>
+                  {u.pendingUpload ? (
+                    <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#92400e]">동의 완료 · 업로드 대기</span>
+                  ) : u.source === 'customer-link' ? (
+                    <span className="rounded-full bg-[#e0f2fe] px-2.5 py-0.5 text-[11.5px] font-bold text-[#075985]">고객 직접 업로드 완료</span>
                   ) : null}
                   <span className="text-[12px] text-[#64748b]">
-                    {new Date(u.createdAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · 파일 {u.files.length}개
+                    {new Date(u.createdAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    {u.pendingUpload ? ' · 동의 접수' : ` · 파일 ${u.files.length}개`}
                   </span>
-                  <span className="ml-auto flex items-center gap-1.5">
-                    {u.analyzed ? (
-                      <button type="button" onClick={() => onAnalyzed?.(u.id)} className="rounded-lg bg-[#d1fae5] px-3 py-1.5 text-[12.5px] font-extrabold text-[#065f46] hover:brightness-95">
-                        분석 완료 · 결과 보기
-                      </button>
-                    ) : analyzingId === u.id ? (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#fef3c7] px-3 py-1.5 text-[12.5px] font-extrabold text-[#92400e]">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI가 읽는 중…{progress ? ` ${progress}` : ''}
-                      </span>
-                    ) : (
-                      <button type="button" onClick={() => void analyze(u)} disabled={working} className="rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12.5px] font-extrabold text-white hover:brightness-110 disabled:opacity-50">
-                        AI로 분석
-                      </button>
-                    )}
-                    {u.staffId === session.id ? (
-                      <button type="button" onClick={() => void remove(u)} aria-label="삭제" className="rounded p-1 text-[#64748b] hover:text-[#be123c]">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    ) : null}
-                  </span>
+                  {u.pendingUpload ? (
+                    <span className="ml-auto text-[11.5px] font-semibold text-[#92400e]">고객이 PDF를 올리면 여기에 나타납니다</span>
+                  ) : (
+                    <span className="ml-auto flex items-center gap-1.5">
+                      {u.analyzed ? (
+                        <button type="button" onClick={() => onAnalyzed?.(u.id)} className="rounded-lg bg-[#d1fae5] px-3 py-1.5 text-[12.5px] font-extrabold text-[#065f46] hover:brightness-95">
+                          분석 완료 · 결과 보기
+                        </button>
+                      ) : analyzingId === u.id ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#fef3c7] px-3 py-1.5 text-[12.5px] font-extrabold text-[#92400e]">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI가 읽는 중…{progress ? ` ${progress}` : ''}
+                        </span>
+                      ) : (
+                        <button type="button" onClick={() => void analyze(u)} disabled={working} className="rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12.5px] font-extrabold text-white hover:brightness-110 disabled:opacity-50">
+                          AI로 분석
+                        </button>
+                      )}
+                      {u.staffId === session.id ? (
+                        <button type="button" onClick={() => void remove(u)} aria-label="삭제" className="rounded p-1 text-[#64748b] hover:text-[#be123c]">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      ) : null}
+                    </span>
+                  )}
                 </div>
-                {viewId === u.id ? (
+                {!u.pendingUpload && viewId === u.id ? (
                   <div className="mt-2 space-y-2">
                     {u.files.map((f) => {
                       const url = urls.get(f.path)

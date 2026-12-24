@@ -1,5 +1,5 @@
 import { BRAND } from '@renderer/brand/brand'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -28,10 +28,12 @@ import {
 } from '@renderer/services/health-record/hiraUploadLink'
 import {
   hiraUploadComplete,
+  hiraUploadConsent,
   hiraUploadInfo,
   hiraUploadSign,
   uploadHiraFileToSignedUrl
 } from '@renderer/services/health-record/hiraUploadService'
+import { singleFlight } from '@renderer/services/health-record/hiraUploadAlert'
 
 /**
  * 고객용 '0원 · 10초 심평원 PDF 업로드' 공개 페이지 (?hira-upload=1&r=<id>&t=<token>).
@@ -67,6 +69,17 @@ export default function HiraUploadPage(): JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+
+  // STEP 1 동의 체크 → 서버 기록 + 담당 설계사 실시간 알림.
+  // singleFlight: 진행 중·성공 후에는 다시 보내지 않고(중복 알림 방지), 실패했을 때만 제출 시 한 번 더 시도한다.
+  const consentOnceRef = useRef<(() => Promise<boolean>) | null>(null)
+  if (!consentOnceRef.current) {
+    consentOnceRef.current = singleFlight(
+      () => hiraUploadConsent(r, t).then((res) => res.ok).catch(() => false),
+      (ok) => ok
+    )
+  }
+  const fireConsent = useCallback((): Promise<boolean> => consentOnceRef.current?.() ?? Promise.resolve(false), [])
 
   const load = async (): Promise<void> => {
     if (!params.linked || !r || !t) {
@@ -149,6 +162,9 @@ export default function HiraUploadPage(): JSX.Element {
       setError(gate.error)
       return
     }
+
+    // STEP 1 동의가 아직 서버에 기록되지 않았으면(체크 직후 통신 실패 등) 여기서 한 번 더 알린다 — 실패해도 업로드는 계속.
+    await fireConsent()
 
     // STEP 3-1) 잠긴 PDF 는 이 기기(브라우저) 안에서만 생년월일로 푼다 — 생년월일은 서버로 보내지 않는다.
     let prepared: File[] = files
@@ -308,7 +324,10 @@ export default function HiraUploadPage(): JSX.Element {
                   checked={consent}
                   onChange={(e) => {
                     setConsent(e.target.checked)
-                    if (e.target.checked) setError(null)
+                    if (e.target.checked) {
+                      setError(null)
+                      void fireConsent()
+                    }
                   }}
                   aria-describedby="hira-consent-detail"
                   className="mt-0.5 h-5 w-5 shrink-0 accent-[#0e1e3a]"

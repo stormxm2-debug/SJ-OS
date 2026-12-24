@@ -39,6 +39,12 @@ export interface HealthUpload {
   analyzed: boolean
   /** 올린 경로 — 'customer-link' 면 고객이 링크로 직접 올림. */
   source?: string
+  /** 링크 행이면 'consented', 업로드 행이면 'completed' 등. */
+  status?: string
+  /** 고객이 STEP 1 동의를 마친 시각. */
+  consentAt?: string
+  /** 아직 고객 PDF 업로드 전 — 「동의 완료 · 업로드 대기」 행(provider='upload-link'). */
+  pendingUpload?: boolean
 }
 
 async function client(): Promise<any | null> {
@@ -50,25 +56,33 @@ export async function listHealthUploads(): Promise<HealthUpload[]> {
   const c = await client()
   if (!c) return []
   try {
+    // 고객 업로드(provider='upload') + 고객이 링크에서 동의만 마친 대기 행(provider='upload-link', status='consented')
     const { data } = await c
       .from('health_record_requests')
-      .select('id, staff_id, customer_id, customer_name, request_meta, created_at, status, analyzed_at:result->>extractedAt')
-      .eq('provider', 'upload')
+      .select('id, staff_id, customer_id, customer_name, provider, product, request_meta, created_at, updated_at, consent_at, status, analyzed_at:result->>extractedAt')
+      .in('provider', ['upload', 'upload-link'])
       .neq('status', 'expired')
-      .order('created_at', { ascending: false })
+      .order('updated_at', { ascending: false })
       .limit(100)
-    return ((data as any[]) ?? []).map((r) => ({
-      id: String(r.id),
-      staffId: String(r.staff_id ?? ''),
-      customerId: r.customer_id ?? undefined,
-      customerName: String(r.customer_name ?? ''),
-      kind: (r.request_meta?.kind ?? 'etc') as UploadKind,
-      memo: r.request_meta?.memo ?? undefined,
-      files: Array.isArray(r.request_meta?.files) ? (r.request_meta.files as CustomerAttachment[]) : [],
-      createdAt: String(r.created_at ?? ''),
-      analyzed: Boolean(r.analyzed_at),
-      source: typeof r.request_meta?.source === 'string' ? r.request_meta.source : undefined
-    }))
+    const rows = ((data as any[]) ?? []).filter((r) => r.provider === 'upload' || (r.provider === 'upload-link' && r.status === 'consented'))
+    return rows.map((r) => {
+      const isLink = r.provider === 'upload-link'
+      return {
+        id: String(r.id),
+        staffId: String(r.staff_id ?? ''),
+        customerId: r.customer_id ?? undefined,
+        customerName: String(r.customer_name ?? ''),
+        kind: (r.request_meta?.kind ?? 'etc') as UploadKind,
+        memo: r.request_meta?.memo ?? undefined,
+        files: !isLink && Array.isArray(r.request_meta?.files) ? (r.request_meta.files as CustomerAttachment[]) : [],
+        createdAt: String(isLink ? (r.updated_at ?? r.created_at ?? '') : (r.created_at ?? '')),
+        analyzed: Boolean(r.analyzed_at),
+        source: typeof r.request_meta?.source === 'string' ? r.request_meta.source : isLink ? 'customer-link' : undefined,
+        status: String(r.status ?? ''),
+        consentAt: r.consent_at ?? undefined,
+        pendingUpload: isLink
+      }
+    })
   } catch {
     return []
   }
