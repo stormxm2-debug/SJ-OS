@@ -317,7 +317,8 @@ test('OtpLiveStrip — insurer prop 과 대기 문구 · KB 고객등록 카드�
   assert.ok(strip.includes('latestLiveCodeForInsurer'), '보험사 필터 적용')
   assert.ok(strip.includes('인증번호 대기 중'), '빈 상태 대기 문구')
   const panel = await readFile(resolve(root, 'src/renderer/src/components/customer/KbRegistrationConsentPanel.tsx'), 'utf8')
-  assert.ok(/<OtpLiveStrip\s+insurer="KB손해보험"\s*\/>/.test(panel), 'KB 패널이 보험사를 넘김')
+  assert.ok(panel.includes('<OtpLiveStrip insurer={insurerLabel} />'), '패널이 선택한 보험사명을 그대로 넘김')
+  assert.ok(panel.includes('registrationConsentInsurersFor'), '카드 보험사별 슬롯 세트를 자동 선택')
 })
 
 // ── 고객 서명 (직원 휴대폰의 SJ 앱에서 받은 서명·동의 항목) ──
@@ -382,4 +383,201 @@ test('저장된 서명 검사 — 고객 이름·항목·서명이 어긋나면 
   assert.match(bad({ signature_png: 'data:image/svg+xml;base64,AA' }).reason, /서명/)
   assert.match(bad({ signed_at: '' }).reason, /서명/)
   assert.equal(isSameSigner('', ''), false)
+})
+
+// ── 손해보험 11곳 고객등록 동의서 슬롯·작성일 형식·FAX ──
+
+const NONLIFE_EXPECTED = [
+  { name: 'NH농협손해보험', key: '농협손해', slug: 'nh', pages: 2, checks: 10, byPage: [6, 4] },
+  { name: 'DB손해보험', key: 'db손해', slug: 'db', pages: 2, checks: 11, byPage: [6, 5] },
+  { name: '라이나손해보험', key: '라이나손해', slug: 'lina', pages: 2, checks: 9, byPage: [5, 4] },
+  { name: '롯데손해보험', key: '롯데손해', slug: 'lotte', pages: 2, checks: 12, byPage: [6, 6] },
+  { name: '메리츠화재', key: '메리츠손해', slug: 'meritz', pages: 3, checks: 10, byPage: [3, 4, 3] },
+  { name: '삼성화재', key: '삼성손해', slug: 'samsung', pages: 3, checks: 9, byPage: [3, 4, 2] },
+  { name: 'KB손해보험', key: 'kb손해', slug: 'kb', pages: 3, checks: 9, byPage: [3, 4, 2] },
+  { name: '하나손해보험', key: '하나손해', slug: 'hana', pages: 3, checks: 8, byPage: [3, 3, 2] },
+  { name: '한화손해보험', key: '한화손해', slug: 'hanwha', pages: 2, checks: 12, byPage: [5, 7] },
+  { name: '현대해상', key: '현대손해', slug: 'hyundai', pages: 2, checks: 10, byPage: [6, 4] },
+  { name: '흥국화재', key: '흥국손해', slug: 'heungkuk', pages: 3, checks: 11, byPage: [4, 5, 2] }
+]
+
+test('손해보험 11곳 슬롯 — 동의함 개수·페이지 분포·좌표 0~1·작성일·서명', () => {
+  const total = NONLIFE_EXPECTED.reduce((n, e) => n + e.checks, 0)
+  assert.equal(total, 111, '총 동의함 111개')
+  assert.equal(mod.REGISTRATION_CONSENT_INSURERS.length, 11)
+  for (const e of NONLIFE_EXPECTED) {
+    const spec = mod.registrationConsentInsurerFor(e.name)
+    assert.ok(spec, e.name)
+    assert.equal(spec.key, e.key, e.name)
+    assert.equal(spec.slug, e.slug, e.name)
+    assert.equal(spec.pages, e.pages, `${e.name} 쪽수`)
+    assert.equal(spec.checkCount, e.checks, `${e.name} 동의함 개수`)
+    const slots = spec.slots
+    assert.deepEqual(slots, mod.REGISTRATION_CONSENT_SLOTS_BY_INSURER[e.key])
+    const checks = slots.filter((s) => s.kind === 'check')
+    assert.equal(checks.length, e.checks)
+    assert.deepEqual(
+      Array.from({ length: e.pages }, (_, p) => checks.filter((s) => s.page === p).length),
+      e.byPage,
+      `${e.name} 페이지 분포`
+    )
+    const dates = slots.filter((s) => s.kind === 'text')
+    assert.ok(dates.length === 1 || dates.length === 3, `${e.name} 작성일 슬롯`)
+    assert.equal(slots.filter((s) => s.kind === 'signature').length, 1, `${e.name} 서명 1곳`)
+    for (const s of slots) {
+      assert.ok(s.xf > 0 && s.xf < 1, `${e.name} xf ${s.fieldKey}`)
+      assert.ok(s.yf > 0 && s.yf < 1, `${e.name} yf ${s.fieldKey}`)
+      assert.ok(s.page >= 0 && s.page < e.pages, `${e.name} page ${s.fieldKey}`)
+      if (s.kind === 'check') assert.ok(s.sizePt > 5 && s.sizePt < 30, `${e.name} check sizePt`)
+      if (s.kind === 'signature') {
+        assert.ok(s.widthF > 0 && s.heightF > 0)
+        assert.ok(s.xf + s.widthF <= 1 && s.yf + s.heightF <= 1)
+      }
+    }
+  }
+  // 생명보험·모르는 보험사는 슬롯 없음
+  assert.equal(mod.registrationConsentInsurerFor('KB라이프'), undefined)
+  assert.equal(mod.registrationConsentInsurerFor('삼성생명'), undefined)
+  assert.equal(mod.registrationConsentInsurerFor('없는보험사'), undefined)
+  assert.equal(mod.registrationConsentSlotsFor('KB손보'), mod.REGISTRATION_CONSENT_SLOTS)
+  assert.equal(mod.registrationConsentSlotsFor('없는보험사'), undefined)
+})
+
+test('작성일 형식 — 4자리 연도(농협·하나·흥국)와 단일 날짜칸(DB·라이나·롯데·현대)', () => {
+  const d = new Date(2026, 11, 24)
+  const v = (name) => mod.buildRegistrationConsentValuesForSlots(d, mod.registrationConsentSlotsFor(name))
+  // 2자리 연도 + 3칸 (KB·메리츠·삼성·한화 — '20' 이 인쇄되어 있음)
+  for (const name of ['KB손해보험', '메리츠화재', '삼성화재', '한화손해보험']) {
+    assert.deepEqual(v(name), { registrationYYYY: '26', registrationMM: '12', registrationDD: '24' }, name)
+  }
+  // 4자리 연도 + 3칸 ('20' 없음 / 20XX 형식)
+  for (const name of ['NH농협손해보험', '하나손해보험', '흥국화재']) {
+    assert.deepEqual(v(name), { registrationYYYY: '2026', registrationMM: '12', registrationDD: '24' }, name)
+  }
+  // 단일 날짜칸
+  assert.equal(v('DB손해보험').registrationDate, '2026-12-24')
+  assert.equal(v('라이나손해보험').registrationDate, '2026년 12월 24일')
+  assert.equal(v('롯데손해보험').registrationDate, '2026/12/24')
+  assert.equal(v('현대해상').registrationDate, '2026년 12월 24일')
+  for (const name of ['DB손해보험', '라이나손해보험', '롯데손해보험', '현대해상']) {
+    assert.equal(v(name).registrationYYYY, '26', '단일 날짜칸 보험사도 기본 YY/MM/DD 값은 유지')
+  }
+  assert.equal(mod.formatRegistrationDate('2026-03-09', 'YYYY-MM-DD'), '2026-03-09')
+  assert.equal(mod.formatRegistrationDate(new Date(2026, 0, 5), 'YYYY년 MM월 DD일'), '2026년 01월 05일')
+  assert.equal(mod.formatRegistrationDate(new Date(2026, 0, 5), 'YY/MM/DD'), '26/01/05')
+})
+
+test('보험사 슬롯으로 동의서 채움 — 삼성(체크9)·롯데(체크12·단일 날짜)·농협(체크10·4자리 연도)', async () => {
+  let captured
+  const fill = async (_o, items) => ((captured = items), new Uint8Array([1]))
+  const run = async (name, opts = {}) => {
+    await mod.buildRegistrationConsentPdf(new Uint8Array([1]), {
+      date: new Date(2026, 11, 24),
+      slots: mod.registrationConsentSlotsFor(name),
+      signatureDataUrl: DUMMY_SIG,
+      fill,
+      ...opts
+    })
+    return captured
+  }
+  const samsung = await run('삼성화재')
+  assert.equal(samsung.filter((i) => i.kind === 'check').length, 9)
+  assert.deepEqual(samsung.filter((i) => i.kind === 'text').map((i) => i.text), ['26', '12', '24'])
+  assert.equal(samsung.filter((i) => i.kind === 'signature').length, 1)
+
+  const lotte = await run('롯데손해보험')
+  assert.equal(lotte.filter((i) => i.kind === 'check').length, 12)
+  assert.deepEqual(lotte.filter((i) => i.kind === 'text').map((i) => i.text), ['2026/12/24'])
+
+  const nh = await run('NH농협손해보험', { signatureDataUrl: null })
+  assert.equal(nh.filter((i) => i.kind === 'check').length, 10)
+  assert.deepEqual(nh.filter((i) => i.kind === 'text').map((i) => i.text), ['2026', '12', '24'])
+  assert.equal(nh.filter((i) => i.kind === 'signature').length, 0, '서명 미전달 시 비움')
+})
+
+test('공식 FAX 8곳 확인·3곳 미확인 — 화이트리스트는 확인된 8곳만', () => {
+  const confirmed = {
+    'KB손해보험': ['0505-136-4943', '05051364943'],
+    'NH농협손해보험': ['0505-060-5531', '05050605531'],
+    'DB손해보험': ['0505-181-6424', '05051816424'],
+    '라이나손해보험': ['02-6742-5696', '0267425696'],
+    '롯데손해보험': ['0507-333-0507', '05073330507'],
+    '삼성화재': ['0505-166-1025', '05051661025'],
+    '하나손해보험': ['02-6355-2500', '0263552500'],
+    '흥국화재': ['0508-130-5915', '05081305915']
+  }
+  for (const [name, [fax, digits]] of Object.entries(confirmed)) {
+    const spec = mod.registrationConsentInsurerFor(name)
+    assert.equal(spec.faxConfirmed, true, name)
+    assert.equal(spec.fax, fax, name)
+    assert.equal(mod.registrationFaxDefaultFor(name).fax, fax, name)
+    assert.equal(mod.registrationConsentFaxForInsurer(name), fax, name)
+    assert.equal(mod.registrationConsentFaxDigitsForTarget(spec.target), digits, name)
+    assert.equal(mod.registrationConsentFaxDigitsForTarget(name), '', `${name} 이름만으로는 화이트리스트 아님`)
+  }
+  for (const name of ['메리츠화재', '한화손해보험', '현대해상']) {
+    const spec = mod.registrationConsentInsurerFor(name)
+    assert.equal(spec.faxConfirmed, false, name)
+    assert.equal(spec.fax, '', name)
+    assert.equal(mod.registrationConsentFaxForInsurer(name), '', name)
+    assert.equal(mod.REGISTRATION_FAX_DEFAULTS[name].confirmed, false, name)
+    assert.equal(mod.registrationConsentFaxDigitsForTarget(spec.target), '', name)
+    assert.ok(spec.slots.length > 0, `${name} 슬롯은 정상`)
+  }
+  assert.equal(mod.registrationConsentFaxDigitsForTarget(' 0505-136-4943 '), '')
+  assert.equal(mod.registrationConsentFaxDigitsForTarget('KB손해보험 고객등록동의서 변조'), '')
+  assert.equal(mod.registrationConsentFaxDigitsForTarget(null), '')
+})
+
+test('보험사 선택 — 카드 보험사 중 등록된 손해보험만, 순서 유지·중복 제거', () => {
+  assert.equal(mod.hasRegistrationConsentInsurer(['KB라이프']), false)
+  assert.equal(mod.hasRegistrationConsentInsurer(['삼성생명']), false)
+  assert.equal(mod.hasRegistrationConsentInsurer([]), false)
+  assert.equal(mod.hasRegistrationConsentInsurer(['카카오페이손해보험']), false)
+  assert.equal(mod.hasRegistrationConsentInsurer(['삼성화재']), true)
+  assert.equal(mod.hasRegistrationConsentInsurer(['기타', 'DB손해보험']), true)
+  const list = mod.registrationConsentInsurersFor(['DB손해보험', '삼성화재', 'DB손보', 'KB라이프', '삼성생명'])
+  assert.deepEqual(list.map((i) => i.name), ['DB손해보험', '삼성화재'])
+  assert.deepEqual(mod.registrationConsentInsurersFor(['KB손해보험']).map((i) => i.name), ['KB손해보험'])
+})
+
+test('보험사별 동의함 번호표 — 8~12개, 최대 12개까지 서명 동의 허용', () => {
+  assert.equal(mod.registrationConsentChecksFor('KB손해보험').length, 9)
+  assert.equal(mod.registrationConsentChecksFor('롯데손해보험').length, 12)
+  assert.equal(mod.registrationConsentChecksFor('하나손해보험').length, 8)
+  assert.equal(mod.registrationConsentChecksFor('없는보험').length, 0)
+  assert.equal(mod.KB_CONSENT_CHECKS.length, 9)
+  const row = {
+    registration_id: 'reg-1',
+    signer_name: '홍 길동',
+    agreed_items: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    signature_png: DUMMY_SIG,
+    signed_at: '2026-12-24T05:00:00Z'
+  }
+  assert.equal(mod.checkPreConsentRow(row, '홍길동', 12).ok, true)
+  assert.equal(mod.checkPreConsentRow(row, '홍길동').ok, false, 'KB 기본 9개 기준으로는 거부')
+})
+
+test('워커 flows/*.slots.json — 10곳 슬롯 파일이 내장 슬롯 테이블과 일치', async () => {
+  const { readFile } = await import('node:fs/promises')
+  for (const e of NONLIFE_EXPECTED.filter((x) => x.slug !== 'kb')) {
+    const raw = JSON.parse(await readFile(resolve(root, 'workers/kb-automation/flows', `${e.slug}.slots.json`), 'utf8'))
+    assert.equal(raw.insurer, e.name)
+    assert.equal(raw.key, e.key)
+    assert.deepEqual(raw.slots, mod.registrationConsentSlotsFor(e.name), `${e.slug}.slots.json`)
+  }
+})
+
+test('insurers.config.example.json — 11곳 · 전부 autoFax:false · 슬롯 파일 경로', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const cfg = JSON.parse(await readFile(resolve(root, 'workers/kb-automation/insurers.config.example.json'), 'utf8'))
+  assert.equal(cfg.insurers.length, 11)
+  assert.equal(cfg.insurers[0].key, 'kb손해')
+  for (const entry of cfg.insurers) {
+    assert.equal(entry.autoFax, false, `${entry.key} autoFax`)
+    const spec = mod.registrationConsentInsurerFor(entry.key)
+    assert.ok(spec, entry.key)
+    if (entry.key !== 'kb손해') assert.equal(entry.slotsPath, `./flows/${spec.slug}.slots.json`)
+  }
+  assert.equal(JSON.stringify(cfg).includes('0505-'), false, '설정 예시에 FAX 번호 없음(화이트리스트는 shared)')
 })

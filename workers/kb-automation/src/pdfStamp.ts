@@ -5,10 +5,11 @@ import { PDFDocument, rgb } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { fitClaimText } from '../../../src/renderer/src/services/files/pdfTextLayout'
 import {
-  buildRegistrationConsentValues,
+  buildRegistrationConsentValuesForSlots,
   buildRegistrationConsentItems,
   slotsForAgreedItems,
-  PROTECTED_CONSENT_PDF_MESSAGE
+  PROTECTED_CONSENT_PDF_MESSAGE,
+  type RegistrationDateValues
 } from '../../../src/renderer/src/services/insurance-claim/registrationConsentForm'
 import type { ClaimFormTemplateSlot } from '../../../src/renderer/src/services/insurance-claim/claimFormFill'
 import { REGISTRATION_CONSENT_SLOTS } from '../../../src/renderer/src/services/insurance-claim/registrationConsentDefaults'
@@ -51,7 +52,7 @@ export interface StampConsentOptions {
 export interface StampConsentResult {
   bytes: Uint8Array
   pageCount: number
-  dateValues: { registrationYYYY: string; registrationMM: string; registrationDD: string }
+  dateValues: RegistrationDateValues
   counts: { total: number; check: number; text: number; signature: number }
   /** 서명 이미지를 1곳 이상 넣었는지 */
   signatureIncluded: boolean
@@ -148,9 +149,9 @@ export function buildStampItems(
     StampConsentOptions,
     'consentChecks' | 'agreedItems' | 'signerName' | 'slots' | 'customer' | 'extraValues'
   > = {}
-): { items: FillItem[]; dateValues: { registrationYYYY: string; registrationMM: string; registrationDD: string } } {
-  const dateValues = buildRegistrationConsentValues(date)
+): { items: FillItem[]; dateValues: RegistrationDateValues } {
   const slots = opts.slots ?? REGISTRATION_CONSENT_SLOTS
+  const dateValues = buildRegistrationConsentValuesForSlots(date, slots)
   const chosen = slotsForAgreedItems(slots, opts.agreedItems)
   const values = buildStampValueMap(date, opts)
   const items = buildRegistrationConsentItems(chosen, { ...values, ...dateValues }, {

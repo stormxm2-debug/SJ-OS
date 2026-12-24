@@ -17,7 +17,10 @@ import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
 import { ensureWebPushSubscription, webPushSupported } from '@renderer/services/push/webPush'
 import KbRegistrationConsentPanel from '@renderer/components/customer/KbRegistrationConsentPanel'
-import { isKbNonlifeRegistration } from '@renderer/services/insurance-claim/registrationConsentDefaults'
+import {
+  hasRegistrationConsentInsurer,
+  registrationConsentInsurersFor
+} from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import KbPreConsentStatus from '@renderer/components/customer/KbPreConsentStatus'
 
 /**
@@ -304,10 +307,15 @@ export default function BackOfficeDeskPage(): JSX.Element {
                       </span>
                     ))}
                   </div>
-                  {canProcess && isKbNonlifeRegistration(r.insurers) ? (
+                  {canProcess && hasRegistrationConsentInsurer(r.insurers) ? (
                     <KbRegistrationConsentPanel reg={r} />
                   ) : null}
-                  {!canProcess && isKbNonlifeRegistration(r.insurers) ? <KbPreConsentStatus reg={r} /> : null}
+                  {!canProcess && hasRegistrationConsentInsurer(r.insurers) ? (
+                    <KbPreConsentStatus
+                      reg={r}
+                      insurerName={registrationConsentInsurersFor(r.insurers)[0]?.name}
+                    />
+                  ) : null}
                   {canProcess ? <CustomerInfoBox info={r.customer} /> : null}
                   {r.note && !editing ? (
                     <p className="mt-1.5 rounded-lg bg-white px-2.5 py-1.5 text-[12px] text-slate-300">📝 {canProcess ? '최근 메모' : '총무 메모'}: {r.note}</p>

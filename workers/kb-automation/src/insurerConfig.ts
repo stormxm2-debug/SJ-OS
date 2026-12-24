@@ -6,7 +6,7 @@ import {
   REGISTRATION_CONSENT_TARGET_SUFFIX,
   type RegistrationInsurerDef
 } from '../../../src/shared/insurance/registrationInsurerRegistry'
-import { REGISTRATION_CONSENT_SLOTS } from '../../../src/renderer/src/services/insurance-claim/registrationConsentDefaults'
+import { registrationConsentSlotsFor } from '../../../src/renderer/src/services/insurance-claim/registrationConsentDefaults'
 import type { ClaimFormTemplateSlot } from '../../../src/renderer/src/services/insurance-claim/claimFormFill'
 
 /**
@@ -134,6 +134,12 @@ export function parseConsentSlots(raw: unknown, label = 'slots'): ClaimFormTempl
       throw new Error(`${label}[${idx}]: kind 는 text·check·signature 중 하나여야 합니다.`)
     }
     const slot: ClaimFormTemplateSlot = { fieldKey, page, xf, yf, kind: kindRaw }
+    if (s.format !== undefined) {
+      const format = String(s.format).trim()
+      if (!format) throw new Error(`${label}[${idx}]: format 이 비어 있습니다.`)
+      if (!/^[A-Z가-힣/\-. ]+$/.test(format)) throw new Error(`${label}[${idx}]: format 형식이 올바르지 않습니다.`)
+      slot.format = format
+    }
     for (const numKey of ['sizePt', 'maxWidthF', 'widthF', 'heightF'] as const) {
       if (s[numKey] !== undefined) {
         const n = Number(s[numKey])
@@ -164,7 +170,9 @@ function resolveInsurerSlots(
     }
     return parseConsentSlots(raw, `${def.name} slotsPath`)
   }
-  if (def.key === 'kb손해') return REGISTRATION_CONSENT_SLOTS.map((s) => ({ ...s }))
+  // 슬롯 테이블이 등록된 손해보험 11곳은 slotsPath 없이도 내장 슬롯을 쓴다(KB 포함).
+  const builtin = registrationConsentSlotsFor(def.name)
+  if (builtin) return builtin.map((s) => ({ ...s }))
   return null
 }
 

@@ -952,6 +952,17 @@ test('fetchPreConsent — 서명 있음·없음·팩스 접수됨·이름 바뀜
   assert.equal((await signSj(down.client).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' })).status, 'invalid')
 })
 
+test('fetchPreConsent — 보험사별 동의함 개수(롯데 12곳)까지 허용, KB 기준(9)으로는 거부', async () => {
+  const row12 = { ...SIGN_ROW, agreed_items: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }
+  const client = () =>
+    tableClient({ customer_registrations: { data: [{ consent_faxed_at: null }], error: null }, registration_pre_consents: { data: [row12], error: null } }).client
+  const lotte = await signSj(client()).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' }, '롯데손해')
+  assert.equal(lotte.status, 'ok')
+  assert.deepEqual(lotte.consent.agreedItems, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+  assert.equal((await signSj(client()).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' }, 'KB손해')).status, 'invalid')
+  assert.equal((await signSj(client()).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' })).status, 'invalid')
+})
+
 test('서명이 준비된 요청만 진행하고, 나머지는 이유와 함께 보류한다', () => {
   assert.equal(mod.consentHoldReason({ status: 'ok', consent: {} }), null)
   assert.match(mod.consentHoldReason({ status: 'none' }), /서명 대기/)
@@ -1157,9 +1168,27 @@ test('insurers.config.json — enabled 보험사만 · 신규 보험사 autoFax 
   // 예시 파일(insurers.config.example.json)도 그대로 파싱된다
   const example = JSON.parse(await readFile(resolve(root, 'workers/kb-automation/insurers.config.example.json'), 'utf8'))
   const parsedExample = parseInsurersConfig(example, { baseDir, env: {} })
-  assert.deepEqual(parsedExample.map((i) => i.key), ['kb손해', '삼성손해'])
-  assert.equal(parsedExample[1].enabled, false)
-  assert.equal(parsedExample[1].autoFax, false)
+  assert.deepEqual(parsedExample.map((i) => i.key), [
+    'kb손해',
+    '농협손해',
+    'db손해',
+    '라이나손해',
+    '롯데손해',
+    '메리츠손해',
+    '삼성손해',
+    '하나손해',
+    '한화손해',
+    '현대손해',
+    '흥국손해'
+  ])
+  assert.equal(parsedExample.length, 11)
+  assert.equal(parsedExample[0].enabled, true, '예시에서 KB만 기존 셋업으로 켜져 있다')
+  for (const i of parsedExample) {
+    assert.equal(i.autoFax, false, `${i.name} autoFax 기본 false (솔라피 OFF)`)
+  }
+  for (const i of parsedExample.slice(1)) {
+    assert.equal(i.enabled, false, `${i.name} 예시는 꺼진 상태`)
+  }
 
   // credentials 객체 형태(예시 파일 구버전)도 받는다
   const legacyShape = parseInsurersConfig(
@@ -1288,8 +1317,25 @@ test('타 사업단 참조 0건 — 동의서·레지스트리·워커 소스에
     const text = await readFile(resolve(root, rel), 'utf8')
     assert.equal(forbidden.test(text), false, `${rel} 에 타 사업단 참조가 남아 있습니다`)
   }
-  // 공유 FAX 기본값은 KB손해보험 공식 동의서 하단 인쇄값 1곳뿐
-  assert.deepEqual(Object.keys(REGISTRATION_FAX_DEFAULTS), ['KB손해보험'])
+  // 공유 FAX 기본값 — 공식 동의서 인쇄값으로 확인한 8곳(확인 완료) + 미확인 3곳
+  assert.deepEqual(Object.keys(REGISTRATION_FAX_DEFAULTS), [
+    'KB손해보험',
+    'NH농협손해보험',
+    'DB손해보험',
+    '라이나손해보험',
+    '롯데손해보험',
+    '삼성화재',
+    '하나손해보험',
+    '흥국화재',
+    '메리츠화재',
+    '한화손해보험',
+    '현대해상'
+  ])
   assert.equal(REGISTRATION_FAX_DEFAULTS.KB손해보험.fax, '0505-136-4943')
   assert.match(REGISTRATION_FAX_DEFAULTS.KB손해보험.memo, /0505-136-4943/)
+  const confirmed = Object.values(REGISTRATION_FAX_DEFAULTS).filter((d) => d.confirmed)
+  const unconfirmed = Object.values(REGISTRATION_FAX_DEFAULTS).filter((d) => !d.confirmed)
+  assert.equal(confirmed.length, 8)
+  assert.equal(unconfirmed.length, 3)
+  for (const d of unconfirmed) assert.equal(d.fax, '')
 })

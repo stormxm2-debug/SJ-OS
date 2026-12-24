@@ -34,6 +34,8 @@ export interface ClaimFormTemplateSlot {
   /** 서명 이미지 칸 크기(페이지 비율) */
   widthF?: number
   heightF?: number
+  /** 날짜 슬롯 표기 형식 — 예: 'YYYY'(4자리 연도) · 'YYYY-MM-DD' · 'YYYY/MM/DD' · 'YYYY년 MM월 DD일' */
+  format?: string
 }
 
 /** 양식 채우기 추가 옵션 — 동의 체크·서명은 화면의 메모리 상태에서만 넘긴다(저장 금지). */

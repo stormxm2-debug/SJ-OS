@@ -2,7 +2,8 @@ import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName'
 import { otpMatchesInsurer } from '../../../src/shared/insurance/otpInsurerFilter'
 import {
   REGISTRATION_CONSENT_KB_TARGET,
-  REGISTRATION_FAX_DEFAULTS
+  REGISTRATION_FAX_DEFAULTS,
+  registrationConsentFaxForInsurer
 } from '../../../src/shared/insurance/registrationConsentFax'
 import {
   registrationInsurerDef,
@@ -10,7 +11,11 @@ import {
   registrationInsurerTag
 } from '../../../src/shared/insurance/registrationInsurerRegistry'
 import { normalizeKoreanPhoneNumber } from '../../../src/shared/phone'
-import { checkPreConsentRow, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
+import {
+  checkPreConsentRow,
+  registrationConsentChecksFor,
+  type PreConsent
+} from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
 
 /**
@@ -336,8 +341,9 @@ export function createSjClient(deps: SjClientDeps) {
      * 직원 휴대폰의 SJ 앱에서 받은 이 고객의 동의·서명 (registration_pre_consents).
      * ⚠ 서명 값은 절대 로그에 찍지 않는다.
      */
-    async fetchPreConsent(reg: Pick<KbRegistration, 'id' | 'customerName'>, _insurerKey?: string): Promise<PreConsentLookup> {
-      void _insurerKey
+    async fetchPreConsent(reg: Pick<KbRegistration, 'id' | 'customerName'>, insurerKey?: string): Promise<PreConsentLookup> {
+      // 보험사마다 동의함 개수가 다르다(8~12) — 그 보험사의 동의함 개수까지 허용한다.
+      const maxItems = insurerKey ? registrationConsentChecksFor(insurerKey).length || undefined : undefined
       if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
       const failed = (e: { message?: string }): PreConsentLookup => ({
         status: 'invalid',
@@ -354,7 +360,7 @@ export function createSjClient(deps: SjClientDeps) {
       if (error) return failed(error)
       const row = (data as Record<string, unknown>[] | null)?.[0]
       if (!row) return { status: 'none' }
-      const checked = checkPreConsentRow(row, reg.customerName)
+      const checked = checkPreConsentRow(row, reg.customerName, maxItems)
       return checked.ok ? { status: 'ok', consent: checked.consent } : { status: 'invalid', reason: checked.reason }
     },
 
@@ -424,7 +430,7 @@ export function createSjClient(deps: SjClientDeps) {
       const target = String(input.target ?? '').trim() || KB_CONSENT_TARGET
       const targetDef = registrationInsurerFromTarget(target)
       const insurerName = input.insurerName?.trim() || targetDef?.name || KB_INSURER_NAME
-      const fax = input.fax ?? (target === KB_CONSENT_TARGET ? KB_CONSENT_FAX : undefined)
+      const fax = input.fax ?? (registrationConsentFaxForInsurer(insurerName) || undefined)
       const docType = input.docType?.trim() || KB_CONSENT_DOC_TYPE
       if (dryRun) {
         return {

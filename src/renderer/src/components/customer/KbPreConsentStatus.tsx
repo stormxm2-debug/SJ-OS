@@ -5,14 +5,17 @@ import { parseRrn } from '@renderer/services/commercial/customerValidation'
 import type { CustomerRegistration } from '@renderer/services/commercial/registrationService'
 
 /**
- * KB 고객등록 대기 1건의 서명 진행 상태 — [고객 서명 받기] → 서명 받음(자동 처리 대기) → 팩스 접수(KB 승인 대기).
+ * 고객등록 대기 1건의 서명 진행 상태 — [고객 서명 받기] → 서명 받음(자동 처리 대기) → 팩스 접수(보험사 승인 대기).
  * 담당자(FC)·대표·총무가 각자 휴대폰에서 같은 버튼을 쓴다.
  */
 export default function KbPreConsentStatus({
   reg,
+  insurerName = 'KB손해보험',
   onSigned
 }: {
   reg: CustomerRegistration
+  /** 어느 보험사 동의서인지 — 생략하면 KB손해보험(기존 동작) */
+  insurerName?: string
   onSigned?: () => void
 }): JSX.Element {
   // undefined: 확인 중 · null: 조회 실패
@@ -30,16 +33,16 @@ export default function KbPreConsentStatus({
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
       {status === undefined ? (
-        <span className="text-[#64748b]">KB 서명 확인 중…</span>
+        <span className="text-[#64748b]">{insurerName} 서명 확인 중…</span>
       ) : status === null ? (
-        <span className="font-semibold text-[#92400e]">KB 서명 상태를 불러오지 못했습니다. 새로고침해 주세요.</span>
+        <span className="font-semibold text-[#92400e]">{insurerName} 서명 상태를 불러오지 못했습니다. 새로고침해 주세요.</span>
       ) : status.faxedAt ? (
         <span className="rounded-full bg-[#e0f2fe] px-2.5 py-1 font-bold text-[#075985]">
-          ✓ KB 동의서 팩스 접수 · KB 승인 대기 · {fmt(status.faxedAt)}
+          ✓ {insurerName} 동의서 팩스 접수 · {insurerName} 승인 대기 · {fmt(status.faxedAt)}
         </span>
       ) : status.signedAt ? (
         <span className="rounded-full bg-[#d1fae5] px-2.5 py-1 font-bold text-[#065f46]">
-          ✓ KB 고객 서명 받음 · {fmt(status.signedAt)}
+          ✓ {insurerName} 고객 서명 받음 · {fmt(status.signedAt)}
         </span>
       ) : !reg.customerName.trim() ? (
         <span className="font-semibold text-[#92400e]">고객 이름을 확인할 수 없어 서명을 받을 수 없습니다. 고객 정보를 확인해 주세요.</span>
@@ -52,7 +55,7 @@ export default function KbPreConsentStatus({
             onClick={() => setOpen(true)}
             className="rounded-lg bg-[#1b64da] px-3 py-2 font-bold text-white hover:bg-[#1557c0]"
           >
-            KB 고객 서명 받기
+            {insurerName} 고객 서명 받기
           </button>
           <span className="text-[#475569]">동의서 PDF를 먼저 보여 드린 뒤 서명받으세요.</span>
         </>
@@ -61,6 +64,7 @@ export default function KbPreConsentStatus({
         <KbPreConsentDialog
           registrationId={reg.id}
           customerName={reg.customerName}
+          insurerName={insurerName}
           onClose={(saved) => {
             setOpen(false)
             void reload()

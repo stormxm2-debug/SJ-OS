@@ -1,0 +1,121 @@
+{
+  "insurer": "메리츠화재",
+  "key": "메리츠손해",
+  "slug": "meritz",
+  "pages": 3,
+  "slots": [
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.9161,
+      "yf": 0.3716,
+      "sizePt": 9.3
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.9161,
+      "yf": 0.4417,
+      "sizePt": 9.3
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.9161,
+      "yf": 0.5759,
+      "sizePt": 9.3
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.9161,
+      "yf": 0.1317,
+      "sizePt": 9.3
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.9161,
+      "yf": 0.1958,
+      "sizePt": 9.3
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.9161,
+      "yf": 0.2885,
+      "sizePt": 9.3
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.9161,
+      "yf": 0.8432,
+      "sizePt": 9.3
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 2,
+      "kind": "check",
+      "xf": 0.9161,
+      "yf": 0.3443,
+      "sizePt": 9.3
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 2,
+      "kind": "check",
+      "xf": 0.9161,
+      "yf": 0.406,
+      "sizePt": 9.3
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 2,
+      "kind": "check",
+      "xf": 0.9161,
+      "yf": 0.526,
+      "sizePt": 9.3
+    },
+    {
+      "fieldKey": "registrationYYYY",
+      "page": 2,
+      "kind": "text",
+      "xf": 0.2572,
+      "yf": 0.5984,
+      "sizePt": 10
+    },
+    {
+      "fieldKey": "registrationMM",
+      "page": 2,
+      "kind": "text",
+      "xf": 0.3202,
+      "yf": 0.5984,
+      "sizePt": 10
+    },
+    {
+      "fieldKey": "registrationDD",
+      "page": 2,
+      "kind": "text",
+      "xf": 0.383,
+      "yf": 0.5984,
+      "sizePt": 10
+    },
+    {
+      "fieldKey": "signature",
+      "page": 2,
+      "kind": "signature",
+      "xf": 0.3444,
+      "yf": 0.5701,
+      "widthF": 0.1545,
+      "heightF": 0.0238
+    }
+  ]
+}

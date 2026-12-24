@@ -44,10 +44,11 @@ export async function savePreConsent(input: SavePreConsentInput): Promise<{ ok: 
   }
 }
 
-/** 총무 화면용 — 이 요청에 저장된 서명을 읽는다. 받은 서명이 없으면 check 가 null. */
+/** 총무 화면용 — 이 요청에 저장된 서명을 읽는다. 받은 서명이 없으면 check 가 null. maxItems 는 그 보험사 동의함 개수. */
 export async function loadPreConsent(
   registrationId: string,
-  customerName: string
+  customerName: string,
+  maxItems?: number
 ): Promise<{ ok: boolean; check: PreConsentCheck | null }> {
   try {
     const client = await getClient()
@@ -58,7 +59,7 @@ export async function loadPreConsent(
       .eq('registration_id', registrationId)
       .maybeSingle()
     if (error) return { ok: false, check: null }
-    return { ok: true, check: data ? checkPreConsentRow(data, customerName) : null }
+    return { ok: true, check: data ? checkPreConsentRow(data, customerName, maxItems) : null }
   } catch {
     return { ok: false, check: null }
   }
