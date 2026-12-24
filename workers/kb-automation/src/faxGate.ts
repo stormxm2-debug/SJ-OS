@@ -98,6 +98,12 @@ export async function sendConsentFaxIfEnabled(args: ConsentFaxGateInput): Promis
   })
   const result: SendConsentFaxResult = enfaxResult.ok
     ? { ok: true, fax: args.fax, target: args.insurer.target, submissionId: null }
-    : { ok: false, error: enfaxResult.detail, fax: args.fax, target: args.insurer.target }
+    : {
+        ok: false,
+        error: enfaxResult.detail,
+        fax: args.fax,
+        target: args.insurer.target,
+        ...(enfaxResult.unconfirmed ? { unconfirmed: true } : {})
+      }
   return { attempted: true, result }
 }

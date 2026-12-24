@@ -281,6 +281,8 @@ export interface SendConsentFaxResult {
   target?: string
   results?: { insurer: string; ok: boolean; error?: string }[]
   error?: string
+  /** 보내기는 눌렀지만 완료를 확인하지 못함 — 다시 보내기 전에 발송결과 확인이 필요하다 */
+  unconfirmed?: boolean
 }
 
 export interface MarkResult {
