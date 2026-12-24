@@ -7,6 +7,8 @@
  * no server URLs here.
  */
 
+import type { DesignPlanCode } from '../insurance/designPlans'
+
 export type StaffRole = 'owner' | 'admin' | 'team-leader' | 'fc' | 'back-office'
 
 export interface StaffUser {
@@ -79,6 +81,9 @@ export interface CustomerRecord {
   attachments: CustomerAttachment[]
   /** 고객등록 완료된 보험사 목록 (관리자 처리 시 병합). */
   registeredInsurers: string[]
+  /** AI 설계매니저가 설계할 플랜 — 정규화 코드(driver/comprehensive/surgery/...).
+   *  구버전 데이터에는 없다(선택 필드). 운영 DB 컬럼 미적용 시 tags의 `plan:<code>`에서 복원. */
+  requestedPlans?: DesignPlanCode[]
   createdAt: string
   updatedAt: string
 }

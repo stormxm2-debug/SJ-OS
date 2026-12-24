@@ -2,6 +2,7 @@ import type { CustomerAttachment, CustomerRecord, CustomerStatus } from '@shared
 import type { CustomerInput } from './customerValidation'
 import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
 import { fetchAllPages } from './pagedFetch'
+import { isMissingRequestedPlansColumnError, resolveStoredPlans, withPlanTags } from '@shared/insurance/designPlans'
 
 /**
  * Supabase customer adapter — real queries against public.customers.
@@ -15,8 +16,11 @@ import { fetchAllPages } from './pagedFetch'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-const SELECT_COLS =
+const BASE_COLS =
   'id, owner_staff_id, team_id, name, phone, birth_date, address, source, status, tags, memo, rrn, medical_history, job, job_grade, height_cm, weight_kg, household_id, relation, attachments, registered_insurers, created_at, updated_at'
+// requested_plans: AI 설계매니저 플랜 코드. 운영 DB 마이그레이션 전에는 이 컬럼이 없을 수 있어
+// 조회·쓰기가 실패하면 BASE_COLS + tags(`plan:<code>`) 폴백으로 다시 시도한다.
+const SELECT_COLS = `${BASE_COLS}, requested_plans`
 
 export type AdapterReason = 'not-configured' | 'no-session' | 'error'
 export interface AdapterOk<T> {
@@ -61,6 +65,7 @@ async function ownerNamesFor(client: any, rows: Array<Record<string, unknown>>):
 }
 
 function mapRow(row: Record<string, unknown>, ownerNames?: Map<string, string>): CustomerRecord {
+  const tags = Array.isArray(row.tags) ? (row.tags as string[]) : []
   return {
     id: String(row.id),
     ownerStaffId: String(row.owner_staff_id ?? ''),
@@ -72,7 +77,7 @@ function mapRow(row: Record<string, unknown>, ownerNames?: Map<string, string>):
     address: (row.address as string | null) ?? undefined,
     source: (row.source as string | null) ?? undefined,
     status: (row.status as CustomerStatus) ?? 'new',
-    tags: Array.isArray(row.tags) ? (row.tags as string[]) : [],
+    tags,
     memo: (row.memo as string | null) ?? undefined,
     rrn: (row.rrn as string | null) ?? undefined,
     medicalHistory: (row.medical_history as string | null) ?? undefined,
@@ -84,6 +89,7 @@ function mapRow(row: Record<string, unknown>, ownerNames?: Map<string, string>):
     relation: (row.relation as string | null) ?? undefined,
     attachments: Array.isArray(row.attachments) ? (row.attachments as CustomerAttachment[]) : [],
     registeredInsurers: Array.isArray(row.registered_insurers) ? (row.registered_insurers as string[]) : [],
+    requestedPlans: resolveStoredPlans(row.requested_plans, tags),
     createdAt: String(row.created_at ?? ''),
     updatedAt: String(row.updated_at ?? '')
   }
@@ -99,12 +105,16 @@ export const supabaseCustomerAdapter = {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     // PostgREST 기본 1,000행 제한 때문에 고객이 1,000명에서 잘리던 문제 — 페이지를 끝까지 가져온다.
     // 정렬 키에 id 를 더해 페이지 경계에서 행이 중복·누락되지 않게 한다.
-    const { rows, error } = await fetchAllPages<Record<string, unknown>>(async (from, to) => {
-      let query: any = client.from('customers').select(SELECT_COLS)
-      if (opts?.mineOnly) query = query.eq('owner_staff_id', uid)
-      const res = await query.order('updated_at', { ascending: false }).order('id', { ascending: true }).range(from, to)
-      return { rows: (res.data ?? []) as Record<string, unknown>[], error: res.error }
-    })
+    const run = (cols: string): Promise<{ rows: Record<string, unknown>[]; error?: unknown }> =>
+      fetchAllPages<Record<string, unknown>>(async (from, to) => {
+        let query: any = client.from('customers').select(cols)
+        if (opts?.mineOnly) query = query.eq('owner_staff_id', uid)
+        const res = await query.order('updated_at', { ascending: false }).order('id', { ascending: true }).range(from, to)
+        return { rows: (res.data ?? []) as Record<string, unknown>[], error: res.error }
+      })
+    let { rows, error } = await run(SELECT_COLS)
+    // 운영 DB에 requested_plans 컬럼이 아직 없으면(마이그레이션 전) 기존 컬럼으로 목록을 정상 표시
+    if (error && isMissingRequestedPlansColumnError(error)) ({ rows, error } = await run(BASE_COLS))
     if (error) return err('error', '고객 목록을 불러오지 못했습니다.')
     const ownerNames = await ownerNamesFor(client, rows)
     return { ok: true, data: rows.map((r) => mapRow(r, ownerNames)) }
@@ -113,7 +123,10 @@ export const supabaseCustomerAdapter = {
   async getCustomer(id: string): Promise<AdapterResult<CustomerRecord | null>> {
     const client = await getClient()
     if (!client) return err('not-configured', '서버 설정이 없습니다.')
-    const { data, error } = await client.from('customers').select(SELECT_COLS).eq('id', id).maybeSingle()
+    let { data, error } = await client.from('customers').select(SELECT_COLS).eq('id', id).maybeSingle()
+    if (error && isMissingRequestedPlansColumnError(error)) {
+      ;({ data, error } = await client.from('customers').select(BASE_COLS).eq('id', id).maybeSingle())
+    }
     if (error) return err('error', '고객 정보를 불러오지 못했습니다.')
     if (!data) return { ok: true, data: null }
     const ownerNames = await ownerNamesFor(client, [data as Record<string, unknown>])
@@ -155,9 +168,19 @@ export const supabaseCustomerAdapter = {
       weight_kg: input.weightKg || null,
       household_id: input.householdId || null,
       relation: input.relation?.trim() || null,
-      attachments: input.attachments ?? []
+      attachments: input.attachments ?? [],
+      requested_plans: input.requestedPlans ?? []
     }
-    const { data, error } = await client.from('customers').insert(row).select(SELECT_COLS).single()
+    let { data, error } = await client.from('customers').insert(row).select(SELECT_COLS).single()
+    // requested_plans 컬럼 미적용 시: 컬럼 없이 저장하고 플랜 코드는 tags(`plan:<code>`)에 남긴다
+    if (error && isMissingRequestedPlansColumnError(error)) {
+      const { requested_plans: _plans, ...baseRow } = row
+      ;({ data, error } = await client
+        .from('customers')
+        .insert({ ...baseRow, tags: withPlanTags(input.tags ?? [], input.requestedPlans ?? []) })
+        .select(BASE_COLS)
+        .single())
+    }
     if (error) return err('error', '고객 저장에 실패했습니다.')
     return { ok: true, data: mapRow(data) }
   },
@@ -184,7 +207,23 @@ export const supabaseCustomerAdapter = {
     if (input.householdId !== undefined) patch.household_id = input.householdId || null
     if (input.relation !== undefined) patch.relation = input.relation?.trim() || null
     if (input.attachments !== undefined) patch.attachments = input.attachments
-    const { data, error } = await client.from('customers').update(patch).eq('id', id).select(SELECT_COLS).single()
+    if (input.requestedPlans !== undefined) patch.requested_plans = input.requestedPlans
+    let { data, error } = await client.from('customers').update(patch).eq('id', id).select(SELECT_COLS).single()
+    // requested_plans 컬럼 미적용 시: 플랜 코드를 tags(`plan:<code>`)에 남기고 기존 태그는 보존한다
+    if (error && isMissingRequestedPlansColumnError(error)) {
+      const { requested_plans: _plans, ...basePatch } = patch
+      let nextTags: string[] | undefined
+      if (input.requestedPlans !== undefined) {
+        const { data: cur } = await client.from('customers').select('tags').eq('id', id).maybeSingle()
+        nextTags = withPlanTags((cur?.tags as string[] | null) ?? input.tags ?? [], input.requestedPlans)
+      }
+      ;({ data, error } = await client
+        .from('customers')
+        .update(nextTags ? { ...basePatch, tags: nextTags } : basePatch)
+        .eq('id', id)
+        .select(BASE_COLS)
+        .single())
+    }
     if (error) return err('error', '고객 저장에 실패했습니다.')
     return { ok: true, data: mapRow(data) }
   },

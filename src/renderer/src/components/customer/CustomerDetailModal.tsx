@@ -1,4 +1,5 @@
 import { BRAND } from '@renderer/brand/brand'
+import { designPlanLabel, normalizeDesignPlans } from '@shared/insurance/designPlans'
 import { useEffect, useRef, useState } from 'react'
 import {
   UserRound,
@@ -266,6 +267,19 @@ export default function CustomerDetailModal({
             <Field label="병력" value={customer.medicalHistory} wide />
             <Field label="메모" value={customer.memo} wide />
 
+            {normalizeDesignPlans(customer.requestedPlans ?? []).length > 0 ? (
+              <div className="mt-2">
+                <div className="mb-1 text-[11px] font-semibold text-slate-500">설계 플랜 (AI 설계매니저)</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {normalizeDesignPlans(customer.requestedPlans ?? []).map((code) => (
+                    <span key={code} className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11px] font-bold text-[#1b64da]">
+                      {designPlanLabel(code)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
             {customer.registeredInsurers.length > 0 ? (
               <div className="mt-2">
                 <div className="mb-1 text-[11px] font-semibold text-slate-500">등록 보험사</div>
@@ -394,6 +408,8 @@ function buildCustomerText(c: CustomerRecord, rrn: ReturnType<typeof parseRrn>, 
   add('메모', c.memo)
   if (c.tags.length > 0) add('태그', c.tags.join(', '))
   if (c.registeredInsurers.length > 0) add('등록 보험사', c.registeredInsurers.join(', '))
+  if (normalizeDesignPlans(c.requestedPlans ?? []).length > 0)
+    add('설계 플랜', normalizeDesignPlans(c.requestedPlans ?? []).map(designPlanLabel).join(', '))
   if (c.attachments.length > 0) add('첨부', `${c.attachments.length}건 (${c.attachments.map((a) => a.name).join(', ')})`)
   add('등록일', new Date(c.createdAt).toLocaleDateString('ko-KR'))
   return lines.join('\n')
