@@ -1,0 +1,26 @@
+{
+  "name": "sj-bojang114-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SJ-OS AI 설계매니저 자동 조회 워커 뼈대 — 오마이매니저 / samsung.bojang114.com (한장 보험료 비교) 로그인·JWT·화면 캡처 1회 확인 + 설계 플랜/건강체·간편 등급 프로필 매핑 (DRY_RUN 기본)",
+  "license": "UNLICENSED",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dry": "node dist/index.js --dry-run",
+    "verify-login": "node dist/index.js --verify-login",
+    "prerecord": "node scripts/build.mjs",
+    "record": "node dist/record.js",
+    "test": "node --test ../../test/bojang114Worker.test.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.49.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.21.5",
+    "typescript": "^5.7.2"
+  }
+}

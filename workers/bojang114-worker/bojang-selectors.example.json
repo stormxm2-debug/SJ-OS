@@ -1,0 +1,29 @@
+{
+  "_설명": "npm run record 로 1회 기록한 화면을 보고 채우는 파일입니다. 이 example 을 bojang-selectors.json 으로 복사해 채우세요(bojang-selectors.json 은 .gitignore 대상 — 커밋 금지). null 인 항목은 추측하지 않고 비워 두면 됩니다. 로그인 셀렉터가 null 이면 열린 창에서 직접 로그인하는 수동 모드로 동작하고, 검색 셀렉터가 null 이면 실제 조회는 not_recorded 로 멈춥니다.",
+  "version": 1,
+  "verified": false,
+  "login": {
+    "urlPath": null,
+    "idInput": null,
+    "pwInput": null,
+    "submitButton": null
+  },
+  "jwt": {
+    "path": "/Common/mmlfcpjwt",
+    "contentType": "application/json",
+    "tokenPaths": ["token", "data.token", "jwt", "data.jwt", "accessToken", "data.accessToken", "result.token"]
+  },
+  "spa": {
+    "url": "https://mmlfcp3.ohmymanager.com/index.html",
+    "defaultPath": "lifefire",
+    "device": "WEB"
+  },
+  "search": {
+    "keywordInput": null,
+    "searchButton": null,
+    "resultRow": null,
+    "resultCompany": null,
+    "resultProduct": null,
+    "resultPremium": null
+  }
+}

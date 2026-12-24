@@ -1,4 +1,5 @@
 import type { CustomerAttachment, CustomerStatus } from '@shared/commercial/models'
+import type { DesignPlanCode } from '@shared/insurance/designPlans'
 
 /**
  * Customer input validation + labels (renderer). Client-side validation is
@@ -56,6 +57,8 @@ export interface CustomerInput {
   householdId?: string
   relation?: string
   attachments?: CustomerAttachment[]
+  /** AI 설계매니저 설계 플랜 — 정규화 코드 */
+  requestedPlans?: DesignPlanCode[]
 }
 
 export interface ValidationResult {
