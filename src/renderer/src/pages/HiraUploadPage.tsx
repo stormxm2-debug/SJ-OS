@@ -245,29 +245,36 @@ export default function HiraUploadPage(): JSX.Element {
   const isMedicine = kind === 'medicine'
 
   return (
-    <div className="min-h-screen bg-[#f1f5f9] px-4 py-6" style={{ colorScheme: 'light' }}>
+    <div className="min-h-screen bg-[#f5f8fd] px-4 py-6 text-[#0e1e3a]" style={{ colorScheme: 'light' }}>
       <div className="mx-auto max-w-md">
         {/* 헤더 */}
-        <header className="mb-4 flex items-center gap-2.5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0e1e3a] text-white">
-            <ShieldCheck className="h-5 w-5 text-[#e6c877]" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-[16px] font-extrabold leading-tight text-[#0e1e3a]">심평원 진료정보 10초 업로드</h1>
-            <p className="text-[11.5px] text-[#64748b]">{BRAND.name} · 담당 설계사에게 안전하게 전달됩니다</p>
+        <header className="mb-3 rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-4 text-[#0e1e3a]">
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#e8f3ff]">
+              <ShieldCheck className="h-6 w-6 text-[#2272eb]" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-[18px] font-extrabold leading-tight text-[#0e1e3a]">심평원 진료정보 10초 업로드</h1>
+              <p className="mt-0.5 text-[12px] text-[#64748b]">{BRAND.name} · 담당 설계사에게 안전하게 전달됩니다</p>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">비용 0원</span>
+            <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">24시간 1회용 링크</span>
+            <span className="rounded-full bg-[#d1fae5] px-2.5 py-1 text-[11.5px] font-bold text-[#065f46]">담당 설계사만 열람</span>
           </div>
         </header>
 
         {phase === 'loading' ? (
-          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-8 text-center shadow-sm">
-            <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#0e1e3a]" />
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-8 text-center">
+            <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#2272eb]" />
             <p className="mt-2 text-[13px] text-[#64748b]">링크를 확인하고 있습니다…</p>
           </div>
         ) : null}
 
         {phase === 'invalid' ? (
-          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-6 text-center shadow-sm">
-            <AlertTriangle className="mx-auto mb-2 h-9 w-9 text-amber-500" />
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-6 text-center">
+            <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#fef3c7]"><AlertTriangle className="h-7 w-7 text-[#b45309]" /></span>
             <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">링크가 유효하지 않거나 만료되었습니다</h2>
             <p role="alert" className="mt-1.5 text-[12.5px] leading-relaxed text-[#64748b]">
               {loadError ?? '담당 설계사에게 새 링크를 요청해 주세요.'}
@@ -275,7 +282,7 @@ export default function HiraUploadPage(): JSX.Element {
             <button
               type="button"
               onClick={() => void load()}
-              className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#cbd5e1] bg-white px-5 text-[13px] font-bold text-[#0e1e3a] hover:bg-[#f8fafc]"
+              className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#cfe3ff] bg-white px-5 text-[13px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
             >
               다시 확인
             </button>
@@ -283,8 +290,8 @@ export default function HiraUploadPage(): JSX.Element {
         ) : null}
 
         {phase === 'used' ? (
-          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-6 text-center shadow-sm">
-            <CheckCircle2 className="mx-auto mb-2 h-11 w-11 text-emerald-500" />
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-6 text-center">
+            <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#d1fae5]"><CheckCircle2 className="h-8 w-8 text-[#059669]" /></span>
             <h2 className="text-[17px] font-extrabold text-[#0e1e3a]">이미 자료가 제출되었습니다</h2>
             <p className="mt-1.5 text-[13px] leading-relaxed text-[#64748b]">
               {customerName ? `${customerName}님, ` : ''}이 링크로 자료가 이미 담당 설계사에게 전달되었습니다. 추가로 올리실 자료가 있으면 담당 설계사에게 새 링크를 요청해 주세요.
@@ -293,8 +300,8 @@ export default function HiraUploadPage(): JSX.Element {
         ) : null}
 
         {phase === 'done' ? (
-          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-6 text-center shadow-sm">
-            <CheckCircle2 className="mx-auto mb-2 h-12 w-12 text-emerald-500" />
+          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-6 text-center">
+            <span className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-[#d1fae5]"><CheckCircle2 className="h-9 w-9 text-[#059669]" /></span>
             <h2 className="text-[18px] font-extrabold text-[#0e1e3a]">자료가 안전하게 전달되었습니다</h2>
             <p className="mt-2 text-[13px] leading-relaxed text-[#475569]">
               {customerName ? `${customerName}님, ` : ''}올려 주신 자료는 담당 설계사에게 전달되었습니다.
@@ -306,17 +313,17 @@ export default function HiraUploadPage(): JSX.Element {
 
         {phase === 'form' ? (
           <div className="space-y-3">
-            <p className="rounded-xl border border-[#dbeafe] bg-[#eff6ff] px-3.5 py-2.5 text-[13px] font-semibold leading-relaxed text-[#0e1e3a]">
+            <p className="rounded-2xl border border-[#cfe3ff] bg-[#e8f3ff] px-3.5 py-2.5 text-[13px] font-semibold leading-relaxed text-[#0e1e3a]">
               {customerName ? <b>{customerName}님, </b> : null}아래 <b>3단계</b>만 따라 하시면 됩니다. <span className="font-normal text-[#475569]">비용 없음 · 10초 완료</span>
             </p>
 
             {/* STEP 1 — 필수 동의 (미체크 시 업로드 버튼 비활성) */}
-            <section aria-labelledby="hira-step1" className="rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-sm">
+            <section aria-labelledby="hira-step1" className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
               <div className="flex items-center gap-2">
-                <span className="rounded-full bg-[#0e1e3a] px-2.5 py-0.5 text-[11px] font-black tracking-wide text-[#e6c877]">STEP 1</span>
+                <StepBadge n={1} done={consent} />
                 <h2 id="hira-step1" className="text-[15px] font-extrabold text-[#0e1e3a]">민감정보 동의 (필수)</h2>
               </div>
-              <label htmlFor="hira-consent" className="mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#cbd5e1] bg-[#f8fafc] p-3">
+              <label htmlFor="hira-consent" className={`mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition ${consent ? 'border-[#2272eb] bg-[#e8f3ff]' : 'border-[#cbd5e1] bg-[#f8fafc]'}`}>
                 <input
                   id="hira-consent"
                   type="checkbox"
@@ -330,11 +337,11 @@ export default function HiraUploadPage(): JSX.Element {
                     }
                   }}
                   aria-describedby="hira-consent-detail"
-                  className="mt-0.5 h-5 w-5 shrink-0 accent-[#0e1e3a]"
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-[#2272eb]"
                 />
                 <span className="text-[13px] font-extrabold leading-snug text-[#0f172a]">{HIRA_UPLOAD_CONSENT.title}</span>
               </label>
-              <div id="hira-consent-detail" className="mt-2 space-y-1 rounded-xl border border-[#e2e8f0] bg-white p-3 text-[11px] leading-relaxed text-[#475569]">
+              <div id="hira-consent-detail" className="mt-2 space-y-1 rounded-xl bg-[#f8fafc] p-3 text-[11.5px] leading-relaxed text-[#475569]">
                 {HIRA_UPLOAD_CONSENT.details.map(([label, body]) => (
                   <p key={label}>
                     · <b>{label}</b>: {body}
@@ -347,9 +354,9 @@ export default function HiraUploadPage(): JSX.Element {
             </section>
 
             {/* STEP 2 — 심평원에서 PDF 받기 */}
-            <section aria-labelledby="hira-step2" className="rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-sm">
+            <section aria-labelledby="hira-step2" className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
               <div className="flex items-center gap-2">
-                <span className="rounded-full bg-[#0e1e3a] px-2.5 py-0.5 text-[11px] font-black tracking-wide text-[#e6c877]">STEP 2</span>
+                <StepBadge n={2} done={false} />
                 <h2 id="hira-step2" className="text-[15px] font-extrabold text-[#0e1e3a]">심평원에서 PDF 받기</h2>
               </div>
               <a
@@ -357,7 +364,7 @@ export default function HiraUploadPage(): JSX.Element {
                 href={HIRA_OPEN_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-3 flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-3 text-center text-[15px] font-black text-white shadow-sm transition hover:brightness-110"
+                className="mt-3 flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3 text-center text-[15px] font-black text-white transition hover:bg-[#1b64da]"
               >
                 <ExternalLink className="h-5 w-5 shrink-0" />
                 <span className="text-center text-[15px] font-black leading-snug" style={{ wordBreak: 'keep-all' }}>
@@ -368,34 +375,34 @@ export default function HiraUploadPage(): JSX.Element {
               </a>
               <ol className="mt-3 space-y-1.5 text-[13px] leading-snug text-[#334155]">
                 <li className="flex gap-2">
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e0f2fe] text-[11px] font-black text-[#075985]">1</span>
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e8f3ff] text-[11px] font-black text-[#1b64da]">1</span>
                   <span><b>본인인증</b>(간편인증)으로 로그인</span>
                 </li>
                 {isMedicine ? (
                   <li className="flex gap-2">
-                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e0f2fe] text-[11px] font-black text-[#075985]">2</span>
+                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e8f3ff] text-[11px] font-black text-[#1b64da]">2</span>
                     <span><b>「내가 먹는 약 한눈에」 조회</b></span>
                   </li>
                 ) : (
                   <li className="flex gap-2">
-                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e0f2fe] text-[11px] font-black text-[#075985]">2</span>
+                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e8f3ff] text-[11px] font-black text-[#1b64da]">2</span>
                     <span><b>「상병항목 표시」 체크</b> <span className="text-[#64748b]">(민감상병 표시도 함께 체크)</span></span>
                   </li>
                 )}
                 <li className="flex gap-2">
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e0f2fe] text-[11px] font-black text-[#075985]">3</span>
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#e8f3ff] text-[11px] font-black text-[#1b64da]">3</span>
                   <span><b>「전체 다운로드」 → PDF로 저장</b></span>
                 </li>
               </ol>
-              <p className="mt-2 rounded-lg bg-[#fffaf0] px-3 py-2 text-[11.5px] leading-relaxed text-[#8a6a1f]">
+              <p className="mt-2 rounded-xl bg-[#fef3c7] px-3 py-2 text-[12px] leading-relaxed text-[#92400e]">
                 ※ 휴대폰에서는 「건강e음」 앱에서도 같은 PDF를 받을 수 있어요. 받은 PDF의 비밀번호는 보통 <b>생년월일 8자리</b>입니다.
               </p>
             </section>
 
             {/* STEP 3 — 받은 PDF·사진 올리기 + 생년월일(잠금 해제) */}
-            <section aria-labelledby="hira-step3" className="rounded-2xl border border-[#e2e8f0] bg-white p-4 shadow-sm">
+            <section aria-labelledby="hira-step3" className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
               <div className="flex items-center gap-2">
-                <span className="rounded-full bg-[#0e1e3a] px-2.5 py-0.5 text-[11px] font-black tracking-wide text-[#e6c877]">STEP 3</span>
+                <StepBadge n={3} done={files.length > 0} />
                 <h2 id="hira-step3" className="text-[15px] font-extrabold text-[#0e1e3a]">받은 PDF·사진 올리기</h2>
               </div>
 
@@ -411,11 +418,11 @@ export default function HiraUploadPage(): JSX.Element {
                   addFiles(e.dataTransfer.files)
                 }}
                 className={[
-                  'mt-3 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-3 py-5 text-center transition',
-                  dragging ? 'border-[#0e1e3a] bg-[#e8f3ff]' : 'border-[#2272eb] bg-[#f8fbff] hover:bg-[#eff6ff]'
+                  'mt-3 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed px-3 py-5 text-center transition',
+                  dragging ? 'border-[#1b64da] bg-[#e8f3ff]' : 'border-[#b3d4ff] bg-[#f8fbff] hover:border-[#2272eb] hover:bg-[#e8f3ff]'
                 ].join(' ')}
               >
-                <UploadCloud className="h-7 w-7 text-[#2272eb]" />
+                <span className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-[#e8f3ff]"><UploadCloud className="h-6 w-6 text-[#2272eb]" /></span>
                 <span className="text-[15px] font-extrabold text-[#0e1e3a]">여기를 눌러 파일 고르기</span>
                 <span className="text-[11.5px] text-[#475569]">PDF · JPG/PNG 사진 · 최대 {MAX_HIRA_UPLOAD_FILES}개 · 한 개 {MAX_HIRA_UPLOAD_MB}MB 이하</span>
                 <input
@@ -464,7 +471,7 @@ export default function HiraUploadPage(): JSX.Element {
               <div className="mt-3">
                 <label htmlFor="hira-birth" className="text-[12.5px] font-bold text-[#334155]">
                   생년월일 8자리 <span className="font-normal text-[#64748b]">(잠긴 PDF 비밀번호 · 이 기기에서만 사용)</span>
-                  {lockedCount > 0 ? <span className="ml-1 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10.5px] font-bold text-[#92400e]">잠긴 PDF {lockedCount}개</span> : null}
+                  {lockedCount > 0 ? <span className="ml-1 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] font-bold text-[#92400e]">잠긴 PDF {lockedCount}개</span> : null}
                 </label>
                 <input
                   id="hira-birth"
@@ -476,9 +483,9 @@ export default function HiraUploadPage(): JSX.Element {
                   maxLength={8}
                   placeholder="19900101"
                   aria-describedby="hira-birth-note"
-                  className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[16px] tracking-widest text-[#0f172a] outline-none placeholder:tracking-normal placeholder:text-[#94a3b8] focus:border-[#0e1e3a]"
+                  className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[16px] tracking-widest text-[#0f172a] outline-none placeholder:tracking-normal placeholder:text-[#94a3b8] focus:border-[#2272eb]"
                 />
-                <p id="hira-birth-note" className="mt-1 text-[10.5px] leading-relaxed text-[#64748b]">
+                <p id="hira-birth-note" className="mt-1 text-[11px] leading-relaxed text-[#64748b]">
                   입력한 생년월일은 이 기기에서 PDF 잠금을 풀 때만 쓰이며 서버로 보내거나 저장하지 않습니다. 사진으로 올리면 입력하지 않아도 됩니다.
                 </p>
                 {needsUnlockNow() && birth.length > 0 && birth8Problem(birth) ? (
@@ -504,9 +511,9 @@ export default function HiraUploadPage(): JSX.Element {
               type="button"
               onClick={() => void submit()}
               disabled={!canPress}
-              className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#0e1e3a] px-4 py-3.5 text-[16px] font-black text-white shadow-sm transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-white"
             >
-              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5 text-[#e6c877]" />}
+              {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5 text-white" />}
               {stage === 'unlock' ? 'PDF 잠금 푸는 중…' : stage === 'uploading' ? '올리는 중…' : '심평원 PDF 올리기 (10초)'}
             </button>
             {!consentOk ? (
@@ -515,15 +522,26 @@ export default function HiraUploadPage(): JSX.Element {
               <p className="text-center text-[11.5px] text-[#64748b]">STEP 3에서 받은 PDF·사진을 고르면 업로드 버튼이 켜집니다.</p>
             ) : null}
 
-            <p className="px-1 text-[10.5px] leading-relaxed text-[#94a3b8]">
+            <p className="px-1 text-[11px] leading-relaxed text-[#64748b]">
               · 올린 자료는 담당 설계사와 대표·관리자만 열람할 수 있고, 보관 기간(30일)이 지나면 파기됩니다.
               <br />· 이 링크는 {BRAND.name}에서 발급한 24시간 1회용 링크입니다.
             </p>
           </div>
         ) : null}
 
-        <footer className="mt-4 text-center text-[10.5px] text-[#94a3b8]">문의: 담당 설계사 · {BRAND.name}</footer>
+        <footer className="mt-4 text-center text-[11px] text-[#64748b]">문의: 담당 설계사 · {BRAND.name}</footer>
       </div>
     </div>
+  )
+}
+
+/** 단계 표시 — 끝난 단계는 초록 체크 */
+function StepBadge({ n, done }: { n: number; done: boolean }): JSX.Element {
+  return done ? (
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#d1fae5] px-2.5 py-0.5 text-[11.5px] font-black text-[#065f46]">
+      <CheckCircle2 className="h-3.5 w-3.5" /> STEP {n}
+    </span>
+  ) : (
+    <span className="rounded-full bg-[#e8f3ff] px-2.5 py-0.5 text-[11.5px] font-black tracking-wide text-[#1b64da]">STEP {n}</span>
   )
 }
