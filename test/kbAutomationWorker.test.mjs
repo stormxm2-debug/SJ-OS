@@ -29,6 +29,7 @@ const bundled = await build({
       export * from './workers/kb-automation/src/kbFlow.ts'
       export * from './workers/kb-automation/src/sjClient.ts'
       export * from './workers/kb-automation/src/pdfStamp.ts'
+      export * from './workers/kb-automation/src/kbInput.ts'
       export * from './workers/kb-automation/src/insurerConfig.ts'
       export * from './workers/kb-automation/src/faxGate.ts'
       export * from './src/shared/insurance/registrationInsurerRegistry.ts'
@@ -1292,4 +1293,27 @@ test('타 사업단 참조 0건 — 동의서·레지스트리·워커 소스에
   assert.deepEqual(Object.keys(REGISTRATION_FAX_DEFAULTS), ['KB손해보험'])
   assert.equal(REGISTRATION_FAX_DEFAULTS.KB손해보험.fax, '0505-136-4943')
   assert.match(REGISTRATION_FAX_DEFAULTS.KB손해보험.memo, /0505-136-4943/)
+})
+
+test('typeAndVerify — 칸을 누르고 키로 입력하며, 덜 들어가면 다시 넣는다', async () => {
+  const field = (show) => {
+    const calls = []
+    let typed = 0
+    return {
+      calls,
+      click: async () => calls.push('click'),
+      fill: async (v) => calls.push(`fill:${v}`),
+      pressSequentially: async () => ((typed += 1), calls.push('type')),
+      press: async (k) => calls.push(k),
+      inputValue: async () => show(typed)
+    }
+  }
+  const ok = field(() => '800101-1234567')
+  assert.equal(await mod.typeAndVerify(ok, '8001011234567', 0), true)
+  assert.deepEqual(ok.calls, ['click', 'fill:', 'type', 'Tab'])
+  assert.equal(await mod.typeAndVerify(field(() => '800101-1******'), '8001011234567', 0), true)
+  const second = field((n) => (n < 2 ? '800' : '8001011234567'))
+  assert.equal(await mod.typeAndVerify(second, '8001011234567', 0), true)
+  assert.equal(second.calls.filter((c) => c === 'type').length, 2)
+  assert.equal(await mod.typeAndVerify(field(() => ''), '8001011234567', 0), false)
 })

@@ -18,6 +18,7 @@ import {
   type RegistrationFlow,
   type Selector
 } from './kbFlow'
+import { typeAndVerify } from './kbInput'
 import type { Logger } from './logger'
 
 /**
@@ -205,6 +206,28 @@ function timestampForFile(d = new Date()): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
 }
 
+/** KB 화면 안에 뜬 알림 상자의 문구와 확인 버튼. 없으면 null. */
+async function readKbMessage(
+  page: Page,
+  confirmSelector: Selector | undefined,
+  frameUrlIncludes?: string
+): Promise<{ text: string; confirm: Locator } | null> {
+  const found = await findVisible(page, confirmSelector, { frameUrlIncludes, timeoutMs: 0 })
+  if (!found) return null
+  const text = await found.locator
+    .evaluate((el) => {
+      const own = (el.textContent ?? '').trim().length
+      let node = el.parentElement
+      for (let i = 0; node && i < 6; i += 1, node = node.parentElement) {
+        const t = (node.innerText ?? '').replace(/\s+/g, ' ').trim()
+        if (t.length > own + 4) return t.slice(0, 200)
+      }
+      return ''
+    })
+    .catch(() => '')
+  return { text, confirm: found.locator }
+}
+
 async function launchContext(config: WorkerConfig): Promise<BrowserContext> {
   if (!existsSync(config.profileDir)) mkdirSync(config.profileDir, { recursive: true })
   if (!existsSync(config.downloadDir)) mkdirSync(config.downloadDir, { recursive: true })
@@ -266,9 +289,11 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     // 보험사 포털은 인증 단계에서 알림창(alert/confirm)을 띄운다. 인증이 끝난 뒤의 확인창은
     // 저장·제출일 수 있으므로 '확인'을 누르지 않는다.
     let authPhase = true
+    // KB 문구에 고객 이름이 섞여 있어도 로그에는 남기지 않는다(주민번호는 Logger 가 가린다).
+    const hideName = (s: string): string => (customer.name ? s.split(customer.name).join('[고객]') : s)
     context.on('dialog', (dialog: Dialog) => {
       const accept = dialog.type() === 'alert' || dialog.type() === 'beforeunload' || authPhase
-      logger.info(`${insurerName} 알림창(${dialog.type()}) ${accept ? '확인' : '취소'}${authPhase ? ` — ${dialog.message()}` : ''}`)
+      logger.info(`${insurerName} 알림창(${dialog.type()}) ${accept ? '확인' : '취소'} — ${hideName(dialog.message())}`)
       void (accept ? dialog.accept() : dialog.dismiss()).catch(() => undefined)
     })
 
@@ -403,13 +428,18 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         timeoutMs: timeoutFor(dlStep),
         flowFileName
       })
-      for (const [key, sel] of Object.entries(dlStep.fields ?? {}) as [KbFieldKey, Selector][]) {
-        const value = values[key]
-        if (!value) throw new Error(`동의서 출력에 필요한 고객 정보가 SJ-OS 에 없습니다: ${KB_FIELD_LABEL[key] ?? key}`)
-        const found = await findVisible(page, sel, { frameUrlIncludes, timeoutMs: timeoutFor(dlStep) })
-        if (!found) throw new Error(`동의서 출력 화면의 입력칸을 찾지 못했습니다 — ${flowFileName} 의 downloadConsentPdf.fields.${key} 를 확인해 주세요.`)
-        await found.locator.fill(value)
+      const fillConsentFields = async (): Promise<void> => {
+        for (const [key, sel] of Object.entries(dlStep.fields ?? {}) as [KbFieldKey, Selector][]) {
+          const label = KB_FIELD_LABEL[key] ?? key
+          const value = values[key]
+          if (!value) throw new Error(`동의서 출력에 필요한 고객 정보가 SJ-OS 에 없습니다: ${label}`)
+          const found = await findVisible(page, sel, { frameUrlIncludes, timeoutMs: timeoutFor(dlStep) })
+          if (!found) throw new Error(`동의서 출력 화면의 입력칸을 찾지 못했습니다 — ${flowFileName} 의 downloadConsentPdf.fields.${key} 를 확인해 주세요.`)
+          if (await typeAndVerify(found.locator, value)) logger.info(`동의서 출력 화면에 ${label} 입력 완료`)
+          else logger.warn(`동의서 출력 화면에 ${label}가 제대로 들어가지 않은 것 같습니다 — KB 화면을 확인해 주세요.`)
+        }
       }
+      await fillConsentFields()
 
       const dlTimeout = timeoutFor(dlStep, 30000)
       const fileNameContains = dlStep.fileNameContains || '.pdf'
@@ -424,7 +454,35 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       if (dlStep.manualSave) {
         const waitMs = dlStep.manualSaveTimeoutMs ?? 300000
         logger.info(`▶ 동의서가 별도 프로그램에서 열리면 PDF 로 저장해 주세요 → 저장 폴더: ${config.downloadDir} (최대 ${Math.round(waitMs / 1000)}초 대기)`)
-        const saved = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, waitMs)
+        const deadline = Date.now() + waitMs
+        let saved: string | null = null
+        let lastMessage = ''
+        let retried = false
+        do {
+          saved = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, 1500)
+          if (saved) break
+          // [출력] 뒤 KB 가 안내 상자를 띄우면 그 문구를 cmd 창에 보여준다.
+          const message = await readKbMessage(page, flow.submit.confirm, frameUrlIncludes)
+          if (!message) {
+            lastMessage = ''
+            continue
+          }
+          if (message.text === lastMessage) continue
+          lastMessage = message.text
+          logger.warn(`${insurerName} 안내 — ${hideName(message.text) || '(문구를 읽지 못했습니다)'}`)
+          if (!/주민\s*(등록)?\s*번호/.test(message.text)) continue
+          if (!retried) {
+            retried = true
+            await message.confirm.click().catch(() => undefined)
+            logger.info('주민등록번호를 다시 입력하고 [출력]을 한 번 더 누릅니다.')
+            await fillConsentFields()
+            await dlBtn.locator.click()
+            // 같은 안내가 다시 뜨면 이번에는 사람에게 알린다.
+            lastMessage = ''
+          } else {
+            logger.warn(`▶ ${insurerName} 크롬 창에서 주민등록번호를 직접 확인·입력하고 [출력]을 눌러 주세요. PDF 를 저장하면 이어서 진행합니다.`)
+          }
+        } while (Date.now() < deadline)
         if (!saved) throw new Error(`시간 안에 동의서 PDF 가 저장되지 않았습니다. 저장 폴더를 확인해 주세요: ${config.downloadDir}`)
         resolvedPdfPath = saved
         logger.info('저장된 동의서 PDF 를 찾았습니다.')
