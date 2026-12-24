@@ -33,6 +33,7 @@ const bundled = await build({
       export * from './workers/kb-automation/src/kbInput.ts'
       export * from './workers/kb-automation/src/insurerConfig.ts'
       export * from './workers/kb-automation/src/faxGate.ts'
+      export * from './workers/kb-automation/src/enfaxSender.ts'
       export * from './workers/kb-automation/src/workerLease.ts'
       export * from './src/shared/insurance/registrationInsurerRegistry.ts'
       export { REGISTRATION_CONSENT_SLOTS } from './src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts'
@@ -56,6 +57,18 @@ const bundled = await build({
   },
   plugins: [
     {
+      // 엔팩스 발송기(Playwright)는 단위 테스트에서 브라우저를 띄우지 않는다 — 모듈 로드만 stub.
+      name: 'stub-playwright',
+      setup(b) {
+        b.onResolve({ filter: /^playwright$/ }, () => ({ path: 'playwright-stub', namespace: 'pwstub' }))
+        b.onLoad({ filter: /.*/, namespace: 'pwstub' }, () => ({
+          contents:
+            'export const chromium = { launchPersistentContext: async () => { throw new Error("playwright stub: 브라우저 실행 안 함") } }; export default {}',
+          loader: 'js'
+        }))
+      }
+    },
+    {
       // 앱의 브라우저용 pdfFill(?url 폰트 에셋)은 워커가 쓰지 않는다 — 지연 import stub
       name: 'stub-pdffill',
       setup(b) {
@@ -75,6 +88,8 @@ const mod = await import(bundleFile)
 
 const {
   parseDryRun,
+  parseFaxMode,
+  describeConfig,
   loadConfig,
   parseDotEnv,
   maskSensitive,
@@ -110,6 +125,14 @@ const {
   legacyKbInsurerConfig,
   enabledInsurers,
   sendConsentFaxIfEnabled,
+  sendEnfaxFax,
+  clipEnfaxTitle,
+  ENFAX_ORIGIN,
+  isEnfaxCompleteMessage,
+  isEnfaxFailureMessage,
+  isSecurityLoginPrompt,
+  isEnfaxLoginUrl,
+  isEnfaxSendUrl,
   createWorkerLease,
   parseWorkerSlot,
   parseWorkerName,
@@ -1234,16 +1257,19 @@ test('autoFax:false — 솔라피 호출을 아예 하지 않는다 (sendConsent
   const insurerOff = { key: '삼성손해', name: '삼성화재', target: '삼성화재 고객등록동의서', autoFax: false }
   const off = await sendConsentFaxIfEnabled({
     sj: fakeSj,
+    faxMode: 'solapi',
     insurer: insurerOff,
     input: { pdfBytes: new Uint8Array([1, 2, 3]), fileName: '삼성화재고객등록동의서_홍길동.pdf' }
   })
   assert.equal(off.attempted, false)
+  assert.equal(off.skipped, 'auto_fax_off')
   assert.equal(off.result, undefined)
   assert.equal(calls.length, 0, 'autoFax=false 이면 sendConsentFaxSolapi 를 호출하지 않는다')
 
   // autoFax:true 이면 그 보험사의 대상·이름을 실어 보낸다 (팩스번호는 보내지 않음)
   const on = await sendConsentFaxIfEnabled({
     sj: fakeSj,
+    faxMode: 'solapi',
     insurer: { ...insurerOff, autoFax: true },
     input: { pdfBytes: new Uint8Array([1]), fileName: 'f.pdf' }
   })
@@ -1608,4 +1634,289 @@ test('PC 이름 — WORKER_NAME 이 없으면 컴퓨터 이름을 쓰고, 깨진
   assert.equal(parseWorkerName('가'.repeat(50), 'x').length, 30)
   assert.equal(loadConfig({ WORKER_NAME: '집' }, { baseDir: root }).workerName, '집')
   for (const broken of [null, '', '{', '[]', '"x"', '{"holder":{}}']) assert.equal(parseWorkerSlot(broken).holder, null)
+})
+
+// ═══════════════════════════════════════════════════════════════════
+// 12) 엔팩스(EnFax) PC 웹 발송 모드 — 기본 꺼짐 · 확인 후 발송
+// ═══════════════════════════════════════════════════════════════════
+
+test('KB_FAX_MODE 파싱 — 기본 none · enfax · solapi · 모르는 값은 none', () => {
+  assert.equal(parseFaxMode(undefined), 'none')
+  assert.equal(parseFaxMode(''), 'none')
+  assert.equal(parseFaxMode('none'), 'none')
+  assert.equal(parseFaxMode('enfax'), 'enfax')
+  assert.equal(parseFaxMode(' ENFAX '), 'enfax')
+  assert.equal(parseFaxMode('solapi'), 'solapi')
+  assert.equal(parseFaxMode('SOLAPI'), 'solapi')
+  assert.equal(parseFaxMode('enfaxx'), 'none', '오타는 발송 안 함(none)으로 본다')
+  assert.equal(parseFaxMode('true'), 'none')
+})
+
+test('엔팩스 설정 기본값 — KB_FAX_MODE=none · 발신번호 031-601-8448 · 전용 프로필 · confirmBeforeSend=true', () => {
+  const baseDir = join(bundleDir, 'worker-enfax-base')
+  const off = loadConfig({}, { baseDir })
+  assert.equal(off.faxMode, 'none', 'KB_FAX_MODE 기본은 발송 안 함(none)')
+  assert.equal(off.enfax.loginId, '')
+  assert.equal(off.enfax.loginPassword, '')
+  assert.equal(off.enfax.senderNumber, '031-601-8448', '비우면 엔팩스 기본 발신번호')
+  assert.equal(off.enfax.chromeProfileDir, join(baseDir, '.chrome-profile-enfax'))
+  assert.equal(off.enfax.confirmBeforeSend, true, '수동 확인 게이트 기본 ON')
+  // KB 프로필과 분리된 전용 프로필
+  assert.notEqual(off.enfax.chromeProfileDir, off.profileDir)
+
+  // 발신번호를 비워도 기본값, 다른 번호는 그대로
+  assert.equal(loadConfig({ ENFAX_SENDER_NUMBER: '   ' }, { baseDir }).enfax.senderNumber, '031-601-8448')
+  assert.equal(loadConfig({ ENFAX_SENDER_NUMBER: '051-123-4567' }, { baseDir }).enfax.senderNumber, '051-123-4567')
+
+  const on = loadConfig(
+    {
+      KB_FAX_MODE: 'enfax',
+      ENFAX_LOGIN_ID: ' enfax-id ',
+      ENFAX_LOGIN_PASSWORD: 'super-secret-pw',
+      ENFAX_SENDER_NUMBER: '',
+      ENFAX_CHROME_PROFILE_DIR: './my-enfax-profile',
+      ENFAX_CONFIRM_BEFORE_SEND: 'false'
+    },
+    { baseDir }
+  )
+  assert.equal(on.faxMode, 'enfax')
+  assert.equal(on.enfax.loginId, 'enfax-id')
+  assert.equal(on.enfax.loginPassword, 'super-secret-pw')
+  assert.equal(on.enfax.senderNumber, '031-601-8448')
+  assert.equal(on.enfax.chromeProfileDir, join(baseDir, 'my-enfax-profile'))
+  assert.equal(on.enfax.confirmBeforeSend, false, 'ENFAX_CONFIRM_BEFORE_SEND=false 일 때만 자동 클릭')
+
+  // 대소문자·공백도 해석
+  assert.equal(loadConfig({ ENFAX_CONFIRM_BEFORE_SEND: ' TRUE ' }, { baseDir }).enfax.confirmBeforeSend, true)
+  assert.equal(loadConfig({ ENFAX_CONFIRM_BEFORE_SEND: '0' }, { baseDir }).enfax.confirmBeforeSend, false)
+  assert.equal(loadConfig({ ENFAX_CONFIRM_BEFORE_SEND: '아무값' }, { baseDir }).enfax.confirmBeforeSend, true)
+
+  // describeConfig — 비밀번호 원문 없이 설정 여부만(마스킹 요약)
+  const summary = describeConfig(on)
+  assert.match(summary, /팩스모드=enfax/)
+  assert.match(summary, /엔팩스ID=설정됨/)
+  assert.match(summary, /엔팩스비밀번호=설정됨\(마스킹\)/)
+  assert.match(summary, /엔팩스발신번호=031-601-8448/)
+  assert.equal(summary.includes('super-secret-pw'), false, '비밀번호는 요약에 절대 나오지 않는다')
+  assert.equal(describeConfig(off).includes('엔팩스비밀번호='), false, '모드가 none 이면 엔팩스 항목을 늘어놓지 않는다')
+  assert.match(describeConfig(off), /팩스모드=none/)
+})
+
+test('faxGate 3모드 — none 은 아무것도 안 보내고, solapi 는 기존 솔라피, enfax 는 autoFax+DRY_RUN=false 일 때만', async () => {
+  const solapiCalls = []
+  const enfaxCalls = []
+  const fakeSj = {
+    sendConsentFaxSolapi: async (input) => {
+      solapiCalls.push(input)
+      return { ok: true, submissionId: 'sub-1', target: input.target }
+    }
+  }
+  const fakeEnfax = async (args) => {
+    enfaxCalls.push(args)
+    return { ok: true, detail: '발송 완료', via: 'manual' }
+  }
+  const insurer = { key: 'kb손해', name: 'KB손해보험', target: 'KB손해보험 고객등록동의서', autoFax: true }
+  const enfaxCfg = {
+    loginId: 'enfax-id',
+    loginPassword: 'enfax-pw-secret',
+    senderNumber: '031-601-8448',
+    chromeProfileDir: '/tmp/cp',
+    confirmBeforeSend: true
+  }
+  const input = { pdfBytes: new Uint8Array([1]), fileName: 'KB손해보험고객등록동의서_홍길동.pdf' }
+
+  // ① none — autoFax=true · DRY_RUN=false 여도 발송하지 않는다 (기본)
+  const none = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'none',
+    dryRun: false,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/a.pdf',
+    logDir: '/tmp/logs',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.deepEqual({ attempted: none.attempted, skipped: none.skipped }, { attempted: false, skipped: 'mode_none' })
+  assert.equal(solapiCalls.length + enfaxCalls.length, 0)
+  // faxMode 생략도 none(안전 기본값)
+  const omitted = await sendConsentFaxIfEnabled({ sj: fakeSj, insurer, input })
+  assert.equal(omitted.skipped, 'mode_none')
+
+  // ② solapi — autoFax=false 면 건너뛰고, true 면 솔라피만 호출(enfax 호출 없음)
+  const solOff = await sendConsentFaxIfEnabled({ sj: fakeSj, insurer: { ...insurer, autoFax: false }, faxMode: 'solapi', input })
+  assert.equal(solOff.skipped, 'auto_fax_off')
+  const solOn = await sendConsentFaxIfEnabled({ sj: fakeSj, insurer, faxMode: 'solapi', input })
+  assert.equal(solOn.attempted, true)
+  assert.equal(solOn.result.ok, true)
+  assert.equal(solapiCalls.length, 1)
+  assert.equal(enfaxCalls.length, 0, 'solapi 모드에서는 엔팩스를 부르지 않는다')
+
+  // ③ enfax — autoFax=false → auto_fax_off
+  const enOff = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer: { ...insurer, autoFax: false },
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    dryRun: false,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/a.pdf',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.equal(enOff.skipped, 'auto_fax_off')
+  // ③-1 enfax — DRY_RUN=true(기본) 또는 생략이면 실발송 안 함
+  const enDry = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    dryRun: true,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/a.pdf',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.equal(enDry.skipped, 'dry_run')
+  const enDryOmitted = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/a.pdf',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.equal(enDryOmitted.skipped, 'dry_run', 'dryRun 생략 시 안전하게 발송 안 함')
+  assert.equal(enfaxCalls.length, 0)
+
+  // ③-2 enfax — 공식 접수 FAX 번호가 없으면 보내지 않는다
+  const enNoFax = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '',
+    faxMode: 'enfax',
+    dryRun: false,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/a.pdf',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.deepEqual({ attempted: enNoFax.attempted, skipped: enNoFax.skipped }, { attempted: false, skipped: 'no_fax_target' })
+  assert.equal(enfaxCalls.length, 0)
+
+  // ③-3 enfax — PDF 경로가 없으면 실패로 돌려주고 부르지 않는다
+  const enNoPdf = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    dryRun: false,
+    enfax: enfaxCfg,
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.equal(enNoPdf.attempted, true)
+  assert.equal(enNoPdf.result.ok, false)
+  assert.equal(enfaxCalls.length, 0)
+
+  // ③-4 enfax — 모든 조건이 맞을 때만 엔팩스 1회 호출 (솔라피는 그대로 1회)
+  const enOn = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    dryRun: false,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/KB.pdf',
+    logDir: '/tmp/logs',
+    sendEnfax: fakeEnfax,
+    input
+  })
+  assert.equal(enOn.attempted, true)
+  assert.equal(enOn.result.ok, true)
+  assert.equal(enOn.result.target, 'KB손해보험 고객등록동의서')
+  assert.equal(enOn.result.fax, '0505-136-4943')
+  assert.equal(solapiCalls.length, 1, 'enfax 모드에서는 솔라피를 부르지 않는다')
+  assert.equal(enfaxCalls.length, 1)
+  const call = enfaxCalls[0]
+  assert.equal(call.pdfPath, '/tmp/out/KB.pdf')
+  assert.equal(call.receiverNumber, '0505-136-4943')
+  assert.equal(call.receiverName, 'KB손해보험')
+  assert.equal(call.subject, 'KB손해보험 고객등록동의서')
+  assert.ok(call.subject.length <= 30 && call.title.length <= 30)
+  assert.equal(call.config, enfaxCfg)
+  assert.equal(call.logDir, '/tmp/logs')
+  assert.equal(JSON.stringify(call).includes('홍길동'), false, '고객 이름은 넘기지 않는다')
+
+  // ③-5 enfax 실패 — { ok:false, detail } 이 게이트 결과 error 로 전달된다
+  const failing = async () => ({ ok: false, detail: '알림창: 발송문서를 첨부해주세요' })
+  const enFail = await sendConsentFaxIfEnabled({
+    sj: fakeSj,
+    insurer,
+    fax: '0505-136-4943',
+    faxMode: 'enfax',
+    dryRun: false,
+    enfax: enfaxCfg,
+    pdfPath: '/tmp/out/KB.pdf',
+    sendEnfax: failing,
+    input
+  })
+  assert.equal(enFail.attempted, true)
+  assert.equal(enFail.result.ok, false)
+  assert.match(enFail.result.error, /발송문서를 첨부해주세요/)
+  assert.equal(solapiCalls.length, 1)
+})
+
+test('enfaxSender 도우미 — 30자 제목 · 완료/실패 문구 구분 · 보안로그인 안내 · 비밀번호 로그 금지', async () => {
+  assert.equal(clipEnfaxTitle('  KB손해보험   고객등록동의서  '), 'KB손해보험 고객등록동의서')
+  assert.equal(clipEnfaxTitle('가'.repeat(50)).length, 30)
+  assert.equal(clipEnfaxTitle(null), '')
+  assert.equal(ENFAX_ORIGIN, 'https://www.enfax.com')
+  assert.equal(isEnfaxLoginUrl('https://www.enfax.com/common/login?x=1'), true)
+  assert.equal(isEnfaxLoginUrl('https://www.enfax.com/fax/view/send'), false)
+  assert.equal(isEnfaxSendUrl('https://www.enfax.com/fax/view/send'), true)
+
+  assert.equal(isEnfaxCompleteMessage('발송이 완료되었습니다. 전송결과에서 발송내역을 확인하실 수 있습니다.'), true)
+  assert.equal(isEnfaxCompleteMessage('정상적으로 접수되었습니다'), true)
+  assert.equal(isEnfaxCompleteMessage('발송 하시겠습니까?'), false, '확인 질문은 완료가 아니다')
+  assert.equal(isEnfaxCompleteMessage('발송문서를 첨부해주세요'), false)
+  assert.equal(isEnfaxFailureMessage('발송문서를 첨부해주세요'), true)
+  assert.equal(isEnfaxFailureMessage('변환을 실패하였습니다.'), true)
+  assert.equal(isEnfaxFailureMessage('발송이 완료되었습니다'), false)
+  assert.equal(isSecurityLoginPrompt('휴대폰으로 받은 인증번호를 입력해주세요'), true)
+  assert.equal(isSecurityLoginPrompt('아이디를 입력해주세요'), false)
+
+  // 브라우저 없이(Playwright stub) — PDF 가 없으면 브라우저를 띄우지 않고 실패를 돌려준다
+  const logger = createLogger({ prefix: 'KB' })
+  const res = await sendEnfaxFax({
+    pdfPath: join(bundleDir, '없는파일.pdf'),
+    receiverNumber: '0505-136-4943',
+    receiverName: 'KB손해보험',
+    subject: 'KB손해보험 고객등록동의서',
+    config: {
+      loginId: 'enfax-id',
+      loginPassword: 'enfax-pw-secret',
+      senderNumber: '031-601-8448',
+      chromeProfileDir: join(bundleDir, 'cp'),
+      confirmBeforeSend: true
+    },
+    logDir: join(bundleDir, 'logs'),
+    logger
+  })
+  assert.equal(res.ok, false)
+  assert.match(res.detail, /PDF/)
+  assert.equal(logger.lines.join('\n').includes('enfax-pw-secret'), false)
+
+  // 소스 불변식 — 확인 게이트(기본)가 켜져 있으면 #btnSendFax 클릭은 자동 모드 블록에만 있다
+  const src = await readFile(resolve(root, 'workers/kb-automation/src/enfaxSender.ts'), 'utf8')
+  const gateIdx = src.indexOf('if (cfg.confirmBeforeSend)')
+  const clickLocator = src.indexOf("page.locator('#btnSendFax')")
+  const clickCall = src.indexOf('await sendBtn.click()')
+  assert.ok(gateIdx >= 0 && clickLocator > gateIdx && clickCall > clickLocator, 'confirmBeforeSend 분기 뒤에만 [팩스보내기] 클릭이 있다')
+  assert.match(src, /process\.once\('SIGINT'/, '사람 확인 대기 중 Ctrl+C 로 취소할 수 있다')
+  assert.match(src, /enfax-failure-/, '실패 스크린샷을 logs/ 에 저장한다')
+  assert.match(src, /if \(isEnfaxLoginUrl\(page\.url\(\)\)\) \{\s*await page\s*\.locator\('#userPwd'\)\s*\.fill\(''\)/, '로그인 화면 스크린샷 전에는 비밀번호 칸을 비운다')
 })

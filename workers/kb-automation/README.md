@@ -128,7 +128,7 @@ WORKER_NAME=집
 여러 보험사를 쓰려면 `insurers.config.example.json` 을 `insurers.config.json` 으로 복사해 `insurers[]` 를 채웁니다(gitignored).
 
 - **`enabled: true`** 인 보험사만 처리합니다. `enabled: false` 인 보험사는 flow·슬롯 파일이 아직 없어도 됩니다.
-- **`autoFax` 기본값은 `false`** — 모든 보험사가 동의서 PDF **파일 저장까지**(`out/{보험사명}고객등록동의서_{이름}_{ts}.pdf`)만 합니다. 솔라피 발송은 항목에 `"autoFax": true` 를 넣을 때만.
+- **`autoFax` 기본값은 `false`** — 모든 보험사가 동의서 PDF **파일 저장까지**(`out/{보험사명}고객등록동의서_{이름}_{ts}.pdf`)만 합니다. 항목에 `"autoFax": true` 를 넣고 `.env` 의 `KB_FAX_MODE`(`solapi`=솔라피 · `enfax`=엔팩스 PC 웹 발송 · 기본 `none`=발송 안 함)를 고를 때만 실제로 보냅니다.
 - 자격증명은 파일에 적지 않고 env 이름만 적습니다. 기본 관례: `REG_<SLUG>_LOGIN_ID` · `REG_<SLUG>_LOGIN_PASSWORD` · `REG_<SLUG>_LOGIN_BIRTH` (예: 삼성화재 = `samsung` → `REG_SAMSUNG_LOGIN_ID`). KB 기본값은 기존 `KB_LOGIN_*`.
 - 슬롯은 `slots`(배열) 또는 `slotsPath`(JSON 파일)로 보험사별 지정. **손해보험 11곳**(KB·NH농협·DB·라이나·롯데·메리츠·삼성·하나·한화·현대·흥국)은 실측 슬롯이 내장돼 있고, 예시 설정이 가리키는 `flows/*.slots.json` 10개 파일도 그대로 커밋돼 있습니다(로컬 녹화 `flows/*.flow.json` 은 gitignored).
 - **공식 접수 FAX**는 `src/shared/insurance/registrationConsentFax.ts` 하나만 씁니다(화이트리스트 8곳 — KB·NH농협·DB·라이나·롯데·삼성·하나·흥국). 메리츠화재·한화손해보험·현대해상 3곳은 FAX 미확인으로 화이트리스트에서 빠져 자동 채움·PDF 저장만 됩니다(`autoFax: true` 로 켜도 발송 불가).
@@ -137,6 +137,36 @@ WORKER_NAME=집
 1. `insurers.config.json` 의 `insurers[]` 에 `{ "key": "삼성손해", "enabled": true, "flowPath": "./flows/samsung.flow.json", "slotsPath": "./flows/samsung.slots.json", "autoFax": false, "loginIdEnv": "REG_SAMSUNG_LOGIN_ID", "loginPasswordEnv": "REG_SAMSUNG_LOGIN_PASSWORD", "loginBirthEnv": "REG_SAMSUNG_LOGIN_BIRTH" }` 를 넣고 `portalUrl` 도 적습니다.
 2. `.env` 에 `REG_SAMSUNG_LOGIN_*` 값을 채우고, `npm run record -- --insurer 삼성손해` 로 1회 화면을 기록해 `flows/samsung.flow.json` 을 만들고, 동의서 빈 양식의 슬롯 좌표를 `flows/samsung.slots.json` 으로 저장합니다.
 3. `npm run typecheck && npm run build` 후 `npm run dry` — `out/` 에 `삼성화재고객등록동의서_{이름}_{ts}_DRYRUN.pdf` 가 생기면 파일 저장까지 완료입니다.
+
+---
+
+## 엔팩스(EnFax) 웹 발송 모드
+
+동의서 PDF 를 솔라피(엣지함수) 대신 **이 PC 의 크롬으로 엔팩스(`https://www.enfax.com`)에 로그인해 보내는 모드**입니다.
+기본값은 꺼짐(`KB_FAX_MODE=none`)이고, 보험사 설정의 `autoFax: true` 와 `DRY_RUN=false` 가 모두 맞을 때만 실제로 보냅니다.
+
+### 켜는 순서
+1. `.env` 에 엔팩스 계정을 적습니다 — `ENFAX_LOGIN_ID`, `ENFAX_LOGIN_PASSWORD`(이 파일에만; 로그·스크린샷에 남지 않음).
+   - `ENFAX_SENDER_NUMBER` 는 비워 두면 엔팩스 기본 발신번호 **031-601-8448** 입니다.
+   - `ENFAX_CHROME_PROFILE_DIR`(기본 `./.chrome-profile-enfax`)는 KB 로그인 프로필과 분리된 **엔팩스 전용** 크롬 세션 폴더입니다.
+2. `.env` 의 `KB_FAX_MODE=enfax` 로 바꾸고, `insurers.config.json` 의 보내려는 보험사만 `"autoFax": true` 로 켭니다(예시 파일은 전부 `false` 그대로).
+3. **`DRY_RUN=true` 로 먼저 연습**합니다 — 이 동안에는 엔팩스 로그인·발송을 하지 않고 동의서 PDF·로그만 남깁니다.
+4. 첫 실발송 준비가 되면 `DRY_RUN=false` 로 한 번 돌립니다. 기본값 `ENFAX_CONFIRM_BEFORE_SEND=true` 이면 워커가
+   받는 곳·문서·제목을 다 채운 뒤 **`[팩스보내기]`를 누르지 않고 멈춰서 기다립니다.**
+   열린 엔팩스 크롬 창에서 내용을 눈으로 확인한 뒤 **직접 `[팩스보내기]`를 누르면** 완료 문구를 확인하고 팩스 접수 처리로 이어갑니다.
+   보내지 않으려면 워커 창에서 `Ctrl+C` 를 누릅니다(발송하지 않고 취소).
+5. 첫 1건이 확실히 나가는 것을 확인한 뒤에만 `.env` 에 `ENFAX_CONFIRM_BEFORE_SEND=false` 를 적어 자동 클릭으로 바꾸세요.
+
+### 꼭 알아 둘 것
+- **보안로그인(휴대폰 인증번호)**: 엔팩스가 휴대폰 인증번호를 요구하면 워커 콘솔에 안내가 뜨고 열린 크롬 창에서 사람이 직접 입력할 때까지 기다립니다(기본 5분).
+  인증번호·비밀번호는 워커에 입력하지 않고 로그에도 남기지 않습니다. 자주 쓰는 PC 라면 엔팩스 계정 설정에서 보안로그인을 끄거나, 전용 크롬 프로필로 세션을 유지하세요.
+- **동시 로그인 세션 끊김**: 엔팩스는 같은 아이디를 다른 곳(다른 PC·휴대폰 등)에서 로그인하면 먼저 로그인한 세션이 끊깁니다.
+  이 워커는 전용 크롬 프로필(`.chrome-profile-enfax`)로 한 곳에서만 로그인해 두세요. 다른 기기와 번갈아 로그인하면 워커가 다시 로그인을 요구합니다.
+- **발신번호 인증**: 기본 `031-601-8448` 외의 번호로 보내려면 엔팩스에서 **발신번호 인증**을 먼저 마쳐야 목록에 나옵니다.
+  `ENFAX_SENDER_NUMBER` 가 목록에 없으면 발송하지 않고 실패로 안내합니다. 팩스표지는 사용하지 않고(무료 씨앗 절약) 즉시 발송합니다.
+- **요금(팩스 씨앗)**: 실제 발송하면 엔팩스 잔여 씨앗이 장당 차감됩니다. 실패(통화중·번호오류 등)는 환불됩니다.
+- **첫 실발송 1건은 꼭 사람이 화면에서 확인**하세요 — 보험사 공식 접수번호(예: KB `0505-136-4943`)로 엔팩스 발송이 실제로 되는지, 잔여 씨앗이 충분한지 확인한 뒤 자동 클릭으로 바꾸는 것을 권합니다.
+- **실패하면**: 콘솔 오류와 함께 `logs/enfax-failure-*.png` 스크린샷이 저장됩니다(로그인 화면이면 비밀번호 칸을 비운 뒤 촬영). 원인을 확인한 뒤 다시 실행하면 이미 팩스를 보낸 건은 서버 표시(`consent_faxed_at`)로 건너뜁니다.
 
 ---
 
@@ -179,7 +209,9 @@ WORKER_NAME=집
   - 서명이 없는 요청은 시험·실전 모두 KB 에 접속하지 않고 기다렸다가, 서명이 들어오면 다음 확인 때 바로 진행합니다.
   - 서명받은 뒤 고객 이름이 바뀌었으면 쓰지 않습니다(다시 받아야 합니다).
   - 팩스 접수가 끝나면 서버에 저장된 서명을 지웁니다. 팩스로 보낸 PDF 사본(서명 포함)은 `claim-fax` 보관함에, 완성 PDF 는 이 PC 의 `out/` 에 남습니다.
-- **팩스** — `send-claim-fax` 엣지 함수에 **고정 대상 `KB손해보험 고객등록동의서`** 로만 호출합니다. 목적지 번호는 보내지 않고 서버가 공유 화이트리스트(`registrationConsentFax.ts`)로 **0505-136-4943** 을 정합니다.
+- **팩스** — `KB_FAX_MODE` 로 길을 나눕니다(기본 `none` = 발송 안 함).
+  - `solapi`: `send-claim-fax` 엣지 함수에 **고정 대상 `KB손해보험 고객등록동의서`** 로만 호출합니다. 목적지 번호는 보내지 않고 서버가 공유 화이트리스트(`registrationConsentFax.ts`)로 **0505-136-4943** 을 정합니다.
+  - `enfax`: 위 [엔팩스(EnFax) 웹 발송 모드](#엔팩스enfax-웹-발송-모드) 참고 — PC 크롬으로 `www.enfax.com` 발송 화면을 채우고 (기본) 사람이 확인 후 `[팩스보내기]`를 누릅니다. 공식 접수 FAX 번호를 확인한 보험사만 보냅니다.
 - **팩스 접수 뒤** — `beforeRegister: true` 흐름은 요청을 'KB 승인 대기'로 표시하고 끝냅니다. 고객등록과 [완료] 처리는 KB 승인 뒤 사람이 합니다.
   그 외 흐름은 최종 제출 + 팩스 접수 성공 시 `registered_insurers` 에 KB손해보험을 병합하고 요청 상태를 `done` 으로 바꿉니다
   (같은 요청에 다른 보험사가 섞여 있으면 완료 메모만 남깁니다).
@@ -211,6 +243,8 @@ workers/kb-automation/
   src/kbFlow.ts          kb-flow.json 로딩·검증
   src/kbRunner.ts        Playwright 실행기 (login→otp→열기→입력→다운로드→제출)
   src/record.ts          npm run record (playwright codegen 1회 기록)
+  src/faxGate.ts         팩스 발송 가드 (KB_FAX_MODE none/solapi/enfax · autoFax · DRY_RUN)
+  src/enfaxSender.ts     엔팩스(www.enfax.com) 웹 발송 — Playwright 로그인·폼 입력·사람 확인 게이트
   src/index.ts           메인 워커 루프 (--watch / --once / --dry-run)
   kb-flow.example.json   kb-flow.json 구조 예시
   start-kb-worker.ps1    윈도우 더블클릭 실행 스크립트
