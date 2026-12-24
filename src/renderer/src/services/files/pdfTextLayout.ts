@@ -18,6 +18,11 @@ export interface FitClaimTextOptions {
   maxWidth: number
   /** 최대 줄 수(기본 1 — 한 줄 양식 칸) */
   maxLines?: number
+  /**
+   * 여러 줄 칸에서 글자 블록 전체(첫 줄 위 ~ 마지막 줄 아래)가 넘지 않아야 할 높이(pt).
+   * 없으면 높이 제한 없음. 줄이 2줄 이상이거나 글자가 칸 높이보다 클 때 글자 크기를 줄인다.
+   */
+  maxHeight?: number
   /** 줄이 줄일 수 있는 최소 글자 크기(pt, 기본 5) */
   minFontSize?: number
   /** 줄 간격 배수(기본 1.2) */
@@ -121,12 +126,15 @@ export function fitClaimText(raw: string, opts: FitClaimTextOptions): FittedClai
     return { lines: [out], size, lineHeight: size * lhFactor, shrunk: size < base, truncated }
   }
 
-  // 여러 줄 칸 — 개행을 보존하고 폭에 맞춰 줄을 나눈 뒤 줄 수 안에 들어오게 크기를 줄인다.
+  // 여러 줄 칸 — 개행을 보존하고 폭에 맞춰 줄을 나눈 뒤 줄 수·높이 안에 들어오게 크기를 줄인다.
+  const maxHeight = opts.maxHeight !== undefined ? Math.max(1, opts.maxHeight) : undefined
   let size = base
   let lines: string[] = []
   for (;;) {
     lines = paragraphs.flatMap((p) => wrapClaimLine(p, maxWidth, (t) => opts.measure(t, size)))
-    if (lines.length <= maxLines || size <= minSize) break
+    const blockHeight = size + Math.max(0, lines.length - 1) * size * lhFactor
+    const tooTall = maxHeight !== undefined && blockHeight > maxHeight
+    if ((lines.length <= maxLines && !tooTall) || size <= minSize) break
     size = Math.max(minSize, Number((size - SIZE_STEP).toFixed(2)))
   }
   let truncated = false

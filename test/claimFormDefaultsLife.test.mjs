@@ -78,9 +78,11 @@ test('생명보험 15곳 모두 기본 위치가 있고 좌표·글자 크기·�
 test('생명 15곳 모두 성명·생년월일6·연락처·경위·계좌·예금주(수익자)·사고일·청구일(있는 양식)을 담는다', () => {
   for (const insurer of LIFE_INSURERS) {
     const keys = keysOf(insurer)
-    for (const k of ['insuredName', 'insuredBirth6', 'insuredPhone', 'detail', 'bank', 'account', 'accountHolder']) {
+    for (const k of ['insuredName', 'insuredPhone', 'detail', 'bank', 'account', 'accountHolder']) {
       assert.ok(keys.has(k), `${insurer}:${k}`)
     }
+    // 주민번호 칸: 앞 6자리(insuredBirth6) 또는 13칸 박스 전체(insuredRrn — 흥국생명)
+    assert.ok(keys.has('insuredBirth6') || keys.has('insuredRrn'), `${insurer}: 주민번호 칸`)
     const hasAccident = keys.has('accidentDate') || (keys.has('accidentYY') && keys.has('accidentMM') && keys.has('accidentDD'))
     assert.ok(hasAccident, `${insurer}:accident`)
   }

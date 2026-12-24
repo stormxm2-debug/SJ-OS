@@ -77,6 +77,15 @@ export const DEFAULT_INSURER_FAX: InsurerFaxDefault[] = [
     verifiedAt: '2026-12-23'
   },
   {
+    // 캐롯손해보험은 한화손해보험과 같은 청구 양식을 쓰므로 접수 FAX 도 한화 번호를 상속한다.
+    insurer: '캐롯손해보험',
+    fax: '0502-779-1004',
+    label: '장기보험 청구 접수 (한화손해보험 번호 상속 · 200만원 이하)',
+    memo: '한화손해보험 양식·접수 번호와 동일 — 보내기 전 한화손해보험 고객센터(1566-8000) 확인 권장',
+    source: 'https://www.hwgeneralins.com',
+    verifiedAt: '2026-12-23'
+  },
+  {
     insurer: '하나손해보험',
     fax: '0504-3764-0765',
     label: '장기일반 보상접수 (300만원 이하)',
