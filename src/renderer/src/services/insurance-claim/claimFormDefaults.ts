@@ -17,6 +17,24 @@ export interface DefaultSlot {
   sizePt?: number
   /** 텍스트가 넘지 않아야 할 칸 폭(페이지 폭 대비 비율) — 긴 글은 이 폭 안에 맞게 줄인다. */
   maxWidthF?: number
+  /** 최대 줄 수(기본 1 — 한 줄 양식 칸). 2 이상이면 개행을 보존해 여러 줄로 그린다. */
+  maxLines?: number
+  /** 여러 줄 글자 블록이 넘지 않아야 할 높이(페이지 높이 비율) — 줄이 칸 아래로 넘치지 않게 글씨를 줄인다. */
+  maxHeightF?: number
+  /** 박스형 글자 칸(주민번호 13칸 등) — 한 글자씩 칸 가운데에 그린다(pdfFill.ClaimBoxGrid 참고). */
+  boxGrid?: {
+    cells: number
+    xf: number
+    cellWF: number
+    pitchF: number
+    hyphenAfter?: number | number[]
+    hyphenGapF?: number | number[]
+    heightF?: number
+  }
+  /** 인쇄된 안내문·라벨 자리를 흰색으로 덮고 그 위에 그린다(페이지 비율, 좌상단 원점). */
+  mask?: { xf: number; yf: number; widthF: number; heightF: number }
+  /** 인쇄 라벨에 이미 붙어 있는 접미사(예: 병원·은행) — 값 끝에 같은 말이 있으면 떼어 중복을 막는다. */
+  trimSuffix?: string
   /** 'text'(기본) | 'check'(동의함 네모 V체크) | 'signature'(손으로 그린 서명 이미지) */
   kind?: 'text' | 'check' | 'signature'
   /** 서명 이미지가 들어갈 칸 크기(페이지 비율) — kind:'signature' */
@@ -43,7 +61,8 @@ const SAMSUNG_FIRE: DefaultSlot[] = [
   { fieldKey: 'accidentYY', page: 0, xf: 0.24, yf: 0.389, sizePt: 10, maxWidthF: 0.034 },
   { fieldKey: 'accidentMM', page: 0, xf: 0.313, yf: 0.389, sizePt: 10, maxWidthF: 0.034 },
   { fieldKey: 'accidentDD', page: 0, xf: 0.374, yf: 0.389, sizePt: 10, maxWidthF: 0.034 },
-  { fieldKey: 'detail', page: 0, xf: 0.192, yf: 0.413, sizePt: 9, maxWidthF: 0.665 },
+  // 사고(내원) 경위 (행 높이 19.8pt: 342.3~362.1) — 2줄까지 + 행 높이 안으로 글씨 축소
+  { fieldKey: 'detail', page: 0, xf: 0.192, yf: 0.4072, sizePt: 9, maxWidthF: 0.665, maxLines: 2, maxHeightF: 0.0217 },
   { fieldKey: 'hospital', page: 0, xf: 0.192, yf: 0.436, sizePt: 10, maxWidthF: 0.309 },
   { fieldKey: 'diagnosis', page: 0, xf: 0.562, yf: 0.436, sizePt: 10, maxWidthF: 0.317 },
   // 3. 보험금 수령 계좌
@@ -101,11 +120,31 @@ const SAMSUNG_FIRE: DefaultSlot[] = [
  */
 interface PtSlot {
   fieldKey: string
-  x: number
-  y: number
+  /** boxGrid 를 쓰면 생략 가능하다 */
+  x?: number
+  y?: number
   size?: number
   maxW?: number
   page?: number
+  /** 최대 줄 수(2 이상이면 개행 보존 + 여러 줄) */
+  maxLines?: number
+  /** 여러 줄 글자 블록의 최대 높이(pt) */
+  maxH?: number
+  /** 박스형 글자 칸(pt 좌표) — 있으면 x·y·maxW 대신 이 칸 영역으로 슬롯을 만든다 */
+  boxGrid?: {
+    cells: number
+    x: number
+    w: number
+    pitch: number
+    hyphenAfter?: number | number[]
+    hyphenGap?: number | number[]
+    y: number
+    h: number
+  }
+  /** 인쇄 안내문을 덮을 흰 영역(pt) */
+  mask?: { x: number; y: number; w: number; h: number }
+  /** 인쇄 라벨 접미사(병원·은행) 제거 */
+  trimSuffix?: string
   kind?: 'text' | 'check' | 'signature'
   widthF?: number
   heightF?: number
@@ -114,14 +153,56 @@ interface PtSlot {
 function fromPt(pageW: number, pageH: number, rows: PtSlot[]): DefaultSlot[] {
   const round4 = (v: number): number => Math.round(v * 10000) / 10000
   return rows.map((r) => {
-    const slot: DefaultSlot = {
-      fieldKey: r.fieldKey,
-      page: r.page ?? 0,
-      xf: round4(r.x / pageW),
-      yf: round4(r.y / pageH),
-      sizePt: r.size ?? 10
+    const slot: DefaultSlot = r.boxGrid
+      ? {
+          fieldKey: r.fieldKey,
+          page: r.page ?? 0,
+          xf: round4(r.boxGrid.x / pageW),
+          yf: round4(r.boxGrid.y / pageH),
+          sizePt: r.size ?? 10,
+          maxWidthF: round4(
+            ((r.boxGrid.cells - 1) * r.boxGrid.pitch +
+              (Array.isArray(r.boxGrid.hyphenGap)
+                ? r.boxGrid.hyphenGap.reduce((a, b) => a + b, 0)
+                : r.boxGrid.hyphenGap ?? 0) +
+              r.boxGrid.w) /
+              pageW
+          ),
+          boxGrid: {
+            cells: r.boxGrid.cells,
+            xf: round4(r.boxGrid.x / pageW),
+            cellWF: round4(r.boxGrid.w / pageW),
+            pitchF: round4(r.boxGrid.pitch / pageW),
+            ...(r.boxGrid.hyphenAfter !== undefined ? { hyphenAfter: r.boxGrid.hyphenAfter } : {}),
+            ...(r.boxGrid.hyphenGap !== undefined
+              ? {
+                  hyphenGapF: Array.isArray(r.boxGrid.hyphenGap)
+                    ? r.boxGrid.hyphenGap.map((g) => round4(g / pageW))
+                    : round4(r.boxGrid.hyphenGap / pageW)
+                }
+              : {}),
+            heightF: round4(r.boxGrid.h / pageH)
+          }
+        }
+      : {
+          fieldKey: r.fieldKey,
+          page: r.page ?? 0,
+          xf: round4((r.x ?? 0) / pageW),
+          yf: round4((r.y ?? 0) / pageH),
+          sizePt: r.size ?? 10
+        }
+    if (!r.boxGrid && r.maxW !== undefined) slot.maxWidthF = round4(r.maxW / pageW)
+    if (r.maxLines !== undefined) slot.maxLines = r.maxLines
+    if (r.maxH !== undefined) slot.maxHeightF = round4(r.maxH / pageH)
+    if (r.mask) {
+      slot.mask = {
+        xf: round4(r.mask.x / pageW),
+        yf: round4(r.mask.y / pageH),
+        widthF: round4(r.mask.w / pageW),
+        heightF: round4(r.mask.h / pageH)
+      }
     }
-    if (r.maxW !== undefined) slot.maxWidthF = round4(r.maxW / pageW)
+    if (r.trimSuffix) slot.trimSuffix = r.trimSuffix
     if (r.kind) slot.kind = r.kind
     if (r.widthF !== undefined) slot.widthF = round4(r.widthF)
     if (r.heightF !== undefined) slot.heightF = round4(r.heightF)
@@ -145,10 +226,11 @@ function checkSlot(pageW: number, pageH: number, page: number, cx: number, cy: n
   }
 }
 
-/** 서명란 — 페이지 좌표(pt, 좌상단 원점)로 적은 칸(x, y, w, h)을 비율로 바꾼다. */
-function signatureSlot(pageW: number, pageH: number, page: number, x: number, y: number, w: number, h: number): DefaultSlot {
+/** 서명란 — 페이지 좌표(pt, 좌상단 원점)로 적은 칸(x, y, w, h)을 비율로 바꾼다.
+ * mask 를 켜면 서명 칸 안의 인쇄된 '(서명)'·'서명(인)' 자리표시 글자를 흰색으로 덮고 서명을 그린다. */
+function signatureSlot(pageW: number, pageH: number, page: number, x: number, y: number, w: number, h: number, mask = false): DefaultSlot {
   const r = (v: number): number => Math.round(v * 10000) / 10000
-  return {
+  const slot: DefaultSlot = {
     fieldKey: 'signature',
     page,
     kind: 'signature',
@@ -157,6 +239,15 @@ function signatureSlot(pageW: number, pageH: number, page: number, x: number, y:
     widthF: r(w / pageW),
     heightF: r(h / pageH)
   }
+  if (mask) {
+    slot.mask = {
+      xf: r(x / pageW),
+      yf: r(y / pageH),
+      widthF: r(w / pageW),
+      heightF: r(h / pageH)
+    }
+  }
+  return slot
 }
 
 /**
@@ -174,7 +265,18 @@ const HYUNDAI_MARINE: DefaultSlot[] = [
   { fieldKey: 'accidentYY', x: 110.0, y: 397.0, size: 10, maxW: 31.0 },
   { fieldKey: 'accidentMM', x: 156.0, y: 397.0, size: 10, maxW: 36.0 },
   { fieldKey: 'accidentDD', x: 207.0, y: 397.0, size: 10, maxW: 39.0 },
-  { fieldKey: 'detail', x: 85.1, y: 443.0, size: 9, maxW: 244.0 },
+  // 사고경위 칸(81.1~333.6 × 437.3~469.4) — 인쇄된 안내문 "질병 내역 기재 (상해 사고 장소, 경위 기재)"가
+  // 칸 안에 있어서, 그 안내문 자리를 흰색으로 덮고 그 위에 경위를 3줄까지 쓴다(겹침 방지).
+  {
+    fieldKey: 'detail',
+    x: 85.1,
+    y: 437.9,
+    size: 9,
+    maxW: 244.0,
+    maxLines: 3,
+    maxH: 30.5,
+    mask: { x: 81.7, y: 437.9, w: 250.5, h: 30.9 }
+  },
   { fieldKey: 'hospital', x: 384.4, y: 447.0, size: 10, maxW: 52.0 },
   { fieldKey: 'bank', x: 89.2, y: 619.6, size: 10, maxW: 93.6 },
   { fieldKey: 'account', x: 239.5, y: 619.6, size: 10, maxW: 184.5 },
@@ -198,9 +300,10 @@ const HYUNDAI_MARINE: DefaultSlot[] = [
   checkSlot(595.44, 841.68, 3, 514.26, 457.09, 14.7),
   checkSlot(595.44, 841.68, 3, 514.12, 410.87, 14.7),
   checkSlot(595.44, 841.68, 3, 514.76, 197.82, 14.7),
-  // 서명 칸 2곳 — 1쪽 하단·4쪽 동의자 (서명) 칸
-  signatureSlot(595.44, 841.68, 0, 474.5, 700.5, 90, 18.5),
-  signatureSlot(595.44, 841.68, 3, 449.2, 625.0, 77, 26)
+  // 서명 칸 2곳 — 1쪽 하단·4쪽 동의자 (서명) 칸.
+  // 칸 안에 인쇄된 '(서명)'·'서명' 자리표시 글자를 흰색으로 덮고 그 위에 서명한다(라벨 겹침 방지).
+  signatureSlot(595.44, 841.68, 0, 474.5, 700.5, 90, 18.5, true),
+  signatureSlot(595.44, 841.68, 3, 449.2, 625.0, 77, 26, true)
 ]
 
 /**
@@ -250,7 +353,8 @@ const DB_INSURANCE: DefaultSlot[] = [
     { fieldKey: 'accidentDD', x: 193.39, y: 363.0, size: 10, maxW: 18.0 },
     { fieldKey: 'diagnosis', x: 373.0, y: 363.0, size: 10, maxW: 189.4 },
     { fieldKey: 'hospital', x: 373.0, y: 388.5, size: 10, maxW: 189.4 },
-    { fieldKey: 'detail', x: 103.7, y: 415.0, size: 9, maxW: 458.7 },
+    // 사고경위 칸(407.9~433.4, 높이 25.5pt) — 2줄까지 + 칸 높이 안으로 글씨 축소
+  { fieldKey: 'detail', x: 103.7, y: 412.0, size: 9, maxW: 458.7, maxLines: 2, maxH: 20.2 },
     // '계좌번호 : ' / '은행명 : ' / '예금주 : ' 라벨 뒤 4pt 간격, 라벨과 같은 기준선.
     { fieldKey: 'account', x: 173.0, y: 544.3, size: 9, maxW: 163.1 },
     { fieldKey: 'bank', x: 373.1, y: 544.3, size: 9, maxW: 63.2 },
@@ -300,12 +404,18 @@ const DB_INSURANCE: DefaultSlot[] = [
 const KB_INSURANCE: DefaultSlot[] = [
   ...fromPt(595.28, 841.89, [
   { fieldKey: 'insuredName', x: 112.2, y: 100.95, size: 10, maxW: 63.4 },
-  { fieldKey: 'insuredRrn', x: 341.96, y: 99.23, size: 10, maxW: 225.6 },
+  // 주민번호 — 인쇄된 점선 13칸(226.4~557.8pt, 6칸 뒤 '-' 자리)에 1칸=1글자로 가운데 정렬한다.
+  {
+    fieldKey: 'insuredRrn',
+    size: 10,
+    boxGrid: { cells: 13, x: 226.4, w: 21.5, pitch: 24.65, hyphenAfter: 6, hyphenGap: 13.8, y: 94.8, h: 21.3 }
+  },
   { fieldKey: 'insuredPhone', x: 129.0, y: 130.6, size: 10, maxW: 95.0 },
   { fieldKey: 'accidentYY', x: 162.0, y: 417.1, size: 10, maxW: 21.0 },
   { fieldKey: 'accidentMM', x: 207.0, y: 417.1, size: 10, maxW: 47.0 },
   { fieldKey: 'accidentDD', x: 279.0, y: 417.1, size: 10, maxW: 47.0 },
-  { fieldKey: 'detail', x: 69.1, y: 444.9, size: 9, maxW: 279.6 },
+  // 사고경위 칸(69.1~352.7 × 432.7~492.5) — 아래쪽 회색 안내문(추가청구건…) 위 434~472pt 를 3줄까지 쓴다.
+  { fieldKey: 'detail', x: 69.1, y: 436.0, size: 9, maxW: 279.6, maxLines: 3, maxH: 36.0 },
   { fieldKey: 'hospital', x: 413.2, y: 448.1, size: 10, maxW: 89.3 },
   { fieldKey: 'diagnosis', x: 413.2, y: 474.75, size: 10, maxW: 166.3 },
   { fieldKey: 'bank', x: 114.1, y: 657.2, size: 10, maxW: 75.6 },
@@ -332,7 +442,8 @@ const KB_INSURANCE: DefaultSlot[] = [
   // 서명 5곳 — 1쪽 청구자·법정대리인, 4쪽 동의자·법정대리인1·법정대리인2
   signatureSlot(595.28, 841.89, 0, 238, 752, 66, 23),
   signatureSlot(595.28, 841.89, 0, 440, 752, 90, 23),
-  signatureSlot(595.28, 841.89, 3, 127, 499.5, 101.5, 75),
+  // 4쪽 동의자 서명 칸 — 인쇄된 '(서명/인)' 글자를 흰색으로 덮고 서명한다.
+  signatureSlot(595.28, 841.89, 3, 127, 499.5, 101.5, 75, true),
   signatureSlot(595.28, 841.89, 3, 232.5, 530.5, 172, 17),
   signatureSlot(595.28, 841.89, 3, 407, 546, 166, 30)
 ]
@@ -352,9 +463,21 @@ const MERITZ_FIRE: DefaultSlot[] = [
   { fieldKey: 'accidentYY', x: 147.0, y: 408.0, size: 10, maxW: 20.0 },
   { fieldKey: 'accidentMM', x: 208.0, y: 408.0, size: 10, maxW: 22.0 },
   { fieldKey: 'accidentDD', x: 271.0, y: 408.0, size: 10, maxW: 22.0 },
-  { fieldKey: 'detail', x: 64.0, y: 433.0, size: 8, maxW: 244.0 },
+  // 사고경위 칸(60~312 × 431~461) — 인쇄된 "※육하원칙 작성"·예시 힌트가 칸을 채우고 있어서
+  // 그 자리를 흰색으로 덮고 그 위에 경위를 3줄까지 쓴다(겹침 방지).
+  {
+    fieldKey: 'detail',
+    x: 64.0,
+    y: 432.3,
+    size: 8,
+    maxW: 244.0,
+    maxLines: 3,
+    maxH: 27.9,
+    mask: { x: 60.7, y: 431.7, w: 250.6, h: 28.8 }
+  },
   { fieldKey: 'diagnosis', x: 64.0, y: 466.5, size: 9, maxW: 244.0 },
-  { fieldKey: 'hospital', x: 361.0, y: 466.5, size: 9, maxW: 74.0 },
+  // 인쇄 라벨 "병원"이 값 뒤에 붙어 있으므로 값 끝의 "병원"은 떼어 중복을 막는다(예: 테스트 병원 → 테스트).
+  { fieldKey: 'hospital', x: 361.0, y: 466.5, size: 9, maxW: 74.0, trimSuffix: '병원' },
   { fieldKey: 'bank', x: 70.0, y: 615.5, size: 10, maxW: 74.0 },
   { fieldKey: 'accountHolder', x: 193.0, y: 615.5, size: 10, maxW: 74.0 },
   { fieldKey: 'account', x: 85.0, y: 643.0, size: 10, maxW: 380.0 },
@@ -376,11 +499,12 @@ const MERITZ_FIRE: DefaultSlot[] = [
   checkSlot(595.0, 842.0, 3, 491.83, 283.52, 9.1),
   checkSlot(595.0, 842.0, 3, 491.83, 365.52, 9.1),
   // 서명 5곳 — 1쪽 하단 서명 칸, 4쪽 작성자·법정대리인1·법정대리인2 서명(인) 칸, '동의 서명' 칸
-  signatureSlot(595.0, 842.0, 0, 476.5, 752.5, 77, 22),
-  signatureSlot(595.0, 842.0, 3, 477, 414.5, 91, 27),
-  signatureSlot(595.0, 842.0, 3, 477, 469.5, 91, 31),
-  signatureSlot(595.0, 842.0, 3, 477, 503.5, 91, 31),
-  signatureSlot(595.0, 842.0, 3, 158, 470, 134, 64)
+  // 서명(인) 자리표시 글자는 흰색으로 덮고 서명한다. '동의 서명' 칸은 글자 위(471.5~493.5)로 옮긴다.
+  signatureSlot(595.0, 842.0, 0, 476.5, 752.5, 77, 22, true),
+  signatureSlot(595.0, 842.0, 3, 477, 414.5, 91, 27, true),
+  signatureSlot(595.0, 842.0, 3, 477, 469.5, 91, 31, true),
+  signatureSlot(595.0, 842.0, 3, 477, 503.5, 91, 31, true),
+  signatureSlot(595.0, 842.0, 3, 160, 471.5, 130, 22)
 ]
 
 /**
@@ -394,13 +518,25 @@ const MERITZ_FIRE: DefaultSlot[] = [
 const HANWHA_FIRE: DefaultSlot[] = [
   ...fromPt(595.28, 841.89, [
   { fieldKey: 'insuredName', x: 114.6, y: 102.7, size: 10, maxW: 133.7 },
-  { fieldKey: 'insuredRrn', x: 197.76, y: 124.55, size: 9, maxW: 165.2 },
-  { fieldKey: 'insuredPhone', x: 120.0, y: 146.4, size: 8, maxW: 212.0 },
+  // 주민번호 — 인쇄된 13칸(117.8~365.1pt, 6칸 뒤 '-' 자리)에 1칸=1글자로 가운데 정렬한다.
+  {
+    fieldKey: 'insuredRrn',
+    size: 9,
+    boxGrid: { cells: 13, x: 117.8, w: 15.0, pitch: 18.66, hyphenAfter: 6, hyphenGap: 8.54, y: 122.5, h: 14.1 }
+  },
+  // 휴대폰 — 인쇄된 11칸(117.8~336.4pt, 3-4-4: 3칸 뒤·7칸 뒤 '-' 자리)에 1칸=1글자로 가운데 정렬한다.
+  {
+    fieldKey: 'insuredPhone',
+    size: 8,
+    boxGrid: { cells: 11, x: 117.8, w: 15.0, pitch: 18.67, hyphenAfter: [3, 7], hyphenGap: [8.46, 8.55], y: 143.9, h: 15.0 }
+  },
   { fieldKey: 'accidentYY', x: 164.0, y: 281.2, size: 9, maxW: 24.7 },
   { fieldKey: 'accidentMM', x: 210.0, y: 281.2, size: 9, maxW: 27.7 },
   { fieldKey: 'accidentDD', x: 261.0, y: 281.2, size: 9, maxW: 27.8 },
-  { fieldKey: 'detail', x: 114.6, y: 363.0, size: 9, maxW: 197.2 },
-  { fieldKey: 'hospital', x: 399.0, y: 363.0, size: 9, maxW: 59.0 },
+  // 사고경위 칸(357.6~377.5, 높이 19.9pt) — 3줄까지 + 칸 높이 안으로 글씨 축소
+  { fieldKey: 'detail', x: 114.6, y: 358.2, size: 9, maxW: 197.2, maxLines: 3, maxH: 18.6 },
+  // 인쇄 라벨 "병원"이 값 뒤에 붙어 있으므로 값 끝의 "병원"은 떼어 중복을 막는다.
+  { fieldKey: 'hospital', x: 399.0, y: 363.0, size: 9, maxW: 59.0, trimSuffix: '병원' },
   { fieldKey: 'bank', x: 112.0, y: 481.25, size: 10, maxW: 102.3 },
   { fieldKey: 'account', x: 304.6, y: 481.8, size: 8, maxW: 249.9 },
   { fieldKey: 'accountHolder', x: 112.0, y: 500.2, size: 10, maxW: 102.3 },
@@ -441,7 +577,8 @@ const HEUNGKUK_FIRE: DefaultSlot[] = [
   { fieldKey: 'accountHolder', x: 169.8, y: 186.5, size: 10, maxW: 102.3 }, // 보상관련 안내처 성명
   { fieldKey: 'insuredPhone', x: 169.8, y: 207.5, size: 10, maxW: 102.3 }, // 보상관련 안내처 연락처
   { fieldKey: 'accidentDate', x: 104.2, y: 281.5, size: 9.5, maxW: 181.0 },
-  { fieldKey: 'detail', x: 104.2, y: 305.0, size: 9, maxW: 461.5 },
+  // 사고경위 칸(297.5~310.5, 높이 13pt) — 우측 인쇄 "필수기재"(546.3pt~) 앞에서 끝나게 폭을 줄이고 2줄까지 허용
+  { fieldKey: 'detail', x: 104.2, y: 298.1, size: 9, maxW: 438.8, maxLines: 2, maxH: 12.0 },
   { fieldKey: 'diagnosis', x: 104.2, y: 327.5, size: 10, maxW: 181.0 },
   { fieldKey: 'hospital', x: 359.2, y: 327.5, size: 10, maxW: 206.5 },
   { fieldKey: 'bank', x: 174.2, y: 423.5, size: 10, maxW: 79.0 },
@@ -509,7 +646,8 @@ const HANA_FIRE: DefaultSlot[] = [
   { fieldKey: 'insuredRrn', x: 358.7, y: 181.8, size: 9, maxW: 205.8 },
   { fieldKey: 'insuredPhone', x: 358.7, y: 233.8, size: 9, maxW: 210.3 },
   { fieldKey: 'accidentDate', x: 103.5, y: 364.1, size: 9, maxW: 164.3 },
-  { fieldKey: 'detail', x: 103.5, y: 381.25, size: 9, maxW: 462.5 },
+  // 사고경위 칸(377.0~394.4, 높이 17.4pt) — 2줄까지 + 칸 높이 안으로 글씨 축소
+  { fieldKey: 'detail', x: 103.5, y: 377.5, size: 9, maxW: 462.5, maxLines: 2, maxH: 16.6 },
   { fieldKey: 'hospital', x: 103.5, y: 398.65, size: 9, maxW: 164.3 },
   { fieldKey: 'diagnosis', x: 344.5, y: 398.65, size: 9, maxW: 221.5 },
   { fieldKey: 'account', x: 149.0, y: 504.2, size: 9, maxW: 163.0 },
@@ -540,7 +678,8 @@ const HANA_FIRE: DefaultSlot[] = [
   signatureSlot(595.32, 841.92, 0, 100.5, 583.5, 118.5, 15),
   signatureSlot(595.32, 841.92, 0, 100.5, 600.5, 118.5, 15),
   signatureSlot(595.32, 841.92, 0, 290.5, 600.5, 276, 15),
-  signatureSlot(595.32, 841.92, 0, 511.5, 725.5, 55.5, 25),
+  // 청구권자 서명 칸 — 인쇄된 '서명' 글자를 흰색으로 덮고 서명한다.
+  signatureSlot(595.32, 841.92, 0, 511.5, 725.5, 55.5, 25, true),
   // 서명 4곳 — 5쪽 피보험자·법정대리인·보험수익자·법정대리인 1인 서명 칸
   signatureSlot(595.32, 841.92, 4, 231, 447.5, 123, 19),
   signatureSlot(595.32, 841.92, 4, 506, 447.5, 46.5, 19),
@@ -557,14 +696,21 @@ const HANA_FIRE: DefaultSlot[] = [
 const NH_FIRE: DefaultSlot[] = [
   ...fromPt(595.44, 841.68, [
   { fieldKey: 'insuredName', x: 152.0, y: 169.55, size: 10, maxW: 117.7 },
-  { fieldKey: 'insuredRrn', x: 414.29, y: 170.38, size: 9, maxW: 145.4 },
+  // 주민번호 — 인쇄된 13칸(351.4~560.6pt, 6칸 뒤 '-' 자리)에 1칸=1글자로 가운데 정렬한다.
+  {
+    fieldKey: 'insuredRrn',
+    size: 9,
+    boxGrid: { cells: 13, x: 351.4, w: 14.1, pitch: 15.64, hyphenAfter: 6, hyphenGap: 7.86, y: 164.5, h: 21.2 }
+  },
   { fieldKey: 'insuredPhone', x: 355.4, y: 273.35, size: 10, maxW: 201.2 },
   { fieldKey: 'accidentYY', x: 170.5, y: 460.5, size: 9, maxW: 11.3 },
   { fieldKey: 'accidentMM', x: 205.0, y: 460.5, size: 9, maxW: 28.0 },
   { fieldKey: 'accidentDD', x: 255.9, y: 460.5, size: 9, maxW: 27.4 },
-  { fieldKey: 'detail', x: 100.2, y: 486.4, size: 9, maxW: 196.0 },
+  // 사고경위 칸(96.2~298.2 × 476.1~505.7, 높이 29.6pt) — 3줄까지 + 칸 높이 안으로 글씨 축소
+  { fieldKey: 'detail', x: 100.2, y: 477.0, size: 9, maxW: 196.0, maxLines: 3, maxH: 27.8 },
   { fieldKey: 'diagnosis', x: 100.2, y: 514.2, size: 10, maxW: 194.0 },
-  { fieldKey: 'hospital', x: 370.0, y: 514.2, size: 10, maxW: 57.0 },
+  // 인쇄 라벨 "병원"이 값 뒤에 붙어 있으므로 값 끝의 "병원"은 떼어 중복을 막는다.
+  { fieldKey: 'hospital', x: 370.0, y: 514.2, size: 10, maxW: 57.0, trimSuffix: '병원' },
   { fieldKey: 'bank', x: 99.9, y: 588.85, size: 9, maxW: 51.5 },
   { fieldKey: 'accountHolder', x: 213.0, y: 588.85, size: 9, maxW: 53.8 },
   { fieldKey: 'account', x: 119.3, y: 608.5, size: 9, maxW: 289.7 },
@@ -586,7 +732,8 @@ const NH_FIRE: DefaultSlot[] = [
   checkSlot(595.44, 841.68, 4, 499.86, 436.32, 17.8),
   checkSlot(595.44, 841.68, 4, 499.86, 629.28, 17.8),
   // 서명 3곳 — 1쪽 하단 서명 칸, 5쪽 보험금청구권자·법정대리인 자필서명 칸
-  signatureSlot(595.44, 841.68, 0, 527, 698, 33, 23),
+  // 1쪽 하단 서명 칸 — 인쇄된 '서명' 글자를 흰색으로 덮고 서명한다.
+  signatureSlot(595.44, 841.68, 0, 527, 698, 33, 23, true),
   signatureSlot(595.44, 841.68, 4, 158, 699.5, 205, 27),
   signatureSlot(595.44, 841.68, 4, 366, 699.5, 208, 27),
   // 5쪽 '자필서명' 표의 '성명' 행(서명 위) — 보험금청구권자·법정대리인 칸에 이름을 함께 넣는다.
@@ -648,8 +795,23 @@ export function mergeClaimTemplate<T extends DefaultSlot>(saved: T[], defaults: 
     defaults.some((d) => d.fieldKey === 'insuredRrn') &&
     saved.some((s) => s.fieldKey === 'insuredBirth6' && (!s.kind || s.kind === 'text'))
   const base = rrnMigrated ? [] : saved
-  const have = new Set(base.map((s) => slotIdentity(s)))
-  return [...base, ...defaults.filter((d) => !have.has(slotIdentity(d)))]
+  // 저장된 위치가 같은 항목이면 위치는 저장본을 쓰되, 기본 배치에만 있는 새 그리기 옵션
+  // (여러 줄·최대 높이·박스형 글자 칸·안내문 가리기·접미사 제거)은 저장본에 없으면 붙여 준다.
+  const defaultsByIdentity = new Map(defaults.map((d) => [slotIdentity(d), d]))
+  const mergedSaved = base.map((s) => {
+    const d = defaultsByIdentity.get(slotIdentity(s))
+    if (!d) return s
+    return {
+      ...s,
+      ...(s.maxLines === undefined && d.maxLines !== undefined ? { maxLines: d.maxLines } : {}),
+      ...(s.maxHeightF === undefined && d.maxHeightF !== undefined ? { maxHeightF: d.maxHeightF } : {}),
+      ...(s.boxGrid === undefined && d.boxGrid !== undefined ? { boxGrid: d.boxGrid } : {}),
+      ...(s.mask === undefined && d.mask !== undefined ? { mask: d.mask } : {}),
+      ...(s.trimSuffix === undefined && d.trimSuffix !== undefined ? { trimSuffix: d.trimSuffix } : {})
+    }
+  })
+  const have = new Set(mergedSaved.map((s) => slotIdentity(s)))
+  return [...mergedSaved, ...defaults.filter((d) => !have.has(slotIdentity(d)))]
 }
 
 function splitDate(raw: string): { y: string; m: string; d: string } | null {

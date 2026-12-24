@@ -1,7 +1,7 @@
 import { defaultClaimTemplate, expandClaimValues, mergeClaimTemplate } from './claimFormDefaults'
 import { insurerNamesMatch, normalizeInsurerName } from '@shared/insurance/insurerName'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
-import type { FillItem } from '@renderer/services/files/pdfFill'
+import type { ClaimBoxGrid, ClaimFillMask, FillItem } from '@renderer/services/files/pdfFill'
 
 /**
  * 보험사 공식 청구서 양식 자동 채움 — 공통 유틸.
@@ -19,6 +19,16 @@ export interface ClaimFormTemplateSlot {
   sizePt?: number
   /** 텍스트가 넘지 않아야 할 칸 폭(페이지 폭 대비 비율) */
   maxWidthF?: number
+  /** 최대 줄 수(기본 1). 2 이상이면 개행을 보존해 여러 줄로 그린다. */
+  maxLines?: number
+  /** 여러 줄 글자 블록이 넘지 않아야 할 높이(페이지 높이 비율) */
+  maxHeightF?: number
+  /** 박스형 글자 칸(주민번호 13칸 등) — 한 글자씩 칸 가운데에 그린다 */
+  boxGrid?: ClaimBoxGrid
+  /** 인쇄된 안내문·라벨 자리를 흰색으로 덮는다 */
+  mask?: ClaimFillMask
+  /** 인쇄 라벨에 이미 붙어 있는 접미사(예: 병원·은행) — 값 끝에 같은 말이 있으면 뗀다 */
+  trimSuffix?: string
   /** 'text'(기본) | 'check'(동의함 네모 V체크) | 'signature'(손으로 그린 서명 이미지) */
   kind?: 'text' | 'check' | 'signature'
   /** 서명 이미지 칸 크기(페이지 비율) */
@@ -259,12 +269,18 @@ export function buildClaimFormItems(
         signatureDataUrl: sig,
         widthF: t.widthF ?? t.maxWidthF,
         heightF: t.heightF,
+        ...(t.mask ? { mask: t.mask } : {}),
         fieldKey: t.fieldKey
       })
       return
     }
-    const text = String(expanded[t.fieldKey] ?? '').normalize('NFC').trim()
+    let text = String(expanded[t.fieldKey] ?? '').normalize('NFC').trim()
     if (!text) return
+    // 인쇄 라벨에 이미 붙어 있는 접미사(병원·은행)가 값 끝에도 있으면 떼어 중복을 막는다(예: "테스트 병원" + 인쇄 "병원").
+    if (t.trimSuffix && text.length > t.trimSuffix.length && text.endsWith(t.trimSuffix)) {
+      const cut = text.slice(0, -t.trimSuffix.length).trimEnd()
+      if (cut) text = cut
+    }
     items.push({
       id,
       page: t.page,
@@ -274,6 +290,10 @@ export function buildClaimFormItems(
       text,
       sizePt: t.sizePt,
       maxWidthF: t.maxWidthF,
+      ...(t.maxLines !== undefined ? { maxLines: t.maxLines } : {}),
+      ...(t.maxHeightF !== undefined ? { maxHeightF: t.maxHeightF } : {}),
+      ...(t.boxGrid ? { boxGrid: t.boxGrid } : {}),
+      ...(t.mask ? { mask: t.mask } : {}),
       fieldKey: t.fieldKey
     })
   })

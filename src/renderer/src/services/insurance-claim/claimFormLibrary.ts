@@ -1,5 +1,5 @@
 import { getSupabaseClient, initSupabaseClient } from '@renderer/services/commercial/supabaseClient'
-import type { FillItem } from '@renderer/services/files/pdfFill'
+import type { ClaimBoxGrid, ClaimFillMask, FillItem } from '@renderer/services/files/pdfFill'
 
 /**
  * 보험사별 공식 청구서 양식 라이브러리.
@@ -18,6 +18,16 @@ export interface TemplateSlot {
   sizePt?: number
   /** 텍스트가 넘지 않아야 할 칸 폭(페이지 폭 대비 비율) */
   maxWidthF?: number
+  /** 최대 줄 수(기본 1). 2 이상이면 개행을 보존해 여러 줄로 그린다. */
+  maxLines?: number
+  /** 여러 줄 글자 블록이 넘지 않아야 할 높이(페이지 높이 비율) */
+  maxHeightF?: number
+  /** 박스형 글자 칸(주민번호 13칸 등) */
+  boxGrid?: ClaimBoxGrid
+  /** 인쇄된 안내문·라벨 자리를 흰색으로 덮는다 */
+  mask?: ClaimFillMask
+  /** 인쇄 라벨 접미사(병원·은행) 제거 */
+  trimSuffix?: string
   kind?: 'text' | 'check' | 'signature'
   widthF?: number
   heightF?: number
@@ -53,6 +63,11 @@ function mapRow(r: Record<string, any>): InsurerClaimForm {
         yf: Number(t.yf),
         sizePt: t.sizePt != null ? Number(t.sizePt) : undefined,
         maxWidthF: t.maxWidthF != null && Number.isFinite(Number(t.maxWidthF)) ? Number(t.maxWidthF) : undefined,
+        ...(t.maxLines != null && Number.isFinite(Number(t.maxLines)) ? { maxLines: Number(t.maxLines) } : {}),
+        ...(t.maxHeightF != null && Number.isFinite(Number(t.maxHeightF)) ? { maxHeightF: Number(t.maxHeightF) } : {}),
+        ...(t.boxGrid && typeof t.boxGrid === 'object' ? { boxGrid: t.boxGrid as ClaimBoxGrid } : {}),
+        ...(t.mask && typeof t.mask === 'object' ? { mask: t.mask as ClaimFillMask } : {}),
+        ...(typeof t.trimSuffix === 'string' && t.trimSuffix ? { trimSuffix: t.trimSuffix } : {}),
         ...(t.kind === 'check' || t.kind === 'signature' ? { kind: t.kind as 'check' | 'signature' } : {}),
         ...(t.widthF != null && Number.isFinite(Number(t.widthF)) ? { widthF: Number(t.widthF) } : {}),
         ...(t.heightF != null && Number.isFinite(Number(t.heightF)) ? { heightF: Number(t.heightF) } : {})
@@ -126,7 +141,11 @@ export async function saveClaimFormTemplate(formId: string, items: FillItem[]): 
       xf: i.xf,
       yf: i.yf,
       sizePt: i.sizePt,
-      ...(typeof i.maxWidthF === 'number' && i.maxWidthF > 0 ? { maxWidthF: i.maxWidthF } : {})
+      ...(typeof i.maxWidthF === 'number' && i.maxWidthF > 0 ? { maxWidthF: i.maxWidthF } : {}),
+      ...(i.maxLines !== undefined ? { maxLines: i.maxLines } : {}),
+      ...(i.maxHeightF !== undefined ? { maxHeightF: i.maxHeightF } : {}),
+      ...(i.boxGrid ? { boxGrid: i.boxGrid } : {}),
+      ...(i.mask ? { mask: i.mask } : {})
     }))
   if (slots.length === 0) return
   const c = await getClient()
