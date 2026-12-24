@@ -16,6 +16,12 @@ import {
   type PreConsent
 } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
+import {
+  mapEnfaxQueueRow,
+  type EnfaxQueueFinishStatus,
+  type EnfaxQueueItem,
+  type EnfaxQueueKind
+} from './enfaxQueueWorker'
 import { WORKER_SLOT_KEY, type WorkerSlotRow } from './workerLease'
 
 /**
@@ -196,7 +202,14 @@ export function pickFreshOtp<T extends Pick<OtpRow, 'code' | 'created_at' | 'exp
 
 export interface SupabaseLike {
   from: (table: string) => any
-  storage: { from: (bucket: string) => { upload: (path: string, file: any, opts?: any) => Promise<{ error?: any }> } }
+  rpc?: (fn: string, args?: Record<string, unknown>) => Promise<{ data?: any; error?: any }>
+  storage: {
+    from: (bucket: string) => {
+      upload: (path: string, file: any, opts?: any) => Promise<{ error?: any }>
+      /** 비공개 버킷 파일 내려받기(claim-fax 보관함의 청구서 PDF) */
+      download?: (path: string) => Promise<{ data?: any; error?: any }>
+    }
+  }
   auth?: {
     getSession?: () => Promise<{ data?: { session?: { user?: { id?: string }; access_token?: string } } }>
     getUser?: () => Promise<{ data?: { user?: { id?: string } } }>
@@ -569,6 +582,76 @@ export function createSjClient(deps: SjClientDeps) {
     /** 총무 메모만 저장(상태 유지). DRY_RUN=true 이면 아무것도 하지 않는다. */
     async markRegistrationNote(id: string, note: string): Promise<MarkResult> {
       return markNote(id, note)
+    },
+
+    // ── 엔팩스 팩스 대기열 (enfax_fax_queue) — 보험금 청구 [📠 엔팩스로 보내기] 건 ──────────
+    /** 대기(pending) 목록 — DRY_RUN 미리보기용. 상태를 바꾸지 않는다. */
+    async listPendingEnfaxQueue(kind: EnfaxQueueKind, limit = 5): Promise<EnfaxQueueItem[]> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const { data, error } = await client
+        .from('enfax_fax_queue')
+        .select('*')
+        .eq('kind', kind)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true })
+        .limit(Math.max(1, Math.min(20, Number(limit) || 5)))
+      if (error) throw new Error(`엔팩스 대기열 조회 실패: ${error.message ?? '알 수 없는 오류'}`)
+      return ((data as Record<string, unknown>[]) ?? []).map(mapEnfaxQueueRow)
+    },
+
+    /** pending 1건을 원자적으로 processing 선점(DB 함수 enfax_fax_queue_claim). 없으면 null. */
+    async claimEnfaxQueue(kind: EnfaxQueueKind, workerName: string): Promise<EnfaxQueueItem | null> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      if (typeof client.rpc !== 'function') throw new Error('Supabase rpc 를 사용할 수 없습니다.')
+      const { data, error } = await client.rpc('enfax_fax_queue_claim', {
+        p_kind: kind,
+        p_worker: String(workerName ?? '').trim() || 'worker'
+      })
+      if (error) {
+        if (String(error.code ?? '') === '42501') {
+          throw new Error('이 SJ 계정은 엔팩스 대기열을 가져갈 권한이 없습니다(대표·관리자·총무 계정 필요)')
+        }
+        if (String(error.code ?? '') === '42P01' || /enfax_fax_queue_claim/.test(String(error.message ?? ''))) {
+          throw new Error('엔팩스 대기열 함수가 없습니다 — 20261224_enfax_fax_queue.sql 을 먼저 실행해 주세요.')
+        }
+        throw new Error(`엔팩스 대기열 선점 실패: ${error.message ?? '알 수 없는 오류'}`)
+      }
+      const row = Array.isArray(data) ? data[0] : data
+      return row ? mapEnfaxQueueRow(row as Record<string, unknown>) : null
+    },
+
+    /** 비공개 Storage(claim-fax 버킷)에서 청구서 PDF 내려받기 — 없으면 null (오류는 던진다). */
+    async downloadEnfaxQueueFile(filePath: string): Promise<Uint8Array | null> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      const path = String(filePath ?? '').trim()
+      if (!path) return null
+      const bucket = client.storage.from('claim-fax')
+      if (typeof bucket?.download !== 'function') throw new Error('Storage download 를 사용할 수 없습니다.')
+      const { data, error } = await bucket.download(path)
+      if (error || !data) return null
+      if (data instanceof Uint8Array) return data
+      if (typeof data.arrayBuffer === 'function') return new Uint8Array(await data.arrayBuffer())
+      if (data instanceof ArrayBuffer) return new Uint8Array(data)
+      return null
+    },
+
+    /** processing 행을 sent / failed / canceled 로 마감(DB 함수 enfax_fax_queue_finish). */
+    async finishEnfaxQueue(id: string, status: EnfaxQueueFinishStatus, resultNote: string): Promise<boolean> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      if (typeof client.rpc !== 'function') throw new Error('Supabase rpc 를 사용할 수 없습니다.')
+      const { data, error } = await client.rpc('enfax_fax_queue_finish', {
+        p_id: id,
+        p_status: status,
+        p_result_note: String(resultNote ?? '').slice(0, 500)
+      })
+      if (error) {
+        if (String(error.code ?? '') === '42501') {
+          throw new Error('이 SJ 계정은 엔팩스 대기열 상태를 바꿀 권한이 없습니다(대표·관리자·총무 계정 필요)')
+        }
+        throw new Error(`엔팩스 대기열 상태 저장 실패: ${error.message ?? '알 수 없는 오류'}`)
+      }
+      const rows = Array.isArray(data) ? data : data ? [data] : []
+      return rows.length > 0
     },
 
     /**

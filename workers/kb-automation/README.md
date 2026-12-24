@@ -2,19 +2,28 @@
 
 > **한 줄 요약:** 직원 휴대폰의 SJ 앱에서 **고객 서명**을 받으면, 이 워커가 윈도우 PC에서
 > KB스마트비서 로그인 → OTP 입력 → 3쪽 동의서 출력 → 동의 항목·작성일·서명 자동 채움
-> → 솔라피 팩스(**0505-136-4943**) 발송 → SJ 앱에 **KB 승인 대기** 표시까지 이어서 진행합니다.
+> → 솔라피 또는 엔팩스(`KB_FAX_MODE`) 발송 → SJ 앱에 **KB 승인 대기** 표시까지 이어서 진행합니다.
+> 같은 워커가 **③ 보험금 청구 Step 4 [📠 엔팩스로 보내기]** 로 등록된 청구서 PDF(`enfax_fax_queue` 대기열)도
+> 엔팩스로 대신 보냅니다 — 보험금 청구는 PDF 저장·엔팩스 중 회원이 고르는 2택입니다.
 
 전체 흐름:
 
 ```
+[고객등록 · 고객등록 = 엔팩스 자동 발송 모드 (KB_FAX_MODE=enfax)]
 [휴대폰·PC] 고객에게 보험사 동의서 PDF 를 보여주고 → SJ 앱 [일괄 보험사 동의서 서명] (한 번 서명으로 요청에 포함된 모든 손해보험사 동의서가 같은 서명을 쓴다)
 [PC 워커] 서명이 들어온 요청 감지 (15초마다)
   → KB스마트비서 로그인 · OTP 자동 입력
   → 3쪽 동의서 출력 (별도 프로그램이 열리면 사람이 downloads/ 에 PDF 로 저장 — manualSave)
   → 그 고객의 동의 항목 · 서명 · 서명한 날짜 자동 채움
-  → send-claim-fax(솔라피 → 0505-136-4943) 발송
+  → 엔팩스(www.enfax.com) 웹 발송 — 기본은 사람이 확인 후 [팩스보내기] 클릭 (solapi=기존 솔라피 경로도 그대로 있음)
   → SJ 앱에 'KB 동의서 팩스 접수 · KB 승인 대기' 표시 + 저장된 서명 삭제
 [사람] KB 승인 확인 → KB 고객등록 → SJ 앱 [완료]
+
+[보험금 청구 · 보험금 청구 = enfax_fax_queue 대기열 감시 발송 (KB_FAX_MODE=enfax)]
+[휴대폰·PC] ③ 보험금 청구 Step 4 → 보험사별 [📄 모바일팩스용 PDF 저장](무료) 또는 [📠 엔팩스로 보내기](확인 모달 1회)
+  → 병합 청구서 PDF 를 비공개 Storage(claim-fax/{uid}/enfax/…)에 올리고 enfax_fax_queue(kind='claim', status='pending') 등록
+[PC 워커] 15초마다 대기열 확인 → pending 1건 원자적 선점(processing) → PDF 내려받기 → 엔팩스 발송 → sent / failed 마감
+[화면] 상태 배지: 대기 중 → PC 발송 중 → 발송 완료 / 발송 실패
 ```
 
 ---
@@ -143,7 +152,8 @@ WORKER_NAME=집
 ## 엔팩스(EnFax) 웹 발송 모드
 
 동의서 PDF 를 솔라피(엣지함수) 대신 **이 PC 의 크롬으로 엔팩스(`https://www.enfax.com`)에 로그인해 보내는 모드**입니다.
-기본값은 꺼짐(`KB_FAX_MODE=none`)이고, 보험사 설정의 `autoFax: true` 와 `DRY_RUN=false` 가 모두 맞을 때만 실제로 보냅니다.
+기본값은 꺼짐(`KB_FAX_MODE=none`)이고, **고객등록 = 엔팩스 자동 발송 모드**(보험사 설정의 `autoFax: true`, `DRY_RUN=false`)와
+**보험금 청구 = `enfax_fax_queue` 대기열 감시 발송**(아래 절) 둘 다 이 모드에서 돕니다. `solapi` 는 기존 솔라피 경로 그대로 남아 있습니다.
 
 ### 켜는 순서
 1. `.env` 에 엔팩스 계정을 적습니다 — `ENFAX_LOGIN_ID`, `ENFAX_LOGIN_PASSWORD`(이 파일에만; 로그·스크린샷에 남지 않음).
@@ -167,6 +177,39 @@ WORKER_NAME=집
 - **요금(팩스 씨앗)**: 실제 발송하면 엔팩스 잔여 씨앗이 장당 차감됩니다. 실패(통화중·번호오류 등)는 환불됩니다.
 - **첫 실발송 1건은 꼭 사람이 화면에서 확인**하세요 — 보험사 공식 접수번호(예: KB `0505-136-4943`)로 엔팩스 발송이 실제로 되는지, 잔여 씨앗이 충분한지 확인한 뒤 자동 클릭으로 바꾸는 것을 권합니다.
 - **실패하면**: 콘솔 오류와 함께 `logs/enfax-failure-*.png` 스크린샷이 저장됩니다(로그인 화면이면 비밀번호 칸을 비운 뒤 촬영). 원인을 확인한 뒤 다시 실행하면 이미 팩스를 보낸 건은 서버 표시(`consent_faxed_at`)로 건너뜁니다.
+
+---
+
+## 보험금 청구 엔팩스 대기열 (`enfax_fax_queue`)
+
+SJ 앱 **③ 보험금 청구 Step 4** 에서 보험사별 **[📄 모바일팩스용 PDF 저장](무료) 또는 [📠 엔팩스로 보내기]** 중 고르는 2택입니다.
+[📠 엔팩스로 보내기]를 누르면(확인 모달 1회: 수신 보험사·팩스번호·파일명) 병합 청구서 PDF 가 비공개 Storage
+`claim-fax/{요청자 uid}/enfax/{id}.pdf` 에 올라가고 `enfax_fax_queue` 에 `kind='claim'` · `status='pending'` 으로 등록됩니다.
+이 워커(`src/enfaxQueueWorker.ts`)가 `KB_FAX_MODE=enfax` 일 때 같은 확인 주기 안에 그 대기열을 감시합니다.
+
+### 필요한 것 (딱 한 번만)
+1. **SQL 1회 실행** — `supabase/migrations/20261224_enfax_fax_queue.sql` 을 Supabase SQL 편집기에서 실행(멱등).
+   표·RLS·원자적 선점 함수(`enfax_fax_queue_claim`)·마감 함수(`enfax_fax_queue_finish`)가 생깁니다. 아직 실행하지 않으면 화면에는 “대기열이 아직 준비되지 않았습니다” 안내가 뜨고 발송되지 않습니다.
+2. `.env` — `KB_FAX_MODE=enfax`, 엔팩스 계정(`ENFAX_LOGIN_ID`·`ENFAX_LOGIN_PASSWORD`), 그리고 **대표·관리자 계정** `SJ_STAFF_PHONE`/`SJ_STAFF_PASSWORD`(대기열 선점 권한 + `claim-fax` 보관함 PDF 읽기 — 워커 공통).
+3. `DRY_RUN=false` — 단, 처음에는 `DRY_RUN=true` 로 먼저 확인하세요. DRY_RUN 에서는 대기열 상태를 바꾸지 않고 pending 건을 `out/` 에 `_DRYRUN.pdf` 로 미리보기만 저장합니다.
+4. `ENFAX_CONFIRM_BEFORE_SEND=true`(기본) 이면 보험금 청구 발송도 엔팩스 창에서 사람이 `[팩스보내기]`를 누릅니다(고객등록과 같은 게이트).
+
+### 동작
+- `enfax_fax_queue_claim('claim', WORKER_NAME)` — DB 함수가 **pending 1건을 `FOR UPDATE SKIP LOCKED` 로 원자적으로 `processing` 선점**합니다. PC 두 대가 동시에 켜져 있어도 같은 건을 두 번 보내지 않습니다.
+- Storage(`claim-fax` 버킷)에서 PDF 를 내려받아 `out/{보험사명}보험금청구서_{고객명}_{ts}.pdf` 로 저장하고 기존 **`src/enfaxSender.ts`** 로 발송합니다(받는 번호는 대기열의 공식 검증 `fax_number`).
+- 성공 → `status='sent'` · `sent_at`(서버 시각) · `result_note` / 실패 → `status='failed'` · `result_note`(비밀번호·주민번호·OTP 마스킹, 300자 이내).
+- 화면은 4초 간격으로 상태를 다시 읽어 **대기 중 → PC 발송 중 → 발송 완료 / 발송 실패** 배지를 바꿉니다. 대기 중에는 요청자가 `요청 취소` 할 수 있습니다.
+- `kind='registration'` 행은 이 대기열에 넣지 않습니다 — 고객등록은 기존 경로(`KB_FAX_MODE=enfax` + `autoFax: true`)가 그대로 맡습니다.
+- `solapi`(솔라피 유료 팩스, 장당 과금) UI 는 계속 OFF(`PAID_FAX_UI_ENABLED=false`) 입니다.
+
+### 문제 해결 (대기열)
+| 증상 | 해결 |
+|---|---|
+| “대기열이 아직 준비되지 않았습니다” | `20261224_enfax_fax_queue.sql` 을 Supabase SQL 편집기에서 1회 실행 |
+| `선점 실패: … 대표·관리자·총무 계정 필요` | `.env` 의 SJ 계정을 대표·관리자 계정으로 (총무는 보관함 PDF 읽기가 안 돼 발송이 실패로 마감됩니다) |
+| 보내기 요청이 `대기 중` 에서 안 바뀜 | 이 PC 워커가 켜져 있고 `KB_FAX_MODE=enfax`·`DRY_RUN=false` 인지 확인. 다른 PC 의 워커가 가져갔는지도 로그로 확인 |
+| `PC 발송 중` 에서 멈춤 (워커가 도중에 꺼짐) | 중복 발송 방지를 위해 자동으로 다시 잡지 않습니다. 엔팩스 발송결과를 확인한 뒤 SQL 편집기에서 그 행만 `update public.enfax_fax_queue set status='pending', claimed_by_worker=null where id='…';` 로 되돌리거나 `status='failed'` 처리 |
+| `발송 실패` · `수신 FAX 번호…` | 공식 FAX 가 미확인인 보험사입니다. 화면의 `[PDF 저장]` 으로 저장해 직접 보내세요 |
 
 ---
 
@@ -212,6 +255,7 @@ WORKER_NAME=집
 - **팩스** — `KB_FAX_MODE` 로 길을 나눕니다(기본 `none` = 발송 안 함).
   - `solapi`: `send-claim-fax` 엣지 함수에 **고정 대상 `KB손해보험 고객등록동의서`** 로만 호출합니다. 목적지 번호는 보내지 않고 서버가 공유 화이트리스트(`registrationConsentFax.ts`)로 **0505-136-4943** 을 정합니다.
   - `enfax`: 위 [엔팩스(EnFax) 웹 발송 모드](#엔팩스enfax-웹-발송-모드) 참고 — PC 크롬으로 `www.enfax.com` 발송 화면을 채우고 (기본) 사람이 확인 후 `[팩스보내기]`를 누릅니다. 공식 접수 FAX 번호를 확인한 보험사만 보냅니다.
+  - 같은 확인 주기 안에 [보험금 청구 엔팩스 대기열](#보험금-청구-엔팩스-대기열-enfax_fax_queue) 도 감시합니다 (`enfaxQueueWorker.ts`, `kind='claim'`).
 - **팩스 접수 뒤** — `beforeRegister: true` 흐름은 요청을 'KB 승인 대기'로 표시하고 끝냅니다. 고객등록과 [완료] 처리는 KB 승인 뒤 사람이 합니다.
   그 외 흐름은 최종 제출 + 팩스 접수 성공 시 `registered_insurers` 에 KB손해보험을 병합하고 요청 상태를 `done` 으로 바꿉니다
   (같은 요청에 다른 보험사가 섞여 있으면 완료 메모만 남깁니다).
@@ -245,6 +289,7 @@ workers/kb-automation/
   src/record.ts          npm run record (playwright codegen 1회 기록)
   src/faxGate.ts         팩스 발송 가드 (KB_FAX_MODE none/solapi/enfax · autoFax · DRY_RUN)
   src/enfaxSender.ts     엔팩스(www.enfax.com) 웹 발송 — Playwright 로그인·폼 입력·사람 확인 게이트
+  src/enfaxQueueWorker.ts 보험금 청구 엔팩스 대기열(enfax_fax_queue · kind='claim') 원자적 선점·발송·마감
   src/index.ts           메인 워커 루프 (--watch / --once / --dry-run)
   kb-flow.example.json   kb-flow.json 구조 예시
   start-kb-worker.ps1    윈도우 더블클릭 실행 스크립트
