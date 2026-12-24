@@ -20,6 +20,7 @@ import {
 } from './kbFlow'
 import { typeAndVerify } from './kbInput'
 import type { Logger } from './logger'
+import { startOzAutoSave } from './ozAutoSave'
 
 /**
  * 보험사 고객등록 포털 화면 실행기 — Playwright Chromium(설치된 Chrome 채널).
@@ -465,8 +466,14 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
 
       const dlTimeout = timeoutFor(dlStep, 30000)
       const fileNameContains = dlStep.fileNameContains || '.pdf'
-      const dlStartMs = Date.now()
       const rawPdfPath = join(config.downloadDir, `${insurer.slug}-consent-raw-${timestampForFile()}.pdf`)
+      const manualWaitMs = dlStep.manualSaveTimeoutMs ?? 300000
+      // [출력]을 누르기 전에 켜야 이번에 새로 뜬 동의서 창만 골라낼 수 있다.
+      const autoSave =
+        dlStep.manualSave && config.autoSavePdf
+          ? await startOzAutoSave({ targetPath: rawPdfPath, waitMs: manualWaitMs, logger })
+          : null
+      const dlStartMs = Date.now()
       const downloadPromise = dlStep.manualSave
         ? Promise.resolve(null)
         : page.waitForEvent('download', { timeout: dlTimeout }).catch(() => null as Download | null)
@@ -474,15 +481,27 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       if (!dlBtn) throw new Error(`동의서 다운로드 버튼을 찾지 못했습니다 — ${flowFileName} 의 downloadConsentPdf.click 을 확인해 주세요.`)
       await dlBtn.locator.click()
       if (dlStep.manualSave) {
-        const waitMs = dlStep.manualSaveTimeoutMs ?? 300000
-        logger.info(`▶ 동의서가 별도 프로그램에서 열리면 PDF 로 저장해 주세요 → 저장 폴더: ${config.downloadDir} (최대 ${Math.round(waitMs / 1000)}초 대기)`)
-        const deadline = Date.now() + waitMs
+        const askManualSave = `동의서가 별도 프로그램에서 열리면 PDF 로 저장해 주세요 → 저장 폴더: ${config.downloadDir} (최대 ${Math.round(manualWaitMs / 1000)}초 대기)`
+        logger.info(
+          autoSave
+            ? '▶ 동의서 창이 열리면 자동으로 저장합니다 — 창이 닫힐 때까지 마우스·키보드를 잠시 쓰지 말아 주세요.'
+            : `▶ ${askManualSave}`
+        )
+        let autoSaving = autoSave !== null
+        let deadline = Date.now() + manualWaitMs
         let saved: string | null = null
         let lastMessage = ''
         let retried = false
         do {
           saved = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, 1500)
           if (saved) break
+          const autoSaveFailure = autoSaving ? autoSave?.failure() : null
+          if (autoSaveFailure) {
+            // 창은 그대로 두었으므로 사람이 이어서 저장하면 된다. 기다리는 시간은 새로 센다.
+            autoSaving = false
+            deadline = Date.now() + manualWaitMs
+            logger.warn(`자동 저장을 하지 못했습니다 — ${autoSaveFailure}. ▶ 창 안의 고객 이름을 확인하고 직접 저장해 주세요. ${askManualSave}`)
+          }
           // [출력] 뒤 KB 가 안내 상자를 띄우면 그 문구를 cmd 창에 보여준다.
           const message = await readKbMessage(page, flow.submit.confirm, frameUrlIncludes)
           if (!message) {
@@ -505,6 +524,8 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
             logger.warn(`▶ ${insurerName} 크롬 창에서 주민등록번호를 직접 확인·입력하고 [출력]을 눌러 주세요. PDF 를 저장하면 이어서 진행합니다.`)
           }
         } while (Date.now() < deadline)
+        const viewerClosed = await autoSave?.finish()
+        if (saved && autoSaving && viewerClosed === false) logger.warn('동의서 창이 남아 있으면 닫아 주세요.')
         if (!saved) throw new Error(`시간 안에 동의서 PDF 가 저장되지 않았습니다. 저장 폴더를 확인해 주세요: ${config.downloadDir}`)
         resolvedPdfPath = saved
         logger.info('저장된 동의서 PDF 를 찾았습니다.')

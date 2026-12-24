@@ -189,6 +189,11 @@ export async function stampConsentPdf(
   const doc = await PDFDocument.load(input, { ignoreEncryption: true })
   if (doc.isEncrypted) throw new Error(PROTECTED_CONSENT_PDF_MESSAGE)
   const pages = doc.getPages()
+  // 쪽이 모자란 PDF(다 열리기 전에 저장된 경우)에 채우면 서명·체크가 빠진 동의서가 나간다.
+  const needed = Math.max(0, ...slots.map((s) => s.page + 1))
+  if (pages.length < needed) {
+    throw new Error(`동의서 PDF 가 ${pages.length}쪽뿐입니다(${needed}쪽 필요). 동의서 창에 모든 쪽이 열린 뒤 다시 저장해 주세요.`)
+  }
 
   // 한글 텍스트가 있으면 나눔고딕을 통째로 임베드 (앱 pdfFill 과 동일 — subset:false)
   let font: Awaited<ReturnType<typeof doc.embedFont>> | undefined
