@@ -1,0 +1,106 @@
+{
+  "insurer": "현대해상",
+  "key": "현대손해",
+  "slug": "hyundai",
+  "pages": 2,
+  "slots": [
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8574,
+      "yf": 0.3053,
+      "sizePt": 11.8
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8573,
+      "yf": 0.3535,
+      "sizePt": 11.9
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8574,
+      "yf": 0.4747,
+      "sizePt": 11.8
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8574,
+      "yf": 0.7073,
+      "sizePt": 11.8
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8573,
+      "yf": 0.7539,
+      "sizePt": 11.9
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8574,
+      "yf": 0.853,
+      "sizePt": 11.8
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8573,
+      "yf": 0.23,
+      "sizePt": 11.9
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8573,
+      "yf": 0.5145,
+      "sizePt": 11.9
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8574,
+      "yf": 0.5691,
+      "sizePt": 11.8
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.856,
+      "yf": 0.7019,
+      "sizePt": 11.8
+    },
+    {
+      "fieldKey": "registrationDate",
+      "page": 1,
+      "kind": "text",
+      "xf": 0.4237,
+      "yf": 0.8027,
+      "sizePt": 9.9,
+      "format": "YYYY년 MM월 DD일"
+    },
+    {
+      "fieldKey": "signature",
+      "page": 1,
+      "kind": "signature",
+      "xf": 0.2775,
+      "yf": 0.8255,
+      "widthF": 0.0805,
+      "heightF": 0.0271
+    }
+  ]
+}

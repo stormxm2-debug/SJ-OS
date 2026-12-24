@@ -19,7 +19,7 @@ Write-Host "══════════════════════�
 if (-not (Test-Path ".env")) {
   Copy-Item ".env.example" ".env"
   Write-Host "[첫 실행] .env 파일을 새로 만들었습니다."
-  Write-Host "  메모장으로 workers\kb-automation\.env 를 열어 SJ_STAFF_EMAIL / SJ_STAFF_PASSWORD /"
+  Write-Host "  메모장으로 workers\kb-automation\.env 를 열어 SJ_STAFF_PHONE / SJ_STAFF_PASSWORD /"
   Write-Host "  KB_LOGIN_ID / KB_LOGIN_PASSWORD 를 채운 뒤 이 스크립트를 다시 실행하세요."
   Write-Host "  (DRY_RUN=true 이면 실제 제출·팩스 발송은 하지 않습니다.)"
   Start-Sleep -Seconds 5

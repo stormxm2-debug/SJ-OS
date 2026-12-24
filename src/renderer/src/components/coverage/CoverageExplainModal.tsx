@@ -115,7 +115,7 @@ export function CoverageExplainModal({ title, explain: e, beforeText, afterText,
               세대별 약관 자세히
             </button>
           ) : null}
-          <button type="button" onClick={onClose} className="rounded-xl bg-[#0e1e3a] px-4 py-2 text-[13px] font-bold text-white">
+          <button type="button" onClick={onClose} className="rounded-xl bg-[#1d6fe2] px-4 py-2 text-[13px] font-bold text-white hover:brightness-110">
             닫기
           </button>
         </div>

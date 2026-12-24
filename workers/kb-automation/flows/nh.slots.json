@@ -1,0 +1,122 @@
+{
+  "insurer": "NH농협손해보험",
+  "key": "농협손해",
+  "slug": "nh",
+  "pages": 2,
+  "slots": [
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.7439,
+      "yf": 0.2935,
+      "sizePt": 8.7
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.7439,
+      "yf": 0.3406,
+      "sizePt": 8.7
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.7439,
+      "yf": 0.4481,
+      "sizePt": 8.7
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.7439,
+      "yf": 0.6739,
+      "sizePt": 8.7
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.7439,
+      "yf": 0.7177,
+      "sizePt": 8.7
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.7439,
+      "yf": 0.8059,
+      "sizePt": 8.7
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.7439,
+      "yf": 0.4033,
+      "sizePt": 8.7
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.7439,
+      "yf": 0.5895,
+      "sizePt": 8.7
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.7439,
+      "yf": 0.6366,
+      "sizePt": 8.7
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.7439,
+      "yf": 0.7241,
+      "sizePt": 8.7
+    },
+    {
+      "fieldKey": "registrationYYYY",
+      "page": 1,
+      "kind": "text",
+      "xf": 0.3681,
+      "yf": 0.7568,
+      "sizePt": 10,
+      "format": "YYYY"
+    },
+    {
+      "fieldKey": "registrationMM",
+      "page": 1,
+      "kind": "text",
+      "xf": 0.4655,
+      "yf": 0.7568,
+      "sizePt": 10
+    },
+    {
+      "fieldKey": "registrationDD",
+      "page": 1,
+      "kind": "text",
+      "xf": 0.5437,
+      "yf": 0.7568,
+      "sizePt": 10
+    },
+    {
+      "fieldKey": "signature",
+      "page": 1,
+      "kind": "signature",
+      "xf": 0.119,
+      "yf": 0.817,
+      "widthF": 0.1254,
+      "heightF": 0.0236
+    }
+  ]
+}

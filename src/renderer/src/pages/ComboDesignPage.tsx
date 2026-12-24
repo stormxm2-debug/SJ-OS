@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, Download, FileText, Loader2, Plus, RotateCcw, Share2, Trash2, X } from 'lucide-react'
+import { Check, Copy, Download, FileText, Loader2, Plus, RotateCcw, Share2, Trash2, X, ArrowRightLeft } from 'lucide-react'
+import CoverageNextSteps, { HubCustomerChip, ProposalWorkspaceLoader } from '@renderer/components/coverage/CoverageNextSteps'
+import HubModeSwitch, { COMBO_MODE_OPTIONS } from '@renderer/components/coverage/HubModeSwitch'
+import { useNavigation } from '@renderer/navigation/NavigationContext'
+import { addProposalFiles } from '@renderer/services/commercial/proposalWorkspaceStore'
 import { documentLines, extractPdfPages, parseCoverageTable, type RowBox } from '@renderer/services/commercial/proposalParser'
 import { detectCompany } from '@renderer/services/commercial/hospitalCoverage'
 import { comboLines, comboRowsOf, decideCombo, docTotals, uniqueCompanies, type ComboRow } from '@renderer/services/commercial/comboDesign'
@@ -42,6 +46,7 @@ async function readDoc(file: File): Promise<ComboDoc> {
 }
 
 export default function ComboDesignPage(): JSX.Element {
+  const { navigate } = useNavigation()
   const [docs, setDocs] = useState<ComboDoc[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -85,7 +90,7 @@ export default function ComboDesignPage(): JSX.Element {
     window.setTimeout(() => setToast((t) => (t === msg ? null : t)), 2600)
   }
 
-  const addFiles = async (list: FileList | null): Promise<void> => {
+  const addFiles = async (list: FileList | File[] | null): Promise<void> => {
     const files = Array.from(list ?? []).filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf')
     if (files.length === 0) return
     setBusy(true)
@@ -103,6 +108,19 @@ export default function ComboDesignPage(): JSX.Element {
     setOverride({})
     setImages({})
     setBusy(false)
+    // 제안서 PDF 는 허브 공용 저장소에도 남긴다 — 보장분석표·제안서 담보 합산에서 다시 올리지 않고 쓴다.
+    addProposalFiles(files, '최저가 복합설계')
+  }
+
+  /** 다른 화면에서 이미 올린 제안서를 공용 저장소에서 불러온다(이미 올린 파일은 건너뛴다). */
+  const loadWorkspaceFiles = (files: File[]): void => {
+    const have = new Set(docs.map((d) => `${d.file.name}::${d.file.size}::${d.file.lastModified}`))
+    const fresh = files.filter((f) => !have.has(`${f.name}::${f.size}::${f.lastModified}`))
+    if (fresh.length === 0) {
+      say('이미 올려 둔 제안서예요.')
+      return
+    }
+    void addFiles(fresh)
   }
 
   const removeDoc = (i: number): void => {
@@ -216,11 +234,16 @@ export default function ComboDesignPage(): JSX.Element {
   const pdfImgs = images[pdfDoc]
 
   return (
-    <div className="mx-auto max-w-3xl space-y-3 pb-24 text-[#0e1e3a]">
+    <div className="mx-auto w-full max-w-[1160px] space-y-3 pb-24 text-[#0e1e3a]">
+      {/* 보장분석 ③ 복합설계·담보 비교 — 최저가 복합설계 | 담보 합산·입원금 표 (2026-12-24 PR A) */}
+      <HubModeSwitch active="combo-design" options={COMBO_MODE_OPTIONS} label="복합설계·담보 비교 모드" />
       <div className="flex items-start justify-between gap-2 px-1">
         <div className="min-w-0">
           <h1 className="text-[22px] font-extrabold leading-snug text-[#0e1e3a]">최저가 복합설계</h1>
           <p className="mt-0.5 text-[13px] text-[#64748b]">같은 특약은 더 싼 회사 것만 남기고, 뺄 특약은 PDF에 X를 쳐 드려요.</p>
+          <div className="mt-1.5">
+            <HubCustomerChip />
+          </div>
         </div>
         <button
           type="button"
@@ -233,6 +256,7 @@ export default function ComboDesignPage(): JSX.Element {
       </div>
 
       {/* ─── 가입제안서 올리기 ─── */}
+      <ProposalWorkspaceLoader onLoad={loadWorkspaceFiles} />
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4">
         <div className="mb-2 text-[13px] font-bold text-[#64748b]">가입제안서 PDF · 회사마다 1개씩</div>
         <div className="space-y-2">
@@ -470,6 +494,21 @@ export default function ComboDesignPage(): JSX.Element {
             </div>
           )}
         </>
+      ) : null}
+
+      {docs.length > 0 ? (
+        <CoverageNextSteps
+          note="올린 제안서는 그대로 두고 보장분석표·인수 가이드로 이어서 볼 수 있어요."
+          steps={[
+            {
+              label: '보장분석표로',
+              icon: <ArrowRightLeft className="h-4 w-4" />,
+              primary: true,
+              onClick: () => navigate({ name: 'coverage-before-after' }),
+              testId: 'next-before-after'
+            }
+          ]}
+        />
       ) : null}
 
       {toast ? (

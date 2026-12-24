@@ -44,6 +44,9 @@ export const REMOVED_MENU_KEYS: string[] = [
   'sj-marketing', // SJ마케팅 (대표 실험용)
   // 2026-12-23 보장·심사·보험금 전격 개편(PR 1): pre-underwriting·coverage-analysis·
   // disease-exceptions·insurance-analysis 4개는 숨김을 해제해 다시 메뉴에 보인다.
+  // 2026-12-24 2차 개편(PR A, 대표 지시): 직접 정리(수기)는 보장분석표로 대체되어
+  // 메뉴에서 다시 뺐다. 화면과 예전 저장본(sj-os:coverage-analysis) 호환은 그대로 남긴다.
+  'coverage-analysis'
 ]
 
 /** 항목 목록에서 보이는 것만 골라 VISIBLE_MENU_KEYS 순서로 돌려준다. 같은 키는 첫 번째만. */

@@ -26,9 +26,9 @@ export type HubTool =
   | 'leads'
 
 const TOOLS: { key: HubTool; label: string; icon: typeof FileSearch; view: View }[] = [
-  { key: 'insurance-analysis', label: '보장분석', icon: FileSearch, view: { name: 'insurance-analysis' } },
+  { key: 'insurance-analysis', label: '첫 상담 증권분석', icon: FileSearch, view: { name: 'insurance-analysis' } },
   { key: 'pre-underwriting', label: '사전심사', icon: ShieldQuestion, view: { name: 'pre-underwriting' } },
-  { key: 'underwriting', label: '인수가이드', icon: Stethoscope, view: { name: 'underwriting' } },
+  { key: 'underwriting', label: '인수기준', icon: Stethoscope, view: { name: 'underwriting' } },
   { key: 'disease-exceptions', label: '예외질환', icon: HeartPulse, view: { name: 'disease-exceptions' } },
   { key: 'plan-request', label: '설계요청', icon: FileSignature, view: { name: 'plan-request' } },
   { key: 'claim-assistant', label: '청구비서', icon: ReceiptText, view: { name: 'claim-assistant' } },

@@ -1,0 +1,122 @@
+{
+  "insurer": "롯데손해보험",
+  "key": "롯데손해",
+  "slug": "lotte",
+  "pages": 2,
+  "slots": [
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.4529,
+      "yf": 0.3866,
+      "sizePt": 17.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.9146,
+      "yf": 0.459,
+      "sizePt": 17.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.4529,
+      "yf": 0.4757,
+      "sizePt": 17.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.9146,
+      "yf": 0.5517,
+      "sizePt": 17.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.4529,
+      "yf": 0.6823,
+      "sizePt": 17.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.9146,
+      "yf": 0.6981,
+      "sizePt": 17.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.4261,
+      "yf": 0.1716,
+      "sizePt": 17.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.9101,
+      "yf": 0.1716,
+      "sizePt": 17.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.9086,
+      "yf": 0.2614,
+      "sizePt": 18.9
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.4261,
+      "yf": 0.2643,
+      "sizePt": 17.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.4261,
+      "yf": 0.4281,
+      "sizePt": 17.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.9101,
+      "yf": 0.5529,
+      "sizePt": 17.1
+    },
+    {
+      "fieldKey": "registrationDate",
+      "page": 1,
+      "kind": "text",
+      "xf": 0.7496,
+      "yf": 0.6319,
+      "sizePt": 9,
+      "format": "YYYY/MM/DD"
+    },
+    {
+      "fieldKey": "signature",
+      "page": 1,
+      "kind": "signature",
+      "xf": 0.8336,
+      "yf": 0.5956,
+      "widthF": 0.1193,
+      "heightF": 0.0285
+    }
+  ]
+}

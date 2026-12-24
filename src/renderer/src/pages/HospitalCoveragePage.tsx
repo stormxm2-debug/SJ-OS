@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Upload, FileText, Trash2, Download, RotateCcw, FileSpreadsheet, CheckSquare, Square, Sparkles } from 'lucide-react'
+import { Upload, FileText, Trash2, Download, RotateCcw, FileSpreadsheet, CheckSquare, Square, Sparkles, FileSignature, Layers } from 'lucide-react'
+import CoverageNextSteps, { HubCustomerChip, ProposalWorkspaceLoader } from '@renderer/components/coverage/CoverageNextSteps'
+import HubModeSwitch, { COMBO_MODE_OPTIONS } from '@renderer/components/coverage/HubModeSwitch'
+import { useNavigation } from '@renderer/navigation/NavigationContext'
+import { addProposalFiles } from '@renderer/services/commercial/proposalWorkspaceStore'
+import { setPlanRequestPrefill } from '@renderer/services/commercial/planRequestPrefill'
+import { getHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
 import { extractPdfPages, parseCoverageTable, REVIEW, type ParsedRow } from '@renderer/services/commercial/proposalParser'
 import { readConditions, mergeConditions, conditionChips, conditionDiffs, type CoverageConditions, type ConditionDiff } from '@renderer/services/commercial/coverageConditions'
 import { pageLinesOf, findPersonNames, findCoverageSnippet, maskPersonal, requestTermsAi, type TermsCoverageInput, type TermsCoverageResult } from '@renderer/services/commercial/proposalTermsAi'
@@ -450,6 +456,7 @@ function VersusCard({ card, big = false }: { card: VersusCardData; big?: boolean
 }
 
 export default function HospitalCoveragePage(): JSX.Element {
+  const { navigate } = useNavigation()
   const [tab, setTab] = useState<TabKey>('upload')
   const [plan, setPlan] = useState<PlanKey>('hospital')
   const [planPrefs, setPlanPrefs] = useState<PlanPrefs>(() => loadPlanPrefs())
@@ -517,7 +524,11 @@ export default function HospitalCoveragePage(): JSX.Element {
         rejected.push(`${file.name}: PDF·엑셀 제안서만 읽을 수 있습니다(사진·스캔본은 추후 지원).`)
       }
     }
-    if (accepted.length) setPending((prev) => [...prev, ...accepted])
+    if (accepted.length) {
+      setPending((prev) => [...prev, ...accepted])
+      // 제안서 PDF 는 허브 공용 저장소에도 남긴다 — 보장분석표·최저가 복합설계에서 다시 올리지 않고 쓴다.
+      addProposalFiles(accepted, '제안서 담보 합산')
+    }
     if (rejected.length) setError(rejected.join('\n'))
     // 엑셀: '회사명' 칸이 있는 고객 양식이면 양식으로, 아니면 제안서로 (2026-12-11)
     for (const file of sheets) {
@@ -535,6 +546,18 @@ export default function HospitalCoveragePage(): JSX.Element {
         else setPending((prev) => [...prev, file])
       })()
     }
+  }
+
+  /** 다른 화면에서 이미 올린 제안서를 공용 저장소에서 불러온다(이미 올린 파일은 건너뛴다). */
+  const loadWorkspaceFiles = (files: File[]): void => {
+    const have = new Set(pending.map((f) => `${f.name}::${f.size}::${f.lastModified}`))
+    const docNames = new Set(docs.map((d) => d.fileName))
+    const fresh = files.filter((f) => !have.has(`${f.name}::${f.size}::${f.lastModified}`) && !docNames.has(f.name))
+    if (fresh.length === 0) {
+      setNotice('이미 올려 둔 제안서입니다.')
+      return
+    }
+    addFiles(fresh)
   }
 
   const analyze = async (): Promise<void> => {
@@ -1435,18 +1458,40 @@ export default function HospitalCoveragePage(): JSX.Element {
 
   /* ---------- 화면 ---------- */
 
+  /** 제안서 담보 합산 결과 → 설계 요청서로 보내기 (작업 고객·제안서 요약을 프리필). */
+  const sendPlanRequest = (): void => {
+    const hub = getHubCustomer() ?? undefined
+    const lines: string[] = ['제안서 담보 합산 기준 설계 요청']
+    const companies = docs
+      .map((d) => `${d.company.trim() || '회사 미확인'}${d.totalPremium != null ? ` 월 ${d.totalPremium.toLocaleString('ko-KR')}원` : ''}`)
+      .filter(Boolean)
+    if (companies.length > 0) lines.push(`검토 제안서 ${docs.length}건: ${companies.join(' / ')}`)
+    lines.push(`담보 ${checkedCount}/${itemCount} 선택`)
+    setPlanRequestPrefill({
+      customer: hub,
+      insuranceKind: '종합건강보험',
+      extraRequest: lines.join('\n'),
+      includeMedical: Boolean(hub?.medicalHistory),
+      medicalNotes: hub?.medicalHistory ?? undefined
+    })
+    navigate({ name: 'plan-request' })
+  }
+
   return (
     <div className="space-y-4 pb-16">
+      {/* 보장분석 ③ 복합설계·담보 비교 — 최저가 복합설계 | 담보 합산·입원금 표 (2026-12-24 PR A) */}
+      <HubModeSwitch active="hospital-coverage" options={COMBO_MODE_OPTIONS} label="복합설계·담보 비교 모드" />
       {/* 헤더 */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
             <FileSpreadsheet className="h-5 w-5 text-[#2272eb]" />
           </span>
-          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">제안서 담보 합산</h1>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">담보 합산·입원금 표</h1>
           <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[12px] font-bold text-[#1b64da]">
             제안서 {docs.length}건 · 담보 {checkedCount}/{itemCount}
           </span>
+          <HubCustomerChip />
         </div>
         <button type="button" onClick={resetAll} className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-[12.5px] font-bold text-[#475569] transition hover:bg-[#f8fafc]">
           <RotateCcw className="h-3.5 w-3.5" /> 전체 초기화
@@ -1483,6 +1528,7 @@ export default function HospitalCoveragePage(): JSX.Element {
       {/* 1. 제안서 올리기 */}
       {tab === 'upload' ? (
         <div className="space-y-4">
+          <ProposalWorkspaceLoader onLoad={loadWorkspaceFiles} />
           <div
             onClick={() => fileInput.current?.click()}
             onDragOver={(e) => {
@@ -2146,7 +2192,7 @@ export default function HospitalCoveragePage(): JSX.Element {
                         <table className="w-full border-collapse text-[12px]">
                           <thead>
                             <tr>
-                              <th className="sticky left-0 z-10 min-w-[200px] border-b-2 border-[#e2e8f0] bg-[#0e1e3a] px-3 py-2 text-left text-[12px] font-bold text-white">
+                              <th className="sticky left-0 z-10 min-w-[200px] border-b-2 border-[#dbe6f5] bg-[#e8f3ff] px-3 py-2 text-left text-[12px] font-bold text-[#1d4ed8]">
                                 담보 <span className="font-normal opacity-70">/ 가입금액</span>
                               </th>
                               {compareCompanies.map((company) => {
@@ -2154,15 +2200,15 @@ export default function HospitalCoveragePage(): JSX.Element {
                                 const best = cheapestTotal !== null && total === cheapestTotal
                                 const worst = dearestTotal !== null && total === dearestTotal && !best
                                 return (
-                                  <th key={company} className="min-w-[108px] border-b-2 border-l border-[#e2e8f0] bg-[#0e1e3a] px-2 py-2 text-center align-top">
-                                    <div className="text-[12px] font-bold text-white">{company}</div>
-                                    <div className={['mt-0.5 text-[16px] font-extrabold tabular-nums', best ? 'text-sky-300' : worst ? 'text-rose-300' : 'text-white'].join(' ')}>
+                                  <th key={company} className="min-w-[108px] border-b-2 border-l border-[#dbe6f5] bg-[#f5f9ff] px-2 py-2 text-center align-top">
+                                    <div className="text-[12px] font-bold text-[#0f172a]">{company}</div>
+                                    <div className={['mt-0.5 text-[16px] font-extrabold tabular-nums', best ? 'text-[#047857]' : worst ? 'text-[#be123c]' : 'text-[#0f172a]'].join(' ')}>
                                       {total ? total.toLocaleString('ko-KR') : '-'}
                                     </div>
                                     {best ? (
-                                      <div className="mt-0.5 inline-block rounded-full bg-sky-400 px-1.5 py-0.5 text-[9px] font-bold text-[#0e1e3a]">가장 쌈</div>
+                                      <div className="mt-0.5 inline-block rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[9px] font-bold text-[#065f46]">가장 쌈</div>
                                     ) : worst ? (
-                                      <div className="mt-0.5 inline-block rounded-full bg-rose-400 px-1.5 py-0.5 text-[9px] font-bold text-[#0e1e3a]">가장 비쌈</div>
+                                      <div className="mt-0.5 inline-block rounded-full bg-[#ffe4e6] px-1.5 py-0.5 text-[9px] font-bold text-[#be123c]">가장 비쌈</div>
                                     ) : null}
                                   </th>
                                 )
@@ -2433,8 +2479,8 @@ export default function HospitalCoveragePage(): JSX.Element {
                 <table data-no-stack className="w-full border-collapse text-center text-[12px]">
                   <thead>
                     <tr className="text-[12px]">
-                      <th rowSpan={2} className="sticky left-0 z-[1] border border-[#e2e8f0] bg-[#0e1e3a] px-1.5 py-1.5 text-left font-bold text-white sm:px-3">항목</th>
-                      {companies.map((c) => <th key={c} colSpan={2} className="border border-[#e2e8f0] bg-[#0e1e3a] px-2 py-1.5 font-bold text-white">{c}</th>)}
+                      <th rowSpan={2} className="sticky left-0 z-[1] border border-[#e2e8f0] bg-[#e8f3ff] px-1.5 py-1.5 text-left font-bold text-[#1d4ed8] sm:px-3">항목</th>
+                      {companies.map((c) => <th key={c} colSpan={2} className="border border-[#e2e8f0] bg-[#e8f3ff] px-2 py-1.5 font-bold text-[#1d4ed8]">{c}</th>)}
                     </tr>
                     <tr className="text-[11px] text-[#64748b]">
                       {companies.flatMap((c) => SIDES.map((s) => <th key={`${c}-${s}`} className="border border-[#e2e8f0] bg-[#f8fafc] px-1 py-1 font-semibold sm:px-2">{s}</th>))}
@@ -2474,8 +2520,8 @@ export default function HospitalCoveragePage(): JSX.Element {
                       })}
                     </tr>
                     <tr>
-                      <th colSpan={1 + companies.length * 2} className="border border-[#e2e8f0] bg-[#0e1e3a] px-3 py-1.5 text-left text-[12px] font-bold text-white">
-                        합계 <span className="font-medium text-white/70">하루 입원 시 받는 금액(만원) · 회사별</span>
+                      <th colSpan={1 + companies.length * 2} className="border border-[#e2e8f0] bg-[#e8f3ff] px-3 py-1.5 text-left text-[12px] font-bold text-[#1d4ed8]">
+                        합계 <span className="font-medium text-[#475569]">하루 입원 시 받는 금액(만원) · 회사별</span>
                       </th>
                     </tr>
                     {summary.map((row) => (
@@ -2620,6 +2666,28 @@ export default function HospitalCoveragePage(): JSX.Element {
             </div>
           </div>
         )
+      ) : null}
+
+      {/* 결과 하단 다음 단계 CTA */}
+      {docs.length > 0 ? (
+        <CoverageNextSteps
+          note="올린 제안서와 선택한 담보는 그대로 두고 다음 화면으로 넘어갑니다."
+          steps={[
+            {
+              label: '최저가 복합설계로',
+              icon: <Layers className="h-4 w-4" />,
+              onClick: () => navigate({ name: 'combo-design' }),
+              testId: 'next-combo-design'
+            },
+            {
+              label: '설계 요청서',
+              icon: <FileSignature className="h-4 w-4" />,
+              primary: true,
+              onClick: sendPlanRequest,
+              testId: 'next-plan-request'
+            }
+          ]}
+        />
       ) : null}
 
       {/* 하단 상태 바 */}

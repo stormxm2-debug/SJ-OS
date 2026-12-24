@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { Compass, AlertTriangle, Loader2, FileSearch, UploadCloud, Save } from 'lucide-react'
+import { Compass, AlertTriangle, Loader2, FileSearch, UploadCloud, Save, ArrowRight, Check, CheckCircle2 } from 'lucide-react'
 import { listVaultPolicies, extractVaultPolicy, type VaultPolicy } from '@renderer/services/claim-finder/policyCoverageService'
 import { getSupabaseClient } from '@renderer/services/commercial/supabaseClient'
 import { listPendingUploads, extractUpload, readDocsWithAi, type PendingUpload } from '@renderer/services/health-record/healthUploadAiService'
 import { listCustomerHealthResults, healthProductLabel, codefServiceTypeOf, type HealthRecordRequest } from '@renderer/services/commercial/healthRecordService'
 import { syncAnalyses, type CoverageAnalysis } from '@renderer/services/commercial/coverageAnalysis'
 import { listPolicyTerms, type PolicyTerm } from '@renderer/services/insurance-claim/policyTermsService'
+import { listBAAnalyses, type SavedBAAnalysis } from '@renderer/services/commercial/beforeAfterCoverageService'
+import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import { getHubCustomer, setHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
+import {
+  applyClaimFinderSelectionToWorkspace,
+  requestClaimFormTab
+} from '@renderer/services/insurance-claim/claimWorkspaceStore'
 import type { CustomerRecord } from '@shared/commercial/models'
 import {
   analyzeClaims,
@@ -37,6 +43,7 @@ import { healthClaimStore, type ClaimChecks } from '@renderer/services/health-re
 import {
   treatmentsFromHealthRecordResult,
   contractsFromCoverageAnalysis,
+  contractsFromBAAnalysis,
   contractsFromVaultPolicies,
   attachPolicyTerms
 } from '@renderer/services/claim-finder/adapters'
@@ -96,6 +103,7 @@ interface AnalysisBase {
 const MANUAL_CUSTOMER_ID = '00000000-0000-0000-0000-000000000000'
 
 export default function ClaimFinderPage(): JSX.Element {
+  const { navigate } = useNavigation()
   const [customers, setCustomers] = useState<CustomerRecord[]>([])
   const [customer, setCustomer] = useState<CustomerRecord | null>(getHubCustomer())
   // 고객 목록에 없는 사람도 이름만 적고 진행 (2026-12-23 대표 지시).
@@ -118,6 +126,9 @@ export default function ClaimFinderPage(): JSX.Element {
   const [vaultMsg, setVaultMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [analyses, setAnalyses] = useState<CoverageAnalysis[]>([])
   const [analysisId, setAnalysisId] = useState<string>('')
+  // 보장분석표(이전→이후) 화면이 고객에 저장한 "기존 보험" 본 — 직접 정리와 함께 가입 담보로 선택할 수 있다.
+  // 드롭다운 값은 `ba:<id>` 로 구분한다(저장 이력의 coverageAnalysisRef 에도 그대로 들어간다).
+  const [baAnalyses, setBaAnalyses] = useState<SavedBAAnalysis[]>([])
   const [analysisConfirmed, setAnalysisConfirmed] = useState(false) // 보장분석은 안정 고객ID 없음 → 수동 확인
   const [terms, setTerms] = useState<PolicyTerm[]>([])
 
@@ -265,6 +276,8 @@ export default function ClaimFinderPage(): JSX.Element {
       const c = await listCustomers({ mineOnly: true })
       if (c.ok) setCustomers(c.customers)
       setAnalyses(await syncAnalyses())
+      const ba = await listBAAnalyses()
+      if (ba.ok) setBaAnalyses(ba.items)
       const t = await listPolicyTerms()
       if (t.ok) setTerms(t.items)
       refreshSavedRuns()
@@ -311,6 +324,8 @@ export default function ClaimFinderPage(): JSX.Element {
       if (recordsGuard.current.isCurrent(gen)) setPending(pend)
       const pol = await listVaultPolicies(customer.id)
       if (recordsGuard.current.isCurrent(gen)) setVault(pol)
+      const ba = await listBAAnalyses()
+      if (recordsGuard.current.isCurrent(gen) && ba.ok) setBaAnalyses(ba.items)
     })()
     refreshSavedRuns() // 저장 이력도 현재 고객 기준으로 갱신
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -389,6 +404,14 @@ export default function ClaimFinderPage(): JSX.Element {
   const custAnalyses = useMemo(
     () => (customer ? analyses.filter((a) => !a.customerName || a.customerName === customer.name) : analyses),
     [analyses, customer]
+  )
+  // 보장분석표 저장본 후보 — 고객ID가 있으면 그 ID 로, 없으면(무명 저장본) 전체 또는 이름이 같을 때만.
+  const custBaAnalyses = useMemo(
+    () =>
+      customer
+        ? baAnalyses.filter((a) => (a.customerId ? a.customerId === customer.id : !a.customerName || a.customerName === customer.name))
+        : baAnalyses,
+    [baAnalyses, customer]
   )
 
   const onIngestFile = async (file: File | undefined): Promise<void> => {
@@ -530,17 +553,22 @@ export default function ClaimFinderPage(): JSX.Element {
     }
 
     // 보장분석은 안정 고객ID가 없어 자동 연결하지 않는다 — 선택 시 수동 확인 필수.
-    const ca = analysisId ? custAnalyses.find((a) => a.id === analysisId) ?? null : null
+    const baSel = analysisId.startsWith('ba:') ? custBaAnalyses.find((b) => `ba:${b.id}` === analysisId) ?? null : null
+    const ca = !baSel && analysisId ? custAnalyses.find((a) => a.id === analysisId) ?? null : null
     if (analysisId && !analysisConfirmed) {
       return dispatch({ type: 'SET_ERROR', error: '선택한 보장분석이 현재 고객의 것인지 수동 확인(체크)이 필요합니다(동명이인·무명 자료 혼입 방지).' })
     }
 
     setBusy('대조·분석 중…')
     try {
-      // 가입 담보 = 증권 보관함(판독 저장분) + 선택한 보장분석
+      // 가입 담보 = 증권 보관함(판독 저장분) + 선택한 보장분석(직접 정리 또는 보장분석표 저장본)
       const fromVault = useVault ? contractsFromVaultPolicies(vault) : { contracts: [], warnings: [] }
       warnings.push(...fromVault.warnings)
-      const base = ca ? contractsFromCoverageAnalysis(ca) : { contracts: [], warnings: [] as string[] }
+      const base = baSel
+        ? contractsFromBAAnalysis(baSel)
+        : ca
+          ? contractsFromCoverageAnalysis(ca)
+          : { contracts: [], warnings: [] as string[] }
       warnings.push(...base.warnings)
       const allContracts = [...fromVault.contracts, ...base.contracts]
       const withTerms = attachPolicyTerms(allContracts, terms)
@@ -651,6 +679,93 @@ export default function ClaimFinderPage(): JSX.Element {
     [savedRuns, customer, consent]
   )
 
+  // 발굴 결과(현재 필터에 보이는 후보)의 보험사 — 청구비서·③ 청구서로 넘길 회사 목록.
+  const claimInsurers = Array.from(new Set(shown.map((c) => String(c.insurer ?? '').trim()).filter(Boolean)))
+
+  /** 고객·보험사를 공용 저장소(claimWorkspaceStore)에 반영한다 — 이어지는 청구비서·③ 청구서가 같은 값으로 시작한다. */
+  const bridgeToClaimWorkspace = (): void => {
+    const manualCust = customer?.id === MANUAL_CUSTOMER_ID
+    applyClaimFinderSelectionToWorkspace({
+      customer:
+        customer && !manualCust
+          ? { name: customer.name, phone: customer.phone ?? null, birthDate: customer.birthDate ?? null, rrn: customer.rrn ?? null }
+          : null,
+      manualName: manualCust ? (customer?.name ?? '') : '',
+      insurers: claimInsurers
+    })
+  }
+  const goClaimAssistant = (): void => {
+    bridgeToClaimWorkspace()
+    if (customer) setHubCustomer(customer)
+    navigate({ name: 'claim-assistant' })
+  }
+  const goClaimForm = (): void => {
+    bridgeToClaimWorkspace()
+    requestClaimFormTab(1)
+    navigate({ name: 'claim-form' })
+  }
+
+  /* ── 한눈에 3단계 진행 바 + 지금 막힌 곳을 짚어 주는 스마트 가이드 ─────────── */
+  const recordByNameSelected = (selectedRecord as { byName?: boolean } | undefined)?.byName === true
+  const hasVaultCoverage = useVault && vault.some((p) => (p.extracted?.coverages.length ?? 0) > 0)
+  const hasCoverage = hasVaultCoverage || (Boolean(analysisId) && analysisConfirmed)
+  const materialsReady =
+    source === 'record'
+      ? Boolean(recordId) && (!recordByNameSelected || nameRecordConfirmed)
+      : Boolean(ingestResult?.ok && ingestConfirmed)
+  const step1Done = Boolean(customer) && consent
+  const step2Done = step1Done && materialsReady
+  const step3Done = Boolean(result)
+  const activeStep = !step1Done ? 1 : !step2Done ? 2 : 3
+  const steps = [
+    { n: 1, label: '고객 선택', sub: '고객 + 동의' },
+    { n: 2, label: '자료 연결', sub: '진료기록 + 보유 담보' },
+    { n: 3, label: '숨은 보험금 확인', sub: '대조·분석 실행' }
+  ]
+
+  type GuideTone = 'warn' | 'info' | 'ok'
+  let guide: { tone: GuideTone; text: string; action?: { label: string; testId: string; go: () => void } }
+  if (!customer) {
+    guide = { tone: 'info', text: '①에서 고객을 먼저 선택해 주세요.' }
+  } else if (!consent) {
+    guide = { tone: 'warn', text: '고객 동의 확인에 체크해 주세요 — 동의 없이는 분석할 수 없어요.' }
+  } else if (source === 'record' && records.length === 0) {
+    guide = {
+      tone: 'warn',
+      text: '진료기록이 아직 없어요 → [고객 건강기록 조회] 버튼을 눌러 주세요.',
+      action: { label: '고객 건강기록 조회', testId: 'go-health-record', go: () => navigate({ name: 'health-record' }) }
+    }
+  } else if (source === 'record' && !recordId) {
+    guide = { tone: 'warn', text: '②에서 분석할 진료기록을 선택해 주세요.' }
+  } else if (source === 'record' && recordByNameSelected && !nameRecordConfirmed) {
+    guide = { tone: 'warn', text: '이름으로 찾은 진료기록이에요 → ‘현재 고객의 것임을 확인’에 체크해 주세요.' }
+  } else if (source === 'record' && selectedRecordDemo) {
+    guide = { tone: 'warn', text: 'CODEF 데모 응답이에요 — 검토용으로만 분석할 수 있고 서버 저장은 안 됩니다.' }
+  } else if (source === 'upload' && !ingestResult) {
+    guide = { tone: 'warn', text: '업로드할 진료 파일(JSON)을 먼저 올려 주세요.' }
+  } else if (source === 'upload' && !ingestResult?.ok) {
+    guide = { tone: 'warn', text: '업로드한 파일을 읽지 못했어요 — 오류 내용을 확인해 주세요.' }
+  } else if (source === 'upload' && !ingestConfirmed) {
+    guide = { tone: 'warn', text: '업로드 자료가 현재 고객의 것임을 ‘확인’ 체크해 주세요.' }
+  } else if (analysisId && !analysisConfirmed) {
+    guide = { tone: 'warn', text: '선택한 보장분석이 이 고객 것인지 ‘현재 고객의 것임을 확인’에 체크해 주세요.' }
+  } else if (!hasCoverage) {
+    guide = {
+      tone: 'info',
+      text: '보유 담보가 아직 없어요 → [보장분석표 먼저 만들기] 또는 ②의 ‘보유 담보 연결’에서 골라 주세요.',
+      action: { label: '보장분석표 먼저 만들기', testId: 'go-coverage', go: () => navigate({ name: 'coverage-before-after' }) }
+    }
+  } else if (!result) {
+    guide = { tone: 'ok', text: '준비 완료! 아래 [숨은 보험금 찾기] 버튼을 누르면 검토 후보를 찾아 드려요.' }
+  } else {
+    guide = { tone: 'ok', text: `찾은 후보 ${candidates.length}건 — 아래 결과에서 확인하고 [이 건 청구비서로 →] 이어가세요.` }
+  }
+  const GUIDE_STYLE: Record<GuideTone, string> = {
+    warn: 'border-[#fcd34d] bg-[#fffbeb] text-[#92400e]',
+    info: 'border-[#cfe3ff] bg-[#f5f9ff] text-[#1957c2]',
+    ok: 'border-[#6ee7b7] bg-[#ecfdf5] text-[#065f46]'
+  }
+
   return (
     <div className="space-y-4">
       {/* 헤더 */}
@@ -665,6 +780,73 @@ export default function ClaimFinderPage(): JSX.Element {
         <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">
           심평원 진료기록·보장분석·약관을 대조해 <b className="text-[#0e1e3a]">검토 후보</b>와 부족 서류를 제시합니다. 지급조건·금액은 검증된 약관/규칙으로만 판단하며, 약관/증빙이 없으면 금액은 <b className="text-[#0e1e3a]">미산정(null)</b>입니다. 이 화면의 결과는 <b className="text-[#0e1e3a]">「검토 전 후보」</b>이며 받을 수 있는 보험금·보험사 지급확정이 아닙니다.
         </p>
+      </div>
+
+      {/* 한눈에 보는 큰 3단계 진행 바 */}
+      <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-3 text-[#0e1e3a]" data-testid="claim-finder-steps">
+        <ol className="flex items-stretch" aria-label="보험금 발굴 3단계">
+          {steps.map((s, i) => {
+            const done = s.n === 1 ? step1Done : s.n === 2 ? step2Done : step3Done
+            const active = activeStep === s.n && !done
+            return (
+              <li key={s.n} className={['flex items-center gap-2', i < steps.length - 1 ? 'flex-1' : ''].join(' ')} aria-current={active ? 'step' : undefined}>
+                <div className="flex min-w-0 items-center gap-2">
+                  <span
+                    className={[
+                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[15px] font-black',
+                      done
+                        ? 'bg-[#d1fae5] text-[#065f46]'
+                        : active
+                          ? 'bg-[#2272eb] text-white shadow-[0_2px_8px_rgba(34,114,235,0.35)]'
+                          : 'bg-[#f1f5f9] text-[#64748b]'
+                    ].join(' ')}
+                  >
+                    {done ? <Check className="h-4 w-4" strokeWidth={3} /> : s.n}
+                  </span>
+                  <div className="min-w-0">
+                    <div
+                      className={[
+                        'truncate text-[13.5px] font-extrabold sm:text-[15px]',
+                        done ? 'text-[#065f46]' : active ? 'text-[#1b64da]' : 'text-[#64748b]'
+                      ].join(' ')}
+                    >
+                      {s.n}. {s.label}
+                    </div>
+                    <div className="hidden truncate text-[11px] text-[#64748b] sm:block">{s.sub}</div>
+                  </div>
+                </div>
+                {i < steps.length - 1 ? (
+                  <div className={['mx-1 hidden h-0.5 min-w-[16px] flex-1 rounded-full sm:block', done ? 'bg-[#6ee7b7]' : 'bg-[#e2e8f0]'].join(' ')} />
+                ) : null}
+              </li>
+            )
+          })}
+        </ol>
+      </div>
+
+      {/* 지금 막힌 곳을 1줄로 짚어 주는 스마트 가이드 */}
+      <div
+        className={['flex flex-wrap items-center gap-2 rounded-2xl border-2 px-4 py-3 text-[13.5px] font-bold sm:text-[14.5px]', GUIDE_STYLE[guide.tone]].join(' ')}
+        data-testid="claim-finder-guide"
+      >
+        {guide.tone === 'warn' ? (
+          <AlertTriangle className="h-5 w-5 shrink-0" />
+        ) : guide.tone === 'ok' ? (
+          <CheckCircle2 className="h-5 w-5 shrink-0" />
+        ) : (
+          <Compass className="h-5 w-5 shrink-0" />
+        )}
+        <span className="min-w-0 flex-1">{guide.text}</span>
+        {guide.action ? (
+          <button
+            type="button"
+            onClick={guide.action.go}
+            data-testid={guide.action.testId}
+            className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl bg-[#2272eb] px-3.5 py-2 text-[13px] font-extrabold text-white transition hover:brightness-110"
+          >
+            {guide.action.label} <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -779,8 +961,23 @@ export default function ClaimFinderPage(): JSX.Element {
               onAiFiles={onAiFiles}
             />
           )}
+          {/* 고급 설정 — 보장분석·증권 보관함·약관 보관함은 기본 접힘(첫 화면을 깨끗하게) */}
+          <details className="mt-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]" data-testid="advanced-materials">
+            <summary className="flex cursor-pointer flex-wrap items-center gap-1.5 px-3 py-2.5 text-[12.5px] font-bold text-[#334155] [&::-webkit-details-marker]:hidden">
+              <span>보유 담보 연결</span>
+              <span className="font-semibold text-[#64748b]">(보장분석표 · 증권 보관함 · 약관 보관함)</span>
+              <span
+                className={[
+                  'ml-auto rounded-full border px-2 py-0.5 text-[11px] font-bold',
+                  hasCoverage ? 'border-[#6ee7b7] bg-[#d1fae5] text-[#065f46]' : 'border-[#e2e8f0] bg-white text-[#64748b]'
+                ].join(' ')}
+              >
+                {hasCoverage ? '연결됨' : '선택 사항 — 펼쳐서 고르기'}
+              </span>
+            </summary>
+            <div className="border-t border-[#e2e8f0] bg-white px-3 py-3">
           {/* 증권 보관함 — 고객 증권의 담보(AI 판독 저장분)를 가입 담보로 사용 */}
-          <div className="mt-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2" data-testid="vault-policies">
+          <div className="rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2" data-testid="vault-policies">
             <label className="flex items-center gap-2 text-[11px] font-semibold text-[#334155]">
               <input type="checkbox" checked={useVault} onChange={(e) => { setUseVault(e.target.checked); invalidateResult() }} />
               증권 보관함 담보 사용 <span className="text-[#64748b]">({vault.length}건)</span>
@@ -819,9 +1016,22 @@ export default function ClaimFinderPage(): JSX.Element {
           <select value={analysisId} onChange={(e) => { setAnalysisId(e.target.value); setAnalysisConfirmed(false); invalidateResult() }} data-testid="analysis-select"
             className="mt-1 w-full rounded-lg border border-[#cbd5e1] bg-white px-2 py-2 text-[13px] text-[#0e1e3a] outline-none focus:border-[#2272eb]">
             <option value="">— 미연결(약관/서류 필요로 표시) —</option>
-            {custAnalyses.map((a) => (
-              <option key={a.id} value={a.id}>{a.customerName || '무제'} · {new Date(a.updatedAt).toLocaleDateString('ko-KR')}</option>
-            ))}
+            {custBaAnalyses.length > 0 ? (
+              <optgroup label="보장분석표 저장본 (기존 보험)">
+                {custBaAnalyses.map((b) => (
+                  <option key={b.id} value={`ba:${b.id}`}>
+                    {b.customerName || '무제'} · 기존 {b.docs.filter((d) => d.kind !== 'after').length}건 · {new Date(b.updatedAt).toLocaleDateString('ko-KR')}
+                  </option>
+                ))}
+              </optgroup>
+            ) : null}
+            {custAnalyses.length > 0 ? (
+              <optgroup label="직접 정리 (수기 보장분석)">
+                {custAnalyses.map((a) => (
+                  <option key={a.id} value={a.id}>{a.customerName || '무제'} · {new Date(a.updatedAt).toLocaleDateString('ko-KR')}</option>
+                ))}
+              </optgroup>
+            ) : null}
           </select>
           {analysisId ? (
             <label className="mt-1.5 flex items-start gap-2 text-[11px] text-[#1e293b]">
@@ -831,17 +1041,30 @@ export default function ClaimFinderPage(): JSX.Element {
           ) : null}
           <p className="mt-1 text-[10px] text-[#64748b]">
             약관 보관함: 계산용 {terms.filter((t) => t.summary?.structured).length}건 · 요약만 {terms.filter((t) => !t.summary?.structured && t.summary?.source !== 'web').length}건 · 웹 참고 {terms.filter((t) => t.summary?.source === 'web').length}건 —
-            같은 보험사·담보명이면 자동 연결(웹 참고는 제외). 보험금 청구비서 화면의 약관 보관함에서 약관 PDF를 등록하세요.
+            같은 보험사·담보명이면 자동 연결(웹 참고는 제외).
           </p>
+          <button
+            type="button"
+            onClick={() => navigate({ name: 'claim-assistant' })}
+            data-testid="go-terms-vault"
+            className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] bg-white px-2 py-1 text-[11px] font-bold text-[#1b64da] transition hover:border-[#2272eb] hover:bg-[#e8f3ff]"
+          >
+            약관 보관함 → 청구비서
+          </button>
+            </div>
+          </details>
         </div>
       </div>
 
       {/* ③ 실행 */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <button type="button" onClick={() => void onAnalyze()} disabled={Boolean(busy)} data-testid="analyze"
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[13px] font-bold text-white transition hover:opacity-90 disabled:opacity-50">
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSearch className="h-4 w-4" />} 대조·분석 실행
+          className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-6 py-3 text-[16px] font-extrabold text-white shadow-[0_2px_10px_rgba(34,114,235,0.22)] transition hover:brightness-110 disabled:opacity-50 sm:w-auto">
+          {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <FileSearch className="h-5 w-5" />} 숨은 보험금 찾기 (대조·분석)
         </button>
+        {!result && step2Done ? (
+          <span className="text-[12.5px] font-semibold text-[#64748b]">진료기록과 보유 담보를 대조해 검토 후보를 찾습니다.</span>
+        ) : null}
       </div>
 
       {notice ? <div className="rounded-xl border border-[#e2e8f0] bg-white px-4 py-2.5 text-[12px] font-semibold text-emerald-700" data-testid="notice">{notice}</div> : null}
@@ -849,9 +1072,16 @@ export default function ClaimFinderPage(): JSX.Element {
 
       {/* 저장된 분석 이력 — 불러오기(결과·검토 복원). 현재 고객(동의 시) 실데이터만 표시. */}
       {persistenceConfigured ? (
-        <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4" data-testid="history">
+        <details className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a]" data-testid="history-details">
+          <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-4 py-3 text-[14px] font-extrabold text-[#0e1e3a] [&::-webkit-details-marker]:hidden">
+            저장된 분석 이력 보기
+            <span className="text-[11.5px] font-semibold text-[#64748b]">
+              {customer && consent ? `현재 고객 · ${customer.name} · ${customerSaved.length}건` : '고객 선택 + 동의 확인 후 표시'}
+            </span>
+          </summary>
+        <div className="border-t border-[#e2e8f0] p-4" data-testid="history">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">저장된 분석 이력</h2>
+            <span className="text-[12px] font-bold text-[#475569]">저장된 분석 이력</span>
             <span className="text-[10px] text-[#64748b]">사용자 세션(JWT)·RLS 로 본인/관리자 것만 표시</span>
             <button type="button" onClick={refreshSavedRuns} disabled={listBusy} data-testid="history-refresh"
               className="ml-auto inline-flex items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 py-1 text-[11px] font-bold text-[#1e293b] disabled:opacity-50">
@@ -875,6 +1105,7 @@ export default function ClaimFinderPage(): JSX.Element {
             )}
           </div>
         </div>
+        </details>
       ) : null}
 
       {/* ④ 결과 */}
@@ -897,6 +1128,52 @@ export default function ClaimFinderPage(): JSX.Element {
           {!persistenceConfigured ? (
             <p className="mt-1 text-[10px] text-amber-700">저장 비활성: 서버 미구성 또는 로그인 세션 없음. 현재는 화면에만 보관됩니다.</p>
           ) : null}
+
+          {/* 찾은 후보 N건 · 예상 합계 — 결과 맨 위에 크게 */}
+          <div className="mt-3 rounded-2xl border-2 border-[#bfdbfe] bg-[#f5f9ff] px-4 py-3.5" data-testid="result-highlight">
+            <div className="text-[12.5px] font-bold text-[#1957c2]">찾은 후보</div>
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span className="text-[30px] font-black leading-none text-[#0e1e3a] sm:text-[34px]">
+                {candidates.length}
+                <span className="ml-0.5 text-[18px] font-extrabold">건</span>
+              </span>
+              <span className="text-[18px] font-extrabold text-[#475569]">· 예상 합계</span>
+              <span className="text-[26px] font-black leading-none text-[#1b64da] sm:text-[30px]">
+                {sum.countedCandidateIds.length === 0 ? '미산정' : `${sum.total.toLocaleString('ko-KR')}원`}
+              </span>
+            </div>
+            <div className="mt-1 text-[11.5px] leading-5 text-[#64748b]">
+              {sum.countedCandidateIds.length === 0
+                ? `금액 산정 가능 후보 없음 — 조건 검증·증빙·약관이 모두 확인된 후보가 아직 없습니다(미산정 ${sum.uncomputedCount}건 — 0원으로 표시하지 않음).`
+                : `조건 확인 후보 중 금액 산정분만 합산(중복 CI·입원일당·수술 등은 1건) · 미산정 ${sum.uncomputedCount}건 제외`}
+            </div>
+          </div>
+
+          {/* 이 발굴 결과를 다음 단계로 — 고객·보험사를 공용 저장소에 반영 후 이동 */}
+          <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl border border-[#cfe3ff] bg-white px-3 py-3" data-testid="claim-next-steps">
+            <span className="w-full text-[12px] font-extrabold text-[#1957c2] sm:w-auto">이 결과로 이어서</span>
+            <button
+              type="button"
+              onClick={goClaimAssistant}
+              disabled={!customer}
+              data-testid="to-claim-assistant"
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-[#93c5fd] bg-white px-4 py-2 text-[14.5px] font-extrabold text-[#1957c2] hover:border-[#2272eb] hover:bg-[#e8f3ff] disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+            >
+              이 건 청구비서로 <ArrowRight className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={goClaimForm}
+              disabled={!customer}
+              data-testid="to-claim-form"
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2 text-[14.5px] font-extrabold text-white shadow-[0_2px_10px_rgba(34,114,235,0.22)] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+            >
+              보험금 청구 <ArrowRight className="h-4 w-4" />
+            </button>
+            <span className="w-full text-[11.5px] text-[#64748b] sm:w-auto">
+              {customer?.name ?? '고객 미선택'} · 보험사 {claimInsurers.length}곳
+            </span>
+          </div>
           {link?.kind === 'upload' ? (
             <p className="mt-1 text-[10px] text-[#64748b]">업로드 원본 분석은 서버 동의 앵커가 없어 저장할 수 없습니다(검토용). 저장하려면 "저장된 진료기록" 을 연결해 분석하세요.</p>
           ) : null}
@@ -906,30 +1183,49 @@ export default function ClaimFinderPage(): JSX.Element {
             </p>
           ) : null}
 
-          {/* 합계(검토 전 후보) 경고 */}
-          <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] text-amber-800">
+          {/* 합계(검토 전 후보) 주의 */}
+          <div className="mt-2 flex items-start gap-2 rounded-xl border border-[#fcd34d] bg-[#fffbeb] px-3 py-2 text-[12px] text-[#92400e]">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
-              {sum.countedCandidateIds.length === 0 ? (
-                <>
-                  <b>금액 산정 가능 후보 없음</b> — 조건 검증·증빙·약관이 모두 확인돼 금액이 산정된 후보가 아직 없습니다(미산정 {sum.uncomputedCount}건 — 0원으로 표시하지 않음).
-                </>
-              ) : (
-                <>
-                  <b>검토 전 후보 합계(참고): {sum.total.toLocaleString('ko-KR')}원</b> — 조건 확인 후보 중 금액 산정분만, 중복(CI·입원일당·수술 등)은 1건으로 합산. 미산정 {sum.uncomputedCount}건 제외.
-                </>
-              )}
-              <div className="mt-0.5 text-[11px]">※ 이는 "받을 수 있는 보험금"이 아니며, 보험사 지급확정과 다릅니다. 각 건은 사람 검토·증빙 확인이 필요합니다.</div>
+              <b>「검토 전 후보」입니다.</b> 이는 "받을 수 있는 보험금"이 아니며 보험사 지급확정과 다릅니다. 각 건은 사람 검토·증빙 확인이 필요합니다.
+              {sum.countedCandidateIds.length === 0 ? ` (미산정 ${sum.uncomputedCount}건 — 0원으로 표시하지 않음)` : ''}
             </div>
           </div>
 
-          {/* 상태 필터 */}
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            <Chip active={filter === 'ALL'} onClick={() => dispatch({ type: 'SET_FILTER', filter: 'ALL' })}>전체 {candidates.length}</Chip>
-            {STATUS_ORDER.map((s) => (
-              <Chip key={s} active={filter === s} onClick={() => dispatch({ type: 'SET_FILTER', filter: s })}>{STATUS_LABEL[s]} {counts[s] ?? 0}</Chip>
-            ))}
-          </div>
+          {/* 상태 필터 — 자주 안 쓰는 고급 필터라 접어 둔다 */}
+          <details className="mt-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]" data-testid="status-filter-details">
+            <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2 text-[12.5px] font-bold text-[#334155] [&::-webkit-details-marker]:hidden">
+              <span>상태별 필터</span>
+              <span className="font-semibold text-[#64748b]">
+                현재: {filter === 'ALL' ? `전체 ${candidates.length}건` : `${STATUS_LABEL[filter]} ${counts[filter] ?? 0}건`}
+              </span>
+              {filter !== 'ALL' ? (
+                <span
+                  role="button"
+                  tabIndex={0}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    dispatch({ type: 'SET_FILTER', filter: 'ALL' })
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      dispatch({ type: 'SET_FILTER', filter: 'ALL' })
+                    }
+                  }}
+                  className="ml-auto rounded-lg border border-[#93c5fd] bg-white px-2.5 py-1 text-[11.5px] font-bold text-[#1957c2] hover:border-[#2272eb]"
+                >
+                  전체 보기로
+                </span>
+              ) : null}
+            </summary>
+            <div className="flex flex-wrap gap-1.5 border-t border-[#e2e8f0] px-3 py-2.5">
+              <Chip active={filter === 'ALL'} onClick={() => dispatch({ type: 'SET_FILTER', filter: 'ALL' })}>전체 {candidates.length}</Chip>
+              {STATUS_ORDER.map((s) => (
+                <Chip key={s} active={filter === s} onClick={() => dispatch({ type: 'SET_FILTER', filter: s })}>{STATUS_LABEL[s]} {counts[s] ?? 0}</Chip>
+              ))}
+            </div>
+          </details>
 
           {result.warnings.length ? (
             <details className="mt-2 text-[11px] text-[#64748b]">

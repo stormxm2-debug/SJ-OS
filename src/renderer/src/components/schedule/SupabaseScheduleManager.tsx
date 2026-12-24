@@ -1,5 +1,5 @@
 import { BRAND, BRAND_SHORT } from '@renderer/brand/brand'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarDays,
   Plus,
@@ -58,6 +58,18 @@ import { typeStyle } from '@renderer/services/schedule/typeColors'
 import { buildMonthPdf, loadKoreanFontBytes } from '@renderer/services/schedule/calendarPdf'
 import koreanFontUrl from '@renderer/assets/fonts/NanumGothic-Regular.ttf?url'
 import { kstDayKey } from '@renderer/services/schedule/calendarMonth'
+import {
+  DAY_NAMES,
+  addDays,
+  dayPreset,
+  formatDayChip,
+  formatTime12h,
+  fromDateStr,
+  mondayOf,
+  sameDay,
+  startOfDay,
+  ymd
+} from '@renderer/services/schedule/scheduleDateTime'
 import ScheduleLeadInfo from './ScheduleLeadInfo'
 import MeetingRecordSheet from './MeetingRecordSheet'
 import { MeetingRecordBody } from './MeetingRecordList'
@@ -78,8 +90,6 @@ import { isMeeting, recordNoteOf } from '@renderer/services/meeting/meetingRecor
 
 const RT_TABLES = ['schedule_events']
 
-const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토']
-
 const TYPE_BADGE: Record<string, string> = {
   ap: 'bg-violet-50 text-violet-700',
   'meeting-1': 'bg-sky-50 text-sky-700',
@@ -99,36 +109,14 @@ function typeLabel(type: string): string {
   return (SCHEDULE_TYPE_LABEL as Record<string, string>)[type] ?? type
 }
 
-// --- 날짜 도우미 (로컬 시간 기준) --------------------------------------------
+// --- 날짜 도우미 (로컬 시간 기준) — addDays·ymd·sameDay 등은 scheduleDateTime.ts ---
 
-function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
-}
-function mondayOf(d: Date): Date {
-  const s = startOfDay(d)
-  return new Date(s.getTime() - ((s.getDay() + 6) % 7) * 86400000)
-}
-function addDays(d: Date, n: number): Date {
-  return new Date(d.getTime() + n * 86400000)
-}
-function ymd(d: Date): string {
-  const p = (n: number): string => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
-function sameDay(a: Date, b: Date): boolean {
-  return ymd(a) === ymd(b)
-}
 function hhmm(iso?: string): string {
   if (!iso) return ''
   const t = Date.parse(iso)
   if (Number.isNaN(t)) return ''
   const d = new Date(t)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-function fromDateStr(s: string): Date | null {
-  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/)
-  if (!m) return null
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
 }
 
 const TIME_CHIPS: string[] = (() => {
@@ -294,6 +282,9 @@ export default function SupabaseScheduleManager(): JSX.Element {
   const [custOpen, setCustOpen] = useState(false)
   const [moreTypes, setMoreTypes] = useState(false)
   const [form, setForm] = useState<FormState>(() => defaultForm(startOfDay(new Date())))
+  // ② 언제 [날짜] 칩 → 네이티브 달력. showPicker 미지원 환경에서만 visible 입력을 펼친다.
+  const dateInputRef = useRef<HTMLInputElement>(null)
+  const [dateFallback, setDateFallback] = useState(false)
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | undefined>()
 
@@ -572,7 +563,21 @@ export default function SupabaseScheduleManager(): JSX.Element {
       hint: opts?.hint
     })
     setFormError(undefined)
+    setDateFallback(false)
     setShowForm(true)
+  }
+
+  const openDatePicker = (): void => {
+    const el = dateInputRef.current
+    if (el && typeof el.showPicker === 'function') {
+      try {
+        el.showPicker()
+        return
+      } catch {
+        /* 차단/미지원 환경은 visible fallback 입력으로 */
+      }
+    }
+    setDateFallback(true)
   }
 
   const openEdit = (ev: ScheduleWithCustomer): void => {
@@ -590,6 +595,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
       hint: undefined
     })
     setFormError(undefined)
+    setDateFallback(false)
     setShowForm(true)
   }
 
@@ -1209,21 +1215,36 @@ export default function SupabaseScheduleManager(): JSX.Element {
                 </button>
               ))}
               {(() => {
-                const other = !sameDay(form.day, today) && !sameDay(form.day, addDays(today, 1))
+                const other = dayPreset(form.day, today) === 'other'
+                const chipLabel = other ? formatDayChip(form.day) : '날짜'
                 return (
-                  <label className={['relative', stepChip(other)].join(' ')}>
-                    {other ? `${form.day.getMonth() + 1}/${form.day.getDate()}(${DAY_NAMES[form.day.getDay()]})` : '날짜'}
+                  <span className="relative inline-flex shrink-0">
+                    <button type="button" onClick={openDatePicker} className={stepChip(other)} aria-label={other ? `날짜 고르기: ${chipLabel}` : '날짜 고르기'}>
+                      {chipLabel}
+                    </button>
                     <input
+                      ref={dateInputRef}
                       type="date"
                       value={ymd(form.day)}
+                      tabIndex={-1}
+                      aria-label="날짜 고르기"
+                      aria-hidden={!dateFallback}
                       onChange={(e) => {
                         const d = fromDateStr(e.target.value)
                         if (d) setForm((f) => ({ ...f, day: d }))
+                        setDateFallback(false)
                       }}
-                      aria-label="날짜 고르기"
-                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                      onKeyDown={(e) => {
+                        // 숨은 입력에 포커스가 남아 방향키·숫자로 날짜가 몰래 바뀌는 것을 막는다.
+                        if (!dateFallback) e.preventDefault()
+                      }}
+                      className={
+                        dateFallback
+                          ? 'ml-1.5 rounded-xl border border-[#e2e8f0] bg-white px-2 py-1.5 text-[13px] text-[#0e1e3a] focus:outline-none'
+                          : 'pointer-events-none absolute left-0 top-0 h-px w-px opacity-0'
+                      }
                     />
-                  </label>
+                  </span>
                 )
               })()}
               <select
@@ -1234,7 +1255,7 @@ export default function SupabaseScheduleManager(): JSX.Element {
               >
                 {(TIME_CHIPS.includes(form.time) ? TIME_CHIPS : [form.time, ...TIME_CHIPS]).map((t) => (
                   <option key={t} value={t}>
-                    {Number(t.slice(0, 2)) < 12 ? '오전' : '오후'} {t}
+                    {formatTime12h(t)}
                   </option>
                 ))}
               </select>

@@ -32,6 +32,8 @@ import {
 import { deleteCustomerRecord, deleteCustomerRecords } from '@renderer/services/commercial/recordDeleteService'
 import { listSalesStaff, type SalesStaff } from '@renderer/services/commercial/leadService'
 import CustomerDetailModal from '@renderer/components/customer/CustomerDetailModal'
+import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog'
+import { registrationConsentInsurersFor } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import CustomerTodayStrip from '@renderer/components/customer/CustomerTodayStrip'
 import {
   bmiOf,
@@ -182,6 +184,17 @@ export default function SupabaseCustomerManager(): JSX.Element {
   const [regOther, setRegOther] = useState('')
   const regNames = (): string[] => regPick.map((x) => (x === '기타' && regOther.trim() ? regOther.trim() : x))
   const [regBusy, setRegBusy] = useState(false)
+  // 방금 만든 요청 중 고객 서명을 받을 차례(가족도 각자 1건). 미성년은 본인 서명만으로 받지 않으므로 뺀다.
+  // 슬롯이 등록된 손해보험사(KB·삼성·DB·현대·메리츠·한화·롯데·NH농협·흥국·하나·라이나) 전부를 넘겨
+  // 그 요청에 포함된 손해보험사 전체가 서명 1개를 함께 쓴다.
+  const [consentQueue, setConsentQueue] = useState<{ registrationId: string; customerName: string; insurers: string[] }[]>([])
+  const askPreConsent = (registrationId: string | undefined, customerName: string, rrn?: string): void => {
+    if (!registrationId) return
+    const specs = registrationConsentInsurersFor(regNames())
+    if (!specs.length) return
+    if ((parseRrn(rrn)?.age ?? 19) < 19) return
+    setConsentQueue((q) => [...q, { registrationId, customerName, insurers: specs.map((s) => s.name) }])
+  }
   const [regMsg, setRegMsg] = useState<{ ok: boolean; text: string } | undefined>()
 
   const load = async (): Promise<void> => {
@@ -342,6 +355,9 @@ export default function SupabaseCustomerManager(): JSX.Element {
     const res = await createRegistration(form.editingId, regNames())
     setRegBusy(false)
     if (res.ok) {
+      // 화면에서 고치는 중일 수 있으므로 저장된 고객 이름을 쓴다(동의서에 넣기 전 대조하는 값).
+      const saved = customers.find((c) => c.id === form.editingId)
+      askPreConsent(res.id, saved?.name ?? form.name, saved?.rrn ?? form.rrn)
       setRegMsg({ ok: true, text: `${regPick.length}개 보험사 고객등록을 요청했습니다 — 관리자에게 알림이 전송됐어요.` })
       setRegPick([]); setRegOther('')
     } else {
@@ -539,6 +555,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
       // 기존 세대에 가족으로 추가할 때도, 체크한 보험사가 있으면 그 가족을 총무에게 등록 요청
       if (regPick.length > 0 && res.customer) {
         const rr = await createRegistration(res.customer.id, regNames())
+        if (rr.ok) askPreConsent(rr.id, res.customer.name, form.rrn)
         setRegMsg(rr.ok ? { ok: true, text: `${regPick.length}개 보험사 고객등록을 총무에게 요청했습니다.` } : { ok: false, text: rr.error ?? '보험사 등록 요청에 실패했습니다.' })
         setRegPick([]); setRegOther('')
       }
@@ -556,7 +573,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
       const headId = headRes.customer.id
       await updateCustomer(headId, { householdId: headId })
       // 가족 생성 (주소 미입력 시 세대주 주소 상속). 각 가족의 id를 모아 등록 요청에 함께 쓴다.
-      const famIds: string[] = []
+      const targets = [{ id: headId, name: form.name, rrn: form.rrn }]
       for (const fam of form.family) {
         const famRes = await createCustomer({
           name: fam.name,
@@ -571,19 +588,21 @@ export default function SupabaseCustomerManager(): JSX.Element {
           relation: fam.relation,
           attachments: []
         }, assignOwner)
-        if (famRes.ok && famRes.customer) famIds.push(famRes.customer.id)
+        if (famRes.ok && famRes.customer) targets.push({ id: famRes.customer.id, name: fam.name, rrn: fam.rrn })
       }
       // 체크한 보험사가 있으면 세대주 + 가족 전원을 총무에게 등록 요청 (가족도 '고객등록 현황'에 뜨게)
       if (regPick.length > 0) {
-        const targets = [headId, ...famIds]
         let ok = 0
-        for (const id of targets) {
-          const rr = await createRegistration(id, regNames())
-          if (rr.ok) ok += 1
+        for (const t of targets) {
+          const rr = await createRegistration(t.id, regNames())
+          if (rr.ok) {
+            ok += 1
+            askPreConsent(rr.id, t.name, t.rrn)
+          }
         }
         setRegMsg(
           ok > 0
-            ? { ok: true, text: `본인${famIds.length > 0 ? ` 외 가족 ${famIds.length}명` : ''} · ${regPick.length}개 보험사 고객등록을 총무에게 요청했습니다.` }
+            ? { ok: true, text: `본인${targets.length > 1 ? ` 외 가족 ${targets.length - 1}명` : ''} · ${regPick.length}개 보험사 고객등록을 총무에게 요청했습니다.` }
             : { ok: false, text: '보험사 등록 요청에 실패했습니다.' }
         )
         setRegPick([]); setRegOther('')
@@ -601,6 +620,15 @@ export default function SupabaseCustomerManager(): JSX.Element {
 
   return (
     <div className="space-y-4">
+      {consentQueue[0] ? (
+        <KbPreConsentDialog
+          key={consentQueue[0].registrationId}
+          registrationId={consentQueue[0].registrationId}
+          customerName={consentQueue[0].customerName}
+          insurers={consentQueue[0].insurers}
+          onClose={() => setConsentQueue((q) => q.slice(1))}
+        />
+      ) : null}
       {/* 헤더 */}
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -16,6 +16,7 @@ export const KEEP_ALIVE_ROUTES: ViewName[] = [
   'pre-underwriting',
   'claim-assistant',
   'claim-finder',
+  'claim-form',
   'fc-tools',
   'health-record',
   'underwriting',

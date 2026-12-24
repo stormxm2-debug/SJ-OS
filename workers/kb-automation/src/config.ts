@@ -1,5 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { dirname, isAbsolute, resolve } from 'node:path'
+import {
+  describeInsurer,
+  loadInsurerConfigs,
+  type InsurerRuntimeConfig
+} from './insurerConfig'
 
 /**
  * 워커 환경설정 — env 로드 + 안전 기본값.
@@ -14,13 +20,41 @@ export const DEFAULT_SUPABASE_URL = 'https://kmjnluubjgyxkppxxjel.supabase.co'
 export const DEFAULT_SUPABASE_ANON_KEY =
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imttam5sdXViamd5eGtwcHh4amVsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxNzQ1MjMsImV4cCI6MjA5ODc1MDUyM30.7bCGFTRIx-GwZg7h4V015O1QZnKGKXumeFgqEcvbHPw'
 
+/** 팩스 발송 방식 — 기본은 'none'(발송 안 함). */
+export type FaxMode = 'none' | 'enfax' | 'solapi'
+
+/** 엔팩스에 등록된 기본 발신번호 (발신번호를 비워 두면 이 번호로 나간다). */
+export const DEFAULT_ENFAX_SENDER_NUMBER = '031-601-8448'
+export const DEFAULT_ENFAX_CHROME_PROFILE_DIR = './.chrome-profile-enfax'
+
+/** 엔팩스(EnFax) 웹 발송 설정 — 비밀번호는 로그에 절대 남기지 않는다. */
+export interface EnfaxConfig {
+  loginId: string
+  loginPassword: string
+  /** 비어 있으면 기본 031-601-8448 */
+  senderNumber: string
+  /** 엔팩스 전용 영구 크롬 세션 폴더 (KB 프로필과 분리) */
+  chromeProfileDir: string
+  /** true(기본)이면 [팩스보내기]를 자동으로 누르지 않고 사람이 화면에서 확인 후 직접 누른다. */
+  confirmBeforeSend: boolean
+}
+
 export interface WorkerConfig {
+  /** 팩스 발송 모드 (KB_FAX_MODE, 기본 none) */
+  faxMode: FaxMode
+  /** 엔팩스 웹 발송 설정 (KB_FAX_MODE=enfax 일 때 사용) */
+  enfax: EnfaxConfig
   supabaseUrl: string
   supabaseAnonKey: string
+  /** SJ-OS 로그인 휴대폰 번호 — 본인 직원 계정(각자 자기 계정으로 자기 요청·자기 OTP 만 처리). */
+  staffPhone: string
+  /** 이메일 계정이 따로 있을 때만 사용 (staffPhone 이 있으면 무시). */
   staffEmail: string
   staffPassword: string
   /** 안전 스위치 — 기본 true. true 면 실제 제출/팩스/상태변경을 절대 하지 않는다. */
   dryRun: boolean
+  /** 두 대로 번갈아 쓸 때 화면·서버에 보일 이 PC 이름 (WORKER_NAME, 없으면 윈도우 컴퓨터 이름) */
+  workerName: string
   pollIntervalMs: number
   otpTimeoutMs: number
   otpPollMs: number
@@ -33,10 +67,16 @@ export interface WorkerConfig {
   headless: boolean
   loginId: string
   loginPassword: string
+  /** KB 로그인 화면의 생년월일 칸 값 (선택 — kb-flow.json 에 login.birth 가 있을 때만 사용). */
+  loginBirth: string
   /** 고객 서명(인) PNG 경로 (선택). 없으면 빈 칸 + 경고. */
-  signatureFile: string
   /** 13슬롯 텍스트용 나눔고딕 폰트 경로 */
   fontPath: string
+  /**
+   * 이 PC가 돌릴 보험사 목록(insurers.config.json 또는 KB legacy 자동 합성).
+   * 실제 처리 대상은 enabled: true 인 항목뿐이다.
+   */
+  insurers: InsurerRuntimeConfig[]
 }
 
 export interface LoadConfigOptions {
@@ -88,6 +128,17 @@ export function parseDryRun(raw: unknown): boolean {
   return true
 }
 
+/**
+ * KB_FAX_MODE 해석 — 기본 'none'.
+ * 'enfax' / 'solapi' 만 그 모드로 인식하고, 그 밖의 값(오타·미설정 포함)은 모두 'none'(발송 안 함).
+ */
+export function parseFaxMode(raw: unknown): FaxMode {
+  const v = String(raw ?? '').trim().toLowerCase()
+  if (v === 'enfax') return 'enfax'
+  if (v === 'solapi') return 'solapi'
+  return 'none'
+}
+
 function parsePositiveInt(raw: unknown, fallback: number): number {
   const n = Number(String(raw ?? '').trim())
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback
@@ -110,6 +161,12 @@ export function defaultBaseDir(): string {
   return resolve(__dirname, '..')
 }
 
+/** PC 이름 정리 — 줄바꿈·제어문자 제거, 30자까지. */
+export function parseWorkerName(raw: string | undefined, fallback: string): string {
+  const clean = (v: string): string => v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30)
+  return clean(String(raw ?? '')) || clean(fallback) || '이름 없는 PC'
+}
+
 export function loadConfig(
   env: Record<string, string | undefined> = process.env,
   opts: LoadConfigOptions = {}
@@ -117,12 +174,17 @@ export function loadConfig(
   const baseDir = opts.baseDir ?? defaultBaseDir()
   const dryRun = opts.forceDryRun === true ? true : parseDryRun(env.DRY_RUN)
   const repoRoot = resolve(baseDir, '..', '..')
+  const insurers = loadInsurerConfigs(baseDir, env)
+  const faxMode = parseFaxMode(env.KB_FAX_MODE)
+  const enfaxSenderNumber = String(env.ENFAX_SENDER_NUMBER ?? '').trim() || DEFAULT_ENFAX_SENDER_NUMBER
   return {
     supabaseUrl: String(env.SJ_SUPABASE_URL ?? '').trim() || DEFAULT_SUPABASE_URL,
     supabaseAnonKey: String(env.SJ_SUPABASE_ANON_KEY ?? '').trim() || DEFAULT_SUPABASE_ANON_KEY,
+    staffPhone: String(env.SJ_STAFF_PHONE ?? '').trim(),
     staffEmail: String(env.SJ_STAFF_EMAIL ?? '').trim(),
     staffPassword: String(env.SJ_STAFF_PASSWORD ?? ''),
     dryRun,
+    workerName: parseWorkerName(env.WORKER_NAME, hostname()),
     pollIntervalMs: parsePositiveInt(env.POLL_INTERVAL_MS, 15000),
     otpTimeoutMs: parsePositiveInt(env.OTP_TIMEOUT_MS, 180000),
     otpPollMs: parsePositiveInt(env.OTP_POLL_MS, 2000),
@@ -135,23 +197,48 @@ export function loadConfig(
     headless: parseBool(env.KB_HEADLESS, false),
     loginId: String(env.KB_LOGIN_ID ?? '').trim(),
     loginPassword: String(env.KB_LOGIN_PASSWORD ?? ''),
-    signatureFile: resolveFrom(baseDir, env.KB_SIGNATURE_FILE ?? '', './signature.png'),
-    fontPath: resolve(repoRoot, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf')
+    loginBirth: String(env.KB_LOGIN_BIRTH ?? '').trim(),
+    faxMode,
+    enfax: {
+      loginId: String(env.ENFAX_LOGIN_ID ?? '').trim(),
+      loginPassword: String(env.ENFAX_LOGIN_PASSWORD ?? ''),
+      senderNumber: enfaxSenderNumber,
+      chromeProfileDir: resolveFrom(baseDir, env.ENFAX_CHROME_PROFILE_DIR ?? '', DEFAULT_ENFAX_CHROME_PROFILE_DIR),
+      // 기본 true — [팩스보내기]는 사람이 화면에서 확인 후 직접 누른다.
+      confirmBeforeSend: parseBool(env.ENFAX_CONFIRM_BEFORE_SEND, true)
+    },
+    fontPath: resolve(repoRoot, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf'),
+    insurers
   }
 }
 
 /** 로그에 안전하게 보여 줄 설정 요약 (비밀값 없음). */
 export function describeConfig(cfg: WorkerConfig): string {
+  const enfax = cfg.enfax
+  const enfaxSummary =
+    cfg.faxMode === 'enfax'
+      ? [
+          `엔팩스ID=${enfax.loginId ? '설정됨' : '미설정'}`,
+          `엔팩스비밀번호=${enfax.loginPassword ? '설정됨(마스킹)' : '미설정'}`,
+          `엔팩스발신번호=${enfax.senderNumber}`,
+          `엔팩스발송확인=${enfax.confirmBeforeSend ? '사람 확인 후 직접 클릭(기본)' : '자동 클릭'}`
+        ]
+      : []
   return [
     `DRY_RUN=${cfg.dryRun ? 'true (제출·팩스·상태변경 안 함)' : 'false (실제 실행!)'}`,
+    `PC이름=${cfg.workerName}`,
     `poll=${cfg.pollIntervalMs}ms`,
     `flow=${cfg.flowPath}`,
     `download=${cfg.downloadDir}`,
     `browser=${cfg.browserChannel}${cfg.headless ? ' (headless)' : ''}`,
+    `팩스모드=${cfg.faxMode}`,
+    ...enfaxSummary,
     `KB계정ID=${cfg.loginId ? '설정됨' : '미설정'}`,
     `KB인증정보=${cfg.loginPassword ? '설정됨' : '미설정'}`,
-    `SJ계정=${cfg.staffEmail ? '설정됨' : '미설정'}`,
-    `서명파일=${existsSync(cfg.signatureFile) ? '있음' : '없음'}`
+    `KB생년월일=${cfg.loginBirth ? '설정됨' : '미설정'}`,
+    `SJ계정=${cfg.staffPhone ? '설정됨(휴대폰)' : cfg.staffEmail ? '설정됨(이메일)' : '미설정'}`,
+    `SJ인증정보=${cfg.staffPassword ? '설정됨' : '미설정'}`,
+    ...(cfg.insurers ?? []).map((i) => `보험사 ${describeInsurer(i)}`)
   ].join(' · ')
 }
 

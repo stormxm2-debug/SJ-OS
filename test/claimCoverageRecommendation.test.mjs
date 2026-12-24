@@ -210,3 +210,15 @@ test('formatWonAmount — 천 단위 콤마', () => {
   assert.equal(formatWonAmount(123000), '123,000원')
   assert.equal(formatWonAmount(0), '0원')
 })
+
+test('buildClaimRecommendationsFromCompanies — Step 4 워크스페이스의 analysisCompanies 로 같은 추천을 만든다', () => {
+  const companies = [
+    { name: '삼성화재', items: [{ coverage: '실손의료비', amount: 120000 }] },
+    { name: '현대해상', items: [{ coverage: '골절수술비', amount: '500000' }] }
+  ]
+  const recs = mod.buildClaimRecommendationsFromCompanies(companies)
+  assert.deepEqual(recommendedInsurerNames(recs), ['삼성화재', '현대해상'])
+  assert.equal(recs.length, 2)
+  assert.equal(mod.buildClaimRecommendationsFromCompanies(null).length, 0)
+  assert.equal(mod.buildClaimRecommendationsFromCompanies([]).length, 0)
+})

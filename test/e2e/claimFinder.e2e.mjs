@@ -53,11 +53,20 @@ const records = [
 // 현재 고객 상관없이 보이도록 customerName 공란. 암진단비(현재금액>0) → 진단비 담보 1건.
 const analyses = [{ id: 'ca1', customerName: '', updatedAt: '2026-10-01', policies: [{ insurer: '가상화재' }], coverages: [{ label: '암진단비', current: 20000000 }] }]
 
+// PR B 초간단 개편: 보장분석·보관함은 <details>로 접혀 있으니 테스트에서 펼쳐 둔다.
+async function openDetails(page, testid) {
+  await page.evaluate((id) => {
+    const d = document.querySelector(`[data-testid=${id}]`)
+    if (d && !d.open) d.open = true
+  }, testid)
+}
+
 // 실데이터 경로로 결과 생성(DEMO 제거됨): 고객 선택 → 동의 → 진료기록 → 보장분석+확인 → 분석.
 async function analyzeRecord(page, cust = 'A', rec = 'rA') {
   await page.selectOption('[data-testid=customer-select]', cust)
   await page.check('[data-testid=consent]')
   await page.selectOption('[data-testid=record-select]', rec)
+  await openDetails(page, 'advanced-materials')
   await page.selectOption('[data-testid=analysis-select]', 'ca1')
   await page.check('[data-testid=analysis-confirm]')
   await page.click('[data-testid=analyze]')
@@ -257,6 +266,7 @@ test('저장→이력 목록→불러오기: 결과·검토메모 복원 + 중�
   assert.equal(await page.locator('[data-testid=review-note]').first().inputValue(), '', '새 분석은 검토 메모가 비어 있어야 함')
 
   // 저장 이력 새로고침 → 현재 고객 목록에 항목 존재 → 불러오기
+  await openDetails(page, 'history-details')
   await page.click('[data-testid=history-refresh]')
   await page.waitForTimeout(100)
   const loadBtns = page.locator('[data-testid=history-customer-list] [data-testid=history-load]')
@@ -284,6 +294,7 @@ test('저장 이력: 동의 전 현재고객 목록 비표시 + DEMO 저장분�
   await page.waitForTimeout(100)
   const body = await page.textContent('[data-testid=history]')
   assert.ok(body.includes('동의'), '동의 전에는 현재고객 저장 목록 비표시 안내')
+  await openDetails(page, 'history-details')
   await page.click('[data-testid=history-refresh]')
   await page.waitForTimeout(100)
   assert.equal(await page.$('[data-testid=history-demo-list]'), null, 'DEMO 이력 목록 UI 자체가 없음')

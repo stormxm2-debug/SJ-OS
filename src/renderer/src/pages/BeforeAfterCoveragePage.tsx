@@ -10,8 +10,14 @@ import { silsonDetail } from '@renderer/services/commercial/coverageGrid'
 import { isSilsonGen } from '@renderer/services/commercial/silsonTerms'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp, Save, UserRound, FolderOpen, Trash2, RotateCcw } from 'lucide-react'
+import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp, Save, UserRound, FolderOpen, Trash2, RotateCcw, FileSignature, FileSpreadsheet } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
+import CoverageNextSteps, { HubCustomerChip, ProposalWorkspaceLoader } from '@renderer/components/coverage/CoverageNextSteps'
+import { useNavigation } from '@renderer/navigation/NavigationContext'
+import { addProposalFiles } from '@renderer/services/commercial/proposalWorkspaceStore'
+import { setPlanRequestPrefill } from '@renderer/services/commercial/planRequestPrefill'
+import { COVERAGE_GROUPS, amountPresetsFor, type CoverageItem as PlanCoverageItem } from '@renderer/services/commercial/planRequestService'
+import { getHubCustomer, setHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 import { listCustomers } from '@renderer/services/commercial/customerService'
 import type { CustomerRecord } from '@shared/commercial/models'
@@ -92,8 +98,28 @@ const SPLIT_TAB_NOTE: Record<string, string> = {
 /** 회사별 안 색(이전은 회색 고정). */
 const PLAN_COLORS = ['#4f46e5', '#0891b2', '#d97706', '#be185d', '#059669', '#7c3aed', '#b45309', '#0f766e']
 
+/** 보장분석표 카테고리 → 설계 요청서 특약 그룹(COVERAGE_GROUPS.category) */
+const BA_TO_PLAN_CATEGORY: Record<string, string> = {
+  사망: '사망',
+  후유장해: '사망',
+  암진단: '암 진단비',
+  유사암: '암 진단비',
+  항암치료: '암 진단비',
+  뇌혈관진단: '뇌 진단비',
+  심장진단: '심장',
+  입원비: '입원비',
+  수술비: '수술비',
+  암수술입원: '암 수술비',
+  상해골절: '골절',
+  실손의료비: '실손의료비',
+  배상책임: '일배책',
+  운전자: '운전자',
+  치아: '치아'
+}
+
 const rid = (): string => `d-${Date.now()}-${Math.floor(Math.random() * 1e6)}`
 export default function BeforeAfterCoveragePage(): JSX.Element {
+  const { navigate } = useNavigation()
   const [items, setItems] = useState<Item[]>([])
   // 실비 칸을 누르면 뜨는 약관 상세 창
   const [silsonModal, setSilsonModal] = useState<{ entries: SilsonEntry[]; initial: number } | null>(null)
@@ -146,7 +172,23 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     setCustomerName(c.name)
     setCustQuery(c.name)
     setCustOpen(false)
+    setHubCustomer(c)
   }
+
+  // 보험 허브 "작업 고객" 과 양방향 동기화 — 다른 도구에서 고른 고객이 이어지고, 여기서 고른 고객도 허브에 남는다.
+  useEffect(() => {
+    const apply = (c: CustomerRecord): void => {
+      setCustomerId(c.id)
+      setCustomerName(c.name)
+      setCustQuery(c.name)
+    }
+    const hub = getHubCustomer()
+    if (hub) apply(hub)
+    return subscribeHubCustomer((c) => {
+      if (c) apply(c)
+      else setCustomerId(undefined)
+    })
+  }, [])
 
   // 저장된 분석 다시 열기 — AnalysisDoc[] → Item[](status:'done')로 복원
   const loadSaved = (s: SavedBAAnalysis): void => {
@@ -192,6 +234,19 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     // 보장분석표(KB 등)는 보통 '기존 보험' 자료라 이전(기존)으로 먼저 골라 둔다
     const guessKind = (f: File): Kind => (/보장\s*분석|kb/i.test(f.name) ? 'before' : 'after')
     setItems((prev) => [...prev, ...ok.map((file) => ({ id: rid(), file, kind: guessKind(file), status: 'pending' as const }))])
+    // 제안서 PDF 는 허브 공용 저장소에도 남긴다 — 제안서 담보 합산·최저가 복합설계에서 다시 올리지 않고 쓴다.
+    addProposalFiles(ok, '보장분석표')
+  }
+  /** 다른 화면에서 이미 올린 제안서를 공용 저장소에서 불러온다(이미 올린 파일은 건너뛴다). */
+  const loadWorkspaceFiles = (files: File[]): void => {
+    const have = new Set(items.map((it) => `${it.file.name}::${it.file.size}::${it.file.lastModified}`))
+    const fresh = files.filter((f) => !have.has(`${f.name}::${f.size}::${f.lastModified}`))
+    if (fresh.length === 0) {
+      setNote('이미 올려 둔 제안서입니다.')
+      return
+    }
+    addFiles(fresh)
+    setFilesOpen(true)
   }
   const setKind = (id: string, kind: Kind): void => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, kind } : it)))
   // 판독 도중 취소 — 지금 읽는 파일의 요청을 끊는다(잘못 올린 파일). 지운 파일은 순서에서 건너뛴다.
@@ -329,6 +384,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     setFilesOpen(false)
     setResultTab('grid')
     setOpenKinds(null)
+    setHubCustomer(null)
   }
   /** 전체 초기화 버튼 — 물어본 뒤 올린 파일·결과·고객 선택을 모두 비운다 (고객에 저장해 둔 분석은 지우지 않는다) */
   const confirmResetAll = (): void => {
@@ -398,6 +454,38 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   }
 
   const pendingCount = items.filter((it) => it.status === 'pending' || it.status === 'error').length
+
+  /** 보장분석표 결과 → 설계 요청서로 보내기 (고객·부족 보장·AI 총평 요약을 프리필). */
+  const sendPlanRequest = (): void => {
+    const matchedCustomer = customers.find((c) => c.id === customerId) ?? getHubCustomer() ?? undefined
+    const planCats: string[] = []
+    for (const r of removed) {
+      const mapped = BA_TO_PLAN_CATEGORY[r.category]
+      if (mapped && !planCats.includes(mapped)) planCats.push(mapped)
+    }
+    const coverages: PlanCoverageItem[] = []
+    for (const cat of planCats) {
+      const g = COVERAGE_GROUPS.find((x) => x.category === cat)
+      if (g) coverages.push({ name: g.items[0], amount: amountPresetsFor(cat).defaultAmount, category: cat })
+    }
+    const lines: string[] = []
+    const nm = customerName.trim()
+    lines.push(`보장분석표(이전→이후) 기준 설계 요청${nm ? ` — ${nm}` : ''}`)
+    lines.push(`현재 월 ${fmtWon(ba.beforePremium)} → 이후 월 ${fmtWon(ba.afterPremium)} (${premiumDiff <= 0 ? '절감' : '증가'} ${fmtWon(Math.abs(premiumDiff))})`)
+    if (removed.length > 0) lines.push(`이후 제안서에 없는 보장: ${removed.map((r) => r.category).join(', ')}`)
+    if (added.length > 0) lines.push(`새로 채워진 보장: ${added.map((r) => r.category).join(', ')}`)
+    if (verdict?.summary) lines.push(`AI 총평: ${verdict.summary}`)
+    if (verdict?.recommendation) lines.push(`추천: ${verdict.recommendation}`)
+    setPlanRequestPrefill({
+      customer: matchedCustomer,
+      insuranceKind: '종합건강보험',
+      coverages,
+      extraRequest: lines.join('\n'),
+      includeMedical: Boolean(matchedCustomer?.medicalHistory),
+      medicalNotes: matchedCustomer?.medicalHistory ?? undefined
+    })
+    navigate({ name: 'plan-request' })
+  }
 
   // 막대그래프·변화강조용 파생값
   const rowsVis = useMemo(() => ba.rows.filter((r) => !SPLIT_TAB_NOTE[r.category]).map((r) => ({ row: r, beforeSum: rowSums(r).before, afterSum: rowSums(r).after })), [ba])
@@ -1145,24 +1233,30 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     <div className="space-y-4">
       {/* 헤더 */}
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
-            <ArrowRightLeft className="h-5 w-5 text-[#2272eb]" />
-          </span>
-          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">보장분석표 — 이전→이후</h1>
-          <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">기존 보험 → 바꾼 뒤</span>
-          {customerName.trim() ? <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[11.5px] font-bold text-[#334155]">{customerName.trim()} 고객님</span> : null}
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
+                <ArrowRightLeft className="h-5 w-5 text-[#2272eb]" />
+              </span>
+              <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">보장분석표 — 이전→이후</h1>
+              <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">기존 보험 → 바꾼 뒤</span>
+              {customerName.trim() ? <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[11.5px] font-bold text-[#334155]">{customerName.trim()} 고객님</span> : null}
+              <HubCustomerChip />
+            </div>
+            <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">
+              {onFiles ? '기존 보험 증권과 새로 가입할 제안서를 올리면 AI가 담보를 읽어 한 장의 표로 비교합니다.' : TAB_INFO[tab].hint}
+            </p>
+          </div>
+          {hasResult ? null : resetButton}
         </div>
-        <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">
-          {onFiles ? '기존 보험 증권과 새로 가입할 제안서를 올리면 AI가 담보를 읽어 한 장의 표로 비교합니다.' : TAB_INFO[tab].hint}
-        </p>
       </div>
       {fromDraft && !hasResult ? <DraftNotice onReset={resetAll} onClose={() => setFromDraft(false)} /> : null}
       {silsonModal ? <SilsonTermsModal entries={silsonModal.entries} initial={silsonModal.initial} onClose={() => setSilsonModal(null)} /> : null}
       {hasResult ? tabBar : null}
       {onFiles ? (
       <>
-      <Card icon={<ArrowRightLeft className="h-4 w-4 text-[#2272eb]" />} action={hasResult ? undefined : resetButton}>
+      <Card>
         <div className="space-y-3 p-1">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative w-full sm:max-w-xs">
@@ -1206,6 +1300,8 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               기존 보험 = <b className="text-[#475569]">이전</b> · 새로 가입시킬 제안서 = <b className="text-[#1b64da]">이후</b> 로 지정하세요. 이후를 여러 회사 올리면 <b className="text-[#1b64da]">회사별로 따로</b> 비교합니다.
             </span>
           </div>
+
+          <ProposalWorkspaceLoader onLoad={loadWorkspaceFiles} />
 
           <FileDropZone onFiles={addFiles} accept="application/pdf,image/*" multiple dropLabel="여기에 제안서·증권 PDF를 놓으세요">
             <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-[#cbd5e1] bg-[#f8fafc] py-7 text-center hover:border-[#2272eb] hover:bg-[#e8f3ff]">
@@ -1278,12 +1374,12 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
             </div>
           ) : null}
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => void analyze()}
               disabled={analyzing || pendingCount === 0}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-6 py-3 text-[15px] font-extrabold text-white shadow-[0_2px_10px_rgba(34,114,235,0.22)] hover:brightness-110 disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] disabled:shadow-none"
             >
               {analyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {analyzing ? '판독 중…' : `AI 보장분석 (${pendingCount}건)`}
             </button>
@@ -1515,6 +1611,33 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
 
           {tab === 'detail' ? overviewCard : null}
         </>
+      ) : null}
+
+      {hasResult ? (
+        <CoverageNextSteps
+          note="이 보장분석 결과를 그대로 다음 단계로 넘깁니다. 고객·부족 보장은 프리필로 전달됩니다."
+          steps={[
+            {
+              label: '첫 상담 증권분석',
+              icon: <Sparkles className="h-4 w-4" />,
+              onClick: () => navigate({ name: 'insurance-analysis' }),
+              testId: 'next-insurance-analysis'
+            },
+            {
+              label: '담보 합산·입원금 표',
+              icon: <FileSpreadsheet className="h-4 w-4" />,
+              onClick: () => navigate({ name: 'hospital-coverage' }),
+              testId: 'next-hospital-coverage'
+            },
+            {
+              label: '설계 요청서 보내기',
+              icon: <FileSignature className="h-4 w-4" />,
+              primary: true,
+              onClick: sendPlanRequest,
+              testId: 'next-plan-request'
+            }
+          ]}
+        />
       ) : null}
     </div>
   )

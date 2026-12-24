@@ -80,6 +80,7 @@ import BirthdayPage from '@renderer/pages/BirthdayPage'
 import StatsReportPage from '@renderer/pages/StatsReportPage'
 import ContentStudioPage from '@renderer/pages/ContentStudioPage'
 import FcQuickToolsPage from '@renderer/pages/FcQuickToolsPage'
+import ClaimFormPage from '@renderer/pages/ClaimFormPage'
 import TrainingStudioPage from '@renderer/pages/TrainingStudioPage'
 import KnowledgeBriefingPage from '@renderer/pages/KnowledgeBriefingPage'
 import FamilyCaregiverPage from '@renderer/pages/FamilyCaregiverPage'
@@ -177,6 +178,8 @@ export default function Router(): JSX.Element {
       return <ComboDesignPage />
     case 'claim-assistant':
       return <InsuranceClaimAssistantPage />
+    case 'claim-form':
+      return <ClaimFormPage />
     case 'exemptions':
       return <ExemptionsPage />
     case 'wiki':

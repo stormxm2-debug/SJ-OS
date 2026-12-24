@@ -1,95 +1,133 @@
-import DraftNotice from '@renderer/components/system/DraftNotice'
-import { useDraft } from '@renderer/services/draft/draftStore'
-import { inferInsurerFromFileName, birthToYYMMDD } from '@renderer/services/insurance-claim/claimFormDefaults'
-import { normalizeInsurerName } from '@shared/insurance/insurerName'
-import ClaimInsurerPicker from '@renderer/components/insurance-claim/ClaimInsurerPicker'
-import ClaimBasicInfoCard, { type ClaimBasicInfoValues } from '@renderer/components/insurance-claim/ClaimBasicInfoCard'
-import ClaimStepBar, { ClaimStepHeading } from '@renderer/components/insurance-claim/ClaimStepBar'
-import ClaimDocsStep from '@renderer/components/insurance-claim/ClaimDocsStep'
-import ClaimExportCard from '@renderer/components/insurance-claim/ClaimExportCard'
-import { Field, NfcInput, claimInputCls } from '@renderer/components/insurance-claim/ClaimTextFields'
+import { useClaimWorkspace, getClaimWorkspaceState } from '@renderer/services/insurance-claim/claimWorkspaceStore'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
-  applyClaimWorkspaceDraft,
-  claimDraftFromWorkspace,
-  consumeClaimFormTabRequest,
-  getClaimWorkspaceState,
-  isClaimWorkspaceDraftEmpty,
-  patchClaimBasicInfo,
-  pickClaimCustomer,
-  resetClaimWorkspace,
-  setClaimInsurerDirect,
-  setClaimRrnBack,
-  setClaimWorkspaceStep,
-  toggleClaimInsurer,
-  useClaimWorkspace,
-  type ClaimWorkspaceDraft
-} from '@renderer/services/insurance-claim/claimWorkspaceStore'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ChevronDown, ClipboardCheck, Coins, FileSignature, Loader2, ChevronRight, AlertTriangle, CheckCircle2, HelpCircle, Upload } from 'lucide-react'
-import type { CustomerRecord } from '@shared/commercial/models'
-import { useSession } from '@renderer/navigation/SessionContext'
+  ArrowRight,
+  ClipboardCheck,
+  Loader2,
+  ChevronRight,
+  AlertTriangle,
+  CheckCircle2,
+  HelpCircle,
+  FileSignature,
+  Copy,
+  Check,
+  Table2
+} from 'lucide-react'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { listHealthRecords, healthProductLabel, type HealthRecordRequest } from '@renderer/services/commercial/healthRecordService'
 import { buildCareRecords } from '@renderer/services/health-record/careWorkspace'
-import { buildDisclosureReport, DISCLOSURE_STATUS_LABEL, type DisclosureStatus } from '@renderer/services/health-record/disclosureCheck'
-import { listInsurerFax, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
-import { listCustomers } from '@renderer/services/commercial/customerService'
-import { isAdminRole, isBackOffice } from '@renderer/navigation/roleAccess'
 import {
-  listClaimForms,
-  uploadClaimForm,
-  downloadClaimForm,
-  saveClaimFormTemplate,
-  type InsurerClaimForm
-} from '@renderer/services/insurance-claim/claimFormLibrary'
-import { buildClaimFormItemsForForm, findClaimForm } from '@renderer/services/insurance-claim/claimFormFill'
-
-/** 작성 중인 청구서 임시 저장 내용 — 비민감 항목만(claimWorkspaceStore.ClaimWorkspaceDraft). */
-type ClaimDraft = ClaimWorkspaceDraft
-
-const PdfFillEditor = lazy(() => import('@renderer/components/files/PdfFillEditor'))
+  buildDisclosureReport,
+  type DisclosureHit,
+  type DisclosureQuestion,
+  type DisclosureReport,
+  type DisclosureStatus
+} from '@renderer/services/health-record/disclosureCheck'
+import { copyText } from '@renderer/services/share/clipboard'
 
 /**
- * 설계사 1분 도구 — 제일 귀찮은 3가지를 한 화면에.
- *  ① 고지의무 정리: 조회해 둔 진료내역을 알릴의무 문항별(3개월·1년·5년·중대질병)로 자동 분류
- *  ② 숨은 보험금 찾기: 진료내역 × 보장분석 대조(보험금 발굴·청구비서로 연결)
- *  ③ 보험금 청구서: 보험사 공식 양식(등록된 PDF)에 고객 정보를 채움 — 미등록 보험사는 공통 양식. 접수 팩스번호 표시
+ * 고지의무 정리 — 인수·심사 ④ (라우트 `fc-tools`).
+ *
+ * 2026-12-23 전격 개편(PR 3): 예전 ②·③ 탭을 정리하고 ① 고지의무 정리만 남겼다.
+ * 2026-12-24 초간단 개편(PR B): 초보 FC도 3초 만에 읽도록
+ *   - 상단 4개 큰 숫자 요약 카드(3개월 · 1년 · 5년 · 중대질병) — 누르면 그 구간만 필터
+ *   - 기본은 한눈에 표 뷰(기간 · 날짜 · 병원 · 병명/진료내용 · 고지 여부) + 큰 예/아니오 판정 배지
+ *   - [고객 설명용 고지 요약 복사] 원클릭(카톡 문구 자동 생성)
  * 흰 카드 + 진한 글자(고정 hex) — CLAUDE.md 색상 규칙.
  */
-
-type Tab = 'disclosure' | 'hidden' | 'form'
 
 const STATUS_STYLE: Record<DisclosureStatus, string> = {
   need: 'bg-[#ffe4e6] text-[#be123c] border-[#fda4af]',
   check: 'bg-[#fef3c7] text-[#92400e] border-[#fcd34d]',
   none: 'bg-[#d1fae5] text-[#065f46] border-[#6ee7b7]'
 }
+const STATUS_PLAIN_LABEL: Record<DisclosureStatus, string> = {
+  need: '고지 필요',
+  check: '확인 필요',
+  none: '해당 없음'
+}
+/** 예/아니오 판정 — 초보 FC가 바로 읽는 한 단어 */
+const STATUS_YESNO: Record<DisclosureStatus, string> = {
+  need: '예',
+  check: '확인',
+  none: '아니오'
+}
 const inputCls =
   'w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[15px] text-[#0e1e3a] outline-none focus:border-[#2272eb]'
 
+type QuestionId = DisclosureQuestion['id']
+
+const CARD_META: Record<QuestionId, { short: string; sub: string }> = {
+  q3m: { short: '3개월', sub: '진단·치료·입원·수술·투약' },
+  q1y: { short: '1년', sub: '추가검사(재검사)' },
+  q5y: { short: '5년', sub: '입원·수술·7일 이상 치료' },
+  q5yMajor: { short: '중대질병', sub: '암·고혈압·당뇨 등' }
+}
+
 const dotDate = (ymd: string): string => (/^\d{8}$/.test(ymd) ? `${ymd.slice(0, 4)}.${ymd.slice(4, 6)}.${ymd.slice(6)}` : ymd || '날짜 미확인')
 
+/** 표 한 줄 — 문항별 hit 또는 "해당 없음" 줄(아니오). */
+interface TableRow {
+  key: string
+  period: string
+  date: string
+  hospital: string
+  disease: string
+  detail: string
+  status: DisclosureStatus
+}
+
+function rowsOf(questions: DisclosureQuestion[]): TableRow[] {
+  const rows: TableRow[] = []
+  for (const q of questions) {
+    const period = CARD_META[q.id].short
+    if (q.hits.length === 0) {
+      rows.push({ key: `${q.id}:none`, period, date: '—', hospital: '—', disease: '해당 내역 없음', detail: q.detail, status: 'none' })
+      continue
+    }
+    q.hits.forEach((h: DisclosureHit) => {
+      rows.push({
+        key: h.key,
+        period,
+        date: dotDate(h.date),
+        hospital: h.hospital,
+        disease: h.disease,
+        detail: h.reason,
+        status: h.status
+      })
+    })
+  }
+  return rows
+}
+
+/** 카톡으로 그대로 보내는 고객 설명용 고지 요약 문구. */
+function buildSummaryText(report: DisclosureReport, customerName: string): string {
+  const lines: string[] = []
+  lines.push(`[고지의무 정리 요약] ${customerName ? `${customerName} 고객님` : '고객님'}`)
+  lines.push('')
+  for (const q of report.questions) {
+    const label = STATUS_PLAIN_LABEL[q.status]
+    lines.push(`■ ${q.title} — ${label}${q.hits.length > 0 ? ` (${q.hits.length}건)` : ''}`)
+    for (const h of q.hits.slice(0, 10)) {
+      lines.push(`  · ${dotDate(h.date)} ${h.hospital} / ${h.disease} (${h.reason})`)
+    }
+    if (q.hits.length > 10) lines.push(`  · 그 외 ${q.hits.length - 10}건`)
+  }
+  lines.push('')
+  lines.push(`※ 심평원 진료내역 ${report.totalRecords}건 기준 참고용 정리입니다. 최종 고지는 청약서 문항과 함께 확인해 주세요.`)
+  if (report.undatedCount > 0) lines.push(`※ 날짜를 읽지 못한 기록 ${report.undatedCount}건은 기간 판정에서 빠졌으니 직접 확인해 주세요.`)
+  return lines.join('\n')
+}
+
 export default function FcQuickToolsPage(): JSX.Element {
-  // 새로고침해도 보던 탭으로 돌아오게 한다.
-  const { session: tabSession } = useSession()
+  const { navigate } = useNavigation()
   const ws = useClaimWorkspace()
-  // 청구비서 결과의 [이 결과로 청구서 만들기 →] 요청이 있으면 ③ 보험금 청구서(form) 탭으로 바로 연다.
-  const [tab, setTab] = useState<Tab>(() => (getClaimWorkspaceState().formTabRequested > 0 ? 'form' : 'disclosure'))
-  const skipDraftTabRestore = useRef(getClaimWorkspaceState().formTabRequested > 0)
-  useDraft<Tab>('fc-tools-tab', tabSession.id, tab, (t) => {
-    if (skipDraftTabRestore.current) {
-      skipDraftTabRestore.current = false
-      return
-    }
-    setTab(t)
-  })
+
+  // 예전 링크·흐름(청구서 작성 요청)으로 이 화면에 들어오면 ③ 보험금 청구 독립 화면으로 자연스럽게 이어 준다.
   useEffect(() => {
-    if (ws.formTabRequested > 0) {
-      skipDraftTabRestore.current = false
-      setTab('form')
-      consumeClaimFormTabRequest()
-    }
-  }, [ws.formTabRequested])
+    if (getClaimWorkspaceState().formTabRequested > 0) navigate({ name: 'claim-form' })
+  }, [ws.formTabRequested, navigate])
+
   return (
     <div className="space-y-4 text-[#0e1e3a]">
       <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
@@ -97,46 +135,47 @@ export default function FcQuickToolsPage(): JSX.Element {
           <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
             <ClipboardCheck className="h-5 w-5 text-[#2272eb]" />
           </span>
-          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">청구서·고지의무 도구</h1>
-          <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">고지의무 · 숨은 보험금 · 청구서</span>
+          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">④ 고지의무 정리</h1>
+          <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">인수·심사 ④</span>
         </div>
-        <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">고객을 고르면 1분 안에 정리됩니다. 결과는 참고용이며 최종 판단은 약관·보험사 기준을 따릅니다.</p>
-      </div>
-      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-[#f1f5f9] p-1">
-        {([
-          ['disclosure', '① 고지의무 정리', ClipboardCheck],
-          ['hidden', '② 숨은 보험금', Coins],
-          ['form', '③ 보험금 청구서', FileSignature]
-        ] as [Tab, string, typeof Coins][]).map(([t, label, Icon]) => (
+        <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">
+          조회해 둔 심평원 진료내역을 알릴의무 문항별로 자동 정리합니다. 결과는 참고용이며 최종 고지 판단은 청약서 문항과 약관·보험사 기준을 따릅니다.
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
-            key={t}
             type="button"
-            onClick={() => setTab(t)}
-            className={[
-              'flex items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-[13.5px] font-bold transition sm:text-[14.5px]',
-              tab === t ? 'bg-white text-[#2272eb] shadow-[0_1px_3px_rgba(15,23,42,0.08)]' : 'text-[#64748b] hover:text-[#0e1e3a]'
-            ].join(' ')}
+            onClick={() => navigate({ name: 'claim-form' })}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff] px-3.5 py-2 text-[13.5px] font-bold text-[#1957c2] hover:border-[#2272eb]"
           >
-            <Icon className="h-4 w-4 shrink-0" /> {label}
+            <FileSignature className="h-4 w-4" /> ③ 보험금 청구로 <ArrowRight className="h-3.5 w-3.5" />
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => navigate({ name: 'claim-finder' })}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3.5 py-2 text-[13.5px] font-bold text-[#334155] hover:border-[#2272eb]"
+          >
+            ① 보험금 발굴로 <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
-      {tab === 'disclosure' ? <DisclosureTab /> : tab === 'hidden' ? <HiddenClaimTab /> : <ClaimFormTab />}
+      <DisclosureTab />
     </div>
   )
 }
 
-function Panel({ children }: { children: ReactNode }): JSX.Element {
-  return <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-5 text-[#0e1e3a]">{children}</div>
+function Panel({ children, className = '' }: { children: ReactNode; className?: string }): JSX.Element {
+  return <div className={['rounded-[22px] border border-[#e2e8f0] bg-white p-5 text-[#0e1e3a]', className].join(' ')}>{children}</div>
 }
 
 /* ─────────────── ① 고지의무 정리 ─────────────── */
 
-function DisclosureTab(): JSX.Element {
+export function DisclosureTab(): JSX.Element {
   const { navigate } = useNavigation()
   const [loading, setLoading] = useState(true)
   const [records, setRecords] = useState<HealthRecordRequest[]>([])
   const [pickId, setPickId] = useState('')
+  const [filter, setFilter] = useState<QuestionId | 'ALL'>('ALL')
+  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     void listHealthRecords().then((res) => {
@@ -149,6 +188,15 @@ function DisclosureTab(): JSX.Element {
 
   const picked = records.find((r) => r.id === pickId)
   const report = useMemo(() => (picked?.result ? buildDisclosureReport(buildCareRecords(picked.result)) : null), [picked])
+
+  const onCopy = (): void => {
+    if (!report) return
+    void copyText(buildSummaryText(report, picked?.customerName ?? '')).then((ok) => {
+      if (!ok) return
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 2000)
+    })
+  }
 
   if (loading) {
     return (
@@ -171,447 +219,181 @@ function DisclosureTab(): JSX.Element {
             onClick={() => navigate({ name: 'health-record' })}
             className="mt-3 inline-flex items-center gap-1 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[15px] font-bold text-white hover:brightness-110"
           >
-            진료내역 조회하러 가기 
+            진료내역 조회하러 가기
           </button>
         </div>
       </Panel>
     )
   }
 
+  const questions = report?.questions ?? []
+  const filteredQuestions = filter === 'ALL' ? questions : questions.filter((q) => q.id === filter)
+  const rows = rowsOf(filteredQuestions)
+  const needCount = questions.filter((q) => q.status === 'need').length
+  const checkCount = questions.filter((q) => q.status === 'check').length
+  const overall: DisclosureStatus = needCount > 0 ? 'need' : checkCount > 0 ? 'check' : 'none'
+  const totalHits = questions.reduce((s, q) => s + q.hits.length, 0)
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      {/* 진료내역 선택 + 복사 */}
       <Panel>
-        <label className="mb-1 block text-[13.5px] font-bold text-[#475569]">진료내역 선택 (내가 조회한 고객)</label>
-        <select value={pickId} onChange={(e) => setPickId(e.target.value)} className={inputCls}>
-          {records.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.customerName || '이름 없음'} · {healthProductLabel(r.product)} · {new Date(r.createdAt).toLocaleDateString('ko-KR')}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1">
+            <label className="mb-1 block text-[13.5px] font-bold text-[#475569]">진료내역 선택 (내가 조회한 고객)</label>
+            <select value={pickId} onChange={(e) => setPickId(e.target.value)} className={inputCls} data-testid="disclosure-record-select">
+              {records.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.customerName || '이름 없음'} · {healthProductLabel(r.product)} · {new Date(r.createdAt).toLocaleDateString('ko-KR')}
+                </option>
+              ))}
+            </select>
+          </div>
+          {report ? (
+            <button
+              type="button"
+              onClick={onCopy}
+              data-testid="disclosure-copy-summary"
+              className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14.5px] font-extrabold text-white shadow-[0_2px_10px_rgba(34,114,235,0.22)] hover:brightness-110"
+            >
+              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              {copied ? '복사됨!' : '고객 설명용 고지 요약 복사'}
+            </button>
+          ) : null}
+        </div>
+
+        {/* 4개 큰 숫자 요약 카드 — 누르면 해당 구간만 필터 */}
         {report ? (
-          <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-            {(['need', 'check', 'none'] as DisclosureStatus[]).map((s) => (
-              <div key={s} className={['rounded-xl border px-2 py-2', STATUS_STYLE[s]].join(' ')}>
-                <div className="text-[12.5px] font-bold">{DISCLOSURE_STATUS_LABEL[s]}</div>
-                <div className="text-lg font-black">{report.questions.filter((q) => q.status === s).length}문항</div>
-              </div>
-            ))}
+          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4" data-testid="disclosure-summary-cards">
+            {questions.map((q) => {
+              const meta = CARD_META[q.id]
+              const active = filter === q.id
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => setFilter((cur) => (cur === q.id ? 'ALL' : q.id))}
+                  aria-pressed={active}
+                  data-testid={`disclosure-card-${q.id}`}
+                  className={[
+                    'rounded-2xl border-2 px-3.5 py-3 text-left transition',
+                    active
+                      ? 'border-[#2272eb] bg-[#f5f9ff] ring-2 ring-[#bfdbfe]'
+                      : 'border-[#e2e8f0] bg-white hover:border-[#93c5fd] hover:bg-[#f8fbff]'
+                  ].join(' ')}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[16px] font-extrabold text-[#0e1e3a]">{meta.short}</span>
+                    {active ? <span className="rounded-full bg-[#2272eb] px-1.5 py-0.5 text-[10px] font-bold text-white">필터됨</span> : null}
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-1">
+                    <span className="text-[34px] font-black leading-none tabular-nums text-[#0e1e3a]">{q.hits.length}</span>
+                    <span className="text-[14px] font-bold text-[#475569]">건</span>
+                  </div>
+                  <span
+                    className={[
+                      'mt-2 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[13px] font-extrabold',
+                      STATUS_STYLE[q.status]
+                    ].join(' ')}
+                  >
+                    {q.status === 'need' ? <AlertTriangle className="h-3.5 w-3.5" /> : q.status === 'check' ? <HelpCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                    {STATUS_YESNO[q.status]} · {STATUS_PLAIN_LABEL[q.status]}
+                  </span>
+                  <div className="mt-1.5 text-[11px] leading-4 text-[#64748b]">{meta.sub}</div>
+                </button>
+              )
+            })}
           </div>
         ) : null}
       </Panel>
 
-      {report
-        ? report.questions.map((q) => (
-            <Panel key={q.id}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[15px] font-extrabold text-[#0e1e3a]">{q.title}</div>
-                  <div className="mt-0.5 text-[13.5px] text-[#475569]">{q.detail}</div>
-                </div>
-                <span className={['inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[13.5px] font-extrabold', STATUS_STYLE[q.status]].join(' ')}>
-                  {q.status === 'need' ? <AlertTriangle className="h-3.5 w-3.5" /> : q.status === 'check' ? <HelpCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                  {DISCLOSURE_STATUS_LABEL[q.status]}
-                </span>
-              </div>
-              {q.hits.length > 0 ? (
-                <div className="mt-2.5 space-y-1.5">
-                  {q.hits.map((h) => (
-                    <div key={h.key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2 text-[14.5px]">
-                      <span className={['shrink-0 rounded-full border px-1.5 py-0.5 text-[12px] font-bold', STATUS_STYLE[h.status]].join(' ')}>
-                        {DISCLOSURE_STATUS_LABEL[h.status]}
-                      </span>
-                      <span className="shrink-0 font-bold tabular-nums text-[#0e1e3a]">{dotDate(h.date)}</span>
-                      <span className="min-w-0 flex-1 break-words font-semibold text-[#0e1e3a]">{h.disease}</span>
-                      <span className="basis-full text-[13.5px] text-[#475569] sm:basis-auto">
-                        {h.hospital} · <b className="text-[#334155]">{h.reason}</b>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-2 text-[13.5px] text-[#64748b]">이 문항에 해당하는 진료내역이 없습니다.</p>
-              )}
-            </Panel>
-          ))
-        : null}
-
+      {/* 한눈에 표 뷰 */}
       {report ? (
-        <div className="rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-3 text-[13.5px] leading-5 text-[#92400e]">
-          <b>꼭 확인하세요.</b> 이 정리는 심평원 진료내역 {report.totalRecords}건을 기준으로 한 <b>고지 판단 참고용</b>입니다. 최종 고지는 청약서 문항과 대조해
-          고객과 함께 확정하세요. 비급여 진료·건강검진 소견·심평원에 없는 기록은 잡히지 않고, 보험사·상품마다 문항이 다를 수 있습니다.
-          {report.undatedCount > 0 ? ` 날짜를 읽지 못한 기록 ${report.undatedCount}건은 기간 판정에서 빠졌으니 직접 확인이 필요합니다.` : ''}
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-/* ─────────────── ② 숨은 보험금 찾기 ─────────────── */
-
-function HiddenClaimTab(): JSX.Element {
-  const { navigate } = useNavigation()
-  const steps: { title: string; desc: string; cta: string; view: 'health-record' | 'claim-finder' | 'claim-assistant' }[] = [
-    { title: '1. 진료내역 준비', desc: '심평원 진료내역을 간편인증으로 조회합니다. (수술·입원·통원 기록)', cta: '고객 건강기록', view: 'health-record' },
-    { title: '2. 진료내역 × 보장분석 대조', desc: '진료기록과 가입 담보·약관을 대조해 청구 검토 후보와 부족 서류를 찾습니다.', cta: '보험금 발굴 열기', view: 'claim-finder' },
-    { title: '3. 서류 올려서 예상 보험금', desc: '증권·약관·병원서류를 올리면 회사별·담보별 예상 보험금과 숨은 청구를 정리합니다.', cta: '청구비서 열기', view: 'claim-assistant' }
-  ]
-  return (
-    <div className="space-y-3">
-      <Panel>
-        <div className="text-[15px] font-extrabold text-[#0e1e3a]">고객도 모르고 나도 놓치던 보험금</div>
-        <p className="mt-1 text-[14.5px] leading-6 text-[#334155]">수술이 몇 종인지, 입원이 며칠인지 — 진료내역과 가입 보장을 대조해 청구 검토 대상을 찾아 줍니다.</p>
-      </Panel>
-      {steps.map((s) => (
-        <Panel key={s.title}>
+        <Panel>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <div className="text-[14px] font-bold text-[#0e1e3a]">{s.title}</div>
-              <div className="mt-0.5 text-[13.5px] text-[#475569]">{s.desc}</div>
+            <div className="flex items-center gap-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e8f3ff]">
+                <Table2 className="h-4 w-4 text-[#2272eb]" />
+              </span>
+              <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">한눈에 보기</h2>
+              <span className="text-[12px] font-semibold text-[#64748b]">
+                {filter === 'ALL' ? `전체 ${totalHits}건` : `${CARD_META[filter].short} ${questions.find((q) => q.id === filter)?.hits.length ?? 0}건`}
+              </span>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate({ name: s.view })}
-              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#2272eb] px-3.5 py-2 text-[14.5px] font-bold text-white hover:brightness-110"
+            <span
+              className={[
+                'inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[14px] font-black',
+                STATUS_STYLE[overall]
+              ].join(' ')}
+              data-testid="disclosure-overall-badge"
             >
-              {s.cta} <ChevronRight className="h-4 w-4" />
-            </button>
+              {overall === 'need' ? <AlertTriangle className="h-4 w-4" /> : overall === 'check' ? <HelpCircle className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+              {overall === 'none' ? '고지할 내역 없음' : `${STATUS_PLAIN_LABEL[overall]} ${needCount > 0 ? needCount : checkCount}개 문항`}
+            </span>
+          </div>
+
+          {filter !== 'ALL' ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff] px-3 py-2 text-[13px] text-[#1957c2]">
+              <span className="font-bold">‘{CARD_META[filter].short}’ 구간만 보고 있습니다.</span>
+              <button
+                type="button"
+                onClick={() => setFilter('ALL')}
+                className="rounded-lg border border-[#93c5fd] bg-white px-2.5 py-1 text-[12.5px] font-bold text-[#1957c2] hover:border-[#2272eb]"
+              >
+                전체 보기
+              </button>
+            </div>
+          ) : null}
+
+          <div className="mt-3 overflow-x-auto rounded-xl border border-[#e2e8f0]">
+            <table className="w-full min-w-[680px] border-collapse text-left text-[13.5px]" data-testid="disclosure-table">
+              <thead>
+                <tr className="bg-[#f8fafc] text-[12.5px] font-bold text-[#475569]">
+                  <th className="whitespace-nowrap border-b border-[#e2e8f0] px-3 py-2.5">기간</th>
+                  <th className="whitespace-nowrap border-b border-[#e2e8f0] px-3 py-2.5">날짜</th>
+                  <th className="whitespace-nowrap border-b border-[#e2e8f0] px-3 py-2.5">병원</th>
+                  <th className="border-b border-[#e2e8f0] px-3 py-2.5">병명 / 진료내용</th>
+                  <th className="whitespace-nowrap border-b border-[#e2e8f0] px-3 py-2.5 text-center">고지 여부</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.key} className="align-top hover:bg-[#f8fbff]">
+                    <td className="whitespace-nowrap border-b border-[#f1f5f9] px-3 py-2.5">
+                      <span className="rounded-full bg-[#e8f3ff] px-2 py-0.5 text-[12px] font-bold text-[#1b64da]">{row.period}</span>
+                    </td>
+                    <td className="whitespace-nowrap border-b border-[#f1f5f9] px-3 py-2.5 font-bold tabular-nums text-[#0e1e3a]">{row.date}</td>
+                    <td className="border-b border-[#f1f5f9] px-3 py-2.5 text-[#334155]">{row.hospital}</td>
+                    <td className="border-b border-[#f1f5f9] px-3 py-2.5">
+                      <div className="font-bold text-[#0e1e3a]">{row.disease}</div>
+                      <div className="mt-0.5 text-[12.5px] text-[#64748b]">{row.detail}</div>
+                    </td>
+                    <td className="whitespace-nowrap border-b border-[#f1f5f9] px-3 py-2.5 text-center">
+                      <span
+                        className={[
+                          'inline-flex min-w-[64px] items-center justify-center gap-1 rounded-full border-2 px-2.5 py-1 text-[14px] font-black',
+                          STATUS_STYLE[row.status]
+                        ].join(' ')}
+                      >
+                        {row.status === 'need' ? <AlertTriangle className="h-3.5 w-3.5" /> : row.status === 'check' ? <HelpCircle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                        {STATUS_YESNO[row.status]}
+                      </span>
+                      <div className={['mt-0.5 text-[11px] font-semibold', row.status === 'need' ? 'text-[#be123c]' : row.status === 'check' ? 'text-[#92400e]' : 'text-[#065f46]'].join(' ')}>
+                        {STATUS_PLAIN_LABEL[row.status]}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-3 rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-3 text-[13.5px] leading-5 text-[#92400e]">
+            <b>꼭 확인하세요.</b> 이 정리는 심평원 진료내역 {report.totalRecords}건을 기준으로 한 <b>고지 판단 참고용</b>입니다. 최종 고지는 청약서 문항과 대조해
+            고객과 함께 확정하세요. 비급여 진료·건강검진 소견·심평원에 없는 기록은 잡히지 않고, 보험사·상품마다 문항이 다를 수 있습니다.
+            {report.undatedCount > 0 ? ` 날짜를 읽지 못한 기록 ${report.undatedCount}건은 기간 판정에서 빠졌으니 직접 확인이 필요합니다.` : ''}
           </div>
         </Panel>
-      ))}
-      <div className="rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-3 text-[13.5px] leading-5 text-[#92400e]">
-        결과는 <b>청구 검토 후보</b>이며 지급 확정이 아닙니다. 실제 지급 여부와 금액은 보험사 심사로 결정됩니다.
-      </div>
-    </div>
-  )
-}
-
-/* ─────────────── ③ 보험금 청구서 ─────────────── */
-
-// Field · hasSplitJamo · NfcInput · NfcTextarea(PR #490 한글 IME 핫픽스 포함)는
-// ClaimTextFields.tsx 로 꺼내 Step 1 카드(ClaimBasicInfoCard)와 함께 재사용한다.
-
-function ClaimFormTab(): JSX.Element {
-  const { session } = useSession()
-  const { navigate } = useNavigation()
-  const ws = useClaimWorkspace()
-  const basic = ws.basicInfo
-  const picked = ws.selectedInsurers
-  const insurer = ws.insurer
-  const step = ws.step
-  const [faxList, setFaxList] = useState<InsurerFax[]>([])
-  const [customers, setCustomers] = useState<CustomerRecord[]>([])
-
-  // 보험사별 공식 양식(등록된 PDF)
-  const canManageForms = isAdminRole(session.role) || isBackOffice(session.role)
-  const [forms, setForms] = useState<InsurerClaimForm[]>([])
-  const [formBusy, setFormBusy] = useState(false)
-  const [formNote, setFormNote] = useState<string | undefined>()
-  const [editing, setEditing] = useState<{ form: InsurerClaimForm; data: ArrayBuffer } | null>(null)
-  const uploadRef = useRef<HTMLInputElement>(null)
-  const [dragOver, setDragOver] = useState(false)
-  const [fromDraft, setFromDraft] = useState(false)
-  const loadForms = (): void => void listClaimForms().then(setForms)
-
-  useEffect(() => {
-    void listInsurerFax().then((r) => setFaxList(r.items))
-    void listCustomers({ mineOnly: true }).then((r) => setCustomers(r.customers))
-    loadForms()
-  }, [])
-
-  // 비민감 항목만 기존 localStorage 초안(fc-tools-claim)으로 왕복한다.
-  // 주민 뒷자리(rrnBack)·서명(signatureDataUrl)·첨부 서류(attachedFiles)는 메모리 전용이라 초안에 넣지 않는다.
-  // 청구비서의 [이 결과로 청구서 만들기 →] 로 막 들어온 경우에는 방금 넣은 결과를 옛 초안으로 덮지 않게 복원을 한 번 건넌다.
-  const skipDraftRestoreOnce = useRef(getClaimWorkspaceState().formTabRequested > 0)
-  const claimDraft = claimDraftFromWorkspace(ws)
-  const claimDraftEmpty = isClaimWorkspaceDraftEmpty(claimDraft)
-  useDraft<ClaimDraft>('fc-tools-claim', session.id, claimDraftEmpty ? null : claimDraft, (d) => {
-    if (skipDraftRestoreOnce.current) {
-      skipDraftRestoreOnce.current = false
-      return
-    }
-    applyClaimWorkspaceDraft(d)
-    setFromDraft(true)
-  })
-  const resetClaim = (): void => {
-    resetClaimWorkspace()
-    setFromDraft(false)
-  }
-
-  const norm = (n: string): string => n.replace(/\s/g, '')
-  const findFax = (name: string): InsurerFax | undefined => {
-    const key = norm(name)
-    if (!key) return undefined
-    return faxList.find((f) => norm(f.insurer) === key) ?? faxList.find((f) => norm(f.insurer).includes(key) || key.includes(norm(f.insurer)))
-  }
-  const findForm = (name: string): InsurerClaimForm | undefined => findClaimForm(forms, name)
-  // 보험사 이름이 팩스 목록과 맞으면 접수 팩스번호를 같이 띄운다.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const fax = useMemo(() => findFax(insurer), [insurer, faxList])
-
-  // 이번에 뽑을 보험사: 여러 개 체크했으면 그 목록, 아니면 입력한 한 곳
-  const targets = useMemo(() => (picked.length > 0 ? picked : insurer.trim() ? [insurer.trim()] : []), [picked, insurer])
-
-  // 생년월일에서 주민번호 앞 6자리(YYMMDD)를 만든다. 뒷자리 7자리가 있으면 14자 전체를 채운다.
-  const birth6 = useMemo(() => birthToYYMMDD(basic.insuredBirth) ?? '', [basic.insuredBirth])
-  const rrnFull = birth6 && ws.rrnBack.length === 7 ? `${birth6}-${ws.rrnBack}` : birth6
-
-  // 공식 양식에 눌러서 넣을 값 (키는 양식 자동 배치 템플릿과 공유)
-  const presets = useMemo(
-    () => [
-      { key: 'insuredName', label: '성명', value: basic.insuredName },
-      { key: 'insuredBirth', label: '생년월일', value: basic.insuredBirth.replace(/-/g, '.') },
-      { key: 'insuredRrn', label: '주민번호', value: rrnFull },
-      { key: 'insuredPhone', label: '연락처', value: basic.insuredPhone },
-      { key: 'policyNo', label: '증권번호', value: basic.policyNo },
-      { key: 'accidentDate', label: '사고일', value: basic.accidentDate.replace(/-/g, '.') },
-      { key: 'hospital', label: '병원명', value: basic.hospital },
-      { key: 'diagnosis', label: '진단명', value: basic.diagnosis },
-      { key: 'detail', label: '사고경위', value: basic.detail },
-      { key: 'bank', label: '은행', value: basic.bank },
-      { key: 'account', label: '계좌번호', value: basic.account },
-      { key: 'accountHolder', label: '예금주', value: basic.accountHolder || basic.insuredName },
-      { key: 'claimDate', label: '청구일', value: basic.claimDate.replace(/-/g, '.') }
-    ],
-    [basic, rrnFull]
-  )
-  // 공식 양식 자동 채움 공통 옵션 — 동의 V체크·서명(메모리 전용, 공용 저장소에서 읽음)
-  const claimFillOpts = { consentChecks: ws.consentChecked, signatureDataUrl: ws.signatureDataUrl }
-
-  const openOfficial = async (form: InsurerClaimForm | undefined): Promise<void> => {
-    if (!form || formBusy) return
-    setFormBusy(true)
-    setFormNote(undefined)
-    const res = await downloadClaimForm(form)
-    setFormBusy(false)
-    if (!res.ok || !res.data) {
-      setFormNote(res.error ?? '양식 파일을 불러오지 못했습니다.')
-      return
-    }
-    setEditing({ form, data: res.data })
-  }
-
-  // 공식 양식 PDF 등록 — 여러 개를 한 번에(드래그 포함). 파일 이름에서 보험사를 찾고,
-  // 못 찾으면 한 개일 때만 입력한 보험사로 등록한다.
-  const onUploadForms = async (list: FileList | File[] | null | undefined): Promise<void> => {
-    const files = Array.from(list ?? [])
-    if (files.length === 0 || formBusy) return
-    setFormBusy(true)
-    const known = faxList.map((f) => f.insurer)
-    const done: string[] = []
-    const failed: string[] = []
-    for (const file of files) {
-      const target = inferInsurerFromFileName(file.name, known) ?? (files.length === 1 ? insurer.trim() : '')
-      if (!target) {
-        failed.push(`${file.name} (파일 이름에 보험사 이름이 없습니다)`)
-        continue
-      }
-      const res = await uploadClaimForm(target, file)
-      if (res.ok) done.push(target)
-      else failed.push(`${file.name} (${res.error ?? '등록 실패'})`)
-    }
-    setFormBusy(false)
-    if (uploadRef.current) uploadRef.current.value = ''
-    setFormNote([done.length ? `등록 완료: ${done.join(', ')}` : '', failed.length ? `등록 안 됨: ${failed.join(' / ')}` : ''].filter(Boolean).join(' · '))
-    if (done.length) {
-      loadForms()
-      if (!insurer.trim()) setClaimInsurerDirect(done[0])
-    }
-  }
-
-  const pickCustomer = (id: string): void => {
-    const c = customers.find((x) => x.id === id)
-    if (c) pickClaimCustomer(c)
-  }
-
-  const basicValues: ClaimBasicInfoValues = {
-    custQuery: basic.custQuery,
-    insuredName: basic.insuredName,
-    insuredBirth: basic.insuredBirth,
-    rrnBack: ws.rrnBack,
-    insuredPhone: basic.insuredPhone,
-    accidentDate: basic.accidentDate,
-    hospital: basic.hospital,
-    diagnosis: basic.diagnosis,
-    detail: basic.detail,
-    bank: basic.bank,
-    account: basic.account,
-    accountHolder: basic.accountHolder,
-    policyNo: basic.policyNo,
-    claimDate: basic.claimDate
-  }
-  const handleBasicChange = (patch: Partial<ClaimBasicInfoValues>): void => {
-    const { rrnBack, ...rest } = patch
-    if (rrnBack !== undefined) setClaimRrnBack(rrnBack)
-    if (Object.keys(rest).length > 0) patchClaimBasicInfo(rest)
-  }
-
-  const prevBtnCls =
-    'inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-4 py-2.5 text-[14.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] sm:w-auto'
-  const nextBtnCls =
-    'inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-5 py-3 text-[15px] font-extrabold text-white hover:brightness-110 sm:w-auto'
-
-  // 관리자 전용 — 공식 양식 PDF 등록(Step 4 카드 하단 접힘 안에 들어간다)
-  const adminSection = canManageForms ? (
-    <details className="group mt-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]">
-      <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-[13.5px] font-bold text-[#334155] [&::-webkit-details-marker]:hidden">
-        <span>
-          관리자: 공식 양식 PDF 등록 <span className="font-semibold text-[#64748b]">— 청구서 PDF를 끌어다 놓거나 파일 선택 (여러 개 가능)</span>
-        </span>
-        <ChevronDown className="h-4 w-4 shrink-0 text-[#64748b] transition-transform group-open:rotate-180" aria-hidden="true" />
-      </summary>
-      <div className="border-t border-[#e2e8f0] px-3 py-3">
-        <div
-          onDragOver={(e) => {
-            e.preventDefault()
-            setDragOver(true)
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => {
-            e.preventDefault()
-            setDragOver(false)
-            void onUploadForms(e.dataTransfer.files)
-          }}
-          className={['rounded-xl border-2 border-dashed px-3 py-3 text-center', dragOver ? 'border-[#2272eb] bg-[#dbeafe]' : 'border-[#cbd5e1] bg-white'].join(' ')}
-        >
-          <input ref={uploadRef} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => void onUploadForms(e.target.files)} />
-          <p className="text-[13.5px] font-semibold text-[#334155]">공식 양식 PDF를 여기로 끌어다 놓으세요 (여러 개 가능)</p>
-          <p className="mt-0.5 text-[12.5px] text-[#64748b]">
-            파일 이름에 보험사 이름이 있으면 자동으로 그 보험사 양식으로 등록됩니다. 예) 삼성화재_청구서.pdf
-          </p>
-          <button
-            type="button"
-            onClick={() => uploadRef.current?.click()}
-            disabled={formBusy}
-            className="mt-2 inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-3 py-1.5 text-[13.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-50"
-          >
-            {formBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} {formBusy ? '등록 중…' : '파일 선택'}
-          </button>
-        </div>
-      </div>
-    </details>
-  ) : null
-
-  return (
-    <div className="space-y-3 text-[#0e1e3a]">
-      {fromDraft ? <DraftNotice onReset={resetClaim} onClose={() => setFromDraft(false)} /> : null}
-
-      <ClaimStepBar step={step} onStepChange={setClaimWorkspaceStep} customerName={basic.insuredName} insurerCount={targets.length} />
-
-      {step === 1 ? (
-        <ClaimBasicInfoCard
-          values={basicValues}
-          onChange={handleBasicChange}
-          customers={customers}
-          onPickCustomer={pickCustomer}
-          onNext={() => setClaimWorkspaceStep(2)}
-        />
-      ) : null}
-
-      {step === 2 ? (
-        <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5" aria-label="보험사 선택">
-          <ClaimStepHeading
-            step={2}
-            title="보험사 선택"
-            desc="여러 곳 선택할 수 있습니다. 고른 보험사는 위 ‘선택된 보험사’ 칩에 고정되고, 칩을 누르면 바로 해제됩니다."
-          />
-          <ClaimInsurerPicker
-            className="mt-3"
-            forms={forms.map((f) => f.insurer)}
-            faxes={faxList.map((f) => f.insurer)}
-            faxDirectory={faxList.map((f) => ({ insurer: f.insurer, fax: f.fax, label: f.label }))}
-            picked={picked}
-            current={insurer}
-            onToggle={toggleClaimInsurer}
-            directInput={
-              <Field
-                label="보험사 * (목록에 없으면 직접 입력)"
-                hint="목록에 없는 보험사명을 직접 적으면 그 이름이 현재 보험사가 됩니다. 두 곳 이상 체크한 상태에서는 체크가 유지됩니다."
-              >
-                <NfcInput
-                  list="fc-tools-insurers"
-                  value={insurer}
-                  onValue={setClaimInsurerDirect}
-                  placeholder="예) 삼성화재"
-                  className={claimInputCls}
-                />
-                <datalist id="fc-tools-insurers">
-                  {faxList.map((f) => (
-                    <option key={f.id} value={f.insurer} />
-                  ))}
-                </datalist>
-              </Field>
-            }
-          />
-          <div
-            className={[
-              'mt-3 rounded-xl border px-3 py-2 text-[14.5px] font-semibold',
-              fax ? 'border-[#6ee7b7] bg-[#d1fae5] text-[#065f46]' : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'
-            ].join(' ')}
-          >
-            {fax ? `📠 ${fax.insurer} 접수 팩스 ${fax.fax}${fax.label ? ` (${fax.label})` : ''}` : '보험사를 고르면 등록된 접수 팩스번호가 여기 뜹니다.'}
-          </div>
-          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <button type="button" onClick={() => setClaimWorkspaceStep(1)} className={prevBtnCls}>
-              <ArrowLeft className="h-4 w-4" /> 이전
-            </button>
-            <button type="button" onClick={() => setClaimWorkspaceStep(3)} className={nextBtnCls}>
-              다음: 서류·AI 분석 →
-            </button>
-          </div>
-        </section>
-      ) : null}
-
-      {step === 3 ? (
-        <ClaimDocsStep
-          onAnalyze={() => navigate({ name: 'claim-assistant' })}
-          onSkip={() => setClaimWorkspaceStep(4)}
-          onPrev={() => setClaimWorkspaceStep(2)}
-        />
-      ) : null}
-
-      {step === 4 ? (
-        <ClaimExportCard
-          forms={forms}
-          faxList={faxList}
-          canManageForms={canManageForms}
-          formBusy={formBusy}
-          formNote={formNote}
-          onOpenForm={(form) => void openOfficial(form)}
-          onPrev={() => setClaimWorkspaceStep(2)}
-          onGoToStep1={() => setClaimWorkspaceStep(1)}
-          adminSection={adminSection}
-        />
-      ) : null}
-
-      {editing ? (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 text-[15px] text-white">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> 양식을 여는 중…
-            </div>
-          }
-        >
-          <PdfFillEditor
-            fileName={`${editing.form.insurer}_청구서_${basic.insuredName.trim() || '고객'}.pdf`}
-            data={editing.data}
-            presets={presets}
-            initialItems={buildClaimFormItemsForForm(
-              editing.form,
-              // 저장된 위치 우선, 없는 항목은 보험사 기본 위치(예: 삼성화재)로 채운다.
-              Object.fromEntries(presets.map((p) => [p.key, p.value])),
-              claimFillOpts
-            )}
-            onItemsSaved={(items) => {
-              // 템플릿에는 글자 칸 위치만 저장한다 — 서명 이미지(dataUrl)·체크 항목은 절대 저장하지 않는다.
-              void saveClaimFormTemplate(
-                editing.form.id,
-                items.filter((i) => i.kind === 'text' && !i.signatureDataUrl)
-              ).then(loadForms)
-            }}
-            onClose={() => setEditing(null)}
-          />
-        </Suspense>
       ) : null}
     </div>
   )

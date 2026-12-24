@@ -17,7 +17,11 @@ import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
 import { ensureWebPushSubscription, webPushSupported } from '@renderer/services/push/webPush'
 import KbRegistrationConsentPanel from '@renderer/components/customer/KbRegistrationConsentPanel'
-import { isKbNonlifeRegistration } from '@renderer/services/insurance-claim/registrationConsentDefaults'
+import {
+  hasRegistrationConsentInsurer,
+  registrationConsentInsurersFor
+} from '@renderer/services/insurance-claim/registrationConsentDefaults'
+import KbPreConsentStatus from '@renderer/components/customer/KbPreConsentStatus'
 
 /**
  * 총무 상황판 — FC가 고객등록을 저장하면 여기에 카드로 올라온다.
@@ -225,7 +229,7 @@ export default function BackOfficeDeskPage(): JSX.Element {
                 type="button"
                 onClick={() => void connectPush()}
                 disabled={pushBusy}
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-60"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#1d6fe2] px-2.5 py-1 text-[11px] font-bold text-white hover:brightness-110 disabled:opacity-60"
               >
                 {pushBusy ? <Loader2 className="h-3 w-3 animate-spin" /> : null} 다시 연결
               </button>
@@ -303,8 +307,14 @@ export default function BackOfficeDeskPage(): JSX.Element {
                       </span>
                     ))}
                   </div>
-                  {canProcess && isKbNonlifeRegistration(r.insurers) ? (
-                    <KbRegistrationConsentPanel customerId={r.customerId} customerName={r.customerName} />
+                  {canProcess && hasRegistrationConsentInsurer(r.insurers) ? (
+                    <KbRegistrationConsentPanel reg={r} />
+                  ) : null}
+                  {!canProcess && hasRegistrationConsentInsurer(r.insurers) ? (
+                    <KbPreConsentStatus
+                      reg={r}
+                      insurers={registrationConsentInsurersFor(r.insurers).map((i) => i.name)}
+                    />
                   ) : null}
                   {canProcess ? <CustomerInfoBox info={r.customer} /> : null}
                   {r.note && !editing ? (

@@ -23,7 +23,8 @@ import {
   ChevronDown,
   ChevronUp,
   Wallet,
-  FileSignature
+  FileSignature,
+  ArrowRightLeft
 } from 'lucide-react'
 import {
   analyzeCoverage,
@@ -38,6 +39,8 @@ import { listCustomers } from '@renderer/services/commercial/customerService'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
 import { getHubCustomer, setHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
 import InsuranceHubBar from '@renderer/components/insurance-hub/InsuranceHubBar'
+import FirstConsultScriptCards from '@renderer/components/insurance-analysis/FirstConsultScriptCards'
+import { buildFirstConsultCards } from '@renderer/services/insurance-analysis-ai/firstConsultScripts'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
 import { copyText } from '@renderer/services/share/clipboard'
 import { setPlanRequestPrefill } from '@renderer/services/commercial/planRequestPrefill'
@@ -262,41 +265,48 @@ export default function InsuranceAnalysisPage(): JSX.Element {
 
   const stepNow = phase === 'input' ? 1 : phase === 'analyzing' ? 2 : 3
 
+  /** 부족·공백 담보별 화법 3종 카드 — AI scripts 가 없어도 템플릿으로 항상 만들어진다 */
+  const consultCards = useMemo(
+    () => (result ? buildFirstConsultCards({ gaps: result.gaps, categories: result.categories }) : []),
+    [result]
+  )
+
   return (
     <div className="space-y-5">
       <InsuranceHubBar current="insurance-analysis" />
       {/* ── 히어로 ─────────────────────────────────────────────────── */}
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0e1e3a] shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-[#dbe6f5] shadow-sm" style={{ background: 'linear-gradient(135deg, #f5f9ff 0%, #ffffff 100%)' }}>
         <div className="relative px-5 py-6 sm:px-7">
-          <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#c6982f]/15 blur-2xl" />
+          <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-[#dbe6f5]/70 blur-2xl" />
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6c877]/40 bg-[#c6982f]/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#e6c877]">
-              <ShieldCheck className="h-3 w-3" /> AI 부족보장 분석 · Claude
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#c7d7f5] bg-[#e8f1fd] px-2.5 py-1 text-[11px] font-bold tracking-wide text-[#1d4ed8]">
+              <ShieldCheck className="h-3 w-3" /> 첫 상담 증권분석 · Claude
             </span>
             {result && phase === 'result' ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/30 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
                 <BadgeCheck className="h-3 w-3" /> 분석 완료
               </span>
             ) : null}
           </div>
-          <h1 className="mt-3 text-xl font-extrabold text-white sm:text-2xl">AI 부족보장 분석</h1>
-          <p className="mt-1.5 max-w-2xl text-[13px] leading-6" style={{ color: 'rgba(203,213,225,0.92)' }}>
-            고객 <b className="text-[#e6c877]">증권을 올리면</b> AI가 담보를 전부 읽어{' '}
-            <b className="text-[#e6c877]">카테고리별 보장현황·공백·적정성</b>과 <b className="text-white">보완 제안</b>까지 정리합니다.
-            보험금 계산이 아니라 <b className="text-white">"뭐가 부족하고 뭘 제안할까"</b>에 초점을 둡니다.
+          <h1 className="mt-3 text-xl font-extrabold text-[#0f172a] sm:text-2xl">첫 상담 증권분석</h1>
+          <p className="mt-1.5 max-w-2xl text-[13px] leading-6 text-[#475569]">
+            <b className="text-[#1d4ed8]">새 제안서 없이 기존 증권만으로 공백·화법·위험 시나리오 한 번에!</b>{' '}
+            고객 <b className="text-[#1d4ed8]">증권을 올리면</b> AI가 담보를 전부 읽어{' '}
+            <b className="text-[#1d4ed8]">카테고리별 보장현황·공백</b>과, 고객에게 바로 던질 <b className="text-[#0f172a]">🔥 강력한·💬 부드러운 화법</b>,
+            화면으로 보여 줄 <b className="text-[#0f172a]">⚠️ 위험 시나리오</b>까지 정리합니다.
           </p>
           <div className="mt-4 flex items-center gap-2">
             {[
               { n: 1, label: '증권 업로드' },
-              { n: 2, label: 'AI 부족보장 분석' },
-              { n: 3, label: '공백·제안' }
+              { n: 2, label: '첫 상담 증권분석' },
+              { n: 3, label: '공백·화법·시나리오' }
             ].map((s, i) => (
               <div key={s.n} className="flex items-center gap-2">
-                {i > 0 ? <div className="h-px w-4 bg-white/20 sm:w-8" /> : null}
+                {i > 0 ? <div className="h-px w-4 bg-[#dbe6f5] sm:w-8" /> : null}
                 <div
                   className={[
                     'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold',
-                    stepNow >= s.n ? 'bg-[#c6982f] text-[#0e1e3a]' : 'border border-white/20 text-white/50'
+                    stepNow >= s.n ? 'bg-[#1d6fe2] text-white' : 'border border-[#dbe6f5] bg-white/70 text-[#64748b]'
                   ].join(' ')}
                 >
                   <span>{s.n}</span>
@@ -314,7 +324,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
           {disabled ? (
             <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-[13px] leading-6 text-sky-800">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>지금은 AI 부족보장 분석을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요. 계속 안 되면 관리자에게 알려 주세요.</span>
+              <span>지금은 첫 상담 증권분석을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요. 계속 안 되면 관리자에게 알려 주세요.</span>
             </div>
           ) : null}
           {error ? (
@@ -334,7 +344,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
             {customer ? (
               <div className="flex items-center justify-between rounded-xl border border-[#c6982f]/40 bg-[#c6982f]/5 px-3 py-2">
                 <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0e1e3a] text-[12px] font-bold text-[#e6c877]">{customer.name.slice(0, 1)}</span>
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1d6fe2] text-[12px] font-bold text-white">{customer.name.slice(0, 1)}</span>
                   <div>
                     <div className="text-[13px] font-bold text-slate-100">{customer.name}</div>
                     <div className="text-[11px] text-slate-500">{customer.phone ?? ''}</div>
@@ -455,9 +465,9 @@ export default function InsuranceAnalysisPage(): JSX.Element {
             <button
               type="button"
               onClick={() => void run()}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-3 text-sm font-bold text-[#e6c877] shadow-md transition hover:brightness-125"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#1d6fe2] px-4 py-3 text-sm font-bold text-white shadow-[0_2px_10px_rgba(29,111,226,0.25)] transition hover:brightness-110"
             >
-              <ShieldCheck className="h-4 w-4" /> AI 부족보장 분석 시작
+              <ShieldCheck className="h-4 w-4" /> 첫 상담 증권분석 시작
             </button>
             <p className="mt-2 text-center text-[11px] text-slate-500">분석에 30초~1분 정도 걸립니다. 증권은 저장 전까지 서버에 남지 않습니다.</p>
           </div>
@@ -476,25 +486,25 @@ export default function InsuranceAnalysisPage(): JSX.Element {
       {/* ── 3단계: 결과 ──────────────────────────────────────────────── */}
       {phase === 'result' && result ? (
         <>
-          <div className="overflow-hidden rounded-2xl border border-slate-800 bg-[#0e1e3a] shadow-sm">
+          <div className="overflow-hidden rounded-2xl border border-[#dbe6f5] shadow-sm" style={{ background: 'linear-gradient(135deg, #f5f9ff 0%, #ffffff 100%)' }}>
             <div className="relative px-5 py-6 sm:px-7">
-              <div className="pointer-events-none absolute -left-10 -bottom-16 h-44 w-44 rounded-full bg-[#c6982f]/15 blur-2xl" />
+              <div className="pointer-events-none absolute -left-10 -bottom-16 h-44 w-44 rounded-full bg-[#dbe6f5]/70 blur-2xl" />
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6c877]/40 bg-[#c6982f]/15 px-3 py-1 text-[12px] font-bold text-[#e6c877]">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#c7d7f5] bg-[#e8f1fd] px-3 py-1 text-[12px] font-bold text-[#1d4ed8]">
                   <BadgeCheck className="h-3.5 w-3.5" /> 보장 진단
                 </span>
                 {customer ? (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-semibold text-white/80">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#dbe6f5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#475569]">
                     {saveState === 'saving' ? '저장 중…' : saveState === 'saved' ? `${customer.name} 고객 기록에 저장됨` : saveState === 'failed' ? '저장 실패' : customer.name}
                   </span>
                 ) : null}
               </div>
-              <p className="mt-3 max-w-3xl text-[14px] leading-6 text-white">{result.summary}</p>
+              <p className="mt-3 max-w-3xl text-[14px] leading-6 text-[#0f172a]">{result.summary}</p>
               {result.policies.length > 0 ? (
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {result.policies.map((pl, i) => (
-                    <span key={i} className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[11px]" style={{ color: 'rgba(203,213,225,0.9)' }}>
-                      <Wallet className="h-3 w-3 text-[#e6c877]" />
+                    <span key={i} className="inline-flex items-center gap-1 rounded-full border border-[#dbe6f5] bg-white px-2.5 py-1 text-[11px] text-[#475569]">
+                      <Wallet className="h-3 w-3 text-[#1d6fe2]" />
                       {pl.insurer}
                       {pl.product ? ` · ${pl.product}` : ''}
                       {pl.monthlyPremium ? ` · 월 ${won(pl.monthlyPremium)}` : ''}
@@ -551,6 +561,19 @@ export default function InsuranceAnalysisPage(): JSX.Element {
             </div>
           ) : null}
 
+          {/* 공백 담보별 화법 3종 (2026-12-24 PR A) — 강력한 화법 · 부드러운 화법 · 위험 시나리오 */}
+          {consultCards.length > 0 ? (
+            <div className="rounded-2xl border border-slate-800 bg-[#f8fafc] p-4 shadow-sm sm:p-5">
+              <h3 className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-slate-100">
+                <Sparkles className="h-4 w-4 text-[#b0821f]" /> 공백별 고객 화법 3종 — 바로 복사해서 고객에게
+              </h3>
+              <p className="mb-3 mt-1 text-[12px] leading-5 text-slate-500">
+                🔥 강력한 화법 · 💬 부드러운 화법은 [복사]로 카톡에 그대로 붙여 넣고, ⚠️ 경고 카드는 그대로 고객에게 화면으로 보여 주세요.
+              </p>
+              <FirstConsultScriptCards cards={consultCards} />
+            </div>
+          ) : null}
+
           {/* 종합 제안 */}
           {result.recommendation ? (
             <div className="rounded-2xl border border-[#c6982f]/40 bg-gradient-to-r from-[#c6982f]/10 to-transparent p-4 shadow-sm sm:p-5">
@@ -566,7 +589,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
             <div className="rounded-2xl border border-slate-800 bg-white p-4 shadow-sm sm:p-5">
               <div className="mb-2 flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-100">고객 안내문 (카톡용)</h3>
-                <button type="button" onClick={() => void copyMessage()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3 py-1.5 text-xs font-bold text-[#e6c877] hover:brightness-125">
+                <button type="button" onClick={() => void copyMessage()} className="inline-flex items-center gap-1.5 rounded-lg bg-[#1d6fe2] px-3 py-1.5 text-xs font-bold text-white hover:brightness-110">
                   {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                   {copied ? '복사됨' : '복사'}
                 </button>
@@ -593,9 +616,17 @@ export default function InsuranceAnalysisPage(): JSX.Element {
             <button
               type="button"
               onClick={toPlanRequest}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[13px] font-bold text-[#e6c877] shadow-md transition hover:brightness-125"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#1d6fe2] px-4 py-2.5 text-[13px] font-bold text-white shadow-[0_2px_10px_rgba(29,111,226,0.25)] transition hover:brightness-110"
             >
               <FileSignature className="h-4 w-4" /> 부족 보장 설계 요청
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate({ name: 'hospital-coverage' })}
+              data-testid="next-proposal-compare"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff] px-4 py-2.5 text-[13px] font-bold text-[#1b64da] transition hover:border-[#2272eb] hover:bg-[#e8f3ff]"
+            >
+              <ArrowRightLeft className="h-4 w-4" /> 제안서 비교로
             </button>
             <button type="button" onClick={reset} className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-slate-800 bg-white px-4 py-2.5 text-[13px] font-bold text-slate-300 hover:border-[#c6982f]/40">
               <RotateCcw className="h-4 w-4" /> 새 보장분석

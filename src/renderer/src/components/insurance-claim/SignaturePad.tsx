@@ -114,6 +114,13 @@ export default function SignaturePad({
     ctx.stroke()
   }
 
+  // 일부 안드로이드 웹뷰는 pointercancel 없이 touchcancel 로 끊긴다 — 그려 둔 서명은 살리고 입력만 끝낸다.
+  const cancel = (e: React.SyntheticEvent<HTMLCanvasElement>): void => {
+    if (!drawing.current) return
+    e.preventDefault()
+    end()
+  }
+
   const end = (): void => {
     if (!drawing.current) return
     drawing.current = false
@@ -142,11 +149,13 @@ export default function SignaturePad({
           onPointerMove={move}
           onPointerUp={end}
           onPointerCancel={end}
+          onTouchCancel={cancel}
           onPointerLeave={(e) => {
             if (drawing.current && e.buttons === 0) end()
           }}
-          className="block w-full cursor-crosshair touch-none rounded-lg bg-white"
-          style={{ maxWidth: width, aspectRatio: `${width} / ${height}` }}
+          className="block w-full cursor-crosshair touch-none select-none rounded-lg bg-white"
+          // 모바일 터치 드래그(touch-action: none)로 서명하는 동안 페이지·모달이 스크롤되지 않게 한다.
+          style={{ maxWidth: width, aspectRatio: `${width} / ${height}`, touchAction: 'none' }}
         />
         <div className="mt-2 flex items-center justify-between gap-2">
           <span className="inline-flex min-w-0 items-center gap-1 text-[12px] font-bold text-[#475569]">

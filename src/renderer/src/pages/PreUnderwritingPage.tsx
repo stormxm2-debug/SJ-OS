@@ -40,7 +40,7 @@ const GRADE_META: Record<UnderwritingGrade, { label: string; chip: string }> = {
   likely: { label: '대체로 가능 예상', chip: 'border-sky-300/40 bg-sky-400/15 text-sky-300' },
   conditional: { label: '조건부 가능성 (부담보·할증)', chip: 'border-amber-300/40 bg-amber-400/15 text-amber-300' },
   difficult: { label: '거절 가능성 — 대안 검토', chip: 'border-rose-300/40 bg-rose-400/15 text-rose-300' },
-  'info-needed': { label: '정보 부족 — 추가 확인 필요', chip: 'border-white/25 bg-white/10 text-white/80' }
+  'info-needed': { label: '정보 부족 — 추가 확인 필요', chip: 'border-[#dbe6f5] bg-[#f1f5f9] text-[#475569]' }
 }
 
 const VERDICT_CHIP: Record<string, string> = {
@@ -343,8 +343,17 @@ export default function PreUnderwritingPage(): JSX.Element {
   return (
     <div className="space-y-5">
       <InsuranceHubBar current="pre-underwriting" />
+      {/* 정직한 배너 (2026-12-24 PR A): 보험사별 인수지침 데이터가 등록돼야 정확도가 올라간다 */}
+      <div
+        role="note"
+        data-testid="pre-underwriting-data-banner"
+        className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] font-semibold leading-6 text-amber-900"
+      >
+        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+        <span>※ 정확도를 높이려면 보험사별 인수지침 PDF/엑셀 등록이 필요합니다</span>
+      </div>
       {/* ── 히어로 (딥네이비 + 골드) ─────────────────────────────── */}
-      <div className="overflow-hidden rounded-[22px] border border-[#e2e8f0] bg-white">
+      <div className="overflow-hidden rounded-[22px] border border-[#dbe6f5]" style={{ background: 'linear-gradient(135deg, #f5f9ff 0%, #ffffff 100%)' }}>
         <div className="relative px-5 py-6 sm:px-7">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#c7d7f5] bg-[#e8f3ff] px-2.5 py-1 text-[12.5px] font-bold tracking-wide text-[#2272eb]">
@@ -367,11 +376,11 @@ export default function PreUnderwritingPage(): JSX.Element {
               { n: 3, label: '결과 · 대안' }
             ].map((s, i) => (
               <div key={s.n} className="flex items-center gap-2">
-                {i > 0 ? <div className="h-px w-4 bg-[#f1f5f9] sm:w-8" /> : null}
+                {i > 0 ? <div className="h-px w-4 bg-[#dbe6f5] sm:w-8" /> : null}
                 <div
                   className={[
                     'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] font-bold',
-                    stepNow >= s.n ? 'bg-[#2272eb] text-[#0e1e3a]' : 'border border-[#e2e8f0] text-[#64748b]'
+                    stepNow >= s.n ? 'bg-[#1d6fe2] text-white' : 'border border-[#dbe6f5] bg-white/70 text-[#64748b]'
                   ].join(' ')}
                 >
                   <span>{s.n}</span>
@@ -622,7 +631,7 @@ export default function PreUnderwritingPage(): JSX.Element {
             <button
               type="button"
               onClick={() => void run()}
-              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-3 text-[15px] font-bold text-[#2272eb] shadow-md transition hover:brightness-125"
+              className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#1d6fe2] px-4 py-3 text-[15px] font-bold text-white shadow-[0_2px_10px_rgba(29,111,226,0.25)] transition hover:brightness-110"
             >
                AI 사전심사 시작
             </button>
@@ -644,7 +653,7 @@ export default function PreUnderwritingPage(): JSX.Element {
       {phase === 'result' && result ? (
         <>
           {/* 종합 결과 (딥네이비 카드) */}
-          <div className="overflow-hidden rounded-[22px] border border-[#e2e8f0] bg-white">
+          <div className="overflow-hidden rounded-[22px] border border-[#dbe6f5]" style={{ background: 'linear-gradient(135deg, #f5f9ff 0%, #ffffff 100%)' }}>
             <div className="relative px-5 py-6 sm:px-7">
               <div className="flex flex-wrap items-center gap-2">
                 <span className={['inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13.5px] font-bold', GRADE_META[result.overallGrade].chip].join(' ')}>
@@ -791,7 +800,7 @@ export default function PreUnderwritingPage(): JSX.Element {
             <button
               type="button"
               onClick={toPlanRequest}
-              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] px-4 py-2.5 text-[14.5px] font-bold text-[#2272eb] shadow-md transition hover:brightness-125"
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#1d6fe2] px-4 py-2.5 text-[14.5px] font-bold text-white shadow-[0_2px_10px_rgba(29,111,226,0.25)] transition hover:brightness-110"
             >
                이 조건으로 설계 요청
             </button>

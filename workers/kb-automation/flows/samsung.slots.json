@@ -1,0 +1,113 @@
+{
+  "insurer": "삼성화재",
+  "key": "삼성손해",
+  "slug": "samsung",
+  "pages": 3,
+  "slots": [
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8524,
+      "yf": 0.3849,
+      "sizePt": 14.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8525,
+      "yf": 0.457,
+      "sizePt": 14.0
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8524,
+      "yf": 0.5532,
+      "sizePt": 14.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8524,
+      "yf": 0.1068,
+      "sizePt": 14.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8524,
+      "yf": 0.1768,
+      "sizePt": 14.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8525,
+      "yf": 0.257,
+      "sizePt": 14.0
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8524,
+      "yf": 0.6947,
+      "sizePt": 14.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 2,
+      "kind": "check",
+      "xf": 0.8524,
+      "yf": 0.2765,
+      "sizePt": 14.1
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 2,
+      "kind": "check",
+      "xf": 0.8524,
+      "yf": 0.4233,
+      "sizePt": 14.1
+    },
+    {
+      "fieldKey": "registrationYYYY",
+      "page": 2,
+      "kind": "text",
+      "xf": 0.7227,
+      "yf": 0.9071,
+      "sizePt": 9
+    },
+    {
+      "fieldKey": "registrationMM",
+      "page": 2,
+      "kind": "text",
+      "xf": 0.7709,
+      "yf": 0.9071,
+      "sizePt": 9
+    },
+    {
+      "fieldKey": "registrationDD",
+      "page": 2,
+      "kind": "text",
+      "xf": 0.8276,
+      "yf": 0.9071,
+      "sizePt": 9
+    },
+    {
+      "fieldKey": "signature",
+      "page": 2,
+      "kind": "signature",
+      "xf": 0.2778,
+      "yf": 0.888,
+      "widthF": 0.1556,
+      "heightF": 0.0502
+    }
+  ]
+}

@@ -116,7 +116,7 @@ const ANALYZE_SYSTEM = [
   '{"summary":"고객 보장 현황 한 줄 요약 (예: 실손·암은 있으나 뇌·심장·후유장해가 비어 있음)",',
   '"policies":[{"insurer":"보험사명","product":"상품명(보이면)","monthlyPremium":"월납 보험료 숫자(원, 보이면) 또는 null"}],',
   '"categories":[{"category":"사망|진단비|입원|수술|실손|후유장해|배상책임|소득보장|연금|저축","current":"현재 가입 요약 (예: 암진단비 3천만·뇌졸중 2천만)","adequacy":"sufficient|partial|insufficient|none","note":"판단 근거 1문장(60자 이내)"}],',
-  '"gaps":[{"title":"보장 공백 제목 (예: 뇌혈관 진단비 미가입)","severity":"high|medium|low","why":"왜 필요한지 — 리스크·통계 근거 1문장","suggestion":"보완 제안 (담보·대략 가입금액 방향)"}],',
+  '"gaps":[{"title":"보장 공백 제목 (예: 뇌혈관 진단비 미가입)","severity":"high|medium|low","why":"왜 필요한지 — 리스크·통계 근거 1문장","suggestion":"보완 제안 (담보·대략 가입금액 방향)","scripts":{"headline":"이 보장이 없으면 심각해지는 상황을 한 줄로 요약한 큰 제목(25자 이내)","strong":"🔥 강력한 화법 — 직설적·위기감을 환기하는 고객 발화 1~2문장(존댓말)","soft":"💬 부드러운 화법 — 공감형·부담을 낮춘 고객 발화 1~2문장(존댓말)","scenario":"⚠️ 이 보장이 없으면 심각해지는 상황 — 실제 치료·간병·소득 공백 시나리오 2~3문장(고객에게 화면으로 그대로 보여 줄 글)","action":"권장 보완 방향 1문장 (담보·대략 가입금액)"}}],',
   '"recommendation":"FC가 고객에게 제안할 종합 방향 2~3문장 (우선순위 순).",',
   '"customerMessage":"고객에게 카톡으로 보낼 존댓말 안내문 3~5문장 — 현재 보장 요약, 핵심 공백, 다음 상담 제안. 확정적 단정·불안 조성 금지.",',
   '"cautions":["FC 주의사항 (각 70자 이내)"]}',
@@ -127,7 +127,8 @@ const ANALYZE_SYSTEM = [
   '3) 적정성 판정은 일반적 권장 수준 대비 상대적으로 (예: 암진단비 3천만은 partial, 실손 있음은 대체로 sufficient). 나이·성별·직업 프로필이 주어지면 반영.',
   '4) gaps는 severity 높은 순으로 최대 6개. 실제 리스크가 큰 공백(뇌·심장·후유장해·간병 등) 우선.',
   '5) 불안을 부추기지 말고 사실 기반으로. 상품 추천은 담보 종류·방향까지만(특정 상품명 강매 금지).',
-  '6) 간결하게(응답이 잘리지 않도록): note 60자, gaps.why/suggestion 각 80자 이내. 모두 한국어.'
+  '6) 간결하게(응답이 잘리지 않도록): note 60자, gaps.why/suggestion 각 80자 이내. 모두 한국어.',
+  '7) gaps 각각에 scripts 를 반드시 넣을 것 — 첫 상담에서 FC가 고객에게 바로 던지는 말과, 고객에게 화면으로 보여 줄 위험 시나리오. strong 은 직설적·위기감 환기, soft 는 공감형·부담 낮게. 특정 상품명 강매·과도한 불안 조성은 금지하되 사실에 근거해 구체적으로(각 120자 안팎).'
 ].join('\n')
 
 Deno.serve(async (req: Request): Promise<Response> => {
@@ -195,7 +196,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const extra = String(body.extraNotes ?? '').trim()
   content.push({ type: 'text', text: `위 ${idx}개 증권을 판독해 현재 보장을 분석하고, 보장 공백과 보완 제안을 JSON으로 작성하세요.${extra ? ` (설계사 메모: ${extra.slice(0, 500)})` : ''}` })
 
-  const res = await callClaude(apiKey, ANALYZE_SYSTEM, content, 10000)
+  // gaps[].scripts(첫 상담 화법·위험 시나리오)까지 포함해 잘리지 않도록 12000토큰.
+  const res = await callClaude(apiKey, ANALYZE_SYSTEM, content, 12000)
   if (!res.ok) return json({ success: false, error: res.error }, 502)
   const parsed = parseJson(res.text ?? '')
   if (!parsed || !Array.isArray(parsed.categories)) {

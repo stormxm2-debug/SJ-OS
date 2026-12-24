@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Search, ChevronDown, ChevronRight, Loader2, AlertTriangle, Plus, Trash2, X } from 'lucide-react'
+import { Search, ChevronDown, ChevronRight, Loader2, AlertTriangle, Plus, Trash2, X, ShieldQuestion, FileSignature } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
+import CoverageNextSteps from '@renderer/components/coverage/CoverageNextSteps'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { isAdminRole } from '@renderer/navigation/roleAccess'
+import { setUnderwritingPrefill } from '@renderer/services/underwriting-ai/underwritingPrefill'
+import { setPlanRequestPrefill } from '@renderer/services/commercial/planRequestPrefill'
 import {
   listUnderwriting,
   addDisease,
@@ -17,6 +20,7 @@ import {
 } from '@renderer/services/underwriting/underwritingService'
 import { getHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
 import InsuranceHubBar from '@renderer/components/insurance-hub/InsuranceHubBar'
+import HubModeSwitch, { UNDERWRITING_MODE_OPTIONS } from '@renderer/components/coverage/HubModeSwitch'
 
 /**
  * 예외질병 인수 가이드 — 질병을 검색하면 12개 보험사별 인수 기준(표준인수/유병자플랜/
@@ -59,7 +63,7 @@ interface CellEdit {
 
 export default function UnderwritingGuidePage(): JSX.Element {
   const { session } = useSession()
-  const { route } = useNavigation()
+  const { route, navigate } = useNavigation()
   const admin = isAdminRole(session.role)
   // 고객 병력 매칭 칩에서 넘어올 때 검색어가 프리필된다.
   const prefillQ = route.name === 'underwriting' ? route.q : undefined
@@ -195,11 +199,32 @@ export default function UnderwritingGuidePage(): JSX.Element {
     await reload()
   }
 
+  /** 인수 가이드 → AI 사전심사로 (작업 고객을 프리필로 넘김) */
+  const toPreUnderwriting = (): void => {
+    if (hubCustomer) setUnderwritingPrefill(hubCustomer)
+    navigate({ name: 'pre-underwriting' })
+  }
+
+  /** 인수 가이드 → 설계 요청서로 (작업 고객·검색한 질병 메모를 프리필) */
+  const toPlanRequest = (): void => {
+    const q = query.trim()
+    setPlanRequestPrefill({
+      customer: hubCustomer ?? undefined,
+      insuranceKind: '종합건강보험',
+      extraRequest: q ? `인수 가이드 검토 질병: ${q}` : '질환별 인수 기준을 참고한 상품 설계 요청',
+      includeMedical: Boolean(hubCustomer?.medicalHistory),
+      medicalNotes: hubCustomer?.medicalHistory ?? undefined
+    })
+    navigate({ name: 'plan-request' })
+  }
+
   return (
     <div className="space-y-4">
+      {/* 인수·심사 ① 인수기준·예외질환 — 질병별 인수 기준 | 유병자 예외질환 (2026-12-24 PR A) */}
+      <HubModeSwitch active="underwriting" options={UNDERWRITING_MODE_OPTIONS} label="인수기준·예외질환 모드" />
       <InsuranceHubBar current="underwriting" />
       <Card
-        title="질병별 인수 가이드"
+        title="질병별 인수 기준"
         action={
           admin ? (
             <button
@@ -550,6 +575,29 @@ export default function UnderwritingGuidePage(): JSX.Element {
           )}
         </div>
       </Card>
+
+      <CoverageNextSteps
+        note={
+          hubCustomer
+            ? `${hubCustomer.name} 고객과 병력이 다음 화면으로 이어집니다.`
+            : '작업 고객을 먼저 고르면 고객 정보·병력이 함께 넘어갑니다.'
+        }
+        steps={[
+          {
+            label: 'AI 사전심사로',
+            icon: <ShieldQuestion className="h-4 w-4" />,
+            primary: true,
+            onClick: toPreUnderwriting,
+            testId: 'next-pre-underwriting'
+          },
+          {
+            label: '설계 요청서',
+            icon: <FileSignature className="h-4 w-4" />,
+            onClick: toPlanRequest,
+            testId: 'next-plan-request'
+          }
+        ]}
+      />
     </div>
   )
 }

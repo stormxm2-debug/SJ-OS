@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { stackWideTables } from '@renderer/components/mobile/stackWideTables'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
 import OtpLiveToast from '@renderer/components/notifications/OtpLiveToast'
+import HiraConsentLiveToast from '@renderer/components/notifications/HiraConsentLiveToast'
 import { HUB_MENU_ITEMS, hubOfView } from '@renderer/navigation/menuHubs'
 import Router from '@renderer/components/Router'
 import KeepAliveHost from './KeepAliveHost'
@@ -45,6 +46,7 @@ import TodayContactsPage from '@renderer/pages/TodayContactsPage'
 import PlanRequestPage from '@renderer/pages/PlanRequestPage'
 import ManagerContactsPage from '@renderer/pages/ManagerContactsPage'
 import InsuranceClaimAssistantPage from '@renderer/pages/InsuranceClaimAssistantPage'
+import ClaimFormPage from '@renderer/pages/ClaimFormPage'
 import OtpRelayPage from '@renderer/pages/OtpRelayPage'
 import ExemptionsPage from '@renderer/pages/ExemptionsPage'
 import SharedFilesPage from '@renderer/pages/SharedFilesPage'
@@ -341,6 +343,8 @@ export default function MobileShell(): JSX.Element {
       <NotificationCenter key={`nc-${wakeKey}`} />
       {/* 인증번호 도착 카드 — 대표·관리자·총무, 어느 화면에서든 */}
       <OtpLiveToast />
+      {/* 심평원 고객 동의·업로드 도착 카드 — 링크 주인 설계사에게만, 어느 화면에서든 */}
+      <HiraConsentLiveToast key={`hira-toast-${wakeKey}`} />
       {/* 하루 첫 접속 시 "오늘 접촉할 고객 N명" 브리핑 (자체생산 루틴 시작점) */}
       <MorningBriefing />
       <ResolutionLockGate key={`rg-${wakeKey}`} />
@@ -430,6 +434,8 @@ function MobileContent({ routeName, role }: { routeName: ViewName; role: UserRol
       return <ComboDesignPage />
     case 'claim-assistant':
       return <InsuranceClaimAssistantPage />
+    case 'claim-form':
+      return <ClaimFormPage />
     case 'otp-relay':
       return <OtpRelayPage />
     case 'exemptions':

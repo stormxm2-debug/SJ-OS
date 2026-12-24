@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import { ArrowRight, PencilLine, Search } from 'lucide-react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight, ChevronDown, PencilLine, Search } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
 import { birthToYYMMDD } from '@renderer/services/insurance-claim/claimFormDefaults'
@@ -36,13 +36,21 @@ export interface ClaimBasicInfoCardProps {
 const compactInputCls =
   'min-h-[44px] w-full rounded-xl border border-[#cbd5e1] bg-white px-2.5 py-1.5 text-[14.5px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]'
 
-/** 라벨(12px)·에러(11.5px)를 위아래 최소 여백으로 — 필수(*)는 성명만. */
+/** 필수 칸 강조 — 연한 하늘색 틴트 박스 + 작은 `필수` 배지 (2026-12-24 지시 반영). */
+const requiredBoxCls = 'rounded-xl border border-[#93c5fd] bg-[#f0f7ff] p-1.5'
+const requiredInputCls = compactInputCls.replace('border-[#cbd5e1]', 'border-[#93c5fd]')
+
+/**
+ * 라벨 + (필수면) 연한 하늘색 틴트 박스·`필수` 배지.
+ * 선택 칸은 틴트 없이 라벨만 — 첫 화면에서 필수만 눈에 들어오게 한다.
+ */
 function MiniField({
   label,
   required = false,
   error,
   htmlFor,
   title,
+  className = '',
   children
 }: {
   label: string
@@ -50,16 +58,15 @@ function MiniField({
   error?: string
   htmlFor?: string
   title?: string
-  children: JSX.Element
+  className?: string
+  children: ReactNode
 }): JSX.Element {
   return (
-    <div className="block min-w-0">
-      <label htmlFor={htmlFor} title={title} className="mb-0.5 block text-[12px] font-bold leading-tight text-[#475569]">
-        {label}
+    <div className={['min-w-0', required ? requiredBoxCls : '', className].filter(Boolean).join(' ')}>
+      <label htmlFor={htmlFor} title={title} className="mb-1 flex min-h-[18px] flex-wrap items-center gap-1 text-[12px] font-bold leading-tight text-[#334155]">
+        <span>{label}</span>
         {required ? (
-          <span className="ml-0.5 text-[#be123c]" aria-hidden="true">
-            *
-          </span>
+          <span className="rounded-full bg-[#2272eb] px-1.5 py-[1px] text-[10px] font-extrabold leading-none text-white">필수</span>
         ) : null}
       </label>
       {children}
@@ -73,16 +80,14 @@ function MiniField({
 }
 
 /**
- * Step 1 — 고객 · 청구 기본 정보 (초압축 카드).
+ * Step 1 — 고객 · 청구 기본 정보 (2026-12-24 개편).
  *
- * 김세종님 피드백("첫번째 고객정보입력하는칸이 너무 흩어져있어") 반영:
- * 세 소제목 + 넓은 여백으로 길게 흩어졌던 칸을 한눈에 다 보이는 타이트한 그리드로 정리했다.
- *   ① 고객 검색 + [직접 입력] 한 줄
- *   ② 성명* | 생년월일 | 주민 뒷자리(7) | 연락처
- *   ③ 사고일 | 병원명 | 진단명 | 청구일
- *   ④ 사고경위 (2줄)
- *   ⑤ 은행 | 계좌번호 | 예금주 | 증권번호
- * 데스크톱 4열 / 모바일 2열(아주 좁으면 1열), 패딩 p-3·gap-2.
+ * 김세종님 지시("청구할때 꼭 필요한 정보칸만 연한게 색상을 칠해줘 필요없는 칸들은 없애주고") 반영:
+ *   · 필수 칸(연한 하늘색 틴트 + `필수` 배지): 성명 · 연락처 · 주민번호(생년월일=앞 6자리 + 뒤 7자리) ·
+ *     사고(진료)일 · 병원명 · 진단명 · 사고경위/치료내용 · 수령 계좌(은행·계좌번호·예금주)
+ *   · 첫 화면에서 뺀 칸: 생년월일(주민번호 앞 6자리와 같은 값이라 합침) ·
+ *     청구일(오늘 자동) · 증권번호 → 아래 `선택 입력` 접힘 안으로 이동
+ *   · 고객 검색으로 고객을 고르면 이름·연락처·생년월일·주민 뒷자리(메모리 전용)가 함께 들어온다.
  * 입력칸은 공용 NfcInput/NfcTextarea(PR #490 한글 IME 핫픽스) 그대로 재사용한다.
  */
 export default function ClaimBasicInfoCard({
@@ -98,6 +103,7 @@ export default function ClaimBasicInfoCard({
   const [triedNext, setTriedNext] = useState(false)
 
   const birth6 = useMemo(() => birthToYYMMDD(values.insuredBirth) ?? '', [values.insuredBirth])
+  const rrnBackFull = values.rrnBack.length === 7
 
   // 이름·연락처로 내 고객 검색 (등록 안 된 고객은 그대로 직접 입력)
   const custMatches = useMemo(() => {
@@ -140,7 +146,7 @@ export default function ClaimBasicInfoCard({
 
   return (
     <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-3 text-[#0e1e3a] sm:p-4" aria-label="고객 · 청구 기본 정보">
-      <ClaimStepHeading step={1} title="고객 · 청구 기본 정보" desc="* 성명만 필수 — 나머지는 비워 두어도 됩니다." />
+      <ClaimStepHeading step={1} title="고객 · 청구 기본 정보" desc="연한 하늘색 칸이 청구서에 꼭 들어가는 필수 정보입니다. 나머지는 접어 두었습니다." />
 
       {/* ① 고객 검색 + [직접 입력] 한 줄 */}
       <div ref={custRef} className="relative mt-2.5">
@@ -182,7 +188,9 @@ export default function ClaimBasicInfoCard({
                 className="flex min-h-[44px] w-full items-center justify-between gap-2 border-b border-[#f1f5f9] px-3 py-2 text-left text-[14px] hover:bg-[#e8f3ff]"
               >
                 <span className="font-bold text-[#0e1e3a]">{c.name || '이름 미상'}</span>
-                <span className="text-[12.5px] text-[#64748b]">{[c.birthDate, c.phone].filter(Boolean).join(' · ') || '연락처 없음'}</span>
+                <span className="text-[12.5px] text-[#64748b]">
+                  {[c.birthDate, c.phone].filter(Boolean).join(' · ') || '연락처 없음'}
+                </span>
               </button>
             ))}
             <button
@@ -197,34 +205,44 @@ export default function ClaimBasicInfoCard({
         ) : null}
       </div>
 
-      {/* ② 성명* | 생년월일 | 주민 뒷자리(7) | 연락처 */}
-      <div className="mt-2.5 grid grid-cols-2 gap-2 lg:grid-cols-4">
+      {/* ② 필수 — 성명 | 연락처 | 주민등록번호(생년월일=앞 6자리 + 뒤 7자리) */}
+      <div className="mt-2.5 grid grid-cols-2 items-start gap-2 lg:grid-cols-4">
         <MiniField label="피보험자 성명" required error={nameError} htmlFor="claim-basic-name">
           <NfcInput
             id="claim-basic-name"
             value={values.insuredName}
             onValue={(v) => onChange({ insuredName: v })}
             aria-invalid={nameError === '성명을 입력하세요.' || undefined}
-            className={compactInputCls}
+            className={requiredInputCls}
           />
         </MiniField>
-        <MiniField label="생년월일" htmlFor="claim-basic-birth">
-          <input
-            id="claim-basic-birth"
-            type="date"
-            value={values.insuredBirth}
-            onChange={(e) => onChange({ insuredBirth: e.target.value })}
-            className={compactInputCls}
+        <MiniField label="연락처" required htmlFor="claim-basic-phone">
+          <NfcInput
+            id="claim-basic-phone"
+            inputMode="tel"
+            value={values.insuredPhone}
+            onValue={(v) => onChange({ insuredPhone: v })}
+            className={requiredInputCls}
           />
         </MiniField>
         <MiniField
-          label="주민 뒷자리 (7자리)"
-          htmlFor="claim-basic-rrn"
+          label="주민등록번호 (생년월일 · 뒤 7자리)"
+          required
+          htmlFor="claim-basic-birth"
+          className="col-span-2"
           title="뒷자리는 메모리에만 두고 저장하지 않습니다(새로고침 시 초기화)"
         >
-          <div className="flex items-center gap-1">
-            <span className="flex min-h-[44px] shrink-0 items-center rounded-lg bg-[#f1f5f9] px-1.5 text-[12.5px] font-bold tabular-nums text-[#334155]">
-              {birth6 || '생년월일'}-
+          <div className="flex flex-wrap items-center gap-1">
+            <input
+              id="claim-basic-birth"
+              type="date"
+              aria-label="생년월일 (주민등록번호 앞 6자리)"
+              value={values.insuredBirth}
+              onChange={(e) => onChange({ insuredBirth: e.target.value })}
+              className={`${requiredInputCls.replace('w-full', '')} w-[10.5rem] min-w-0 flex-none`}
+            />
+            <span className="shrink-0 text-[15px] font-extrabold text-[#64748b]" aria-hidden="true">
+              -
             </span>
             <NfcInput
               id="claim-basic-rrn"
@@ -234,79 +252,87 @@ export default function ClaimBasicInfoCard({
               aria-label="주민등록번호 뒷자리 7자리"
               value={values.rrnBack}
               onValue={(v) => onChange({ rrnBack: v.replace(/\D/g, '').slice(0, 7) })}
-              placeholder="1234567"
-              className={`${compactInputCls} min-w-0`}
+              placeholder="뒷자리 7자리"
+              className={`${requiredInputCls.replace('w-full', '')} min-w-[7.5rem] flex-1`}
             />
           </div>
-        </MiniField>
-        <MiniField label="연락처" htmlFor="claim-basic-phone">
-          <NfcInput
-            id="claim-basic-phone"
-            inputMode="tel"
-            value={values.insuredPhone}
-            onValue={(v) => onChange({ insuredPhone: v })}
-            className={compactInputCls}
-          />
+          <p className="mt-1 text-[11.5px] leading-4 text-[#475569]">
+            {rrnBackFull && birth6 ? (
+              <>
+                주민번호 13자리 준비됨 — 앞 6자리 <b className="tabular-nums text-[#1b64da]">{birth6}</b> · 뒷자리는 메모리에만 보관
+              </>
+            ) : birth6 ? (
+              <>
+                앞 6자리 <b className="tabular-nums text-[#1b64da]">{birth6}</b> · 보안상 뒷자리는 직접 1회 입력해 주세요.
+              </>
+            ) : rrnBackFull ? (
+              '생년월일을 고르면 주민번호 앞 6자리가 맞춰집니다.'
+            ) : (
+              '고객을 고르면 주민번호가 자동으로 들어옵니다. 직접 입력할 때는 생년월일을 고르세요.'
+            )}
+          </p>
         </MiniField>
       </div>
 
-      {/* ③ 사고일 | 병원명 | 진단명 | 청구일 */}
-      <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <MiniField label="사고(발병)일" htmlFor="claim-basic-accident">
+      {/* ③ 필수 — 사고(진료)일 | 병원명 | 진단명 */}
+      <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-3">
+        <MiniField label="사고(진료)일" required htmlFor="claim-basic-accident">
           <input
             id="claim-basic-accident"
             type="date"
             value={values.accidentDate}
             onChange={(e) => onChange({ accidentDate: e.target.value })}
-            className={compactInputCls}
+            className={requiredInputCls}
           />
         </MiniField>
-        <MiniField label="병원명" htmlFor="claim-basic-hospital">
-          <NfcInput id="claim-basic-hospital" value={values.hospital} onValue={(v) => onChange({ hospital: v })} className={compactInputCls} />
+        <MiniField label="병원명" required htmlFor="claim-basic-hospital">
+          <NfcInput
+            id="claim-basic-hospital"
+            value={values.hospital}
+            onValue={(v) => onChange({ hospital: v })}
+            className={requiredInputCls}
+          />
         </MiniField>
-        <MiniField label="진단명" htmlFor="claim-basic-diagnosis">
-          <NfcInput id="claim-basic-diagnosis" value={values.diagnosis} onValue={(v) => onChange({ diagnosis: v })} className={compactInputCls} />
-        </MiniField>
-        <MiniField label="청구일" htmlFor="claim-basic-claim-date">
-          <input
-            id="claim-basic-claim-date"
-            type="date"
-            value={values.claimDate}
-            onChange={(e) => onChange({ claimDate: e.target.value })}
-            className={compactInputCls}
+        <MiniField label="진단명" required htmlFor="claim-basic-diagnosis" className="col-span-2 lg:col-span-1">
+          <NfcInput
+            id="claim-basic-diagnosis"
+            value={values.diagnosis}
+            onValue={(v) => onChange({ diagnosis: v })}
+            className={requiredInputCls}
           />
         </MiniField>
       </div>
 
-      {/* ④ 사고경위 — 2줄 컴팩트 */}
+      {/* ④ 필수 — 사고 경위 · 치료 내용 */}
       <div className="mt-2">
-        <MiniField label="사고 경위 · 치료 내용" htmlFor="claim-basic-detail">
+        <MiniField label="사고 경위 · 치료 내용" required htmlFor="claim-basic-detail">
           <NfcTextarea
             id="claim-basic-detail"
             value={values.detail}
             onValue={(v) => onChange({ detail: v })}
             rows={2}
-            className={`${compactInputCls} min-h-[56px] resize-y py-2 leading-5`}
+            className={`${requiredInputCls} min-h-[56px] resize-y py-2 leading-5`}
           />
         </MiniField>
       </div>
 
-      {/* ⑤ 은행 | 계좌번호 | 예금주 | 증권번호 */}
-      <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <MiniField label="은행" htmlFor="claim-basic-bank">
-          <NfcInput id="claim-basic-bank" value={values.bank} onValue={(v) => onChange({ bank: v })} className={compactInputCls} />
+      {/* ⑤ 필수 — 수령 계좌(은행 | 계좌번호 | 예금주) */}
+      <div className="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-3">
+        <MiniField label="은행" required htmlFor="claim-basic-bank">
+          <NfcInput id="claim-basic-bank" value={values.bank} onValue={(v) => onChange({ bank: v })} className={requiredInputCls} />
         </MiniField>
-        <MiniField label="계좌번호" htmlFor="claim-basic-account">
+        <MiniField label="계좌번호" required htmlFor="claim-basic-account">
           <NfcInput
             id="claim-basic-account"
             inputMode="numeric"
             value={values.account}
             onValue={(v) => onChange({ account: v })}
-            className={compactInputCls}
+            className={requiredInputCls}
           />
         </MiniField>
         <MiniField
           label="예금주"
+          required
           htmlFor="claim-basic-holder"
           error={hasSplitJamo(values.accountHolder) ? '자모가 분리됐습니다 — 지우고 다시 입력해 주세요.' : undefined}
         >
@@ -314,13 +340,39 @@ export default function ClaimBasicInfoCard({
             id="claim-basic-holder"
             value={values.accountHolder}
             onValue={(v) => onChange({ accountHolder: v })}
-            className={compactInputCls}
+            className={requiredInputCls}
           />
         </MiniField>
-        <MiniField label="증권번호" htmlFor="claim-basic-policy">
-          <NfcInput id="claim-basic-policy" value={values.policyNo} onValue={(v) => onChange({ policyNo: v })} className={compactInputCls} />
-        </MiniField>
       </div>
+
+      {/* 선택 입력 — 보통 비워 두는 칸은 접어 둔다 (청구일은 오늘 날짜로 자동 입력) */}
+      <details className="group mt-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]">
+        <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-[13px] font-bold text-[#334155] [&::-webkit-details-marker]:hidden">
+          <span>
+            선택 입력 <span className="font-semibold text-[#64748b]">— 청구일 · 증권번호 (보통 비워 두어도 됩니다)</span>
+          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-[#64748b] transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="grid grid-cols-2 gap-2 border-t border-[#e2e8f0] p-2 lg:grid-cols-4">
+          <MiniField label="청구일" htmlFor="claim-basic-claim-date">
+            <input
+              id="claim-basic-claim-date"
+              type="date"
+              value={values.claimDate}
+              onChange={(e) => onChange({ claimDate: e.target.value })}
+              className={compactInputCls}
+            />
+          </MiniField>
+          <MiniField label="증권번호" htmlFor="claim-basic-policy">
+            <NfcInput
+              id="claim-basic-policy"
+              value={values.policyNo}
+              onValue={(v) => onChange({ policyNo: v })}
+              className={compactInputCls}
+            />
+          </MiniField>
+        </div>
+      </details>
 
       <div className="mt-2.5 flex flex-col-reverse gap-1.5 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[11.5px] leading-4 text-[#64748b]">주민 뒷자리·서명은 메모리에만 두고 저장하지 않습니다(새로고침 시 초기화).</p>

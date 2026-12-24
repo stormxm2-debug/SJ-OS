@@ -38,6 +38,24 @@ export interface CoverageGap {
   severity: GapSeverity
   why: string
   suggestion: string
+  /**
+   * 첫 상담 화법 3종 — 엣지함수가 돌려주면 그것을 쓰고, 없으면 프론트 기본 템플릿
+   * (firstConsultScripts.ts)으로 채운다. 구버전 응답에는 이 필드가 없다.
+   */
+  scripts?: GapScripts
+}
+
+export interface GapScripts {
+  /** 큰 제목 — "이 보장이 없으면 심각해지는 상황" 카드 머리글 */
+  headline?: string
+  /** 🔥 강력한 화법 */
+  strong?: string
+  /** 💬 부드러운 화법 */
+  soft?: string
+  /** ⚠️ 고객에게 화면으로 보여 줄 위험 시나리오 */
+  scenario?: string
+  /** 권장 보완 방향 */
+  action?: string
 }
 
 export interface PolicyInfo {
@@ -187,11 +205,22 @@ function normalize(raw: Record<string, unknown>): InsuranceAnalysisResult {
     gaps: (Array.isArray(raw.gaps) ? raw.gaps : [])
       .map((g) => {
         const o = g as Record<string, unknown>
+        const sc = o.scripts && typeof o.scripts === 'object' ? (o.scripts as Record<string, unknown>) : null
+        const scripts: GapScripts | undefined = sc
+          ? ({
+              headline: sc.headline ? String(sc.headline) : undefined,
+              strong: sc.strong ? String(sc.strong) : undefined,
+              soft: sc.soft ? String(sc.soft) : undefined,
+              scenario: sc.scenario ? String(sc.scenario) : undefined,
+              action: sc.action ? String(sc.action) : undefined
+            } as GapScripts)
+          : undefined
         return {
           title: String(o.title ?? ''),
           severity: SEV.includes(o.severity as GapSeverity) ? (o.severity as GapSeverity) : 'medium',
           why: String(o.why ?? ''),
-          suggestion: String(o.suggestion ?? '')
+          suggestion: String(o.suggestion ?? ''),
+          ...(scripts ? { scripts } : {})
         }
       })
       .filter((g) => g.title),

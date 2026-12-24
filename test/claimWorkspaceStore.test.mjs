@@ -184,6 +184,32 @@ test('고객 선택 — 이름·연락처·생년월일·예금주를 채우고 
   assert.equal(s.rrnBack, '')
 })
 
+test('고객 선택 — birthDate 가 없어도 rrn 만 있으면 생년월일(주민 앞 6자리)을 계산해 채운다 (2026-12-24 수정)', () => {
+  // 앱 고객등록 화면은 rrn 만 저장하고 birth_date 는 비워 두는 경우가 많다.
+  mod.pickClaimCustomer({ name: '김세종', phone: '010-9945-8675', birthDate: '', rrn: '990419-1234567' })
+  let s = mod.getClaimWorkspaceState()
+  assert.equal(s.basicInfo.insuredBirth, '1999-04-19')
+  assert.equal(s.rrnBack, '1234567')
+  assert.equal(s.basicInfo.insuredName, '김세종')
+
+  // 하이픈 없는 13자리
+  mod.pickClaimCustomer({ name: '박영수', rrn: '8503151234567' })
+  s = mod.getClaimWorkspaceState()
+  assert.equal(s.basicInfo.insuredBirth, '1985-03-15')
+  assert.equal(s.rrnBack, '1234567')
+
+  // 뒷자리가 마스킹돼 앞 6자리·성별코드만 있어도 생년월일은 계산하고, 뒷자리는 비워 둔다
+  mod.pickClaimCustomer({ name: '이영희', rrn: '900101-1******' })
+  s = mod.getClaimWorkspaceState()
+  assert.equal(s.basicInfo.insuredBirth, '1990-01-01')
+  assert.equal(s.rrnBack, '')
+
+  // 앞 6자리만 있는 경우 — 뒷자리 없이 세기를 추정한다
+  assert.equal(mod.birthDateFromRrnParts('000215', '3'), '2000-02-15')
+  assert.equal(mod.birthDateFromRrnParts('990419', ''), '1999-04-19')
+  assert.equal(mod.birthDateFromRrnParts('991332', ''), '')
+})
+
 test('화면 이동 요청 — requestClaimFormTab(4)은 step 4로 맞추고 요청 횟수를 올린다', () => {
   mod.requestClaimFormTab(4)
   let s = mod.getClaimWorkspaceState()
@@ -302,6 +328,76 @@ test('구독 — 상태가 바뀌면 알리고, 해제하면 더 이상 부르�
   unsub()
   mod.setClaimConsentChecked(true)
   assert.equal(calls, 2)
+})
+
+test('청구비서 결과 변환 — 회사별·담보별 예상 금액(analysisCompanies)도 함께 넘긴다 (Step 4 추천 카드)', () => {
+  const bridge = mod.buildAssistantWorkspaceBridge({
+    customer: { name: '김세종' },
+    result: {
+      companies: [
+        { name: '삼성화재', items: [{ coverage: '실손의료비', amount: 120000, calc: '통원 1회' }] },
+        { name: '현대해상', items: [{ coverage: '골절수술비', amount: '500000' }] }
+      ],
+      docs: []
+    }
+  })
+  assert.equal(bridge.analysisCompanies.length, 2)
+  assert.equal(bridge.analysisCompanies[0].name, '삼성화재')
+  assert.deepEqual(bridge.analysisCompanies[0].items[0], { coverage: '실손의료비', amount: 120000, calc: '통원 1회' })
+  assert.deepEqual(bridge.analysisCompanies[1].items[0], { coverage: '골절수술비', amount: 500000 })
+})
+
+test('담보별 추천 카드에서 고른 보험사만 넘기면 그 목록으로 반영한다 (selectedInsurers)', () => {
+  mod.applyAssistantResultToWorkspace({
+    manualName: '박영수',
+    result: {
+      companies: [{ name: '삼성화재' }, { name: '현대해상' }],
+      docs: []
+    },
+    selectedInsurers: ['현대해상']
+  })
+  const s = mod.getClaimWorkspaceState()
+  assert.deepEqual(s.selectedInsurers, ['현대해상'])
+  assert.equal(s.insurer, '현대해상')
+  assert.equal(s.analysisCompanies.length, 2, '분석 결과 전체는 추천 카드 재구성용으로 남는다')
+  assert.equal(s.step, 4)
+})
+
+test('보험금 발굴 → 워크스페이스: 고객·보험사만 넣고 이전 분석(서류·판독결과)은 비운다', () => {
+  mod.patchClaimBasicInfo({ hospital: '이전병원', detail: '이전 경위' })
+  mod.addClaimAttachedFiles([f('이전서류.pdf', 10, 'application/pdf')])
+  mod.applyAssistantResultToWorkspace({
+    manualName: '이전고객',
+    result: { companies: [{ name: '이전보험사' }], docs: [{ fileName: '이전서류.pdf', docType: '진단서' }] }
+  })
+  mod.setClaimWorkspaceStep(4)
+
+  mod.applyClaimFinderSelectionToWorkspace({
+    customer: { name: '김세종', phone: '010-9945-8675', birthDate: '1999-04-19', rrn: '990419-1234567' },
+    insurers: ['삼성화재', '삼성화재해상보험(주)', 'DB손해보험']
+  })
+  const s = mod.getClaimWorkspaceState()
+  assert.equal(s.basicInfo.insuredName, '김세종')
+  assert.equal(s.basicInfo.insuredPhone, '010-9945-8675')
+  assert.equal(s.basicInfo.insuredBirth, '1999-04-19')
+  assert.equal(s.basicInfo.accountHolder, '김세종')
+  assert.equal(s.basicInfo.hospital, '', '이전 사건의 입력값은 비운다')
+  assert.equal(s.rrnBack, '1234567')
+  assert.deepEqual(s.selectedInsurers, ['삼성화재', 'DB손해보험'], '같은 보험사는 정규화 키로 합친다')
+  assert.equal(s.insurer, 'DB손해보험')
+  assert.deepEqual(s.attachedFiles, [])
+  assert.equal(s.analysisDocs.length, 0)
+  assert.equal(s.analysisCompanies.length, 0)
+  assert.equal(s.analysisGrandTotal, null)
+})
+
+test('보험금 발굴(직접 입력 이름) → 워크스페이스: manualName 도 반영한다', () => {
+  mod.applyClaimFinderSelectionToWorkspace({ manualName: '홍길동', insurers: [] })
+  const s = mod.getClaimWorkspaceState()
+  assert.equal(s.basicInfo.insuredName, '홍길동')
+  assert.equal(s.basicInfo.accountHolder, '홍길동')
+  assert.deepEqual(s.selectedInsurers, [])
+  assert.equal(s.insurer, '')
 })
 
 test('초기화 — 메모리 전용 항목까지 전부 비우고 동의는 기본 켜짐으로 돌아간다', () => {

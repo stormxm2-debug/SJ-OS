@@ -1,9 +1,9 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle, ArrowLeft, Check, Copy, FileDown, FileSignature, Loader2 } from 'lucide-react'
 import { copyText } from '@renderer/services/share/clipboard'
 import { downloadClaimForm, type InsurerClaimForm } from '@renderer/services/insurance-claim/claimFormLibrary'
 import { buildClaimFormValues, buildFilledClaimFormPdf, findClaimForm } from '@renderer/services/insurance-claim/claimFormFill'
-import { buildInsurerFaxMap, findInsurerFax, noFixedFaxNote, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
+import { buildInsurerFaxMap, findInsurerFax, noFixedFaxNote, suggestRouting, type InsurerFax } from '@renderer/services/insurance-claim/claimFaxService'
 import {
   buildClaimPdfFilename,
   downloadClaimPdf,
@@ -12,15 +12,43 @@ import {
   type ClaimPdfInput
 } from '@renderer/services/insurance-claim/claimPdfBundle'
 import {
+  buildInsurerClaimPdf,
+  claimPdfBatchProgressMessage,
+  saveClaimPdfsBatch,
+  type ClaimPdfBatchItemResult,
+  type ClaimPdfBatchResult,
+  type SaveClaimPdfItem
+} from '@renderer/services/insurance-claim/claimPdfExport'
+import {
+  buildClaimRecommendationsFromCompanies,
+  matchingInsurerNames,
+  recommendedInsurerNames
+} from '@renderer/services/insurance-claim/claimCoverageRecommendation'
+import type { ClaimExpertResult } from '@renderer/services/insurance-claim/claimExpertService'
+import {
   claimDraftFromWorkspace,
+  getClaimWorkspaceState,
   selectFaxableClaimFiles,
   setClaimConsentChecked,
+  setClaimSelectedInsurers,
   setClaimSignatureDataUrl,
   useClaimWorkspace
 } from '@renderer/services/insurance-claim/claimWorkspaceStore'
+import {
+  ENFAX_FAX_UNVERIFIED_NOTE,
+  ENFAX_QUEUE_POLL_MS,
+  cancelEnfaxQueueRequest,
+  enqueueEnfaxClaim,
+  enfaxStatusDisplay,
+  fetchEnfaxQueueStatus,
+  isEnfaxStatusPending,
+  isVerifiedEnfaxFax,
+  type EnfaxQueueStatus
+} from '@renderer/services/insurance-claim/enfaxFaxQueueService'
 import { buildInsurerPickerGroups, type InsurerPickerItem } from '@shared/insurance/insurerCategory'
 import { normalizeInsurerName } from '@shared/insurance/insurerName'
 import { ClaimStepHeading } from './ClaimStepBar'
+import ClaimRecommendationCard from './ClaimRecommendationCard'
 import SignaturePad from './SignaturePad'
 
 /**
@@ -55,6 +83,40 @@ function monogram(name: string): string {
   return (s.slice(0, 2) || '?').toUpperCase()
 }
 
+/** [📠 엔팩스로 보내기] 확인 모달 1회 — 수신 보험사·팩스번호·파일명을 보여 주고 요청한다. */
+interface EnfaxConfirmState {
+  insurer: string
+  fax: string
+  filename: string
+  bytes: Uint8Array
+  customerName: string
+  docsCount: number
+  formIncluded: boolean
+}
+
+/** 화면에 보이는 발송 요청 상태 배지(대기 중 → PC 발송 중 → 발송 완료 / 발송 실패). */
+interface EnfaxRequestState {
+  id: string
+  status: EnfaxQueueStatus
+  resultNote?: string
+  sentAt?: string
+}
+
+function enfaxBadgeCls(tone: ReturnType<typeof enfaxStatusDisplay>['tone']): string {
+  switch (tone) {
+    case 'ok':
+      return 'border-emerald-200 bg-emerald-50 text-emerald-700'
+    case 'fail':
+      return 'border-rose-200 bg-rose-50 text-rose-700'
+    case 'busy':
+      return 'border-[#b3d4ff] bg-[#e8f3ff] text-[#1957c2]'
+    case 'muted':
+      return 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'
+    default:
+      return 'border-amber-200 bg-amber-50 text-amber-800'
+  }
+}
+
 export default function ClaimExportCard({
   forms,
   faxList,
@@ -75,6 +137,11 @@ export default function ClaimExportCard({
   const [copyStates, setCopyStates] = useState<Record<string, 'ok' | 'fail'>>({})
   const [batchBusy, setBatchBusy] = useState(false)
   const [batchNote, setBatchNote] = useState<string | undefined>()
+  // 엔팩스 대기열 발송 — 보험사별 요청 상태 · 오류 · 확인 모달
+  const [enfaxBusy, setEnfaxBusy] = useState<string | null>(null)
+  const [enfaxConfirm, setEnfaxConfirm] = useState<EnfaxConfirmState | null>(null)
+  const [enfaxRequests, setEnfaxRequests] = useState<Record<string, EnfaxRequestState>>({})
+  const [enfaxErrors, setEnfaxErrors] = useState<Record<string, string>>({})
 
   // 이번에 뽑을 보험사: 여러 개 체크했으면 그 목록, 아니면 입력한 한 곳 (중복 제거)
   const targets = useMemo(() => {
@@ -132,6 +199,78 @@ export default function ClaimExportCard({
 
   const fillOpts = { consentChecks: ws.consentChecked, signatureDataUrl: ws.signatureDataUrl }
 
+  // ── 담보별 추천 카드(PR #496) · 보험사별 PDF 일괄 저장 · 청구 완료 체크리스트 ──
+  // 청구비서 분석의 회사별·담보별 예상 금액(analysisCompanies)을 공용 저장소에서 읽어
+  // 같은 추천 카드를 Step 4 에서 그대로 다시 그린다.
+  const recommendations = useMemo(() => buildClaimRecommendationsFromCompanies(ws.analysisCompanies), [ws.analysisCompanies])
+  const recommendedNames = useMemo(() => recommendedInsurerNames(recommendations), [recommendations])
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [bulkProgress, setBulkProgress] = useState<{ index: number; total: number; message: string } | null>(null)
+  const [bulkResult, setBulkResult] = useState<ClaimPdfBatchResult | null>(null)
+  const [claimDone, setClaimDone] = useState<Record<string, boolean>>({})
+
+  useEffect(() => {
+    setBulkResult(null)
+    setBulkProgress(null)
+    setClaimDone({})
+  }, [ws.analysisCompanies])
+
+  const normKey = (n: string): string => normalizeInsurerName(n) || n.replace(/\s+/g, '')
+  const companyPool = useMemo(() => {
+    const seen = new Set<string>()
+    const out: string[] = []
+    for (const n of [...ws.analysisCompanies.map((c) => c.name), ...targets]) {
+      const name = String(n ?? '').trim()
+      if (!name) continue
+      const key = normKey(name)
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(name)
+    }
+    return out
+  }, [ws.analysisCompanies, targets])
+
+  const updateSelected = (next: string[]): void => {
+    const dedup: string[] = []
+    const seen = new Set<string>()
+    for (const n of next) {
+      const name = String(n ?? '').trim()
+      if (!name) continue
+      const key = normKey(name)
+      if (seen.has(key)) continue
+      seen.add(key)
+      dedup.push(name)
+    }
+    const cur = ws.insurer.trim()
+    const keep = cur && dedup.some((n) => normKey(n) === normKey(cur)) ? cur : dedup[dedup.length - 1] ?? ''
+    setClaimSelectedInsurers(dedup, keep)
+  }
+  const isRecInsurerSelected = (recInsurer: string): boolean => {
+    const names = matchingInsurerNames(recInsurer, companyPool)
+    if (names.length === 0) return false
+    return names.some((n) => targets.some((t) => normKey(t) === normKey(n)))
+  }
+  const toggleRecInsurer = (recInsurer: string): void => {
+    const names = matchingInsurerNames(recInsurer, companyPool)
+    if (names.length === 0) return
+    const anyOn = names.some((n) => targets.some((t) => normKey(t) === normKey(n)))
+    if (anyOn) updateSelected(targets.filter((t) => !names.some((n) => normKey(n) === normKey(t))))
+    else updateSelected([...targets, ...names])
+  }
+  const toggleAllRec = (select: boolean): void => {
+    const matched: string[] = []
+    for (const rn of recommendedNames) matched.push(...matchingInsurerNames(rn, companyPool))
+    if (select) updateSelected([...targets, ...matched])
+    else updateSelected(targets.filter((t) => !matched.some((n) => normKey(n) === normKey(t))))
+  }
+
+  const canExportFor = (name: string): boolean => hasFiles || (Boolean(findForm(name)) && Boolean(insuredName))
+  const exportReadyTargets = useMemo(
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => targets.filter((n) => canExportFor(n)),
+    [targets, hasFiles, insuredName, forms]
+  )
+
   const onCopyFax = (insurer: string, fax: string): void => {
     void copyText(fax).then((ok) => {
       setCopyStates((prev) => ({ ...prev, [insurer]: ok ? 'ok' : 'fail' }))
@@ -147,7 +286,48 @@ export default function ClaimExportCard({
     })
   }
 
-  /** 보험사 1곳 — 자동 채움 청구서(맨 앞장) + 첨부 서류를 1개의 PDF로 병합해 저장(PC)·공유(모바일). */
+  /** 보험사 1곳 — 자동 채움 청구서(맨 앞장) + 첨부 서류를 1개의 PDF로 병합한다(저장·엔팩스 공용). */
+  const buildMergedClaimPdf = async (
+    insurer: string,
+    form: InsurerClaimForm | undefined
+  ): Promise<{ bytes: Uint8Array; filename: string; formIncluded: boolean; notice: string }> => {
+    const wantForm = Boolean(form) && Boolean(insuredName)
+    if (faxableFiles.length === 0 && !wantForm) throw new Error('PDF로 저장할 서류가 없습니다.')
+    const docs: ClaimPdfInput[] = []
+    let formIncluded = false
+    let notice = ''
+    if (form && insuredName) {
+      const values = buildValues(insurer)
+      try {
+        const { fillPdf } = await import('@renderer/services/files/pdfFill')
+        const built = await buildFilledClaimFormPdf(form, values, { download: downloadClaimForm, fill: fillPdf }, fillOpts)
+        if (built.ok && built.bytes) {
+          docs.push({ name: `${form.insurer}_청구서_자동채움.pdf`, type: 'application/pdf', bytes: built.bytes })
+          formIncluded = true
+        } else {
+          notice = `${built.error ?? '자동 채움 청구서를 만들지 못했습니다.'} 첨부 서류만 저장했습니다.`
+        }
+      } catch {
+        notice = '자동 채움 청구서를 만들지 못해 첨부 서류만 저장했습니다.'
+      }
+    } else if (form && !insuredName) {
+      notice = '성명이 비어 있어 자동 채움 청구서는 넣지 않았습니다.'
+    }
+    const pickedDocs = await Promise.all(
+      faxableFiles.map(async (f) => ({
+        name: f.name,
+        type: f.type,
+        bytes: new Uint8Array(await f.arrayBuffer())
+      }))
+    )
+    docs.push(...pickedDocs)
+    if (docs.length === 0) throw new Error(notice || 'PDF로 저장할 서류가 없습니다.')
+    const bytes = await mergeClaimDocuments(docs)
+    const filename = buildClaimPdfFilename({ customerName: insuredName || null, insurer, date: new Date() })
+    return { bytes, filename, formIncluded, notice }
+  }
+
+  /** ① [모바일팩스용 PDF 저장] — 보험사 1곳의 병합 PDF를 저장(PC)·공유(모바일). 무료·기존 동작 그대로. */
   const onExportPdf = async (insurer: string, form: InsurerClaimForm | undefined): Promise<void> => {
     if (exporting) return
     const wantForm = Boolean(form) && Boolean(insuredName)
@@ -160,37 +340,7 @@ export default function ClaimExportCard({
       return next
     })
     try {
-      const docs: ClaimPdfInput[] = []
-      let formIncluded = false
-      let notice = ''
-      if (form && insuredName) {
-        const values = buildValues(insurer)
-        try {
-          const { fillPdf } = await import('@renderer/services/files/pdfFill')
-          const built = await buildFilledClaimFormPdf(form, values, { download: downloadClaimForm, fill: fillPdf }, fillOpts)
-          if (built.ok && built.bytes) {
-            docs.push({ name: `${form.insurer}_청구서_자동채움.pdf`, type: 'application/pdf', bytes: built.bytes })
-            formIncluded = true
-          } else {
-            notice = `${built.error ?? '자동 채움 청구서를 만들지 못했습니다.'} 첨부 서류만 저장했습니다.`
-          }
-        } catch {
-          notice = '자동 채움 청구서를 만들지 못해 첨부 서류만 저장했습니다.'
-        }
-      } else if (form && !insuredName) {
-        notice = '성명이 비어 있어 자동 채움 청구서는 넣지 않았습니다.'
-      }
-      const pickedDocs = await Promise.all(
-        faxableFiles.map(async (f) => ({
-          name: f.name,
-          type: f.type,
-          bytes: new Uint8Array(await f.arrayBuffer())
-        }))
-      )
-      docs.push(...pickedDocs)
-      if (docs.length === 0) throw new Error(notice || 'PDF로 저장할 서류가 없습니다.')
-      const bytes = await mergeClaimDocuments(docs)
-      const filename = buildClaimPdfFilename({ customerName: insuredName || null, insurer, date: new Date() })
+      const { bytes, filename, formIncluded, notice } = await buildMergedClaimPdf(insurer, form)
       const res = await saveClaimPdf(bytes, filename)
       if (res.mode === 'cancelled') return // 공유 취소는 조용히 무시
       const sizeMb = (bytes.byteLength / 1024 / 1024).toFixed(1)
@@ -208,6 +358,247 @@ export default function ClaimExportCard({
       }))
     } finally {
       setExporting(null)
+    }
+  }
+
+  /**
+   * ② [📠 엔팩스로 보내기] 1단계 — 병합 PDF 를 만들고 확인 모달을 띄운다.
+   *  · 공식 검증 팩스번호가 없는 보험사는 호출되지 않는다(버튼 비활성).
+   *  · 요청은 모달에서 [엔팩스로 보내기]를 한 번 더 눌러야 대기열에 들어간다.
+   */
+  const onPrepareEnfax = async (insurer: string, form: InsurerClaimForm | undefined, fx: InsurerFax | undefined): Promise<void> => {
+    if (exporting || enfaxBusy !== null) return
+    if (!fx || !isVerifiedEnfaxFax(fx.fax)) return
+    if (!canExportFor(insurer)) return
+    setEnfaxBusy(insurer)
+    setEnfaxErrors((prev) => {
+      if (!(insurer in prev)) return prev
+      const next = { ...prev }
+      delete next[insurer]
+      return next
+    })
+    try {
+      const built = await buildMergedClaimPdf(insurer, form)
+      setEnfaxConfirm({
+        insurer,
+        fax: fx.fax,
+        filename: built.filename,
+        bytes: built.bytes,
+        customerName: insuredName,
+        docsCount: faxableFiles.length,
+        formIncluded: built.formIncluded
+      })
+    } catch (e) {
+      setEnfaxErrors((prev) => ({
+        ...prev,
+        [insurer]: e instanceof Error ? e.message : '청구서 PDF를 만들지 못했습니다.'
+      }))
+    } finally {
+      setEnfaxBusy(null)
+    }
+  }
+
+  /** ② 확인 모달 승인 — 병합 PDF 를 비공개 Storage 에 올리고 enfax_fax_queue(kind='claim') 에 pending 등록. */
+  const onConfirmEnfax = async (): Promise<void> => {
+    const pending = enfaxConfirm
+    if (!pending || enfaxBusy !== null) return
+    setEnfaxBusy(pending.insurer)
+    setEnfaxErrors((prev) => {
+      if (!(pending.insurer in prev)) return prev
+      const next = { ...prev }
+      delete next[pending.insurer]
+      return next
+    })
+    try {
+      const res = await enqueueEnfaxClaim({
+        insurerName: pending.insurer,
+        faxNumber: pending.fax,
+        customerName: pending.customerName || null,
+        fileName: pending.filename,
+        bytes: pending.bytes
+      })
+      setEnfaxConfirm(null)
+      if (!res.ok || !res.id) {
+        setEnfaxErrors((prev) => ({ ...prev, [pending.insurer]: res.error ?? '엔팩스 발송 요청을 저장하지 못했습니다.' }))
+        return
+      }
+      setEnfaxRequests((prev) => ({
+        ...prev,
+        [pending.insurer]: { id: res.id!, status: res.status ?? 'pending' }
+      }))
+    } finally {
+      setEnfaxBusy(null)
+    }
+  }
+
+  /** 대기 중인 요청 취소(아직 워커가 가져가지 않았을 때만). */
+  const onCancelEnfax = async (insurer: string): Promise<void> => {
+    const req = enfaxRequests[insurer]
+    if (!req || enfaxBusy !== null) return
+    setEnfaxBusy(insurer)
+    try {
+      const res = await cancelEnfaxQueueRequest(req.id)
+      if (!res.ok) {
+        setEnfaxErrors((prev) => ({ ...prev, [insurer]: res.error ?? '요청을 취소하지 못했습니다.' }))
+        return
+      }
+      setEnfaxRequests((prev) =>
+        prev[insurer] ? { ...prev, [insurer]: { ...prev[insurer], status: 'canceled' } } : prev
+      )
+    } finally {
+      setEnfaxBusy(null)
+    }
+  }
+
+  // 대기 중·PC 발송 중인 요청만 주기적으로 다시 읽어 상태 배지를 바꾼다(폴링).
+  const enfaxPendingKey = useMemo(
+    () =>
+      Object.values(enfaxRequests)
+        .filter((r) => isEnfaxStatusPending(r.status))
+        .map((r) => r.id)
+        .sort()
+        .join(','),
+    [enfaxRequests]
+  )
+  useEffect(() => {
+    if (!enfaxPendingKey) return
+    let cancelled = false
+    const tick = async (): Promise<void> => {
+      const ids = enfaxPendingKey.split(',').filter(Boolean)
+      const rows = await fetchEnfaxQueueStatus(ids)
+      if (cancelled) return
+      setEnfaxRequests((prev) => {
+        let changed = false
+        const next = { ...prev }
+        for (const [insurer, req] of Object.entries(prev)) {
+          const row = rows[req.id]
+          if (!row) continue
+          if (row.status !== req.status || row.resultNote !== req.resultNote || row.sentAt !== req.sentAt) {
+            next[insurer] = { ...req, status: row.status, resultNote: row.resultNote, sentAt: row.sentAt }
+            changed = true
+          }
+        }
+        return changed ? next : prev
+      })
+    }
+    void tick()
+    const timer = window.setInterval(() => void tick(), ENFAX_QUEUE_POLL_MS)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [enfaxPendingKey])
+
+  /**
+   * [보험사별 PDF N개 한 번에 저장] — 선택된 보험사를 순서대로 하나씩 만들고(메모리 보호),
+   * 모바일은 다중 파일 공유창 1회 / PC는 순차 다운로드로 넘긴다(PR #496 그대로 — Step 4 로 이전).
+   */
+  const onSaveAllPdfs = async (): Promise<void> => {
+    if (bulkBusy) return
+    const list = [...exportReadyTargets]
+    if (list.length === 0) return
+    const total = list.length
+    setBulkBusy(true)
+    setBulkResult(null)
+    setBulkProgress({ index: 1, total, message: claimPdfBatchProgressMessage(list[0], 1, total, 'build') })
+    const pseudoResult = { companies: ws.analysisCompanies, docs: ws.analysisDocs } as unknown as ClaimExpertResult
+    const plan = suggestRouting(pseudoResult, ws.attachedFiles.map((f) => f.name))
+    const built: SaveClaimPdfItem[] = []
+    const builtInfo: Record<string, { size: number; formIncluded: boolean; notice?: string }> = {}
+    const failedBuilds = new Map<string, ClaimPdfBatchItemResult>()
+    try {
+      for (let i = 0; i < total; i += 1) {
+        const insurer = list[i]
+        setBulkProgress({ index: i + 1, total, message: claimPdfBatchProgressMessage(insurer, i + 1, total, 'build') })
+        const matchedPlan = plan.perCompany.find(
+          (pc) => matchingInsurerNames(pc.insurer, [insurer]).length > 0 || normKey(pc.insurer) === normKey(insurer)
+        )
+        const idxs = matchedPlan ? matchedPlan.fileIndexes : plan.faxableIndexes
+        const includeForm = Boolean(findForm(insurer)) && Boolean(insuredName)
+        const out = await buildInsurerClaimPdf({
+          insurer,
+          customer: { name: b.insuredName, phone: b.insuredPhone, birthDate: b.insuredBirth },
+          draft: claimDraftFromWorkspace(getClaimWorkspaceState()),
+          docs: ws.analysisDocs,
+          rrnBack: ws.rrnBack,
+          forms,
+          includeForm,
+          fillOpts,
+          files: ws.attachedFiles,
+          fileIndexes: idxs,
+          customerName: insuredName || null
+        })
+        if (out.ok && out.bytes && out.filename) {
+          built.push({ insurer, bytes: out.bytes, filename: out.filename })
+          builtInfo[insurer] = { size: out.bytes.byteLength, formIncluded: out.formIncluded, notice: out.notice }
+        } else {
+          failedBuilds.set(insurer, {
+            insurer,
+            filename: '',
+            ok: false,
+            status: 'failed',
+            error: out.error ?? 'PDF를 만들지 못했습니다.'
+          })
+        }
+      }
+
+      const saveRes: ClaimPdfBatchResult | null =
+        built.length > 0
+          ? await saveClaimPdfsBatch(built, (p) => setBulkProgress({ index: p.index, total: p.total, message: p.message }))
+          : null
+
+      const savedByInsurer = new Map((saveRes?.items ?? []).map((it) => [it.insurer, it]))
+      const items: ClaimPdfBatchItemResult[] = list.map((insurer) => {
+        const saved = savedByInsurer.get(insurer)
+        if (saved) return saved
+        return (
+          failedBuilds.get(insurer) ?? {
+            insurer,
+            filename: '',
+            ok: false,
+            status: 'failed',
+            error: 'PDF를 저장하지 못했습니다.'
+          }
+        )
+      })
+      const successCount = items.filter((it) => it.ok).length
+      const failedCount = items.filter((it) => it.status === 'failed').length
+      const cancelledCount = items.filter((it) => it.status === 'cancelled').length
+      setBulkResult({ ok: failedCount === 0 && successCount > 0, mode: saveRes?.mode ?? 'failed', items, successCount, failedCount, cancelledCount })
+
+      setExportStates((prev) => {
+        const next = { ...prev }
+        for (const it of items) {
+          if (it.status === 'cancelled') continue
+          if (it.ok) {
+            const info = builtInfo[it.insurer]
+            const sizeMb = ((info?.size ?? 0) / 1024 / 1024).toFixed(1)
+            const text =
+              (it.status === 'shared'
+                ? `공유 창으로 넘겼습니다 · ${it.filename} (${sizeMb}MB)`
+                : `PDF로 저장했습니다 · ${it.filename} (${sizeMb}MB)`) +
+              (info?.formIncluded ? ' · 자동 채움 청구서 포함' : '') +
+              (info?.notice ? ` · ${info.notice}` : '')
+            next[it.insurer] = { ok: true, text }
+          } else {
+            next[it.insurer] = { ok: false, text: it.error ?? 'PDF를 저장하지 못했습니다.' }
+          }
+        }
+        return next
+      })
+    } catch (e) {
+      const message = e instanceof Error && e.message ? e.message : 'PDF를 저장하지 못했습니다.'
+      setBulkResult({
+        ok: false,
+        mode: 'failed',
+        items: list.map((insurer) => ({ insurer, filename: '', ok: false, status: 'failed', error: message })),
+        successCount: 0,
+        failedCount: total,
+        cancelledCount: 0
+      })
+    } finally {
+      setBulkBusy(false)
+      setBulkProgress(null)
     }
   }
 
@@ -255,6 +646,23 @@ export default function ClaimExportCard({
         title="동의 · 서명 · 최종 PDF"
         desc="동의서 일괄 체크와 서명을 한 번만 넣고, 보험사별 모바일팩스용 PDF를 저장하세요 — 전부 이 기기에서 무료로 만듭니다."
       />
+
+      {/* 0) 담보별 청구 보험사 추천 — 청구비서 분석(analysisCompanies)이 있으면 Step 4 에서도 같은 카드를 쓴다 */}
+      {recommendations.length > 0 ? (
+        <ClaimRecommendationCard
+          recommendations={recommendations}
+          isInsurerSelected={isRecInsurerSelected}
+          onToggleInsurer={toggleRecInsurer}
+          onToggleAll={toggleAllRec}
+          exportCount={exportReadyTargets.length}
+          onSaveAll={() => void onSaveAllPdfs()}
+          batchBusy={bulkBusy}
+          batchProgress={bulkProgress}
+          batchResult={bulkResult}
+          claimDone={claimDone}
+          onToggleClaimDone={(key) => setClaimDone((prev) => ({ ...prev, [key]: !prev[key] }))}
+        />
+      ) : null}
 
       {/* 1) 동의서 일괄 V체크 */}
       <div className="mt-4">
@@ -305,7 +713,7 @@ export default function ClaimExportCard({
           <p className="mt-1 text-[13px] text-[#64748b]">보험사를 고르면 여기에 보험사별 양식·팩스번호·PDF 저장 버튼이 나옵니다.</p>
           {onPrev ? (
             <button type="button" onClick={onPrev} className={`${prevBtnCls} mt-3`}>
-              <ArrowLeft className="h-4 w-4" /> 보험사 선택으로
+              <ArrowLeft className="h-4 w-4" /> 서류·분석으로
             </button>
           ) : null}
         </div>
@@ -323,6 +731,12 @@ export default function ClaimExportCard({
             const summary = bits.length > 0 ? bits.join(' + ') : '저장할 서류 없음'
             const canExport = exporting === null && (hasFiles || (Boolean(form) && Boolean(insuredName)))
             const expState = exportStates[name]
+            // 엔팩스 발송 가능 여부는 ‘공식 등록·검증된 FAX 번호’가 있을 때만 참 — 미확인은 버튼 비활성
+            const enfaxOk = Boolean(fx) && isVerifiedEnfaxFax(fx?.fax)
+            const enfaxReq = enfaxRequests[name]
+            const enfaxDisp = enfaxReq ? enfaxStatusDisplay(enfaxReq.status) : null
+            const enfaxBusyThis = enfaxBusy === name
+            const enfaxErr = enfaxErrors[name]
             return (
               <li key={name} className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3 sm:p-3.5">
                 {/* 헤더 — [로고] 보험사 · 공식 양식 · FAX [번호 복사] */}
@@ -398,25 +812,87 @@ export default function ClaimExportCard({
                   </div>
                 </div>
 
-                {/* 본문 — 첨부 서류 N개 + 자동 채움 청구서 1장 → [모바일팩스용 PDF 저장] */}
-                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-2">
+                {/* 본문 — 첨부 서류 N개 + 자동 채움 청구서 1장 → 2택: ① PDF 저장(무료) · ② 📠 엔팩스로 보내기(PC 워커)
+                    솔라피 유료 팩스 UI 는 PAID_FAX_UI_ENABLED=false 로 계속 OFF. */}
+                <div className="mt-2">
                   <span className="text-[13px] font-semibold text-[#334155]">{summary}</span>
-                  <span aria-hidden="true" className="hidden text-[#94a3b8] sm:inline">
-                    →
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => void onExportPdf(name, form)}
-                    disabled={!canExport}
-                    className={[
-                      'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-[13.5px] font-extrabold transition',
-                      canExport ? 'bg-[#2272eb] text-white hover:brightness-110' : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
-                    ].join(' ')}
-                  >
-                    {exporting === name ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                    {exporting === name ? 'PDF 만드는 중…' : '모바일팩스용 PDF 저장'}
-                  </button>
-                  {form ? (
+                  <div className="mt-2 flex w-full flex-wrap gap-2 sm:w-auto sm:items-center">
+                    <button
+                      type="button"
+                      onClick={() => void onExportPdf(name, form)}
+                      disabled={!canExport}
+                      className={[
+                        'inline-flex min-h-[44px] flex-1 basis-[calc(50%-0.25rem)] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-[13.5px] font-extrabold transition sm:flex-none sm:basis-auto',
+                        canExport ? 'bg-[#2272eb] text-white hover:brightness-110' : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
+                      ].join(' ')}
+                    >
+                      {exporting === name ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                      {exporting === name ? 'PDF 만드는 중…' : '모바일팩스용 PDF 저장'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void onPrepareEnfax(name, form, fx)}
+                      disabled={!canExport || !enfaxOk || enfaxBusy !== null || enfaxConfirm !== null}
+                      aria-disabled={!canExport || !enfaxOk || enfaxBusy !== null || enfaxConfirm !== null}
+                      title={enfaxOk ? `${name} 공식 FAX ${fx?.fax} 로 엔팩스 발송을 요청합니다.` : ENFAX_FAX_UNVERIFIED_NOTE}
+                      className={[
+                        'inline-flex min-h-[44px] flex-1 basis-[calc(50%-0.25rem)] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13.5px] font-extrabold transition sm:flex-none sm:basis-auto',
+                        canExport && enfaxOk
+                          ? 'border-[#2272eb] bg-white text-[#1b64da] hover:bg-[#e8f3ff]'
+                          : 'cursor-not-allowed border-[#e2e8f0] bg-[#f1f5f9] text-[#94a3b8]'
+                      ].join(' ')}
+                    >
+                      {enfaxBusyThis ? <Loader2 className="h-4 w-4 animate-spin" /> : <span aria-hidden="true">📠</span>}
+                      {enfaxBusyThis ? '준비 중…' : '엔팩스로 보내기'}
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-[12px] leading-5 text-[#64748b]">
+                    <b className="text-[#334155]">PDF 저장</b>은 이 기기에서 무료로 저장·공유, <b className="text-[#334155]">엔팩스로 보내기</b>는 PC 엔팩스 워커가 대신 발송합니다.
+                  </p>
+                  {!enfaxOk ? (
+                    <p className="mt-1 text-[12.5px] font-semibold text-[#92400e]" data-enfax-unverified={name}>
+                      {ENFAX_FAX_UNVERIFIED_NOTE}
+                    </p>
+                  ) : null}
+                  {enfaxErr ? (
+                    <p role="alert" className="mt-1.5 text-[12.5px] font-semibold text-rose-600">
+                      {enfaxErr}
+                    </p>
+                  ) : null}
+                  {enfaxReq && enfaxDisp ? (
+                    <div className="mt-2 flex flex-wrap items-center gap-2" role="status" aria-live="polite" data-enfax-status={enfaxReq.status}>
+                      <span
+                        className={[
+                          'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12px] font-extrabold',
+                          enfaxBadgeCls(enfaxDisp.tone)
+                        ].join(' ')}
+                      >
+                        {enfaxReq.status === 'processing' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                        엔팩스 {enfaxDisp.label}
+                      </span>
+                      {enfaxReq.status === 'failed' ? (
+                        <span className="min-w-0 break-words text-[12px] font-semibold text-rose-600">
+                          {enfaxReq.resultNote || enfaxDisp.hint || 'PDF 저장으로 다시 보내 주세요.'}
+                        </span>
+                      ) : enfaxDisp.hint ? (
+                        <span className="text-[12px] text-[#64748b]">{enfaxDisp.hint}</span>
+                      ) : null}
+                      {enfaxReq.status === 'pending' ? (
+                        <button
+                          type="button"
+                          onClick={() => void onCancelEnfax(name)}
+                          disabled={enfaxBusy !== null}
+                          className="min-h-[32px] text-[12px] font-bold text-[#64748b] underline underline-offset-2 disabled:opacity-50"
+                        >
+                          요청 취소
+                        </button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+
+                {form ? (
+                  <div className="mt-2">
                     <button
                       type="button"
                       onClick={() => onOpenForm(form)}
@@ -426,8 +902,8 @@ export default function ClaimExportCard({
                       {formBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSignature className="h-3.5 w-3.5" />}
                       양식 위치 직접 보기/편집
                     </button>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
 
                 {form && !insuredName ? (
                   <p className="mt-1.5 text-[12.5px] text-[#64748b]">성명을 입력하면 자동 채움 청구서가 함께 들어갑니다(첨부 서류만 저장할 수 있습니다).</p>
@@ -489,7 +965,8 @@ export default function ClaimExportCard({
 
       <p className="mt-3 text-[12.5px] leading-5 text-[#64748b]">
         하단 동의서의 ‘동의함 □’은 ‘동의서 일괄 V체크’가 켜져 있으면 자동으로 체크됩니다. 서명은 서명 패드에 직접 쓴 이미지가 서명란에
-        들어갑니다(서명 이미지·주민번호 뒷자리는 기기에 저장하지 않습니다). PDF는 이 기기에서 바로 만들며 서버로 보내지 않습니다(요금 없음).
+        들어갑니다(서명 이미지·주민번호 뒷자리는 기기에 저장하지 않습니다). PDF 저장은 이 기기에서 바로 만들며 서버로 보내지 않습니다(요금 없음).{' '}
+        엔팩스로 보내기를 고른 경우에만 병합 청구서 PDF를 보관함에 올리고 PC 엔팩스 워커가 발송합니다.
       </p>
 
       {adminSection}
@@ -497,7 +974,7 @@ export default function ClaimExportCard({
       <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
         {onPrev ? (
           <button type="button" onClick={onPrev} className={prevBtnCls}>
-            <ArrowLeft className="h-4 w-4" /> 이전: 보험사 선택
+            <ArrowLeft className="h-4 w-4" /> 이전: 서류·분석
           </button>
         ) : (
           <span />
@@ -512,6 +989,67 @@ export default function ClaimExportCard({
           </button>
         ) : null}
       </div>
+
+      {/* 📠 엔팩스로 보내기 확인 모달 1회 — 수신 보험사·팩스번호·파일명을 보여 주고 요청한다. */}
+      {enfaxConfirm ? (
+        <div
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-black/60 p-3 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="enfax-confirm-title"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-4 text-[#0e1e3a] shadow-xl sm:p-5">
+            <h3 id="enfax-confirm-title" className="text-[16px] font-extrabold text-[#0e1e3a]">
+              📠 엔팩스로 보내기 확인
+            </h3>
+            <p className="mt-1 text-[12.5px] leading-5 text-[#64748b]">
+              아래 내용으로 PC 엔팩스 워커에 발송을 요청합니다. 워커가 켜져 있으면 곧 보내고, 꺼져 있으면 ‘대기 중’으로 남습니다.
+            </p>
+            <dl className="mt-3 space-y-1.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-[13px]">
+              <div className="flex gap-2">
+                <dt className="w-[74px] shrink-0 font-bold text-[#64748b]">수신 보험사</dt>
+                <dd className="min-w-0 break-words font-extrabold text-[#0e1e3a]">{enfaxConfirm.insurer}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="w-[74px] shrink-0 font-bold text-[#64748b]">팩스번호</dt>
+                <dd className="font-extrabold tabular-nums text-[#0e1e3a]">{enfaxConfirm.fax}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="w-[74px] shrink-0 font-bold text-[#64748b]">파일명</dt>
+                <dd className="min-w-0 break-all font-semibold text-[#0e1e3a]">{enfaxConfirm.filename}</dd>
+              </div>
+              <div className="flex gap-2">
+                <dt className="w-[74px] shrink-0 font-bold text-[#64748b]\">포함</dt>
+                <dd className="font-semibold text-[#0e1e3a]">
+                  {[
+                    enfaxConfirm.formIncluded ? '자동 채움 청구서 1장' : '',
+                    enfaxConfirm.docsCount > 0 ? `첨부 서류 ${enfaxConfirm.docsCount}개` : ''
+                  ]
+                    .filter(Boolean)
+                    .join(' + ') || '청구서 PDF'}
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-2 text-[12px] leading-5 text-[#64748b]">
+              요금은 엔팩스 잔여 씨앗에서 장당 차감됩니다. 보내지 않으려면 [취소]를 누르세요.
+            </p>
+            <div className="mt-3 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setEnfaxConfirm(null)} disabled={enfaxBusy !== null} className={prevBtnCls}>
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={() => void onConfirmEnfax()}
+                disabled={enfaxBusy !== null}
+                className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-5 py-3 text-[15px] font-extrabold text-white hover:brightness-110 disabled:opacity-60 sm:w-auto"
+              >
+                {enfaxBusy !== null ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                📠 엔팩스로 보내기
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

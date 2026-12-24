@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react'
 
 /**
- * 보험금 청구서 작성 단계(PR-B 기준 4단계 골격).
+ * 보험금 청구(청구서 작성) 단계(PR-B 기준 4단계 골격).
  *  1 정보 → 2 보험사 → 3 서류·분석 → 4 동의·서명·PDF
  * 단계 버튼을 누르면 그 단계 카드로 바로 이동한다.
  */
@@ -57,7 +57,7 @@ export default function ClaimStepBar({
         </span>
       </div>
 
-      <ol className="mt-2.5 grid grid-cols-4 gap-1 sm:gap-1.5" aria-label="청구서 작성 단계">
+      <ol className="mt-2.5 grid grid-cols-4 gap-1 sm:gap-1.5" aria-label="보험금 청구 단계">
         {CLAIM_STEPS.map(({ step: s, label }) => {
           const active = s === step
           const done = s < step
