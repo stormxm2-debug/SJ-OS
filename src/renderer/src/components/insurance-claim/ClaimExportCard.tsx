@@ -92,6 +92,8 @@ interface EnfaxConfirmState {
   customerName: string
   docsCount: number
   formIncluded: boolean
+  /** 자동 채움 청구서를 넣지 못한 이유(보안 PDF 양식 등) — 보내기 전에 보여 준다. */
+  notice: string
 }
 
 /** 화면에 보이는 발송 요청 상태 배지(대기 중 → PC 발송 중 → 발송 완료 / 발송 실패). */
@@ -305,10 +307,10 @@ export default function ClaimExportCard({
           docs.push({ name: `${form.insurer}_청구서_자동채움.pdf`, type: 'application/pdf', bytes: built.bytes })
           formIncluded = true
         } else {
-          notice = `${built.error ?? '자동 채움 청구서를 만들지 못했습니다.'} 첨부 서류만 저장했습니다.`
+          notice = `${built.error ?? '자동 채움 청구서를 만들지 못했습니다.'} 첨부 서류만 넣었습니다.`
         }
       } catch {
-        notice = '자동 채움 청구서를 만들지 못해 첨부 서류만 저장했습니다.'
+        notice = '자동 채움 청구서를 만들지 못해 첨부 서류만 넣었습니다.'
       }
     } else if (form && !insuredName) {
       notice = '성명이 비어 있어 자동 채움 청구서는 넣지 않았습니다.'
@@ -386,7 +388,8 @@ export default function ClaimExportCard({
         bytes: built.bytes,
         customerName: insuredName,
         docsCount: faxableFiles.length,
-        formIncluded: built.formIncluded
+        formIncluded: built.formIncluded,
+        notice: built.notice
       })
     } catch (e) {
       setEnfaxErrors((prev) => ({
@@ -616,7 +619,7 @@ export default function ClaimExportCard({
         if (!form) continue
         const res = await buildFilledClaimFormPdf(form, buildValues(name), { download: downloadClaimForm, fill: fillPdf }, fillOpts)
         if (!res.ok || !res.bytes) {
-          failed.push(name)
+          failed.push(res.error ? `${name} — ${res.error}` : name)
           continue
         }
         parts.push(res.bytes)
@@ -626,7 +629,7 @@ export default function ClaimExportCard({
         downloadClaimPdf(merged, `청구서_${insuredName || '고객'}_${parts.length}개사.pdf`)
       }
       setBatchNote(
-        [parts.length ? `공식 양식 ${parts.length}곳을 한 PDF로 내려받았습니다.` : '', failed.length ? `불러오지 못함: ${failed.join(', ')}` : '']
+        [parts.length ? `공식 양식 ${parts.length}곳을 한 PDF로 내려받았습니다.` : '', failed.length ? `만들지 못함: ${failed.join(' / ')}` : '']
           .filter(Boolean)
           .join(' · ')
       )
@@ -1030,6 +1033,11 @@ export default function ClaimExportCard({
                 </dd>
               </div>
             </dl>
+            {enfaxConfirm.notice ? (
+              <p role="alert" className="mt-2 break-words rounded-xl border border-[#fcd34d] bg-[#fef3c7] px-3 py-2 text-[12.5px] font-semibold leading-5 text-[#92400e]">
+                {enfaxConfirm.notice}
+              </p>
+            ) : null}
             <p className="mt-2 text-[12px] leading-5 text-[#64748b]">
               요금은 엔팩스 잔여 씨앗에서 장당 차감됩니다. 보내지 않으려면 [취소]를 누르세요.
             </p>

@@ -1,5 +1,6 @@
 import { PDFDocument } from 'pdf-lib'
 import { loadPdfjs } from '@renderer/services/files/pdfFill'
+import { ProtectedPdfError } from '@renderer/services/files/pdfProtection'
 import { MAX_PDF_BYTES } from '@renderer/services/insurance-claim/claimExpertService'
 
 /**
@@ -20,6 +21,8 @@ export async function shrinkPdfForReading(file: File): Promise<{ files: File[]; 
   // ② 앞쪽 페이지만 떼어 내기
   try {
     const src = await PDFDocument.load(bytes, { ignoreEncryption: true })
+    // 보안 PDF는 떼어 낸 쪽이 비어 버린다 → 바로 사진 변환(③)으로
+    if (src.isEncrypted) throw new ProtectedPdfError(file.name)
     const total = src.getPageCount()
     for (const n of [READ_PAGES, IMAGE_PAGES]) {
       const count = Math.min(n, total)

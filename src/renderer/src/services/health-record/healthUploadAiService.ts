@@ -3,6 +3,7 @@ import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorag
 import type { CustomerAttachment } from '@shared/commercial/models'
 import { UPLOAD_KINDS } from './healthUploadService'
 import { chunkRanges, rangeLabel } from '@renderer/services/commercial/coverageChunks'
+import { ProtectedPdfError, isProtectedPdfError } from '@renderer/services/files/pdfProtection'
 import { UPLOAD_CHUNK_OVER, UPLOAD_CHUNK_PAGES, UPLOAD_PARALLEL, mergeTreatRows, type TreatRow } from './uploadChunks'
 
 /**
@@ -80,6 +81,8 @@ async function splitPdf(name: string, blob: Blob): Promise<Part[]> {
     const src = await PDFDocument.load(new Uint8Array(await blob.arrayBuffer()), { ignoreEncryption: true })
     const total = src.getPageCount()
     if (total > UPLOAD_CHUNK_OVER) {
+      // 보안 PDF를 쪽별로 나누면 빈 쪽이 나가 진료가 없는 것처럼 읽힌다
+      if (src.isEncrypted) throw new ProtectedPdfError(name)
       const parts: Part[] = []
       for (const pages of chunkRanges(total, UPLOAD_CHUNK_PAGES)) {
         const out = await PDFDocument.create()
@@ -89,7 +92,8 @@ async function splitPdf(name: string, blob: Blob): Promise<Part[]> {
       }
       return parts
     }
-  } catch {
+  } catch (e) {
+    if (isProtectedPdfError(e)) throw e
     /* 통째로 읽는다 */
   }
   return [{ name, data: await blobToBase64(blob), mediaType: 'application/pdf' }]
@@ -112,8 +116,14 @@ export async function readDocsWithAi(
   for (const f of files) {
     total += f.blob.size
     if (total > MAX_TOTAL_BYTES) return { ok: false, error: '자료 용량이 큽니다(30MB 초과). 파일을 나눠 올려 주세요.' }
-    if (f.mediaType === 'application/pdf') parts.push(...(await splitPdf(f.name, f.blob)))
-    else parts.push({ name: f.name, data: await blobToBase64(f.blob), mediaType: f.mediaType })
+    if (f.mediaType === 'application/pdf') {
+      try {
+        parts.push(...(await splitPdf(f.name, f.blob)))
+      } catch (e) {
+        if (isProtectedPdfError(e)) return { ok: false, error: e.message }
+        throw e
+      }
+    } else parts.push({ name: f.name, data: await blobToBase64(f.blob), mediaType: f.mediaType })
   }
   // 2) AI 판독 — 묶음을 몇 개씩 동시에 읽는다
   const base = getFunctionsBaseUrl()

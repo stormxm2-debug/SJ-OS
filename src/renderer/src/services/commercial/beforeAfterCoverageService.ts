@@ -1,6 +1,7 @@
 import { categoryAmount } from './silsonTerms'
 import * as XLSX from 'xlsx'
 import { CHUNK_OVER_PAGES, CHUNK_PARALLEL, chunkRanges, mergeDocs, mergePolicyChunks, rangeLabel } from './coverageChunks'
+import { protectedPdfMessage } from '@renderer/services/files/pdfProtection'
 import { getFunctionsBaseUrl, getSupabaseAnonKey, getSupabaseClient, initSupabaseClient } from './supabaseClient'
 
 /**
@@ -183,6 +184,8 @@ export async function extractCoverage(
     const src = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()), { ignoreEncryption: true })
     const total = src.getPageCount()
     if (total <= CHUNK_OVER_PAGES) return extractOne(file, cancel, false, split)
+    // 보안 PDF를 쪽별로 나누면 빈 쪽이 나가 담보가 없는 것처럼 읽힌다
+    if (src.isEncrypted) return { ok: false, error: protectedPdfMessage(file.name) }
     for (const pages of chunkRanges(total)) {
       const out = await PDFDocument.create()
       ;(await out.copyPages(src, pages)).forEach((pg) => out.addPage(pg))
@@ -190,7 +193,7 @@ export async function extractCoverage(
       parts.push({ file: new File([bytes as BlobPart], file.name, { type: 'application/pdf' }), label: rangeLabel(pages) })
     }
   } catch {
-    // 쪽을 나눌 수 없는 PDF(암호·손상)는 예전처럼 통째로 읽어 본다
+    // 쪽을 나눌 수 없는 PDF(손상 등)는 예전처럼 통째로 읽어 본다
     parts = []
   }
   if (parts.length === 0) return extractOne(file, cancel, false, split)

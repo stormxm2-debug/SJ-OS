@@ -4,6 +4,7 @@ import { useSession } from '@renderer/navigation/SessionContext'
 import { getSupabaseConfigStatus } from '@renderer/services/commercial/supabaseClient'
 import { uploadSharedFile } from '@renderer/services/commercial/sharedFilesService'
 import { fillPdf, loadPdfjs, type FillItem } from '@renderer/services/files/pdfFill'
+import { isProtectedPdfError, protectedPdfMessage } from '@renderer/services/files/pdfProtection'
 
 /**
  * PDF 양식 채우기 편집기 (모바일 우선, 풀스크린 오버레이).
@@ -76,6 +77,12 @@ export default function PdfFillEditor({
       try {
         const pdfjs = await loadPdfjs()
         const doc = await pdfjs.getDocument({ data: bytesRef.current.slice() }).promise
+        // 보안 PDF는 화면에는 보여도 저장하면 깨진다 — 다 채운 뒤가 아니라 열 때 알려 준다
+        const { info } = await doc.getMetadata()
+        if ((info as { EncryptFilterName?: string | null }).EncryptFilterName) {
+          if (alive) setLoadErr(protectedPdfMessage(fileName))
+          return
+        }
         const targetW = Math.min(900, Math.max(320, window.innerWidth - 24))
         const out: PageInfo[] = []
         for (let i = 1; i <= doc.numPages; i++) {
@@ -158,8 +165,8 @@ export default function PdfFillEditor({
       } else {
         setNote('완성된 PDF가 준비됐어요 — 아래에서 공유하거나 다운로드하세요.')
       }
-    } catch {
-      setNote('PDF 저장에 실패했습니다. 다시 시도해 주세요.')
+    } catch (e) {
+      setNote(isProtectedPdfError(e) ? protectedPdfMessage(fileName) : 'PDF 저장에 실패했습니다. 다시 시도해 주세요.')
     } finally {
       setSaving(false)
     }
