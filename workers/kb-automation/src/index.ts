@@ -390,11 +390,14 @@ async function processRegistration(
     if (!fax.ok) {
       summary.faxStatus = 'failed'
       const msg = maskSensitive(fax.error ?? '알 수 없는 오류')
-      logger.error(`[${insurer.name}] ${faxSenderLabel} 팩스 발송 실패: ${msg}`)
+      logger.error(`[${insurer.name}] ${faxSenderLabel} 팩스 ${fax.unconfirmed ? '발송 확인 필요' : '발송 실패'}: ${msg}`)
       await sj
         .markRegistrationNote(
           reg.id,
-          `[${tag}자동화] ${session.consentOnly ? '' : `${insurer.name} 고객등록은 완료됐지만 `}동의서 팩스 발송 실패(${faxSenderLabel}) — 직접 팩스${displayFax ? `(${displayFax})` : ''}로 보내주세요: ${msg}`
+          `[${tag}자동화] ${session.consentOnly ? '' : `${insurer.name} 고객등록은 완료됐지만 `}` +
+            (fax.unconfirmed
+              ? `동의서 팩스 발송 확인 필요(${faxSenderLabel}) — ${msg}`
+              : `동의서 팩스 발송 실패(${faxSenderLabel}) — 직접 팩스${displayFax ? `(${displayFax})` : ''}로 보내주세요: ${msg}`)
         )
         .catch(() => undefined)
       writeSummary(summary)

@@ -15,6 +15,8 @@ import type { Logger } from './logger'
  *  - confirmBeforeSend=true(기본)이면 #btnSendFax 를 자동으로 누르지 않는다 — 사람이
  *    화면에서 확인한 뒤 직접 [팩스보내기]를 누를 때까지 기다리고 완료 여부만 지켜본다.
  *    confirmBeforeSend=false 일 때만 #btnSendFax 를 클릭한다.
+ *  - 발송 완료는 [팩스보내기]를 실제로 누른 뒤의 신호로만 판단한다. 확인하지 못하면 '발송 완료'로
+ *    처리하지 않는다 — 완료로 처리하면 저장된 고객 서명이 지워지기 때문이다.
  *  - 비밀번호·OTP·고객 개인정보는 로그에 절대 남기지 않는다. 실패 시 스크린샷은 logs/ 에 저장.
  */
 
@@ -50,15 +52,72 @@ export function isEnfaxSendUrl(url: string): boolean {
   return String(url ?? '').includes(ENFAX_SEND_PATH)
 }
 
-const ENFAX_COMPLETE_RE = /발송\s*이?\s*완료|발송\s*완료|발송완료|발송\s*신청\s*완료|정상\s*접수|접수\s*(가|되었|완료)/
+/** 팩스 보내기 화면 '바로 그 주소'인지 — /fax/view/sendResult 같은 결과 화면과 구분한다. */
+function isExactSendPage(url: string): boolean {
+  try {
+    return new URL(url).pathname.replace(/\/+$/, '') === ENFAX_SEND_PATH
+  } catch {
+    return false
+  }
+}
+
+/** [팩스보내기]를 누른 뒤 이 시간 안에 화면이 넘어가야 발송 때문에 넘어간 것으로 본다. */
+const ENFAX_MOVE_AFTER_CLICK_MS = 60000
+
+/**
+ * 엔팩스 창에서 무엇을 눌렀는지만 워커에 알린다(누른 내용·입력값은 보내지 않는다).
+ * send = [팩스보내기] · confirm = 이어서 뜨는 확인 버튼 · other = 그 밖의 모든 클릭
+ */
+const ENFAX_CLICK_WATCHER = `document.addEventListener('click', (e) => {
+  const t = e.target && e.target.closest ? e.target : null
+  if (!t || typeof window.__sjFaxClick !== 'function') return
+  const b = t.closest('button,a,input,[role=button]') || t
+  const label = String(b.value || b.textContent || '').replace(/\\s+/g, '')
+  const kind = t.closest('#btnSendFax') ? 'send'
+    : /^(확인|예|네|발송|발송하기|보내기|팩스보내기|전송)$/.test(label) ? 'confirm' : 'other'
+  window.__sjFaxClick(kind)
+}, true)`
+
 const ENFAX_FAILURE_RE = /다시\s*시도|입력해\s*(주세요|주십시오)|첨부해\s*(주세요|주십시오)|초과|실패|오류|잘못|맞지\s*않|부족|선택해|일치하지|확인해\s*(주세요|주십시오)|계정\s*정보|잠겼/
 
-/** 발송 완료를 알리는 문구인지 (알림창·화면 문구). */
+// "발송이 완료되었습니다"처럼 **이미 끝난 일**만 완료로 본다.
+// "발송 완료 시 문자 알림"·"발송하시겠습니까?"·"발송이 완료된 문서는…" 같은 안내 문구는 완료가 아니다.
+const ENFAX_DONE_RE =
+  /(발송|전송|접수|신청)\s*(신청|요청)?\s*(이|가|을|를)?\s*(정상적으로|성공적으로|정상)?\s*((완료|접수|등록)\s*(되었|됐|됨|하였|했)|완료\s*(입니다)?\s*$|되었|됐|하였|했)/
+const ENFAX_NOT_DONE_RE = /실패|오류|초과|부족|잘못|않|못|습니까|까요/
+const ENFAX_PAST_TENSE_RE = /(되었|됐|하였|했)습니다/
+
+function enfaxDoneSentences(text: unknown): string[] {
+  return String(text ?? '')
+    .split(/[.!?\r\n]+/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => ENFAX_DONE_RE.test(l) && !ENFAX_NOT_DONE_RE.test(l))
+}
+
+/** 발송 완료를 알리는 문구인지 (알림창 문구). */
 export function isEnfaxCompleteMessage(text: unknown): boolean {
-  const s = String(text ?? '').replace(/\s+/g, ' ').trim()
-  if (!s) return false
-  if (ENFAX_FAILURE_RE.test(s)) return false
-  return ENFAX_COMPLETE_RE.test(s)
+  return enfaxDoneSentences(text).length > 0
+}
+
+/** 화면 비교용 — 숫자(건수·시각)만 바뀐 줄은 같은 줄로 본다. */
+function screenLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/[\d\s]+/g, ''))
+    .filter(Boolean)
+}
+
+/**
+ * 보내기 전에는 없던 완료 문구를 화면에서 찾는다. 없으면 null.
+ * 발송 목록의 '발송완료' 같은 짧은 상태 글자는 이전 발송 것일 수 있어 세지 않는다.
+ */
+export function findNewEnfaxCompleteText(before: ReadonlySet<string>, text: string): string | null {
+  for (const line of text.split(/\r?\n/)) {
+    if (before.has(line.replace(/[\d\s]+/g, ''))) continue
+    const hit = enfaxDoneSentences(line).find((l) => ENFAX_PAST_TENSE_RE.test(l))
+    if (hit) return hit
+  }
+  return null
 }
 
 /** 발송·변환이 막혔다는 알림 문구인지 (예: "발송문서를 첨부해주세요", "변환을 실패하였습니다"). */
@@ -103,6 +162,8 @@ export interface EnfaxSendArgs {
 export interface EnfaxSendResult {
   ok: boolean
   detail: string
+  /** [팩스보내기]는 눌렀지만 완료를 확인하지 못함 — 이미 나갔을 수 있어 다시 보내기 전에 확인이 필요하다 */
+  unconfirmed?: boolean
   /** 실패 시 저장한 스크린샷 경로 */
   screenshotPath?: string
   /** 발송이 사람 확인 후 이뤄졌는지(manual) / 자동 클릭(auto) */
@@ -156,7 +217,54 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
 
   const dialogs: string[] = []
 
-  const captureFailure = async (detail: string): Promise<EnfaxSendResult> => {
+  // 발송 추적 — 사람이(또는 워커가) 실제로 [팩스보내기]를 누른 뒤의 신호만 완료로 본다.
+  const sending = {
+    /** 양식을 채우기 시작한 뒤부터 true */
+    tracking: false,
+    clicked: false,
+    /** 누른 시점까지 쌓인 알림창 수 — 그 뒤에 뜬 알림만 본다 */
+    dialogMark: 0,
+    lastClick: null as { kind: string; at: number } | null,
+    /** 발송 때문에 넘어간 결과 화면 주소 */
+    movedTo: '',
+    /** 준비한 발송 화면이 사라졌는지(다른 메뉴·새로고침) */
+    formGone: false,
+    alerts: [] as Array<{ index: number; message: string }>
+  }
+  const noteClick = (kind: string): void => {
+    if (!sending.tracking) return
+    sending.lastClick = { kind, at: Date.now() }
+    if (kind !== 'send' || sending.formGone) return
+    sending.clicked = true
+    sending.dialogMark = dialogs.length
+  }
+  const noteNavigation = (url: string): void => {
+    if (!sending.tracking || sending.formGone) return
+    sending.formGone = true
+    const last = sending.lastClick
+    const bySend =
+      sending.clicked && !!last && last.kind !== 'other' && Date.now() - last.at <= ENFAX_MOVE_AFTER_CLICK_MS
+    if (bySend && !isExactSendPage(url) && !isEnfaxLoginUrl(url)) {
+      sending.movedTo = url
+      return
+    }
+    if (!sending.clicked) {
+      say(
+        'warn',
+        '발송 화면을 벗어나 준비한 내용이 사라졌습니다 — 이 건은 보내지 않은 것으로 처리합니다. 볼일을 마치면 엔팩스 창을 닫아 주세요.'
+      )
+    }
+  }
+  /** 완료를 확인하지 못하고 끝날 때 — 이미 눌렀다면 중복 발송을 막기 위해 확인부터 안내한다. */
+  const notConfirmed = (reason: string, notSent: string): { detail: string; unconfirmed?: boolean } =>
+    sending.clicked
+      ? {
+          detail: `[팩스보내기]를 눌렀지만 발송 완료를 확인하지 못했습니다. 다시 보내기 전에 엔팩스 발송결과에서 나갔는지 먼저 확인해 주세요. (${reason})`,
+          unconfirmed: true
+        }
+      : { detail: notSent }
+
+  const captureFailure = async (detail: string, unconfirmed?: boolean): Promise<EnfaxSendResult> => {
     let screenshotPath: string | undefined
     try {
       if (page && !page.isClosed()) {
@@ -175,7 +283,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     } catch {
       /* 스크린샷 실패는 무시하고 원래 오류를 돌려준다 */
     }
-    return { ok: false, detail, screenshotPath }
+    return { ok: false, detail, screenshotPath, ...(unconfirmed ? { unconfirmed } : {}) }
   }
 
   const isLoginScreen = async (): Promise<boolean> => {
@@ -187,26 +295,22 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       .catch(() => false)
   }
 
-  /** 발송 완료 신호 — 알림창 문구 · URL 이동 · 화면의 완료 문구. */
-  const detectComplete = async (sinceDialog: number, sinceUrl: string): Promise<string | null> => {
-    if (!page || page.isClosed()) return null
-    for (const msg of dialogs.slice(sinceDialog)) {
-      if (isEnfaxCompleteMessage(msg)) return `발송 완료 안내: ${msg}`
-    }
-    const url = page.url()
-    if (url !== sinceUrl && !isEnfaxSendUrl(url) && !isEnfaxLoginUrl(url)) {
-      return `발송 결과 화면으로 이동: ${url}`
-    }
-    const text = await page
-      .locator('body')
-      .innerText({ timeout: 3000 })
-      .catch(() => '')
-    const hit = text
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .find((l) => isEnfaxCompleteMessage(l))
-    if (hit) return `완료 문구: ${hit}`
-    return null
+  const bodyText = async (): Promise<string> =>
+    page && !page.isClosed()
+      ? page
+          .locator('body')
+          .innerText({ timeout: 3000 })
+          .catch(() => '')
+      : ''
+
+  /** 발송 완료 신호 — [팩스보내기]를 누른 뒤에 생긴 알림창 · 결과 화면 이동 · 새 완료 문구만 본다. */
+  const detectComplete = async (screenBefore: ReadonlySet<string>): Promise<string | null> => {
+    if (!sending.clicked) return null
+    const alert = sending.alerts.find((a) => a.index >= sending.dialogMark && isEnfaxCompleteMessage(a.message))
+    if (alert) return `발송 완료 안내: ${alert.message}`
+    if (sending.movedTo) return `발송 결과 화면으로 이동: ${sending.movedTo}`
+    const hit = findNewEnfaxCompleteText(screenBefore, await bodyText())
+    return hit ? `완료 문구: ${hit}` : null
   }
 
   try {
@@ -223,13 +327,22 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       locale: 'ko-KR',
       viewport: { width: 1440, height: 900 }
     })
+    await context.exposeBinding('__sjFaxClick', (_source, kind: unknown) => noteClick(String(kind)))
+    await context.addInitScript({ content: ENFAX_CLICK_WATCHER })
     page = context.pages()[0] ?? (await context.newPage())
     page.setDefaultTimeout(15000)
+    // 새 화면이 열릴 때만 본다(화면 안의 # 링크는 이동으로 치지 않는다).
+    page.on('domcontentloaded', (p) => noteNavigation(p.url()))
 
     // 사이트 알림창 — 문구를 기록하고, 발송 관련 확인창·일반 알림은 확인을 누른다.
     // (Playwright 는 처리기가 없으면 confirm 을 자동으로 취소해 버린다 — 발송 확인창을 살리기 위해 꼭 필요.)
     page.on('dialog', (dialog) => {
       const msg = dialog.message()
+      if (dialog.type() === 'alert') {
+        sending.alerts.push({ index: dialogs.length, message: msg })
+        // 누른 뒤 "씨앗이 부족합니다" 같은 알림이 뜨면 아직 보내지 않은 것이다 — 다시 누를 때까지 기다린다.
+        if (sending.clicked && isEnfaxFailureMessage(msg)) sending.clicked = false
+      }
       dialogs.push(msg)
       say('info', `알림창(${dialog.type()}): ${msg}`)
       const type = dialog.type()
@@ -323,6 +436,9 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     } catch {
       return await captureFailure('엔팩스 팩스 보내기 화면(#faxReceiverNumber)을 찾지 못했습니다. 사이트가 바뀌었을 수 있습니다.')
     }
+
+    const screenBefore = new Set(screenLines(await bodyText()))
+    sending.tracking = true
 
     // ── 3) 받는 사람: 수신번호 + 받는사람 이름 → 추가(Enter 또는 추가 버튼) ──
     const numberInput = page.locator('#faxReceiverNumber').first()
@@ -449,10 +565,13 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     }
 
     // ── 8) 발송 — 기본은 사람 확인 게이트 ON ───────────────────────────────
-    const urlBeforeSend = page.url()
-    const dialogBeforeSend = dialogs.length
+    if (!sending.clicked) for (const line of screenLines(await bodyText())) screenBefore.add(line)
 
     if (cfg.confirmBeforeSend) {
+      // 버튼을 찾지 못하면 사람이 눌렀는지도 알 수 없다 — 여기서는 있는지만 보고 누르지 않는다.
+      if ((await page.locator('#btnSendFax').count()) === 0) {
+        return await captureFailure('엔팩스 [팩스보내기] 버튼(#btnSendFax)을 찾지 못했습니다. 사이트가 바뀌었을 수 있습니다.')
+      }
       say('info', '──────────────────────────────────────────────────────────')
       say('info', `발송 준비 완료 — 받는 곳 ${args.receiverName || '보험사'}(${receiverNumber}) · 제목 "${documentTitle}" · ${pages}매 · 발신번호 ${senderNumber}`)
       say('info', '열린 엔팩스 크롬 창에서 받는 곳·문서·제목을 확인한 뒤 [팩스보내기] 버튼을 직접 눌러 주세요.')
@@ -468,14 +587,15 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       try {
         while (Date.now() - waitStart < manualTimeoutMs) {
           if (cancelled) {
-            const detail = '사용자가 취소(Ctrl+C)해 엔팩스로 발송하지 않았습니다.'
-            say('warn', detail)
-            return { ok: false, detail }
+            const stopped = notConfirmed('Ctrl+C 로 종료', '사용자가 취소(Ctrl+C)해 엔팩스로 발송하지 않았습니다.')
+            say('warn', stopped.detail)
+            return { ok: false, ...stopped }
           }
           if (!page || page.isClosed()) {
-            return await captureFailure('엔팩스 창이 닫혀 발송이 확인되지 않았습니다.')
+            const closed = notConfirmed('엔팩스 창이 닫힘', '엔팩스 창이 닫혀 발송하지 않았습니다.')
+            return await captureFailure(closed.detail, closed.unconfirmed)
           }
-          completeDetail = await detectComplete(dialogBeforeSend, urlBeforeSend)
+          completeDetail = await detectComplete(screenBefore)
           if (completeDetail) break
           await sleep(1000)
         }
@@ -483,9 +603,11 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
         process.removeListener('SIGINT', onSigint)
       }
       if (!completeDetail) {
-        return await captureFailure(
-          `사람 확인 대기 시간(${Math.round(manualTimeoutMs / 60000)}분)이 지나 발송하지 않았습니다. 엔팩스 창에서 [팩스보내기]를 누르지 않았다면 다시 실행해 주세요.`
+        const late = notConfirmed(
+          `${Math.round(manualTimeoutMs / 60000)}분 안에 완료 안내가 없음`,
+          `사람 확인 대기 시간(${Math.round(manualTimeoutMs / 60000)}분)이 지나 발송하지 않았습니다. 보내려면 다시 실행해 주세요.`
         )
+        return await captureFailure(late.detail, late.unconfirmed)
       }
       say('info', `엔팩스 발송 확인(사람이 [팩스보내기] 클릭) — ${completeDetail}`)
       return { ok: true, detail: completeDetail, via: 'manual' }
@@ -494,31 +616,43 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     // 자동 클릭 모드 (ENFAX_CONFIRM_BEFORE_SEND=false)
     const sendBtn = page.locator('#btnSendFax').first()
     if ((await sendBtn.count()) === 0) {
-      return await captureFailure('엔팩스 [팩스보내기] 버튼(#btnSendFax)을 찾지 못했습니다.')
+      return await captureFailure('엔팩스 [팩스보내기] 버튼(#btnSendFax)을 찾지 못했습니다. 사이트가 바뀌었을 수 있습니다.')
     }
+    const dialogBeforeSend = dialogs.length
     await sendBtn.click()
+    // 화면 쪽 신호가 늦어도 워커가 누른 것은 확실하다.
+    if (!sending.clicked && !dialogs.slice(dialogBeforeSend).some((m) => isEnfaxFailureMessage(m))) {
+      noteClick('send')
+      sending.dialogMark = dialogBeforeSend
+    }
     say('info', '[팩스보내기] 클릭 — 발송 결과를 확인합니다.')
 
     const sendStart = Date.now()
     let autoComplete: string | null = null
     while (Date.now() - sendStart < sendTimeoutMs) {
-      if (page.isClosed()) return await captureFailure('발송 직후 엔팩스 창이 닫혀 발송 결과를 확인하지 못했습니다.')
+      if (page.isClosed()) {
+        const closed = notConfirmed('엔팩스 창이 닫힘', '발송 직후 엔팩스 창이 닫혀 발송 결과를 확인하지 못했습니다.')
+        return await captureFailure(closed.detail, closed.unconfirmed)
+      }
       const failMsg = dialogs.slice(dialogBeforeSend).find((m) => isEnfaxFailureMessage(m))
       if (failMsg) return await captureFailure(`엔팩스 발송 실패: ${failMsg}`)
-      autoComplete = await detectComplete(dialogBeforeSend, urlBeforeSend)
+      autoComplete = await detectComplete(screenBefore)
       if (autoComplete) break
       await sleep(1000)
     }
     if (!autoComplete) {
-      return await captureFailure(
+      const late = notConfirmed(
+        `${Math.round(sendTimeoutMs / 1000)}초 안에 완료 안내가 없음`,
         `엔팩스 발송 후 ${Math.round(sendTimeoutMs / 1000)}초 안에 완료 문구를 확인하지 못했습니다. 엔팩스 발송결과 메뉴에서 직접 확인해 주세요.`
       )
+      return await captureFailure(late.detail, late.unconfirmed)
     }
     say('info', `엔팩스 발송 완료 — ${autoComplete}`)
     return { ok: true, detail: autoComplete, via: 'auto' }
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e)
-    return await captureFailure(`엔팩스 발송 처리 중 오류: ${msg}`)
+    const msg = `엔팩스 발송 처리 중 오류: ${e instanceof Error ? e.message : String(e)}`
+    const failed = notConfirmed(msg, msg)
+    return await captureFailure(failed.detail, failed.unconfirmed)
   } finally {
     await context?.close().catch(() => undefined)
   }
