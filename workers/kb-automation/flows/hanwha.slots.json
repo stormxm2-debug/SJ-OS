@@ -1,0 +1,137 @@
+{
+  "insurer": "한화손해보험",
+  "key": "한화손해",
+  "slug": "hanwha",
+  "pages": 2,
+  "slots": [
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8401,
+      "yf": 0.3208,
+      "sizePt": 14.8
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8401,
+      "yf": 0.3778,
+      "sizePt": 14.8
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.84,
+      "yf": 0.4823,
+      "sizePt": 14.9
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8401,
+      "yf": 0.7805,
+      "sizePt": 14.8
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 0,
+      "kind": "check",
+      "xf": 0.8401,
+      "yf": 0.8375,
+      "sizePt": 14.8
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.84,
+      "yf": 0.1759,
+      "sizePt": 14.9
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.84,
+      "yf": 0.2222,
+      "sizePt": 14.9
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8401,
+      "yf": 0.2804,
+      "sizePt": 14.8
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8401,
+      "yf": 0.385,
+      "sizePt": 14.8
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.84,
+      "yf": 0.6427,
+      "sizePt": 14.9
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.84,
+      "yf": 0.7014,
+      "sizePt": 14.9
+    },
+    {
+      "fieldKey": "consentCheck",
+      "page": 1,
+      "kind": "check",
+      "xf": 0.8401,
+      "yf": 0.8339,
+      "sizePt": 14.8
+    },
+    {
+      "fieldKey": "registrationYYYY",
+      "page": 1,
+      "kind": "text",
+      "xf": 0.1774,
+      "yf": 0.872,
+      "sizePt": 10
+    },
+    {
+      "fieldKey": "registrationMM",
+      "page": 1,
+      "kind": "text",
+      "xf": 0.2365,
+      "yf": 0.872,
+      "sizePt": 10
+    },
+    {
+      "fieldKey": "registrationDD",
+      "page": 1,
+      "kind": "text",
+      "xf": 0.2955,
+      "yf": 0.872,
+      "sizePt": 10
+    },
+    {
+      "fieldKey": "signature",
+      "page": 1,
+      "kind": "signature",
+      "xf": 0.556,
+      "yf": 0.8623,
+      "widthF": 0.1228,
+      "heightF": 0.038
+    }
+  ]
+}

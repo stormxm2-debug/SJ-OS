@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { basename, join, resolve } from 'node:path'
 import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName'
 import { registrationInsurerTag } from '../../../src/shared/insurance/registrationInsurerRegistry'
-import { REGISTRATION_FAX_DEFAULTS } from '../../../src/shared/insurance/registrationConsentFax'
+import { registrationConsentFaxForInsurer } from '../../../src/shared/insurance/registrationConsentFax'
 import type { PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import { describeConfig, loadConfig, loadDotEnvFile, type WorkerConfig } from './config'
 import { describeInsurer, enabledInsurers, InsurersConfigInvalidError, type InsurerRuntimeConfig } from './insurerConfig'
@@ -120,10 +120,9 @@ interface ProcessSummary {
   error?: string
 }
 
-/** 표시용 KB 공개 동의서 인쇄값 — 다른 보험사 번호는 코드에 두지 않는다. */
-function displayFaxFor(insurer: Pick<InsurerRuntimeConfig, 'key'>): string {
-  if (insurer.key === 'kb손해') return REGISTRATION_FAX_DEFAULTS.KB손해보험.fax
-  return ''
+/** 표시용 공식 동의서 인쇄값 — 공식 접수 FAX 를 확인한 보험사만, 미확인은 ''. */
+function displayFaxFor(insurer: Pick<InsurerRuntimeConfig, 'key' | 'name'>): string {
+  return registrationConsentFaxForInsurer(insurer.name) || ''
 }
 
 function automationTagFor(insurer: Pick<InsurerRuntimeConfig, 'key' | 'name'>): string {

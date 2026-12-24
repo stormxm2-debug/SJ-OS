@@ -101,7 +101,8 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 - **`enabled: true`** 인 보험사만 처리합니다. `enabled: false` 인 보험사는 flow·슬롯 파일이 아직 없어도 됩니다.
 - **`autoFax` 기본값은 `false`** — 모든 보험사가 동의서 PDF **파일 저장까지**(`out/{보험사명}고객등록동의서_{이름}_{ts}.pdf`)만 합니다. 솔라피 발송은 항목에 `"autoFax": true` 를 넣을 때만.
 - 자격증명은 파일에 적지 않고 env 이름만 적습니다. 기본 관례: `REG_<SLUG>_LOGIN_ID` · `REG_<SLUG>_LOGIN_PASSWORD` · `REG_<SLUG>_LOGIN_BIRTH` (예: 삼성화재 = `samsung` → `REG_SAMSUNG_LOGIN_ID`). KB 기본값은 기존 `KB_LOGIN_*`.
-- 슬롯은 `slots`(배열) 또는 `slotsPath`(JSON 파일)로 보험사별 지정. KB는 기존 13슬롯이 기본.
+- 슬롯은 `slots`(배열) 또는 `slotsPath`(JSON 파일)로 보험사별 지정. **손해보험 11곳**(KB·NH농협·DB·라이나·롯데·메리츠·삼성·하나·한화·현대·흥국)은 실측 슬롯이 내장돼 있고, 예시 설정이 가리키는 `flows/*.slots.json` 10개 파일도 그대로 커밋돼 있습니다(로컬 녹화 `flows/*.flow.json` 은 gitignored).
+- **공식 접수 FAX**는 `src/shared/insurance/registrationConsentFax.ts` 하나만 씁니다(화이트리스트 8곳 — KB·NH농협·DB·라이나·롯데·삼성·하나·흥국). 메리츠화재·한화손해보험·현대해상 3곳은 FAX 미확인으로 화이트리스트에서 빠져 자동 채움·PDF 저장만 됩니다(`autoFax: true` 로 켜도 발송 불가).
 
 ### 새 보험사(예: 삼성화재) 추가 — 3줄
 1. `insurers.config.json` 의 `insurers[]` 에 `{ "key": "삼성손해", "enabled": true, "flowPath": "./flows/samsung.flow.json", "slotsPath": "./flows/samsung.slots.json", "autoFax": false, "loginIdEnv": "REG_SAMSUNG_LOGIN_ID", "loginPasswordEnv": "REG_SAMSUNG_LOGIN_PASSWORD", "loginBirthEnv": "REG_SAMSUNG_LOGIN_BIRTH" }` 를 넣고 `portalUrl` 도 적습니다.

@@ -2,25 +2,38 @@ import { useEffect, useState } from 'react'
 import { AlertTriangle, Check, Loader2 } from 'lucide-react'
 import SignaturePad from '@renderer/components/insurance-claim/SignaturePad'
 import { savePreConsent } from '@renderer/services/commercial/registrationPreConsentService'
-import { KB_CONSENT_CHECKS, KB_CONSENT_ITEM_COUNT } from '@renderer/services/insurance-claim/registrationPreConsent'
+import {
+  buildRegistrationConsentChecks,
+  KB_CONSENT_CHECKS,
+  KB_CONSENT_ITEM_COUNT
+} from '@renderer/services/insurance-claim/registrationPreConsent'
+import { registrationConsentInsurerFor } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 
 /**
- * KB손해보험 고객등록 서명 — 직원이 KB 동의서 PDF 를 보여준 뒤 휴대폰을 건네고 **고객이 서명만** 하는 화면.
+ * 손해보험 고객등록 서명 — 직원이 동의서 PDF 를 보여준 뒤 휴대폰을 건네고 **고객이 서명만** 하는 화면.
  *
- * - 서명 바로 위에 무엇에 서명하는지 한 문장으로 보여준다(기본: 동의함 9곳 모두 동의).
+ * - 서명 바로 위에 무엇에 서명하는지 한 문장으로 보여준다(기본: 동의함 N곳 모두 동의).
  * - 동의하지 않는 항목이 있으면 고객이 뺄 수 있고, 뺀 항목은 동의서에 체크되지 않는다.
  * - 바깥을 눌러도 닫히지 않는다(서명하다 사라지지 않게).
  */
 export default function KbPreConsentDialog({
   registrationId,
   customerName,
+  insurerName = 'KB손해보험',
   onClose
 }: {
   registrationId: string
   customerName: string
+  /** 어느 보험사 동의서인지 — 생략하면 KB손해보험(기존 동작) */
+  insurerName?: string
   onClose: (saved: boolean) => void
 }): JSX.Element {
-  const [agreed, setAgreed] = useState<number[]>(() => KB_CONSENT_CHECKS.map((c) => c.no))
+  const spec = registrationConsentInsurerFor(insurerName)
+  const insurerLabel = spec?.name ?? insurerName
+  const checks = spec ? buildRegistrationConsentChecks(spec.slots) : KB_CONSENT_CHECKS
+  const itemCount = checks.length || KB_CONSENT_ITEM_COUNT
+  const pages = spec?.pages ?? 3
+  const [agreed, setAgreed] = useState<number[]>(() => checks.map((c) => c.no))
   const [choosing, setChoosing] = useState(false)
   const [signature, setSignature] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -48,16 +61,16 @@ export default function KbPreConsentDialog({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="KB손해보험 고객등록 서명"
+      aria-label={`${insurerLabel} 고객등록 서명`}
       className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4"
     >
       <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-4 text-[#0e1e3a] shadow-xl sm:rounded-2xl">
-        <h3 className="text-[17px] font-extrabold text-[#0e1e3a]">KB손해보험 고객등록 서명</h3>
+        <h3 className="text-[17px] font-extrabold text-[#0e1e3a]">{insurerLabel} 고객등록 서명</h3>
         <p className="mt-2 rounded-xl bg-[#e0f2fe] px-3 py-2.5 text-[15px] font-semibold leading-6 text-[#075985]">
-          <b>{customerName || '고객'}</b> 본인은 안내받은 KB손해보험 고객등록 동의서(3쪽)를 확인했고,{' '}
-          {agreed.length === KB_CONSENT_ITEM_COUNT
-            ? `동의함 ${KB_CONSENT_ITEM_COUNT}곳에 모두 동의합니다.`
-            : `동의함 ${KB_CONSENT_ITEM_COUNT}곳 중 아래에서 고른 ${agreed.length}곳에 동의합니다.`}
+          <b>{customerName || '고객'}</b> 본인은 안내받은 {insurerLabel} 고객등록 동의서({pages}쪽)를 확인했고,{' '}
+          {agreed.length === itemCount
+            ? `동의함 ${itemCount}곳에 모두 동의합니다.`
+            : `동의함 ${itemCount}곳 중 아래에서 고른 ${agreed.length}곳에 동의합니다.`}
         </p>
 
         <div className="mt-3">
@@ -74,7 +87,7 @@ export default function KbPreConsentDialog({
           <div className="mt-3 rounded-xl border border-[#e2e8f0] p-3">
             <p className="text-[13px] font-bold text-[#334155]">동의하지 않는 항목은 눌러서 빼 주세요</p>
             <div className="mt-2 grid grid-cols-3 gap-1.5">
-              {KB_CONSENT_CHECKS.map((c) => {
+              {checks.map((c) => {
                 const on = agreed.includes(c.no)
                 return (
                   <button

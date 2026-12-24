@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "comment": "손해보험 11곳 고객등록 자동화 설정 예시 — 복사해서 insurers.config.json 으로 씁니다(gitignored). autoFax 는 전부 false(솔라피 OFF). FAX 번호는 이 파일이 아니라 src/shared/insurance/registrationConsentFax.ts 에서만 씁니다. 메리츠화재·한화손해보험·현대해상 3곳은 공식 접수 FAX 미확인(화이트리스트 미등록 — 자동 채움·파일 저장만).",
   "insurers": [
     {
       "key": "kb손해",
@@ -12,6 +13,61 @@
       "signatureFile": ""
     },
     {
+      "key": "농협손해",
+      "enabled": false,
+      "flowPath": "./flows/nh.flow.json",
+      "slotsPath": "./flows/nh.slots.json",
+      "autoFax": false,
+      "loginIdEnv": "REG_NH_LOGIN_ID",
+      "loginPasswordEnv": "REG_NH_LOGIN_PASSWORD",
+      "loginBirthEnv": "REG_NH_LOGIN_BIRTH",
+      "signatureFile": ""
+    },
+    {
+      "key": "db손해",
+      "enabled": false,
+      "flowPath": "./flows/db.flow.json",
+      "slotsPath": "./flows/db.slots.json",
+      "autoFax": false,
+      "loginIdEnv": "REG_DB_LOGIN_ID",
+      "loginPasswordEnv": "REG_DB_LOGIN_PASSWORD",
+      "loginBirthEnv": "REG_DB_LOGIN_BIRTH",
+      "signatureFile": ""
+    },
+    {
+      "key": "라이나손해",
+      "enabled": false,
+      "flowPath": "./flows/lina.flow.json",
+      "slotsPath": "./flows/lina.slots.json",
+      "autoFax": false,
+      "loginIdEnv": "REG_LINA_LOGIN_ID",
+      "loginPasswordEnv": "REG_LINA_LOGIN_PASSWORD",
+      "loginBirthEnv": "REG_LINA_LOGIN_BIRTH",
+      "signatureFile": ""
+    },
+    {
+      "key": "롯데손해",
+      "enabled": false,
+      "flowPath": "./flows/lotte.flow.json",
+      "slotsPath": "./flows/lotte.slots.json",
+      "autoFax": false,
+      "loginIdEnv": "REG_LOTTE_LOGIN_ID",
+      "loginPasswordEnv": "REG_LOTTE_LOGIN_PASSWORD",
+      "loginBirthEnv": "REG_LOTTE_LOGIN_BIRTH",
+      "signatureFile": ""
+    },
+    {
+      "key": "메리츠손해",
+      "enabled": false,
+      "flowPath": "./flows/meritz.flow.json",
+      "slotsPath": "./flows/meritz.slots.json",
+      "autoFax": false,
+      "loginIdEnv": "REG_MERITZ_LOGIN_ID",
+      "loginPasswordEnv": "REG_MERITZ_LOGIN_PASSWORD",
+      "loginBirthEnv": "REG_MERITZ_LOGIN_BIRTH",
+      "signatureFile": ""
+    },
+    {
       "key": "삼성손해",
       "enabled": false,
       "flowPath": "./flows/samsung.flow.json",
@@ -20,6 +76,50 @@
       "loginIdEnv": "REG_SAMSUNG_LOGIN_ID",
       "loginPasswordEnv": "REG_SAMSUNG_LOGIN_PASSWORD",
       "loginBirthEnv": "REG_SAMSUNG_LOGIN_BIRTH",
+      "signatureFile": ""
+    },
+    {
+      "key": "하나손해",
+      "enabled": false,
+      "flowPath": "./flows/hana.flow.json",
+      "slotsPath": "./flows/hana.slots.json",
+      "autoFax": false,
+      "loginIdEnv": "REG_HANA_LOGIN_ID",
+      "loginPasswordEnv": "REG_HANA_LOGIN_PASSWORD",
+      "loginBirthEnv": "REG_HANA_LOGIN_BIRTH",
+      "signatureFile": ""
+    },
+    {
+      "key": "한화손해",
+      "enabled": false,
+      "flowPath": "./flows/hanwha.flow.json",
+      "slotsPath": "./flows/hanwha.slots.json",
+      "autoFax": false,
+      "loginIdEnv": "REG_HANWHA_LOGIN_ID",
+      "loginPasswordEnv": "REG_HANWHA_LOGIN_PASSWORD",
+      "loginBirthEnv": "REG_HANWHA_LOGIN_BIRTH",
+      "signatureFile": ""
+    },
+    {
+      "key": "현대손해",
+      "enabled": false,
+      "flowPath": "./flows/hyundai.flow.json",
+      "slotsPath": "./flows/hyundai.slots.json",
+      "autoFax": false,
+      "loginIdEnv": "REG_HYUNDAI_LOGIN_ID",
+      "loginPasswordEnv": "REG_HYUNDAI_LOGIN_PASSWORD",
+      "loginBirthEnv": "REG_HYUNDAI_LOGIN_BIRTH",
+      "signatureFile": ""
+    },
+    {
+      "key": "흥국손해",
+      "enabled": false,
+      "flowPath": "./flows/heungkuk.flow.json",
+      "slotsPath": "./flows/heungkuk.slots.json",
+      "autoFax": false,
+      "loginIdEnv": "REG_HEUNGKUK_LOGIN_ID",
+      "loginPasswordEnv": "REG_HEUNGKUK_LOGIN_PASSWORD",
+      "loginBirthEnv": "REG_HEUNGKUK_LOGIN_BIRTH",
       "signatureFile": ""
     }
   ]
