@@ -26,6 +26,13 @@ import {
 import { closeBrowserSession, isBrowserSessionOpen, runRegistrationSession } from './kbRunner'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 import { sendConsentFaxIfEnabled } from './faxGate'
+import {
+  runEnfaxClaimQueueOnce,
+  type EnfaxQueueFinishStatus,
+  type EnfaxQueueGateway,
+  type EnfaxQueueItem,
+  type EnfaxQueueKind
+} from './enfaxQueueWorker'
 import { createWorkerLease, type WorkerLease } from './workerLease'
 
 /**
@@ -37,6 +44,7 @@ import { createWorkerLease, type WorkerLease } from './workerLease'
  *   → 동의서 PDF 출력 → 그 고객의 동의 항목·서명·서명한 날짜 자동 채움(보험사별 슬롯)
  *   → out/{보험사명}고객등록동의서_{이름}_{ts}.pdf 저장
  *   → (KB_FAX_MODE=solapi·enfax 이고 autoFax: true && DRY_RUN=false 일 때만) 솔라피 또는 엔팩스(PC 크롬)로 팩스 발송 → '승인 대기' 표시
+ *   → 같은 확인 주기 안에 enfax_fax_queue 대기열(보험금 청구 · kind='claim')도 하나씩 꺼내 엔팩스로 발송(KB_FAX_MODE=enfax 일 때만)
  *
  * 처리 대상은 `insurers.config.json` 의 enabled 보험사(파일이 없으면 기존 .env KB_* + kb-flow.json
  * 으로 KB손해보험 1항목 자동 합성 — 하위 호환).
@@ -90,8 +98,21 @@ interface WorkerContext {
   sj: SjClient
   /** 겹침 방지 — 두 대가 켜져 있어도 한 대만 일한다 */
   lease: WorkerLease
+  /** 엔팩스 팩스 대기열(보험금 청구) — PC 크롬으로 발송 */
+  queue: EnfaxQueueGateway
   /** 이번 실행에서 돌릴 활성 보험사 + 로드한 flow */
   targets: RunnableInsurer[]
+}
+
+/** SjClient 의 대기열 함수를 enfaxQueueWorker 가 쓰는 입구로 묶는다. */
+function enfaxQueueGatewayFrom(sj: SjClient): EnfaxQueueGateway {
+  return {
+    listPending: (kind: EnfaxQueueKind, limit: number): Promise<EnfaxQueueItem[]> => sj.listPendingEnfaxQueue(kind, limit),
+    claimNext: (kind: EnfaxQueueKind, workerName: string): Promise<EnfaxQueueItem | null> => sj.claimEnfaxQueue(kind, workerName),
+    downloadFile: (filePath: string): Promise<Uint8Array | null> => sj.downloadEnfaxQueueFile(filePath),
+    finish: (id: string, status: EnfaxQueueFinishStatus, resultNote: string): Promise<boolean> =>
+      sj.finishEnfaxQueue(id, status, resultNote)
+  }
 }
 
 interface ProcessSummary {
@@ -488,6 +509,23 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       }
     }
   }
+
+  // 보험금 청구 엔팩스 대기열 (enfax_fax_queue · kind='claim') — KB_FAX_MODE=enfax 일 때만.
+  // 두 PC 가 동시에 돌아도 DB 함수가 pending 1건을 원자적으로 선점하므로 같은 건을 두 번 보내지 않는다.
+  if (cfg.faxMode === 'enfax') {
+    try {
+      const q = await runEnfaxClaimQueueOnce({ cfg, gateway: ctx.queue, logger })
+      if (q.error) hadError = true
+      if (q.claimed > 0) {
+        logger.info(
+          `[청구 팩스 대기열] ${q.claimed}건 처리 — 발송 완료 ${q.sent} · 실패 ${q.failed}`
+        )
+      }
+    } catch (e) {
+      hadError = true
+      logger.error(`[청구 팩스 대기열] 처리 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
+    }
+  }
   return hadError ? 1 : 0
 }
 
@@ -592,7 +630,8 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
   logger.info(`처리 대상 보험사 ${targets.length}곳: ${targets.map((t) => t.insurer.name).join(', ')}`)
 
   const lease = createWorkerLease({ store: connected.sj, name: cfg.workerName, dryRun: cfg.dryRun, logger })
-  return { ctx: { cfg, logger, sj: connected.sj, lease, targets }, args, codes: null }
+  const queue = enfaxQueueGatewayFrom(connected.sj)
+  return { ctx: { cfg, logger, sj: connected.sj, lease, queue, targets }, args, codes: null }
 }
 
 async function main(): Promise<void> {

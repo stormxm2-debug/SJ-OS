@@ -2,7 +2,7 @@
   "name": "sj-kb-automation-worker",
   "version": "1.0.0",
   "private": true,
-  "description": "KB손해보험 고객등록 자동화 워커 — SJ 앱 고객 서명 감지 → KB스마트비서 로그인/OTP → 3쪽 동의서 자동 채움 → 솔라피 팩스(0505-136-4943) → KB 승인 대기 표시 (윈도우 PC 상주)",
+  "description": "SJ-OS 자동화 워커(윈도우 PC 상주) — 고객등록: 고객 서명 감지 → 보험사 로그인/OTP → 동의서 자동 채움 → 엔팩스(또는 솔라피) 자동 발송 / 보험금 청구: enfax_fax_queue 대기열 감시 → 엔팩스 발송",
   "license": "UNLICENSED",
   "main": "dist/index.js",
   "scripts": {
@@ -13,7 +13,7 @@
     "dry": "node dist/index.js --once --dry-run",
     "prerecord": "node scripts/build.mjs",
     "record": "node dist/record.js",
-    "test": "node --test ../../test/kbAutomationWorker.test.mjs"
+    "test": "node --test ../../test/kbAutomationWorker.test.mjs ../../test/enfaxFaxQueueWorker.test.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
