@@ -12,6 +12,7 @@ import { listCustomers } from '@renderer/services/commercial/customerService'
 import { getHubCustomer, setHubCustomer, subscribeHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
 import {
   applyClaimFinderSelectionToWorkspace,
+  representativeClaimTreatment,
   requestClaimFormTab
 } from '@renderer/services/insurance-claim/claimWorkspaceStore'
 import type { CustomerRecord } from '@shared/commercial/models'
@@ -45,7 +46,8 @@ import {
   contractsFromCoverageAnalysis,
   contractsFromBAAnalysis,
   contractsFromVaultPolicies,
-  attachPolicyTerms
+  attachPolicyTerms,
+  splitInsurerNames
 } from '@renderer/services/claim-finder/adapters'
 import { claimUiReducer, INITIAL_UI_STATE } from '@renderer/services/claim-finder/uiState'
 import { ingestFile, INGEST_LIMITS, type IngestResult } from '@renderer/services/claim-finder/ingest'
@@ -72,6 +74,16 @@ const STATUS_TONE: Record<ClaimStatus, string> = {
   ALREADY_PAID: 'bg-[#f1f5f9] text-[#64748b] border-slate-200'
 }
 const STATUS_ORDER: ClaimStatus[] = ['CONFIRMED_CONDITIONS', 'POTENTIAL', 'NEED_DOCUMENTS', 'ALREADY_PAID', 'EXCLUDED']
+/** 담보 갈래 한글 표시 — FC가 고객에게 바로 말로 옮길 수 있게(영문 코드 그대로 노출하지 않음). */
+const CATEGORY_LABEL: Record<string, string> = {
+  surgery: '수술',
+  diagnosis: '진단',
+  hospitalization_daily: '입원일당',
+  actual_loss: '실손',
+  other: '기타',
+  unknown: '미분류'
+}
+const ymdDot = (v: string): string => (/^\d{8}$/.test(v) ? `${v.slice(0, 4)}.${v.slice(4, 6)}.${v.slice(6, 8)}` : v)
 const wonOrNull = (n: number | null): string => (n == null ? '미산정(null)' : `${n.toLocaleString('ko-KR')}원`)
 
 type DataSource = 'record' | 'upload'
@@ -679,19 +691,26 @@ export default function ClaimFinderPage(): JSX.Element {
     [savedRuns, customer, consent]
   )
 
-  // 발굴 결과(현재 필터에 보이는 후보)의 보험사 — 청구비서·③ 청구서로 넘길 회사 목록.
-  const claimInsurers = Array.from(new Set(shown.map((c) => String(c.insurer ?? '').trim()).filter(Boolean)))
+  // 발굴 결과(검토 후보 전체)의 보험사 — 청구비서·③ 청구서로 넘길 회사 목록.
+  // 현재 상태 필터(shown)와 무관하게 결과 전체에서 모으고(필터가 '대상 아님'일 때 비지 않게),
+  // 보장분석(수기)은 보유 보험사를 "삼성화재, 현대해상" 처럼 합쳐 두기도 해서 쉼표로 나누고,
+  // '보험사 미지정' 자리표시는 뺀다(③ 청구서 보험사 칸에 그대로 넣을 수 있게).
+  const claimInsurers = Array.from(new Set(candidates.flatMap((c) => splitInsurerNames(c.insurer))))
 
-  /** 고객·보험사를 공용 저장소(claimWorkspaceStore)에 반영한다 — 이어지는 청구비서·③ 청구서가 같은 값으로 시작한다. */
+  /** 고객·보험사·대표 진료 1건을 공용 저장소(claimWorkspaceStore)에 반영한다 — 이어지는 청구비서·③ 청구서가 같은 값으로 시작한다. */
   const bridgeToClaimWorkspace = (): void => {
     const manualCust = customer?.id === MANUAL_CUSTOMER_ID
+    const ev = representativeClaimTreatment(candidates, effectiveEvents)
     applyClaimFinderSelectionToWorkspace({
       customer:
         customer && !manualCust
           ? { name: customer.name, phone: customer.phone ?? null, birthDate: customer.birthDate ?? null, rrn: customer.rrn ?? null }
           : null,
       manualName: manualCust ? (customer?.name ?? '') : '',
-      insurers: claimInsurers
+      insurers: claimInsurers,
+      treatment: ev
+        ? { date: ev.date, hospital: ev.institution, diagnosis: ev.diagnosisName, procedure: ev.procedureName, treatType: ev.treatType }
+        : null
     })
   }
   const goClaimAssistant = (): void => {
@@ -1246,6 +1265,7 @@ export default function ClaimFinderPage(): JSX.Element {
                   <CandidateCard
                     key={c.id}
                     c={c}
+                    event={tr ?? null}
                     review={review[c.id]}
                     onReview={(patch) => dispatch({ type: 'SET_REVIEW', id: c.id, patch })}
                     canSaveReview={Boolean(savedRunId)}
@@ -1402,6 +1422,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 
 function CandidateCard({
   c,
+  event,
   review,
   onReview,
   canSaveReview,
@@ -1419,6 +1440,8 @@ function CandidateCard({
   onEvidence
 }: {
   c: ClaimCandidate
+  /** 이 후보가 나온 진료 1건 — FC가 고객에게 "어느 진료 건인지" 바로 짚어 설명할 수 있게 카드에 표시한다. */
+  event?: TreatmentEvent | null
   review?: { status?: ClaimStatus; note?: string }
   onReview: (patch: { status?: ClaimStatus; note?: string }) => void
   canSaveReview: boolean
@@ -1447,9 +1470,18 @@ function CandidateCard({
       <div className="flex flex-wrap items-center gap-2">
         <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${STATUS_TONE[effStatus]}`}>{STATUS_LABEL[effStatus]}</span>
         <span className="text-[13px] font-bold text-[#0e1e3a]">{c.coverageName}</span>
-        <span className="text-[11px] text-[#64748b]">{c.insurer} · {c.category}</span>
+        <span className="text-[11px] text-[#64748b]">{c.insurer} · {CATEGORY_LABEL[c.category] ?? c.category}</span>
         <span className="ml-auto text-[12px] font-bold text-[#8a6a1f]">{wonOrNull(c.estimatedAmount)}</span>
       </div>
+      {event ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-[#334155]" data-testid="candidate-event">
+          <span className="rounded-md border border-[#dbe7f5] bg-[#f5f9ff] px-1.5 py-0.5 font-bold tabular-nums text-[#1b64da]">{ymdDot(event.date)}</span>
+          {event.institution ? <span className="font-semibold">{event.institution}</span> : null}
+          {event.treatType ? <span className="rounded-full bg-[#f1f5f9] px-1.5 py-0.5 text-[10.5px] font-bold text-[#475569]">{event.treatType}</span> : null}
+          {event.diagnosisName ? <span>상병 <b className="text-[#0e1e3a]">{event.diagnosisName}</b></span> : null}
+          {event.procedureName ? <span>수술·처치 <b className="text-[#0e1e3a]">{event.procedureName}</b></span> : null}
+        </div>
+      ) : null}
       {c.amountBasis ? <p className="mt-1 text-[11px] text-[#64748b]">금액 근거: {c.amountBasis}</p> : <p className="mt-1 text-[11px] text-[#64748b]">금액 근거: 미산정(약관/증빙 필요)</p>}
       <ul className="mt-1.5 list-disc pl-5 text-[11px] leading-relaxed text-[#334155]">
         {c.reasons.map((r, i) => <li key={i}>{r}</li>)}

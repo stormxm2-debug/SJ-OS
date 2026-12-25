@@ -39,6 +39,9 @@ import RecentCareTable from '@renderer/components/health-record/RecentCareTable'
 import { admissionSummary, buildCareRecords, CARE_PERIODS, careListSummary, calendarMonthsAgo, filterCareResult, localYmd, periodStart, validCareDate, type CarePeriod, type CareRecord, type HrUnderwritingContext, type SummaryKindFilter } from '@renderer/services/health-record/careWorkspace'
 import { aiGuideNote, type GuideLoadStatus } from '@renderer/services/health-record/guideLoadState'
 import { clampPeriod, identityProblem } from '@renderer/services/health-record/identityCheck'
+import { customerForHealthRecord } from '@renderer/services/health-record/claimFinderLink'
+import { setHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
+import { useNavigation } from '@renderer/navigation/NavigationContext'
 
 /**
  * 고객 건강기록 조회 — CODEF 간편인증. 상품(건강보험공단/심평원)별로 입력·요청변수가 달라
@@ -272,6 +275,7 @@ const summarize = (recs: Row[]): { cats: CatRow[]; total: CatRow } => {
 }
 
 export default function HealthRecordPage(): JSX.Element {
+  const { navigate } = useNavigation()
   // 기본 상품: 내진료정보열람(심평원·최근 5년) — 열자마자 5년 조회기간이 잡히도록.
   const [productKey, setProductKey] = useState('my-medical-information')
   const selected = HEALTH_PRODUCTS.find((p) => p.key === productKey) ?? HEALTH_PRODUCTS[0]
@@ -389,6 +393,7 @@ export default function HealthRecordPage(): JSX.Element {
     setConfigNote(null)
     const c = customers.find((x) => x.id === id)
     if (!c) return
+    setHubCustomer(c) // 보험 도구 공용 '지금 작업 중 고객' — ① 보험금 발굴로 넘어가도 같은 고객으로 시작
     setName(c.name ?? '')
     if (c.phone) setPhone(digits(c.phone))
     const v = idFromCustomer(c, selected.idField)
@@ -639,6 +644,8 @@ export default function HealthRecordPage(): JSX.Element {
   const viewSaved = (h: HealthRecordRequest): void => {
     if (!h.result) return
     dropForeground() // 저장 결과 열람 — 진행 중이던 응답이 이 결과를 덮지 않게
+    const cust = customerForHealthRecord(h, customers)
+    if (cust) setHubCustomer(cust) // 이 기록의 고객을 보험 도구 공용 컨텍스트에 — ① 보험금 발굴이 같은 고객으로 시작
     setError(null)
     setConfigNote(null)
     setTwoWay(undefined)
@@ -651,6 +658,17 @@ export default function HealthRecordPage(): JSX.Element {
   }
 
   // ── 조회 전 화면 표시용 파생 상태(요청 변수·핸들러는 위 그대로) ──
+  /**
+   * 지금 보고 있는 진료기록(심평원 조회 · 하이픈 간편인증 결과 · 올린 자료 AI 판독)을
+   * ① 보험금 발굴로 이어 준다. 그 기록의 고객을 공용 컨텍스트에 넣어 ① 화면이 같은 고객으로 열린다.
+   * 고객을 확실히 찾을 수 없으면 비워 둔다(다른 고객이 남아 잘못 분석되는 것 방지).
+   */
+  const goClaimFinder = (): void => {
+    const hit = history.find((x) => x.id === requestId) ?? null
+    const cust = customerForHealthRecord(hit ?? { customerId: customerId || null, customerName: name }, customers)
+    setHubCustomer(cust)
+    navigate({ name: 'claim-finder' })
+  }
   const [settingsOpen, setSettingsOpen] = useState(false) // 조회 설정 변경(접힘)
   const [editContact, setEditContact] = useState(false) // 선택 고객의 이름·번호 수정
   const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE)
@@ -1012,7 +1030,19 @@ export default function HealthRecordPage(): JSX.Element {
       ) : null}
 
       {result ? (
-        <div id="hr-result">
+        <div id="hr-result" className="space-y-2">
+          {/* 이 진료기록 → ① 보험금 발굴 연결: 고객을 다시 고르지 않고 바로 숨은 보험금 후보를 찾는다 */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#cfe3ff] bg-[#f5f9ff] px-4 py-3" data-testid="hr-claim-finder-cta">
+            <span className="text-[13.5px] font-bold text-[#1957c2]">이 진료기록으로 놓친 보험금이 있는지 찾아보세요.</span>
+            <button
+              type="button"
+              onClick={goClaimFinder}
+              data-testid="go-claim-finder"
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14px] font-extrabold text-white hover:brightness-110"
+            >
+              숨은 보험금 찾기 (① 보험금 발굴) →
+            </button>
+          </div>
           <ResultReport key={requestId ?? 'unsaved'} result={result} requestId={requestId} />
         </div>
       ) : null}
