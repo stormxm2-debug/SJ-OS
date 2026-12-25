@@ -18,7 +18,7 @@ import {
   type RegistrationFlow,
   type Selector
 } from './kbFlow'
-import { typeAndVerify } from './kbInput'
+import { fillNameIfEmpty, findNameField, typeAndVerify } from './kbInput'
 import type { Logger } from './logger'
 import { startOzAutoSave } from './ozAutoSave'
 
@@ -451,8 +451,35 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         timeoutMs: timeoutFor(dlStep),
         flowFileName
       })
+      // 이름은 주민번호를 넣어도 비어 있을 때만(보험사에 처음인 고객) 채운다. 못 채워도 사람이 이어서 넣을 수 있게 계속한다.
+      const fillConsentName = async (rrnField: Locator | null): Promise<void> => {
+        const askName = `▶ ${insurerName} 크롬 창의 이름 칸이 비어 있으면 직접 입력하고 [출력]을 눌러 주세요.`
+        try {
+          let sel = dlStep.fields?.name
+          if (!selectorList(sel).length) {
+            if (!rrnField || !values.name) return
+            const search = await findNameField(rrnField)
+            if (!search.id) {
+              logger.warn(`동의서 출력 화면에서 이름 칸을 찾지 못했습니다 — 보이는 칸: ${hideName(search.seen.join(', ')) || '없음'}. ${askName}`)
+              return
+            }
+            sel = `[id=${JSON.stringify(search.id)}]`
+          }
+          if (!values.name) throw new Error('SJ-OS 에 고객 이름이 없습니다')
+          const found = await findVisible(page, sel, { frameUrlIncludes, timeoutMs: 5000 })
+          if (!found) throw new Error(`${flowFileName} 의 downloadConsentPdf.fields.name 을 확인해 주세요`)
+          const result = await fillNameIfEmpty(found.locator, values.name)
+          if (result === 'kept') logger.info('동의서 출력 화면에 이름이 이미 들어 있어 그대로 둡니다.')
+          else if (result === 'typed') logger.info('동의서 출력 화면에 이름이 비어 있어 입력했습니다.')
+          else logger.warn(`동의서 출력 화면에 이름을 넣지 못했습니다${result === 'locked' ? '(입력할 수 없는 칸)' : ''}. ${askName}`)
+        } catch (e) {
+          logger.warn(`동의서 출력 화면에 이름을 넣지 못했습니다 — ${hideName(e instanceof Error ? e.message : String(e)).split('\n')[0]}. ${askName}`)
+        }
+      }
       const fillConsentFields = async (): Promise<void> => {
+        let rrnField: Locator | null = null
         for (const [key, sel] of Object.entries(dlStep.fields ?? {}) as [KbFieldKey, Selector][]) {
+          if (key === 'name') continue
           const label = KB_FIELD_LABEL[key] ?? key
           const value = values[key]
           if (!value) throw new Error(`동의서 출력에 필요한 고객 정보가 SJ-OS 에 없습니다: ${label}`)
@@ -460,7 +487,9 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           if (!found) throw new Error(`동의서 출력 화면의 입력칸을 찾지 못했습니다 — ${flowFileName} 의 downloadConsentPdf.fields.${key} 를 확인해 주세요.`)
           if (await typeAndVerify(found.locator, value)) logger.info(`동의서 출력 화면에 ${label} 입력 완료`)
           else logger.warn(`동의서 출력 화면에 ${label}가 제대로 들어가지 않은 것 같습니다 — KB 화면을 확인해 주세요.`)
+          if (key.startsWith('rrn')) rrnField = found.locator
         }
+        await fillConsentName(rrnField)
       }
       await fillConsentFields()
 
@@ -511,17 +540,17 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           if (message.text === lastMessage) continue
           lastMessage = message.text
           logger.warn(`${insurerName} 안내 — ${hideName(message.text) || '(문구를 읽지 못했습니다)'}`)
-          if (!/주민\s*(등록)?\s*번호/.test(message.text)) continue
+          if (!/주민\s*(등록)?\s*번호|고객\s*명|성\s*명|이름/.test(message.text)) continue
           if (!retried) {
             retried = true
             await message.confirm.click().catch(() => undefined)
-            logger.info('주민등록번호를 다시 입력하고 [출력]을 한 번 더 누릅니다.')
+            logger.info('주민등록번호와 이름을 다시 확인하고 [출력]을 한 번 더 누릅니다.')
             await fillConsentFields()
             await dlBtn.locator.click()
             // 같은 안내가 다시 뜨면 이번에는 사람에게 알린다.
             lastMessage = ''
           } else {
-            logger.warn(`▶ ${insurerName} 크롬 창에서 주민등록번호를 직접 확인·입력하고 [출력]을 눌러 주세요. PDF 를 저장하면 이어서 진행합니다.`)
+            logger.warn(`▶ ${insurerName} 크롬 창에서 주민등록번호와 이름을 직접 확인·입력하고 [출력]을 눌러 주세요. PDF 를 저장하면 이어서 진행합니다.`)
           }
         } while (Date.now() < deadline)
         const viewerClosed = await autoSave?.finish()

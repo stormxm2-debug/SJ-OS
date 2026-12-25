@@ -1419,6 +1419,64 @@ test('typeAndVerify — 칸을 누르고 키로 입력하며, 덜 들어가면 �
   assert.equal(await mod.typeAndVerify(field(() => ''), '8001011234567', 0), false)
 })
 
+test('fillNameIfEmpty — 비어 있을 때만 이름을 넣고, 보험사가 띄운 이름은 바꾸지 않는다', async () => {
+  const field = ({ value = '', editable = true, loadsAfter = 0 } = {}) => {
+    const f = { value, typed: 0, reads: 0 }
+    return Object.assign(f, {
+      click: async () => {},
+      fill: async (v) => void (f.value = v),
+      pressSequentially: async (v) => void ((f.typed += 1), (f.value += v)),
+      press: async () => {},
+      isEditable: async () => editable,
+      inputValue: async () => ((f.reads += 1), loadsAfter && f.reads >= loadsAfter ? (f.value = '김영희') : f.value)
+    })
+  }
+  const run = async (opts) => {
+    const f = field(opts)
+    return [await mod.fillNameIfEmpty(f, '홍길동', { lookupMs: 600, settleMs: 0 }), f.value, f.typed]
+  }
+  assert.deepEqual(await run(), ['typed', '홍길동', 1])
+  assert.deepEqual(await run({ value: '김영희' }), ['kept', '김영희', 0])
+  assert.deepEqual(await run({ loadsAfter: 3 }), ['kept', '김영희', 0], '늦게 불러온 이름도 기다린다')
+  assert.deepEqual(await run({ editable: false }), ['locked', '', 0])
+})
+
+test('findNameField — 같은 팝업에서 하나로 정해지는 고객명 칸만 고른다', async (t) => {
+  // 브라우저 없이 확인하려고 쓰는 최소 화면 흉내. 실제 크롬 확인은 별도로 한다.
+  const el = (tag, props = {}, ...children) => {
+    const node = {
+      tag, id: '', title: '', placeholder: '', labels: [], own: '', shown: true, parentElement: null, ...props, children,
+      ownerDocument: { getElementById: () => null },
+      get textContent() { return this.own + this.children.map((c) => c.textContent).join('') },
+      get previousElementSibling() { const s = this.parentElement?.children ?? []; return s[s.indexOf(this) - 1] ?? null },
+      getAttribute: (k) => (k === 'type' && tag === 'input' ? 'text' : null),
+      getBoundingClientRect: () => ({ width: node.shown ? 10 : 0, height: node.shown ? 10 : 0 }),
+      matches: (q) => q.split(',').includes(tag),
+      querySelectorAll: (q) => children.flatMap((c) => [...(c.matches(q) ? [c] : []), ...c.querySelectorAll(q)]),
+      querySelector: (q) => node.querySelectorAll(q)[0] ?? null
+    }
+    for (const c of children) c.parentElement = node
+    return node
+  }
+  const P = 'mf_POPUP_CU01_0109P_x_2_wframe_wfmUrl_'
+  const row = (label, id, props = {}) => el('div', {}, el('span', { own: label }), el('input', { id, ...props }))
+  const search = async (...rows) => {
+    const rrn = el('input', { id: `${P}iptCustIdno` })
+    el('body', {}, el('div', {}, el('span', { own: '주민등록번호' }), rrn), ...rows)
+    return mod.findNameField({ evaluate: async (fn) => fn(rrn) })
+  }
+  globalThis.getComputedStyle = () => ({ visibility: 'visible' })
+  t.after(() => delete globalThis.getComputedStyle)
+
+  assert.equal((await search(row('고객명 *', `${P}iptA`), row('연락처', `${P}iptTel`))).id, `${P}iptA`)
+  assert.equal((await search(row('', `${P}iptCustNm`))).id, `${P}iptCustNm`)
+  assert.equal((await search(row('고객명', 'mf_wfm_main_iptCustNm'))).id, null, '뒤에 깔린 화면의 검색칸은 고르지 않는다')
+  assert.equal((await search(row('고객명', `${P}iptA`), row('성명', `${P}iptB`))).id, null, '둘이면 넣지 않는다')
+  assert.equal((await search(row('고객명', `${P}iptA`, { shown: false }))).id, null)
+  const miss = await search(row('설계사명', `${P}iptEmpNm`, { value: '비밀값' }))
+  assert.deepEqual(miss, { id: null, seen: ['iptEmpNm(설계사명)'] }, '칸의 값은 로그로 나가지 않는다')
+})
+
 // ── 겹침 방지 (workerLease.ts) ────────────────────────────────────────────────
 
 /** 서버 app_settings 1줄 흉내 — 읽은 값 그대로일 때만 바뀐다. */
