@@ -161,6 +161,11 @@ export default function RegistrationAdminPage(): JSX.Element {
                     </span>
                   ))}
                 </div>
+                {r.note ? (
+                  <p className="mt-1.5 break-words rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[12px] text-[#475569]">
+                    📝 최근 메모: {r.note}
+                  </p>
+                ) : null}
                 {hasRegistrationConsentInsurer(r.insurers) ? (
                   <KbRegistrationConsentPanel reg={r} allowPostFaxRegister />
                 ) : null}

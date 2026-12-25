@@ -92,10 +92,12 @@ export interface OtpRow {
 }
 
 /** 고객 서명 조회 결과 — none: 아직 안 받음 · old: 오늘 받은 서명이 아님 · faxed: 팩스 접수 후 KB 승인 대기 ·
- *  register_only: KB 승인이 확인돼 [고객등록 진행] 이 눌린 요청(동의서 PDF·팩스 생략, 고객등록만) · invalid: 쓸 수 없거나 조회 실패 */
+ *  register_only: KB 승인이 확인돼 [고객등록 진행] 이 눌린 요청(동의서 PDF·팩스 생략, 고객등록만) ·
+ *  kb_registered: 같은 요청에 다른 보험사가 섞여 KB 등록만 끝난 요청(다시 등록하지 않는다) · invalid: 쓸 수 없거나 조회 실패 */
 export type PreConsentLookup =
   | { status: 'ok'; consent: PreConsent }
   | { status: 'register_only' }
+  | { status: 'kb_registered' }
   | { status: 'none' }
   | { status: 'old'; signedOn: string }
   | { status: 'faxed' }
@@ -118,6 +120,9 @@ export function consentHoldReason(
   opts: { registerOnly?: boolean } = {}
 ): string | null {
   if (lookup.status === 'register_only') return null
+  if (lookup.status === 'kb_registered') {
+    return `${insurerName} 고객등록은 이미 끝났습니다 — 같은 요청의 다른 보험사는 별도 처리한 뒤 SJ 앱에서 [완료]를 눌러 주세요.`
+  }
   if (lookup.status === 'ok') {
     if (opts.registerOnly === true) {
       return `고객등록만(registerOnly) 실행 중입니다 — 동의서 팩스·승인이 끝나고 [KB 승인됨 · 고객등록 진행] 이 눌린 요청만 진행합니다.`
@@ -525,23 +530,29 @@ export function createSjClient(deps: SjClientDeps) {
         status: 'invalid',
         reason: `고객 서명 조회 실패: ${e.message ?? '알 수 없는 오류'}`
       })
-      // register_requested_at 컬럼(20261225 마이그레이션)이 아직 없는 DB 에서도 기존 동작을 유지한다.
-      const isMissingRegisterColumn = (e: { code?: string; message?: string }): boolean => {
+      // register_requested_at(20261225) · kb_registered_at(20261225 …_partial) 컬럼이 아직 없는 DB 에서도
+      // 기존 동작을 유지한다 — 있는 컬럼부터 단계적으로 다시 읽는다.
+      const isMissingColumn = (e: { code?: string; message?: string }): boolean => {
         const code = String(e.code ?? '')
         const msg = String(e.message ?? '')
-        return code === '42703' || /register_requested_at/i.test(msg) && /does not exist|could not find/i.test(msg)
+        return code === '42703' || /does not exist|could not find/i.test(msg)
       }
-      let state = await client
-        .from('customer_registrations')
-        .select('consent_faxed_at, register_requested_at')
-        .eq('id', reg.id)
-        .limit(1)
-      if (state.error && isMissingRegisterColumn(state.error)) {
-        state = await client.from('customer_registrations').select('consent_faxed_at').eq('id', reg.id).limit(1)
+      const readState = (cols: string): Promise<{ data?: unknown[] | null; error?: { code?: string; message?: string } | null }> =>
+        client.from('customer_registrations').select(cols).eq('id', reg.id).limit(1)
+      let state = await readState('consent_faxed_at, register_requested_at, kb_registered_at')
+      if (state.error && isMissingColumn(state.error)) {
+        state = await readState('consent_faxed_at, register_requested_at')
+        if (state.error && isMissingColumn(state.error)) state = await readState('consent_faxed_at')
       }
       if (state.error) return failed(state.error)
-      const stateRow = (state.data?.[0] ?? null) as { consent_faxed_at?: string | null; register_requested_at?: string | null } | null
+      const stateRow = (state.data?.[0] ?? null) as {
+        consent_faxed_at?: string | null
+        register_requested_at?: string | null
+        kb_registered_at?: string | null
+      } | null
       if (stateRow?.consent_faxed_at) {
+        // 같은 요청에 다른 보험사가 섞여 KB 등록만 이미 끝난 요청 — 다시 등록하면 중복 등록이므로 보류한다.
+        if (stateRow.kb_registered_at) return { status: 'kb_registered' }
         // 팩스는 이미 나갔다. KB 승인이 확인돼 [KB 승인됨 · 고객등록 진행] 이 눌렸으면 동의서·팩스 없이 고객등록만 진행한다.
         if (stateRow.register_requested_at) return { status: 'register_only' }
         return { status: 'faxed' }
@@ -820,8 +831,10 @@ export function createSjClient(deps: SjClientDeps) {
 
     /**
      * 등록 성공 시 완료 처리. DRY_RUN=true 이면 아무것도 하지 않는다.
-     * - 지정 보험사(key) 외 다른 보험사가 같은 요청에 섞여 있으면 이 요청 전체를 '완료'로 바꾸지 않고
-     *   완료 메모만 남긴다(다른 보험사까지 등록된 것으로 오기되지 않게).
+     * - 지정 보험사(key) 외 다른 보험사가 같은 요청에 섞여 있으면 이 요청 전체를 '완료'로 바꾸지 않는다.
+     *   대신 이 보험사만 등록 완료로 기록(kb_registered_at · 고객 보험사 병합 · 진행 요청 해제)해
+     *   워커를 다시 켜도 같은 고객을 중복 등록하지 않게 한다(20261225 …_partial 마이그레이션의 RPC).
+     *   그 RPC 가 없는 DB 에서는 예전처럼 완료 메모만 남긴다.
      */
     async markRegistrationDone(reg: KbRegistration, note?: string, insurerKey = 'kb손해'): Promise<MarkResult> {
       if (dryRun) return { ok: true, skipped: true }
@@ -833,6 +846,22 @@ export function createSjClient(deps: SjClientDeps) {
       const others = otherInsurersInRegistration(reg.insurers, key)
       if (others.length > 0) {
         const memo = `[${tag}자동화] ${insurerName} 등록 완료 — 단, 같은 요청의 다른 보험사(${others.join(', ')})는 별도 처리 필요`
+        // 이 보험사만 완료 표시 — 요청은 남은 보험사 때문에 '대기' 그대로, 재실행 시 중복 등록 방지.
+        const partial = await callWorkerRpc('registration_worker_mark_partial_done', {
+          p_registration_id: reg.id,
+          p_note: memo,
+          p_insurer_name: insurerName
+        })
+        if (partial.handled) {
+          return partial.ok
+            ? { ok: true, rowDone: false, otherInsurers: others }
+            : {
+                ok: false,
+                rowDone: false,
+                otherInsurers: others,
+                error: `부분 완료 처리 실패: ${partial.error ?? '바뀐 요청이 없습니다.'}`
+              }
+        }
         const r = await markNote(reg.id, memo)
         return { ...r, rowDone: false, otherInsurers: others }
       }

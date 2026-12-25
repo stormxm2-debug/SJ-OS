@@ -5,6 +5,7 @@ import { requestRegistrationAfterFax } from '@renderer/services/commercial/regis
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
 import { registrationConsentInsurersFor } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import { isSignedToday } from '@renderer/services/insurance-claim/registrationPreConsent'
+import { parseRegistrationFaxFailureNote } from '@shared/insurance/registrationFaxNote'
 import type { CustomerRegistration } from '@renderer/services/commercial/registrationService'
 
 /**
@@ -54,6 +55,8 @@ export default function KbPreConsentStatus({
     new Date(iso).toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
   const includesKb = labels.some((n) => n.replace(/\s+/g, '') === 'KB손해보험')
+  // 팩스 접수 전인데 워커가 남긴 팩스 실패 메모가 있으면 — 서명은 받아 두었지만 팩스가 안 나갔다는 안내
+  const faxFailure = status && !status.faxedAt && !status.kbRegisteredAt ? parseRegistrationFaxFailureNote(reg.note) : null
 
   // KB 승인 확인 뒤 고객등록 진행 요청 — 확인 모달 1회 → register_requested_at 기록.
   const requestPostFaxRegister = async (): Promise<void> => {
@@ -91,7 +94,14 @@ export default function KbPreConsentStatus({
           <span className="rounded-full bg-[#e0f2fe] px-2.5 py-1 font-bold text-[#075985]">
             ✓ {isBatch ? '동의서 팩스 접수' : `${labels[0]} 동의서 팩스 접수`} · 승인 대기 · {fmt(status.faxedAt)}
           </span>
-          {status.registerRequestedAt ? (
+          {status.kbRegisteredAt ? (
+            <>
+              <span className="rounded-full bg-[#d1fae5] px-2.5 py-1 font-bold text-[#065f46]">
+                ✓ {includesKb ? 'KB ' : ''}고객등록 완료 · {fmt(status.kbRegisteredAt)}
+              </span>
+              <span className="text-[#475569]">같은 요청의 다른 보험사는 별도 처리한 뒤 [완료]를 눌러 주세요.</span>
+            </>
+          ) : status.registerRequestedAt ? (
             <>
               <span className="rounded-full bg-[#ede9fe] px-2.5 py-1 font-bold text-[#5b21b6]">
                 ⏳ 고객등록 진행 대기 중 · {fmt(status.registerRequestedAt)}
@@ -120,9 +130,14 @@ export default function KbPreConsentStatus({
           서명받을 수 있습니다.
         </span>
       ) : status.signedAt ? (
-        <span className="rounded-full bg-[#d1fae5] px-2.5 py-1 font-bold text-[#065f46]">
-          ✓ {isBatch ? `일괄 동의서 서명 받음 (${labels.length}곳)` : `${labels[0]} 고객 서명 받음`} · {fmt(status.signedAt)}
-        </span>
+        <>
+          <span className="rounded-full bg-[#d1fae5] px-2.5 py-1 font-bold text-[#065f46]">
+            ✓ {isBatch ? `일괄 동의서 서명 받음 (${labels.length}곳)` : `${labels[0]} 고객 서명 받음`} · {fmt(status.signedAt)}
+          </span>
+          {faxFailure ? (
+            <span className="font-semibold text-[#b45309]">⚠ 동의서 팩스 미발송 — PC 워커를 다시 실행해야 합니다.</span>
+          ) : null}
+        </>
       ) : !reg.customerName.trim() ? (
         <span className="font-semibold text-[#92400e]">고객 이름을 확인할 수 없어 서명을 받을 수 없습니다. 고객 정보를 확인해 주세요.</span>
       ) : minor ? (

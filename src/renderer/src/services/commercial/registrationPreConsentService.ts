@@ -118,9 +118,11 @@ export interface PreConsentStatus {
   faxedAt?: string
   /** KB 승인 뒤 [KB 승인됨 · 고객등록 진행]을 누른 시각 — 있으면 '고객등록 진행 대기 중' */
   registerRequestedAt?: string
+  /** 다른 보험사가 섞인 요청에서 KB 등록만 끝난 시각 — 있으면 'KB 고객등록 완료'(다시 진행하지 않음) */
+  kbRegisteredAt?: string
 }
 
-/** 서명 받은 시각·팩스 접수 시각·고객등록 진행 요청 시각. 이름·서명은 내려오지 않는다. 조회 실패면 null. */
+/** 서명 받은 시각·팩스 접수 시각·고객등록 진행 요청 시각·부분 완료 시각. 이름·서명은 내려오지 않는다. 조회 실패면 null. */
 export async function loadPreConsentStatus(registrationId: string): Promise<PreConsentStatus | null> {
   try {
     const client = await getClient()
@@ -131,7 +133,8 @@ export async function loadPreConsentStatus(registrationId: string): Promise<PreC
     return {
       signedAt: row?.signed_at ?? undefined,
       faxedAt: row?.faxed_at ?? undefined,
-      registerRequestedAt: row?.register_requested_at ?? undefined
+      registerRequestedAt: row?.register_requested_at ?? undefined,
+      kbRegisteredAt: row?.kb_registered_at ?? undefined
     }
   } catch {
     return null

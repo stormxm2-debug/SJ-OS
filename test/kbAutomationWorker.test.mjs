@@ -2716,3 +2716,142 @@ test('팩스 승인 후 고객등록 UI — [KB 승인됨 · 고객등록 진행
   assert.match(sql, /coalesce\(r\.register_requested_at, now\(\)\)/)
   assert.match(sql, /r\.consent_faxed_at is not null/)
 })
+
+test('fetchPreConsent — 부분 완료(kb_registered_at) 요청은 kb_registered 로 보류해 같은 고객을 다시 등록하지 않는다', async () => {
+  const doneState = [
+    {
+      consent_faxed_at: '2026-12-24T00:00:00Z',
+      register_requested_at: '2026-12-25T01:00:00Z',
+      kb_registered_at: '2026-12-25T02:00:00Z'
+    }
+  ]
+  const lookup = await signSj(
+    tableClient({
+      customer_registrations: { data: doneState, error: null },
+      registration_pre_consents: { data: [], error: null }
+    }).client
+  ).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' }, 'kb손해')
+
+  assert.equal(lookup.status, 'kb_registered')
+  assert.equal(mod.registrationModeForLookup(lookup), null, '다시 고객등록을 돌리지 않는다')
+  assert.equal(mod.registrationModeForLookup(lookup, { registerOnly: true }), null)
+  const why = mod.consentHoldReason(lookup, 'KB손해보험')
+  assert.match(why, /이미 끝났습니다/)
+  assert.match(why, /다른 보험사.*\[완료\]/)
+
+  // kb_registered_at 이 아직 없는 DB(42703)여도 기존처럼 register_only 로 동작한다
+  let calls = 0
+  const fallbackClient = {
+    from: () => {
+      const chain = {
+        select(cols) {
+          this.cols = cols
+          return chain
+        },
+        eq() {
+          return chain
+        },
+        limit() {
+          return chain
+        },
+        then(ok) {
+          calls += 1
+          const first = calls === 1
+          return ok(
+            first
+              ? { data: null, error: { code: '42703', message: 'column kb_registered_at does not exist' } }
+              : { data: [{ consent_faxed_at: '2026-12-24T00:00:00Z', register_requested_at: '2026-12-25T01:00:00Z' }], error: null }
+          )
+        }
+      }
+      return chain
+    }
+  }
+  const fb = await signSj(fallbackClient).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' }, 'kb손해')
+  assert.equal(fb.status, 'register_only', 'kb_registered_at 컬럼이 없으면 register_requested_at 이 있는 컬럼만 다시 읽는다')
+  assert.equal(calls, 2)
+})
+
+test('markRegistrationDone — 다른 보험사가 섞이면 부분 완료 RPC로 이 보험사만 기록(고객 병합·재실행 방지)', async () => {
+  const rpcCalls = []
+  let rpcData = true
+  const client = {
+    rpc: async (fn, args) => {
+      rpcCalls.push([fn, args])
+      return { data: rpcData ? true : false, error: null }
+    },
+    from: () => {
+      throw new Error('부분 완료 RPC 가 있으면 표를 직접 쓰지 않는다')
+    },
+    auth: { getSession: async () => ({ data: { session: { user: { id: 'staff-a' }, access_token: 't' } } }) },
+    storage: { from: () => ({}) }
+  }
+  const sj = createSjClient({ client, dryRun: false, staffId: 'staff-a', functionsUrl: 'http://x', anonKey: 'k' })
+  const mixed = {
+    id: 'reg-2',
+    staffId: 'staff-a',
+    customerId: 'cust-1',
+    customerName: '홍길동',
+    insurers: ['KB손해보험', '삼성화재'],
+    status: 'requested',
+    requestedAt: ''
+  }
+  const r = await sj.markRegistrationDone(mixed, '[KB자동화] KB손해보험 고객등록 완료', 'kb손해')
+  assert.equal(r.ok, true)
+  assert.equal(r.rowDone, false)
+  assert.deepEqual(r.otherInsurers, ['삼성화재'])
+  assert.deepEqual(rpcCalls.at(-1), [
+    'registration_worker_mark_partial_done',
+    {
+      p_registration_id: 'reg-2',
+      p_note: '[KB자동화] KB손해보험 등록 완료 — 단, 같은 요청의 다른 보험사(삼성화재)는 별도 처리 필요',
+      p_insurer_name: 'KB손해보험'
+    }
+  ])
+
+  // RPC 가 false(남의 요청·이미 완료) → 조용한 성공이 아니라 실패
+  rpcData = false
+  const denied = await sj.markRegistrationDone(mixed, 'x', 'kb손해')
+  assert.equal(denied.ok, false)
+  assert.equal(denied.rowDone, false)
+  assert.match(denied.error, /부분 완료 처리 실패/)
+
+  // 부분 완료 SQL 이 아직 없는 DB(42883) → 예전처럼 완료 메모만 남긴다
+  const noteOps = []
+  const legacy = createSjClient({
+    client: {
+      rpc: async () => ({ data: null, error: { code: '42883', message: 'Could not find the function' } }),
+      from: (table) => {
+        const chain = {
+          select() { return chain },
+          update(patch) { noteOps.push([table, patch]); return chain },
+          eq() { return chain },
+          then(ok) { return ok({ data: [{ id: 'reg-2' }], error: null }) }
+        }
+        return chain
+      }
+    },
+    dryRun: false,
+    staffId: 'staff-a',
+    functionsUrl: 'http://x',
+    anonKey: 'k'
+  })
+  const fb = await legacy.markRegistrationDone(mixed, '[KB자동화] KB손해보험 고객등록 완료', 'kb손해')
+  assert.equal(fb.ok, true)
+  assert.equal(fb.rowDone, false)
+  assert.ok(noteOps.some(([t, patch]) => t === 'customer_registrations' && /삼성화재/.test(patch.note)))
+})
+
+test('부분 완료 SQL — kb_registered_at 컬럼 · 부분 완료 RPC · 상태 조회에 kb_registered_at', async () => {
+  const sql = await readFile(resolve(root, 'supabase/migrations/20261225_kb_register_requested_at_partial.sql'), 'utf8')
+  assert.match(sql, /add column if not exists kb_registered_at timestamptz/)
+  assert.match(sql, /create or replace function public\.registration_worker_mark_partial_done/)
+  assert.match(sql, /set kb_registered_at = coalesce\(r\.kb_registered_at, now\(\)\)/)
+  assert.match(sql, /register_requested_at = null/)
+  assert.match(sql, /r\.status = 'requested'/)
+  assert.match(sql, /registered_insurers/)
+  assert.match(sql, /registration_pre_consent_status/)
+  assert.match(sql, /kb_registered_at timestamptz/)
+  const panel = await readFile(resolve(root, 'src/renderer/src/components/customer/KbPreConsentStatus.tsx'), 'utf8')
+  assert.match(panel, /kbRegisteredAt/)
+})

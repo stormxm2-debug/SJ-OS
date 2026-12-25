@@ -3,6 +3,7 @@ import { basename, join, resolve } from 'node:path'
 import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName'
 import { registrationInsurerTag } from '../../../src/shared/insurance/registrationInsurerRegistry'
 import { registrationConsentFaxForInsurer } from '../../../src/shared/insurance/registrationConsentFax'
+import { buildRegistrationFaxFailureNote } from '../../../src/shared/insurance/registrationFaxNote'
 import { isSignedToday, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import { describeConfig, loadConfig, loadDotEnvFile, type WorkerConfig } from './config'
 import { describeInsurer, enabledInsurers, InsurersConfigInvalidError, type InsurerRuntimeConfig } from './insurerConfig'
@@ -451,10 +452,14 @@ async function processRegistration(
       await sj
         .markRegistrationNote(
           reg.id,
-          `[${tag}자동화] ${session.consentOnly ? '' : `${insurer.name} 고객등록은 완료됐지만 `}` +
-            (fax.unconfirmed
-              ? `동의서 팩스 발송 확인 필요(${faxSenderLabel}) — ${msg}`
-              : `동의서 팩스 발송 실패(${faxSenderLabel}) — 직접 팩스${displayFax ? `(${displayFax})` : ''}로 보내주세요: ${msg}`)
+          buildRegistrationFaxFailureNote({
+            tag: `${tag}자동화`,
+            prefix: session.consentOnly ? '' : `${insurer.name} 고객등록은 완료됐지만 `,
+            senderLabel: faxSenderLabel,
+            fax: displayFax,
+            detail: msg,
+            unconfirmed: fax.unconfirmed === true
+          })
         )
         .catch(() => undefined)
       writeSummary(summary)

@@ -37,6 +37,7 @@ import {
   type PreConsent
 } from '@renderer/services/insurance-claim/registrationPreConsent'
 import { deletePreConsent, loadPreConsent, markConsentFaxed } from '@renderer/services/commercial/registrationPreConsentService'
+import { parseRegistrationFaxFailureNote } from '@shared/insurance/registrationFaxNote'
 import type { CustomerRegistration } from '@renderer/services/commercial/registrationService'
 import KbPreConsentStatus from '@renderer/components/customer/KbPreConsentStatus'
 
@@ -110,7 +111,7 @@ export default function KbRegistrationConsentPanel({
     setPreConsent(res.check?.ok ? res.check.consent : null)
     setPreConsentNotice(res.check && !res.check.ok ? `받아 둔 서명을 쓸 수 없습니다 — ${res.check.reason}` : null)
   }, [registrationId, customerName, insurerCount])
-  useEffect(() => void reloadPreConsent(), [reloadPreConsent])
+  useEffect(() => void reloadPreConsent(), [reloadPreConsent, reg])
 
   if (!current) return null
 
@@ -146,6 +147,9 @@ export default function KbRegistrationConsentPanel({
   // 이 화면에서 새로 그린 서명이 있으면 저장된 서명보다 우선한다(모든 보험사 탭 공용).
   const usingPreConsent = Boolean(preConsent) && !signatureDataUrl
   const effectiveSignature = usingPreConsent ? preConsent!.signatureDataUrl : signatureDataUrl
+  // 워커가 남긴 팩스 실패 메모 — 팩스 접수 전이면 화면에 '아직 안 나감 / 확인 필요' 상태와 재시도 안내를 띄운다.
+  const faxFailure =
+    reg.status === 'requested' && !reg.consentFaxedAt ? parseRegistrationFaxFailureNote(reg.note) : null
 
   // 받아 둔 서명이 있으면 고객이 고른 항목·서명·서명한 날짜를 쓴다.
   const consentDate = preConsent ? new Date(preConsent.signedAt) : new Date()
@@ -346,6 +350,28 @@ export default function KbRegistrationConsentPanel({
         공식 {pages}쪽 동의서 PDF를 올리면 동의함·작성일·서명을 채웁니다. 팩스로 보낸 동의서 사본(서명 포함)은 접수 기록으로
         서버에 보관됩니다.
       </p>
+
+      {faxFailure ? (
+        <div
+          role="status"
+          className="mt-2 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-2 text-[12px] leading-4 text-amber-900"
+        >
+          <div className="font-extrabold">
+            {faxFailure.kind === 'unconfirmed'
+              ? '⚠ 동의서 팩스 발송 확인 필요 — 엔팩스 발송결과를 먼저 확인해 주세요'
+              : '⚠ 동의서 팩스가 아직 나가지 않았습니다 — 다시 보내야 합니다'}
+          </div>
+          <p className="mt-0.5 break-words">{faxFailure.detail}</p>
+          <p className="mt-1">
+            {faxFailure.kind === 'unconfirmed'
+              ? '이미 나갔을 수 있으니 엔팩스 발송결과에서 접수 여부를 먼저 확인하고, 안 나갔을 때만 PC 워커를 다시 실행해 주세요(중복 발송 주의).'
+              : '저장된 서명은 그대로 남아 있습니다. PC 워커를 다시 실행하면(켜져 있으면 Ctrl+C로 끄고 다시 시작, 또는 node dist\\index.js --once) 이 서명으로 다시 보내 드립니다.'}
+            {preConsent && !isSignedToday(preConsent.signedAt)
+              ? ' 서명한 날이 오늘이 아니어서 먼저 [서명 지우고 다시 받기]로 오늘 다시 서명받아야 합니다.'
+              : ''}
+          </p>
+        </div>
+      ) : null}
 
       {/* 일괄 보험사 동의서 서명 — 한 번 받은 서명을 이 요청의 모든 손해보험사 동의서가 함께 쓴다 */}
       <div className="mt-2.5 rounded-xl border border-[#bfdbfe] bg-[#eff6ff] p-2.5">

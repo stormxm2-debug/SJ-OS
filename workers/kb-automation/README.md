@@ -262,8 +262,13 @@ KB 팩스 승인이 확인된 요청은 **동의서 PDF·팩스를 다시 하지
    - 실행 순서: `login → otp → openCustomerRegister → fillCustomer` → **확인 후 Enter (취소: Ctrl+C)** → `submit` (+ `confirm` · `successWait`)
    - `DRY_RUN=true` 이면 사람 확인 없이 최종 제출 클릭을 생략합니다(절대 클릭하지 않음).
    - 완료 표시(`submit.successWait`)까지 통과하면 기존 `registration_worker_mark_done` 으로 고객 `registered_insurers` 병합 + `status='done'`.
+   - **다른 보험사가 함께 있는 요청**(예: KB+삼성)은 요청 전체를 `done` 으로 바꾸지 않고 `registration_worker_mark_partial_done` 으로 이 보험사만 완료 표시(`kb_registered_at`)합니다 — 고객 보험사 병합 · 진행 요청 해제. 워커를 다시 켜도 같은 요청을 중복 등록하지 않고, 화면에는 `✓ KB 고객등록 완료` 배지가 보입니다(남은 보험사는 별도 처리 후 [완료]).
    - 실패·불확실(완료 표시 없음)·사람 확인 취소 시에는 **메모만 남기고 상태를 유지**합니다(다시 하려면 워커를 다시 시작).
-4. 필요 SQL: `supabase/migrations/20261225_kb_register_requested_at.sql` (멱등 — `register_requested_at` 컬럼 · `registration_worker_mark_register_requested` · 진행 상태 조회에 `register_requested_at` 추가).
+4. 필요 SQL(둘 다 멱등):
+   - `supabase/migrations/20261225_kb_register_requested_at.sql` — `register_requested_at` 컬럼 · `registration_worker_mark_register_requested` · 진행 상태 조회에 `register_requested_at` 추가.
+   - `supabase/migrations/20261225_kb_register_requested_at_partial.sql` — `kb_registered_at` 컬럼 · `registration_worker_mark_partial_done` · 진행 상태 조회에 `kb_registered_at` 추가(위 파일 다음에 실행).
+
+> 동의서 팩스가 실패(예: 엔팩스 사람 확인 10분 초과)하면 요청 메모에 `[KB자동화] 동의서 팩스 미발송(엔팩스) — …`(또는 `발송 확인 필요 — …`)가 남고, SJ 앱 카드에 같은 안내가 보입니다. 저장된 고객 서명이 그대로 남아 있으니 **PC 워커를 다시 실행**(상주 모드면 Ctrl+C 후 다시 시작, 또는 `--once`)하면 다시 보냅니다. `발송 확인 필요`는 이미 나갔을 수 있으니 엔팩스 발송결과를 먼저 확인하세요.
 
 > 기본(일반) 실행에서도 `register_requested_at` 이 기록된 요청은 이 경로로 처리됩니다. `--register-only` / `registerOnly: true` 는 **그 요청들만** 처리하도록 제한합니다(서명만 받은 요청은 보류).
 
@@ -348,6 +353,7 @@ KB [출력]을 누르면 동의서가 크롬이 아니라 **오즈 리포트 뷰
 | `고객 서명 대기` 만 나오고 진행하지 않음 | SJ 앱 고객등록 현황에서 `일괄 동의서 서명 받기`(단일 보험사는 `KB손해보험 고객 서명 받기`)로 먼저 서명을 받기 |
 | `서명한 날(…)이 오늘과 달라 다시 서명받아야 합니다` | SJ 앱 `고객등록 관리`(대표·총무)에서 `서명 지우고 다시 받기` → 오늘 다시 서명받으면 바로 진행 |
 | `승인을 기다리는 중입니다` 만 나오고 진행하지 않음 | KB 승인을 확인했으면 SJ 앱 승인 대기 카드의 **[KB 승인됨 · 고객등록 진행]** 을 누른 뒤 `--register-only`(또는 `registerOnly: true`)로 워커를 실행. `20261225_kb_register_requested_at.sql` 적용도 확인 |
+| `동의서 팩스 미발송` / `발송 확인 필요` 메모가 남음 | 사람 확인 대기 10분 초과 등으로 팩스가 안 나간 상태입니다. 저장된 서명은 그대로 있으니 PC 워커를 다시 실행(Ctrl+C 후 재시작 또는 `--once`)하세요. `발송 확인 필요`는 [팩스보내기]까지 눌렀던 경우이니 엔팩스 발송결과를 먼저 확인하세요 |
 | `확인 후 Enter (취소: Ctrl+C)` 에서 멈춤 | 정상입니다 — KB 창의 고객 정보를 확인하고 cmd 창에서 **Enter**. 취소하려면 `Ctrl+C`(제출 안 함) |
 
 ## 폴더 설명
