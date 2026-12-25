@@ -185,6 +185,79 @@ export async function hyphenStart(input: HyphenStartInput): Promise<HyphenStartR
   }
 }
 
+export interface HyphenSmsInput {
+  r: string
+  t: string
+  name: string
+  ssn1: string
+  ssn2: string
+  mobileNo: string
+  /** 하이픈 mobileCo 코드 — SK/SM/KT/KM/LG/LM */
+  carrier: string
+}
+
+export interface HyphenSmsResult {
+  ok: boolean
+  /** 다음 단계 — 'captcha'(보안문자 입력) 또는 'sms'(문자 인증번호 입력). */
+  next?: 'captcha' | 'sms'
+  /** 보안문자 이미지(data:image/...;base64) — 화면에만 쓰고 저장하지 않는다. */
+  captchaImage?: string
+  /** true 면 응답에 진료내역이 바로 와서 저장까지 끝났다. */
+  done?: boolean
+  requestId?: string
+  count?: number
+  dxCount?: number
+  error?: string
+  code?: string
+}
+
+function smsInputPayload(input: HyphenSmsInput): Record<string, unknown> {
+  return {
+    r: input.r,
+    t: input.t,
+    authMethod: 'sms',
+    name: input.name,
+    ssn1: input.ssn1,
+    ssn2: input.ssn2,
+    mobileNo: input.mobileNo,
+    mobileCo: input.carrier
+  }
+}
+
+function smsResultOf(data: Record<string, unknown>): HyphenSmsResult {
+  const next = data.next === 'captcha' || data.next === 'sms' ? data.next : undefined
+  return {
+    ok: Boolean(data.ok),
+    next,
+    captchaImage: typeof data.captchaImage === 'string' ? data.captchaImage : undefined,
+    done: data.done === true,
+    requestId: typeof data.requestId === 'string' ? data.requestId : undefined,
+    count: typeof data.count === 'number' ? data.count : undefined,
+    dxCount: typeof data.dxCount === 'number' ? data.dxCount : undefined,
+    error: data.error as string | undefined,
+    code: data.code as string | undefined
+  }
+}
+
+/** 고객: 문자(SMS) 인증 요청 — 하이픈 SMS 1차(step 'captcha'). 보안문자 이미지 또는 'sms'(문자 발송됨)를 돌려준다. */
+export async function hyphenSmsStart(input: HyphenSmsInput): Promise<HyphenSmsResult> {
+  const data = await publicCall({ mode: 'sms-start', ...smsInputPayload(input) })
+  return smsResultOf(data)
+}
+
+/** 고객: 문자인증 확인 — 보안문자(phase captcha) 또는 문자 인증번호(phase sms)를 보낸다. */
+export async function hyphenSmsConfirm(input: HyphenSmsInput & { input: string }): Promise<HyphenSmsResult> {
+  const { input: codeInput, ...rest } = input
+  const data = await publicCall({ mode: 'sms-confirm', ...smsInputPayload(rest), input: codeInput })
+  return smsResultOf(data)
+}
+
+/** 고객: 보안문자 새로고침 — 저장된 보안문자 세션으로 새 이미지를 받는다. */
+export async function hyphenSmsRefresh(input: HyphenSmsInput): Promise<HyphenSmsResult> {
+  const data = await publicCall({ mode: 'sms-refresh', ...smsInputPayload(input) })
+  return smsResultOf(data)
+}
+
 /** 고객: STEP 3 [확인했어요] — 하이픈 2차 호출(승인 확인 → 진료내역 정규화·저장). */
 export async function hyphenConfirm(input: HyphenStartInput & { stepData?: string }): Promise<HyphenConfirmResult> {
   const { stepData, ...rest } = input

@@ -5,7 +5,9 @@
 //  - 링크 토큰: 24바이트(48 hex) 랜덤 → sha256(`${id}:${token}`) 해시만 DB에 저장
 //  - 링크 유효: 24시간 · 1회용(완료 시 잠금)
 //  - 하이픈 요청 본문: POST https://api.hyphen.im/in0165001213
-//      loginMethod:'EASY', diseaseItemYn:'Y', sensitiveCondYn:'Y', step 기본 'kakao'
+//      간편인증: loginMethod:'EASY', diseaseItemYn:'Y', sensitiveCondYn:'Y', step 기본 'kakao'
+//      문자인증: loginMethod:'SMS', mobileCo(SK/SM/KT/KM/LG/LM), step 'captcha'/'captchaRefresh'/'identityCheck',
+//               step_input(보안문자 또는 SMS인증번호), userData(직전 응답의 세션값) — 공식 개발가이드(OpenAPI) 기준
 //  - 응답 basicMedicalTreatmentInfoList[] → 기존 SJ-OS(CODEF) 호환 result 로 정규화
 //  - 성명·주민등록번호·휴대폰번호는 저장·로그하지 않는다(입력 검증에만 사용)
 
@@ -28,6 +30,30 @@ export const CONFIRM_IN_FLIGHT_MS = 150 * 1000
 export const HYPHEN_DEFAULT_PERIOD_MONTHS = 60
 export const HYPHEN_MAX_PERIOD_MONTHS = 60
 export const HYPHEN_DEFAULT_STEP = 'kakao'
+/**
+ * 문자(SMS) 인증 통신사 코드 — 하이픈 공식 개발가이드의 mobileCo 값.
+ * SK(SKT) · SM(SK알뜰폰) · KT(KT) · KM(KT알뜰폰) · LG(LGU+) · LM(LG알뜰폰)
+ */
+export const HYPHEN_CARRIERS = [
+  { v: 'SK', label: 'SKT' },
+  { v: 'SM', label: 'SK 알뜰폰' },
+  { v: 'KT', label: 'KT' },
+  { v: 'KM', label: 'KT 알뜰폰' },
+  { v: 'LG', label: 'LG U+' },
+  { v: 'LM', label: 'LG U+ 알뜰폰' }
+] as const
+export type HyphenCarrier = (typeof HYPHEN_CARRIERS)[number]['v']
+/** 하이픈 공식 개발가이드의 SMS 인증 step 값 — 보안문자 조회·확인 / 보안문자 새로고침 / 인증문자 확인. */
+export const HYPHEN_SMS_STEPS = ['captcha', 'captchaRefresh', 'identityCheck'] as const
+export type HyphenSmsPhase = 'captcha' | 'sms'
+/** 문자인증 요청(보안문자 받기)은 링크당 3회까지 — 간편인증과 같은 한도. */
+export const MAX_SMS_START_ATTEMPTS = 3
+/** 문자인증 1세션에서 보안문자·인증번호 확인은 5회까지. */
+export const MAX_SMS_CONFIRM_ATTEMPTS = 5
+/** 보안문자 이미지(base64 data URL) 최대 길이 — 응답·요청 남용 차단. */
+export const HYPHEN_CAPTCHA_MAX_LEN = 120_000
+/** 하이픈에 다시 보내는 세션값(userData) 최대 길이. */
+export const HYPHEN_USER_DATA_MAX_LEN = 4000
 export const HYPHEN_STEPS = [
   'kakao',
   'pass',
@@ -149,18 +175,45 @@ export function validateMobile(v: unknown): boolean {
   return /^010\d{8}$/.test(d) || /^01[16789]\d{7,8}$/.test(d)
 }
 
+/** 통신사 코드 — 하이픈 mobileCo 값(SK/SM/KT/KM/LG/LM)만 허용. 모르면 ''. */
+export function normalizeCarrier(v: unknown): HyphenCarrier | '' {
+  const s = String(v ?? '')
+    .trim()
+    .toUpperCase()
+  return HYPHEN_CARRIERS.some((c) => c.v === s) ? (s as HyphenCarrier) : ''
+}
+
+export type HyphenAuthMethod = 'easy' | 'sms'
+
+/** 인증 방식 — 'sms' 만 문자인증, 그 밖(빈 값 포함)은 기존 간편인증. */
+export function normalizeAuthMethod(v: unknown): HyphenAuthMethod {
+  return String(v ?? '').trim().toLowerCase() === 'sms' ? 'sms' : 'easy'
+}
+
+/** 보안문자·SMS 인증번호 입력값 — 제어문자 제거, 영숫자만, 1~12자. 형식이 아니면 ''. */
+export function normalizeStepInput(v: unknown): string {
+  const s = String(v ?? '')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, '')
+  if (!s || s.length > 12 || !/^[0-9A-Za-z]+$/.test(s)) return ''
+  return s
+}
+
 export interface HyphenInput {
   name: string
   ssn1: string
   ssn2: string
   mobileNo: string
   step: string
+  authMethod: HyphenAuthMethod
+  mobileCo: string
 }
 
 export type HyphenInputResult = { ok: true; value: HyphenInput } | { ok: false; error: string }
 
 /** start/confirm 공통 입력 검증 — 값은 정규화(공백·하이픈 제거)만 하고 그대로 돌려준다(저장 안 함). */
 export function validateHyphenInput(raw: Record<string, unknown>): HyphenInputResult {
+  const authMethod = normalizeAuthMethod(raw.authMethod)
   const name = normalizeName(raw.name, '')
   if (name.length < 2) return { ok: false, error: '성명을 다시 확인해 주세요.' }
   const ssn1 = digits(raw.ssn1)
@@ -169,9 +222,14 @@ export function validateHyphenInput(raw: Record<string, unknown>): HyphenInputRe
   if (!validateSsn2(ssn2)) return { ok: false, error: '주민등록번호 뒤 7자리를 다시 확인해 주세요.' }
   const mobileNo = digits(raw.mobileNo)
   if (!validateMobile(mobileNo)) return { ok: false, error: '휴대폰번호를 다시 확인해 주세요.' }
+  if (authMethod === 'sms') {
+    const mobileCo = normalizeCarrier(raw.mobileCo)
+    if (!mobileCo) return { ok: false, error: '휴대폰 통신사를 골라 주세요.' }
+    return { ok: true, value: { name, ssn1, ssn2, mobileNo, step: '', authMethod, mobileCo } }
+  }
   const step = normalizeStep(raw.step)
   if (!step) return { ok: false, error: '간편인증 수단을 다시 골라 주세요.' }
-  return { ok: true, value: { name, ssn1, ssn2, mobileNo, step } }
+  return { ok: true, value: { name, ssn1, ssn2, mobileNo, step, authMethod, mobileCo: '' } }
 }
 
 function pad2(n: number): string {
@@ -191,14 +249,40 @@ export interface HyphenBodyInput extends HyphenInput {
   sdate: string
   edate: string
   stepData?: string
+  /** 문자인증 step — 'captcha' | 'captchaRefresh' | 'identityCheck' (간편인증이면 무시). */
+  smsStep?: string
+  /** 문자인증 인증단계 입력값(보안문자 또는 SMS 인증번호). */
+  stepInput?: string
+  /** 문자인증 인증단계 사용데이터 — 직전 응답의 data.userData. */
+  userData?: string
 }
 
 /**
  * 하이픈 POST /in0165001213 요청 본문.
- *  - loginMethod:'EASY' · diseaseItemYn:'Y'(상병코드) · sensitiveCondYn:'Y'(민감상병) 고정
- *  - 2차 호출(confirm)에만 step_data 를 켠다.
+ *  - 간편인증: loginMethod:'EASY' · diseaseItemYn:'Y'(상병코드) · sensitiveCondYn:'Y'(민감상병) 고정
+ *    · 2차 호출(confirm)에만 step_data 를 켠다.
+ *  - 문자인증: loginMethod:'SMS' · mobileCo(통신사 코드) · step(captcha/captchaRefresh/identityCheck)
+ *    · step_input(보안문자 또는 인증번호) · userData(직전 응답의 세션값) — 하이픈 문서의 필드만 보낸다.
  */
 export function buildHyphenBody(input: HyphenBodyInput): Record<string, unknown> {
+  if (input.authMethod === 'sms') {
+    const body: Record<string, unknown> = {
+      loginMethod: 'SMS',
+      ssn1: input.ssn1,
+      ssn2: input.ssn2,
+      name: input.name,
+      mobileNo: input.mobileNo,
+      mobileCo: input.mobileCo,
+      step: input.smsStep,
+      sdate: input.sdate,
+      edate: input.edate,
+      diseaseItemYn: 'Y',
+      sensitiveCondYn: 'Y'
+    }
+    if (input.stepInput) body.step_input = input.stepInput
+    if (input.userData) body.userData = input.userData
+    return body
+  }
   const body: Record<string, unknown> = {
     loginMethod: 'EASY',
     ssn1: input.ssn1,
@@ -451,6 +535,93 @@ export function classifyHyphenResult(call: Partial<HyphenCallResult> | null | un
   }
 }
 
+// ── 문자(SMS) 인증 응답 판정 ─────────────────────────────────────────────────
+// 하이픈 문서(내 진료정보 조회): loginMethod 'SMS' · mobileCo(SK/SM/KT/KM/LG/LM) ·
+//   step captcha(보안문자 조회 및 확인) / captchaRefresh(보안문자 새로고침) / captchaPass(보안문자 자동인증) /
+//   identityCheck(인증문자 확인) · step_input(보안문자 또는 SMS인증번호) · userData(직전 응답값)
+//   응답 data: captcha_img · userData · step_data · cookieData + 진료내역 목록.
+// captcha_img 는 이미지 data URL로만 받는다(외부 URL·스크립트 금지).
+
+export function normalizeCaptchaImage(v: unknown): string {
+  const s = String(v ?? '').trim()
+  if (!s || s.length > HYPHEN_CAPTCHA_MAX_LEN) return ''
+  const dataUri = /^data:image\/(png|jpe?g|gif|bmp|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(s)
+  if (dataUri) {
+    const mime = dataUri[1].toLowerCase() === 'jpg' ? 'jpeg' : dataUri[1].toLowerCase()
+    return `data:image/${mime};base64,${dataUri[2].replace(/\s+/g, '')}`
+  }
+  if (/^[A-Za-z0-9+/=\s]+$/.test(s) && s.replace(/\s+/g, '').length >= 16) {
+    return `data:image/png;base64,${s.replace(/\s+/g, '')}`
+  }
+  return ''
+}
+
+/** 응답 data 의 세션값(userData) — 문자인증 다음 호출에 그대로 돌려 보낸다. */
+export function extractUserData(payload: unknown): string {
+  const d = asRecord(asRecord(payload).data)
+  return String(d.userData ?? '')
+    .trim()
+    .slice(0, HYPHEN_USER_DATA_MAX_LEN)
+}
+
+export type HyphenSmsClassified =
+  | { kind: 'done'; data: Record<string, unknown> }
+  | { kind: 'captcha'; captchaImage: string; userData: string; message: string; errCd: string }
+  | { kind: 'sms'; userData: string }
+  | HyphenErrorClassified
+
+/**
+ * 문자인증 응답 판정(요청·보안문자 확인·인증번호 확인 공용).
+ *  - 네트워크·HTML·HTTP 오류 → error (공통 분류 그대로)
+ *  - 정상 + 진료내역 배열 → done
+ *  - 보안문자 이미지가 있으면 → captcha (errMsg 가 있으면 "보안문자 불일치" 안내로 같이 돌려준다)
+ *  - 오류 표시(errYn/errMsg) → error (인증번호 불일치 등)
+ *  - userData 만 있으면 → sms (문자 발송됨 / 다음 단계는 identityCheck)
+ *  - 그 밖에는 오류
+ */
+export function classifyHyphenSms(
+  call: Partial<HyphenCallResult> | null | undefined,
+  phase: 'start' | 'captcha' | 'sms'
+): HyphenSmsClassified {
+  const c = normalizeHyphenCall(call)
+  if (c.status === 0) return hyphenError('HYPHEN_NETWORK', HYPHEN_MSG_NETWORK)
+  if (c.contentType.includes('html') || !c.isJson) return hyphenError('HYPHEN_HTML_OR_NON_JSON', HYPHEN_MSG_NON_JSON)
+  const p = asRecord(c.payload)
+  const common = asRecord(p.common)
+  const data = asRecord(p.data)
+  const errYn = errYes(common.errYn) || errYes(data.errYn) || errYes(p.errYn)
+  const errMsg = firstNonEmpty(common.errMsg, data.errMsg, p.errMsg)
+  const errCd = firstNonEmpty(common.errCd, data.errCd, p.errCd)
+  if (!c.ok || c.status < 200 || c.status >= 300) {
+    return hyphenError(
+      `HYPHEN_HTTP_${c.status}`,
+      hyphenErrorWithDetail(`하이픈 서버가 오류를 반환했습니다. (HTTP ${c.status})`, errCd, errMsg),
+      errCd
+    )
+  }
+  const userData = extractUserData(c.payload)
+  const list = data.basicMedicalTreatmentInfoList
+  if (Array.isArray(list) && !errYn) return { kind: 'done', data }
+  const captchaImage = normalizeCaptchaImage(data.captcha_img)
+  if (captchaImage) {
+    return {
+      kind: 'captcha',
+      captchaImage,
+      userData,
+      message: clipErrMsg(errMsg),
+      errCd: clipShort(errCd, 40)
+    }
+  }
+  if (errYn || errMsg) {
+    return hyphenError('HYPHEN_ERROR', hyphenErrorWithDetail('하이픈 문자인증에 실패했습니다.', errCd, errMsg), errCd)
+  }
+  if (userData && phase !== 'sms') return { kind: 'sms', userData }
+  if (userData && phase === 'sms') {
+    return hyphenError('SMS_NO_RESULT', '아직 인증 결과가 준비되지 않았어요. 잠시 후 다시 시도해 주세요.')
+  }
+  return hyphenError('NO_CHALLENGE', '하이픈 문자인증 응답이 올바르지 않습니다.')
+}
+
 /** 2차(confirm) user-tr-no — 1차에서 two_way 에 저장해 둔 UUID 를 재사용하고, 없거나 이상할 때만 새로 만든다. */
 export function reuseUserTrNo(
   twoWay: Record<string, unknown> | null | undefined,
@@ -558,6 +729,36 @@ function isInFlight(startedAt: unknown, nowMs: number, windowMs: number): boolea
 /** 이미 보낸 1차 요청이 아직 진행 중인지(request_meta.startingAt). */
 export function isStartInFlight(meta: Record<string, unknown> | null | undefined, nowMs: number): boolean {
   return isInFlight((meta ?? {}).startingAt, nowMs, START_IN_FLIGHT_MS)
+}
+
+/** 링크당 문자인증 요청(보안문자 받기) 한도 — 남았으면 true. */
+export function canSmsStartAttempt(meta: Record<string, unknown> | null | undefined): boolean {
+  const n = Number((meta ?? {}).smsStartCount ?? 0)
+  return !Number.isFinite(n) || n < MAX_SMS_START_ATTEMPTS
+}
+
+/** 이미 보낸 문자인증 요청이 아직 진행 중인지(request_meta.smsStartingAt). */
+export function isSmsStartInFlight(meta: Record<string, unknown> | null | undefined, nowMs: number): boolean {
+  return isInFlight((meta ?? {}).smsStartingAt, nowMs, START_IN_FLIGHT_MS)
+}
+
+/** 문자인증 세션(two_way)에서 보안문자·인증번호 확인을 더 부를 수 있는지. */
+export function canSmsConfirmAttempt(twoWay: Record<string, unknown> | null | undefined): boolean {
+  return Number((twoWay ?? {}).smsConfirmCount ?? 0) < MAX_SMS_CONFIRM_ATTEMPTS
+}
+
+/** 이미 보낸 문자인증 확인이 아직 진행 중인지(two_way.smsConfirmingAt). */
+export function isSmsConfirmInFlight(twoWay: Record<string, unknown> | null | undefined, nowMs: number): boolean {
+  return isInFlight((twoWay ?? {}).smsConfirmingAt, nowMs, CONFIRM_IN_FLIGHT_MS)
+}
+
+/** 문자인증 세션인지 — authMethod 'SMS' · phase(captcha|sms) · userTrNo. 인증번호 단계(sms)는 userData 가 있어야 이어 간다. */
+export function isSmsSession(twoWay: Record<string, unknown> | null | undefined): boolean {
+  if (!twoWay || typeof twoWay !== 'object') return false
+  const t = twoWay as Record<string, unknown>
+  if (t.authMethod !== 'SMS' || (t.phase !== 'captcha' && t.phase !== 'sms') || !isUuid(t.userTrNo)) return false
+  if (t.phase === 'captcha') return true
+  return typeof t.userData === 'string' && t.userData.trim().length > 0
 }
 
 /** 이 인증 세션(two_way)에서 2차 확인을 더 부를 수 있는지 — 횟수는 1차를 새로 받을 때만 0으로 돌아간다. */

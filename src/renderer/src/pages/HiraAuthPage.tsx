@@ -7,28 +7,42 @@ import {
   FileUp,
   Loader2,
   MessageCircle,
-  ShieldCheck
+  RefreshCw,
+  ShieldCheck,
+  Smartphone
 } from 'lucide-react'
 import {
+  HYPHEN_CARRIERS,
   HYPHEN_CONSENT,
   HYPHEN_CONFIRM_INTERVAL_MS,
   HYPHEN_DEFAULT_PERIOD_MONTHS,
   HYPHEN_STEPS,
   HIRA_OPEN_URL,
   MAX_HYPHEN_CONFIRM_ATTEMPTS,
+  MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS,
   canConfirmHyphenAuth,
+  canConfirmSmsHyphenAuth,
   canStartHyphenAuth,
+  canStartSmsHyphenAuth,
+  carrierLabelOf,
   digitsOnly,
+  normalizeCarrier,
   normalizeStep,
   parseHyphenAuthParams,
+  safeCaptchaImage,
+  smsInputProblem,
   ssn1Problem,
   ssn2Problem,
   stepLabelOf
 } from '@shared/insurance/hyphenHealthLink'
+import type { HyphenAuthMethod } from '@shared/insurance/hyphenHealthLink'
 import {
   hyphenConfirm,
   hyphenConsent,
   hyphenInfo,
+  hyphenSmsConfirm,
+  hyphenSmsRefresh,
+  hyphenSmsStart,
   hyphenStart
 } from '@renderer/services/health-record/hyphenHealthService'
 import { singleFlight } from '@renderer/services/health-record/hiraUploadAlert'
@@ -39,16 +53,19 @@ import { singleFlight } from '@renderer/services/health-record/hiraUploadAlert'
  * 가져와 링크를 보낸 담당 설계사에게 전달한다.
  *
  * - STEP 1: [필수] 민감정보(진료내역) 수집·이용 및 제3자 제공 동의 (체크 즉시 서버 기록 + 설계사 알림)
- * - STEP 2: 성명 · 주민등록번호 · 휴대폰번호 + 간편인증 수단(카카오톡 기본) → [카카오톡으로 인증 요청]
- *   → 휴대폰 알림에서 승인하면 진료내역이 바로 도착해 여기서 끝난다(보통 이 경로).
+ * - STEP 2: 성명 · 주민등록번호 · 휴대폰번호 + 인증 방식
+ *   · 간편인증(카카오톡 기본) → [카카오톡으로 인증 요청] → 휴대폰 알림에서 승인하면 진료내역이 바로 도착
+ *   · 문자(SMS) 인증 → 통신사 선택 → [문자(SMS)로 인증 요청] → 보안문자 입력 → 문자 인증번호 입력
  * - STEP 3: (하이픈이 확인 단계를 요구할 때만) 카카오톡에서 [확인] 1번 → [카카오톡에서 확인했어요] (polling 금지, 사용자가 누를 때만 확인)
  * - 실패 시: [대신 심평원 PDF로 올리기] 폴백 안내
  *
  * 입력한 성명·주민번호·휴대폰번호는 이 화면 메모리에서만 쓰고 저장하지 않는다(완료·이탈 시 비움).
+ * 보안문자 이미지는 하이픈 응답을 그대로 data URL 로만 그리고 저장하지 않는다.
  */
 
 type Phase = 'loading' | 'invalid' | 'form' | 'done' | 'used'
-type Busy = 'start' | 'confirm' | null
+type Busy = 'start' | 'confirm' | 'refresh' | null
+type SmsPhase = 'captcha' | 'sms'
 
 export default function HiraAuthPage(): JSX.Element {
   const [params] = useState(() => parseHyphenAuthParams(window.location.search))
@@ -67,6 +84,14 @@ export default function HiraAuthPage(): JSX.Element {
   const [mobileNo, setMobileNo] = useState('')
   const [step, setStep] = useState('kakao')
   const [showMoreSteps, setShowMoreSteps] = useState(false)
+
+  // 문자(SMS) 인증 — 통신사(하이픈 mobileCo) · 보안문자 · 인증번호
+  const [authMethod, setAuthMethod] = useState<HyphenAuthMethod>('easy')
+  const [carrier, setCarrier] = useState('')
+  const [smsPhase, setSmsPhase] = useState<SmsPhase | null>(null)
+  const [captchaImage, setCaptchaImage] = useState('')
+  const [smsInput, setSmsInput] = useState('')
+  const [smsAttempts, setSmsAttempts] = useState(0)
 
   const [busy, setBusy] = useState<Busy>(null)
   const [error, setError] = useState<string | null>(null)
@@ -134,6 +159,10 @@ export default function HiraAuthPage(): JSX.Element {
     setMobileNo('')
     setStepData('')
     setConsent(false)
+    setSmsPhase(null)
+    setCaptchaImage('')
+    setSmsInput('')
+    setSmsAttempts(0)
   }
 
   const requestAuth = async (): Promise<void> => {
@@ -269,23 +298,216 @@ export default function HiraAuthPage(): JSX.Element {
     setError(res.error ?? '인증 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')
   }
 
+  // STEP 1 동의 저장 보장 — 이미 저장됐으면 서버가 멱등하게 돌려준다. LINK_USED 면 링크 사용 처리.
+  const ensureConsent = async (): Promise<boolean> => {
+    const consented = await fireConsent()
+    if (consented) return true
+    const retry = await hyphenConsent(r, t).catch(() => ({ ok: false, code: undefined as string | undefined }))
+    if (!retry.ok && retry.code === 'LINK_USED') {
+      setBusy(null)
+      setPhase('used')
+      return false
+    }
+    return true
+  }
+
+  const smsIdentity = (): { r: string; t: string; name: string; ssn1: string; ssn2: string; mobileNo: string; carrier: string } => ({
+    r,
+    t,
+    name: name.trim(),
+    ssn1: digitsOnly(ssn1),
+    ssn2: digitsOnly(ssn2),
+    mobileNo: digitsOnly(mobileNo),
+    carrier: normalizeCarrier(carrier) || carrier.trim().toUpperCase()
+  })
+
+  /** 문자(SMS) 인증 요청 — 하이픈 SMS 1차(보안문자 받기). */
+  const requestSmsAuth = async (): Promise<void> => {
+    if (busy) return
+    setError(null)
+    setNotice(null)
+    const gate = canStartSmsHyphenAuth({ consent, name, ssn1, ssn2, mobileNo, carrier, busy: busy !== null })
+    if (!gate.ok) {
+      setError(gate.error)
+      return
+    }
+    setBusy('start')
+    if (!(await ensureConsent())) return
+    const res = await hyphenSmsStart(smsIdentity())
+    setBusy(null)
+    if (!res.ok) {
+      if (res.code === 'LINK_USED') {
+        clearSensitive()
+        setPhase('used')
+        return
+      }
+      if (res.code === 'HYPHEN_NOT_CONFIGURED') {
+        setConfigured(false)
+        setFallbackOpen(true)
+      }
+      if (res.code === 'SMS_IN_PROGRESS') {
+        setNotice(res.error ?? '문자 인증 요청을 보내는 중이에요. 잠시만 기다려 주세요.')
+        return
+      }
+      if (res.code === 'NETWORK') {
+        setBusy('start')
+        const info = await hyphenInfo(r, t)
+        setBusy(null)
+        if (info.code === 'LINK_USED') {
+          clearSensitive()
+          setPhase('used')
+          return
+        }
+        setNotice('연결이 잠시 끊겼어요. 잠시 뒤 다시 [문자(SMS)로 인증 요청]을 눌러 주세요.')
+        return
+      }
+      setError(res.error ?? '문자 인증 요청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.')
+      return
+    }
+    if (res.done) {
+      setResult({ count: res.count ?? 0, dxCount: res.dxCount ?? 0 })
+      clearSensitive()
+      setPhase('done')
+      return
+    }
+    setSmsAttempts(0)
+    setSmsInput('')
+    setCooldown(0)
+    if (res.next === 'captcha') {
+      setSmsPhase('captcha')
+      setCaptchaImage(safeCaptchaImage(res.captchaImage ?? ''))
+      setNotice('아래 보안문자를 입력해 주세요.')
+      return
+    }
+    setSmsPhase('sms')
+    setCaptchaImage('')
+    setNotice(`${carrierLabelOf(carrier)} 번호로 문자 인증번호를 보냈어요. 받은 인증번호를 입력해 주세요.`)
+  }
+
+  /** 문자인증 다음 단계 — 보안문자(phase captcha) 또는 문자 인증번호(phase sms). */
+  const confirmSms = async (): Promise<void> => {
+    if (busy || !smsPhase) return
+    setError(null)
+    const gate = canConfirmSmsHyphenAuth({ attempts: smsAttempts, busy: busy !== null })
+    if (!gate.ok) {
+      setError(gate.error)
+      return
+    }
+    const problem = smsInputProblem(smsPhase, smsInput)
+    if (problem) {
+      setError(problem)
+      return
+    }
+    if (cooldown > 0) {
+      setNotice(`${cooldown}초 후에 다시 눌러 주세요.`)
+      return
+    }
+    setBusy('confirm')
+    setSmsAttempts((n) => n + 1)
+    const res = await hyphenSmsConfirm({ ...smsIdentity(), input: smsInput.replace(/\s+/g, '') })
+    setBusy(null)
+    if (res.ok) {
+      if (res.next === 'sms') {
+        setSmsPhase('sms')
+        setCaptchaImage('')
+        setSmsInput('')
+        setNotice(`${carrierLabelOf(carrier)} 번호로 문자 인증번호를 보냈어요. 받은 인증번호를 입력해 주세요.`)
+        return
+      }
+      setResult({ count: res.count ?? 0, dxCount: res.dxCount ?? 0 })
+      clearSensitive()
+      setPhase('done')
+      return
+    }
+    if (res.code === 'LINK_USED') {
+      clearSensitive()
+      setPhase('used')
+      return
+    }
+    // 보안문자가 틀렸거나 새로 필요하다 — 새 이미지를 보여 주고 다시 입력받는다.
+    if (res.code === 'CAPTCHA_WRONG') {
+      const img = safeCaptchaImage(res.captchaImage ?? '')
+      if (img) {
+        setSmsPhase('captcha')
+        setCaptchaImage(img)
+      }
+      setSmsInput('')
+      setError(res.error ?? '보안문자가 일치하지 않아요. 다시 입력해 주세요.')
+      setCooldown(Math.ceil(HYPHEN_CONFIRM_INTERVAL_MS / 1000))
+      return
+    }
+    if (res.code === 'SMS_CONFIRM_IN_PROGRESS') {
+      setSmsAttempts((n) => Math.max(0, n - 1))
+      setNotice(res.error ?? '인증 결과를 확인하는 중이에요. 잠시 후 다시 눌러 주세요.')
+      setCooldown(Math.ceil(HYPHEN_CONFIRM_INTERVAL_MS / 1000))
+      return
+    }
+    if (res.code === 'TOO_MANY') setSmsAttempts(MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS)
+    if (res.code === 'NO_SMS_SESSION') {
+      setSmsPhase(null)
+      setCaptchaImage('')
+      setSmsInput('')
+    }
+    if (res.code === 'HYPHEN_NOT_CONFIGURED') {
+      setConfigured(false)
+      setFallbackOpen(true)
+    }
+    setError(res.error ?? '인증 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.')
+  }
+
+  /** 보안문자 새로고침 — 저장된 보안문자 세션으로 새 이미지를 받는다. */
+  const refreshCaptcha = async (): Promise<void> => {
+    if (busy) return
+    setError(null)
+    setBusy('refresh')
+    const res = await hyphenSmsRefresh(smsIdentity())
+    setBusy(null)
+    if (res.ok && res.next === 'captcha') {
+      setCaptchaImage(safeCaptchaImage(res.captchaImage ?? ''))
+      setSmsInput('')
+      setNotice('보안문자를 새로 불러왔어요.')
+      return
+    }
+    if (res.code === 'LINK_USED') {
+      clearSensitive()
+      setPhase('used')
+      return
+    }
+    if (res.code === 'NO_SMS_SESSION') {
+      setSmsPhase(null)
+      setCaptchaImage('')
+      setSmsInput('')
+    }
+    setError(res.error ?? '보안문자를 새로 불러오지 못했어요. 잠시 후 다시 시도해 주세요.')
+  }
+
   const retryFromStart = (): void => {
-    // 다시 STEP 2 부터 (이미 받은 step_data 는 버리고 새 인증 요청)
+    // 다시 STEP 2 부터 (이미 받은 step_data·문자인증 세션은 버리고 새 인증 요청)
     setStepData('')
     setError(null)
     setNotice(null)
     setCooldown(0)
     setConfirmAttempts(0)
+    setSmsPhase(null)
+    setCaptchaImage('')
+    setSmsInput('')
+    setSmsAttempts(0)
   }
 
   const busyAny = busy !== null
   const inConfirmStep = stepData !== ''
   const chosenLabel = stepLabelOf(normalizeStep(step) || 'kakao')
-  const canPressStart = !busyAny && consent && phase === 'form' && !inConfirmStep
+  const isSms = authMethod === 'sms'
+  const smsActive = smsPhase !== null
+  const isLocked = inConfirmStep || smsActive || busyAny
+  const carrierCode = normalizeCarrier(carrier)
+  const canPressStart = !busyAny && consent && phase === 'form' && !inConfirmStep && !smsActive
   const confirmExhausted = confirmAttempts >= MAX_HYPHEN_CONFIRM_ATTEMPTS
+  const smsExhausted = smsAttempts >= MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS
   const periodText = periodMonths >= 12 && periodMonths % 12 === 0 ? `최근 ${periodMonths / 12}년` : `최근 ${periodMonths}개월`
   const primarySteps = HYPHEN_STEPS.filter((s) => s.primary)
   const moreSteps = HYPHEN_STEPS.filter((s) => !s.primary)
+  const captchaSrc = safeCaptchaImage(captchaImage)
 
   return (
     <div className="min-h-screen bg-[#f5f8fd] px-4 py-6 text-[#0e1e3a]" style={{ colorScheme: 'light' }}>
@@ -432,13 +654,47 @@ export default function HiraAuthPage(): JSX.Element {
               </div>
             </section>
 
-            {/* STEP 2 — 정보 입력 + 간편인증 요청 */}
+            {/* STEP 2 — 정보 입력 + 인증 방식(간편인증 / 문자 SMS) 선택 */}
             <section aria-labelledby="hira-auth-step2" className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
               <div className="flex items-center gap-2">
-                <StepBadge n={2} done={inConfirmStep} />
+                <StepBadge n={2} done={inConfirmStep || smsPhase === 'sms'} />
                 <h2 id="hira-auth-step2" className="text-[15px] font-extrabold text-[#0e1e3a]">
-                  정보 입력 · 간편인증 요청
+                  {isSms ? '정보 입력 · 문자(SMS) 인증' : '정보 입력 · 간편인증 요청'}
                 </h2>
+              </div>
+
+              {/* 인증 방식 — 간편인증(카톡 등) / 문자(SMS) */}
+              <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#f1f5f9] p-1" role="tablist" aria-label="인증 방식">
+                <button
+                  id="hira-auth-method-easy"
+                  type="button"
+                  role="tab"
+                  aria-selected={authMethod === 'easy'}
+                  onClick={() => setAuthMethod('easy')}
+                  disabled={isLocked}
+                  className={[
+                    'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-[13.5px] font-extrabold transition',
+                    authMethod === 'easy' ? 'bg-[#2272eb] text-white shadow-sm' : 'bg-transparent text-[#334155] hover:bg-white',
+                    isLocked ? 'opacity-60' : ''
+                  ].join(' ')}
+                >
+                  <MessageCircle className="h-4 w-4" /> 간편인증
+                </button>
+                <button
+                  id="hira-auth-method-sms"
+                  type="button"
+                  role="tab"
+                  aria-selected={authMethod === 'sms'}
+                  onClick={() => setAuthMethod('sms')}
+                  disabled={isLocked}
+                  className={[
+                    'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-[13.5px] font-extrabold transition',
+                    authMethod === 'sms' ? 'bg-[#2272eb] text-white shadow-sm' : 'bg-transparent text-[#334155] hover:bg-white',
+                    isLocked ? 'opacity-60' : ''
+                  ].join(' ')}
+                >
+                  <Smartphone className="h-4 w-4" /> 문자(SMS)
+                </button>
               </div>
 
               <div className="mt-3 space-y-3">
@@ -450,7 +706,7 @@ export default function HiraAuthPage(): JSX.Element {
                     id="hira-auth-name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    disabled={!consent || inConfirmStep || busyAny}
+                    disabled={!consent || isLocked}
                     autoComplete="off"
                     placeholder="홍길동"
                     className="mt-1 min-h-[48px] w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[16px] text-[#0f172a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb] disabled:bg-[#f1f5f9] disabled:text-[#64748b]"
@@ -466,7 +722,7 @@ export default function HiraAuthPage(): JSX.Element {
                       id="hira-auth-ssn1"
                       value={ssn1}
                       onChange={(e) => setSsn1(digitsOnly(e.target.value).slice(0, 6))}
-                      disabled={!consent || inConfirmStep || busyAny}
+                      disabled={!consent || isLocked}
                       type="password"
                       inputMode="numeric"
                       autoComplete="off"
@@ -480,7 +736,7 @@ export default function HiraAuthPage(): JSX.Element {
                       id="hira-auth-ssn2"
                       value={ssn2}
                       onChange={(e) => setSsn2(digitsOnly(e.target.value).slice(0, 7))}
-                      disabled={!consent || inConfirmStep || busyAny}
+                      disabled={!consent || isLocked}
                       type="password"
                       inputMode="numeric"
                       autoComplete="off"
@@ -497,13 +753,16 @@ export default function HiraAuthPage(): JSX.Element {
 
                 <div>
                   <label htmlFor="hira-auth-mobile" className="text-[12.5px] font-bold text-[#334155]">
-                    휴대폰번호 <span className="font-normal text-[#64748b]">(간편인증 알림을 받는 번호)</span>
+                    휴대폰번호{' '}
+                    <span className="font-normal text-[#64748b]">
+                      {isSms ? '(문자 인증번호를 받는 번호)' : '(간편인증 알림을 받는 번호)'}
+                    </span>
                   </label>
                   <input
                     id="hira-auth-mobile"
                     value={mobileNo}
                     onChange={(e) => setMobileNo(digitsOnly(e.target.value).slice(0, 11))}
-                    disabled={!consent || inConfirmStep || busyAny}
+                    disabled={!consent || isLocked}
                     inputMode="tel"
                     autoComplete="off"
                     maxLength={11}
@@ -512,78 +771,130 @@ export default function HiraAuthPage(): JSX.Element {
                   />
                 </div>
 
-                <div>
-                  <div className="text-[12.5px] font-bold text-[#334155]">간편인증 수단</div>
-                  <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="group" aria-label="간편인증 수단">
-                    {primarySteps.map((s) => (
-                      <button
-                        key={s.v}
-                        id={`hira-auth-step-${s.v}`}
-                        type="button"
-                        onClick={() => setStep(s.v)}
-                        disabled={inConfirmStep || busyAny}
-                        aria-pressed={step === s.v}
-                        className={[
-                          'min-h-[44px] rounded-xl border px-2 py-2 text-[13px] font-extrabold transition',
-                          step === s.v
-                            ? 'border-[#0e1e3a] bg-[#2272eb] text-white'
-                            : 'border-[#cbd5e1] bg-white text-[#0e1e3a] hover:bg-[#f1f5f9]',
-                          inConfirmStep || busyAny ? 'opacity-60' : ''
-                        ].join(' ')}
-                      >
-                        {s.label}
-                      </button>
-                    ))}
+                {isSms ? (
+                  <div>
+                    <div className="text-[12.5px] font-bold text-[#334155]">
+                      통신사 <span className="font-normal text-[#64748b]">(휴대폰번호의 통신사)</span>
+                    </div>
+                    <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="group" aria-label="통신사">
+                      {HYPHEN_CARRIERS.map((c) => (
+                        <button
+                          key={c.v}
+                          id={`hira-auth-carrier-${c.v}`}
+                          type="button"
+                          onClick={() => setCarrier(c.v)}
+                          disabled={isLocked}
+                          aria-pressed={carrierCode === c.v}
+                          className={[
+                            'min-h-[44px] rounded-xl border px-2 py-2 text-[12.5px] font-extrabold transition',
+                            carrierCode === c.v
+                              ? 'border-[#0e1e3a] bg-[#2272eb] text-white'
+                              : 'border-[#cbd5e1] bg-white text-[#0e1e3a] hover:bg-[#f1f5f9]',
+                            isLocked ? 'opacity-60' : ''
+                          ].join(' ')}
+                        >
+                          {c.label}
+                        </button>
+                      ))}
+                    </div>
+                    {carrier ? (
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#64748b]">
+                        선택한 통신사: <b>{carrierLabelOf(carrierCode)}</b>
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[11px] leading-relaxed text-[#64748b]">
+                        알뜰폰(MVNO)은 쓰시는 통신망의 알뜰폰 항목을 골라 주세요.
+                      </p>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowMoreSteps((v) => !v)}
-                    aria-expanded={showMoreSteps}
-                    className="mt-1.5 min-h-[36px] text-[12px] font-semibold text-[#1b64da] underline underline-offset-2"
-                  >
-                    {showMoreSteps ? '다른 인증수단 접기' : '다른 인증수단 보기'}
-                  </button>
-                  {showMoreSteps ? (
-                    <div className="mt-1 grid grid-cols-3 gap-1.5">
-                      {moreSteps.map((s) => (
+                ) : (
+                  <div>
+                    <div className="text-[12.5px] font-bold text-[#334155]">간편인증 수단</div>
+                    <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="group" aria-label="간편인증 수단">
+                      {primarySteps.map((s) => (
                         <button
                           key={s.v}
                           id={`hira-auth-step-${s.v}`}
                           type="button"
                           onClick={() => setStep(s.v)}
-                          disabled={inConfirmStep || busyAny}
+                          disabled={isLocked}
                           aria-pressed={step === s.v}
                           className={[
                             'min-h-[44px] rounded-xl border px-2 py-2 text-[13px] font-extrabold transition',
                             step === s.v
                               ? 'border-[#0e1e3a] bg-[#2272eb] text-white'
                               : 'border-[#cbd5e1] bg-white text-[#0e1e3a] hover:bg-[#f1f5f9]',
-                            inConfirmStep || busyAny ? 'opacity-60' : ''
+                            isLocked ? 'opacity-60' : ''
                           ].join(' ')}
                         >
                           {s.label}
                         </button>
                       ))}
                     </div>
-                  ) : null}
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowMoreSteps((v) => !v)}
+                      aria-expanded={showMoreSteps}
+                      className="mt-1.5 min-h-[36px] text-[12px] font-semibold text-[#1b64da] underline underline-offset-2"
+                    >
+                      {showMoreSteps ? '다른 인증수단 접기' : '다른 인증수단 보기'}
+                    </button>
+                    {showMoreSteps ? (
+                      <div className="mt-1 grid grid-cols-3 gap-1.5">
+                        {moreSteps.map((s) => (
+                          <button
+                            key={s.v}
+                            id={`hira-auth-step-${s.v}`}
+                            type="button"
+                            onClick={() => setStep(s.v)}
+                            disabled={isLocked}
+                            aria-pressed={step === s.v}
+                            className={[
+                              'min-h-[44px] rounded-xl border px-2 py-2 text-[13px] font-extrabold transition',
+                              step === s.v
+                                ? 'border-[#0e1e3a] bg-[#2272eb] text-white'
+                                : 'border-[#cbd5e1] bg-white text-[#0e1e3a] hover:bg-[#f1f5f9]',
+                              isLocked ? 'opacity-60' : ''
+                            ].join(' ')}
+                          >
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                )}
               </div>
 
-              {!inConfirmStep ? (
+              {!inConfirmStep && !smsActive ? (
                 <>
                   <button
                     id="hira-auth-start"
                     type="button"
-                    onClick={() => void requestAuth()}
-                    disabled={!canPressStart}
+                    onClick={() => void (isSms ? requestSmsAuth() : requestAuth())}
+                    disabled={!canPressStart || (isSms && !carrierCode)}
                     className="mt-4 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#334155]"
                   >
-                    {busy === 'start' ? <Loader2 className="h-5 w-5 animate-spin" /> : <MessageCircle className="h-5 w-5" />}
-                    {busy === 'start' ? '인증 기다리는 중…' : `${chosenLabel}으로 인증 요청`}
+                    {busy === 'start' ? (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    ) : isSms ? (
+                      <Smartphone className="h-5 w-5" />
+                    ) : (
+                      <MessageCircle className="h-5 w-5" />
+                    )}
+                    {busy === 'start'
+                      ? isSms
+                        ? '문자 인증 요청 중…'
+                        : '인증 기다리는 중…'
+                      : isSms
+                        ? '문자(SMS)로 인증 요청'
+                        : `${chosenLabel}으로 인증 요청`}
                   </button>
                   {!consent ? (
                     <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">STEP 1 동의에 체크하면 버튼이 켜집니다.</p>
-                  ) : busy === 'start' ? (
+                  ) : isSms && !carrierCode ? (
+                    <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">통신사를 고르면 버튼이 켜집니다.</p>
+                  ) : busy === 'start' && !isSms ? (
                     <div role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-3 text-center" style={{ wordBreak: 'keep-all' }}>
                       <p className="text-[15px] font-extrabold leading-snug text-[#0e1e3a]">
                         📱 {chosenLabel} 알림이 오면 <span className="text-[#1b64da]">인증</span>해 주세요
@@ -597,6 +908,10 @@ export default function HiraAuthPage(): JSX.Element {
                     <p role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-2.5 text-center text-[12.5px] font-semibold leading-relaxed text-[#1b64da]">
                       {notice}
                     </p>
+                  ) : isSms ? (
+                    <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">
+                      누르면 통신사 확인 후 보안문자 또는 문자 인증번호를 입력하게 돼요.
+                    </p>
                   ) : (
                     <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">누르면 {chosenLabel} 알림이 가요. 인증까지 보통 1분 안에 끝나요.</p>
                   )}
@@ -604,7 +919,166 @@ export default function HiraAuthPage(): JSX.Element {
               ) : null}
             </section>
 
-            {/* STEP 3 — 카톡 확인 안내 + [확인했어요] (polling 금지: 누를 때만 확인) */}
+            {/* 문자(SMS) 인증 — 보안문자 입력 (step 'captcha') */}
+            {smsPhase === 'captcha' ? (
+              <section
+                id="hira-auth-sms-captcha"
+                aria-labelledby="hira-auth-sms-captcha-title"
+                className="rounded-[22px] border border-[#bfdbfe] bg-white p-4 text-[#0e1e3a]"
+              >
+                <div className="flex items-center gap-2">
+                  <StepBadge n={3} done={false} />
+                  <h2 id="hira-auth-sms-captcha-title" className="text-[15px] font-extrabold text-[#0e1e3a]">
+                    보안문자 입력
+                  </h2>
+                </div>
+                <p className="mt-2 text-[12.5px] leading-relaxed text-[#475569]">
+                  {carrierLabelOf(carrierCode) ? `${carrierLabelOf(carrierCode)} · ` : ''}아래 보안문자를 입력하고 [보안문자 확인]을 눌러 주세요.
+                </p>
+                {captchaSrc ? (
+                  <div className="mt-3 flex justify-center rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
+                    <img
+                      id="hira-auth-captcha-img"
+                      src={captchaSrc}
+                      alt="보안문자 이미지"
+                      className="h-[60px] w-auto max-w-full select-none"
+                      draggable={false}
+                    />
+                  </div>
+                ) : null}
+                <div className="mt-3 flex items-center gap-2">
+                  <input
+                    id="hira-auth-captcha"
+                    value={smsInput}
+                    onChange={(e) => setSmsInput(e.target.value.replace(/[^0-9A-Za-z]/g, '').slice(0, 12))}
+                    disabled={busyAny}
+                    inputMode="text"
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    maxLength={12}
+                    placeholder="보안문자 입력"
+                    aria-label="보안문자"
+                    className="min-h-[48px] min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3 text-[16px] tracking-widest text-[#0f172a] outline-none placeholder:tracking-normal placeholder:text-[#94a3b8] focus:border-[#2272eb] disabled:bg-[#f1f5f9]"
+                  />
+                  <button
+                    id="hira-auth-captcha-refresh"
+                    type="button"
+                    onClick={() => void refreshCaptcha()}
+                    disabled={busyAny}
+                    className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-3 text-[12.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-60"
+                  >
+                    {busy === 'refresh' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                    새로고침
+                  </button>
+                </div>
+
+                {error ? (
+                  <p role="alert" className="mt-2 rounded-xl border border-[#fecdd3] bg-[#fff1f2] px-3.5 py-2.5 text-[12.5px] font-semibold leading-relaxed text-[#be123c]">
+                    {error}
+                  </p>
+                ) : null}
+                {notice && !error ? (
+                  <p role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#1b64da]">
+                    {notice}
+                  </p>
+                ) : null}
+
+                <button
+                  id="hira-auth-sms-confirm"
+                  type="button"
+                  onClick={() => void confirmSms()}
+                  disabled={busyAny || cooldown > 0 || smsExhausted}
+                  className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#334155]"
+                >
+                  {busy === 'confirm' ? <Loader2 className="h-5 w-5 animate-spin" /> : <CheckCircle2 className="h-5 w-5" />}
+                  {busy === 'confirm' ? '확인 중…' : cooldown > 0 ? `${cooldown}초 후 다시 시도` : '보안문자 확인'}
+                </button>
+                <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">
+                  확인은 최대 {MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS}번까지 시도할 수 있어요. ({Math.min(smsAttempts, MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS)}/{MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS})
+                </p>
+
+                {smsExhausted ? (
+                  <button
+                    type="button"
+                    onClick={retryFromStart}
+                    className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#cfe3ff] bg-white px-4 text-[13px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
+                  >
+                    문자 인증 요청부터 다시 하기
+                  </button>
+                ) : null}
+              </section>
+            ) : null}
+
+            {/* 문자(SMS) 인증 — 문자 인증번호 입력 (step 'identityCheck') */}
+            {smsPhase === 'sms' ? (
+              <section
+                id="hira-auth-sms-code"
+                aria-labelledby="hira-auth-sms-code-title"
+                className="rounded-[22px] border border-[#bfdbfe] bg-white p-4 text-[#0e1e3a]"
+              >
+                <div className="flex items-center gap-2">
+                  <StepBadge n={4} done={false} />
+                  <h2 id="hira-auth-sms-code-title" className="text-[15px] font-extrabold text-[#0e1e3a]">
+                    문자 인증번호 입력
+                  </h2>
+                </div>
+                <div className="mt-3 rounded-xl bg-[#e8f3ff] px-3.5 py-3 text-center">
+                  <p className="text-[15px] font-extrabold leading-snug text-[#0e1e3a]" style={{ wordBreak: 'keep-all' }}>
+                    📱 {carrierLabelOf(carrierCode) ? `${carrierLabelOf(carrierCode)} · ` : ''}휴대폰으로 온
+                    <br />
+                    <span className="text-[#1b64da]">문자 인증번호</span>를 입력해 주세요
+                  </p>
+                  <p className="mt-1.5 text-[12px] leading-relaxed text-[#475569]">
+                    인증번호가 오지 않으면 스팸함을 확인하시거나, [인증 요청부터 다시 하기]로 새로 요청해 주세요.
+                  </p>
+                </div>
+                <input
+                  id="hira-auth-smscode"
+                  value={smsInput}
+                  onChange={(e) => setSmsInput(digitsOnly(e.target.value).slice(0, 8))}
+                  disabled={busyAny}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={8}
+                  placeholder="문자 인증번호"
+                  aria-label="문자 인증번호"
+                  className="mt-3 min-h-[48px] w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-center text-[18px] tracking-[0.3em] text-[#0f172a] outline-none placeholder:text-[13px] placeholder:tracking-normal placeholder:text-[#94a3b8] focus:border-[#2272eb] disabled:bg-[#f1f5f9]"
+                />
+
+                {error ? (
+                  <p role="alert" className="mt-2 rounded-xl border border-[#fecdd3] bg-[#fff1f2] px-3.5 py-2.5 text-[12.5px] font-semibold leading-relaxed text-[#be123c]">
+                    {error}
+                  </p>
+                ) : null}
+                {notice && !error ? (
+                  <p role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#1b64da]">
+                    {notice}
+                  </p>
+                ) : null}
+
+                <button
+                  id="hira-auth-sms-verify"
+                  type="button"
+                  onClick={() => void confirmSms()}
+                  disabled={busyAny || cooldown > 0 || smsExhausted}
+                  className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#334155]"
+                >
+                  {busy === 'confirm' ? <Loader2 className="h-5 w-5 animate-spin" /> : <CheckCircle2 className="h-5 w-5" />}
+                  {busy === 'confirm' ? '확인 중…' : cooldown > 0 ? `${cooldown}초 후 다시 시도` : '인증번호 확인'}
+                </button>
+                <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">
+                  확인은 최대 {MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS}번까지 시도할 수 있어요. ({Math.min(smsAttempts, MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS)}/{MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS})
+                </p>
+
+                <button
+                  type="button"
+                  onClick={retryFromStart}
+                  className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#cfe3ff] bg-white px-4 text-[13px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
+                >
+                  인증 요청부터 다시 하기
+                </button>
+              </section>
+            ) : null}
             {inConfirmStep ? (
               <section aria-labelledby="hira-auth-step3" className="rounded-[22px] border border-[#bfdbfe] bg-white p-4 text-[#0e1e3a]">
                 <div className="flex items-center gap-2">
@@ -703,7 +1177,7 @@ export default function HiraAuthPage(): JSX.Element {
               ) : null}
             </section>
 
-            {error && !inConfirmStep ? (
+            {error && !inConfirmStep && !smsActive ? (
               <p role="alert" className="rounded-xl border border-[#fecdd3] bg-[#fff1f2] px-3.5 py-2.5 text-[12.5px] font-semibold leading-relaxed text-[#be123c]">
                 {error}
               </p>
