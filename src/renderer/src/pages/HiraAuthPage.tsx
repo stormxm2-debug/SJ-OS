@@ -145,16 +145,18 @@ export default function HiraAuthPage(): JSX.Element {
       setError(gate.error)
       return
     }
+    // 동의 저장을 기다리는 동안에도 버튼을 꺼 둔다 — 그 사이 다시 눌러 인증 요청이 두 번 나가는 것을 막는다.
+    setBusy('start')
     // STEP 1 동의가 서버에 아직 기록되지 않았으면(체크 직후 통신 실패 등) 여기서 한 번 더 알린다.
     const consented = await fireConsent()
     if (!consented) {
       const retry = await hyphenConsent(r, t).catch(() => ({ ok: false, code: undefined as string | undefined }))
       if (!retry.ok && retry.code === 'LINK_USED') {
+        setBusy(null)
         setPhase('used')
         return
       }
     }
-    setBusy('start')
     const res = await hyphenStart({
       r,
       t,
@@ -174,6 +176,11 @@ export default function HiraAuthPage(): JSX.Element {
       if (res.code === 'HYPHEN_NOT_CONFIGURED') {
         setConfigured(false)
         setFallbackOpen(true)
+      }
+      // 다른 창·새로고침 전 요청이 아직 진행 중 — 오류가 아니라 기다리라는 안내로 보여 준다.
+      if (res.code === 'START_IN_PROGRESS') {
+        setNotice(res.error ?? '인증 요청을 보내는 중이에요. 잠시만 기다려 주세요.')
+        return
       }
       setError(res.error ?? '인증 요청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.')
       return
@@ -540,14 +547,25 @@ export default function HiraAuthPage(): JSX.Element {
                     type="button"
                     onClick={() => void requestAuth()}
                     disabled={!canPressStart}
-                    className="mt-4 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-white"
+                    className="mt-4 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#334155]"
                   >
                     {busy === 'start' ? <Loader2 className="h-5 w-5 animate-spin" /> : <MessageCircle className="h-5 w-5" />}
                     {busy === 'start' ? '인증 요청 보내는 중…' : `${chosenLabel}으로 인증 요청`}
                   </button>
                   {!consent ? (
                     <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">STEP 1 동의에 체크하면 버튼이 켜집니다.</p>
-                  ) : null}
+                  ) : busy === 'start' ? (
+                    <p role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-2.5 text-center text-[12.5px] font-semibold leading-relaxed text-[#1b64da]">
+                      인증 요청을 보내고 있어요. 최대 1분 걸려요.
+                      <br />이 화면을 닫거나 새로고침하지 말고 기다려 주세요.
+                    </p>
+                  ) : notice && !error ? (
+                    <p role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-2.5 text-center text-[12.5px] font-semibold leading-relaxed text-[#1b64da]">
+                      {notice}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">인증 요청을 보내는 데 최대 1분 정도 걸릴 수 있어요.</p>
+                  )}
                 </>
               ) : null}
             </section>
@@ -588,7 +606,7 @@ export default function HiraAuthPage(): JSX.Element {
                   type="button"
                   onClick={() => void confirmAuth()}
                   disabled={busyAny || cooldown > 0}
-                  className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-white"
+                  className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#334155]"
                 >
                   {busy === 'confirm' ? <Loader2 className="h-5 w-5 animate-spin" /> : <CheckCircle2 className="h-5 w-5" />}
                   {busy === 'confirm'

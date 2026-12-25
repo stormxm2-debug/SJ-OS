@@ -13,6 +13,8 @@ export const HYPHEN_API_URL = 'https://api.hyphen.im/in0165001213'
 export const HYPHEN_LINK_TTL_MS = 24 * 60 * 60 * 1000
 export const TOKEN_BYTES = 24
 export const MAX_START_ATTEMPTS = 3
+/** 1차 요청 진행 중 표시의 유효 시간 — 함수가 도중에 끊겨도 이 시간이 지나면 저절로 풀린다. */
+export const START_IN_FLIGHT_MS = 90 * 1000
 export const HYPHEN_DEFAULT_PERIOD_MONTHS = 60
 export const HYPHEN_MAX_PERIOD_MONTHS = 60
 export const HYPHEN_DEFAULT_STEP = 'kakao'
@@ -521,6 +523,12 @@ export function hyphenCounts(result: Record<string, unknown>): { count: number; 
 export function canStartAttempt(meta: Record<string, unknown> | null | undefined): boolean {
   const n = Number((meta ?? {}).startCount ?? 0)
   return !Number.isFinite(n) || n < MAX_START_ATTEMPTS
+}
+
+/** 이미 보낸 1차 요청이 아직 진행 중인지 — 시작 시각(startingAt)으로 판정해, 표시가 지워지지 않아도 저절로 풀린다. */
+export function isStartInFlight(meta: Record<string, unknown> | null | undefined, nowMs: number): boolean {
+  const at = Date.parse(str((meta ?? {}).startingAt))
+  return Number.isFinite(at) && Math.abs(nowMs - at) < START_IN_FLIGHT_MS
 }
 
 /** 담당 설계사 알림 문구(기존 웹 푸시 재사용). 고객명 외 개인정보를 넣지 않는다. */

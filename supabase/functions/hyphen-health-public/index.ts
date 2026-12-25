@@ -9,8 +9,9 @@
 //             → health_record_requests 에 provider='hyphen-link' 행 생성 + 24시간 랜덤 토큰(해시만 저장) → { url }
 //  - info     (공개): { r, t } → { customerName, periodMonths, expiresAt, configured }
 //  - consent  (공개): { r, t } → STEP 1 동의 즉시 status='consented'·consent_at 기록 + 담당 설계사 실시간 알림(멱등)
-//  - start    (공개): { r, t, name, ssn1, ssn2, mobileNo, step } → 하이픈 POST /in0165001213 1차(간편인증 요청)
-//             → two_way 에 { step_data, userTrNo } 임시 보관 → { ok, stepData }
+//  - start    (공개): { r, t, name, ssn1, ssn2, mobileNo, step } → 횟수(startCount)를 먼저 원자적으로 올려 자리를 잡고
+//             → 하이픈 POST /in0165001213 1차(간편인증 요청) → two_way 에 { step_data, userTrNo } 임시 보관 → { ok, stepData }
+//             자리를 못 잡으면(동시 요청·진행 중) 하이픈을 부르지 않는다 → START_IN_PROGRESS / TOO_MANY
 //  - confirm  (공개): 같은 입력 + (step_data) → 같은 API 2차(승인 확인, 1차 user-tr-no 재사용) → CODEF 호환 result 정규화
 //             → 새 행 provider='hyphen' · product='hira:medical-history' · status='completed' 저장
 //             → 링크 잠금 · two_way 제거 · 담당 설계사 알림 → { ok, requestId, count, dxCount }
@@ -48,6 +49,7 @@ import {
   hyphenHeaders,
   hyphenLogMeta,
   hyphenNotifyMessage,
+  isStartInFlight,
   isUuid,
   issueLinkToken,
   mapHyphenResult,
@@ -312,29 +314,61 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     // ── 2) 1차: 간편인증 요청 ───────────────────────────────────────────────
     if (mode === 'start') {
+      const inProgress = (): Response =>
+        json({ ok: false, code: 'START_IN_PROGRESS', error: '인증 요청을 보내는 중이에요. 잠시만 기다려 주세요.' }, 409)
+      if (isStartInFlight(meta, Date.now())) return inProgress()
       if (!canStartAttempt(meta)) {
         return json(
           { ok: false, code: 'TOO_MANY', error: '인증 요청이 많습니다. [대신 심평원 PDF로 올리기]를 이용하시거나 담당 설계사에게 새 링크를 요청해 주세요.' },
           429
         )
       }
+      // 하이픈을 부르기 전에 자리부터 잡는다 — 읽은 startCount 가 그대로일 때만 +1(비교 후 저장).
+      // 동시에 온 요청은 모두 같은 값을 읽지만, 먼저 저장한 1건만 행이 바뀌고 나머지는 0건이라 거절된다.
+      const startCount = Number(meta.startCount ?? 0) + 1
+      const nextMeta = { ...meta, kind: 'medical-history', consent: true, startCount, startingAt: null }
+      const slotQuery = admin
+        .from('health_record_requests')
+        .update({ request_meta: { ...nextMeta, startingAt: new Date().toISOString() } })
+        .eq('id', id)
+        .eq('status', 'consented')
+      const slot = await (
+        meta.startCount === undefined || meta.startCount === null
+          ? slotQuery.is('request_meta->>startCount', null)
+          : slotQuery.eq('request_meta->>startCount', String(meta.startCount))
+      ).select('id')
+      if (slot.error) {
+        console.error('[hyphen] start slot failed', { code: slot.error.code ?? '' })
+        return json({ ok: false, error: '인증 요청을 준비하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+      }
+      if (!Array.isArray(slot.data) || slot.data.length === 0) return inProgress()
+
       // 거래고유번호 — 1차에서 발급해 two_way 에 저장하고, 2차(confirm)는 같은 값을 재사용한다.
       const userTrNo = crypto.randomUUID()
       const call = await callHyphen(buildHyphenBody({ ...input, sdate, edate }), userTrNo)
       const cls = classifyHyphenStart(call)
-      const nextMeta = { ...meta, kind: 'medical-history', consent: true, startCount: Number(meta.startCount ?? 0) + 1 }
+      // 내가 잡은 자리(startCount)가 그대로일 때만 마무리한다 — 늦게 끝난 요청이 새 요청의 횟수·세션을 덮어쓰지 않게.
+      const finishStart = (patch: Record<string, unknown>) =>
+        admin
+          .from('health_record_requests')
+          .update(patch)
+          .eq('id', id)
+          .eq('status', 'consented')
+          .eq('request_meta->>startCount', String(startCount))
+          .select('id')
       if (cls.kind !== 'ok') {
-        await admin.from('health_record_requests').update({ request_meta: nextMeta }).eq('id', id)
+        await finishStart({ request_meta: nextMeta })
         console.error('[hyphen] start failed', hyphenLogMeta(call, cls.code, cls.errCd))
         return json({ ok: false, code: cls.code, error: cls.message }, 502)
       }
-      const upd = await admin
-        .from('health_record_requests')
-        .update({ request_meta: nextMeta, two_way: { step_data: cls.stepData, userTrNo } })
-        .eq('id', id)
+      const upd = await finishStart({ request_meta: nextMeta, two_way: { step_data: cls.stepData, userTrNo } })
       if (upd.error) {
         console.error('[hyphen] start save failed', { code: upd.error.code ?? '' })
         return json({ ok: false, error: '인증 세션을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+      }
+      if (!Array.isArray(upd.data) || upd.data.length === 0) {
+        console.error('[hyphen] start superseded')
+        return json({ ok: false, code: 'START_SUPERSEDED', error: '이 링크에서 다른 인증이 먼저 처리됐어요. 화면을 새로고침한 뒤 다시 확인해 주세요.' }, 409)
       }
       console.log('[hyphen] started')
       return json({ ok: true, stepData: cls.stepData })
@@ -362,16 +396,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const { count, dxCount } = hyphenCounts(result)
 
     // 링크 1회 잠금 — 먼저 잠그고(동시 확인 차단), 결과 저장이 실패하면 되돌린다.
+    // request_meta 는 여기서 건드리지 않는다: 위에서 읽은 meta 는 하이픈 응답을 기다린 만큼 오래된 값이라,
+    // 그대로 되돌려 쓰면 그 사이 올라간 startCount 가 줄어든다.
     const lock = await admin
       .from('health_record_requests')
-      .update({ status: 'completed', link_used_at: nowIso, two_way: null, request_meta: { ...meta, completedAt: nowIso } })
+      .update({ status: 'completed', link_used_at: nowIso, two_way: null })
       .eq('id', id)
       .eq('status', 'consented')
-      .select('id')
+      .select('id, request_meta')
     if (lock.error) return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
     if (!Array.isArray(lock.data) || lock.data.length === 0) {
       return json({ ok: false, code: 'LINK_USED', error: '이미 진료내역을 가져온 링크입니다.' }, 409)
     }
+    const lockedMeta = (lock.data[0] as { request_meta?: Record<string, unknown> | null }).request_meta ?? meta
 
     const ins = await admin
       .from('health_record_requests')
@@ -400,14 +437,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (ins.error || !resultId) {
       await admin
         .from('health_record_requests')
-        .update({ status: 'consented', link_used_at: null, two_way: { step_data: stepData, userTrNo }, request_meta: meta })
+        .update({ status: 'consented', link_used_at: null, two_way: { step_data: stepData, userTrNo } })
         .eq('id', id)
       console.error('[hyphen] result insert failed', { code: ins.error?.code ?? '' })
       return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
     }
     await admin
       .from('health_record_requests')
-      .update({ request_meta: { ...meta, completedAt: nowIso, completedRequestId: String(resultId) } })
+      .update({ request_meta: { ...lockedMeta, startingAt: null, completedAt: nowIso, completedRequestId: String(resultId) } })
       .eq('id', id)
     await notifyStaffSafe(admin, row.staff_id, 'upload', row.customer_name ?? '')
     console.log('[hyphen] completed', { count, dxCount })

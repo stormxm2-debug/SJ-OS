@@ -61,12 +61,16 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
 | `invite` | 직원 JWT | `{customerName, customerId?, appOrigin, periodMonths?}` | `provider='hyphen-link'` · `product='hyphen:hira'` · `status='awaiting_customer'` 행 + 24h 토큰(해시만 저장) → `{url}` |
 | `info` | 링크 토큰 | `{r,t}` | `{customerName, periodMonths, expiresAt, configured}` |
 | `consent` | 링크 토큰 | `{r,t}` | `status='consented'` · `consent_at` · 설계사 알림(멱등) |
-| `start` | 링크 토큰 + consented | `{name, ssn1, ssn2, mobileNo, step}` | 하이픈 1차 호출(`diseaseItemYn:'Y'`, `sensitiveCondYn:'Y'`, `loginMethod:'EASY'`) → `two_way={step_data}` 임시 보관 → `{ok, stepData}` |
+| `start` | 링크 토큰 + consented | `{name, ssn1, ssn2, mobileNo, step}` | `startCount` 를 먼저 +1 해 자리를 잡은 요청만 → 하이픈 1차 호출(`diseaseItemYn:'Y'`, `sensitiveCondYn:'Y'`, `loginMethod:'EASY'`) → `two_way={step_data, userTrNo}` 임시 보관 → `{ok, stepData}` |
 | `confirm` | 링크 토큰 + consented | 같은 입력 (+`step_data` 선택) | 하이픈 2차 호출 → `basicMedicalTreatmentInfoList[]` 정규화(CODEF 호환) → `provider='hyphen'` · `product='hira:medical-history'` · `status='completed'` 저장 → 링크 잠금 · `two_way` 제거 → 설계사 알림 → `{ok, requestId, count, dxCount}` |
 
 - 승인 전 2차 호출 응답은 `{ok:false, code:'WAITING'}` (고객 화면에서 “아직 확인되지 않았어요” + 재시도 안내)
 - `HYPHEN_USER_ID`/`HYPHEN_HKEY` 미설정 시 `{ok:false, code:'HYPHEN_NOT_CONFIGURED'}` + PDF 폴백 안내
 - 링크당 `start` 최대 3회(`request_meta.startCount`) — 과금·남용 차단
+  - 횟수는 하이픈을 부르기 **전에** 올린다. 읽은 `startCount` 가 그대로일 때만 저장되므로, 동시에 여러 번 요청해도 1건만 하이픈을 부른다.
+  - 실패한 요청도 1회로 센다.
+- 1차 요청이 진행 중이면(`request_meta.startingAt` 부터 90초) `{ok:false, code:'START_IN_PROGRESS'}` — 하이픈 1차 응답이 47~53초 걸린 실측 기준.
+  응답이 오면 바로 풀리고, 함수가 도중에 끊겨도 90초가 지나면 저절로 풀린다.
 
 ### 응답 → SJ-OS `result` 매핑 (기존 `HealthRecordPage` · `claim-finder` · `summarize.ts` 무수정 호환)
 
