@@ -44,6 +44,7 @@ import { setHubCustomer } from '@renderer/services/insurance-hub/insuranceHubSto
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { buildDisclosureReport } from '@renderer/services/health-record/disclosureCheck'
 import HealthClassClassifierCard from '@renderer/components/customer/HealthClassClassifierCard'
+import DesignManagerBoard from '@renderer/components/health-record/DesignManagerBoard'
 
 /**
  * 고객 건강기록 조회 — CODEF 간편인증. 상품(건강보험공단/심평원)별로 입력·요청변수가 달라
@@ -756,17 +757,19 @@ export default function HealthRecordPage(): JSX.Element {
     <div className="space-y-4 overflow-x-hidden">
       {/* 헤더 */}
       {/* API 조회가 안 될 때 — 고객이 받은 PDF·캡처를 직접 올려 확인 */}
-      <HealthUploadPanel
-        customers={customers}
-        onAnalyzed={(uploadId) => {
-          // 올린 자료를 AI가 읽은 결과 — 최근 요청 목록을 새로 고치고 그 결과를 바로 연다
-          void refresh()
-          void listHealthRecords().then((r) => {
-            const hit = r.items.find((i) => i.id === uploadId)
-            if (hit) viewSaved(hit)
-          })
-        }}
-      />
+      <div id="hr-upload-panel">
+        <HealthUploadPanel
+          customers={customers}
+          onAnalyzed={(uploadId) => {
+            // 올린 자료를 AI가 읽은 결과 — 최근 요청 목록을 새로 고치고 그 결과를 바로 연다
+            void refresh()
+            void listHealthRecords().then((r) => {
+              const hit = r.items.find((i) => i.id === uploadId)
+              if (hit) viewSaved(hit)
+            })
+          }}
+        />
+      </div>
 
       {/* 다른 방법 — 간편인증으로 직접 조회(평소엔 접어 둔다. 진행 중이면 자동으로 펼친다) */}
       <button
@@ -1045,7 +1048,13 @@ export default function HealthRecordPage(): JSX.Element {
               숨은 보험금 찾기 (① 보험금 발굴) →
             </button>
           </div>
-          <ResultReport key={requestId ?? 'unsaved'} result={result} requestId={requestId} />
+          <ResultReport
+            key={requestId ?? 'unsaved'}
+            result={result}
+            requestId={requestId}
+            onOpenClaimFinder={goClaimFinder}
+            onOpenUploadFallback={() => document.getElementById('hr-upload-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+          />
         </div>
       ) : null}
 
@@ -1176,12 +1185,23 @@ function StepGuide({ current }: { current: 1 | 2 | 3 }): JSX.Element {
   )
 }
 
-type ResultTab = 'summary' | 'claims' | 'uw' | 'review'
+type ResultTab = 'board' | 'summary' | 'claims' | 'uw' | 'review'
 
 /** 결과 렌더러 — 응답 안의 모든 목록을 섹션별 표로. 각 섹션은 데이터 모양으로
  *  진료(카테고리 보고서)/약품·기타(상세 표)를 자동 구분한다. */
-export function ResultReport({ result, requestId }: { result: Record<string, unknown>; requestId?: string }): JSX.Element {
-  const [tab, setTab] = useState<ResultTab>('summary')
+export function ResultReport({
+  result,
+  requestId,
+  onOpenClaimFinder,
+  onOpenUploadFallback
+}: {
+  result: Record<string, unknown>
+  requestId?: string
+  onOpenClaimFinder?: () => void
+  onOpenUploadFallback?: () => void
+}): JSX.Element {
+  // 기본 탭: AI 설계매니저 1단계 한 화면 상담판. 기존 탭(한눈에 요약·청구 관리·건강체·간편·가입 검토)은 그대로 유지한다.
+  const [tab, setTab] = useState<ResultTab>('board')
   // 기본 표시 기간: 최근 3개월. 저장된 결과의 표시 필터일 뿐 새 기관 조회·인증·AI 요청을 일으키지 않는다.
   const [carePeriod, setCarePeriod] = useState<CarePeriod>('3m')
   const filteredResult = useMemo(() => filterCareResult(result, carePeriod), [result, carePeriod])
@@ -1203,8 +1223,9 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
   const diseases = useMemo(() => summarizeByDisease(collectHrSections(filteredResult)), [filteredResult])
   const episodes = useMemo(() => summarizeEpisodes(collectHrSections(filteredResult)), [filteredResult])
   const careRecords = useMemo(() => buildCareRecords(filteredResult), [filteredResult])
-  // 건강체·간편(3.x.5) 자동 분류 — 기간 필터와 무관하게 조회된 전체 진료내역(최대 5년 문항 기준)으로 계산한다.
-  const uwDisclosure = useMemo(() => buildDisclosureReport(buildCareRecords(result)), [result])
+  // 건강체·간편(3.x.5) 자동 분류·상담판 — 기간 필터와 무관하게 조회된 전체 진료내역(최대 5년 문항 기준)으로 계산한다.
+  const allCareRecords = useMemo(() => buildCareRecords(result), [result])
+  const uwDisclosure = useMemo(() => buildDisclosureReport(allCareRecords), [allCareRecords])
   const userNm = useMemo(() => {
     for (const s of sections) {
       const n = userNameOf(s.rows)
@@ -1239,6 +1260,7 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
   }
 
   const tabs: { id: ResultTab; label: string; hint: string; guide: string; beta?: boolean }[] = [
+    { id: 'board', label: 'AI 상담판', hint: '한 화면 3단', guide: '고지 후보·필수 확인·검토 후보 요약, 질환별 카드, 인라인 확인 질문과 원본 펼치기를 한 화면에서 봅니다. 원본에 없는 항목은 자료 없음으로 표시합니다.' },
     { id: 'summary', label: '한눈에 요약', hint: '핵심·최근 진료', guide: '' },
     { id: 'claims', label: '청구 관리', beta: true, hint: '청구 상태 확인', guide: '기록을 검색·선택해 청구 상태(수동 확인)를 저장하고 목록을 출력합니다.' },
     { id: 'uw', label: '건강체·간편', hint: '3.x.5 자동 분류', guide: '조회된 진료내역을 고지의무 문항별로 나눠 건강체(표준체)와 간편 3.x.5 중 통과 가능한 유형을 추천합니다.' },
@@ -1268,7 +1290,7 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
       </h2>
 
       {/* 목적별 3탭 — 이름 + 짧은 설명, 활성 탭은 남색 바탕 + 금색 밑줄. */}
-      <div role="tablist" aria-label="조회 결과 보기" className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+      <div role="tablist" aria-label="조회 결과 보기" className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
         {tabs.map((t, i) => (
           <button key={t.id} id={`hr-tab-${t.id}`} type="button" role="tab" aria-selected={tab === t.id} aria-controls="hr-result-panel"
             tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)} onKeyDown={(e) => onTabKey(e, i)}
@@ -1300,6 +1322,18 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
         {/* 같은 위치(패널 첫 자식)에 한 번만 마운트 — 탭은 표시 모드만 바꾼다(청구 상태·검색·선택·기준 조회 유지, 저장 API 재호출 없음). */}
         <HealthRecordWorkspace result={filteredResult} requestId={requestId} period={carePeriod} mode={tab} onContextChange={setUnderwritingContext} onGuideStatusChange={setGuideStatus}
           summaryFilter={summaryFilter} onSummaryFilterChange={setSummaryFilter} />
+
+        {tab === 'board' ? (
+          <DesignManagerBoard
+            records={allCareRecords}
+            disclosure={uwDisclosure}
+            rawText={raw}
+            customerName={userNm}
+            resetKey={requestId ?? 'unsaved'}
+            onOpenClaimFinder={onOpenClaimFinder}
+            onOpenUploadFallback={onOpenUploadFallback}
+          />
+        ) : null}
 
         {tab === 'summary' ? (
           <>

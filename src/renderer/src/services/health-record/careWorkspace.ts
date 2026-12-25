@@ -12,6 +12,8 @@ export const CARE_PERIODS: { value: CarePeriod; label: string }[] = [
 const text = (r: Row, keys: string[]): string => keys.map(k => String(r[k] ?? '').trim()).find(Boolean) ?? ''
 export const careDate = (r: Row): string => ymd8(text(r, ['resTreatStartDate', 'resTreatDate', 'resDate', 'commStartDate', 'resPrescribeDate', 'resDispenseDate']))
 const hospital = (r: Row): string => text(r, ['resHospitalName', 'resPharmacyName', 'resOrgName'])
+/** 원본 값이 비어 있으면 0이 아니라 null(자료 없음)로 둔다. */
+const optionalAmount = (v: unknown): number | null => String(v ?? '').trim() === '' ? null : num(v)
 export function localYmd(today = new Date()): string {
   return `${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`
 }
@@ -55,6 +57,8 @@ export interface CareRecord {
   key: string
   date: string
   hospital: string
+  /** 진료과(resDepartment/resDept) — 원본에 없으면 빈 문자열 */
+  department?: string
   disease: string
   code: string
   side: string
@@ -63,7 +67,12 @@ export interface CareRecord {
   admissionDays: number | null
   medications: { name: string; ingredient: string; days: number; flu: boolean }[]
   procedures: string[]
+  /** 본인부담금(resDeductibleAmt / resSelfPay) */
   selfPay: number
+  /** 총진료비(resTotalAmount) — 원본에 없으면 null */
+  totalAmount?: number | null
+  /** 공단부담금(resPublicCharge) — 원본에 없으면 null */
+  publicCharge?: number | null
 }
 export function buildCareRecords(result: Record<string, unknown>): CareRecord[] {
   const sections = collectHrSections(result)
@@ -94,10 +103,11 @@ export function buildCareRecords(result: Record<string, unknown>): CareRecord[] 
       const name = text(r, ['resDrugName', 'resMedicineName']), ingredient = text(r, ['resIngredients', 'resIngredient'])
       return { name, ingredient, days: num(r.resTotalDosingdays ?? r.resPrescribeDays ?? r.resMedicationDays), flu: fluMedication(name, ingredient) }
     }).filter(m => !!m.name)
-    rows.push({ key, date, hospital: hosp, disease, code, kind, admissionDays,
+    rows.push({ key, date, hospital: hosp, department: text(basic, ['resDepartment', 'resDept']), disease, code, kind, admissionDays,
       side: sideFromSource(basic), surgery: /수술/.test(type) || detail.some((r, i) => looksSurgery(names[i], text(r, ['resTreatType', 'resType']))),
       medications: medications.filter((m, i, all) => all.findIndex(x => x.name === m.name && x.ingredient === m.ingredient && x.days === m.days) === i),
-      procedures: [...new Set(names.filter(Boolean))], selfPay: num(basic.resDeductibleAmt ?? basic.resSelfPay) })
+      procedures: [...new Set(names.filter(Boolean))], selfPay: num(basic.resDeductibleAmt ?? basic.resSelfPay),
+      totalAmount: optionalAmount(basic.resTotalAmount), publicCharge: optionalAmount(basic.resPublicCharge) })
   }
   // Preserve standalone pharmacy records: institution differs from the prescriber.
   for (const med of sections.prescribe) {
@@ -109,8 +119,9 @@ export function buildCareRecords(result: Record<string, unknown>): CareRecord[] 
     const key = JSON.stringify(['medication', date, hosp, name, ingredient])
     if (seen.has(key)) continue
     seen.add(key)
-    rows.push({ key, date, hospital: hosp, disease: '약물 단독 기록 · 상병 연결 미확인', code: '', side: '미확인', kind: '확인 필요', surgery: false, admissionDays: null,
-      medications: [{ name, ingredient, days: num(med.resTotalDosingdays ?? med.resPrescribeDays ?? med.resMedicationDays), flu: fluMedication(name, ingredient) }], procedures: [], selfPay: 0 })
+    rows.push({ key, date, hospital: hosp, department: '', disease: '약물 단독 기록 · 상병 연결 미확인', code: '', side: '미확인', kind: '확인 필요', surgery: false, admissionDays: null,
+      medications: [{ name, ingredient, days: num(med.resTotalDosingdays ?? med.resPrescribeDays ?? med.resMedicationDays), flu: fluMedication(name, ingredient) }], procedures: [], selfPay: 0,
+      totalAmount: null, publicCharge: null })
   }
   return rows.sort((a, b) => b.date.localeCompare(a.date) || a.key.localeCompare(b.key))
 }
