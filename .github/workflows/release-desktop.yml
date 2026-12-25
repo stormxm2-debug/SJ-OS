@@ -163,14 +163,32 @@ jobs:
               --notes "SJ INVEST v$VERSION"
           fi
 
-      - name: 설치본 빌드 · 업로드
+      - name: 앱 빌드
+        # 서버 주소·키가 없으면 앱이 로그인 없이 열리는 데모 상태로 만들어진다
+        # (v1.0.63 이 그렇게 공개됐다). 둘 다 웹 앱이 이미 쓰는 공개용 값이고,
+        # 실제 접근 통제는 서버의 RLS 가 한다. service_role 키는 절대 넣지 않는다.
+        # supabaseClient.ts 의 기본값과 같아야 한다 — test/desktopReleaseServer.test.mjs 가 확인한다.
+        env:
+          VITE_SUPABASE_URL: https://kmjnluubjgyxkppxxjel.supabase.co
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imttam5sdXViamd5eGtwcHh4amVsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMxNzQ1MjMsImV4cCI6MjA5ODc1MDUyM30.7bCGFTRIx-GwZg7h4V015O1QZnKGKXumeFgqEcvbHPw
+        run: npm run build
+
+      # 설정을 적어 두어도 빌드에 실리지 않은 적이 있다(v1.0.30/31).
+      # 만들어진 화면 파일에 실제로 들어갔는지 보고, 없으면 공개 전에 멈춘다.
+      - name: 서버 연결 확인
+        shell: bash
+        run: |
+          for name in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
+            grep -qE "\"?$name\"?: *\"[^\"]+\"" out/renderer/assets/*.js \
+              || { echo "::error::$name 이 빌드에 없습니다 — 데모 상태의 앱이 만들어집니다"; exit 1; }
+          done
+
+      - name: 설치본 만들기 · 업로드
         # electron-builder 가 package.json 의 build.publish 설정(GitHub Releases)대로
         # 위에서 만든 초안 릴리스에 파일을 올린다.
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          npm run build
-          npx electron-builder --win --publish always
+        run: npx electron-builder --win --publish always
 
       # 파일이 다 올라간 것을 확인한 뒤에만 공개한다.
       # latest.yml 이 없으면 직원 PC 의 앱이 새 버전을 알아채지 못한다(설치본만 덩그러니 남는다).
