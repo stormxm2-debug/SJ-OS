@@ -225,6 +225,11 @@ export function hyphenHeaders(input: {
   return h
 }
 
+/** HYPHEN_USE_TESTBED 값 판정 — 켜져 있으면 하이픈이 실제 고객이 아닌 시험용 응답을 줄 수 있다. */
+export function isTestbedFlag(v: string | null | undefined): boolean {
+  return ['Y', 'TRUE', '1'].includes((v ?? '').trim().toUpperCase())
+}
+
 /** 하이픈 키(HYPHEN_USER_ID / HYPHEN_HKEY) 미설정 안내 — 없으면 null. */
 export function hyphenConfigError(env: { userId?: string | null; hkey?: string | null }): string | null {
   if ((env.userId ?? '').trim() && (env.hkey ?? '').trim()) return null
