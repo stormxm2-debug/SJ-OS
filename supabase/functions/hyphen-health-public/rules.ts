@@ -13,8 +13,11 @@ export const HYPHEN_API_URL = 'https://api.hyphen.im/in0165001213'
 export const HYPHEN_LINK_TTL_MS = 24 * 60 * 60 * 1000
 export const TOKEN_BYTES = 24
 export const MAX_START_ATTEMPTS = 3
-/** 1차 요청 진행 중 표시의 유효 시간 — 함수가 도중에 끊겨도 이 시간이 지나면 저절로 풀린다. */
-export const START_IN_FLIGHT_MS = 90 * 1000
+/**
+ * 1차 요청 진행 중 표시의 유효 시간 — 함수가 도중에 끊겨도 이 시간이 지나면 저절로 풀린다.
+ * 하이픈 1차 응답은 고객이 휴대폰에서 승인할 때까지 오지 않으므로, 엣지 함수 응답 한도(150초)에 맞춘다.
+ */
+export const START_IN_FLIGHT_MS = 150 * 1000
 export const HYPHEN_DEFAULT_PERIOD_MONTHS = 60
 export const HYPHEN_MAX_PERIOD_MONTHS = 60
 export const HYPHEN_DEFAULT_STEP = 'kakao'
@@ -251,6 +254,7 @@ export interface HyphenErrorClassified {
 
 export type HyphenStartClassified =
   | { kind: 'ok'; stepData: string }
+  | { kind: 'done'; data: Record<string, unknown> }
   | HyphenErrorClassified
 
 export type HyphenResultClassified =
@@ -333,21 +337,22 @@ export function hyphenTopKeys(payload: unknown): string[] {
 }
 
 /**
- * console.error 에 남길 안전한 진단 필드 — { code, status, contentType, errCd, topKeys } 만.
+ * console.error 에 남길 안전한 진단 필드 — { code, status, contentType, errCd, topKeys, dataKeys } 만(키는 이름만).
  * 응답 본문·errMsg·성명·주민번호·휴대폰·키는 절대 포함하지 않는다.
  */
 export function hyphenLogMeta(
   call: Partial<HyphenCallResult> | null | undefined,
   code: string,
   errCd = ''
-): { code: string; status: number; contentType: 'json' | 'html' | 'other' | 'empty'; errCd: string; topKeys: string[] } {
+): { code: string; status: number; contentType: 'json' | 'html' | 'other' | 'empty'; errCd: string; topKeys: string[]; dataKeys: string[] } {
   const c = normalizeHyphenCall(call)
   return {
     code: clipShort(code, 40),
     status: c.status,
     contentType: hyphenContentTypeKind(c),
     errCd: clipShort(errCd, 40),
-    topKeys: hyphenTopKeys(c.payload)
+    topKeys: hyphenTopKeys(c.payload),
+    dataKeys: hyphenTopKeys(asRecord(asRecord(c.payload).data))
   }
 }
 
@@ -395,12 +400,19 @@ export function extractStepData(payload: unknown): string {
   return String(d.step_data ?? '').trim()
 }
 
-/** 1차 요청(인증 요청) 응답 판정 — 정상 JSON 인데 data.step_data 가 비었을 때만 NO_STEP_DATA. */
+/**
+ * 1차 요청(인증 요청) 응답 판정.
+ * 하이픈은 고객이 휴대폰에서 승인할 때까지 기다렸다가 1차 응답에 진료내역을 바로 담아 준다(2026-12-25 실측 47~53초)
+ * → done. step_data 만 오면 2차 확인이 필요한 응답 → ok. 둘 다 없을 때만 NO_STEP_DATA.
+ */
 export function classifyHyphenStart(call: Partial<HyphenCallResult> | null | undefined): HyphenStartClassified {
   const c = normalizeHyphenCall(call)
   const failure = classifyHyphenCall(c, '하이픈 인증 요청에 실패했습니다.')
   if (failure) return failure
   const stepData = extractStepData(c.payload)
+  const data = asRecord(asRecord(c.payload).data)
+  const list = data.basicMedicalTreatmentInfoList
+  if (Array.isArray(list) && (list.length > 0 || !stepData)) return { kind: 'done', data }
   if (!stepData) return hyphenError('NO_STEP_DATA', '하이픈 인증 요청 응답이 올바르지 않습니다.')
   return { kind: 'ok', stepData }
 }

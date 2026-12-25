@@ -40,7 +40,8 @@ import { singleFlight } from '@renderer/services/health-record/hiraUploadAlert'
  *
  * - STEP 1: [필수] 민감정보(진료내역) 수집·이용 및 제3자 제공 동의 (체크 즉시 서버 기록 + 설계사 알림)
  * - STEP 2: 성명 · 주민등록번호 · 휴대폰번호 + 간편인증 수단(카카오톡 기본) → [카카오톡으로 인증 요청]
- * - STEP 3: 카카오톡에서 [확인] 1번 → [카카오톡에서 확인했어요] (polling 금지, 사용자가 누를 때만 확인)
+ *   → 휴대폰 알림에서 승인하면 진료내역이 바로 도착해 여기서 끝난다(보통 이 경로).
+ * - STEP 3: (하이픈이 확인 단계를 요구할 때만) 카카오톡에서 [확인] 1번 → [카카오톡에서 확인했어요] (polling 금지, 사용자가 누를 때만 확인)
  * - 실패 시: [대신 심평원 PDF로 올리기] 폴백 안내
  *
  * 입력한 성명·주민번호·휴대폰번호는 이 화면 메모리에서만 쓰고 저장하지 않는다(완료·이탈 시 비움).
@@ -182,7 +183,26 @@ export default function HiraAuthPage(): JSX.Element {
         setNotice(res.error ?? '인증 요청을 보내는 중이에요. 잠시만 기다려 주세요.')
         return
       }
+      // 승인하러 다른 앱에 다녀오는 사이 연결이 끊긴 경우 — 서버는 계속 진행하므로 이미 끝났는지 한 번만 확인한다.
+      if (res.code === 'NETWORK') {
+        setBusy('start')
+        const info = await hyphenInfo(r, t)
+        setBusy(null)
+        if (info.code === 'LINK_USED') {
+          clearSensitive()
+          setPhase('used')
+          return
+        }
+        setNotice('연결이 잠시 끊겼어요. 휴대폰에서 인증을 마치셨다면 잠시 뒤 위 버튼을 다시 눌러 결과를 확인해 주세요.')
+        return
+      }
       setError(res.error ?? '인증 요청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.')
+      return
+    }
+    if (res.done) {
+      setResult({ count: res.count ?? 0, dxCount: res.dxCount ?? 0 })
+      clearSensitive()
+      setPhase('done')
       return
     }
     setStepData(res.stepData ?? '')
@@ -550,21 +570,26 @@ export default function HiraAuthPage(): JSX.Element {
                     className="mt-4 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#334155]"
                   >
                     {busy === 'start' ? <Loader2 className="h-5 w-5 animate-spin" /> : <MessageCircle className="h-5 w-5" />}
-                    {busy === 'start' ? '인증 요청 보내는 중…' : `${chosenLabel}으로 인증 요청`}
+                    {busy === 'start' ? '인증 기다리는 중…' : `${chosenLabel}으로 인증 요청`}
                   </button>
                   {!consent ? (
                     <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">STEP 1 동의에 체크하면 버튼이 켜집니다.</p>
                   ) : busy === 'start' ? (
-                    <p role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-2.5 text-center text-[12.5px] font-semibold leading-relaxed text-[#1b64da]">
-                      인증 요청을 보내고 있어요. 최대 1분 걸려요.
-                      <br />이 화면을 닫거나 새로고침하지 말고 기다려 주세요.
-                    </p>
+                    <div role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-3 text-center" style={{ wordBreak: 'keep-all' }}>
+                      <p className="text-[15px] font-extrabold leading-snug text-[#0e1e3a]">
+                        📱 {chosenLabel} 알림이 오면 <span className="text-[#1b64da]">인증</span>해 주세요
+                      </p>
+                      <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#475569]">
+                        인증을 마치고 이 화면으로 돌아오면 진료내역을 자동으로 가져와요. 보통 1분 안에 끝나요.
+                        <br />이 화면을 닫거나 새로고침하지 말아 주세요.
+                      </p>
+                    </div>
                   ) : notice && !error ? (
                     <p role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-2.5 text-center text-[12.5px] font-semibold leading-relaxed text-[#1b64da]">
                       {notice}
                     </p>
                   ) : (
-                    <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">인증 요청을 보내는 데 최대 1분 정도 걸릴 수 있어요.</p>
+                    <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">누르면 {chosenLabel} 알림이 가요. 인증까지 보통 1분 안에 끝나요.</p>
                   )}
                 </>
               ) : null}
