@@ -13,7 +13,8 @@
 2. 고객(로그인 없음 · 카톡 인앱 포함):
    - **STEP 1** 민감정보(진료내역) 수집·이용 **및 제3자 제공(하이픈)** 동의 체크 → 즉시 서버 기록 + 설계사 알림
    - **STEP 2** 성명 · 주민등록번호(앞 6 · 뒤 7) · 휴대폰번호 + 간편인증 수단(카카오톡 기본) → `[카카오톡으로 인증 요청]`
-   - **STEP 3** 카카오톡 알림에서 `[확인]` → `[카카오톡에서 확인했어요]` (polling 없음 · 사용자 클릭 시에만 확인 호출 · 최대 3회 · 5초 간격)
+     → 휴대폰 알림에서 인증하면 **진료내역이 바로 도착해 여기서 끝난다**(보통 이 경로, 1분 안팎). 화면은 인증을 기다리는 동안 안내를 보여 준다.
+   - **STEP 3** (하이픈이 `step_data` 로 확인 단계를 요구할 때만) 카카오톡 알림에서 `[확인]` → `[카카오톡에서 확인했어요]` (polling 없음 · 사용자 클릭 시에만 확인 호출 · 최대 3회 · 5초 간격)
 3. 완료: `health_record_requests` 에 `provider='hyphen'`, `product='hira:medical-history'`, `status='completed'`, `result`(CODEF 호환) 저장 + 설계사 알림(웹 푸시·토스트)
 4. 실패/미설정: **`[대신 심평원 PDF로 올리기]`** 폴백 안내 (담당 설계사에게 PDF 업로드 링크 요청 → 기존 `?hira-upload=1`)
 
@@ -61,7 +62,7 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
 | `invite` | 직원 JWT | `{customerName, customerId?, appOrigin, periodMonths?}` | `provider='hyphen-link'` · `product='hyphen:hira'` · `status='awaiting_customer'` 행 + 24h 토큰(해시만 저장) → `{url}` |
 | `info` | 링크 토큰 | `{r,t}` | `{customerName, periodMonths, expiresAt, configured}` |
 | `consent` | 링크 토큰 | `{r,t}` | `status='consented'` · `consent_at` · 설계사 알림(멱등) |
-| `start` | 링크 토큰 + consented | `{name, ssn1, ssn2, mobileNo, step}` | `startCount` 를 먼저 +1 해 자리를 잡은 요청만 → 하이픈 1차 호출(`diseaseItemYn:'Y'`, `sensitiveCondYn:'Y'`, `loginMethod:'EASY'`) → `two_way={step_data, userTrNo}` 임시 보관 → `{ok, stepData}` |
+| `start` | 링크 토큰 + consented | `{name, ssn1, ssn2, mobileNo, step}` | `startCount` 를 먼저 +1 해 자리를 잡은 요청만 → 하이픈 1차 호출(`diseaseItemYn:'Y'`, `sensitiveCondYn:'Y'`, `loginMethod:'EASY'`) → 진료내역이 바로 오면 `confirm` 과 똑같이 저장·잠금·알림 → `{ok, done:true, requestId, count, dxCount}` / `step_data` 만 오면 `two_way={step_data, userTrNo}` 임시 보관 → `{ok, stepData}` |
 | `confirm` | 링크 토큰 + consented + 저장된 1차 세션 | 같은 입력 (+`step_data` 선택) | `two_way.confirmCount` 를 먼저 +1 해 자리를 잡은 요청만 → 하이픈 2차 호출 → `basicMedicalTreatmentInfoList[]` 정규화(CODEF 호환) → `provider='hyphen'` · `product='hira:medical-history'` · `status='completed'` 저장 → 링크 잠금 · `two_way` 제거 → 설계사 알림 → `{ok, requestId, count, dxCount}` |
 
 - 승인 전 2차 호출 응답은 `{ok:false, code:'WAITING'}` (고객 화면에서 “아직 확인되지 않았어요” + 재시도 안내)
@@ -69,15 +70,16 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
 - 링크당 `start` 최대 3회(`request_meta.startCount`) — 과금·남용 차단
   - 횟수는 하이픈을 부르기 **전에** 올린다. 읽은 `startCount` 가 그대로일 때만 저장되므로, 동시에 여러 번 요청해도 1건만 하이픈을 부른다.
   - 실패한 요청도 1회로 센다.
-- 1차 요청이 진행 중이면(`request_meta.startingAt` 부터 90초) `{ok:false, code:'START_IN_PROGRESS'}` — 하이픈 1차 응답이 47~53초 걸린 실측 기준.
-  응답이 오면 바로 풀리고, 함수가 도중에 끊겨도 90초가 지나면 저절로 풀린다.
+- **하이픈 1차 응답은 고객이 휴대폰에서 인증할 때까지 오지 않는다.** 2026-12-25 실측 47~53초, `step_data` 없이 진료내역 목록 4개가 바로 왔다.
+  고객이 다른 앱으로 넘어가 브라우저 연결이 끊겨도 `EdgeRuntime.waitUntil` 로 저장까지 마치고, 화면은 `info` 의 `LINK_USED` 로 완료를 확인한다.
+- 1차 요청이 진행 중이면(`request_meta.startingAt` 부터 150초 = 엣지 함수 응답 한도) `{ok:false, code:'START_IN_PROGRESS'}`.
+  응답이 오면 바로 풀리고, 함수가 도중에 끊겨도 150초가 지나면 저절로 풀린다.
 - 1차 1번당 `confirm` 최대 3회(`two_way.confirmCount`) — 화면 한도(`MAX_HYPHEN_CONFIRM_ATTEMPTS`)와 같은 값. 1차가 링크당 3회이므로 링크당 최대 9회. 넘으면 `{ok:false, code:'TOO_MANY'}`
   - 1차와 같은 방식으로 하이픈을 부르기 **전에** 올리고, 대기(`WAITING`)·오류 응답도 1회로 센다.
   - 횟수는 1차를 새로 받을 때만 0으로 돌아간다(세션이 새로 바뀜). 1차가 실패하거나 결과 저장이 실패해도 줄지 않는다.
   - 서버에 저장된 1차 세션이 없으면 본문에 `step_data` 를 넣어도 `{ok:false, code:'NO_STEP'}` — 하이픈을 부르지 않는다.
   - 5초 간격은 화면에서만 지킨다. 서버는 횟수와 진행 중 여부만 본다.
-- 2차 확인이 진행 중이면(`two_way.confirmingAt` 부터 150초) `{ok:false, code:'CONFIRM_IN_PROGRESS'}` — 화면은 이 응답을 확인 횟수에서 뺀다.
-  5년치 조회 시간이 미확인이라 1차(90초)보다 길게, 엣지 함수 응답 한도(150초)만큼 잡았다. 실측 후 줄일 수 있다(`CONFIRM_IN_FLIGHT_MS`).
+- 2차 확인이 진행 중이면(`two_way.confirmingAt` 부터 150초, 1차와 같은 기준) `{ok:false, code:'CONFIRM_IN_PROGRESS'}` — 화면은 이 응답을 확인 횟수에서 뺀다.
 
 ### 응답 → SJ-OS `result` 매핑 (기존 `HealthRecordPage` · `claim-finder` · `summarize.ts` 무수정 호환)
 
