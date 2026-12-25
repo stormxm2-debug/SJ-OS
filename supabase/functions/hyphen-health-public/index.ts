@@ -1,0 +1,418 @@
+// SJ INVEST — 하이픈(Hyphen) TR슬림 '내 진료내역 조회(심평원)' 고객 간편인증 공개 링크 (hyphen-health-public)
+//
+// 설계사가 링크를 만들어(?hira-auth=1&r=<id>&t=<token>) 카톡으로 보내면, 로그인 없는 고객이
+//  ① 민감정보(제3자 제공 포함) 동의 → ② 성명·주민등록번호·휴대폰 + 간편인증(카톡 기본) 요청
+//  → ③ 카톡 [확인] 후 [확인했어요] → 진료내역(상병코드 포함)을 자동으로 받아 담당 설계사에게 전달한다.
+//
+// modes:
+//  - invite   (설계사 로그인 필요): { customerId?, customerName, appOrigin, periodMonths? }
+//             → health_record_requests 에 provider='hyphen-link' 행 생성 + 24시간 랜덤 토큰(해시만 저장) → { url }
+//  - info     (공개): { r, t } → { customerName, periodMonths, expiresAt, configured }
+//  - consent  (공개): { r, t } → STEP 1 동의 즉시 status='consented'·consent_at 기록 + 담당 설계사 실시간 알림(멱등)
+//  - start    (공개): { r, t, name, ssn1, ssn2, mobileNo, step } → 하이픈 POST /in0165001213 1차(간편인증 요청)
+//             → two_way 에 { step_data, userTrNo } 임시 보관 → { ok, stepData }
+//  - confirm  (공개): 같은 입력 + (step_data) → 같은 API 2차(승인 확인, 1차 user-tr-no 재사용) → CODEF 호환 result 정규화
+//             → 새 행 provider='hyphen' · product='hira:medical-history' · status='completed' 저장
+//             → 링크 잠금 · two_way 제거 · 담당 설계사 알림 → { ok, requestId, count, dxCount }
+//
+// 보안:
+//  - 하이픈 키는 Deno.env 의 HYPHEN_USER_ID · HYPHEN_HKEY (선택 HYPHEN_USE_TESTBED) 만 사용한다. 코드·로그·DB에 절대 남기지 않는다.
+//  - 성명·주민등록번호(ssn1/ssn2)·휴대폰번호는 하이픈 요청 본문에만 쓰고 DB·로그·에러 메시지에 남기지 않는다.
+//    two_way 에는 세션인증값(step_data)과 거래고유번호(userTrNo)만 임시 보관하고, 완료·실패 잠금 시 지운다.
+//  - 토큰은 24바이트 랜덤, DB에는 sha256(`${id}:${token}`) 해시만. 24시간 만료 · 성공 시 1회 잠금.
+//  - 로그에는 건수·오류 코드만 남기고 고객명·토큰·주민번호·휴대폰·입력 본문은 남기지 않는다.
+//
+// Deploy:
+//   supabase secrets set HYPHEN_USER_ID=… HYPHEN_HKEY=…            # 값은 PC .env/터미널에서만, 채팅 금지
+//   # (테스트베드 무료 100건/월 쓸 때만) supabase secrets set HYPHEN_USE_TESTBED=Y
+//   supabase functions deploy hyphen-health-public --no-verify-jwt
+//
+// 새 SQL 마이그레이션 없음 — 기존 health_record_requests 컬럼·상태(awaiting_customer/consented/completed)를 재사용한다.
+// provider 값: 'hyphen-link'(링크 행) / 'hyphen'(결과 행)
+
+import { createClient } from 'jsr:@supabase/supabase-js@2'
+import webpush from 'npm:web-push@3.6.7'
+import {
+  HYPHEN_API_URL,
+  HYPHEN_DEFAULT_PERIOD_MONTHS,
+  HYPHEN_LINK_TTL_MS,
+  HYPHEN_MAX_PERIOD_MONTHS,
+  buildHyphenBody,
+  canClaimLink,
+  canStartAttempt,
+  classifyHyphenResult,
+  classifyHyphenStart,
+  consentDecision,
+  hyphenConfigError,
+  hyphenCounts,
+  hyphenHeaders,
+  hyphenLogMeta,
+  hyphenNotifyMessage,
+  isUuid,
+  issueLinkToken,
+  mapHyphenResult,
+  normalizeName,
+  periodRange,
+  reuseUserTrNo,
+  sanitizeOrigin,
+  sha256Hex,
+  validateHyphenInput
+} from './rules.ts'
+import type { HyphenCallResult } from './rules.ts'
+
+const CORS: Record<string, string> = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS'
+}
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
+}
+
+// ── 담당 설계사 알림(기존 웹 푸시 인프라 재사용 — health-upload-public 과 같은 방식) ─────────────
+// VAPID 시크릿·구독이 없으면 조용히 스킵한다. 어떤 실패도 고객 흐름을 막지 않는다(최대 1.5초).
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AdminClient = any
+async function pushToStaff(admin: AdminClient, staffId: string, kind: 'consent' | 'upload', customerName: string): Promise<void> {
+  try {
+    const pub = Deno.env.get('VAPID_PUBLIC_KEY') ?? ''
+    const priv = Deno.env.get('VAPID_PRIVATE_KEY') ?? ''
+    if (!pub || !priv || !staffId) return
+    const { data } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').eq('user_id', staffId)
+    const subs = (data ?? []) as { id: string; endpoint: string; p256dh: string; auth: string }[]
+    if (subs.length === 0) return
+    const subject = Deno.env.get('VAPID_SUBJECT') ?? 'https://sj-invest.pages.dev'
+    webpush.setVapidDetails(subject, pub, priv)
+    const msg = hyphenNotifyMessage(kind, customerName)
+    const payload = JSON.stringify({ ...msg, url: '/', tag: `hyphen-${kind}-${Date.now()}` })
+    await Promise.all(
+      subs.map(async (s) => {
+        try {
+          await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600 })
+        } catch (e) {
+          const code = (e as { statusCode?: number })?.statusCode
+          if (code === 404 || code === 410) await admin.from('push_subscriptions').delete().eq('id', s.id)
+        }
+      })
+    )
+  } catch {
+    console.error('[hyphen] push skipped')
+  }
+}
+async function notifyStaffSafe(admin: AdminClient, staffId: string, kind: 'consent' | 'upload', customerName: string): Promise<void> {
+  try {
+    await Promise.race([pushToStaff(admin, staffId, kind, customerName), new Promise<void>((resolve) => setTimeout(resolve, 1500))])
+  } catch {
+    /* 알림 실패는 무시 — 고객 흐름은 계속 진행 */
+  }
+}
+
+interface LinkRow {
+  id: string
+  staff_id: string
+  customer_id: string | null
+  customer_name: string | null
+  provider: string | null
+  status: string
+  request_meta: Record<string, unknown> | null
+  consent_at: string | null
+  two_way: Record<string, unknown> | null
+  link_token_hash: string | null
+  link_expires_at: string | null
+  link_used_at: string | null
+}
+
+/** 하이픈 1차/2차 호출 — 응답 메타·JSON 만 돌려준다(원문 본문·키는 로그·저장하지 않는다). */
+async function callHyphen(body: Record<string, unknown>, userTrNo: string): Promise<HyphenCallResult> {
+  const userId = (Deno.env.get('HYPHEN_USER_ID') ?? '').trim()
+  const hkey = (Deno.env.get('HYPHEN_HKEY') ?? '').trim()
+  const tb = (Deno.env.get('HYPHEN_USE_TESTBED') ?? '').trim().toUpperCase()
+  const useTestbed = tb === 'Y' || tb === 'TRUE' || tb === '1'
+  try {
+    const res = await fetch(HYPHEN_API_URL, {
+      method: 'POST',
+      headers: hyphenHeaders({ userId, hkey, userTrNo, useTestbed }),
+      body: JSON.stringify(body)
+    })
+    const contentType = (res.headers.get('content-type') ?? '').trim().toLowerCase()
+    const text = await res.text().catch(() => '')
+    let payload: unknown = null
+    let isJson = false
+    let jsonError = ''
+    if (!text.trim()) {
+      jsonError = 'EMPTY_BODY'
+    } else if (contentType.includes('html')) {
+      jsonError = 'INVALID_JSON'
+    } else {
+      try {
+        payload = JSON.parse(text)
+        isJson = true
+      } catch {
+        // JSON.parse 오류 문구에는 응답 본문 일부가 들어갈 수 있어 그대로 남기지 않는다.
+        payload = null
+        isJson = false
+        jsonError = 'INVALID_JSON'
+      }
+    }
+    return { ok: res.ok, status: res.status, contentType, isJson, jsonError, payload }
+  } catch {
+    return { ok: false, status: 0, contentType: '', isJson: false, jsonError: 'NETWORK', payload: null }
+  }
+}
+
+Deno.serve(async (req: Request): Promise<Response> => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
+  if (req.method !== 'POST') return json({ ok: false, error: 'POST 요청만 지원합니다.' }, 405)
+
+  const su = Deno.env.get('SUPABASE_URL') ?? ''
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+  if (!su || !anonKey || !serviceKey) return json({ ok: false, error: '서버 설정 오류.' }, 500)
+  const admin = createClient(su, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+
+  let body: Record<string, unknown>
+  try {
+    const parsed = await req.json()
+    if (!parsed || typeof parsed !== 'object') throw new Error('bad')
+    body = parsed as Record<string, unknown>
+  } catch {
+    return json({ ok: false, error: '요청 형식이 올바르지 않습니다.' }, 400)
+  }
+  const mode = String(body.mode ?? '')
+
+  // ── 1) 설계사: 고객용 간편인증 링크 발급 ─────────────────────────────────────
+  if (mode === 'invite') {
+    const bearer = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '')
+    const caller = createClient(su, anonKey, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${bearer}` } } })
+    const uid = (await caller.auth.getUser()).data?.user?.id
+    if (!uid) return json({ ok: false, error: '로그인 후 사용할 수 있습니다.' }, 401)
+
+    const customerName = normalizeName(body.customerName, '')
+    if (!customerName) return json({ ok: false, error: '고객 이름을 먼저 입력해 주세요.' }, 400)
+    const origin = sanitizeOrigin(String(body.appOrigin ?? ''))
+    if (!origin) return json({ ok: false, error: '링크 주소를 만들 수 없습니다.' }, 400)
+    const customerId = isUuid(body.customerId) ? String(body.customerId) : null
+    const pmRaw = Number(body.periodMonths ?? HYPHEN_DEFAULT_PERIOD_MONTHS)
+    const periodMonths = Math.min(HYPHEN_MAX_PERIOD_MONTHS, Math.max(1, Math.round(Number.isFinite(pmRaw) ? pmRaw : HYPHEN_DEFAULT_PERIOD_MONTHS)))
+    const expiresAt = new Date(Date.now() + HYPHEN_LINK_TTL_MS).toISOString()
+
+    const ins = await admin
+      .from('health_record_requests')
+      .insert({
+        staff_id: uid,
+        customer_id: customerId,
+        customer_name: customerName,
+        provider: 'hyphen-link',
+        product: 'hyphen:hira',
+        status: 'awaiting_customer',
+        request_meta: { kind: 'medical-history', periodMonths, source: 'customer-link', consent: false },
+        link_expires_at: expiresAt
+      })
+      .select('id')
+      .single()
+    const linkId = (ins.data as { id?: string } | null)?.id
+    if (ins.error || !linkId) {
+      console.error('[hyphen] invite insert failed', { code: ins.error?.code ?? '' })
+      return json({ ok: false, error: '링크를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+    }
+    const { token, tokenHash } = await issueLinkToken(linkId)
+    const upd = await admin.from('health_record_requests').update({ link_token_hash: tokenHash }).eq('id', linkId)
+    if (upd.error) {
+      await admin.from('health_record_requests').delete().eq('id', linkId)
+      return json({ ok: false, error: '링크를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+    }
+    console.log('[hyphen] link issued', { periodMonths })
+    return json({ ok: true, requestId: linkId, url: `${origin}/?hira-auth=1&r=${linkId}&t=${token}`, expiresAt, customerName, periodMonths })
+  }
+
+  // ── 공개 모드: 링크 토큰 검증 ───────────────────────────────────────────────
+  const id = String(body.r ?? '')
+  const token = String(body.t ?? '')
+  if (!isUuid(id) || !token) return json({ ok: false, code: 'LINK_INVALID', error: '링크가 유효하지 않거나 만료되었습니다.' }, 400)
+
+  const { data } = await admin
+    .from('health_record_requests')
+    .select('id, staff_id, customer_id, customer_name, provider, status, request_meta, consent_at, two_way, link_token_hash, link_expires_at, link_used_at')
+    .eq('id', id)
+    .maybeSingle()
+  const row = data as LinkRow | null
+  const INVALID = json({ ok: false, code: 'LINK_INVALID', error: '링크가 유효하지 않거나 만료되었습니다. 담당 설계사에게 새 링크를 요청해 주세요.' }, 400)
+  // 이 함수로 만든 링크(provider='hyphen-link')만 — 다른 요청(업로드 링크·CODEF 링크)의 토큰을 재사용하지 못한다.
+  if (!row || !row.staff_id || !row.link_token_hash || row.provider !== 'hyphen-link') return INVALID
+  if ((await sha256Hex(`${id}:${token}`)) !== row.link_token_hash) return INVALID
+
+  const claim = canClaimLink(row.status, row.link_used_at, row.link_expires_at, Date.now())
+  if (!claim.ok) return json({ ok: false, code: claim.code, error: claim.error }, claim.code === 'LINK_USED' ? 409 : 400)
+
+  const meta = (row.request_meta ?? {}) as Record<string, unknown>
+  const periodMonths = Math.min(
+    HYPHEN_MAX_PERIOD_MONTHS,
+    Math.max(1, Math.round(Number(meta.periodMonths ?? HYPHEN_DEFAULT_PERIOD_MONTHS) || HYPHEN_DEFAULT_PERIOD_MONTHS))
+  )
+  const configError = hyphenConfigError({ userId: Deno.env.get('HYPHEN_USER_ID'), hkey: Deno.env.get('HYPHEN_HKEY') })
+
+  if (mode === 'info') {
+    return json({
+      ok: true,
+      customerName: row.customer_name ?? '',
+      periodMonths,
+      expiresAt: row.link_expires_at,
+      configured: !configError
+    })
+  }
+
+  // ── 1.5) 고객: STEP 1 민감정보(제3자 제공 포함) 동의 → 즉시 기록 + 담당 설계사 알림 ──
+  if (mode === 'consent') {
+    const decision = consentDecision(row, Date.now())
+    if (!decision.ok) return json({ ok: false, code: decision.code, error: decision.error }, decision.code === 'LINK_USED' ? 409 : 400)
+    if (decision.already) {
+      return json({ ok: true, alreadyConsented: true, consentAt: decision.consentAt, customerName: row.customer_name ?? '' })
+    }
+    const consentAt = decision.consentAt
+    const upd = await admin
+      .from('health_record_requests')
+      .update({
+        status: 'consented',
+        consent_at: consentAt,
+        request_meta: { ...meta, kind: 'medical-history', consent: true, consentAt }
+      })
+      .eq('id', id)
+      .eq('status', 'awaiting_customer')
+      .select('id')
+    if (upd.error) {
+      console.error('[hyphen] consent update failed', { code: upd.error.code ?? '' })
+      return json({ ok: false, error: '동의 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+    }
+    if (!Array.isArray(upd.data) || upd.data.length === 0) {
+      // 동시 호출로 다른 요청이 먼저 기록했는지 확인 — 이미 기록됐으면 중복 알림을 보내지 않는다.
+      const { data: fresh } = await admin.from('health_record_requests').select('status, consent_at').eq('id', id).maybeSingle()
+      const freshRow = fresh as { status?: string | null; consent_at?: string | null } | null
+      if (freshRow && (freshRow.status === 'consented' || freshRow.status === 'completed')) {
+        return json({ ok: true, alreadyConsented: true, consentAt: freshRow.consent_at ?? consentAt, customerName: row.customer_name ?? '' })
+      }
+      return json({ ok: false, code: 'LINK_USED', error: '이미 진료내역을 가져온 링크입니다.' }, 409)
+    }
+    await notifyStaffSafe(admin, row.staff_id, 'consent', row.customer_name ?? '')
+    console.log('[hyphen] consented')
+    return json({ ok: true, consentAt, customerName: row.customer_name ?? '' })
+  }
+
+  // ── start / confirm 공통: 동의 확인 + 하이픈 키 설정 확인 + 입력 검증 ───────────
+  if (mode === 'start' || mode === 'confirm') {
+    if (row.status !== 'consented') {
+      return json({ ok: false, code: 'NEED_CONSENT', error: 'STEP 1. 민감정보 수집·이용·제3자 제공 동의에 먼저 체크해 주세요.' }, 400)
+    }
+    if (configError) {
+      return json({ ok: false, code: 'HYPHEN_NOT_CONFIGURED', error: configError }, 503)
+    }
+    const v = validateHyphenInput(body)
+    if (!v.ok) return json({ ok: false, code: 'INPUT_INVALID', error: v.error }, 400)
+    const input = v.value
+    const { sdate, edate } = periodRange(Date.now(), periodMonths)
+
+    // ── 2) 1차: 간편인증 요청 ───────────────────────────────────────────────
+    if (mode === 'start') {
+      if (!canStartAttempt(meta)) {
+        return json(
+          { ok: false, code: 'TOO_MANY', error: '인증 요청이 많습니다. [대신 심평원 PDF로 올리기]를 이용하시거나 담당 설계사에게 새 링크를 요청해 주세요.' },
+          429
+        )
+      }
+      // 거래고유번호 — 1차에서 발급해 two_way 에 저장하고, 2차(confirm)는 같은 값을 재사용한다.
+      const userTrNo = crypto.randomUUID()
+      const call = await callHyphen(buildHyphenBody({ ...input, sdate, edate }), userTrNo)
+      const cls = classifyHyphenStart(call)
+      const nextMeta = { ...meta, kind: 'medical-history', consent: true, startCount: Number(meta.startCount ?? 0) + 1 }
+      if (cls.kind !== 'ok') {
+        await admin.from('health_record_requests').update({ request_meta: nextMeta }).eq('id', id)
+        console.error('[hyphen] start failed', hyphenLogMeta(call, cls.code, cls.errCd))
+        return json({ ok: false, code: cls.code, error: cls.message }, 502)
+      }
+      const upd = await admin
+        .from('health_record_requests')
+        .update({ request_meta: nextMeta, two_way: { step_data: cls.stepData, userTrNo } })
+        .eq('id', id)
+      if (upd.error) {
+        console.error('[hyphen] start save failed', { code: upd.error.code ?? '' })
+        return json({ ok: false, error: '인증 세션을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+      }
+      console.log('[hyphen] started')
+      return json({ ok: true, stepData: cls.stepData })
+    }
+
+    // ── 3) 2차: 승인 확인 → 진료내역 수신·정규화·저장 ─────────────────────────
+    const stepData = String(body.step_data ?? '').trim() || String(row.two_way?.step_data ?? '').trim()
+    if (!stepData) {
+      return json({ ok: false, code: 'NO_STEP', error: '인증 요청이 없어요. [인증 요청]을 먼저 눌러 주세요.' }, 400)
+    }
+    // 1차 호출의 user-tr-no 재사용 — 저장된 값이 없거나 형식이 이상할 때만 새 UUID 를 만든다.
+    const userTrNo = reuseUserTrNo(row.two_way)
+    const call = await callHyphen(buildHyphenBody({ ...input, sdate, edate, stepData }), userTrNo)
+    const cls = classifyHyphenResult(call)
+    if (cls.kind === 'waiting') {
+      return json({ ok: false, code: 'WAITING', error: cls.message }, 200)
+    }
+    if (cls.kind === 'error') {
+      console.error('[hyphen] confirm failed', hyphenLogMeta(call, cls.code, cls.errCd))
+      return json({ ok: false, code: cls.code, error: cls.message }, 502)
+    }
+
+    const nowIso = new Date().toISOString()
+    const result = mapHyphenResult(cls.data, nowIso)
+    const { count, dxCount } = hyphenCounts(result)
+
+    // 링크 1회 잠금 — 먼저 잠그고(동시 확인 차단), 결과 저장이 실패하면 되돌린다.
+    const lock = await admin
+      .from('health_record_requests')
+      .update({ status: 'completed', link_used_at: nowIso, two_way: null, request_meta: { ...meta, completedAt: nowIso } })
+      .eq('id', id)
+      .eq('status', 'consented')
+      .select('id')
+    if (lock.error) return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+    if (!Array.isArray(lock.data) || lock.data.length === 0) {
+      return json({ ok: false, code: 'LINK_USED', error: '이미 진료내역을 가져온 링크입니다.' }, 409)
+    }
+
+    const ins = await admin
+      .from('health_record_requests')
+      .insert({
+        staff_id: row.staff_id,
+        customer_id: row.customer_id,
+        customer_name: row.customer_name ?? '',
+        provider: 'hyphen',
+        product: 'hira:medical-history',
+        status: 'completed',
+        consent_at: row.consent_at ?? nowIso,
+        result,
+        request_meta: {
+          kind: 'medical-history',
+          source: 'customer-link',
+          linkRequestId: id,
+          periodMonths,
+          count,
+          dxCount,
+          extractedAt: nowIso
+        }
+      })
+      .select('id')
+      .single()
+    const resultId = (ins.data as { id?: string } | null)?.id
+    if (ins.error || !resultId) {
+      await admin
+        .from('health_record_requests')
+        .update({ status: 'consented', link_used_at: null, two_way: { step_data: stepData, userTrNo }, request_meta: meta })
+        .eq('id', id)
+      console.error('[hyphen] result insert failed', { code: ins.error?.code ?? '' })
+      return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+    }
+    await admin
+      .from('health_record_requests')
+      .update({ request_meta: { ...meta, completedAt: nowIso, completedRequestId: String(resultId) } })
+      .eq('id', id)
+    await notifyStaffSafe(admin, row.staff_id, 'upload', row.customer_name ?? '')
+    console.log('[hyphen] completed', { count, dxCount })
+    return json({ ok: true, requestId: resultId, count, dxCount })
+  }
+
+  return json({ ok: false, error: '잘못된 요청입니다.' }, 400)
+})

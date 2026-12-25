@@ -60,7 +60,7 @@ export default function HiraConsentLiveToast(): JSX.Element | null {
           .from('health_record_requests')
           .select(HIRA_ALERT_COLUMNS)
           .eq('staff_id', meRef.current)
-          .in('provider', ['upload-link', 'upload'])
+          .in('provider', ['upload-link', 'upload', 'hyphen-link', 'hyphen'])
           .gte('updated_at', new Date(sinceMs).toISOString())
           .order('updated_at', { ascending: false })
           .limit(20)
