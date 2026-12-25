@@ -56,6 +56,7 @@ import {
   hyphenNotifyMessage,
   isConfirmInFlight,
   isStartInFlight,
+  isTestbedFlag,
   isUuid,
   issueLinkToken,
   mapHyphenResult,
@@ -140,8 +141,7 @@ function whereUnchanged(query: any, path: string, readValue: unknown): any {
 async function callHyphen(body: Record<string, unknown>, userTrNo: string): Promise<HyphenCallResult> {
   const userId = (Deno.env.get('HYPHEN_USER_ID') ?? '').trim()
   const hkey = (Deno.env.get('HYPHEN_HKEY') ?? '').trim()
-  const tb = (Deno.env.get('HYPHEN_USE_TESTBED') ?? '').trim().toUpperCase()
-  const useTestbed = tb === 'Y' || tb === 'TRUE' || tb === '1'
+  const useTestbed = isTestbedFlag(Deno.env.get('HYPHEN_USE_TESTBED'))
   try {
     const res = await fetch(HYPHEN_API_URL, {
       method: 'POST',
@@ -336,6 +336,14 @@ async function handle(req: Request): Promise<Response> {
 
     /** 받은 진료내역을 정규화·저장하고 링크를 잠근다(1차·2차 공용). 저장에 실패하면 잠금만 되돌리고 5xx 를 돌려준다. */
     const completeLink = async (data: Record<string, unknown>): Promise<Response> => {
+      // 테스트베드 응답은 실제 고객의 내역이 아닐 수 있다 — 링크를 잠그지도, 고객 기록으로 저장하지도 않는다.
+      if (isTestbedFlag(Deno.env.get('HYPHEN_USE_TESTBED'))) {
+        console.error('[hyphen] testbed result not saved')
+        return json(
+          { ok: false, code: 'TESTBED', error: '지금은 시험 모드라 진료내역을 저장하지 않았어요. 담당 설계사에게 알려 주시고, [대신 심평원 PDF로 올리기]를 이용해 주세요.' },
+          503
+        )
+      }
       const nowIso = new Date().toISOString()
       const result = mapHyphenResult(data, nowIso)
       const { count, dxCount } = hyphenCounts(result)

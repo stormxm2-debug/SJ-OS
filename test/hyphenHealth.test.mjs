@@ -464,6 +464,11 @@ test('하이픈 키 미설정 안내 — 누락 시 PDF 폴백을 안내한다',
   assert.ok(E.hyphenConfigError({ userId: ' ', hkey: ' ' }))
 })
 
+test('테스트베드 설정값 판정 — Y·true·1 만 켜짐', () => {
+  for (const v of ['Y', 'y', ' true ', '1']) assert.equal(E.isTestbedFlag(v), true)
+  for (const v of [undefined, null, '', 'N', '0', 'false']) assert.equal(E.isTestbedFlag(v), false)
+})
+
 test('링크당 인증 요청 한도 · 토큰 · 만료 · 동의 판정', async () => {
   assert.equal(E.canStartAttempt({}), true)
   assert.equal(E.canStartAttempt({ startCount: 2 }), true)
@@ -1279,4 +1284,27 @@ test('2차를 쓰던 링크에서 1차를 다시 요청해 진료내역이 바�
     assert.equal(s.row.status, 'completed')
     assert.equal(s.row.two_way, null)
     assert.equal(s.calls.length, 2)
+  }))
+
+test('테스트베드 모드 — 1차·2차 어느 쪽으로 온 내역도 고객 기록으로 저장하지 않고 링크도 잠그지 않는다', () =>
+  quiet(async () => {
+    EDGE_ENV.HYPHEN_USE_TESTBED = 'Y'
+    try {
+      const first = await edgeSetup({ hyphen: () => RESULT_OK })
+      const r1 = await first.send('start')
+      assert.equal(r1.code, 'TESTBED')
+      assert.equal(first.db.rows.length, 1)
+      assert.equal(first.row.status, 'consented')
+      assert.equal(first.row.request_meta.startingAt, null, '진행 중 표시는 풀린다')
+
+      const second = await edgeSetup({ hyphen: (body) => (body.step_data ? RESULT_OK : START_OK) })
+      assert.equal((await second.send('start')).ok, true)
+      const r2 = await second.send('confirm')
+      assert.equal(r2.code, 'TESTBED')
+      assert.equal(second.db.rows.length, 1)
+      assert.equal(second.row.status, 'consented')
+      assert.equal(second.row.two_way.confirmingAt, null, '2차 진행 중 표시도 풀린다')
+    } finally {
+      delete EDGE_ENV.HYPHEN_USE_TESTBED
+    }
   }))

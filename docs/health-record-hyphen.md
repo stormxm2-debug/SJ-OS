@@ -37,7 +37,7 @@
 |---|---|---|
 | `HYPHEN_USER_ID` | O | 하이픈 회원ID (`User-Id` 헤더) |
 | `HYPHEN_HKEY` | O | H보안키 (`Hkey` 헤더) |
-| `HYPHEN_USE_TESTBED` | 선택 | `Y` 면 `Hyphen-Gustation: Y` 자동 첨부 (운영 땐 미설정) |
+| `HYPHEN_USE_TESTBED` | 선택 | `Y` 면 `Hyphen-Gustation: Y` 자동 첨부 · 받은 내역은 고객 기록으로 저장하지 않음(`code:'TESTBED'`) (운영 땐 미설정) |
 | `HYPHEN_EKEY` | 선택 | 민감정보 암호화키. 1차 구현은 평문 `ssn2/name/mobileNo` 스펙 사용 — 도입 시 이 키로 암호화 전환 |
 | 기존 `SUPABASE_URL` · `SUPABASE_ANON_KEY` · `SUPABASE_SERVICE_ROLE_KEY` · `VAPID_*` | 기존 | 웹 푸시 알림 재사용 |
 
