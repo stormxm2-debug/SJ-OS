@@ -19,6 +19,7 @@ export const KEEP_ALIVE_ROUTES: ViewName[] = [
   'claim-form',
   'fc-tools',
   'health-record',
+  'request-hub',
   'underwriting',
   'plan-request',
   'policy-cover',

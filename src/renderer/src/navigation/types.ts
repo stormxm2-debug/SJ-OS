@@ -19,6 +19,7 @@ export type View =
   | { name: 'knowledge' }
   | { name: 'family-caregiver' }
   | { name: 'health-record' }
+  | { name: 'request-hub' }
   | { name: 'claim-finder' }
   | { name: 'fc-tools' }
   | { name: 'security-center' }

@@ -61,6 +61,7 @@ import SalesActivityWorkspacePage from '@renderer/pages/SalesActivityWorkspacePa
 import KnowledgeBriefingPage from '@renderer/pages/KnowledgeBriefingPage'
 import FamilyCaregiverPage from '@renderer/pages/FamilyCaregiverPage'
 import HealthRecordPage from '@renderer/pages/HealthRecordPage'
+import CustomerRequestHubPage from '@renderer/pages/CustomerRequestHubPage'
 import ClaimFinderPage from '@renderer/pages/ClaimFinderPage'
 import FcOsPage from '@renderer/pages/FcOsPage'
 import FamilyBirthdayGate from '@renderer/components/welfare/FamilyBirthdayGate'
@@ -406,6 +407,8 @@ function MobileContent({ routeName, role }: { routeName: ViewName; role: UserRol
       return <FamilyCaregiverPage />
     case 'health-record':
       return <HealthRecordPage />
+    case 'request-hub':
+      return <CustomerRequestHubPage />
     case 'fc-tools':
       return <FcQuickToolsPage />
     case 'claim-finder':

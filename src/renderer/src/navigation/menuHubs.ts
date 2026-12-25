@@ -70,7 +70,8 @@ export const MENU_HUBS: MenuHub[] = [
       s('birthdays', '생일 챙기기', 'today-contacts'),
       g('policy-vault', '증권 보관함', '증권 보관함'),
       s('exemptions', '면책기간 알람', 'policy-vault'),
-      v('health-record', '건강기록 조회')
+      v('health-record', '건강기록 조회'),
+      v('request-hub', '내 요청 한 장')
     ]
   },
   {
