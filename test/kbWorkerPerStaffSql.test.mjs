@@ -39,7 +39,8 @@ const MIGRATIONS = [
   '../supabase/migrations/20261224_registration_pre_consents_max12.sql',
   '../supabase/migrations/20261224_enfax_fax_queue.sql',
   '../supabase/migrations/20261224_kb_worker_per_staff.sql',
-  '../supabase/migrations/20261225_kb_register_requested_at.sql'
+  '../supabase/migrations/20261225_kb_register_requested_at.sql',
+  '../supabase/migrations/20261225_kb_register_requested_at_partial.sql'
 ]
 
 async function setup() {
@@ -481,6 +482,61 @@ test('고객등록 진행 요청(register_requested_at) — 팩스 접수된 대
     await assert.rejects(() => markRequested(REG_A), /재직 직원 계정|42501/)
     await as(db, '', 'anon')
     await assert.rejects(() => db.query(`select public.registration_worker_mark_register_requested('${REG_A}')`), /permission denied/)
+  } finally {
+    await db.close()
+  }
+})
+
+test('부분 완료(kb_registered_at) — 다른 보험사가 섞인 요청에서 이 보험사만 기록(고객 병합·진행 요청 해제), 남의 요청·완료는 false', { skip }, async () => {
+  const db = await setup()
+  try {
+    const markPartial = async (reg, insurer = 'KB손해보험') =>
+      (
+        await db.query('select public.registration_worker_mark_partial_done($1, $2, $3)', [reg, '[KB자동화] KB손해보험 등록 완료', insurer])
+      ).rows[0].registration_worker_mark_partial_done
+
+    // A 본인 요청(REG_A — 고객A 는 이미 '삼성화재' 보유)에 팩스 접수 + 진행 요청이 있는 상태
+    await as(db, FC_A)
+    await db.query('select public.registration_worker_mark_faxed($1)', [REG_A])
+    await db.query('select public.registration_worker_mark_register_requested($1)', [REG_A])
+    assert.equal(await markPartial(REG_A), true)
+
+    let a = (await raw(db, 'select status, kb_registered_at, register_requested_at, note from public.customer_registrations where id = $1', [REG_A]))[0]
+    assert.equal(a.status, 'requested', '요청 전체는 완료로 바꾸지 않는다')
+    assert.ok(a.kb_registered_at, 'kb_registered_at 이 기록된다')
+    assert.equal(a.register_requested_at, null, '진행 요청을 소비해 재실행 때 다시 집지 않는다')
+    assert.match(a.note, /KB손해보험 등록 완료/)
+    const cust = (await raw(db, 'select registered_insurers from public.customers where id = $1', [CUST_A]))[0]
+    assert.deepEqual(cust.registered_insurers, ['삼성화재', 'KB손해보험'], '고객 보험사에 중복 없이 병합')
+
+    // 두 번째 호출도 성공하되 시각은 유지(멱등)
+    await as(db, FC_A)
+    assert.equal(await markPartial(REG_A), true)
+    a = (await raw(db, 'select kb_registered_at from public.customer_registrations where id = $1', [REG_A]))[0]
+    const keptAt = a.kb_registered_at
+    assert.ok(keptAt)
+
+    // 남의 요청(REG_B)은 false + 아무것도 안 바뀐다
+    await as(db, FC_A)
+    assert.equal(await markPartial(REG_B), false)
+    const b = (await raw(db, 'select kb_registered_at from public.customer_registrations where id = $1', [REG_B]))[0]
+    assert.equal(b.kb_registered_at, null)
+
+    // 완료된 요청(REG_DONE)은 false
+    await as(db, FC_A)
+    assert.equal(await markPartial(REG_DONE), false)
+
+    // 퇴사자(비활성)·비로그인은 거부
+    await as(db, INACTIVE)
+    await assert.rejects(() => markPartial(REG_A), /재직 직원 계정|42501/)
+    await as(db, '', 'anon')
+    await assert.rejects(() => db.query(`select public.registration_worker_mark_partial_done('${REG_A}')`), /permission denied/)
+
+    // 진행 상태 조회 RPC 가 kb_registered_at 을 돌려준다(부분 완료 배지)
+    await as(db, FC_A)
+    const st = (await db.query('select * from public.registration_pre_consent_status($1::uuid[])', [`{${REG_A}}`])).rows[0]
+    assert.ok(st.kb_registered_at, 'registration_pre_consent_status 가 kb_registered_at 을 돌려준다')
+    assert.equal(st.register_requested_at, null)
   } finally {
     await db.close()
   }

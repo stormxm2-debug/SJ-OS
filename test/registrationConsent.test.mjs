@@ -18,6 +18,7 @@ const bundled = await build({
       export * from './src/renderer/src/services/insurance-claim/registrationConsentForm.ts'
       export * from './src/renderer/src/services/insurance-claim/registrationPreConsent.ts'
       export * from './src/renderer/src/services/commercial/otpRelayService.ts'
+      export * from './src/shared/insurance/registrationFaxNote.ts'
     `,
     resolveDir: root,
     loader: 'ts'
@@ -711,4 +712,61 @@ test('일괄 서명 UI — 보험사 전부 전달·KB 전용 문구 제거·공
   assert.ok(svc.includes("error?.code === '23514'"))
   assert.ok(svc.includes("AGREED_ITEMS_LIMIT"))
   assert.ok(svc.includes('20261224_registration_pre_consents_max12.sql'))
+})
+
+test('동의서 팩스 실패 메모 — 워커가 남긴 문구를 미발송/발송 확인 필요로 구분하고, 화면이 재시도 안내를 보여 준다', async () => {
+  const { buildRegistrationFaxFailureNote, parseRegistrationFaxFailureNote } = mod
+  // 미발송(시간 초과 등) — 다시 보내도 안전한 상태
+  const notSent = buildRegistrationFaxFailureNote({
+    tag: 'KB자동화',
+    senderLabel: '엔팩스',
+    fax: '0505-136-4943',
+    detail: '사람 확인 대기 시간(10분)이 지나 발송하지 않았습니다. 보내려면 다시 실행해 주세요.'
+  })
+  assert.match(notSent, /^\[KB자동화\] 동의서 팩스 미발송\(엔팩스\) — PC 워커를 다시 실행/)
+  assert.deepEqual(parseRegistrationFaxFailureNote(notSent), {
+    kind: 'not_sent',
+    detail: 'PC 워커를 다시 실행하거나 직접 팩스(0505-136-4943)로 보내주세요: 사람 확인 대기 시간(10분)이 지나 발송하지 않았습니다. 보내려면 다시 실행해 주세요.'
+  })
+  // [팩스보내기]까지 눌렀지만 완료를 확인하지 못함 — 먼저 발송결과 확인
+  const unconfirmed = buildRegistrationFaxFailureNote({
+    tag: 'KB자동화',
+    prefix: 'KB손해보험 고객등록은 완료됐지만 ',
+    senderLabel: '엔팩스',
+    detail: '[팩스보내기]를 눌렀지만 발송 완료를 확인하지 못했습니다.',
+    unconfirmed: true
+  })
+  assert.match(unconfirmed, /동의서 팩스 발송 확인 필요\(엔팩스\) — 엔팩스 발송결과를 먼저 확인/)
+  assert.equal(parseRegistrationFaxFailureNote(unconfirmed).kind, 'unconfirmed')
+  // 예전 문구(발송 실패)도 미발송으로 읽는다
+  const legacy =
+    '[KB자동화] 동의서 팩스 발송 실패(엔팩스) — 직접 팩스(0505-136-4943)로 보내주세요: 사람 확인 대기 시간(10분)이 지나 발송하지 않았습니다. 보내려면 다시 실행해 주세요.'
+  assert.equal(parseRegistrationFaxFailureNote(legacy).kind, 'not_sent')
+  // 워커가 남긴 실패 메모가 아니면 null — 일반 총무 메모·다른 실패는 걸러진다
+  assert.equal(parseRegistrationFaxFailureNote(null), null)
+  assert.equal(parseRegistrationFaxFailureNote('KB 승인 확인 필요'), null)
+  assert.equal(parseRegistrationFaxFailureNote('[KB자동화] 처리 실패 — OTP 시간 초과'), null)
+
+  const { readFile } = await import('node:fs/promises')
+  const read = (p) => readFile(resolve(root, p), 'utf8')
+  const panel = await read('src/renderer/src/components/customer/KbRegistrationConsentPanel.tsx')
+  const status = await read('src/renderer/src/components/customer/KbPreConsentStatus.tsx')
+  const admin = await read('src/renderer/src/pages/RegistrationAdminPage.tsx')
+  const svc = await read('src/renderer/src/services/commercial/registrationPreConsentService.ts')
+  const worker = await read('workers/kb-automation/src/index.ts')
+  // 패널: 팩스 접수 전 실패 메모가 있으면 상태 + 재시도 안내, 실시간 목록 갱신 때 저장된 서명 상태도 다시 읽는다
+  assert.ok(panel.includes('parseRegistrationFaxFailureNote(reg.note)'))
+  assert.ok(panel.includes('동의서 팩스가 아직 나가지 않았습니다'))
+  assert.ok(panel.includes('동의서 팩스 발송 확인 필요'))
+  assert.ok(panel.includes('PC 워커를 다시 실행하면'))
+  assert.ok(panel.includes('[reloadPreConsent, reg]'), '실시간 갱신 시 저장된 서명을 다시 읽는다')
+  // 상태 컴포넌트: 부분 완료(KB 등록만 끝) 배지 · 진행 버튼 숨김 · 서명 후 미발송 표시
+  assert.ok(status.includes('status.kbRegisteredAt ? ('))
+  assert.ok(status.includes('고객등록 완료'))
+  assert.ok(status.includes('동의서 팩스 미발송 — PC 워커를 다시 실행해야 합니다'))
+  assert.ok(svc.includes('kb_registered_at'))
+  // 관리자 페이지: 실패 메모가 목록 카드에 보인다
+  assert.ok(admin.includes('최근 메모: {r.note}'))
+  // 워커: 문구를 공유 도우미로 만든다(화면 판별과 같은 규칙)
+  assert.ok(worker.includes('buildRegistrationFaxFailureNote('))
 })
