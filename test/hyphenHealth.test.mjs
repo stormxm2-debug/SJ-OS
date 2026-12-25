@@ -570,7 +570,9 @@ test('엣지 함수 소스 불변식 — 시크릿·개인정보 비저장·로�
   assert.ok(fn.includes("console.error('[hyphen] confirm failed', hyphenLogMeta(call, cls.code, cls.errCd))"))
   // 동의 필수 · 모드 · 안내 코드
   assert.ok(fn.includes("if (mode === 'consent')"))
-  assert.ok(fn.includes("if (mode === 'start' || mode === 'confirm')"))
+  assert.ok(fn.includes("if (mode === 'start' || mode === 'confirm' || isSmsMode)"))
+  assert.ok(fn.includes("if (mode === 'sms-start') "))
+  assert.ok(fn.includes("if (mode === 'sms-refresh')") || fn.includes("mode === 'sms-refresh' ? 'captchaRefresh'"))
   assert.ok(fn.includes("code: 'NEED_CONSENT'"))
   assert.ok(fn.includes("code: 'WAITING'"))
   assert.ok(fn.includes("code: 'HYPHEN_NOT_CONFIGURED'"))
@@ -612,7 +614,15 @@ test('고객 화면·라우트·패널 소스 불변식 — 3단계·polling 금
   assert.ok(page.includes('id="hira-auth-fallback"'))
   assert.ok(page.includes('으로 인증 요청'))
   assert.ok(page.includes('에서 확인했어요'))
-  assert.ok(page.includes('disabled={!canPressStart}'))
+  assert.ok(page.includes('disabled={!canPressStart || (isSms && !carrierCode)}'))
+  assert.ok(page.includes('id="hira-auth-method-sms"'), '문자(SMS) 인증 탭')
+  assert.ok(page.includes('id="hira-auth-method-easy"'), '간편인증 탭')
+  assert.ok(page.includes('HYPHEN_CARRIERS.map'), '통신사 6개 선택')
+  assert.ok(page.includes('id={`hira-auth-carrier-${c.v}`}'))
+  assert.ok(page.includes('id="hira-auth-captcha"'), '보안문자 입력')
+  assert.ok(page.includes('id="hira-auth-smscode"'), '문자 인증번호 입력')
+  assert.ok(page.includes('safeCaptchaImage'), '보안문자 이미지는 data URL 만')
+  assert.ok(page.includes('requestSmsAuth') && page.includes('confirmSms') && page.includes('refreshCaptcha'))
   assert.ok(page.includes('canConfirmHyphenAuth'))
   assert.ok(page.includes('disabled={busyAny || cooldown > 0}'))
   const requestAuth = page.slice(page.indexOf('const requestAuth = async'), page.indexOf('const confirmAuth = async'))
@@ -1307,4 +1317,508 @@ test('테스트베드 모드 — 1차·2차 어느 쪽으로 온 내역도 고�
     } finally {
       delete EDGE_ENV.HYPHEN_USE_TESTBED
     }
+  }))
+
+// ── 문자(SMS) 인증 — 하이픈 공식 개발가이드(OpenAPI, /in0165001213) 기준 ──────────────
+// loginMethod 'SMS' · mobileCo(SK/SM/KT/KM/LG/LM) · step captcha/captchaRefresh/identityCheck
+// · step_input(보안문자 또는 SMS인증번호) · userData(직전 응답값) · 응답 captcha_img/userData
+
+test('문자(SMS) 인증 공용 규칙 — 통신사 6개 · 인증 방식 · 입력 검증 · 보안문자 이미지', () => {
+  // 화면과 엣지의 통신사 코드가 같다
+  assert.deepEqual(
+    C.HYPHEN_CARRIERS.map((c) => c.v),
+    ['SK', 'SM', 'KT', 'KM', 'LG', 'LM']
+  )
+  assert.deepEqual(
+    E.HYPHEN_CARRIERS.map((c) => c.v),
+    C.HYPHEN_CARRIERS.map((c) => c.v)
+  )
+  assert.equal(C.normalizeCarrier('sk'), 'SK')
+  assert.equal(C.normalizeCarrier('LM'), 'LM')
+  assert.equal(C.normalizeCarrier(' kt '), 'KT')
+  assert.equal(C.normalizeCarrier('SKT'), '', 'SKT 는 하이픈 코드가 아니다')
+  assert.equal(C.normalizeCarrier(''), '')
+  assert.equal(C.carrierLabelOf('LG'), 'LG U+')
+  assert.equal(C.carrierLabelOf('SM'), 'SK 알뜰폰')
+  assert.equal(C.normalizeAuthMethod('SMS'), 'sms')
+  assert.equal(C.normalizeAuthMethod(''), 'easy')
+  assert.equal(C.normalizeAuthMethod('kakao'), 'easy')
+  assert.equal(E.normalizeCarrier('sm'), 'SM')
+  assert.equal(E.normalizeAuthMethod('sms'), 'sms')
+  assert.equal(E.normalizeAuthMethod(null), 'easy')
+
+  const base = { consent: true, name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', carrier: 'SK' }
+  assert.equal(C.canStartSmsHyphenAuth(base).ok, true)
+  assert.equal(C.canStartSmsHyphenAuth({ ...base, consent: false }).ok, false)
+  const noCarrier = C.canStartSmsHyphenAuth({ ...base, carrier: '' })
+  assert.equal(noCarrier.ok, false)
+  assert.match(noCarrier.error, /통신사/)
+  assert.equal(C.canStartSmsHyphenAuth({ ...base, mobileNo: '123' }).ok, false)
+  assert.equal(C.canStartSmsHyphenAuth({ ...base, busy: true }).ok, false)
+
+  assert.equal(C.smsInputProblem('captcha', ''), '보안문자를 입력해 주세요.')
+  assert.equal(C.smsInputProblem('captcha', 'ab12'), null)
+  assert.ok(C.smsInputProblem('captcha', 'ab-12'))
+  assert.ok(C.smsInputProblem('captcha', 'a'.repeat(13)))
+  assert.equal(C.smsInputProblem('sms', '123456'), null)
+  assert.equal(C.smsInputProblem('sms', ' '), '문자로 받은 인증번호를 입력해 주세요.')
+  assert.equal(E.normalizeStepInput('12 34'), '1234')
+  assert.equal(E.normalizeStepInput('12-34'), '')
+  assert.equal(E.normalizeStepInput('a'.repeat(13)), '')
+  assert.equal(E.normalizeStepInput('\n'), '')
+
+  assert.equal(C.MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS, 5)
+  assert.equal(E.MAX_SMS_CONFIRM_ATTEMPTS, C.MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS)
+  assert.equal(C.canConfirmSmsHyphenAuth({ attempts: 4 }).ok, true)
+  const blocked = C.canConfirmSmsHyphenAuth({ attempts: 5 })
+  assert.equal(blocked.ok, false)
+  assert.match(blocked.error, /PDF/)
+  assert.equal(C.canConfirmSmsHyphenAuth({ attempts: 0, busy: true }).ok, false)
+
+  // 보안문자 이미지 — data:image URI만 허용, 외부 URL·스크립트 불가
+  assert.equal(C.safeCaptchaImage('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA')
+  assert.equal(C.safeCaptchaImage('https://evil.test/captcha.png'), '')
+  assert.equal(C.safeCaptchaImage('javascript:alert(1)'), '')
+  assert.equal(C.safeCaptchaImage(''), '')
+  assert.equal(E.normalizeCaptchaImage('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA')
+  assert.equal(E.normalizeCaptchaImage('data:image/jpg;base64,AAAA'), 'data:image/jpeg;base64,AAAA')
+  assert.equal(E.normalizeCaptchaImage('QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo='), 'data:image/png;base64,QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=')
+  assert.equal(E.normalizeCaptchaImage('https://evil.test/x.png'), '')
+  assert.equal(E.normalizeCaptchaImage('data:image/svg+xml;base64,AAAA'), '', 'svg 금지')
+})
+
+test('하이픈 문자인증 요청 본문 — loginMethod SMS · mobileCo · step_input/userData 만', () => {
+  const ok = E.validateHyphenInput({ name: ' 홍길동 ', ssn1: '900101', ssn2: '1234567', mobileNo: '010-1234-5678', authMethod: 'sms', mobileCo: 'sk' })
+  assert.equal(ok.ok, true)
+  assert.equal(ok.value.authMethod, 'sms')
+  assert.equal(ok.value.mobileCo, 'SK')
+  assert.equal(ok.value.step, '', '문자인증은 간편인증 step 을 쓰지 않는다')
+  const bad = E.validateHyphenInput({ name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', authMethod: 'sms', mobileCo: 'SKT' })
+  assert.equal(bad.ok, false)
+  assert.equal(bad.error, '휴대폰 통신사를 골라 주세요.')
+  assert.ok(!bad.error.includes('SKT'), '오류 메시지에 입력값 금지')
+
+  const base = { ...ok.value, sdate: '20211225', edate: '20261225' }
+  const first = E.buildHyphenBody({ ...base, smsStep: 'captcha' })
+  assert.deepEqual(first, {
+    loginMethod: 'SMS',
+    ssn1: '900101',
+    ssn2: '1234567',
+    name: '홍길동',
+    mobileNo: '01012345678',
+    mobileCo: 'SK',
+    step: 'captcha',
+    sdate: '20211225',
+    edate: '20261225',
+    diseaseItemYn: 'Y',
+    sensitiveCondYn: 'Y'
+  })
+  assert.equal('step_data' in first, false)
+  assert.equal('step_input' in first, false)
+  assert.equal('userData' in first, false)
+  const second = E.buildHyphenBody({ ...base, smsStep: 'captcha', stepInput: '1234', userData: 'UD1' })
+  assert.equal(second.step_input, '1234')
+  assert.equal(second.userData, 'UD1')
+  const third = E.buildHyphenBody({ ...base, smsStep: 'identityCheck', stepInput: '654321', userData: 'UD2' })
+  assert.equal(third.step, 'identityCheck')
+  assert.equal(third.step_input, '654321')
+  assert.equal(third.userData, 'UD2')
+  const refresh = E.buildHyphenBody({ ...base, smsStep: 'captchaRefresh', userData: 'UD1' })
+  assert.equal(refresh.step, 'captchaRefresh')
+  assert.equal('step_input' in refresh, false)
+  // 간편인증 본문에는 문자인증 필드가 끼지 않는다
+  const easy = E.buildHyphenBody({ ...ok.value, authMethod: 'easy', mobileCo: '', step: 'kakao', sdate: '20211225', edate: '20261225' })
+  assert.equal(easy.loginMethod, 'EASY')
+  assert.equal('mobileCo' in easy, false)
+  assert.equal('userData' in easy, false)
+  assert.equal('step_input' in easy, false)
+})
+
+test('문자인증 응답 판정 — 보안문자·문자 발송·완료·오류·틀린 보안문자', () => {
+  // 보안문자 이미지 + userData
+  const cap = E.classifyHyphenSms(jsonCall({ common: { errYn: 'N' }, data: { captcha_img: 'data:image/png;base64,AAAA', userData: 'UD1' } }), 'start')
+  assert.equal(cap.kind, 'captcha')
+  assert.equal(cap.captchaImage, 'data:image/png;base64,AAAA')
+  assert.equal(cap.userData, 'UD1')
+  assert.equal(cap.message, '')
+  // 틀린 보안문자 — errYn Y 여도 새 보안문자 이미지가 있으면 captcha 로 돌려 안내 문구를 살린다
+  const wrong = E.classifyHyphenSms(
+    jsonCall({ common: { errYn: 'Y', errCd: 'C01', errMsg: '보안문자가 일치하지 않습니다' }, data: { captcha_img: 'data:image/png;base64,BBBB', userData: 'UD1B' } }),
+    'captcha'
+  )
+  assert.equal(wrong.kind, 'captcha')
+  assert.equal(wrong.captchaImage, 'data:image/png;base64,BBBB')
+  assert.ok(wrong.message.includes('보안문자'))
+  assert.equal(wrong.errCd, 'C01')
+  // 보안문자 이미지가 외부 URL이면 받지 않는다
+  assert.equal(
+    E.classifyHyphenSms(jsonCall({ common: { errYn: 'N' }, data: { captcha_img: 'https://evil.test/x.png' } }), 'start').code,
+    'NO_CHALLENGE'
+  )
+  // userData 만 — 보안문자 통과 후 문자 발송됨
+  const sent = E.classifyHyphenSms(jsonCall({ common: { errYn: 'N' }, data: { userData: 'UD2' } }), 'captcha')
+  assert.deepEqual(sent, { kind: 'sms', userData: 'UD2' })
+  const sentFirst = E.classifyHyphenSms(jsonCall({ common: { errYn: 'N' }, data: { userData: 'UD2' } }), 'start')
+  assert.equal(sentFirst.kind, 'sms')
+  // 진료내역 배열 — 완료
+  const done = E.classifyHyphenSms(jsonCall({ common: { errYn: 'N' }, data: { basicMedicalTreatmentInfoList: [{ primaryDxCode: 'J06' }] } }), 'sms')
+  assert.equal(done.kind, 'done')
+  assert.equal(done.data.basicMedicalTreatmentInfoList.length, 1)
+  // 인증번호 불일치 등 오류
+  const err = E.classifyHyphenSms(jsonCall({ common: { errYn: 'Y', errCd: 'E10', errMsg: '인증번호가 일치하지 않습니다' }, data: { userData: 'UD2' } }), 'sms')
+  assert.equal(err.kind, 'error')
+  assert.equal(err.code, 'HYPHEN_ERROR')
+  assert.equal(err.errCd, 'E10')
+  assert.ok(err.message.includes('인증번호가 일치하지 않습니다'))
+  // 인증번호 확인 뒤 목록도 오류도 없이 userData 만 — 완료로 오인하지 않는다
+  const noResult = E.classifyHyphenSms(jsonCall({ common: { errYn: 'N' }, data: { userData: 'UD3' } }), 'sms')
+  assert.equal(noResult.kind, 'error')
+  assert.equal(noResult.code, 'SMS_NO_RESULT')
+  // 네트워크·HTML·HTTP
+  const net = E.classifyHyphenSms({ ok: false, status: 0, contentType: '', isJson: false, jsonError: 'NETWORK', payload: null }, 'start')
+  assert.equal(net.code, 'HYPHEN_NETWORK')
+  const html = E.classifyHyphenSms({ ok: true, status: 200, contentType: 'text/html', isJson: false, jsonError: 'INVALID_JSON', payload: null }, 'start')
+  assert.equal(html.code, 'HYPHEN_HTML_OR_NON_JSON')
+  const http = E.classifyHyphenSms({ ok: false, status: 500, contentType: 'application/json', isJson: true, jsonError: '', payload: { errMsg: '서버 오류' } }, 'start')
+  assert.equal(http.code, 'HYPHEN_HTTP_500')
+  // 0건 배열도 완료
+  assert.equal(E.classifyHyphenSms(jsonCall({ common: { errYn: 'N' }, data: { basicMedicalTreatmentInfoList: [] } }), 'sms').kind, 'done')
+  // 보안문자 이미지 길이 상한
+  assert.equal(E.normalizeCaptchaImage('A'.repeat(E.HYPHEN_CAPTCHA_MAX_LEN + 1)), '')
+})
+
+test('문자인증 한도·세션 판정 — 링크당 요청 3회 · 세션당 확인 5회', () => {
+  assert.equal(E.MAX_SMS_START_ATTEMPTS, 3)
+  assert.equal(E.canSmsStartAttempt({}), true)
+  assert.equal(E.canSmsStartAttempt({ smsStartCount: 2 }), true)
+  assert.equal(E.canSmsStartAttempt({ smsStartCount: 3 }), false)
+  assert.equal(E.canSmsStartAttempt(null), true)
+  const t0 = Date.parse('2026-12-25T00:00:00Z')
+  const at = new Date(t0).toISOString()
+  assert.equal(E.isSmsStartInFlight({ smsStartingAt: at }, t0 + 149_999), true)
+  assert.equal(E.isSmsStartInFlight({ smsStartingAt: at }, t0 + 150_000), false)
+  assert.equal(E.isSmsStartInFlight({}, t0), false)
+  assert.equal(E.canSmsConfirmAttempt({ smsConfirmCount: 0 }), true)
+  assert.equal(E.canSmsConfirmAttempt({ smsConfirmCount: 4 }), true)
+  assert.equal(E.canSmsConfirmAttempt({ smsConfirmCount: 5 }), false)
+  assert.equal(E.isSmsConfirmInFlight({ smsConfirmingAt: at }, t0 + 1_000), true)
+  assert.equal(E.isSmsConfirmInFlight({ smsConfirmingAt: at }, t0 + 150_000), false)
+
+  const base = { authMethod: 'SMS', phase: 'captcha', userData: 'UD1', userTrNo: RID }
+  assert.equal(E.isSmsSession(base), true)
+  assert.equal(E.isSmsSession({ ...base, phase: 'sms' }), true)
+  assert.equal(E.isSmsSession({ ...base, phase: 'sms', userData: '' }), false, '인증번호 단계는 userData 필요')
+  assert.equal(E.isSmsSession({ ...base, userData: '' }), true, '보안문자 단계는 userData 가 비어도 이어 간다')
+  assert.equal(E.isSmsSession({ ...base, userTrNo: 'bad' }), false)
+  assert.equal(E.isSmsSession({ ...base, authMethod: 'EASY' }), false)
+  assert.equal(E.isSmsSession({ step_data: 'X', userTrNo: RID }), false)
+  assert.equal(E.isSmsSession(null), false)
+})
+
+/** 문자인증 엣지 시험 환경 — 동의까지 마친 링크 1개 + 요청 도우미. */
+async function edgeSmsSetup({ meta = {}, twoWay = null, hyphen } = {}) {
+  const { token, tokenHash } = await E.issueLinkToken(RID)
+  const row = {
+    id: RID,
+    staff_id: STAFF,
+    customer_id: null,
+    customer_name: '홍길동',
+    provider: 'hyphen-link',
+    status: 'consented',
+    request_meta: { kind: 'medical-history', periodMonths: 60, source: 'customer-link', consent: true, ...meta },
+    consent_at: '2026-12-25T00:00:00Z',
+    two_way: twoWay ? JSON.parse(JSON.stringify(twoWay)) : null,
+    link_token_hash: tokenHash,
+    link_expires_at: new Date(Date.now() + 3600_000).toISOString(),
+    link_used_at: null
+  }
+  const db = memoryDb([row])
+  globalThis.__edgeDb = db
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), E.HYPHEN_API_URL)
+    const body = JSON.parse(init.body)
+    calls.push({ body, userTrNo: init.headers['user-tr-no'] })
+    const payload = await hyphen(body, calls.length)
+    return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  const send = async (mode, extra = {}) => {
+    const res = await edgeHandler(
+      new Request('https://edge.test/', {
+        method: 'POST',
+        body: JSON.stringify({ mode, r: RID, t: token, name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', mobileCo: 'SK', authMethod: 'sms', ...extra })
+      })
+    )
+    return { status: res.status, ...(await res.json()) }
+  }
+  const race = async (n, mode, extra = {}) => {
+    let waiting = 0
+    let open
+    const gate = new Promise((r) => (open = r))
+    db.onRead = async () => {
+      waiting += 1
+      if (waiting === n) open()
+      await gate
+    }
+    const out = await Promise.all(Array.from({ length: n }, () => send(mode, extra)))
+    db.onRead = null
+    return out
+  }
+  return { db, row, calls, send, race }
+}
+
+const SMS_CAPTCHA = { common: { errYn: 'N', errCd: '', errMsg: '' }, data: { captcha_img: 'data:image/png;base64,QUJDREVGR0g=', userData: 'UD1' } }
+const SMS_SENT = { common: { errYn: 'N', errCd: '', errMsg: '' }, data: { userData: 'UD2' } }
+const SMS_SENT2 = { common: { errYn: 'N', errCd: '', errMsg: '' }, data: { userData: 'UD3' } }
+
+function smsHyphenFake() {
+  return (body) => {
+    if (body.loginMethod !== 'SMS') return { common: { errYn: 'Y', errCd: 'X', errMsg: 'not sms' } }
+    if (body.step === 'identityCheck') return body.step_input === '654321' ? RESULT_OK : { common: { errYn: 'Y', errCd: 'E10', errMsg: '인증번호가 일치하지 않습니다' }, data: {} }
+    if (body.step === 'captcha' && body.step_input === '1234') return SMS_SENT
+    if (body.step === 'captcha' && body.step_input === '0000') {
+      return { common: { errYn: 'Y', errCd: 'C01', errMsg: '보안문자가 일치하지 않습니다' }, data: { captcha_img: 'data:image/png;base64,QkJCQg==', userData: 'UD1B' } }
+    }
+    if (body.step === 'captcha') return SMS_CAPTCHA
+    if (body.step === 'captchaRefresh') return { common: { errYn: 'N' }, data: { captcha_img: 'data:image/png;base64,Q0NDQw==', userData: 'UD1C' } }
+    return { common: { errYn: 'Y', errCd: 'X', errMsg: 'unexpected step' } }
+  }
+}
+
+test('문자인증 전체 흐름 — 요청(보안문자) → 보안문자 확인 → 인증번호 확인 → 저장·링크 잠금', () =>
+  quiet(async () => {
+    const s = await edgeSmsSetup({ hyphen: smsHyphenFake() })
+    const first = await s.send('sms-start')
+    assert.equal(first.ok, true)
+    assert.equal(first.next, 'captcha')
+    assert.equal(first.captchaImage, 'data:image/png;base64,QUJDREVGR0g=')
+    assert.equal(s.calls.length, 1)
+    assert.equal(s.calls[0].body.loginMethod, 'SMS')
+    assert.equal(s.calls[0].body.mobileCo, 'SK')
+    assert.equal(s.calls[0].body.step, 'captcha')
+    assert.equal(s.calls[0].body.diseaseItemYn, 'Y')
+    assert.equal(s.calls[0].body.sensitiveCondYn, 'Y')
+    assert.equal('step_data' in s.calls[0].body, false)
+    assert.equal(s.row.request_meta.smsStartCount, 1)
+    assert.equal(s.row.request_meta.smsStartingAt, null, '응답이 오면 진행 중 표시를 푼다')
+    assert.equal(s.row.status, 'consented', '아직 링크를 잠그지 않는다')
+    const session = s.row.two_way
+    assert.deepEqual(session, { authMethod: 'SMS', phase: 'captcha', userData: 'UD1', userTrNo: s.calls[0].userTrNo, smsConfirmCount: 0 })
+    // 저장된 세션·요청 메타에 개인정보(성명·주민번호·휴대폰·통신사·보안문자 이미지)가 없다
+    const saved = JSON.stringify([s.row.two_way, s.row.request_meta])
+    for (const v of ['홍길동', '900101', '1234567', '01012345678', 'QUJDREVGR0g=']) assert.ok(!saved.includes(v), `저장 금지: ${v}`)
+
+    // 보안문자 확인
+    const second = await s.send('sms-confirm', { input: '1234' })
+    assert.equal(second.ok, true)
+    assert.equal(second.next, 'sms')
+    assert.equal(s.calls.length, 2)
+    assert.equal(s.calls[1].body.step, 'captcha')
+    assert.equal(s.calls[1].body.step_input, '1234')
+    assert.equal(s.calls[1].body.userData, 'UD1')
+    assert.equal(s.calls[1].userTrNo, s.calls[0].userTrNo, 'user-tr-no 재사용')
+    assert.equal(s.row.two_way.phase, 'sms')
+    assert.equal(s.row.two_way.userData, 'UD2')
+    assert.equal(s.row.two_way.smsConfirmCount, 1)
+    assert.equal(s.row.two_way.smsConfirmingAt, null)
+    assert.equal(s.row.status, 'consented')
+
+    // 인증번호 확인 → 완료
+    const done = await s.send('sms-confirm', { input: '654321' })
+    assert.equal(done.ok, true)
+    assert.equal(done.done, true)
+    assert.deepEqual([done.count, done.dxCount], [1, 1])
+    assert.equal(s.calls[2].body.step, 'identityCheck')
+    assert.equal(s.calls[2].body.step_input, '654321')
+    assert.equal(s.calls[2].body.userData, 'UD2')
+    assert.equal(s.calls[2].userTrNo, s.calls[0].userTrNo)
+    assert.equal(s.row.status, 'completed')
+    assert.equal(s.row.two_way, null)
+    assert.equal(s.row.request_meta.smsStartingAt, null)
+    assert.equal(s.row.request_meta.smsStartCount, 1)
+    assert.equal(s.db.rows.length, 2)
+    const result = s.db.rows[1]
+    assert.deepEqual([result.provider, result.product, result.status], ['hyphen', 'hira:medical-history', 'completed'])
+    assert.equal(result.result.resBasicTreatList.length, 1)
+    assert.equal((await s.send('sms-start')).code, 'LINK_USED')
+    assert.equal((await s.send('sms-confirm', { input: '654321' })).code, 'LINK_USED')
+    assert.equal(s.calls.length, 3)
+  }))
+
+test('문자인증 — 보안문자 틀림·인증번호 틀림은 같은 세션으로 다시 시도할 수 있고 횟수는 센다', () =>
+  quiet(async () => {
+    const s = await edgeSmsSetup({ hyphen: smsHyphenFake() })
+    assert.equal((await s.send('sms-start')).next, 'captcha')
+
+    // 보안문자 틀림 → 새 이미지 + 단계 유지
+    const wrongCaptcha = await s.send('sms-confirm', { input: '0000' })
+    assert.equal(wrongCaptcha.ok, false)
+    assert.equal(wrongCaptcha.code, 'CAPTCHA_WRONG')
+    assert.equal(wrongCaptcha.captchaImage, 'data:image/png;base64,QkJCQg==')
+    assert.ok(wrongCaptcha.error.includes('보안문자'))
+    assert.equal(s.row.two_way.phase, 'captcha')
+    assert.equal(s.row.two_way.userData, 'UD1B')
+    assert.equal(s.row.two_way.smsConfirmCount, 1)
+    assert.equal(s.row.two_way.smsConfirmingAt, null)
+    assert.equal(s.row.status, 'consented')
+
+    // 새 보안문자로 통과 → 문자 발송
+    assert.equal((await s.send('sms-confirm', { input: '1234' })).next, 'sms')
+    // 인증번호 틀림 → 오류, 세션 유지
+    const wrongCode = await s.send('sms-confirm', { input: '111111' })
+    assert.equal(wrongCode.ok, false)
+    assert.equal(wrongCode.status, 502)
+    assert.equal(wrongCode.code, 'HYPHEN_ERROR')
+    assert.ok(wrongCode.error.includes('인증번호가 일치하지 않습니다'))
+    assert.equal(s.row.two_way.phase, 'sms')
+    assert.equal(s.row.two_way.userData, 'UD2')
+    assert.equal(s.row.two_way.smsConfirmCount, 3)
+    assert.equal(s.row.two_way.smsConfirmingAt, null)
+    assert.equal(s.row.status, 'consented')
+    // 올바른 인증번호 → 완료
+    const done = await s.send('sms-confirm', { input: '654321' })
+    assert.equal(done.done, true)
+    assert.equal(s.row.status, 'completed')
+    assert.equal(s.db.rows.length, 2)
+  }))
+
+test('문자인증 보안문자 새로고침 — captchaRefresh 로 새 이미지, 세션이 없으면 하이픈을 부르지 않는다', () =>
+  quiet(async () => {
+    const none = await edgeSmsSetup({ hyphen: smsHyphenFake() })
+    assert.equal((await none.send('sms-confirm', { input: '1234' })).code, 'NO_SMS_SESSION')
+    assert.equal((await none.send('sms-refresh')).code, 'NO_SMS_SESSION')
+    assert.equal(none.calls.length, 0)
+
+    const s = await edgeSmsSetup({ hyphen: smsHyphenFake() })
+    await s.send('sms-start')
+    const refreshed = await s.send('sms-refresh')
+    assert.equal(refreshed.ok, true)
+    assert.equal(refreshed.next, 'captcha')
+    assert.equal(refreshed.captchaImage, 'data:image/png;base64,Q0NDQw==')
+    assert.equal(s.calls[1].body.step, 'captchaRefresh')
+    assert.equal(s.calls[1].body.userData, 'UD1')
+    assert.equal('step_input' in s.calls[1].body, false)
+    assert.equal(s.calls[1].userTrNo, s.calls[0].userTrNo)
+    assert.equal(s.row.two_way.userData, 'UD1C')
+    assert.equal(s.row.two_way.smsConfirmCount, 1)
+    assert.equal(s.row.two_way.phase, 'captcha')
+  }))
+
+test('문자인증 동시 요청 — 자리 잡기로 하이픈은 1번만 부르고, 링크당 요청 3회·세션당 확인 5회를 넘지 않는다', () =>
+  quiet(async () => {
+    // sms-start 동시 5건 → 하이픈 1번
+    const s = await edgeSmsSetup({ hyphen: smsHyphenFake() })
+    const out = await s.race(5, 'sms-start')
+    assert.equal(s.calls.length, 1)
+    assert.equal(out.filter((r) => r.ok && r.next === 'captcha').length, 1)
+    assert.equal(out.filter((r) => r.code === 'SMS_IN_PROGRESS').length, 4)
+    assert.equal(s.row.request_meta.smsStartCount, 1)
+
+    // 확인 동시 5건 → 하이픈 1번, 나머지는 SMS_CONFIRM_IN_PROGRESS
+    const rapid = await edgeSmsSetup({ hyphen: smsHyphenFake() })
+    await rapid.send('sms-start')
+    const out2 = await rapid.race(5, 'sms-confirm', { input: '1234' })
+    assert.equal(rapid.calls.length, 2, 'sms-start 1 + sms-confirm 1')
+    assert.equal(out2.filter((r) => r.ok && r.next === 'sms').length, 1)
+    assert.equal(out2.filter((r) => r.code === 'SMS_CONFIRM_IN_PROGRESS').length, 4)
+    assert.equal(rapid.row.two_way.smsConfirmCount, 1)
+
+    // 누적 한도 — 요청 3회를 넘으면 하이픈을 부르지 않는다
+    const lim = await edgeSmsSetup({ meta: { smsStartCount: 3 }, hyphen: smsHyphenFake() })
+    const blocked = await lim.send('sms-start')
+    assert.equal(blocked.status, 429)
+    assert.equal(blocked.code, 'TOO_MANY')
+    assert.equal(lim.calls.length, 0)
+
+    // 확인 한도 — 5회를 넘으면 하이픈을 부르지 않는다
+    const cap = await edgeSmsSetup({
+      twoWay: { authMethod: 'SMS', phase: 'sms', userData: 'UD2', userTrNo: RID, smsConfirmCount: 5 },
+      hyphen: smsHyphenFake()
+    })
+    const tooMany = await cap.send('sms-confirm', { input: '654321' })
+    assert.equal(tooMany.status, 429)
+    assert.equal(tooMany.code, 'TOO_MANY')
+    assert.equal(cap.calls.length, 0)
+    // 세션은 그대로, 진행 중 표시 없음
+    assert.equal(cap.row.two_way.smsConfirmCount, 5)
+    assert.equal(cap.row.two_way.smsConfirmingAt ?? null, null)
+  }))
+
+test('문자인증 진행 중 표시 — 응답 전 같은 요청은 막고, 150초가 지나면 저절로 풀린다', () =>
+  quiet(async () => {
+    let release
+    const s = await edgeSmsSetup({ hyphen: () => new Promise((r) => (release = () => r(SMS_CAPTCHA))) })
+    const first = s.send('sms-start')
+    while (s.calls.length === 0) await new Promise((r) => setImmediate(r))
+    assert.equal(s.row.request_meta.smsStartCount, 1, '하이픈을 부르기 전에 횟수가 올라가 있다')
+    assert.equal((await s.send('sms-start')).code, 'SMS_IN_PROGRESS')
+    release()
+    assert.equal((await first).next, 'captcha')
+    assert.equal(s.row.request_meta.smsStartingAt, null)
+
+    const ago = (ms) => new Date(Date.now() - ms).toISOString()
+    const recent = await edgeSmsSetup({ meta: { smsStartCount: 1, smsStartingAt: ago(140_000) }, hyphen: smsHyphenFake() })
+    assert.equal((await recent.send('sms-start')).code, 'SMS_IN_PROGRESS')
+    assert.equal(recent.calls.length, 0)
+    const stale = await edgeSmsSetup({ meta: { smsStartCount: 1, smsStartingAt: ago(151_000) }, hyphen: smsHyphenFake() })
+    assert.equal((await stale.send('sms-start')).ok, true)
+    assert.equal(stale.row.request_meta.smsStartCount, 2)
+
+    // 확인 진행 중 — 응답 전 같은 확인은 막고 150초 뒤 풀린다
+    let releaseConfirm
+    const c = await edgeSmsSetup({
+      twoWay: { authMethod: 'SMS', phase: 'sms', userData: 'UD2', userTrNo: RID, smsConfirmCount: 0 },
+      hyphen: () => new Promise((r) => (releaseConfirm = () => r(RESULT_OK)))
+    })
+    const confirm = c.send('sms-confirm', { input: '654321' })
+    while (c.calls.length === 0) await new Promise((r) => setImmediate(r))
+    assert.equal(c.row.two_way.smsConfirmCount, 1)
+    assert.equal((await c.send('sms-confirm', { input: '654321' })).code, 'SMS_CONFIRM_IN_PROGRESS')
+    releaseConfirm()
+    assert.equal((await confirm).done, true)
+    assert.equal(c.row.status, 'completed')
+  }))
+
+test('문자인증 — 요청 첫 응답에 진료내역이 바로 오면 저장·잠금, 저장 실패 시 진행 표시를 푼다', () =>
+  quiet(async () => {
+    const s = await edgeSmsSetup({ hyphen: () => RESULT_OK })
+    const out = await s.send('sms-start')
+    assert.equal(out.ok, true)
+    assert.equal(out.done, true)
+    assert.equal(out.count, 1)
+    assert.equal(s.row.status, 'completed')
+    assert.equal(s.row.two_way, null)
+    assert.equal(s.row.request_meta.smsStartingAt, null)
+    assert.equal(s.db.rows.length, 2)
+
+    const fail = await edgeSmsSetup({ hyphen: () => RESULT_OK })
+    fail.db.fail = (q) => q.op === 'insert'
+    assert.equal((await fail.send('sms-start')).status, 500)
+    assert.equal(fail.row.status, 'consented')
+    assert.equal(fail.row.link_used_at, null)
+    assert.equal(fail.row.request_meta.smsStartingAt, null, '진행 중 표시를 풀어 둔다')
+    assert.equal(fail.row.request_meta.smsStartCount, 1)
+    fail.db.fail = () => false
+    assert.equal((await fail.send('sms-start')).done, true)
+    assert.equal(fail.row.request_meta.smsStartCount, 2)
+  }))
+
+test('문자인증 — 틀린 입력·길이 초과는 하이픈을 부르지 않고, 통신사 누락은 INPUT_INVALID', () =>
+  quiet(async () => {
+    const s = await edgeSmsSetup({ hyphen: smsHyphenFake() })
+    const bad = await s.send('sms-start', { mobileCo: '' })
+    assert.equal(bad.status, 400)
+    assert.equal(bad.code, 'INPUT_INVALID')
+    assert.equal(bad.error, '휴대폰 통신사를 골라 주세요.')
+    assert.equal(s.calls.length, 0)
+    assert.equal(s.row.request_meta.smsStartCount ?? null, null)
+
+    await s.send('sms-start')
+    const empty = await s.send('sms-confirm', { input: '  ' })
+    assert.equal(empty.status, 400)
+    assert.equal(empty.code, 'INPUT_INVALID')
+    const weird = await s.send('sms-confirm', { input: '12-34' })
+    assert.equal(weird.status, 400)
+    assert.ok(!weird.error.includes('12-34'), '오류 메시지에 입력값 금지')
+    assert.equal(s.calls.length, 1, 'sms-start 1번뿐')
   }))

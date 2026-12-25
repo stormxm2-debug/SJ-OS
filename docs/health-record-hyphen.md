@@ -1,10 +1,11 @@
-# 하이픈(Hyphen) TR슬림 — 심평원 진료내역(상병코드 포함) 간편인증 연동
+# 하이픈(Hyphen) TR슬림 — 심평원 진료내역(상병코드 포함) 간편인증 · 문자(SMS) 인증 연동
 
-고객이 카톡 인증 **1번**으로 건강보험심사평가원(심평원) 진료내역(상병코드 포함)을 가져와 담당 설계사에게 전달하는 공개 링크 기능입니다.
+고객이 카톡 인증 **1번**(간편인증) 또는 **문자(SMS) 인증번호**로 건강보험심사평가원(심평원) 진료내역(상병코드 포함)을 가져와 담당 설계사에게 전달하는 공개 링크 기능입니다.
 기존 **0원 · 10초 심평원 PDF 업로드 링크**(`?hira-upload=1`, `health-upload-public`)는 그대로 유지되며, 실패 시 폴백으로 안내합니다.
 
 - 사용 상품: 하이픈 API마켓 「**내 진료내역 조회**」 — https://hyphen.im/product/view?seq=202
 - 호출 API: `POST https://api.hyphen.im/in0165001213` (내 진료정보 조회 · 심평원)
+- 개발가이드(OpenAPI 3.1): https://hyphen.im/product-api/view?seq=202 → `https://api.hyphen.im/v3/api-docs/내 진료내역 조회`
 - 문의: **1600-4173** (ARS 2번 API마켓, 평일 08:30~17:30) · help@hyphen.im · https://hyphen.im/customer/inquire
 
 ## 1. 고객 화면 흐름 (`?hira-auth=1&r=<id>&t=<token>`)
@@ -12,11 +13,38 @@
 1. 설계사: 「건강기록 → 올린 자료」 상단 **`[고객용 간편인증 링크 만들기]`** → 카톡 안내 문구 복사 (24시간 1회용)
 2. 고객(로그인 없음 · 카톡 인앱 포함):
    - **STEP 1** 민감정보(진료내역) 수집·이용 **및 제3자 제공(하이픈)** 동의 체크 → 즉시 서버 기록 + 설계사 알림
-   - **STEP 2** 성명 · 주민등록번호(앞 6 · 뒤 7) · 휴대폰번호 + 간편인증 수단(카카오톡 기본) → `[카카오톡으로 인증 요청]`
-     → 휴대폰 알림에서 인증하면 **진료내역이 바로 도착해 여기서 끝난다**(보통 이 경로, 1분 안팎). 화면은 인증을 기다리는 동안 안내를 보여 준다.
-   - **STEP 3** (하이픈이 `step_data` 로 확인 단계를 요구할 때만) 카카오톡 알림에서 `[확인]` → `[카카오톡에서 확인했어요]` (polling 없음 · 사용자 클릭 시에만 확인 호출 · 최대 3회 · 5초 간격)
+   - **STEP 2** 성명 · 주민등록번호(앞 6 · 뒤 7) · 휴대폰번호 + 인증 방식 선택
+     - **간편인증**(카카오톡 기본) → `[카카오톡으로 인증 요청]` → 휴대폰 알림에서 인증하면 **진료내역이 바로 도착해 여기서 끝난다**(보통 이 경로, 1분 안팎). 화면은 인증을 기다리는 동안 안내를 보여 준다.
+     - **문자(SMS)** → 통신사(SKT/KT/LG U+ · 알뜰폰 3종) 선택 → `[문자(SMS)로 인증 요청]` → 보안문자 입력 → 휴대폰으로 온 문자 인증번호 입력 → 완료 (아래 1-2)
+   - **STEP 3** (하이픈이 `step_data` 로 확인 단계를 요구할 때만, 간편인증) 카카오톡 알림에서 `[확인]` → `[카카오톡에서 확인했어요]` (polling 없음 · 사용자 클릭 시에만 확인 호출 · 최대 3회 · 5초 간격)
 3. 완료: `health_record_requests` 에 `provider='hyphen'`, `product='hira:medical-history'`, `status='completed'`, `result`(CODEF 호환) 저장 + 설계사 알림(웹 푸시·토스트)
 4. 실패/미설정: **`[대신 심평원 PDF로 올리기]`** 폴백 안내 (담당 설계사에게 PDF 업로드 링크 요청 → 기존 `?hira-upload=1`)
+
+### 1-2. 문자(SMS) 인증 — 공식 개발가이드로 확인한 필드만 사용
+
+`/in0165001213` OpenAPI 스키마(`im.hyphen.market.infotech.dao.req.IN0165001213Req`) 기준:
+
+| 필드 | 공식 설명 | 우리가 보내는 값 |
+|---|---|---|
+| `loginMethod` | 로그인 방법(CERT/ID/EASY/**SMS : 휴대폰 SMS인증**) | `'SMS'` |
+| `mobileCo` | 사용자 휴대폰통신사(SK(SKT), SM(SK알뜰폰), KT(KT), KM(KT알뜰폰), LG(LGU+), LM(LG알뜰폰)) *휴대폰 SMS 인증 로그인 시 필수 | 고객이 고른 코드 6종 중 하나 |
+| `step` | SMS인증 시 > **captcha : 보안문자 조회 및 확인**, captchaRefresh : 보안문자 새로고침, captchaPass : 보안문자 자동인증, **identityCheck : 인증문자 확인** | `'captcha'` → `'captchaRefresh'`(새로고침) → `'identityCheck'` |
+| `step_input` | 인증단계 입력값(보안문자 또는 SMS인증번호) *휴대폰 SMS 인증 로그인 시 필수 | 보안문자 4자리 등 또는 문자 인증번호 |
+| `userData` | 인증단계 사용데이터(서비스에서 받은 응답값을 셋팅) *휴대폰 SMS 인증 로그인 시 필수 | 직전 응답 `data.userData` |
+| `name`·`ssn1`·`ssn2`·`mobileNo`·`sdate`·`edate`·`diseaseItemYn`·`sensitiveCondYn` | 간편인증과 동일 | 그대로 |
+| 응답 `data.captcha_img` | 보안문자 이미지 | 브라우저 화면에만 `data:image/...;base64` 로 표시(DB·로그 저장 안 함) |
+
+흐름(서버가 저장한 `two_way.phase` 로 단계를 정한다 — 화면이 step 을 보내지 않는다):
+
+1. `sms-start` → `loginMethod:'SMS'`, `step:'captcha'` 호출 → `captcha_img` + `userData` → `two_way={authMethod:'SMS', phase:'captcha', userData, userTrNo}` 저장 → `{ ok, next:'captcha', captchaImage }`
+2. `sms-confirm` (보안문자 입력) → `step:'captcha'`, `step_input:<보안문자>`, `userData` → 통과하면 `userData` 만 응답 → `phase:'sms'` 로 저장 → `{ ok, next:'sms' }` · 틀리면 새 `captcha_img` 와 `{ ok:false, code:'CAPTCHA_WRONG', captchaImage }`
+3. `sms-confirm` (문자 인증번호 입력) → `step:'identityCheck'`, `step_input:<인증번호>`, `userData` → 진료내역 목록 → 간편인증과 같은 저장·잠금·알림 경로(`completeLink`)로 완료
+4. `sms-refresh` → `step:'captchaRefresh'` + `userData` → 새 `captcha_img`
+
+- 한도: 링크당 `sms-start` 3회(`request_meta.smsStartCount`) · 문자인증 세션당 확인 5회(`two_way.smsConfirmCount`, 새로고침 포함) · 진행 중 표시 150초(`smsStartingAt`/`smsConfirmingAt`)
+- 화면: `HiraAuthPage.tsx` STEP 2 상단의 **`간편인증` / `문자(SMS)` 탭**, 통신사 6개 버튼, 보안문자 입력(이미지·새로고침), 문자 인증번호 입력
+- **2026-12-25 공식 스펙에는 필드·step 값만 있고 SMS 단계별 응답 예시가 없다.** 위 단계 전이(`captcha` → `identityCheck`)는 테스트베드 1건으로 처음 확인해야 한다(아래 6-11).
+
 
 ## 2. 가입·계약 체크리스트
 
@@ -64,6 +92,9 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
 | `consent` | 링크 토큰 | `{r,t}` | `status='consented'` · `consent_at` · 설계사 알림(멱등) |
 | `start` | 링크 토큰 + consented | `{name, ssn1, ssn2, mobileNo, step}` | `startCount` 를 먼저 +1 해 자리를 잡은 요청만 → 하이픈 1차 호출(`diseaseItemYn:'Y'`, `sensitiveCondYn:'Y'`, `loginMethod:'EASY'`) → 진료내역이 바로 오면 `confirm` 과 똑같이 저장·잠금·알림 → `{ok, done:true, requestId, count, dxCount}` / `step_data` 만 오면 `two_way={step_data, userTrNo}` 임시 보관 → `{ok, stepData}` |
 | `confirm` | 링크 토큰 + consented + 저장된 1차 세션 | 같은 입력 (+`step_data` 선택) | `two_way.confirmCount` 를 먼저 +1 해 자리를 잡은 요청만 → 하이픈 2차 호출 → `basicMedicalTreatmentInfoList[]` 정규화(CODEF 호환) → `provider='hyphen'` · `product='hira:medical-history'` · `status='completed'` 저장 → 링크 잠금 · `two_way` 제거 → 설계사 알림 → `{ok, requestId, count, dxCount}` |
+| `sms-start` | 링크 토큰 + consented | `{name, ssn1, ssn2, mobileNo, mobileCo}` | `smsStartCount` 를 먼저 +1 해 자리를 잡은 요청만 → 하이픈 SMS `step:'captcha'` → `captcha_img` 있으면 `two_way={authMethod:'SMS', phase:'captcha', userData, userTrNo}` → `{ok, next:'captcha', captchaImage}` / `userData` 만 오면 문자 발송됨(`phase:'sms'`) → `{ok, next:'sms'}` / 진료내역이 바로 오면 저장·잠금 |
+| `sms-confirm` | 링크 토큰 + consented + 문자인증 세션 | 같은 입력 + `input`(보안문자 또는 인증번호) | `smsConfirmCount` 를 먼저 +1 → phase `captcha`: `step:'captcha'` + `step_input` + `userData` → 통과 시 `{ok, next:'sms'}` / 틀리면 `CAPTCHA_WRONG` + 새 `captchaImage` · phase `sms`: `step:'identityCheck'` + `step_input` + `userData` → 완료 시 `completeLink` 로 저장·잠금·알림 → `{ok, requestId, count, dxCount}` |
+| `sms-refresh` | 링크 토큰 + consented + phase `captcha` | 같은 입력 | `two_way.smsConfirmCount` 자리 잡기 → `step:'captchaRefresh'` + `userData` → 새 `captchaImage` |
 
 - 승인 전 2차 호출 응답은 `{ok:false, code:'WAITING'}` (고객 화면에서 “아직 확인되지 않았어요” + 재시도 안내)
 - `HYPHEN_USER_ID`/`HYPHEN_HKEY` 미설정 시 `{ok:false, code:'HYPHEN_NOT_CONFIGURED'}` + PDF 폴백 안내
@@ -101,8 +132,9 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
 
 ## 5. 개인정보·보안 원칙
 
-- **저장하지 않는 것**: 성명 · 주민등록번호(`ssn1`/`ssn2`) · 휴대폰번호. 하이픈 요청 본문에만 쓰고 DB·로그·에러 메시지에 남기지 않음.
-  `two_way` 에는 세션인증값 `step_data`·거래고유번호 `userTrNo`·2차 확인 횟수와 시각만 임시 보관하고, 결과를 저장하면 `null` 로 지운다.
+- **저장하지 않는 것**: 성명 · 주민등록번호(`ssn1`/`ssn2`) · 휴대폰번호 · 통신사(`mobileCo`). 하이픈 요청 본문에만 쓰고 DB·로그·에러 메시지에 남기지 않음.
+  `two_way` 에는 세션인증값 `step_data`(간편인증) 또는 `userData`·`phase`(문자인증) · 거래고유번호 `userTrNo` · 확인 횟수와 시각만 임시 보관하고, 결과를 저장하면 `null` 로 지운다.
+  보안문자 이미지(`captcha_img`)는 응답으로 브라우저에만 돌려주고 DB·로그에 저장하지 않는다. 외부 URL·`javascript:` 는 받지 않고 `data:image/(png|jpeg|gif|bmp|webp);base64,` 만 허용한다(길이 12만 자 상한).
 - **시크릿**: `HYPHEN_USER_ID` · `HYPHEN_HKEY` · (선택) `HYPHEN_USE_TESTBED` · (선택) `HYPHEN_EKEY` 만 `Deno.env.get` 으로 읽는다. 코드·커밋·로그·채팅에 값 금지.
 - **토큰**: 24바이트 랜덤, DB 에는 `sha256(`${id}:${token}`)` 해시만. 24시간 만료·성공 시 1회 잠금. `provider='hyphen-link'` 행만 인정.
 - **로그**: 건수·오류 코드만. 고객명·토큰·주민번호·휴대폰·요청 본문 금지.
@@ -121,3 +153,4 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
 8. **응답 크기/지연** — 5년치 조회 시 Edge 150초 한도 내인지 실측
 9. **`inOutpatient` 코드값** — 코드(1/2/3)인지 한글("입원"/"외래")인지 실제 응답으로 확인
 10. **세션 재사용(`showCookie`/`cookieData`)** — 스펙은 "조회마다 새 cookie" → 같은 고객 재조회 시 인증 생략 가능한지
+11. **SMS 인증 단계 전이(테스트베드 1건 필수)** — 공식 OpenAPI 는 `loginMethod:'SMS'`, `mobileCo`, `step`(captcha / captchaRefresh / captchaPass / identityCheck), `step_input`, `userData`, 응답 `captcha_img` 만 정의하고 단계별 예시가 없다. 현재 구현은 `captcha`(보안문자 조회·확인) → `captcha`+`step_input`(보안문자 통과) → `identityCheck`+`step_input`(문자 인증번호) 순서로 보낸다. 테스트베드(`HYPHEN_USE_TESTBED=Y`)로 본인 1건을 돌려 ① 첫 응답에 `captcha_img`·`userData`가 오는지 ② 보안문자 제출 뒤 `userData`만 와서 문자가 발송되는지 ③ `identityCheck`로 진료내역이 오는지 확인하고, 다르면 `step` 값·`userData`/`step_data` 전달만 바꾸면 된다.

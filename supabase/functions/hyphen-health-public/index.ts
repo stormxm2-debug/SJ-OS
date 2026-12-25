@@ -19,11 +19,21 @@
 //             → 새 행 provider='hyphen' · product='hira:medical-history' · status='completed' 저장
 //             → 링크 잠금 · two_way 제거 · 담당 설계사 알림 → { ok, requestId, count, dxCount }
 //             자리를 못 잡으면 하이픈을 부르지 않는다 → CONFIRM_IN_PROGRESS / TOO_MANY (1차 1번당 3회)
+//  - sms-start   (공개): 같은 입력 + mobileCo(SK/SM/KT/KM/LG/LM) → 하이픈 SMS 1차(step:'captcha')
+//             → 보안문자 이미지(captcha_img)가 오면 two_way 에 {authMethod:'SMS', phase:'captcha', userData, userTrNo} 보관 → { ok, next:'captcha', captchaImage }
+//             → 보안문자 없이 userData 만 오면 문자 발송됨 → { ok, next:'sms' } · 진료내역이 바로 오면 done
+//             자리를 못 잡으면 하이픈을 부르지 않는다 → SMS_IN_PROGRESS / TOO_MANY (링크당 3회)
+//  - sms-confirm (공개): 같은 입력 + input(보안문자 또는 SMS 인증번호) → 저장된 세션의 phase 에 따라
+//             captcha → step:'captcha' + step_input(보안문자) + userData / sms → step:'identityCheck' + step_input(인증번호) + userData
+//             → 보안문자 통과 시 { ok, next:'sms' } · 틀리면 새 보안문자와 CAPTCHA_WRONG · 인증 성공 시 confirm 과 같이 저장·잠금·알림
+//             자리를 못 잡으면 하이픈을 부르지 않는다 → SMS_CONFIRM_IN_PROGRESS / TOO_MANY (세션당 5회)
+//  - sms-refresh (공개): 보관된 보안문자 세션으로 step:'captchaRefresh' → 새 보안문자 이미지
 //
 // 보안:
 //  - 하이픈 키는 Deno.env 의 HYPHEN_USER_ID · HYPHEN_HKEY (선택 HYPHEN_USE_TESTBED) 만 사용한다. 코드·로그·DB에 절대 남기지 않는다.
-//  - 성명·주민등록번호(ssn1/ssn2)·휴대폰번호는 하이픈 요청 본문에만 쓰고 DB·로그·에러 메시지에 남기지 않는다.
-//    two_way 에는 세션인증값(step_data)·거래고유번호(userTrNo)·2차 확인 횟수와 시각만 임시 보관하고, 결과를 저장하면 지운다.
+//  - 성명·주민등록번호(ssn1/ssn2)·휴대폰번호·통신사는 하이픈 요청 본문에만 쓰고 DB·로그·에러 메시지에 남기지 않는다.
+//    two_way 에는 세션값(step_data 또는 문자인증 userData)·거래고유번호(userTrNo)·인증 단계·확인 횟수와 시각만 임시 보관하고, 결과를 저장하면 지운다.
+//    보안문자 이미지(captcha_img)는 브라우저에만 돌려주고 DB·로그에 남기지 않는다.
 //  - 토큰은 24바이트 랜덤, DB에는 sha256(`${id}:${token}`) 해시만. 24시간 만료 · 성공 시 1회 잠금.
 //  - 로그에는 건수·오류 코드만 남기고 고객명·토큰·주민번호·휴대폰·입력 본문은 남기지 않는다.
 //
@@ -45,8 +55,11 @@ import {
   buildHyphenBody,
   canClaimLink,
   canConfirmAttempt,
+  canSmsConfirmAttempt,
+  canSmsStartAttempt,
   canStartAttempt,
   classifyHyphenResult,
+  classifyHyphenSms,
   classifyHyphenStart,
   consentDecision,
   hyphenConfigError,
@@ -55,19 +68,23 @@ import {
   hyphenLogMeta,
   hyphenNotifyMessage,
   isConfirmInFlight,
+  isSmsConfirmInFlight,
+  isSmsSession,
+  isSmsStartInFlight,
   isStartInFlight,
   isTestbedFlag,
   isUuid,
   issueLinkToken,
   mapHyphenResult,
   normalizeName,
+  normalizeStepInput,
   periodRange,
   reuseUserTrNo,
   sanitizeOrigin,
   sha256Hex,
   validateHyphenInput
 } from './rules.ts'
-import type { HyphenCallResult } from './rules.ts'
+import type { HyphenCallResult, HyphenSmsPhase } from './rules.ts'
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -321,15 +338,16 @@ async function handle(req: Request): Promise<Response> {
     return json({ ok: true, consentAt, customerName: row.customer_name ?? '' })
   }
 
-  // ── start / confirm 공통: 동의 확인 + 하이픈 키 설정 확인 + 입력 검증 ───────────
-  if (mode === 'start' || mode === 'confirm') {
+  // ── start / confirm / sms-start / sms-confirm / sms-refresh 공통: 동의 확인 + 하이픈 키 설정 확인 + 입력 검증 ──
+  const isSmsMode = mode === 'sms-start' || mode === 'sms-confirm' || mode === 'sms-refresh'
+  if (mode === 'start' || mode === 'confirm' || isSmsMode) {
     if (row.status !== 'consented') {
       return json({ ok: false, code: 'NEED_CONSENT', error: 'STEP 1. 민감정보 수집·이용·제3자 제공 동의에 먼저 체크해 주세요.' }, 400)
     }
     if (configError) {
       return json({ ok: false, code: 'HYPHEN_NOT_CONFIGURED', error: configError }, 503)
     }
-    const v = validateHyphenInput(body)
+    const v = isSmsMode ? validateHyphenInput({ ...body, authMethod: 'sms' }) : validateHyphenInput(body)
     if (!v.ok) return json({ ok: false, code: 'INPUT_INVALID', error: v.error }, 400)
     const input = v.value
     const { sdate, edate } = periodRange(Date.now(), periodMonths)
@@ -398,12 +416,192 @@ async function handle(req: Request): Promise<Response> {
       }
       const cleanup = await admin
         .from('health_record_requests')
-        .update({ two_way: null, request_meta: { ...lockedMeta, startingAt: null, completedAt: nowIso, completedRequestId: String(resultId) } })
+        .update({ two_way: null, request_meta: { ...lockedMeta, startingAt: null, smsStartingAt: null, completedAt: nowIso, completedRequestId: String(resultId) } })
         .eq('id', id)
       if (cleanup.error) console.error('[hyphen] cleanup failed', { code: cleanup.error.code ?? '' })
       await notifyStaffSafe(admin, row.staff_id, 'upload', row.customer_name ?? '')
       console.log('[hyphen] completed', { count, dxCount })
       return json({ ok: true, done: true, requestId: resultId, count, dxCount })
+    }
+
+    // ── 문자(SMS) 인증: 요청(보안문자) → 보안문자 확인 → 인증번호 확인 ─────────────
+    if (isSmsMode) {
+      const smsNoSession = (): Response =>
+        json({ ok: false, code: 'NO_SMS_SESSION', error: '문자인증 요청이 없어요. [문자(SMS)로 인증 요청]을 먼저 눌러 주세요.' }, 400)
+      const smsInProgress = (): Response =>
+        json({ ok: false, code: 'SMS_IN_PROGRESS', error: '문자 인증 요청을 보내는 중이에요. 잠시만 기다려 주세요.' }, 409)
+      const smsConfirmInProgress = (): Response =>
+        json({ ok: false, code: 'SMS_CONFIRM_IN_PROGRESS', error: '인증 결과를 확인하는 중이에요. 잠시 후 다시 눌러 주세요.' }, 409)
+
+      // 1) 문자인증 요청 — 하이픈 SMS 1차(step:'captcha') → 보안문자 이미지 또는 문자 발송
+      if (mode === 'sms-start') {
+        if (isSmsStartInFlight(meta, Date.now())) return smsInProgress()
+        if (!canSmsStartAttempt(meta)) {
+          return json(
+            {
+              ok: false,
+              code: 'TOO_MANY',
+              error: '문자인증 요청이 많습니다. [대신 심평원 PDF로 올리기]를 이용하시거나 담당 설계사에게 새 링크를 요청해 주세요.'
+            },
+            429
+          )
+        }
+        // 하이픈을 부르기 전에 자리부터 잡는다 — 읽은 smsStartCount 가 그대로일 때만 +1(비교 후 저장).
+        const smsStartCount = Number(meta.smsStartCount ?? 0) + 1
+        const nextMeta = { ...meta, kind: 'medical-history', consent: true, smsStartCount, smsStartingAt: null }
+        const slotQuery = admin
+          .from('health_record_requests')
+          .update({ request_meta: { ...nextMeta, smsStartingAt: new Date().toISOString() } })
+          .eq('id', id)
+          .eq('status', 'consented')
+        const slot = await whereUnchanged(slotQuery, 'request_meta->>smsStartCount', meta.smsStartCount).select('id')
+        if (slot.error) {
+          console.error('[hyphen] sms start slot failed', { code: slot.error.code ?? '' })
+          return json({ ok: false, error: '문자인증 요청을 준비하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+        }
+        if (!Array.isArray(slot.data) || slot.data.length === 0) return smsInProgress()
+
+        const userTrNo = crypto.randomUUID()
+        const call = await callHyphen(buildHyphenBody({ ...input, sdate, edate, smsStep: 'captcha' }), userTrNo)
+        const cls = classifyHyphenSms(call, 'start')
+        const finishSmsStart = (patch: Record<string, unknown>) =>
+          whereUnchanged(
+            admin
+              .from('health_record_requests')
+              .update(patch)
+              .eq('id', id)
+              .eq('status', 'consented')
+              .eq('request_meta->>smsStartCount', String(smsStartCount)),
+            'request_meta->>startCount',
+            meta.startCount
+          ).select('id')
+        if (cls.kind === 'done') {
+          const res = await completeLink(cls.data)
+          if (res.status >= 500) await finishSmsStart({ request_meta: nextMeta })
+          return res
+        }
+        if (cls.kind === 'error') {
+          await finishSmsStart({ request_meta: nextMeta })
+          console.error('[hyphen] sms start failed', hyphenLogMeta(call, cls.code, cls.errCd))
+          return json({ ok: false, code: cls.code, error: cls.message }, 502)
+        }
+        const phase: HyphenSmsPhase = cls.kind === 'captcha' ? 'captcha' : 'sms'
+        const session = { authMethod: 'SMS', phase, userData: cls.userData, userTrNo, smsConfirmCount: 0 }
+        const upd = await finishSmsStart({ request_meta: nextMeta, two_way: session })
+        if (upd.error) {
+          console.error('[hyphen] sms start save failed', { code: upd.error.code ?? '' })
+          return json({ ok: false, error: '문자인증 세션을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+        }
+        if (!Array.isArray(upd.data) || upd.data.length === 0) {
+          console.error('[hyphen] sms start superseded')
+          return json({ ok: false, code: 'START_SUPERSEDED', error: '이 링크에서 다른 인증이 먼저 처리됐어요. 화면을 새로고침한 뒤 다시 확인해 주세요.' }, 409)
+        }
+        console.log('[hyphen] sms started', { phase })
+        if (cls.kind === 'captcha') return json({ ok: true, next: 'captcha', captchaImage: cls.captchaImage })
+        return json({ ok: true, next: 'sms' })
+      }
+
+      // 2) 보안문자 확인 · 인증번호 확인 · 보안문자 새로고침 — 저장된 문자인증 세션이 있어야 한다
+      const session = (row.two_way ?? {}) as Record<string, unknown>
+      if (!isSmsSession(session)) return smsNoSession()
+      if (mode === 'sms-refresh' && session.phase !== 'captcha') {
+        return json({ ok: false, code: 'NO_SMS_SESSION', error: '보안문자를 새로 불러올 수 없어요. [문자(SMS)로 인증 요청]을 먼저 눌러 주세요.' }, 400)
+      }
+      const smsPhase = session.phase as HyphenSmsPhase
+      let stepInput = ''
+      if (mode === 'sms-confirm') {
+        stepInput = normalizeStepInput(body.input)
+        if (!stepInput) {
+          return json(
+            {
+              ok: false,
+              code: 'INPUT_INVALID',
+              error: smsPhase === 'sms' ? '문자로 받은 인증번호를 다시 확인해 주세요.' : '보안문자를 다시 확인해 주세요.'
+            },
+            400
+          )
+        }
+      }
+      if (isSmsConfirmInFlight(session, Date.now())) return smsConfirmInProgress()
+      if (!canSmsConfirmAttempt(session)) {
+        return json(
+          {
+            ok: false,
+            code: 'TOO_MANY',
+            error: '확인 횟수를 모두 사용했어요. 문자 인증을 처음부터 다시 요청하시거나 [대신 심평원 PDF로 올리기]를 이용해 주세요.'
+          },
+          429
+        )
+      }
+      const userTrNo = reuseUserTrNo(row.two_way)
+      const smsConfirmCount = Number(session.smsConfirmCount ?? 0) + 1
+      const claimed = { ...session, userTrNo, smsConfirmCount }
+      const slotQuery = admin
+        .from('health_record_requests')
+        .update({ two_way: { ...claimed, smsConfirmingAt: new Date().toISOString() } })
+        .eq('id', id)
+        .eq('status', 'consented')
+      const slot = await whereUnchanged(
+        whereUnchanged(slotQuery, 'two_way->>userTrNo', session.userTrNo),
+        'two_way->>smsConfirmCount',
+        session.smsConfirmCount
+      ).select('id')
+      if (slot.error) {
+        console.error('[hyphen] sms confirm slot failed', { code: slot.error.code ?? '' })
+        return json({ ok: false, error: '인증 확인을 준비하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+      }
+      if (!Array.isArray(slot.data) || slot.data.length === 0) return smsConfirmInProgress()
+
+      const updateSession = (patch: Record<string, unknown>) =>
+        admin
+          .from('health_record_requests')
+          .update({ two_way: { ...claimed, ...patch, smsConfirmingAt: null } })
+          .eq('id', id)
+          .eq('status', 'consented')
+          .eq('two_way->>userTrNo', userTrNo)
+          .eq('two_way->>smsConfirmCount', String(smsConfirmCount))
+
+      const step = mode === 'sms-refresh' ? 'captchaRefresh' : smsPhase === 'sms' ? 'identityCheck' : 'captcha'
+      const call = await callHyphen(
+        buildHyphenBody({
+          ...input,
+          sdate,
+          edate,
+          smsStep: step,
+          ...(stepInput ? { stepInput } : {}),
+          ...(session.userData ? { userData: String(session.userData) } : {})
+        }),
+        userTrNo
+      )
+      const cls = classifyHyphenSms(call, mode === 'sms-refresh' ? 'captcha' : smsPhase)
+      if (cls.kind === 'done') {
+        const res = await completeLink(cls.data)
+        if (res.status >= 500) await updateSession({})
+        return res
+      }
+      if (cls.kind === 'error') {
+        await updateSession({})
+        console.error('[hyphen] sms confirm failed', hyphenLogMeta(call, cls.code, cls.errCd))
+        return json({ ok: false, code: cls.code, error: cls.message }, 502)
+      }
+      if (cls.kind === 'captcha') {
+        await updateSession({ phase: 'captcha', userData: cls.userData || String(session.userData ?? '') })
+        if (mode === 'sms-refresh') return json({ ok: true, next: 'captcha', captchaImage: cls.captchaImage })
+        const message =
+          cls.message ||
+          (mode === 'sms-confirm' && smsPhase === 'captcha'
+            ? '보안문자가 일치하지 않아요. 새 보안문자를 다시 입력해 주세요.'
+            : '보안문자를 다시 입력해 주세요.')
+        return json({ ok: false, code: 'CAPTCHA_WRONG', error: message, captchaImage: cls.captchaImage })
+      }
+      // cls.kind === 'sms' — 보안문자를 통과해 문자를 보냈다(다음 단계는 identityCheck)
+      if (mode === 'sms-refresh') {
+        await updateSession({})
+        return json({ ok: false, code: 'NO_CHALLENGE', error: '보안문자를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' }, 502)
+      }
+      await updateSession({ phase: 'sms', userData: cls.userData })
+      console.log('[hyphen] sms sent')
+      return json({ ok: true, next: 'sms' })
     }
 
     // ── 2) 1차: 간편인증 요청 ───────────────────────────────────────────────
@@ -439,13 +637,16 @@ async function handle(req: Request): Promise<Response> {
       const cls = classifyHyphenStart(call)
       // 내가 잡은 자리(startCount)가 그대로일 때만 마무리한다 — 늦게 끝난 요청이 새 요청의 횟수·세션을 덮어쓰지 않게.
       const finishStart = (patch: Record<string, unknown>) =>
-        admin
-          .from('health_record_requests')
-          .update(patch)
-          .eq('id', id)
-          .eq('status', 'consented')
-          .eq('request_meta->>startCount', String(startCount))
-          .select('id')
+        whereUnchanged(
+          admin
+            .from('health_record_requests')
+            .update(patch)
+            .eq('id', id)
+            .eq('status', 'consented')
+            .eq('request_meta->>startCount', String(startCount)),
+          'request_meta->>smsStartCount',
+          meta.smsStartCount
+        ).select('id')
       if (cls.kind === 'done') {
         // 진료내역이 이미 왔다 — 버리지 않고 바로 저장한다. 저장에 실패했을 때만 진행 중 표시를 풀어 다시 시도하게 한다.
         const res = await completeLink(cls.data)
