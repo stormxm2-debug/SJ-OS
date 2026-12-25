@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-// 엔팩스 '발송 완료' 판정 — [팩스보내기]를 누르지 않았는데 완료로 처리되면 저장된 고객 서명이 지워진다.
+// 엔팩스 '발송 완료' 판정 — [팩스발송]을 누르지 않았는데 완료로 처리되면 저장된 고객 서명이 지워진다.
 // 실제 엔팩스에는 접속하지 않고, 아래 가짜 크롬으로만 확인한다. 고객 정보 없음.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dir = await mkdtemp(join(tmpdir(), 'sj-enfax-confirm-'))
@@ -71,7 +71,7 @@ function fakeEnfax({ staticText = '', user, onAutoClick }) {
     fill: async () => {},
     press: async () => {},
     click: async () => {
-      if (sel === '#btnSendFax') onAutoClick?.(win)
+      if (sel === '#faxSend') onAutoClick?.(win)
     },
     setInputFiles: async () => {
       s.attached = true

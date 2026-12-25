@@ -131,6 +131,7 @@ const {
   isEnfaxCompleteMessage,
   isEnfaxFailureMessage,
   isSecurityLoginPrompt,
+  isEnfaxSecurityLoginScreenText,
   isEnfaxLoginUrl,
   isEnfaxSendUrl,
   createWorkerLease,
@@ -2197,6 +2198,16 @@ test('enfaxSender 도우미 — 30자 제목 · 완료/실패 문구 구분 · �
   assert.equal(isEnfaxFailureMessage('발송이 완료되었습니다'), false)
   assert.equal(isSecurityLoginPrompt('휴대폰으로 받은 인증번호를 입력해주세요'), true)
   assert.equal(isSecurityLoginPrompt('아이디를 입력해주세요'), false)
+  // 아이디·비밀번호 로그인 뒤에 따로 뜨는 보안로그인 인증 화면 — 로그인 화면 주소가 아니어도 알아봐야 한다
+  assert.equal(
+    isEnfaxSecurityLoginScreenText(
+      '보안로그인 인증\n전기통신사업법 제22조의11에 따라 사용자 인증이 필요합니다.\n인증번호 받기\n보안로그인 설정 안내 로그인 취소'
+    ),
+    true
+  )
+  assert.equal(isEnfaxSecurityLoginScreenText('인증번호  받기'), true)
+  assert.equal(isEnfaxSecurityLoginScreenText('팩스 보내기 받는 사람 팩스번호 발신번호 파일 첨부'), false)
+  assert.equal(isEnfaxSecurityLoginScreenText(null), false)
 
   // 브라우저 없이(Playwright stub) — PDF 가 없으면 브라우저를 띄우지 않고 실패를 돌려준다
   const logger = createLogger({ prefix: 'KB' })
@@ -2219,12 +2230,12 @@ test('enfaxSender 도우미 — 30자 제목 · 완료/실패 문구 구분 · �
   assert.match(res.detail, /PDF/)
   assert.equal(logger.lines.join('\n').includes('enfax-pw-secret'), false)
 
-  // 소스 불변식 — 확인 게이트(기본)가 켜져 있으면 #btnSendFax 클릭은 자동 모드 블록에만 있다
+  // 소스 불변식 — 확인 게이트(기본)가 켜져 있으면 [팩스발송] 버튼 클릭은 자동 모드 블록에만 있다
   const src = await readFile(resolve(root, 'workers/kb-automation/src/enfaxSender.ts'), 'utf8')
   const gateIdx = src.indexOf('if (cfg.confirmBeforeSend)')
-  const clickLocator = src.indexOf("page.locator('#btnSendFax')")
+  const clickLocator = src.indexOf('page.locator(ENFAX_SEND_BUTTON)')
   const clickCall = src.indexOf('await sendBtn.click()')
-  assert.ok(gateIdx >= 0 && clickLocator > gateIdx && clickCall > clickLocator, 'confirmBeforeSend 분기 뒤에만 [팩스보내기] 클릭이 있다')
+  assert.ok(gateIdx >= 0 && clickLocator > gateIdx && clickCall > clickLocator, 'confirmBeforeSend 분기 뒤에만 [팩스발송] 클릭이 있다')
   assert.match(src, /process\.once\('SIGINT'/, '사람 확인 대기 중 Ctrl+C 로 취소할 수 있다')
   assert.match(src, /enfax-failure-/, '실패 스크린샷을 logs/ 에 저장한다')
   assert.match(src, /if \(isEnfaxLoginUrl\(page\.url\(\)\)\) \{\s*await page\s*\.locator\('#userPwd'\)\s*\.fill\(''\)/, '로그인 화면 스크린샷 전에는 비밀번호 칸을 비운다')

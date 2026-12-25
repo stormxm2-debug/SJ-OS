@@ -15,7 +15,7 @@ import { maskName, maskSensitive, type Logger } from './logger'
  *  - 안전 기본값 유지:
  *      · KB_FAX_MODE=enfax 일 때만 대기열을 본다(none·solapi 면 아무것도 하지 않는다).
  *      · DRY_RUN=true 이면 선점·상태변경·발송 없이 pending 건을 내려받아 out/ 에 미리보기만 저장.
- *      · ENFAX_CONFIRM_BEFORE_SEND=true(기본)이면 enfaxSender 가 [팩스보내기]를 누르지 않고 사람을 기다린다.
+ *      · ENFAX_CONFIRM_BEFORE_SEND=true(기본)이면 enfaxSender 가 [팩스발송]을 누르지 않고 사람을 기다린다.
  *  - 비밀번호·OTP·주민번호는 로그와 result_note 에 절대 남기지 않는다(maskSensitive + 비밀값 치환).
  *  - 고객등록(kind='registration')은 기존 경로(index.ts 의 KB_FAX_MODE=enfax 자동 발송)가 그대로 맡는다.
  */

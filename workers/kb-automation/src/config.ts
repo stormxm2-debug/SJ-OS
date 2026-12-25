@@ -35,7 +35,7 @@ export interface EnfaxConfig {
   senderNumber: string
   /** 엔팩스 전용 영구 크롬 세션 폴더 (KB 프로필과 분리) */
   chromeProfileDir: string
-  /** true(기본)이면 [팩스보내기]를 자동으로 누르지 않고 사람이 화면에서 확인 후 직접 누른다. */
+  /** true(기본)이면 [팩스발송]을 자동으로 누르지 않고 사람이 화면에서 확인 후 직접 누른다. */
   confirmBeforeSend: boolean
 }
 
@@ -207,7 +207,7 @@ export function loadConfig(
       loginPassword: String(env.ENFAX_LOGIN_PASSWORD ?? ''),
       senderNumber: enfaxSenderNumber,
       chromeProfileDir: resolveFrom(baseDir, env.ENFAX_CHROME_PROFILE_DIR ?? '', DEFAULT_ENFAX_CHROME_PROFILE_DIR),
-      // 기본 true — [팩스보내기]는 사람이 화면에서 확인 후 직접 누른다.
+      // 기본 true — [팩스발송]은 사람이 화면에서 확인 후 직접 누른다.
       confirmBeforeSend: parseBool(env.ENFAX_CONFIRM_BEFORE_SEND, true)
     },
     fontPath: resolve(repoRoot, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf'),

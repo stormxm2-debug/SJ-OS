@@ -12,10 +12,10 @@ import type { Logger } from './logger'
  *    ENFAX_LOGIN_ID / ENFAX_LOGIN_PASSWORD 로 로그인한다.
  *  - 보안로그인(휴대폰 인증번호)은 워커가 읽거나 입력하지 않는다 — 콘솔 안내 후 사람이
  *    열린 크롬 창에서 직접 입력할 때까지 기다린다.
- *  - confirmBeforeSend=true(기본)이면 #btnSendFax 를 자동으로 누르지 않는다 — 사람이
- *    화면에서 확인한 뒤 직접 [팩스보내기]를 누를 때까지 기다리고 완료 여부만 지켜본다.
- *    confirmBeforeSend=false 일 때만 #btnSendFax 를 클릭한다.
- *  - 발송 완료는 [팩스보내기]를 실제로 누른 뒤의 신호로만 판단한다. 확인하지 못하면 '발송 완료'로
+ *  - confirmBeforeSend=true(기본)이면 [팩스발송] 버튼(#faxSend)을 자동으로 누르지 않는다 — 사람이
+ *    화면에서 확인한 뒤 직접 [팩스발송]을 누를 때까지 기다리고 완료 여부만 지켜본다.
+ *    confirmBeforeSend=false 일 때만 [팩스발송] 버튼(#faxSend)을 클릭한다.
+ *  - 발송 완료는 [팩스발송]을 실제로 누른 뒤의 신호로만 판단한다. 확인하지 못하면 '발송 완료'로
  *    처리하지 않는다 — 완료로 처리하면 저장된 고객 서명이 지워지기 때문이다.
  *  - 비밀번호·OTP·고객 개인정보는 로그에 절대 남기지 않는다. 실패 시 스크린샷은 logs/ 에 저장.
  */
@@ -23,6 +23,11 @@ import type { Logger } from './logger'
 export const ENFAX_ORIGIN = 'https://www.enfax.com'
 export const ENFAX_LOGIN_PATH = '/common/login'
 export const ENFAX_SEND_PATH = '/fax/view/send'
+/**
+ * 팩스 보내기 화면에서 실제로 보이는 발송 버튼([팩스발송]).
+ * 같은 화면의 #btnSendFax([팩스보내기])는 숨겨진 '받은 팩스 문서함' 영역의 버튼이라 발송 버튼이 아니다.
+ */
+export const ENFAX_SEND_BUTTON = '#faxSend'
 
 const ENFAX_DEFAULT_SENDER_NUMBER = DEFAULT_ENFAX_SENDER_NUMBER
 
@@ -61,19 +66,19 @@ function isExactSendPage(url: string): boolean {
   }
 }
 
-/** [팩스보내기]를 누른 뒤 이 시간 안에 화면이 넘어가야 발송 때문에 넘어간 것으로 본다. */
+/** [팩스발송]을 누른 뒤 이 시간 안에 화면이 넘어가야 발송 때문에 넘어간 것으로 본다. */
 const ENFAX_MOVE_AFTER_CLICK_MS = 60000
 
 /**
  * 엔팩스 창에서 무엇을 눌렀는지만 워커에 알린다(누른 내용·입력값은 보내지 않는다).
- * send = [팩스보내기] · confirm = 이어서 뜨는 확인 버튼 · other = 그 밖의 모든 클릭
+ * send = [팩스발송] · confirm = 이어서 뜨는 확인 버튼 · other = 그 밖의 모든 클릭
  */
 const ENFAX_CLICK_WATCHER = `document.addEventListener('click', (e) => {
   const t = e.target && e.target.closest ? e.target : null
   if (!t || typeof window.__sjFaxClick !== 'function') return
   const b = t.closest('button,a,input,[role=button]') || t
   const label = String(b.value || b.textContent || '').replace(/\\s+/g, '')
-  const kind = t.closest('#btnSendFax') ? 'send'
+  const kind = t.closest('${ENFAX_SEND_BUTTON}') ? 'send'
     : /^(확인|예|네|발송|발송하기|보내기|팩스보내기|전송)$/.test(label) ? 'confirm' : 'other'
   window.__sjFaxClick(kind)
 }, true)`
@@ -134,6 +139,15 @@ export function isSecurityLoginPrompt(text: unknown): boolean {
   return /인증\s*번호|휴대폰\s*본인\s*인증|보안\s*로그인|간편\s*인증/.test(s)
 }
 
+/**
+ * 아이디·비밀번호 로그인 뒤에 따로 뜨는 "보안로그인 인증" 화면의 글자인지.
+ * 이 화면은 주소가 로그인 화면(/common/login)이 아니고 아이디 칸도 없어서 로그인 화면 판정에 걸리지 않는다.
+ */
+export function isEnfaxSecurityLoginScreenText(text: unknown): boolean {
+  const s = String(text ?? '').replace(/\s+/g, ' ')
+  return /보안\s*로그인\s*인증|인증\s*번호\s*받기|사용자\s*인증이\s*필요/.test(s)
+}
+
 export interface EnfaxSendArgs {
   /** 첨부할 동의서 PDF 경로 */
   pdfPath: string
@@ -162,7 +176,7 @@ export interface EnfaxSendArgs {
 export interface EnfaxSendResult {
   ok: boolean
   detail: string
-  /** [팩스보내기]는 눌렀지만 완료를 확인하지 못함 — 이미 나갔을 수 있어 다시 보내기 전에 확인이 필요하다 */
+  /** [팩스발송]은 눌렀지만 완료를 확인하지 못함 — 이미 나갔을 수 있어 다시 보내기 전에 확인이 필요하다 */
   unconfirmed?: boolean
   /** 실패 시 저장한 스크린샷 경로 */
   screenshotPath?: string
@@ -217,7 +231,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
 
   const dialogs: string[] = []
 
-  // 발송 추적 — 사람이(또는 워커가) 실제로 [팩스보내기]를 누른 뒤의 신호만 완료로 본다.
+  // 발송 추적 — 사람이(또는 워커가) 실제로 [팩스발송]을 누른 뒤의 신호만 완료로 본다.
   const sending = {
     /** 양식을 채우기 시작한 뒤부터 true */
     tracking: false,
@@ -259,7 +273,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
   const notConfirmed = (reason: string, notSent: string): { detail: string; unconfirmed?: boolean } =>
     sending.clicked
       ? {
-          detail: `[팩스보내기]를 눌렀지만 발송 완료를 확인하지 못했습니다. 다시 보내기 전에 엔팩스 발송결과에서 나갔는지 먼저 확인해 주세요. (${reason})`,
+          detail: `[팩스발송]을 눌렀지만 발송 완료를 확인하지 못했습니다. 다시 보내기 전에 엔팩스 발송결과에서 나갔는지 먼저 확인해 주세요. (${reason})`,
           unconfirmed: true
         }
       : { detail: notSent }
@@ -303,7 +317,19 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
           .catch(() => '')
       : ''
 
-  /** 발송 완료 신호 — [팩스보내기]를 누른 뒤에 생긴 알림창 · 결과 화면 이동 · 새 완료 문구만 본다. */
+  /** 보안로그인 인증 화면인지 — 팩스 보내기 칸이 보이면 아니다. */
+  const isSecurityLoginScreen = async (): Promise<boolean> => {
+    if (!page || page.isClosed()) return false
+    const sendFormVisible = await page
+      .locator('#faxReceiverNumber')
+      .first()
+      .isVisible()
+      .catch(() => false)
+    if (sendFormVisible) return false
+    return isEnfaxSecurityLoginScreenText(await bodyText())
+  }
+
+  /** 발송 완료 신호 — [팩스발송]을 누른 뒤에 생긴 알림창 · 결과 화면 이동 · 새 완료 문구만 본다. */
   const detectComplete = async (screenBefore: ReadonlySet<string>): Promise<string | null> => {
     if (!sending.clicked) return null
     const alert = sending.alerts.find((a) => a.index >= sending.dialogMark && isEnfaxCompleteMessage(a.message))
@@ -315,7 +341,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
 
   try {
     say('info', `접속 — ${ENFAX_ORIGIN}${ENFAX_SEND_PATH} (전용 프로필 ${basename(cfg.chromeProfileDir)})`)
-    // 사람이 화면을 보고 [팩스보내기]를 눌러야 하므로 확인 게이트가 켜져 있으면 항상 창을 보여 준다.
+    // 사람이 화면을 보고 [팩스발송]을 눌러야 하므로 확인 게이트가 켜져 있으면 항상 창을 보여 준다.
     const headless = args.headless === true && !cfg.confirmBeforeSend
     context = await chromium.launchPersistentContext(cfg.chromeProfileDir, {
       channel: args.browserChannel || 'chrome',
@@ -427,6 +453,38 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     if (!isEnfaxSendUrl(page.url())) {
       await page.goto(ENFAX_ORIGIN + ENFAX_SEND_PATH, { waitUntil: 'domcontentloaded', timeout: 60000 })
       await sleep(800)
+    }
+    // 보안로그인 인증(휴대폰 인증번호) — 로그인 직후에도, 저장된 세션으로 들어왔을 때도 뜰 수 있다.
+    // 워커는 인증번호를 읽거나 입력하지 않고, 사람이 열린 창에서 마칠 때까지 기다린다.
+    if (await isSecurityLoginScreen()) {
+      const minutes = Math.round(loginTimeoutMs / 60000)
+      say(
+        'warn',
+        '보안로그인 인증 단계입니다 — 열린 엔팩스 크롬 창에서 [인증번호 받기]를 누르고 휴대폰으로 받은 인증번호를 직접 입력해 주세요. ' +
+          `마치시면 워커가 이어서 진행합니다(최대 ${minutes}분 대기). 인증번호는 워커에 입력하지 않습니다.`
+      )
+      const deadline = Date.now() + loginTimeoutMs
+      for (;;) {
+        if (!page || page.isClosed()) {
+          return await captureFailure('보안로그인 인증 중 엔팩스 창이 닫혀 발송하지 않았습니다.')
+        }
+        if (Date.now() > deadline) {
+          return await captureFailure(
+            `보안로그인 인증 대기 시간(${minutes}분)이 지났습니다. 엔팩스 창에서 인증을 마친 뒤 다시 실행해 주세요.`
+          )
+        }
+        await sleep(1000)
+        if (await isSecurityLoginScreen()) continue
+        // 화면이 넘어가는 중일 수 있으니 한 번 더 보고, 인증이 끝났으면 보내기 화면으로 간다.
+        await sleep(1500)
+        if (await isSecurityLoginScreen()) continue
+        if (!isEnfaxSendUrl(page.url())) {
+          await page.goto(ENFAX_ORIGIN + ENFAX_SEND_PATH, { waitUntil: 'domcontentloaded', timeout: 60000 })
+          await sleep(800)
+        }
+        if (!(await isSecurityLoginScreen())) break
+      }
+      say('info', '보안로그인 인증 완료.')
     }
     if (await isLoginScreen()) {
       return await captureFailure('엔팩스 세션이 만료되어 발송 화면 대신 로그인 화면이 열렸습니다. 다시 실행해 주세요.')
@@ -569,12 +627,12 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
 
     if (cfg.confirmBeforeSend) {
       // 버튼을 찾지 못하면 사람이 눌렀는지도 알 수 없다 — 여기서는 있는지만 보고 누르지 않는다.
-      if ((await page.locator('#btnSendFax').count()) === 0) {
-        return await captureFailure('엔팩스 [팩스보내기] 버튼(#btnSendFax)을 찾지 못했습니다. 사이트가 바뀌었을 수 있습니다.')
+      if ((await page.locator(ENFAX_SEND_BUTTON).count()) === 0) {
+        return await captureFailure(`엔팩스 [팩스발송] 버튼(${ENFAX_SEND_BUTTON})을 찾지 못했습니다. 사이트가 바뀌었을 수 있습니다.`)
       }
       say('info', '──────────────────────────────────────────────────────────')
       say('info', `발송 준비 완료 — 받는 곳 ${args.receiverName || '보험사'}(${receiverNumber}) · 제목 "${documentTitle}" · ${pages}매 · 발신번호 ${senderNumber}`)
-      say('info', '열린 엔팩스 크롬 창에서 받는 곳·문서·제목을 확인한 뒤 [팩스보내기] 버튼을 직접 눌러 주세요.')
+      say('info', '열린 엔팩스 크롬 창에서 받는 곳·문서·제목을 확인한 뒤 [팩스발송] 버튼을 직접 눌러 주세요.')
       say('info', `보내지 않으려면 이 워커 창에서 Ctrl+C 를 누르세요(발송하지 않고 취소). 최대 ${Math.round(manualTimeoutMs / 60000)}분 기다립니다.`)
 
       let cancelled = false
@@ -609,14 +667,14 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
         )
         return await captureFailure(late.detail, late.unconfirmed)
       }
-      say('info', `엔팩스 발송 확인(사람이 [팩스보내기] 클릭) — ${completeDetail}`)
+      say('info', `엔팩스 발송 확인(사람이 [팩스발송] 클릭) — ${completeDetail}`)
       return { ok: true, detail: completeDetail, via: 'manual' }
     }
 
     // 자동 클릭 모드 (ENFAX_CONFIRM_BEFORE_SEND=false)
-    const sendBtn = page.locator('#btnSendFax').first()
+    const sendBtn = page.locator(ENFAX_SEND_BUTTON).first()
     if ((await sendBtn.count()) === 0) {
-      return await captureFailure('엔팩스 [팩스보내기] 버튼(#btnSendFax)을 찾지 못했습니다. 사이트가 바뀌었을 수 있습니다.')
+      return await captureFailure(`엔팩스 [팩스발송] 버튼(${ENFAX_SEND_BUTTON})을 찾지 못했습니다. 사이트가 바뀌었을 수 있습니다.`)
     }
     const dialogBeforeSend = dialogs.length
     await sendBtn.click()
@@ -625,7 +683,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       noteClick('send')
       sending.dialogMark = dialogBeforeSend
     }
-    say('info', '[팩스보내기] 클릭 — 발송 결과를 확인합니다.')
+    say('info', '[팩스발송] 클릭 — 발송 결과를 확인합니다.')
 
     const sendStart = Date.now()
     let autoComplete: string | null = null
