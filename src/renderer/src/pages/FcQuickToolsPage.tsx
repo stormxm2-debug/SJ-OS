@@ -309,7 +309,19 @@ export function DisclosureTab(): JSX.Element {
       </Panel>
 
       {/* 건강체 vs 간편(3.x.5) 자동 분류 — AI 설계매니저 PR 1 */}
-      {report ? <HealthClassClassifierCard disclosure={report} resetKey={pickId} testIdPrefix="disclosure" /> : null}
+      {report ? (
+        <HealthClassClassifierCard
+          disclosure={report}
+          customerName={picked?.customerName ?? ''}
+          sourceLabel={
+            picked
+              ? `진료내역 자동 반영 · ${healthProductLabel(picked.product)} · ${new Date(picked.createdAt).toLocaleDateString('ko-KR')} 조회`
+              : undefined
+          }
+          resetKey={pickId}
+          testIdPrefix="disclosure"
+        />
+      ) : null}
 
       {/* 한눈에 표 뷰 */}
       {report ? (

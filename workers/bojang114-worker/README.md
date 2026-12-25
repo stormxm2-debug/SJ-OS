@@ -42,7 +42,7 @@
 ```
 [PR 1 · SJ-OS 앱]
  고객 플랜 체크(driver/comprehensive/surgery/cancer/nursing/dental)
- + 심평원 진료내역/체크리스트 → 건강체/간편(3.10.5 · 3.5.5 · 3.3.5 · 3.2.5 · 3.1.5) 분류
+ + 심평원 진료내역/체크리스트 → 건강체/간편(3.10.5 · 3.5.5 · 3.3.5 · 3.2.5 · 3.1.5 · 3.0.5) 분류
  → [자동조회 연동 JSON 복사]  (schema: sj-os.underwriting-class.v1)
             │  (+ 최소 정보 customer: { birthDate: "YYYY-MM-DD", gender: "male|female" } — 주민번호 뒷자리 없음)
             ▼
@@ -198,6 +198,7 @@ node dist\index.js --input uw-class.json
 | `simplified` · `3.3.5` | 3 | 진행 |
 | `simplified` · `3.2.5` | 2 | 진행 |
 | `simplified` · `3.1.5` | 1 | 진행 |
+| `simplified` · `3.0.5` | 0 (입원·수술 문항 없음) | 진행 |
 | `referral` (사전심사·확인 필요) | — | **보류** |
 | `unknown` (판정 보류) | — | **보류** |
 

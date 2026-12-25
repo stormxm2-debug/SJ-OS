@@ -20,8 +20,8 @@ export const WORKER_INPUT_SCHEMA = 'sj-os.bojang114-worker-input.v1'
 
 export const UNDERWRITING_TYPES = ['standard', 'simplified', 'referral', 'unknown'] as const
 export const UW_GRADES = ['standard', 'mild', 'simplified', 'referral', 'insufficient'] as const
-export const RECOMMENDED_PLANS = ['standard', '3.10.5', '3.5.5', '3.3.5', '3.2.5', '3.1.5', 'referral', 'unknown'] as const
-export const SIMPLIFIED_CODES: readonly SimplifiedCode[] = ['3.10.5', '3.5.5', '3.3.5', '3.2.5', '3.1.5']
+export const RECOMMENDED_PLANS = ['standard', '3.10.5', '3.5.5', '3.3.5', '3.2.5', '3.1.5', '3.0.5', 'referral', 'unknown'] as const
+export const SIMPLIFIED_CODES: readonly SimplifiedCode[] = ['3.10.5', '3.5.5', '3.3.5', '3.2.5', '3.1.5', '3.0.5']
 
 export type UnderwritingType = (typeof UNDERWRITING_TYPES)[number]
 

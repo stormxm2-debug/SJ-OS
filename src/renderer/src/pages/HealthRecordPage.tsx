@@ -42,6 +42,8 @@ import { clampPeriod, identityProblem } from '@renderer/services/health-record/i
 import { customerForHealthRecord } from '@renderer/services/health-record/claimFinderLink'
 import { setHubCustomer } from '@renderer/services/insurance-hub/insuranceHubStore'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
+import { buildDisclosureReport } from '@renderer/services/health-record/disclosureCheck'
+import HealthClassClassifierCard from '@renderer/components/customer/HealthClassClassifierCard'
 
 /**
  * 고객 건강기록 조회 — CODEF 간편인증. 상품(건강보험공단/심평원)별로 입력·요청변수가 달라
@@ -1174,7 +1176,7 @@ function StepGuide({ current }: { current: 1 | 2 | 3 }): JSX.Element {
   )
 }
 
-type ResultTab = 'summary' | 'claims' | 'review'
+type ResultTab = 'summary' | 'claims' | 'uw' | 'review'
 
 /** 결과 렌더러 — 응답 안의 모든 목록을 섹션별 표로. 각 섹션은 데이터 모양으로
  *  진료(카테고리 보고서)/약품·기타(상세 표)를 자동 구분한다. */
@@ -1201,6 +1203,8 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
   const diseases = useMemo(() => summarizeByDisease(collectHrSections(filteredResult)), [filteredResult])
   const episodes = useMemo(() => summarizeEpisodes(collectHrSections(filteredResult)), [filteredResult])
   const careRecords = useMemo(() => buildCareRecords(filteredResult), [filteredResult])
+  // 건강체·간편(3.x.5) 자동 분류 — 기간 필터와 무관하게 조회된 전체 진료내역(최대 5년 문항 기준)으로 계산한다.
+  const uwDisclosure = useMemo(() => buildDisclosureReport(buildCareRecords(result)), [result])
   const userNm = useMemo(() => {
     for (const s of sections) {
       const n = userNameOf(s.rows)
@@ -1237,6 +1241,7 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
   const tabs: { id: ResultTab; label: string; hint: string; guide: string; beta?: boolean }[] = [
     { id: 'summary', label: '한눈에 요약', hint: '핵심·최근 진료', guide: '' },
     { id: 'claims', label: '청구 관리', beta: true, hint: '청구 상태 확인', guide: '기록을 검색·선택해 청구 상태(수동 확인)를 저장하고 목록을 출력합니다.' },
+    { id: 'uw', label: '건강체·간편', hint: '3.x.5 자동 분류', guide: '조회된 진료내역을 고지의무 문항별로 나눠 건강체(표준체)와 간편 3.x.5 중 통과 가능한 유형을 추천합니다.' },
     { id: 'review', label: '가입 검토', beta: true, hint: '기준 조회·AI', guide: '건강기록과 등록된 기준을 연결해 상담 시 확인할 내용을 정리합니다.' }
   ]
   const activeTab = tabs.find((t) => t.id === tab) ?? tabs[0]
@@ -1263,7 +1268,7 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
       </h2>
 
       {/* 목적별 3탭 — 이름 + 짧은 설명, 활성 탭은 남색 바탕 + 금색 밑줄. */}
-      <div role="tablist" aria-label="조회 결과 보기" className="mt-3 grid grid-cols-3 gap-1.5">
+      <div role="tablist" aria-label="조회 결과 보기" className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
         {tabs.map((t, i) => (
           <button key={t.id} id={`hr-tab-${t.id}`} type="button" role="tab" aria-selected={tab === t.id} aria-controls="hr-result-panel"
             tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)} onKeyDown={(e) => onTabKey(e, i)}
@@ -1377,6 +1382,18 @@ export function ResultReport({ result, requestId }: { result: Record<string, unk
               </ul>
             </details>
           </>
+        ) : null}
+
+        {tab === 'uw' ? (
+          <div className="mt-3">
+            <HealthClassClassifierCard
+              disclosure={uwDisclosure}
+              customerName={userNm}
+              sourceLabel={`이 조회 결과 ${uwDisclosure.totalRecords}건 자동 반영`}
+              resetKey={requestId ?? 'unsaved'}
+              testIdPrefix="hr-uw"
+            />
+          </div>
         ) : null}
 
         {tab === 'review' ? (

@@ -62,6 +62,10 @@ import CustomerUnderwritingHint from './CustomerUnderwritingHint'
 import HealthClassClassifierCard from './HealthClassClassifierCard'
 import DesignPlanCheckChips from './DesignPlanCheckChips'
 import { designPlanLabel, normalizeDesignPlans, type DesignPlanCode } from '@shared/insurance/designPlans'
+import type { UwDisclosureReportLike } from '@shared/insurance/healthClassClassifier'
+import { healthProductLabel, listCustomerHealthResults } from '@renderer/services/commercial/healthRecordService'
+import { buildCareRecords } from '@renderer/services/health-record/careWorkspace'
+import { buildDisclosureReport } from '@renderer/services/health-record/disclosureCheck'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
 import { PhoneSegments, RrnSegments } from '@renderer/components/ui/SegmentedInputs'
 import { setUnderwritingPrefill } from '@renderer/services/underwriting-ai/underwritingPrefill'
@@ -177,6 +181,41 @@ export default function SupabaseCustomerManager(): JSX.Element {
   }
 
   const [attachUrls, setAttachUrls] = useState<Map<string, string>>(new Map())
+
+  // 편집 중인 고객에게 저장된 심평원·하이픈·AI 판독 진료내역이 있으면 고지의무 리포트를 자동으로 만들어
+  // 건강체 vs 간편(3.x.5) 분류기에 그대로 넣는다(고객등록 폼 → 분류기 자동 연결).
+  const [customerDisclosure, setCustomerDisclosure] = useState<{ report: UwDisclosureReportLike; sourceLabel: string } | null>(null)
+  useEffect(() => {
+    const id = form.editingId
+    if (!id) {
+      setCustomerDisclosure(null)
+      return
+    }
+    let active = true
+    const name = form.name
+    void listCustomerHealthResults({ id, name })
+      .then((res) => {
+        if (!active) return
+        const hit = res.items.find((r) => r.status === 'completed' && r.result)
+        if (!hit || !hit.result) {
+          setCustomerDisclosure(null)
+          return
+        }
+        const report = buildDisclosureReport(buildCareRecords(hit.result))
+        const when = new Date(hit.createdAt).toLocaleDateString('ko-KR')
+        setCustomerDisclosure({
+          report,
+          sourceLabel: `저장된 진료내역 ${report.totalRecords}건 자동 반영 · ${healthProductLabel(hit.product)} · ${when} 조회`
+        })
+      })
+      .catch(() => {
+        if (active) setCustomerDisclosure(null)
+      })
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.editingId])
 
   // 인앱 음성 녹음 (상담 동의 녹취 — 추후 민원 방지 증거)
   const [recording, setRecording] = useState(false)
@@ -893,6 +932,9 @@ export default function SupabaseCustomerManager(): JSX.Element {
           <div className="mb-3">
             <HealthClassClassifierCard
               variant="compact"
+              disclosure={customerDisclosure?.report ?? null}
+              sourceLabel={customerDisclosure?.sourceLabel}
+              customerName={form.name}
               medicalHistoryText={form.medicalHistory}
               requestedPlans={form.requestedPlans}
               resetKey={`${form.editingId ?? form.joinHouseholdId ?? 'new'}:${form.name}`}
