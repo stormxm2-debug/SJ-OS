@@ -18,7 +18,7 @@ async function load(src) {
   return import(file)
 }
 
-const { treatmentsFromHealthRecordResult, coverageCategoryOf, contractsFromCoverageAnalysis, contractsFromBAAnalysis, attachPolicyTerms } = await load(
+const { treatmentsFromHealthRecordResult, coverageCategoryOf, contractsFromCoverageAnalysis, contractsFromBAAnalysis, contractsFromVaultPolicies, attachPolicyTerms, splitInsurerNames } = await load(
   'src/renderer/src/services/claim-finder/adapters.ts'
 )
 
@@ -52,6 +52,65 @@ test('건강기록 결과 → 진료 이벤트 매핑(진단/수술명, 입원�
   assert.equal(e.source.kind, 'health_record_json')
   assert.ok(e.source.jsonPath.includes('resDetailTreatList[0]'))
   assert.equal(warnings.length, 0)
+})
+
+test('하이픈 세부 진료(resCodeName): 수술로 보이는 처치만 수술·처치명으로 인정, 물리치료·검사는 제외', () => {
+  const result = {
+    resBasicTreatList: [
+      { resTreatStartDate: '20260312', resHospitalName: '광주가상병원', resTreatType: '외래', resDiseaseCode: 'S33.5', resDiseaseName: '요추의 염좌 및 긴장', resVisitDays: 1, resDeductibleAmt: 43450 }
+    ],
+    resDetailTreatList: [
+      { resTreatStartDate: '20260312', resHospitalName: '광주가상병원', resCodeName: '물리치료', resTotalDosingdays: 5 },
+      { resTreatStartDate: '20260320', resHospitalName: '광주가상병원', resCodeName: '결장절제술', resTotalDosingdays: 5 }
+    ],
+    resPrescribeDrugList: [
+      { resTreatStartDate: '20260312', resHospitalName: '광주가상병원', resTreatType: '조제', resDrugName: '가상약 A' }
+    ]
+  }
+  const { events } = treatmentsFromHealthRecordResult(result, { requestId: 'h1' })
+  const detail = events.filter((e) => e.source.jsonPath.startsWith('resDetailTreatList'))
+  assert.equal(detail.length, 2)
+  assert.equal(detail[0].procedureName, null, '물리치료는 수술·처치명이 아니다(오탐 방지)')
+  assert.equal(detail[1].procedureName, '결장절제술')
+  // 명시 처치명(resOperationName)이 있으면 그쪽을 우선한다
+  const explicit = treatmentsFromHealthRecordResult({
+    resDetailTreatList: [{ resTreatStartDate: '20260601', resHospitalName: 'C병원', resCodeName: '물리치료', resOperationName: '결장절제술' }]
+  }).events[0]
+  assert.equal(explicit.procedureName, '결장절제술')
+  // 하이픈 기본 진료는 상병명·진료형태가 그대로 잡힌다
+  const basic = events.find((e) => e.source.jsonPath.startsWith('resBasicTreatList'))
+  assert.equal(basic.diagnosisName, '요추의 염좌 및 긴장')
+  assert.equal(basic.treatType, '외래')
+})
+
+test('하이픈 간편인증 결과 → 세부 진료 수술(resCodeName)이 수술비 담보 후보로 이어진다 (놓침 방지)', async () => {
+  const rules = await load('src/renderer/src/services/claim-finder/claimRules.ts')
+  const result = {
+    resBasicTreatList: [{ resTreatStartDate: '20260320', resHospitalName: '광주가상병원', resTreatType: '입원', resDiseaseName: '결장의 양성 신생물', resDeductibleAmt: 500000 }],
+    resDetailTreatList: [{ resTreatStartDate: '20260320', resHospitalName: '광주가상병원', resCodeName: '내시경적 용종절제술' }]
+  }
+  const { events } = treatmentsFromHealthRecordResult(result, { requestId: 'h2' })
+  const { contracts } = contractsFromVaultPolicies([
+    { id: 'p1', insurer: '삼성화재', policyDate: '2020-01-01', extracted: { coverages: [{ name: '질병수술비', amount: 1000000 }, { name: '질병입원일당', amount: 30000, perDay: true }] } }
+  ])
+  const res = rules.analyzeClaims({ treatments: events, contracts, verifications: [], claimHistory: [] })
+  const surg = res.candidates.filter((c) => c.category === 'surgery')
+  assert.equal(surg.length, 1, '세부 진료 수술명이 수술비 후보로 나와야 한다')
+  assert.equal(surg[0].coverageName, '질병수술비')
+  assert.equal(surg[0].status, 'NEED_DOCUMENTS')
+  assert.ok(surg[0].missingDocs.some((m) => m.code === 'SURGERY_PROOF'))
+  assert.ok(surg[0].sources.some((s) => s.kind === 'health_record_json' && s.jsonPath === 'resDetailTreatList[0]'))
+  // 입원일당 담보도 입원 진료에 붙는다
+  assert.ok(res.candidates.some((c) => c.category === 'hospitalization_daily'))
+})
+
+test('발굴 후보 보험사 표기 정리: 합쳐진 이름은 나누고 자리표시는 뺀다', () => {
+  assert.deepEqual(splitInsurerNames('삼성화재, 현대해상'), ['삼성화재', '현대해상'])
+  assert.deepEqual(splitInsurerNames('KB손해보험, KB손해보험'), ['KB손해보험'])
+  assert.deepEqual(splitInsurerNames('보유 보험(미지정)'), [])
+  assert.deepEqual(splitInsurerNames('보험사 미지정'), [])
+  assert.deepEqual(splitInsurerNames(''), [])
+  assert.deepEqual(splitInsurerNames(null), [])
 })
 
 test('날짜 없는/형식오류 레코드는 제외 + warning', () => {

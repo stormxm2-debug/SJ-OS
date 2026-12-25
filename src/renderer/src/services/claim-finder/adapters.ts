@@ -10,6 +10,7 @@
  */
 
 import type { Contract, Coverage, CoverageCategory, SourceRef, TreatmentEvent } from './claimRules'
+import { looksSurgery } from '../health-record/summarize'
 
 /** 안전한 숫자화(원 단위). 콤마/문자 제거. 실패 시 undefined. */
 const toNum = (v: unknown): number | undefined => {
@@ -67,6 +68,11 @@ const firstOf = (r: Record<string, unknown>, keys: string[]): unknown => {
   return undefined
 }
 
+/** 처치·수술명 필드(CODEF/공단 조회 결과). */
+const PROCEDURE_NAME_KEYS = ['resOperationName', 'resSurgeryName', 'resTreatMeaning']
+/** 세부 진료·치료(하이픈 mapHyphenResult 는 처치명을 resCodeName 으로 준다). */
+const DETAIL_PROCEDURE_KEYS = ['resCodeName']
+
 /** 건강기록 결과 → 진료 이벤트. fileHash(업로드 원본) 또는 요청 id를 provenance 로. */
 export function treatmentsFromHealthRecordResult(
   result: unknown,
@@ -94,7 +100,11 @@ export function treatmentsFromHealthRecordResult(
       }
       idx += 1
       const diagnosis = str(firstOf(r, ['resDiseaseName', 'resSickName', 'resDisease']))
-      const procedure = str(firstOf(r, ['resOperationName', 'resSurgeryName', 'resTreatMeaning']))
+      // 처치·수술명 — 명시 필드 우선. 세부 진료내역(resCodeName)은 하이픈 간편인증 결과의 처치명 자리라
+      // '수술로 보이는 이름'만 수술·처치명으로 인정한다(초음파·물리치료·검사 같은 단순 처치는 제외 → 수술 오탐 방지).
+      const explicitProcedure = str(firstOf(r, PROCEDURE_NAME_KEYS))
+      const detailName = str(firstOf(r, DETAIL_PROCEDURE_KEYS))
+      const procedure = explicitProcedure ?? (detailName && looksSurgery(detailName, '') ? detailName : undefined)
       const source: SourceRef = {
         kind: 'health_record_json',
         jsonPath: `${section.key}[${i}]`,
@@ -124,6 +134,25 @@ export function treatmentsFromHealthRecordResult(
   }
   if (events.length === 0) warnings.push('유효한 진료 이벤트가 없습니다(날짜 기준 전부 제외).')
   return { events, warnings }
+}
+
+/**
+ * 발굴 후보의 보험사 표기 정리 — 보장분석(수기)은 보유 보험사를 "삼성화재, 현대해상" 처럼 한 문자열로
+ * 합쳐 두고, 증권·보장분석에서 보험사를 못 읽으면 '보험사 미지정'/'보유 보험(미지정)' 자리표시를 쓴다.
+ * ③ 청구서 보험사 칸에 그대로 넣을 수 있게 쉼표로 나누고 자리표시는 뺀다.
+ */
+export function splitInsurerNames(raw: unknown): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const part of String(raw ?? '').split(/[,\n/]/)) {
+    const name = part.trim()
+    if (!name || /미지정/.test(name)) continue
+    const key = name.replace(/\s+/g, '')
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(name)
+  }
+  return out
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

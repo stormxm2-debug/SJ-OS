@@ -391,6 +391,49 @@ test('보험금 발굴 → 워크스페이스: 고객·보험사만 넣고 이�
   assert.equal(s.analysisGrandTotal, null)
 })
 
+test('보험금 발굴 → 청구서: 대표 진료 1건으로 사고일·병원·진단명·경위를 자동으로 채운다', () => {
+  mod.applyClaimFinderSelectionToWorkspace({
+    customer: { name: '김세종', phone: '010-9945-8675', birthDate: '1999-04-19' },
+    insurers: ['삼성화재'],
+    treatment: { date: '20250601', hospital: 'C병원', diagnosis: '대장암', procedure: '결장절제술', treatType: '외래' }
+  })
+  const b = mod.getClaimWorkspaceState().basicInfo
+  assert.equal(b.accidentDate, '2025-06-01', '사고(진료)일 — input[type=date] 형식 YYYY-MM-DD')
+  assert.equal(b.hospital, 'C병원')
+  assert.equal(b.diagnosis, '대장암')
+  assert.equal(b.detail, '2025.06.01 C병원 외래 진료 — 대장암 · 수술: 결장절제술')
+})
+
+test('보험금 발굴 진료값: 진단명이 없으면 수술명을 쓰고, 잘못된 날짜는 비운다', () => {
+  const f = mod.claimFinderTreatmentFields({ date: '20250231', hospital: 'C병원', procedure: '결장절제술' })
+  assert.equal(f.accidentDate, undefined, '달력에 없는 날짜는 채우지 않는다')
+  assert.equal(f.diagnosis, '결장절제술')
+  assert.equal(f.detail, 'C병원 — 결장절제술')
+  assert.deepEqual(mod.claimFinderTreatmentFields(null), {})
+  assert.equal(mod.isoDateFromYmd('20250601'), '2025-06-01')
+  assert.equal(mod.isoDateFromYmd('2025-06-01'), '2025-06-01')
+  assert.equal(mod.isoDateFromYmd('20251301'), '')
+})
+
+test('대표 진료 선택: 조건 확인 → 가능성 → 서류 필요 순, 같은 진료에 여러 담보가 붙어도 하나', () => {
+  const events = [
+    { id: 't1', date: '20250601', institution: 'A병원', diagnosisName: '위염' },
+    { id: 't2', date: '20250701', institution: 'B병원', diagnosisName: '대장암' }
+  ]
+  const candidates = [
+    { status: 'NEED_DOCUMENTS', treatmentEventIds: ['t1'] },
+    { status: 'POTENTIAL', treatmentEventIds: ['t2'] },
+    { status: 'POTENTIAL', treatmentEventIds: ['t2'] },
+    { status: 'CONFIRMED_CONDITIONS', treatmentEventIds: ['t2'] }
+  ]
+  assert.equal(mod.representativeClaimTreatment(candidates, events).id, 't2')
+  assert.equal(mod.representativeClaimTreatment(candidates.slice(0, 2), events).id, 't2')
+  assert.equal(mod.representativeClaimTreatment(candidates.slice(0, 1), events).id, 't1')
+  assert.equal(mod.representativeClaimTreatment([], events), null)
+  assert.equal(mod.representativeClaimTreatment(candidates, []), null)
+  assert.equal(mod.representativeClaimTreatment([{ status: 'POTENTIAL', treatmentEventIds: ['없는id'] }], events), null)
+})
+
 test('보험금 발굴(직접 입력 이름) → 워크스페이스: manualName 도 반영한다', () => {
   mod.applyClaimFinderSelectionToWorkspace({ manualName: '홍길동', insurers: [] })
   const s = mod.getClaimWorkspaceState()

@@ -598,22 +598,118 @@ export function applyAssistantResultToWorkspace(input: AssistantClaimBridgeInput
 
 // ── 보험금 발굴 → 청구비서·③ 청구서로 넘기기 ───────────────────────────────────
 
+/** 보험금 발굴이 찾은 대표 진료 1건 — ③ 청구서 기본값(사고일·병원·진단명·경위) 자동 채움에 쓴다. */
+export interface ClaimFinderTreatmentInfo {
+  /** 진료일 YYYYMMDD 또는 YYYY-MM-DD */
+  date?: string | null
+  hospital?: string | null
+  diagnosis?: string | null
+  procedure?: string | null
+  treatType?: string | null
+}
+
+/** YYYYMMDD·YYYY-MM-DD → YYYY-MM-DD (달력에 없는 날짜는 빈 문자열). */
+export function isoDateFromYmd(v: unknown): string {
+  const d = String(v ?? '').replace(/\D/g, '')
+  if (d.length !== 8) return ''
+  const y = Number(d.slice(0, 4))
+  const m = Number(d.slice(4, 6))
+  const day = Number(d.slice(6, 8))
+  if (m < 1 || m > 12 || day < 1 || day > 31) return ''
+  const dt = new Date(Date.UTC(y, m - 1, day))
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== day) return ''
+  return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`
+}
+
+/**
+ * 발굴한 진료 1건 → ③ 청구서 기본값. 값이 없는 칸은 건드리지 않는다.
+ * 경위는 "2025.06.01 C병원 외래 진료 — 대장암 · 수술: 결장절제술" 꼴로 확인된 사실만 적는다.
+ */
+export function claimFinderTreatmentFields(t?: ClaimFinderTreatmentInfo | null): Partial<ClaimWorkspaceBasicInfo> {
+  if (!t) return {}
+  const out: Partial<ClaimWorkspaceBasicInfo> = {}
+  const iso = isoDateFromYmd(t.date)
+  if (iso) out.accidentDate = iso
+  const hospital = String(t.hospital ?? '').trim().normalize('NFC')
+  if (hospital) out.hospital = hospital
+  const diagnosis = String(t.diagnosis ?? '').trim().normalize('NFC')
+  const procedure = String(t.procedure ?? '').trim().normalize('NFC')
+  const primary = diagnosis || procedure
+  if (primary) out.diagnosis = primary
+  const treatType = String(t.treatType ?? '').trim().normalize('NFC')
+  const head: string[] = []
+  if (iso) head.push(iso.replace(/-/g, '.'))
+  if (hospital) head.push(hospital)
+  if (treatType) head.push(`${treatType} 진료`)
+  let detail = head.join(' ')
+  if (primary) detail = detail ? `${detail} — ${primary}` : primary
+  if (procedure && procedure !== primary) detail += `${detail ? ' ' : ''}· 수술: ${procedure}`
+  if (detail.trim()) out.detail = detail.trim()
+  return out
+}
+
+export interface ClaimFinderBridgeCandidateLike {
+  status?: string
+  treatmentEventIds?: string[]
+}
+export interface ClaimFinderBridgeEventLike {
+  id: string
+  date?: string
+  institution?: string
+  treatType?: string
+  diagnosisName?: string | null
+  procedureName?: string | null
+}
+
+const CLAIM_FINDER_BRIDGE_STATUS_ORDER = ['CONFIRMED_CONDITIONS', 'POTENTIAL', 'NEED_DOCUMENTS', 'ALREADY_PAID', 'EXCLUDED']
+
+/**
+ * 발굴 후보 중 '지금 청구할 대표 진료 1건'을 고른다 — 조건 확인 → 가능성 → 서류 필요 순.
+ * 같은 진료에 여러 담보 후보가 붙어도 진료 이벤트 하나만 돌려준다. 없으면 null.
+ */
+export function representativeClaimTreatment(
+  candidates: ClaimFinderBridgeCandidateLike[] | null | undefined,
+  events: ClaimFinderBridgeEventLike[] | null | undefined
+): ClaimFinderBridgeEventLike | null {
+  const list = Array.isArray(candidates) ? candidates : []
+  const byId = new Map((Array.isArray(events) ? events : []).map((e) => [e.id, e]))
+  const pick = (c: ClaimFinderBridgeCandidateLike | null | undefined): ClaimFinderBridgeEventLike | null => {
+    const id = Array.isArray(c?.treatmentEventIds) ? c!.treatmentEventIds![0] : undefined
+    return id ? (byId.get(id) ?? null) : null
+  }
+  for (const status of CLAIM_FINDER_BRIDGE_STATUS_ORDER) {
+    for (const c of list) {
+      if (c?.status !== status) continue
+      const ev = pick(c)
+      if (ev) return ev
+    }
+  }
+  for (const c of list) {
+    const ev = pick(c)
+    if (ev) return ev
+  }
+  return null
+}
+
 export interface ClaimFinderBridgeInput {
   customer?: AssistantClaimCustomerLike | null
   /** 고객 목록에 없는 이름(직접 입력)으로 발굴한 경우 */
   manualName?: string | null
   /** 발굴 결과(검토 후보)에서 나온 보험사 이름들 — 중복은 정규화 키로 합친다. */
   insurers?: string[] | null
+  /** 발굴한 대표 진료 1건 — 있으면 ③ 청구서 사고일·병원·진단명·경위를 자동으로 채운다. */
+  treatment?: ClaimFinderTreatmentInfo | null
 }
 
 /**
- * 보험금 발굴 결과의 고객·보험사를 ③ 청구서 작업 공간에 반영한다.
+ * 보험금 발굴 결과의 고객·보험사·대표 진료를 ③ 청구서 작업 공간에 반영한다.
  * 발굴은 새 사건 기준이므로 이전 분석(서류·판독결과·예상금액)과 이전 입력은 비우고,
- * 고객 신상 정보와 고른 보험사만 남긴다(주민 뒷자리는 메모리 전용).
+ * 고객 신상 정보·고른 보험사·발굴한 진료 1건의 사고일/병원/진단명/경위만 채운다(주민 뒷자리는 메모리 전용).
  * (단계 이동은 호출하는 쪽에서 setClaimWorkspaceStep / requestClaimFormTab 로 정한다)
  */
 export function applyClaimFinderSelectionToWorkspace(input: ClaimFinderBridgeInput): void {
   const fresh = createInitialClaimWorkspace()
+  const treat = claimFinderTreatmentFields(input.treatment)
   const name = (String(input.customer?.name ?? '').trim() || String(input.manualName ?? '').trim()).normalize('NFC')
   const phone = String(input.customer?.phone ?? '').trim().normalize('NFC')
   const birth = birthDateFromCustomer(input.customer)
@@ -634,7 +730,8 @@ export function applyClaimFinderSelectionToWorkspace(input: ClaimFinderBridgeInp
       insuredPhone: phone,
       insuredBirth: birth,
       accountHolder: name,
-      custQuery: name
+      custQuery: name,
+      ...treat
     },
     rrnBack: rrnBackFromCustomer(input.customer),
     // 서명·동의 설정은 사용자가 이미 해 둔 값을 유지하려고 건드리지 않으나, 이전 분석의 서류·판독결과는 이 사건의 것이 아니므로 비운다.
