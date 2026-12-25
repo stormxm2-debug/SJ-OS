@@ -253,6 +253,15 @@ export default function HiraAuthPage(): JSX.Element {
       setCooldown(Math.ceil(HYPHEN_CONFIRM_INTERVAL_MS / 1000))
       return
     }
+    // 앞서 보낸 확인이 서버에서 아직 진행 중 — 하이픈을 부르지 않았으므로 확인 횟수에서 뺀다.
+    if (res.code === 'CONFIRM_IN_PROGRESS') {
+      setConfirmAttempts((n) => Math.max(0, n - 1))
+      setNotice(res.error ?? '인증 결과를 확인하는 중이에요. 잠시 후 다시 눌러 주세요.')
+      setCooldown(Math.ceil(HYPHEN_CONFIRM_INTERVAL_MS / 1000))
+      return
+    }
+    // 서버 횟수가 먼저 찼으면 화면도 맞춰 [인증 요청부터 다시 하기]를 보여 준다.
+    if (res.code === 'TOO_MANY') setConfirmAttempts(MAX_HYPHEN_CONFIRM_ATTEMPTS)
     if (res.code === 'HYPHEN_NOT_CONFIGURED') {
       setConfigured(false)
       setFallbackOpen(true)
