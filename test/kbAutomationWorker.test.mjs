@@ -971,7 +971,7 @@ const SIGN_ROW = {
   signer_name: '홍길동',
   agreed_items: [1, 4, 9],
   signature_png: 'data:image/png;base64,iVBORw0KGgo=',
-  signed_at: '2026-12-23T05:00:00Z'
+  signed_at: '2026-12-24T00:00:00Z'
 }
 /** 테이블별로 정해 둔 응답을 돌려주는 가짜 클라이언트 */
 const tableClient = (results) => {
@@ -1013,6 +1013,15 @@ test('fetchPreConsent — 일괄 서명 [1..12]는 KB·롯데 어느 보험사 �
   // 1~12 밖의 번호·빈 동의는 여전히 쓸 수 없다
   const bad = tableClient({ customer_registrations: { data: [{ consent_faxed_at: null }], error: null }, registration_pre_consents: { data: [{ ...SIGN_ROW, agreed_items: [1, 13] }], error: null } }).client
   assert.equal((await signSj(bad).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' }, 'KB손해')).status, 'invalid')
+})
+
+test('오늘(한국시간) 받은 서명만 쓴다 — 지난 서명은 동의서 발급일과 어긋나 다시 받는다', async () => {
+  // 지금 = 한국시간 12/24 10:00
+  assert.equal((await lookupWith({ ...SIGN_ROW, signed_at: '2026-12-23T15:00:00Z' })).status, 'ok', '한국시간 24일 0시')
+  const old = await lookupWith({ ...SIGN_ROW, signed_at: '2026-12-23T14:59:59Z' })
+  assert.deepEqual(old, { status: 'old', signedOn: '12/23' })
+  assert.match(mod.consentHoldReason(old), /서명한 날\(12\/23\).*다시 서명.*\[서명 지우고 다시 받기\]/)
+  assert.equal((await lookupWith({ ...SIGN_ROW, signed_at: '2025-12-24T00:00:00Z' })).status, 'old', '작년 같은 날')
 })
 
 test('서명이 준비된 요청만 진행하고, 나머지는 이유와 함께 보류한다', () => {

@@ -21,7 +21,8 @@ const FAIL_TEXT: Record<string, string> = {
   busy: '동의서 창이 응답하지 않습니다',
   'no-focus': '동의서 창을 앞으로 가져오지 못했습니다(화면 잠금이거나 다른 창을 쓰는 중)',
   'no-dialog': '동의서 창에서 [저장] 창이 열리지 않았습니다',
-  'not-pdf': '[저장] 창의 파일 형식이 PDF 가 아닙니다',
+  'not-pdf': '[저장] 창에서 PDF 형식을 고르지 못했습니다',
+  'not-pdf-file': '저장된 파일이 PDF 가 아닙니다. 파일 형식을 PDF 로 바꿔야 합니다',
   layout: '[저장] 창의 모양이 예상과 다릅니다',
   'no-path': '[저장] 창에 저장 경로를 넣지 못했습니다',
   'no-file': '[확인]을 눌렀지만 파일이 생기지 않았습니다',
@@ -115,7 +116,12 @@ export async function startOzAutoSave(opts: OzAutoSaveOptions): Promise<OzAutoSa
     else if (word === 'SAVED') {
       saved = true
       closed = detail === 'closed'
-    } else if (word === 'FAIL') failCode = detail || 'unknown'
+    } else if (word === 'FAIL') {
+      failCode = detail || 'unknown'
+      // 저장 창의 형식 목록(고객 정보 아님) — 어떤 형식이 있었는지 알아야 다음에 맞출 수 있다.
+      const lists = line.trim().split(/\s+/).slice(2).join(' ')
+      if (lists) logger.info(`저장 창의 목록: ${lists.replace(/\\u([0-9a-f]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)))}`)
+    }
     changed()
   })
   const kill = (): void => {

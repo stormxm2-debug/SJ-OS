@@ -3,7 +3,7 @@ import { basename, join, resolve } from 'node:path'
 import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName'
 import { registrationInsurerTag } from '../../../src/shared/insurance/registrationInsurerRegistry'
 import { registrationConsentFaxForInsurer } from '../../../src/shared/insurance/registrationConsentFax'
-import type { PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
+import { isSignedToday, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import { describeConfig, loadConfig, loadDotEnvFile, type WorkerConfig } from './config'
 import { describeInsurer, enabledInsurers, InsurersConfigInvalidError, type InsurerRuntimeConfig } from './insurerConfig'
 import { createLogger, maskName, maskSensitive, type Logger } from './logger'
@@ -234,6 +234,10 @@ async function processRegistration(
         return r ? r.code : null
       },
       beforeSubmit: async (rawPdfPath: string) => {
+        // 처리하는 동안 자정을 넘기면 동의서 발급일과 서명한 날이 달라진다.
+        if (!isSignedToday(consent.signedAt)) {
+          throw new Error('처리하는 동안 날짜가 바뀌었습니다. SJ 앱에서 [서명 지우고 다시 받기]로 다시 서명받은 뒤 워커를 다시 켜 주세요.')
+        }
         // 최종 제출 전에 보험사 슬롯을 채운 동의서 PDF 를 먼저 만들어 검증한다.
         const outName = `${insurer.name}고객등록동의서_${sanitizeFilenamePart(reg.customerName)}_${timestampForFile()}${cfg.dryRun ? '_DRYRUN' : ''}.pdf`
         stampedPath = join(cfg.outDir, outName)

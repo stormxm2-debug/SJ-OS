@@ -32,6 +32,8 @@ import {
 import {
   agreedItemsForInsurer,
   isAllAgreedForInsurer,
+  isSignedToday,
+  signedDayLabel,
   type PreConsent
 } from '@renderer/services/insurance-claim/registrationPreConsent'
 import { deletePreConsent, loadPreConsent, markConsentFaxed } from '@renderer/services/commercial/registrationPreConsentService'
@@ -389,6 +391,12 @@ export default function KbRegistrationConsentPanel({
             PC에서는 마우스, 휴대폰에서는 손가락으로 서명합니다.
           </p>
         )}
+        {preConsent && !isSignedToday(preConsent.signedAt) ? (
+          <p className="mt-2 rounded-lg bg-[#fef3c7] px-2.5 py-2 text-[12px] font-semibold text-[#92400e]">
+            ⚠ 서명한 날({signedDayLabel(preConsent.signedAt)})이 오늘과 다릅니다. 오늘 발급하는 동의서와 작성일이 어긋나 자동 처리가 멈춰
+            있습니다. 아래 [서명 지우고 다시 받기]로 오늘 다시 서명받아 주세요.
+          </p>
+        ) : null}
         {preConsentNotice ? (
           <p className="mt-2 rounded-lg bg-[#fef3c7] px-2.5 py-2 text-[12px] font-semibold text-[#92400e]">{preConsentNotice}</p>
         ) : null}

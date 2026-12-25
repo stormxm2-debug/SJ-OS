@@ -13,6 +13,8 @@ import {
 import { normalizeKoreanPhoneNumber } from '../../../src/shared/phone'
 import {
   checkPreConsentRow,
+  isSignedToday,
+  signedDayLabel,
   type PreConsent
 } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
@@ -85,10 +87,11 @@ export interface OtpRow {
   staff_id?: string | null
 }
 
-/** 고객 서명 조회 결과 — none: 아직 안 받음 · faxed: 팩스 접수 후 KB 승인 대기 · invalid: 쓸 수 없거나 조회 실패 */
+/** 고객 서명 조회 결과 — none: 아직 안 받음 · old: 오늘 받은 서명이 아님 · faxed: 팩스 접수 후 KB 승인 대기 · invalid: 쓸 수 없거나 조회 실패 */
 export type PreConsentLookup =
   | { status: 'ok'; consent: PreConsent }
   | { status: 'none' }
+  | { status: 'old'; signedOn: string }
   | { status: 'faxed' }
   | { status: 'invalid'; reason: string }
 
@@ -97,6 +100,12 @@ export function consentHoldReason(lookup: PreConsentLookup, insurerName = 'KB'):
   if (lookup.status === 'ok') return null
   if (lookup.status === 'faxed') return `동의서 팩스 접수 완료 — ${insurerName} 승인을 기다리는 중입니다.`
   if (lookup.status === 'none') return '고객 서명 대기 — SJ 앱에서 서명을 받으면 바로 진행합니다.'
+  if (lookup.status === 'old') {
+    return (
+      `서명한 날(${lookup.signedOn})이 오늘과 달라 다시 서명받아야 합니다(동의서 발급일과 작성일이 어긋남). ` +
+      'SJ 앱 고객등록 관리에서 [서명 지우고 다시 받기]를 눌러 오늘 서명을 받으면 바로 진행합니다.'
+    )
+  }
   return `${lookup.reason} 서명을 확인할 때까지 보류합니다.`
 }
 
@@ -499,7 +508,9 @@ export function createSjClient(deps: SjClientDeps) {
       const row = (data as Record<string, unknown>[] | null)?.[0]
       if (!row) return { status: 'none' }
       const checked = checkPreConsentRow(row, reg.customerName)
-      return checked.ok ? { status: 'ok', consent: checked.consent } : { status: 'invalid', reason: checked.reason }
+      if (!checked.ok) return { status: 'invalid', reason: checked.reason }
+      const { consent } = checked
+      return isSignedToday(consent.signedAt, now()) ? { status: 'ok', consent } : { status: 'old', signedOn: signedDayLabel(consent.signedAt) }
     },
 
     /**

@@ -1,5 +1,6 @@
 import { REGISTRATION_CONSENT_SLOTS, registrationConsentSlotsFor } from './registrationConsentDefaults'
 import type { ClaimFormTemplateSlot } from './claimFormFill'
+import { kstDayKey } from '../schedule/calendarMonth'
 
 /**
  * 손해보험 고객등록 서명 — 직원 휴대폰·PC의 SJ 앱에서 받은 **일괄** 고객 서명과 동의 항목.
@@ -123,6 +124,20 @@ const normName = (s: string | null | undefined): string => String(s ?? '').norma
 export function isSameSigner(signerName: string | null | undefined, customerName: string | null | undefined): boolean {
   const a = normName(signerName)
   return a !== '' && a === normName(customerName)
+}
+
+/**
+ * 서명한 날(한국시간)이 오늘인지. 보험사 동의서는 처리하는 날 발급되고 작성일에는 서명한 날을 적으므로,
+ * 하루라도 지난 서명을 쓰면 발급일보다 앞선 작성일이 찍힌다 — 그때는 다시 서명받는다.
+ */
+export function isSignedToday(signedAt: string | null | undefined, now: Date = new Date()): boolean {
+  const day = kstDayKey(String(signedAt ?? ''))
+  return day !== '' && day === kstDayKey(now)
+}
+
+/** 안내용 서명일 'MM/DD'(한국시간). */
+export function signedDayLabel(signedAt: string): string {
+  return kstDayKey(signedAt).slice(5).replace('-', '/')
 }
 
 export type PreConsentCheck = { ok: true; consent: PreConsent } | { ok: false; reason: string }
