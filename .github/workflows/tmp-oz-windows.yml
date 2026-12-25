@@ -1,0 +1,22 @@
+# 임시 시험 — 동의서 자동 저장 도구를 실제 윈도우에서 확인한다. 병합 전에 지운다.
+name: 임시 - 동의서 자동 저장 윈도우 시험
+on:
+  push:
+    branches: [claude/laughing-tesla-bznjit]
+    paths: ['tmp-oz/**', '.github/workflows/tmp-oz-windows.yml', 'workers/kb-automation/scripts/oz-save.ps1', 'workers/kb-automation/src/ozAutoSave.ts']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-package-lock --ignore-scripts=false esbuild@0.21.5 --prefix tmp-oz/deps
+      - shell: bash
+        run: |
+          mkdir -p node_modules && cp -r tmp-oz/deps/node_modules/. node_modules/
+          gcc -municode -mwindows -finput-charset=UTF-8 -o tmp-oz/viewer.exe tmp-oz/viewer.c -lshell32
+      - run: node tmp-oz/run.mjs
