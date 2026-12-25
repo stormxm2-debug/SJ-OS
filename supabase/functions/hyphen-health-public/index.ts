@@ -10,15 +10,15 @@
 //  - info     (공개): { r, t } → { customerName, periodMonths, expiresAt, configured }
 //  - consent  (공개): { r, t } → STEP 1 동의 즉시 status='consented'·consent_at 기록 + 담당 설계사 실시간 알림(멱등)
 //  - start    (공개): { r, t, name, ssn1, ssn2, mobileNo, step } → 하이픈 POST /in0165001213 1차(간편인증 요청)
-//             → two_way 에 step_data 만 임시 보관 → { ok, stepData }
-//  - confirm  (공개): 같은 입력 + (step_data) → 같은 API 2차(승인 확인) → CODEF 호환 result 정규화
+//             → two_way 에 { step_data, userTrNo } 임시 보관 → { ok, stepData }
+//  - confirm  (공개): 같은 입력 + (step_data) → 같은 API 2차(승인 확인, 1차 user-tr-no 재사용) → CODEF 호환 result 정규화
 //             → 새 행 provider='hyphen' · product='hira:medical-history' · status='completed' 저장
 //             → 링크 잠금 · two_way 제거 · 담당 설계사 알림 → { ok, requestId, count, dxCount }
 //
 // 보안:
 //  - 하이픈 키는 Deno.env 의 HYPHEN_USER_ID · HYPHEN_HKEY (선택 HYPHEN_USE_TESTBED) 만 사용한다. 코드·로그·DB에 절대 남기지 않는다.
 //  - 성명·주민등록번호(ssn1/ssn2)·휴대폰번호는 하이픈 요청 본문에만 쓰고 DB·로그·에러 메시지에 남기지 않는다.
-//    two_way 에는 세션인증값(step_data)만 임시 보관하고, 완료·실패 잠금 시 지운다.
+//    two_way 에는 세션인증값(step_data)과 거래고유번호(userTrNo)만 임시 보관하고, 완료·실패 잠금 시 지운다.
 //  - 토큰은 24바이트 랜덤, DB에는 sha256(`${id}:${token}`) 해시만. 24시간 만료 · 성공 시 1회 잠금.
 //  - 로그에는 건수·오류 코드만 남기고 고객명·토큰·주민번호·휴대폰·입력 본문은 남기지 않는다.
 //
@@ -46,16 +46,19 @@ import {
   hyphenConfigError,
   hyphenCounts,
   hyphenHeaders,
+  hyphenLogMeta,
   hyphenNotifyMessage,
   isUuid,
   issueLinkToken,
   mapHyphenResult,
   normalizeName,
   periodRange,
+  reuseUserTrNo,
   sanitizeOrigin,
   sha256Hex,
   validateHyphenInput
 } from './rules.ts'
+import type { HyphenCallResult } from './rules.ts'
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -119,8 +122,8 @@ interface LinkRow {
   link_used_at: string | null
 }
 
-/** 하이픈 1차/2차 호출 — 응답 JSON 을 돌려준다(실패 시 null). 요청·응답 본문은 로그하지 않는다. */
-async function callHyphen(body: Record<string, unknown>, userTrNo: string): Promise<{ ok: boolean; status: number; payload: unknown }> {
+/** 하이픈 1차/2차 호출 — 응답 메타·JSON 만 돌려준다(원문 본문·키는 로그·저장하지 않는다). */
+async function callHyphen(body: Record<string, unknown>, userTrNo: string): Promise<HyphenCallResult> {
   const userId = (Deno.env.get('HYPHEN_USER_ID') ?? '').trim()
   const hkey = (Deno.env.get('HYPHEN_HKEY') ?? '').trim()
   const tb = (Deno.env.get('HYPHEN_USE_TESTBED') ?? '').trim().toUpperCase()
@@ -131,10 +134,29 @@ async function callHyphen(body: Record<string, unknown>, userTrNo: string): Prom
       headers: hyphenHeaders({ userId, hkey, userTrNo, useTestbed }),
       body: JSON.stringify(body)
     })
-    const payload = await res.json().catch(() => null)
-    return { ok: res.ok, status: res.status, payload }
+    const contentType = (res.headers.get('content-type') ?? '').trim().toLowerCase()
+    const text = await res.text().catch(() => '')
+    let payload: unknown = null
+    let isJson = false
+    let jsonError = ''
+    if (!text.trim()) {
+      jsonError = 'EMPTY_BODY'
+    } else if (contentType.includes('html')) {
+      jsonError = 'INVALID_JSON'
+    } else {
+      try {
+        payload = JSON.parse(text)
+        isJson = true
+      } catch {
+        // JSON.parse 오류 문구에는 응답 본문 일부가 들어갈 수 있어 그대로 남기지 않는다.
+        payload = null
+        isJson = false
+        jsonError = 'INVALID_JSON'
+      }
+    }
+    return { ok: res.ok, status: res.status, contentType, isJson, jsonError, payload }
   } catch {
-    return { ok: false, status: 0, payload: null }
+    return { ok: false, status: 0, contentType: '', isJson: false, jsonError: 'NETWORK', payload: null }
   }
 }
 
@@ -287,8 +309,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!v.ok) return json({ ok: false, code: 'INPUT_INVALID', error: v.error }, 400)
     const input = v.value
     const { sdate, edate } = periodRange(Date.now(), periodMonths)
-    // 거래고유번호 — 고객사(우리)가 요청마다 발급하는 UUID
-    const userTrNo = crypto.randomUUID()
 
     // ── 2) 1차: 간편인증 요청 ───────────────────────────────────────────────
     if (mode === 'start') {
@@ -298,17 +318,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
           429
         )
       }
+      // 거래고유번호 — 1차에서 발급해 two_way 에 저장하고, 2차(confirm)는 같은 값을 재사용한다.
+      const userTrNo = crypto.randomUUID()
       const call = await callHyphen(buildHyphenBody({ ...input, sdate, edate }), userTrNo)
-      const cls = classifyHyphenStart(call.payload)
+      const cls = classifyHyphenStart(call)
       const nextMeta = { ...meta, kind: 'medical-history', consent: true, startCount: Number(meta.startCount ?? 0) + 1 }
       if (cls.kind !== 'ok') {
         await admin.from('health_record_requests').update({ request_meta: nextMeta }).eq('id', id)
-        console.error('[hyphen] start failed', { code: cls.code })
+        console.error('[hyphen] start failed', hyphenLogMeta(call, cls.code, cls.errCd))
         return json({ ok: false, code: cls.code, error: cls.message }, 502)
       }
       const upd = await admin
         .from('health_record_requests')
-        .update({ request_meta: nextMeta, two_way: { step_data: cls.stepData } })
+        .update({ request_meta: nextMeta, two_way: { step_data: cls.stepData, userTrNo } })
         .eq('id', id)
       if (upd.error) {
         console.error('[hyphen] start save failed', { code: upd.error.code ?? '' })
@@ -323,13 +345,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (!stepData) {
       return json({ ok: false, code: 'NO_STEP', error: '인증 요청이 없어요. [인증 요청]을 먼저 눌러 주세요.' }, 400)
     }
+    // 1차 호출의 user-tr-no 재사용 — 저장된 값이 없거나 형식이 이상할 때만 새 UUID 를 만든다.
+    const userTrNo = reuseUserTrNo(row.two_way)
     const call = await callHyphen(buildHyphenBody({ ...input, sdate, edate, stepData }), userTrNo)
-    if (!call.payload) {
-      return json({ ok: false, code: 'WAITING', error: '아직 인증이 확인되지 않았어요. 잠시 후 다시 눌러 주세요.' }, 200)
-    }
-    const cls = classifyHyphenResult(call.payload)
+    const cls = classifyHyphenResult(call)
     if (cls.kind === 'waiting') {
       return json({ ok: false, code: 'WAITING', error: cls.message }, 200)
+    }
+    if (cls.kind === 'error') {
+      console.error('[hyphen] confirm failed', hyphenLogMeta(call, cls.code, cls.errCd))
+      return json({ ok: false, code: cls.code, error: cls.message }, 502)
     }
 
     const nowIso = new Date().toISOString()
@@ -375,7 +400,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (ins.error || !resultId) {
       await admin
         .from('health_record_requests')
-        .update({ status: 'consented', link_used_at: null, two_way: { step_data: stepData }, request_meta: meta })
+        .update({ status: 'consented', link_used_at: null, two_way: { step_data: stepData, userTrNo }, request_meta: meta })
         .eq('id', id)
       console.error('[hyphen] result insert failed', { code: ins.error?.code ?? '' })
       return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
