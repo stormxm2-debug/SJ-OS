@@ -367,7 +367,21 @@ test('planMapper: 간편(3.x.5) 검색어·고지기간 · referral/unknown 자�
 
   assert.equal(lookbackYearsFromCode('3.10.5'), 10)
   assert.equal(lookbackYearsFromCode('3.1.5'), 1)
+  assert.equal(lookbackYearsFromCode('3.0.5'), 0)
   assert.equal(lookbackYearsFromCode(null), null)
+  const p305 = buildLookupProfiles({ underwritingType: 'simplified', recommendedPlan: '3.0.5', simplifiedCode: '3.0.5', requestedPlans: ['driver'] })
+  assert.equal(p305[0].lookbackYears, 0)
+  assert.equal(p305[0].lookupRecommended, true)
+  assert.ok(p305[0].notes.some((n) => n.includes('입원·수술 문항 없음')))
+
+  // 3.0.5 페이로드도 검증을 통과한다
+  const parsed305 = parseWorkerInput(makePayload({
+    recommendedPlan: '3.0.5',
+    simplifiedCode: '3.0.5',
+    lookback: { recentMonths: 3, historyYears: 0, majorYears: 5 }
+  }))
+  assert.equal(parsed305.uwClass.simplifiedCode, '3.0.5')
+  assert.equal(parsed305.uwClass.lookback.historyYears, 0)
   const p3105 = buildLookupProfiles({ underwritingType: 'simplified', recommendedPlan: '3.10.5', simplifiedCode: '3.10.5', requestedPlans: ['nursing'] })
   assert.equal(p3105[0].searchKeyword, '간병보험 간편')
   assert.equal(p3105[0].lookbackYears, 10)

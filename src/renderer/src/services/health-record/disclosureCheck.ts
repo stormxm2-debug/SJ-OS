@@ -135,7 +135,8 @@ export function buildDisclosureReport(records: CareRecord[], today = new Date())
     groups.set(k, [...(groups.get(k) ?? []), r])
   }
   for (const [, list] of groups) {
-    const latest = list[0]
+    // 서열과 무관하게 그 질환의 가장 최근 진료일을 대표 날짜로 쓴다(분류기 단계 판정에 쓰임).
+    const latest = [...list].sort((a, b) => b.date.localeCompare(a.date))[0]
     const visitDays = new Set(list.map((r) => r.date)).size
     const totalMed = list.reduce((s, r) => s + medDays(r), 0)
     if (visitDays >= 7) q5y.push(hit(latest, 'need', `같은 질환 치료 ${visitDays}회(7일 이상)`, 'q5y-visit'))

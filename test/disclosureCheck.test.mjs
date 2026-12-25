@@ -51,3 +51,28 @@ test('1년 이내 검사 기록은 확인 필요, 날짜 미확인은 집계에�
   assert.equal(r.undatedCount, 1)
   assert.deepEqual(r.questions.map((x) => x.status), ['none', 'none', 'none', 'none'])
 })
+
+test('경계값: 청약일 기준 3개월·1년·5년 전일(양 끝 포함)은 문항에 들어가고, 하루 전은 빠진다', () => {
+  // today = 2026-12-10 → 3개월 전 = 2026-09-10, 1년 전 = 2025-12-10, 5년 전 = 2021-12-10
+  assert.equal(q(mod.buildDisclosureReport([rec({ date: '20260910' })], today), 'q3m').status, 'check')
+  assert.equal(q(mod.buildDisclosureReport([rec({ date: '20260909' })], today), 'q3m').status, 'none')
+  assert.equal(q(mod.buildDisclosureReport([rec({ date: '20251210', procedures: ['내시경'] })], today), 'q1y').status, 'check')
+  assert.equal(q(mod.buildDisclosureReport([rec({ date: '20251209', procedures: ['내시경'] })], today), 'q1y').status, 'none')
+  assert.equal(q(mod.buildDisclosureReport([rec({ date: '20211210', kind: '입원', admissionDays: 3 })], today), 'q5y').status, 'need')
+  assert.equal(q(mod.buildDisclosureReport([rec({ date: '20211209', kind: '입원', admissionDays: 3 })], today), 'q5y').status, 'none')
+})
+
+test('같은 질환 묶음의 대표 날짜는 입력 순서와 무관하게 가장 최근 진료일', () => {
+  const list = [
+    rec({ key: 'a', date: '20230601', code: 'M54.5', disease: '요통' }),
+    rec({ key: 'b', date: '20250301', code: 'M54.5', disease: '요통' }),
+    rec({ key: 'c', date: '20240101', code: 'M54.5', disease: '요통' }),
+    rec({ key: 'd', date: '20230401', code: 'M54.5', disease: '요통' }),
+    rec({ key: 'e', date: '20241001', code: 'M54.5', disease: '요통' }),
+    rec({ key: 'f', date: '20230501', code: 'M54.5', disease: '요통' }),
+    rec({ key: 'g', date: '20230901', code: 'M54.5', disease: '요통' })
+  ]
+  const hit = q(mod.buildDisclosureReport(list, today), 'q5y').hits[0]
+  assert.equal(hit.date, '20250301')
+  assert.match(hit.reason, /7회/)
+})

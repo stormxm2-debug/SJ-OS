@@ -20,7 +20,7 @@ interface Props {
   requestId?: string
   period: CarePeriod
   /** 결과 탭별 표시 영역. 한 번만 마운트되고 표시만 바뀌므로 청구 상태·검색·선택·기준 조회 상태가 탭 전환에 유지된다. */
-  mode: 'summary' | 'claims' | 'review'
+  mode: 'summary' | 'claims' | 'uw' | 'review'
   onContextChange: (context: HrUnderwritingContext) => void
   /** 기준 조회 상태(표시용 메타데이터). AI 패널이 기준 미확인·부분 실패를 안내하는 데만 쓴다. */
   onGuideStatusChange?: (status: GuideLoadStatus) => void
@@ -164,6 +164,9 @@ export default function HealthRecordWorkspace({ result, requestId, period, mode,
     if (!ready || saving || loading || !unclaimedRows.length) return
     if (!printCareRecords(unclaimedRows, statusOf, `${periodLabel} · 미청구만 · 기준일 ${dateLabel(localYmd())}`)) setError('출력 창을 열지 못했습니다. 팝업 허용 여부를 확인하세요.')
   }
+  // 건강체·간편(3.x.5) 자동 분류 탭 — 분류 카드는 ResultReport 가 그리고, 여기서는 아무것도 그리지 않는다(마운트·상태는 유지).
+  if (mode === 'uw') return <></>
+
   if (mode === 'summary') {
     // 핵심 숫자 3개 — 아래 최근 진료 목록과 같은 기간·같은 기록(rows)으로 계산. 미청구 수는 청구 관리 탭에만 둔다.
     const k = careKpis(rows)

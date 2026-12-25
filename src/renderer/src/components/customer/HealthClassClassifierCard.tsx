@@ -3,6 +3,7 @@ import { Brain, Check, Copy, AlertTriangle, ChevronDown, ListChecks } from 'luci
 import {
   UW_CHECKLIST_ITEMS,
   UW_CLASS_CAUTION,
+  buildUwClassSummaryText,
   classifyUnderwriting,
   toUwClassWorkerJson,
   type UwChecklist,
@@ -24,6 +25,10 @@ interface Props {
   disclosure?: UwDisclosureReportLike | null
   medicalHistoryText?: string
   requestedPlans?: readonly string[]
+  /** 요약 문구에 넣을 고객 이름(선택) */
+  customerName?: string
+  /** 진료내역 출처 표시 — 예: '심평원 간편인증 결과 · 2026.12.24 조회' */
+  sourceLabel?: string
   /** full = 고지의무 정리 화면용 큰 카드, compact = 고객등록 폼 안쪽 */
   variant?: 'full' | 'compact'
   /** 다른 고객/진료내역으로 바뀌면 체크를 초기화 */
@@ -47,17 +52,21 @@ export default function HealthClassClassifierCard({
   disclosure,
   medicalHistoryText,
   requestedPlans,
+  customerName,
+  sourceLabel,
   variant = 'full',
   resetKey,
   testIdPrefix = 'uw'
 }: Props): JSX.Element {
   const [checklist, setChecklist] = useState<UwChecklist>(initialChecklist)
   const [copied, setCopied] = useState(false)
+  const [summaryCopied, setSummaryCopied] = useState(false)
   const [showJson, setShowJson] = useState(false)
 
   useEffect(() => {
     setChecklist(initialChecklist())
     setCopied(false)
+    setSummaryCopied(false)
     setShowJson(false)
   }, [resetKey])
 
@@ -66,6 +75,7 @@ export default function HealthClassClassifierCard({
     [disclosure, checklist, medicalHistoryText]
   )
   const workerJson = useMemo(() => toUwClassWorkerJson(result, { requestedPlans }), [result, requestedPlans])
+  const summaryText = useMemo(() => buildUwClassSummaryText(result, { customerName }), [result, customerName])
 
   const toggle = (key: keyof UwChecklist): void => setChecklist((c) => ({ ...c, [key]: !c[key] }))
 
@@ -74,6 +84,14 @@ export default function HealthClassClassifierCard({
       if (!ok) return
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
+    })
+  }
+
+  const onCopySummary = (): void => {
+    void copyText(summaryText).then((ok) => {
+      if (!ok) return
+      setSummaryCopied(true)
+      window.setTimeout(() => setSummaryCopied(false), 2000)
     })
   }
 
@@ -105,6 +123,11 @@ export default function HealthClassClassifierCard({
       <p className="mt-1.5 text-[12.5px] leading-5 text-[#64748b]">
         심평원 진료내역(고지의무 정리)과 아래 체크를 합쳐 추천 등급을 계산합니다. 최종 인수 판단은 보험사 심사 결과를 따릅니다.
       </p>
+      {sourceLabel ? (
+        <p className="mt-1 text-[11.5px] font-bold text-[#1957c2]" data-testid={`${testIdPrefix}-source`}>
+          {sourceLabel}
+        </p>
+      ) : null}
 
       {/* ① 추천 등급 + ② 판정 근거 */}
       <div className={['mt-3 rounded-2xl border-2 p-3.5', style.box].join(' ')} data-testid={`${testIdPrefix}-classifier-result`}>
@@ -179,8 +202,21 @@ export default function HealthClassClassifierCard({
         </div>
       </div>
 
-      {/* PR 2 자동조회 연동 JSON */}
+      {/* 고객 설명용 쉬운 요약 (복사 버튼) */}
       <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={onCopySummary}
+          data-testid={`${testIdPrefix}-copy-summary`}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#1d6fe2] px-3 py-2 text-[12.5px] font-extrabold text-white shadow-[0_2px_10px_rgba(29,111,226,0.22)] hover:brightness-110"
+        >
+          {summaryCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          {summaryCopied ? '복사됨!' : '고객 설명용 요약 복사'}
+        </button>
+      </div>
+
+      {/* PR 2 자동조회 연동 JSON */}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={onCopy}

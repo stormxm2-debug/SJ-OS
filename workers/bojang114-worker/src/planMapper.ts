@@ -115,11 +115,11 @@ export interface BuildProfilesInput {
   requestedPlans: readonly string[]
 }
 
-/** 간편심사 코드에서 고지 기간(년) 추출 — '3.10.5' → 10, '3.5.5' → 5, 표준체 → null. */
+/** 간편심사 코드에서 고지 기간(년) 추출 — '3.10.5' → 10, '3.5.5' → 5, '3.0.5' → 0(입원·수술 문항 없음), 표준체 → null. */
 export function lookbackYearsFromCode(code: SimplifiedCode | null): number | null {
   if (!code) return null
   const n = Number(code.split('.')[1])
-  return Number.isFinite(n) && n > 0 ? n : null
+  return Number.isFinite(n) && n >= 0 ? n : null
 }
 
 /** 플랜 코드 + 등급 → 보험료 비교 조회 프로필 배열(요청 순서·중복 제거는 normalizeDesignPlans 기준). */
@@ -147,7 +147,11 @@ export function buildLookupProfiles(input: BuildProfilesInput): PlanLookupProfil
     let searchKeyword = map.baseKeyword
     if (isSimplified && simplifiedCode) {
       searchKeyword = `${map.baseKeyword} 간편`
-      notes.push(`간편심사 ${simplifiedCode} (고지 ${lookbackYears ?? '?'}년) 기준 검색어 — 실제 상품명 규칙은 화면 기록 후 조정`)
+      notes.push(
+        lookbackYears === 0
+          ? `간편심사 ${simplifiedCode} (입원·수술 문항 없음) 기준 검색어 — 실제 상품명 규칙은 화면 기록 후 조정`
+          : `간편심사 ${simplifiedCode} (고지 ${lookbackYears ?? '?'}년) 기준 검색어 — 실제 상품명 규칙은 화면 기록 후 조정`
+      )
     } else if (isStandard) {
       notes.push('표준체(건강체) 기준 검색어 — 실제 상품명 규칙은 화면 기록 후 조정')
     } else if (input.underwritingType === 'referral') {
