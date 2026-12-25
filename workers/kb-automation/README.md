@@ -259,7 +259,7 @@ SJ 앱 **③ 보험금 청구 Step 4** 에서 보험사별 **[📄 모바일팩�
 | `otp` | `input` · `submit` (선택 `beforeClicks` · `requestButton` · `successWait`) | `otp_codes` 에서 요청 직전 시각 이후·`expires_at > now` 인 최신 OTP 를 읽어 입력합니다. 6칸 분할 입력은 `input` 에 셀렉터 6개를 배열로 적으면 한 칸에 한 자리씩 넣습니다. |
 | `openCustomerRegister` | `click` (선택 `waitFor`) | 고객등록 메뉴 클릭. |
 | `fillCustomer` | `fields.name` 또는 `fields.rrnFull` + 채울 칸 `fields.<키>` (선택 `beforeClicks`) | 키: `name` `rrnFront` `rrnBack` `rrnFull` `phone` `phone1` `phone2` `phone3` `zip` `address` `addressDetail` `email` `emailId` `emailDomain`. SJ-OS 고객 카드의 성명·주민번호·휴대폰·주소에서 자동 분해해 채웁니다. |
-| `downloadConsentPdf` | `click` (선택 `fileNameContains`, `timeoutMs`, `beforeRegister`, `beforeClicks`, `fields`, `manualSave`, `manualSaveTimeoutMs`, `closeClicks`) | 클릭 후 Playwright 다운로드를 받아 `downloads/` 에 저장. 다운로드 이벤트가 없으면 `downloads/`(감시 폴더)에서 새 PDF 를 찾습니다. `beforeRegister: true` 면 고객등록 전에 동의서·팩스까지만 하고 끝냅니다(KB 승인 뒤 등록). `manualSave: true` 면 동의서가 별도 프로그램에서 열리는 화면으로 보고, PDF 로 `downloads/` 에 저장될 때까지(기본 5분) 기다립니다. 저장은 워커가 자동으로 하고, 안 되면 사람이 합니다(아래 '동의서 자동 저장'). |
+| `downloadConsentPdf` | `click` (선택 `fileNameContains`, `timeoutMs`, `beforeRegister`, `beforeClicks`, `fields`, `manualSave`, `manualSaveTimeoutMs`, `closeClicks`) | 클릭 후 Playwright 다운로드를 받아 `downloads/` 에 저장. 다운로드 이벤트가 없으면 `downloads/`(감시 폴더)에서 새 PDF 를 찾습니다. `beforeRegister: true` 면 고객등록 전에 동의서·팩스까지만 하고 끝냅니다(KB 승인 뒤 등록). `manualSave: true` 면 동의서가 별도 프로그램에서 열리는 화면으로 보고, PDF 로 `downloads/` 에 저장될 때까지(기본 5분) 기다립니다. 저장은 워커가 자동으로 하고, 안 되면 사람이 합니다(아래 '동의서 자동 저장'). 주민번호를 넣은 뒤 **이름 칸이 비어 있으면**(보험사에 처음인 고객) SJ-OS 의 성명을 넣고, 보험사가 띄운 이름은 바꾸지 않습니다. 이름 칸은 같은 팝업에서 이름표(고객명·성명·이름)나 id(`…CustNm`)로 찾고, 못 찾으면 `fields.name` 에 셀렉터를 적습니다. |
 | `submit` | `click` (선택 `confirm`, `successWait`) | **`DRY_RUN=true` 이면 절대 실행하지 않습니다.** |
 
 ### 동의서 자동 저장 (오즈 리포트 뷰어)
@@ -305,7 +305,8 @@ KB [출력]을 누르면 동의서가 크롬이 아니라 **오즈 리포트 뷰
 | OTP 가 수신되지 않음 | 폰 OTP 포워더 앱 상태 확인(3분 만료). `OTP_TIMEOUT_MS` 안에 못 받으면 실패로 기록 |
 | 동의서 PDF 다운로드 실패 | KB 화면이 PDF 를 새 창에서 여는 방식이면 다운로드로 저장되게 설정하거나 `downloadConsentPdf.fileNameContains` 확인 |
 | MiAgent·등록PC 확인 실패 | KB스마트비서는 **등록된 PC**에서만 됩니다. `KB_BROWSER_CHANNEL=chrome`, `KB_HEADLESS=false` 유지 |
-| `KB손해보험 안내 — … 주민번호를 확인…` | (`kb-flow.json` 에 `submit.confirm` 을 적어 둔 경우에만 안내 문구를 읽습니다) 한 번은 자동으로 다시 입력합니다. 그래도 뜨면 KB 크롬 창에서 직접 입력하고 [출력] → PDF 저장(이어서 진행). SJ 앱의 이름·주민번호가 맞는지도 확인 |
+| `KB손해보험 안내 — … 주민번호·고객명을 확인…` | (`kb-flow.json` 에 `submit.confirm` 을 적어 둔 경우에만 안내 문구를 읽습니다) 한 번은 자동으로 다시 입력합니다. 그래도 뜨면 KB 크롬 창에서 직접 입력하고 [출력] → PDF 저장(이어서 진행). SJ 앱의 이름·주민번호가 맞는지도 확인 |
+| `동의서 출력 화면에서 이름 칸을 찾지 못했습니다 — 보이는 칸: …` | KB 크롬 창에서 이름을 직접 입력하고 [출력] → 이어서 진행. `보이는 칸` 목록에서 고객명 칸의 id 끝부분을 골라 `kb-flow.json` 의 `downloadConsentPdf.fields.name` 에 `[id*="POPUP_CU01_0109P"][id$="_끝부분"]` 으로 적으면 다음부터 자동 입력 |
 | `이 PC('…')는 쉽니다` | 다른 PC 에서 워커를 켠 것입니다. 이 PC 에서 다시 쓰려면 `Ctrl+C` 로 끄고 다시 켜기 |
 | `겹침 방지 표시를 확인하지 못했습니다` | 인터넷 연결과 `.env` 의 SJ 계정이 대표·관리자인지 확인. 그동안 다른 PC 의 워커는 꺼 두기 |
 | `고객 서명 대기` 만 나오고 진행하지 않음 | SJ 앱 고객등록 현황에서 `일괄 동의서 서명 받기`(단일 보험사는 `KB손해보험 고객 서명 받기`)로 먼저 서명을 받기 |
