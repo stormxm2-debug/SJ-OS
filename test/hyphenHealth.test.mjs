@@ -3,7 +3,7 @@
  *  - 공용 규칙(링크·동의문·입력 검증·간편인증 매체·조회기간)
  *  - 엣지 규칙(요청 본문·헤더·응답 판정·CODEF 호환 정규화·토큰·만료·동의)
  *  - 엣지/화면 소스 불변식(시크릿·개인정보 비저장·로그 금지·polling 금지·demo 우회)
- *  - 엣지 함수 실행(메모리 DB·가짜 하이픈 응답) — 동시 1차 요청·누적 한도·진행 중 표시·2차 되돌리기
+ *  - 엣지 함수 실행(메모리 DB·가짜 하이픈 응답) — 동시 1차·2차 요청·누적 한도·진행 중 표시·2차 되돌리기
  * 실행: node --test test/hyphenHealth.test.mjs
  */
 import test from 'node:test'
@@ -488,6 +488,19 @@ test('링크당 인증 요청 한도 · 토큰 · 만료 · 동의 판정', asyn
     assert.equal(E.isStartInFlight(meta, t0), false)
   }
 
+  // 2차 확인 한도 — 화면과 서버가 같은 값이어야 정상 고객이 막히지 않는다
+  assert.equal(E.MAX_CONFIRM_ATTEMPTS, C.MAX_HYPHEN_CONFIRM_ATTEMPTS)
+  assert.equal(E.canConfirmAttempt({ step_data: 'S' }), true)
+  assert.equal(E.canConfirmAttempt({ confirmCount: null }), true)
+  assert.equal(E.canConfirmAttempt({ confirmCount: 2 }), true)
+  assert.equal(E.canConfirmAttempt({ confirmCount: 3 }), false)
+  assert.equal(E.canConfirmAttempt({ confirmCount: 'x' }), false, '알 수 없는 값이면 부르지 않는다')
+  assert.equal(E.CONFIRM_IN_FLIGHT_MS, 150 * 1000)
+  assert.equal(E.isConfirmInFlight({ confirmingAt: startingAt }, t0 + 149_999), true)
+  assert.equal(E.isConfirmInFlight({ confirmingAt: startingAt }, t0 + 150_000), false)
+  assert.equal(E.isConfirmInFlight({ confirmingAt: null }, t0), false)
+  assert.equal(E.isConfirmInFlight(null, t0), false)
+
   const a = E.randomToken()
   const b = E.randomToken()
   assert.match(a, /^[0-9a-f]{48}$/)
@@ -552,8 +565,6 @@ test('엣지 함수 소스 불변식 — 시크릿·개인정보 비저장·로�
   assert.ok(fn.includes("status: 'completed'"))
   assert.ok(fn.includes("two_way: null"))
   assert.ok(fn.includes('two_way: { step_data: cls.stepData, userTrNo }'), '1차 step_data 와 userTrNo 를 함께 보관')
-  assert.ok(fn.includes('two_way: retryTwoWay'), '결과 저장 실패 시 되돌리기')
-  assert.ok(fn.includes('completeLink(cls.data, { step_data: stepData, userTrNo })'), '2차 실패 롤백에도 userTrNo 유지')
   assert.ok(fn.includes('reuseUserTrNo(row.two_way)'), 'confirm 은 1차 userTrNo 를 재사용')
   assert.ok(fn.includes("console.error('[hyphen] start failed', hyphenLogMeta(call, cls.code, cls.errCd))"))
   assert.ok(fn.includes("console.error('[hyphen] confirm failed', hyphenLogMeta(call, cls.code, cls.errCd))"))
@@ -612,6 +623,7 @@ test('고객 화면·라우트·패널 소스 불변식 — 3단계·polling 금
   assert.ok(requestAuth.includes('if (res.done)') && requestAuth.includes("setPhase('done')"), '1차에서 끝나면 바로 완료 화면')
   assert.ok(requestAuth.includes("res.code === 'NETWORK'"), '연결이 끊기면 이미 끝났는지 확인')
   assert.ok(page.includes("'START_IN_PROGRESS'"))
+  assert.ok(page.includes("'CONFIRM_IN_PROGRESS'"))
   assert.ok(!page.includes('setInterval'), 'polling 금지 — 사용자가 누를 때만 confirm 호출')
   assert.ok(!/localStorage/.test(page), '입력값을 localStorage 에 저장하지 않는다')
   assert.ok(!/console\.log/.test(page), '고객 화면은 입력값을 로그로 남기지 않는다')
@@ -964,9 +976,10 @@ test('2차 확인 — 대기 재시도 · 결과 저장 실패 시 되돌리기 
     assert.equal((await s.send('start')).ok, true)
     const { userTrNo } = s.row.two_way
 
-    // 승인 전 — 여러 번 눌러도 링크·횟수는 그대로
-    for (let i = 0; i < 2; i += 1) assert.equal((await s.send('confirm', { step_data: 'STEP' })).code, 'WAITING')
+    // 승인 전 — 링크는 그대로 두고 2차 횟수만 올린다. 바로 다시 누를 수 있다
+    assert.equal((await s.send('confirm', { step_data: 'STEP' })).code, 'WAITING')
     assert.equal(s.row.status, 'consented')
+    assert.deepEqual(s.row.two_way, { step_data: 'STEP', userTrNo, confirmCount: 1, confirmingAt: null })
     assert.equal(s.row.request_meta.startCount, 1)
 
     // 결과 저장 실패 → 링크를 다시 쓸 수 있게 되돌린다
@@ -975,7 +988,7 @@ test('2차 확인 — 대기 재시도 · 결과 저장 실패 시 되돌리기 
     assert.equal((await s.send('confirm', { step_data: 'STEP' })).status, 500)
     assert.equal(s.row.status, 'consented')
     assert.equal(s.row.link_used_at, null)
-    assert.deepEqual(s.row.two_way, { step_data: 'STEP', userTrNo })
+    assert.deepEqual(s.row.two_way, { step_data: 'STEP', userTrNo, confirmCount: 2, confirmingAt: null })
     assert.equal(s.row.request_meta.startCount, 1)
 
     // 화면을 새로고침해 step_data 가 없어도 저장된 값으로 이어서 완료
@@ -1092,6 +1105,187 @@ test('늦게 온 진료내역도 버리지 않는다 — 새 요청이 시작된
     assert.equal(s.row.request_meta.startCount, 2)
   }))
 
+const RESULT_WAITING = { common: {}, data: {} }
+const RESULT_FAIL = { common: { errYn: 'Y', errCd: 'E02', errMsg: '인증 확인 실패' }, data: {} }
+const SESSION = { step_data: 'STEP', userTrNo: RID }
+
+test('동시 2차 확인 — 하이픈은 1번만 부르고 나머지는 안내만 돌려준다', () =>
+  quiet(async () => {
+    for (const twoWay of [SESSION, { ...SESSION, confirmCount: null }, { ...SESSION, confirmCount: 2, confirmingAt: null }, { step_data: 'STEP' }]) {
+      const s = await edgeSetup({ meta: { startCount: 1 }, twoWay, hyphen: () => RESULT_WAITING })
+      const out = await s.race(5, 'confirm')
+      assert.equal(s.calls.length, 1, '하이픈 2차 호출은 1번')
+      assert.equal(out.filter((r) => r.code === 'WAITING').length, 1)
+      const rejected = out.filter((r) => r.code !== 'WAITING')
+      assert.equal(rejected.length, 4)
+      for (const r of rejected) {
+        assert.equal(r.status, 409)
+        assert.equal(r.code, 'CONFIRM_IN_PROGRESS')
+        assert.equal(r.error, '인증 결과를 확인하는 중이에요. 잠시 후 다시 눌러 주세요.')
+      }
+      assert.deepEqual(s.row.two_way, {
+        step_data: 'STEP',
+        userTrNo: s.calls[0].userTrNo,
+        confirmCount: (twoWay.confirmCount ?? 0) + 1,
+        confirmingAt: null
+      })
+      assert.equal(s.row.request_meta.startCount, 1, '1차 횟수는 건드리지 않는다')
+      assert.equal(s.row.status, 'consented')
+    }
+
+    // 승인된 뒤 동시에 눌러도 결과는 1건만 저장되고 링크가 잠긴다
+    const s = await edgeSetup({ meta: { startCount: 1 }, twoWay: SESSION, hyphen: () => RESULT_OK })
+    const out = await s.race(5, 'confirm')
+    assert.equal(s.calls.length, 1)
+    assert.equal(out.filter((r) => r.ok).length, 1)
+    assert.equal(s.db.rows.length, 2)
+    assert.equal(s.row.status, 'completed')
+    assert.equal(s.row.two_way, null)
+    assert.equal((await s.send('confirm', { step_data: 'STEP' })).code, 'LINK_USED')
+    assert.equal(s.calls.length, 1)
+  }))
+
+test('2차 확인 진행 중 — 하이픈 응답 전에 온 확인은 막고, 150초가 지나면 저절로 풀린다', () =>
+  quiet(async () => {
+    let release
+    const s = await edgeSetup({ meta: { startCount: 1 }, twoWay: SESSION, hyphen: () => new Promise((r) => (release = () => r(RESULT_WAITING))) })
+    const first = s.send('confirm')
+    while (s.calls.length === 0) await new Promise((r) => setImmediate(r))
+    assert.equal(s.row.two_way.confirmCount, 1, '하이픈을 부르기 전에 횟수가 올라가 있다')
+    assert.equal((await s.send('confirm', { step_data: 'STEP' })).code, 'CONFIRM_IN_PROGRESS')
+    release()
+    assert.equal((await first).code, 'WAITING')
+    assert.equal(s.calls.length, 1)
+
+    // 함수가 도중에 끊겨 표시가 남은 경우
+    const ago = (ms) => new Date(Date.now() - ms).toISOString()
+    const recent = await edgeSetup({ twoWay: { ...SESSION, confirmCount: 3, confirmingAt: ago(120_000) }, hyphen: () => RESULT_OK })
+    assert.equal((await recent.send('confirm')).code, 'CONFIRM_IN_PROGRESS', '3번째 확인이 진행 중이면 한도 초과가 아니라 대기 안내')
+    assert.equal(recent.calls.length, 0)
+    const stale = await edgeSetup({ twoWay: { ...SESSION, confirmCount: 1, confirmingAt: ago(151_000) }, hyphen: () => RESULT_WAITING })
+    assert.equal((await stale.send('confirm')).code, 'WAITING')
+    assert.equal(stale.row.two_way.confirmCount, 2)
+  }))
+
+test('2차 누적 한도 — 화면이 허용하는 1차 3번 × 확인 3회는 모두 통과하고, 그 이상은 하이픈을 부르지 않는다', () =>
+  quiet(async () => {
+    let approved = false
+    const s = await edgeSetup({ hyphen: (body) => (!body.step_data ? START_OK : approved ? RESULT_OK : RESULT_WAITING) })
+    const confirms = () => s.calls.filter((c) => c.step2).length
+    for (let start = 1; start <= 3; start += 1) {
+      assert.equal((await s.send('start')).ok, true)
+      for (let n = 1; n <= 3; n += 1) {
+        if (start === 3 && n === 3) break
+        assert.equal((await s.send('confirm', { step_data: 'STEP' })).code, 'WAITING', `${start}번째 인증의 ${n}번째 확인`)
+      }
+      if (start === 3) break
+      // 화면을 거치지 않고 직접·동시에 더 불러도 막는다
+      for (const r of await s.race(4, 'confirm')) {
+        assert.equal(r.status, 429)
+        assert.equal(r.code, 'TOO_MANY')
+      }
+      assert.equal(confirms(), start * 3)
+    }
+    approved = true
+    assert.equal((await s.send('confirm', { step_data: 'STEP' })).ok, true, '마지막 9번째 확인도 막히지 않는다')
+    assert.equal(confirms(), 9)
+
+    // 하이픈 오류도 1회로 세고, 바로 다시 확인할 수 있다
+    const f = await edgeSetup({ meta: { startCount: 1 }, twoWay: SESSION, hyphen: () => RESULT_FAIL })
+    for (let n = 1; n <= 3; n += 1) {
+      assert.equal((await f.send('confirm')).code, 'HYPHEN_ERROR')
+      assert.equal(f.row.two_way.confirmCount, n)
+    }
+    assert.equal((await f.send('confirm')).code, 'TOO_MANY')
+    assert.equal(f.calls.length, 3)
+  }))
+
+test('1차 인증 없이 보낸 step_data · 자리 잡기 저장 실패 — 하이픈을 부르지 않는다', () =>
+  quiet(async () => {
+    const direct = await edgeSetup({ hyphen: () => RESULT_OK })
+    assert.equal((await direct.send('confirm', { step_data: 'FAKE' })).code, 'NO_STEP')
+    assert.equal(direct.calls.length, 0)
+
+    const s = await edgeSetup({ twoWay: SESSION, hyphen: () => RESULT_OK })
+    s.db.fail = (q) => q.op === 'update'
+    assert.equal((await s.send('confirm', { step_data: 'STEP' })).status, 500)
+    assert.equal(s.calls.length, 0)
+    assert.deepEqual(s.row.two_way, SESSION)
+  }))
+
+test('늦게 끝난 2차 확인 — 되돌리기를 해도 그 사이 올라간 횟수·진행 중 표시·새 세션을 덮어쓰지 않는다', () =>
+  quiet(async () => {
+    const held = []
+    const hold = () => new Promise((r) => held.push(r))
+    const until = async (cond) => {
+      while (!cond()) await new Promise((r) => setImmediate(r))
+    }
+
+    // 150초를 넘긴 1번째 확인이 2번째 확인 도중에 끝나고, 결과 저장까지 실패
+    const s = await edgeSetup({ meta: { startCount: 1 }, twoWay: SESSION, hyphen: hold })
+    const old = s.send('confirm')
+    await until(() => s.calls.length === 1)
+    s.row.two_way.confirmingAt = new Date(Date.now() - 151_000).toISOString()
+    const next = s.send('confirm')
+    await until(() => s.calls.length === 2)
+    s.db.fail = (q) => q.op === 'insert'
+    held[0](RESULT_OK)
+    assert.equal((await old).status, 500)
+    assert.equal(s.row.status, 'consented')
+    assert.equal(s.row.two_way.confirmCount, 2)
+    assert.ok(s.row.two_way.confirmingAt, '2번째 확인은 아직 진행 중')
+    s.db.fail = () => false
+    held[1](RESULT_OK)
+    assert.equal((await next).ok, true)
+    assert.equal(s.db.rows.length, 2)
+
+    // 확인을 기다리는 사이 1차를 새로 받으면, 늦은 확인은 새 세션의 횟수에 손대지 않는다
+    const n = await edgeSetup({ meta: { startCount: 1 }, twoWay: { ...SESSION, confirmCount: 2 }, hyphen: (body) => (body.step_data ? hold() : START_OK) })
+    const late = n.send('confirm')
+    await until(() => n.calls.length === 1)
+    assert.equal((await n.send('start')).ok, true)
+    const fresh = { step_data: 'STEP', userTrNo: n.calls[1].userTrNo }
+    assert.deepEqual(n.row.two_way, fresh)
+    held[2](RESULT_WAITING)
+    assert.equal((await late).code, 'WAITING')
+    assert.deepEqual(n.row.two_way, fresh)
+    assert.equal(n.row.request_meta.startCount, 2)
+  }))
+
+test('2차 확인 중 끝난 1차 요청 — 2차 횟수를 되살리지 않고, 1차가 실패하면 기존 횟수를 그대로 둔다', () =>
+  quiet(async () => {
+    let releaseStart
+    const s = await edgeSetup({
+      meta: { startCount: 1 },
+      twoWay: { ...SESSION, confirmCount: 1 },
+      hyphen: (body) => (body.step_data ? RESULT_WAITING : new Promise((r) => (releaseStart = () => r(START_FAIL))))
+    })
+    const start = s.send('start')
+    while (s.calls.length === 0) await new Promise((r) => setImmediate(r))
+    for (let i = 0; i < 2; i += 1) assert.equal((await s.send('confirm')).code, 'WAITING')
+    releaseStart()
+    assert.equal((await start).code, 'HYPHEN_ERROR')
+    assert.equal(s.row.two_way.confirmCount, 3)
+    assert.equal(s.row.request_meta.startCount, 2)
+    assert.equal((await s.send('confirm')).code, 'TOO_MANY')
+  }))
+
+test('2차를 쓰던 링크에서 1차를 다시 요청해 진료내역이 바로 오면 — 저장 실패 시 2차 횟수를 지키고, 성공하면 세션을 지운다', () =>
+  quiet(async () => {
+    const twoWay = { ...SESSION, confirmCount: 3, confirmingAt: null }
+    const s = await edgeSetup({ meta: { startCount: 1 }, twoWay, hyphen: () => DIRECT_OK })
+    s.db.fail = (q) => q.op === 'insert'
+    assert.equal((await s.send('start')).status, 500)
+    assert.equal(s.row.status, 'consented')
+    assert.deepEqual(s.row.two_way, twoWay)
+    assert.equal((await s.send('confirm')).code, 'TOO_MANY')
+    s.db.fail = () => false
+    assert.equal((await s.send('start')).done, true)
+    assert.equal(s.row.status, 'completed')
+    assert.equal(s.row.two_way, null)
+    assert.equal(s.calls.length, 2)
+  }))
+
 test('테스트베드 모드 — 1차·2차 어느 쪽으로 온 내역도 고객 기록으로 저장하지 않고 링크도 잠그지 않는다', () =>
   quiet(async () => {
     EDGE_ENV.HYPHEN_USE_TESTBED = 'Y'
@@ -1109,6 +1303,7 @@ test('테스트베드 모드 — 1차·2차 어느 쪽으로 온 내역도 고�
       assert.equal(r2.code, 'TESTBED')
       assert.equal(second.db.rows.length, 1)
       assert.equal(second.row.status, 'consented')
+      assert.equal(second.row.two_way.confirmingAt, null, '2차 진행 중 표시도 풀린다')
     } finally {
       delete EDGE_ENV.HYPHEN_USE_TESTBED
     }

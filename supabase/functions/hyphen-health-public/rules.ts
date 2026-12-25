@@ -18,6 +18,13 @@ export const MAX_START_ATTEMPTS = 3
  * 하이픈 1차 응답은 고객이 휴대폰에서 승인할 때까지 오지 않으므로, 엣지 함수 응답 한도(150초)에 맞춘다.
  */
 export const START_IN_FLIGHT_MS = 150 * 1000
+/**
+ * 1차 인증 요청 1번당 2차(승인 확인) 호출 한도 — 고객 화면의 MAX_HYPHEN_CONFIRM_ATTEMPTS 와 같은 값.
+ * 1차가 링크당 3회이므로 2차는 링크당 최대 9회다.
+ */
+export const MAX_CONFIRM_ATTEMPTS = 3
+/** 2차 확인 진행 중 표시의 유효 시간 — 1차와 같은 이유로 엣지 함수 응답 한도(150초)에 맞춘다. */
+export const CONFIRM_IN_FLIGHT_MS = 150 * 1000
 export const HYPHEN_DEFAULT_PERIOD_MONTHS = 60
 export const HYPHEN_MAX_PERIOD_MONTHS = 60
 export const HYPHEN_DEFAULT_STEP = 'kakao'
@@ -542,10 +549,25 @@ export function canStartAttempt(meta: Record<string, unknown> | null | undefined
   return !Number.isFinite(n) || n < MAX_START_ATTEMPTS
 }
 
-/** 이미 보낸 1차 요청이 아직 진행 중인지 — 시작 시각(startingAt)으로 판정해, 표시가 지워지지 않아도 저절로 풀린다. */
+/** 시작 시각으로 진행 중을 판정한다 — 표시가 지워지지 않아도 저절로 풀린다. */
+function isInFlight(startedAt: unknown, nowMs: number, windowMs: number): boolean {
+  const at = Date.parse(str(startedAt))
+  return Number.isFinite(at) && Math.abs(nowMs - at) < windowMs
+}
+
+/** 이미 보낸 1차 요청이 아직 진행 중인지(request_meta.startingAt). */
 export function isStartInFlight(meta: Record<string, unknown> | null | undefined, nowMs: number): boolean {
-  const at = Date.parse(str((meta ?? {}).startingAt))
-  return Number.isFinite(at) && Math.abs(nowMs - at) < START_IN_FLIGHT_MS
+  return isInFlight((meta ?? {}).startingAt, nowMs, START_IN_FLIGHT_MS)
+}
+
+/** 이 인증 세션(two_way)에서 2차 확인을 더 부를 수 있는지 — 횟수는 1차를 새로 받을 때만 0으로 돌아간다. */
+export function canConfirmAttempt(twoWay: Record<string, unknown> | null | undefined): boolean {
+  return Number((twoWay ?? {}).confirmCount ?? 0) < MAX_CONFIRM_ATTEMPTS
+}
+
+/** 이미 보낸 2차 확인이 아직 진행 중인지(two_way.confirmingAt). */
+export function isConfirmInFlight(twoWay: Record<string, unknown> | null | undefined, nowMs: number): boolean {
+  return isInFlight((twoWay ?? {}).confirmingAt, nowMs, CONFIRM_IN_FLIGHT_MS)
 }
 
 /** 담당 설계사 알림 문구(기존 웹 푸시 재사용). 고객명 외 개인정보를 넣지 않는다. */
