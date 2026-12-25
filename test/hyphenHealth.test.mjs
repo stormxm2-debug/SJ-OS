@@ -522,6 +522,8 @@ test('hyphenHealthService — 공개 호출은 ignoreDemo:true 로 hyphen-health
   const cf = await svc.hyphenConfirm({ r: RID, t: 'tok', name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', step: 'kakao', stepData: 'STEP' })
   assert.equal(cf.ok, false)
   assert.equal(cf.code, 'WAITING')
+  assert.equal(seen.at(-1).body.step_data, 'STEP', '2차 호출 본문에는 step_data 키로 보낸다')
+  assert.equal('stepData' in seen.at(-1).body, false, '카멜케이스 키를 그대로 보내지 않는다')
   // 모든 공개 호출이 ignoreDemo:true 경로
   for (const c of globalThis.__hyphenCalls) assert.deepEqual(c, ['base', { ignoreDemo: true }])
 })

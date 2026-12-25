@@ -180,7 +180,8 @@ export async function hyphenStart(input: HyphenStartInput): Promise<HyphenStartR
 
 /** 고객: STEP 3 [확인했어요] — 하이픈 2차 호출(승인 확인 → 진료내역 정규화·저장). */
 export async function hyphenConfirm(input: HyphenStartInput & { stepData?: string }): Promise<HyphenConfirmResult> {
-  const data = await publicCall({ mode: 'confirm', ...input })
+  const { stepData, ...rest } = input
+  const data = await publicCall({ mode: 'confirm', ...rest, ...(stepData ? { step_data: stepData } : {}) })
   return {
     ok: data.ok,
     requestId: data.requestId as string | undefined,
