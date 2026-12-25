@@ -174,16 +174,16 @@ test('C안 보기 전환: 기본은 질환 카드(추천) — 첫 카드는 방�
   assert.ok(html.includes('dm-card-toggle'))
 })
 
-test('C안 전체 진료표(FC용): 11열 머리글·정렬 버튼·CSV 다운로드·가로 스크롤 컨테이너, 없는 값은 —', () => {
+test('C안 전체 진료표(FC용): 12열 머리글·정렬 버튼·CSV 다운로드·가로 스크롤 컨테이너, 없는 값은 —', () => {
   const html = renderBoard(mixed, today, { initialView: 'table' })
   assert.ok(html.includes('data-testid="dm-table"'))
   const tableTab = html.slice(Math.max(0, html.indexOf('data-testid="dm-view-table"') - 160), html.indexOf('data-testid="dm-view-table"') + 60)
   assert.ok(tableTab.includes('aria-selected="true"'), '진료표 보기 탭이 활성화되어야 함')
   const table = blockAfter(html, 'dm-table-wrap')
-  for (const label of ['진료일', '병원', '진료과', '구분', '병명', '처치/수술', '처방일수', '총진료비', '본인부담금', '공단부담금', '고지상태']) {
+  for (const label of ['진료일', '병원', '진료과', '구분', '병명', '처치/수술', '처방일수', '총진료비', '본인부담금', '공단부담금', '고지상태', '실손지급']) {
     assert.ok(table.includes(label), `진료표 열 누락: ${label}`)
   }
-  for (const key of ['date', 'hospital', 'department', 'kind', 'disease', 'procedures', 'medicationDays', 'total', 'deductible', 'publicCharge', 'disclosure']) {
+  for (const key of ['date', 'hospital', 'department', 'kind', 'disease', 'procedures', 'medicationDays', 'total', 'deductible', 'publicCharge', 'disclosure', 'payout']) {
     assert.ok(html.includes(`data-testid="dm-sort-${key}"`), `정렬 버튼 누락: ${key}`)
   }
   assert.ok(html.includes('data-testid="dm-table-csv"'))
@@ -191,9 +191,103 @@ test('C안 전체 진료표(FC용): 11열 머리글·정렬 버튼·CSV 다운�
   // 390px에서도 페이지가 넘치지 않도록 표 전용 가로 스크롤 컨테이너 안에 표를 둔다
   const scroll = html.slice(html.indexOf('data-testid="dm-table-scroll"') - 200, html.indexOf('data-testid="dm-table-scroll"') + 100)
   assert.ok(scroll.includes('overflow-x-auto'))
-  assert.ok(html.includes('min-w-[980px]'))
+  assert.ok(html.includes('min-w-[1080px]'))
   assert.ok(html.includes('data-testid="dm-table-row"'))
   assert.ok(html.includes('무릎 관절증'))
   assert.ok(html.includes('>—<')) // 진료과 등 원본에 없는 값
+  assert.ok(!/가입\s*가능/.test(html))
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 실손형 보장 지급 자동 대조 — 버튼·입력 패널·카드/표 배지·안전 문구 (합성 더미)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const payoutForKnee = [
+  {
+    rows: 'r1',
+    coNm: '가상생명',
+    goodsNm: '가상 실손의료비보장보험',
+    polNo: 'POL-DUMMY-001',
+    orgnAccdOccrDtm: '20261110',
+    pmntAmt: '350,000',
+    dtlPmntList: [
+      { rows: 'd1', pmntDt: '20261112', pmntClass: '실손', pmntResnNm: '통원', pmntJgmnRstNm: '정상', pmntAmt: '120,000' }
+    ]
+  }
+]
+// 입원·수술(정액형 별도 확인 대상) 카드 — 2025-06-01 진료와 2일 차이 나는 지급일 → 근처 날짜 매칭
+const payoutNearSurgery = [
+  {
+    rows: 'r2',
+    coNm: '가상손해보험',
+    goodsNm: '가상 실손의료비보장보험',
+    polNo: 'POL-DUMMY-002',
+    orgnAccdOccrDtm: '20250603',
+    pmntAmt: '900,000',
+    dtlPmntList: [
+      { rows: 'd2', pmntDt: '20250603', pmntClass: '실손', pmntResnNm: '입원', pmntJgmnRstNm: '정상', pmntAmt: '900,000' }
+    ]
+  }
+]
+
+test('실손 대조: 히어로에 [실손 지급내역 자동 대조] 버튼과 실손형 한정 안내가 있고, 대조 전 카드·표는 미대조', () => {
+  const html = renderBoard(mixed, today)
+  const btn = html.match(/<button[^>]*data-testid="dm-payout-open"[^>]*>/)?.[0] ?? ''
+  assert.ok(btn.length > 0)
+  assert.ok(html.includes('실손 지급내역 자동 대조'))
+  assert.ok(html.includes('실손형 보장 지급내역만 대조되며, 수술비·진단비·일당 등 정액형은 별도 확인이 필요합니다.'))
+  assert.ok(html.includes('data-testid="dm-card-payout"'))
+  assert.ok(html.includes('실손 지급 미대조'))
+  assert.ok(!html.includes('data-testid="dm-payout-drawer"')) // 기본은 닫힘
+})
+
+test('실손 대조 입력 패널: 비밀번호 type=password·autoComplete=off·저장 안 함 안내·실손형 한정 안내', () => {
+  const html = renderBoard(mixed, today, { initialPayoutOpen: true })
+  const drawer = blockAfter(html, 'dm-payout-drawer')
+  assert.ok(drawer.includes('data-testid="dm-payout-id"'))
+  const pwInput = html.match(/<input[^>]*data-testid="dm-payout-pw"[^>]*>/)?.[0] ?? ''
+  assert.match(pwInput, /type="password"/)
+  assert.match(pwInput, /autoComplete="off"/i)
+  assert.ok(drawer.includes('비밀번호는 저장되지 않고 조회 즉시 폐기됩니다'))
+  assert.ok(drawer.includes('실손형 보장 지급내역만 대조되며, 수술비·진단비·일당 등 정액형은 별도 확인이 필요합니다.'))
+  assert.ok(drawer.includes('조회해서 대조'))
+})
+
+test('실손 대조 결과: 카드 배지 — ✅ 실손 지급 확인·🔍 지급기록 없음·근처 날짜 매칭·정액 별도 확인', () => {
+  const paid = renderBoard(mixed, today, { initialPayoutRecords: payoutForKnee })
+  assert.ok(paid.includes('data-testid="dm-payout-summary"'))
+  assert.ok(paid.includes('실손 지급 대조 결과'))
+  assert.ok(paid.includes('지급 확인 1건'))
+  assert.ok(paid.includes('지급기록 없음 1건'))
+  assert.ok(paid.includes('실손 지급 확인 · 120,000원'))
+  assert.ok(paid.includes('지급기록 없음 · 청구 확인 필요'))
+  assert.ok(paid.includes('2026.11.12 지급'))
+  assert.ok(paid.includes('심사결과 정상'))
+  assert.ok(!paid.includes('실손 지급 미대조'))
+
+  // 수술·입원 카드: 근처 날짜 매칭은 확인 필요로 정직하게, 정액형은 별도 확인
+  const near = renderBoard(candidate, today, { initialPayoutRecords: payoutNearSurgery })
+  assert.ok(near.includes('근처 날짜 매칭 — 확인 필요'))
+  assert.ok(near.includes('2일 차이'))
+  assert.ok(near.includes('data-testid="dm-card-fixed-benefit"'))
+  assert.ok(near.includes('정액 별도 확인'))
+  assert.ok(near.includes('수술비·진단비·입원일당 등 정액형은 별도 확인이 필요합니다'))
+})
+
+test('실손 대조 결과: FC 진료표 실손지급 열과 CSV에 그대로 들어간다', () => {
+  const html = renderBoard(mixed, today, { initialView: 'table', initialPayoutRecords: payoutForKnee })
+  assert.ok(html.includes('data-testid="dm-table-payout"'))
+  assert.ok(html.includes('실손 지급 확인 · 120,000원'))
+  assert.ok(html.includes('지급기록 없음 · 청구 확인 필요'))
+  assert.ok(html.includes('12열 표'))
+})
+
+test('실손 대조 결과가 있어도 카톡 3줄 요약·인계 확인값에는 민감 정보가 들어가지 않는다', () => {
+  const html = renderBoard(mixed, today, { initialPayoutRecords: payoutForKnee })
+  const preview = blockAfter(html, 'dm-kakao-preview')
+  const ol = preview.slice(0, preview.indexOf('</ol>'))
+  for (const secret of ['무릎', '관절증', '가상생명', '가상정형외과', 'POL-DUMMY', '120,000']) {
+    assert.ok(!ol.includes(secret), `카톡 요약에 들어가면 안 됨: ${secret}`)
+  }
   assert.ok(!/가입\s*가능/.test(html))
 })

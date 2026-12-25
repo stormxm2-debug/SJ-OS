@@ -19,6 +19,7 @@ import {
 } from './disclosureCheck'
 import { looksSurgery, normalizeDisease } from './summarize'
 import { validCareDate, periodStart, localYmd, type CareRecord } from './careWorkspace'
+import type { Credit4uMatchResult, Credit4uPayoutStatus } from './credit4uPayoutMatcher'
 
 export type BoardCheckState = Record<string, boolean>
 
@@ -623,6 +624,7 @@ export type BoardTableSortKey =
   | 'deductible'
   | 'publicCharge'
   | 'disclosure'
+  | 'payout'
 
 export interface BoardTableRow {
   key: string
@@ -644,14 +646,20 @@ export interface BoardTableRow {
   publicCharge: number | null
   disclosureStatus: '고지 후보' | '—'
   disclosureLabel: string
+  /** 실손형 보장 지급 대조 상태 — 대조 전에는 not_checked('미대조') */
+  payoutStatus: Credit4uPayoutStatus
+  /** 실손지급 열 표시 문자열 — '실손 지급 확인 · 120,000원 …' / '지급기록 없음 · 청구 확인 필요' / '미대조' */
+  payoutLabel: string
+  payoutAmount: number | null
 }
 
-/** 카드(방문)를 표 행으로 평탄화 — 진료일 최신순 기본. */
-export function buildVisitTableRows(cards: BoardDiseaseCard[]): BoardTableRow[] {
+/** 카드(방문)를 표 행으로 평탄화 — 진료일 최신순 기본. 실손 지급 대조 결과(선택)를 방문 key 로 붙인다. */
+export function buildVisitTableRows(cards: BoardDiseaseCard[], payout?: Credit4uMatchResult | null): BoardTableRow[] {
   const rows: BoardTableRow[] = []
   for (const c of cards) {
     for (const v of c.visits) {
       const days = v.medications.reduce((s, m) => s + (m.days > 0 ? m.days : 0), 0)
+      const pm = payout?.visits?.[v.key]
       rows.push({
         key: v.key,
         date: v.date,
@@ -668,7 +676,10 @@ export function buildVisitTableRows(cards: BoardDiseaseCard[]): BoardTableRow[] 
         hasCost: v.cost.hasAny,
         publicCharge: v.cost.publicCharge,
         disclosureStatus: v.disclosureTags.length ? '고지 후보' : '—',
-        disclosureLabel: v.disclosureTags[0] ?? '—'
+        disclosureLabel: v.disclosureTags[0] ?? '—',
+        payoutStatus: pm?.status ?? 'not_checked',
+        payoutLabel: pm?.label ?? '미대조',
+        payoutAmount: pm?.amount ?? null
       })
     }
   }
@@ -699,6 +710,9 @@ const sortValue = (r: BoardTableRow, key: BoardTableSortKey): string | number | 
       return r.publicCharge
     case 'disclosure':
       return r.disclosureStatus === '고지 후보' ? r.disclosureStatus : null
+    case 'payout':
+      // 미대조는 값 없음과 같이 항상 뒤로 — 대조한 지급 결과가 앞에 온다.
+      return r.payoutStatus === 'not_checked' ? null : r.payoutLabel
   }
 }
 
@@ -722,9 +736,9 @@ const csvCell = (v: string | number | null): string => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
-/** 전체 진료표 CSV — 열 순서는 표와 동일(11열), 원본에 없는 값은 빈칸/'자료 없음'. */
+/** 전체 진료표 CSV — 열 순서는 표와 동일(12열: 고지상태 뒤 실손지급), 원본에 없는 값은 빈칸/'자료 없음'. */
 export function buildVisitTableCsv(rows: BoardTableRow[]): string {
-  const header = ['진료일', '병원', '진료과', '구분', '병명', '처치·수술', '처방일수', '총진료비', '본인부담금', '공단부담금', '고지상태']
+  const header = ['진료일', '병원', '진료과', '구분', '병명', '처치·수술', '처방일수', '총진료비', '본인부담금', '공단부담금', '고지상태', '실손지급']
   const lines = [header.map(csvCell).join(',')]
   for (const r of rows) {
     lines.push(
@@ -739,7 +753,8 @@ export function buildVisitTableCsv(rows: BoardTableRow[]): string {
         r.total !== null ? r.total : '',
         r.hasCost ? r.deductible : '',
         r.publicCharge !== null ? r.publicCharge : '',
-        r.disclosureStatus === '고지 후보' ? `고지 후보 (${r.disclosureLabel})` : ''
+        r.disclosureStatus === '고지 후보' ? `고지 후보 (${r.disclosureLabel})` : '',
+        r.payoutLabel
       ]
         .map(csvCell)
         .join(',')

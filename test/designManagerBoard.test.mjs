@@ -347,7 +347,7 @@ test('조건 필터: 입원·수술은 입원/수술 방문만, 고지 후보는
   assert.ok(both.length >= 1 && both.every((c) => c.disease === '무릎 관절증'))
 })
 
-test('전체 진료표 행: 11열 값(진료과·처치·처방일수·금액·고지상태)과 없는 값 null 유지', () => {
+test('전체 진료표 행: 12열 값(진료과·처치·처방일수·금액·고지상태·실손지급)과 없는 값 null 유지', () => {
   const rows = board.buildVisitTableRows(cBoard.cards)
   assert.equal(rows.length, 4)
   // 기본은 진료일 최신순
@@ -366,6 +366,10 @@ test('전체 진료표 행: 11열 값(진료과·처치·처방일수·금액·�
   assert.equal(knee11.publicCharge, 230000)
   assert.equal(knee11.disclosureStatus, '고지 후보')
   assert.ok(knee11.disclosureLabel.includes('3개월'))
+  // 실손 지급 대조 전에는 미대조(대조 결과를 넘기면 그 결과가 붙는다)
+  assert.equal(knee11.payoutStatus, 'not_checked')
+  assert.equal(knee11.payoutLabel, '미대조')
+  assert.equal(knee11.payoutAmount, null)
   // 원본에 없는 값은 만들어내지 않는다
   const old = rows.find((r) => r.date === '20200101')
   assert.equal(old.department, '')
@@ -401,17 +405,19 @@ test('진료표 정렬: 금액·처방일수 정렬에서 null(자료 없음)은
   assert.equal(disc[disc.length - 1].disclosureStatus, '—')
 })
 
-test('진료표 CSV: 11열 헤더·BOM·원본에 없는 값은 빈칸/자료 없음·쉼표/따옴표 이스케이프', () => {
+test('진료표 CSV: 12열 헤더·BOM·원본에 없는 값은 빈칸/자료 없음·쉼표/따옴표 이스케이프', () => {
   const rows = board.buildVisitTableRows(cBoard.cards)
   const csv = board.buildVisitTableCsv(rows)
   assert.ok(csv.startsWith('\uFEFF'))
   const lines = csv.slice(1).trimEnd().split('\r\n')
   assert.equal(lines.length, 1 + rows.length)
-  assert.equal(lines[0], '진료일,병원,진료과,구분,병명,처치·수술,처방일수,총진료비,본인부담금,공단부담금,고지상태')
+  assert.equal(lines[0], '진료일,병원,진료과,구분,병명,처치·수술,처방일수,총진료비,본인부담금,공단부담금,고지상태,실손지급')
   const knee = lines.find((l) => l.startsWith('2026.11.10,'))
   assert.ok(knee.includes('가상정형외과,정형외과,통원,무릎 관절증 (M17.9),물리치료,5일,350000,120000,230000,고지 후보'))
+  assert.ok(knee.endsWith(',미대조'))
   const old = lines.find((l) => l.startsWith('2020.01.01,'))
   assert.ok(old.includes('가상내과,자료 없음,통원,오래된 위염 (K29.7),자료 없음,,,,,'))
+  assert.ok(old.endsWith(',미대조'))
   // 쉼표·따옴표·줄바꿈이 든 병원명은 따옴표로 감싼다
   const tricky = board.buildVisitTableRows(board.buildDesignManagerBoard(care.buildCareRecords({
     resBasicTreatList: [{ resTreatStartDate: '20261110', resHospitalName: '가상"병원", 본관', resTreatType: '외래', resDiseaseName: '감기' }]
