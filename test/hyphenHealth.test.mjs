@@ -3,6 +3,7 @@
  *  - 공용 규칙(링크·동의문·입력 검증·간편인증 매체·조회기간)
  *  - 엣지 규칙(요청 본문·헤더·응답 판정·CODEF 호환 정규화·토큰·만료·동의)
  *  - 엣지/화면 소스 불변식(시크릿·개인정보 비저장·로그 금지·polling 금지·demo 우회)
+ *  - 엣지 함수 실행(메모리 DB·가짜 하이픈 응답) — 동시 1차 요청·누적 한도·진행 중 표시·2차 되돌리기
  * 실행: node --test test/hyphenHealth.test.mjs
  */
 import test from 'node:test'
@@ -455,6 +456,19 @@ test('링크당 인증 요청 한도 · 토큰 · 만료 · 동의 판정', asyn
   assert.equal(E.canStartAttempt({ startCount: 3 }), false)
   assert.equal(E.canStartAttempt(null), true)
 
+  // 1차 요청 진행 중 판정 — 시각으로만 풀린다(함수가 끊겨도 영구 차단 없음)
+  const t0 = Date.parse('2026-12-25T00:00:00Z')
+  const startingAt = new Date(t0).toISOString()
+  assert.equal(E.START_IN_FLIGHT_MS, 90 * 1000)
+  assert.equal(E.isStartInFlight({ startingAt }, t0), true)
+  assert.equal(E.isStartInFlight({ startingAt }, t0 + 89_999), true)
+  assert.equal(E.isStartInFlight({ startingAt }, t0 + 90_000), false)
+  assert.equal(E.isStartInFlight({ startingAt }, t0 - 1_000), true, '서버 간 시계 오차는 진행 중으로 본다')
+  assert.equal(E.isStartInFlight({ startingAt }, t0 - 90_000), false, '먼 미래 시각이어도 영구히 막지 않는다')
+  for (const meta of [null, undefined, {}, { startingAt: null }, { startingAt: '' }, { startingAt: 'x' }]) {
+    assert.equal(E.isStartInFlight(meta, t0), false)
+  }
+
   const a = E.randomToken()
   const b = E.randomToken()
   assert.match(a, /^[0-9a-f]{48}$/)
@@ -570,6 +584,11 @@ test('고객 화면·라우트·패널 소스 불변식 — 3단계·polling 금
   assert.ok(page.includes('disabled={!canPressStart}'))
   assert.ok(page.includes('canConfirmHyphenAuth'))
   assert.ok(page.includes('disabled={busyAny || cooldown > 0}'))
+  const requestAuth = page.slice(page.indexOf('const requestAuth = async'), page.indexOf('const confirmAuth = async'))
+  assert.ok(requestAuth.indexOf("setBusy('start')") > 0)
+  assert.ok(requestAuth.indexOf("setBusy('start')") < requestAuth.indexOf('await '), '첫 대기(동의 저장) 전에 버튼을 끈다 — 두 번 누름 방지')
+  assert.ok(page.includes('최대 1분'), '1차 요청이 오래 걸린다는 안내')
+  assert.ok(page.includes("'START_IN_PROGRESS'"))
   assert.ok(!page.includes('setInterval'), 'polling 금지 — 사용자가 누를 때만 confirm 호출')
   assert.ok(!/localStorage/.test(page), '입력값을 localStorage 에 저장하지 않는다')
   assert.ok(!/console\.log/.test(page), '고객 화면은 입력값을 로그로 남기지 않는다')
@@ -672,3 +691,293 @@ test('hyphenHealthService — 공개 호출은 ignoreDemo:true 로 hyphen-health
   // 모든 공개 호출이 ignoreDemo:true 경로
   for (const c of globalThis.__hyphenCalls) assert.deepEqual(c, ['base', { ignoreDemo: true }])
 })
+
+// ── 엣지 함수 실행 시험 ─────────────────────────────────────────────────────
+// index.ts 를 그대로 묶어 실행한다. DB 는 메모리, 하이픈은 가짜 fetch — 실제 API 를 절대 부르지 않는다.
+
+const edgeBundle = await build({
+  entryPoints: [join(root, 'supabase/functions/hyphen-health-public/index.ts')],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  write: false,
+  logLevel: 'silent',
+  plugins: [
+    {
+      name: 'stub-edge-deps',
+      setup(b) {
+        b.onResolve({ filter: /^(jsr|npm):/ }, (a) => ({ path: a.path, namespace: 'edge-stub' }))
+        b.onLoad({ filter: /.*/, namespace: 'edge-stub' }, (a) => ({
+          loader: 'js',
+          contents: a.path.startsWith('jsr:')
+            ? 'export const createClient = () => globalThis.__edgeDb.client'
+            : 'export default { setVapidDetails() {}, async sendNotification() {} }'
+        }))
+      }
+    }
+  ]
+})
+const edgeFile = join(dir, 'edge.mjs')
+await writeFile(edgeFile, edgeBundle.outputFiles[0].text, 'utf8')
+
+const EDGE_ENV = { SUPABASE_URL: 'https://db.test', SUPABASE_ANON_KEY: 'a', SUPABASE_SERVICE_ROLE_KEY: 's', HYPHEN_USER_ID: 'u', HYPHEN_HKEY: 'h' }
+let edgeHandler = null
+globalThis.Deno = { env: { get: (k) => EDGE_ENV[k] }, serve: (h) => { edgeHandler = h } }
+await import(edgeFile)
+
+/**
+ * supabase-js 에서 이 함수가 쓰는 부분만 흉내 낸 메모리 DB.
+ * update 는 실제 Postgres 처럼 "조건 확인 + 저장"이 한 번에 일어나고, 조회·저장 사이에는 다른 요청이 끼어들 수 있다.
+ */
+function memoryDb(rows) {
+  const db = { rows, readers: 0, onRead: null, fail: () => false }
+  const valueOf = (row, col) => {
+    const [c, key] = col.split('->>')
+    if (key === undefined) return row[c] ?? null
+    const v = row[c]?.[key]
+    return v === undefined || v === null ? null : String(v)
+  }
+  const clone = (v) => JSON.parse(JSON.stringify(v))
+  class Query {
+    constructor(table) { this.table = table; this.filters = []; this.op = 'select' }
+    select() { this.returning = true; return this }
+    insert(v) { this.op = 'insert'; this.values = v; return this }
+    update(v) { this.op = 'update'; this.values = v; return this }
+    delete() { this.op = 'delete'; return this }
+    eq(c, v) { this.filters.push((r) => valueOf(r, c) !== null && valueOf(r, c) === v); return this }
+    is(c, v) { assert.equal(v, null); this.filters.push((r) => valueOf(r, c) === null); return this }
+    maybeSingle() { this.one = true; return this }
+    single() { this.one = true; return this }
+    async run() {
+      await new Promise((r) => setImmediate(r))
+      if (db.fail(this)) return { data: null, error: { code: 'TEST' } }
+      if (this.table !== 'health_record_requests') return { data: [], error: null }
+      if (this.op === 'insert') {
+        const row = { id: `row-${rows.length + 1}`, ...clone(this.values) }
+        rows.push(row)
+        return { data: { id: row.id }, error: null }
+      }
+      const hit = rows.filter((r) => this.filters.every((f) => f(r)))
+      if (this.op === 'update') for (const r of hit) Object.assign(r, clone(this.values))
+      const data = clone(hit)
+      if (this.op === 'select' && db.onRead) await db.onRead()
+      return { data: this.one ? (data[0] ?? null) : data, error: null }
+    }
+    then(ok, bad) { return this.run().then(ok, bad) }
+  }
+  db.client = { from: (t) => new Query(t) }
+  return db
+}
+
+/** 동의까지 마친 링크 1개 + 요청 도우미. hyphen(body) 이 가짜 하이픈 응답을 정한다. */
+async function edgeSetup({ meta = {}, twoWay = null, hyphen } = {}) {
+  const { token, tokenHash } = await E.issueLinkToken(RID)
+  const row = {
+    id: RID,
+    staff_id: STAFF,
+    customer_id: null,
+    customer_name: '홍길동',
+    provider: 'hyphen-link',
+    status: 'consented',
+    request_meta: { kind: 'medical-history', periodMonths: 60, source: 'customer-link', consent: true, ...meta },
+    consent_at: '2026-12-25T00:00:00Z',
+    two_way: twoWay,
+    link_token_hash: tokenHash,
+    link_expires_at: new Date(Date.now() + 3600_000).toISOString(),
+    link_used_at: null
+  }
+  const db = memoryDb([row])
+  globalThis.__edgeDb = db
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    assert.equal(String(url), E.HYPHEN_API_URL)
+    const body = JSON.parse(init.body)
+    calls.push({ step2: 'step_data' in body, userTrNo: init.headers['user-tr-no'] })
+    const payload = await hyphen(body, calls.length)
+    return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  const send = async (mode, extra = {}) => {
+    const res = await edgeHandler(
+      new Request('https://edge.test/', {
+        method: 'POST',
+        body: JSON.stringify({ mode, r: RID, t: token, name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', step: 'kakao', ...extra })
+      })
+    )
+    return { status: res.status, ...(await res.json()) }
+  }
+  /** n 건이 모두 같은 행을 읽은 뒤에야 다음으로 넘어가게 해서, 가장 나쁜 동시 요청 순서를 만든다. */
+  const race = async (n, mode = 'start') => {
+    let waiting = 0
+    let open
+    const gate = new Promise((r) => (open = r))
+    db.onRead = async () => {
+      waiting += 1
+      if (waiting === n) open()
+      await gate
+    }
+    const out = await Promise.all(Array.from({ length: n }, () => send(mode)))
+    db.onRead = null
+    return out
+  }
+  return { db, row, calls, send, race }
+}
+
+/** 시험 중 함수 로그를 모아 개인정보가 없는지 함께 확인한다. */
+async function quiet(run) {
+  const saved = { log: console.log, error: console.error }
+  const lines = []
+  console.log = console.error = (...a) => lines.push(JSON.stringify(a))
+  try {
+    await run()
+  } finally {
+    Object.assign(console, saved)
+  }
+  for (const v of ['홍길동', '900101', '1234567', '01012345678']) assert.ok(!lines.join('\n').includes(v), '로그에 입력값 금지')
+}
+
+const START_OK = { common: { errYn: 'N' }, data: { step_data: 'STEP' } }
+const START_FAIL = { common: { errYn: 'Y', errCd: 'E01', errMsg: '인증 요청 실패' }, data: {} }
+const RESULT_OK = { common: { errYn: 'N' }, data: { basicMedicalTreatmentInfoList: [{ treatmentStartDate: '20260312', primaryDxCode: 'S33.5' }] } }
+
+test('동시 1차 요청 — 모두 같은 값을 읽어도 하이픈은 1번만 부르고 나머지는 안내만 돌려준다', () =>
+  quiet(async () => {
+    for (const meta of [{}, { startCount: null }, { startCount: 1 }]) {
+      const s = await edgeSetup({ meta, hyphen: () => START_OK })
+      const out = await s.race(5)
+      assert.equal(s.calls.length, 1, '하이픈 1차 호출은 1번')
+      assert.equal(out.filter((r) => r.ok && r.stepData === 'STEP').length, 1)
+      const rejected = out.filter((r) => !r.ok)
+      assert.equal(rejected.length, 4)
+      for (const r of rejected) {
+        assert.equal(r.status, 409)
+        assert.equal(r.code, 'START_IN_PROGRESS')
+        assert.equal(r.error, '인증 요청을 보내는 중이에요. 잠시만 기다려 주세요.')
+      }
+      assert.equal(s.row.request_meta.startCount, (meta.startCount ?? 0) + 1)
+      assert.equal(s.row.request_meta.startingAt, null, '응답이 오면 진행 중 표시를 푼다')
+      assert.equal(s.row.request_meta.periodMonths, 60, '기존 메타 유지')
+      assert.deepEqual(s.row.two_way, { step_data: 'STEP', userTrNo: s.calls[0].userTrNo })
+    }
+  }))
+
+test('1차 요청 진행 중 — 하이픈 응답 전에 온 요청은 막고, 90초가 지나면 저절로 풀린다', () =>
+  quiet(async () => {
+    let release
+    const s = await edgeSetup({ hyphen: () => new Promise((r) => (release = () => r(START_OK))) })
+    const first = s.send('start')
+    while (s.calls.length === 0) await new Promise((r) => setImmediate(r))
+    assert.equal(s.row.request_meta.startCount, 1, '하이픈을 부르기 전에 횟수가 올라가 있다')
+    assert.equal((await s.send('start')).code, 'START_IN_PROGRESS')
+    assert.equal((await s.send('info')).ok, true, '조회는 막지 않는다')
+    release()
+    assert.equal((await first).ok, true)
+    assert.equal(s.calls.length, 1)
+
+    // 함수가 도중에 끊겨 표시가 남은 경우
+    const ago = (ms) => new Date(Date.now() - ms).toISOString()
+    const recent = await edgeSetup({ meta: { startCount: 3, startingAt: ago(60_000) }, hyphen: () => START_OK })
+    assert.equal((await recent.send('start')).code, 'START_IN_PROGRESS', '3번째 요청이 진행 중이면 한도 초과가 아니라 대기 안내')
+    assert.equal(recent.calls.length, 0)
+    const stale = await edgeSetup({ meta: { startCount: 1, startingAt: ago(91_000) }, hyphen: () => START_OK })
+    assert.equal((await stale.send('start')).ok, true)
+    assert.equal(stale.row.request_meta.startCount, 2)
+  }))
+
+test('누적 한도 — 실패해도 바로 다시 시도할 수 있지만, 동시 요청을 섞어도 하이픈 1차 호출은 3번을 넘지 않는다', () =>
+  quiet(async () => {
+    const s = await edgeSetup({ hyphen: () => START_FAIL })
+    for (let round = 1; round <= 3; round += 1) {
+      const out = await s.race(4)
+      assert.equal(out.filter((r) => r.code === 'HYPHEN_ERROR').length, 1)
+      assert.equal(out.filter((r) => r.code === 'START_IN_PROGRESS').length, 3)
+      assert.equal(s.row.request_meta.startCount, round)
+    }
+    for (const r of await s.race(4)) {
+      assert.equal(r.status, 429)
+      assert.equal(r.code, 'TOO_MANY')
+    }
+    assert.equal(s.calls.length, 3)
+    assert.equal(s.row.request_meta.startCount, 3)
+  }))
+
+test('자리 잡기 저장이 실패하면 하이픈을 부르지 않는다', () =>
+  quiet(async () => {
+    const s = await edgeSetup({ hyphen: () => START_OK })
+    s.db.fail = (q) => q.op === 'update'
+    const r = await s.send('start')
+    assert.equal(r.status, 500)
+    assert.equal(r.ok, false)
+    assert.equal(s.calls.length, 0)
+  }))
+
+test('늦게 끝난 1차 요청 — 90초 뒤 새로 시작한 요청의 횟수·인증 세션을 덮어쓰지 않는다', () =>
+  quiet(async () => {
+    let releaseOld
+    const s = await edgeSetup({
+      hyphen: (_body, nth) => (nth === 1 ? new Promise((r) => (releaseOld = () => r({ ...START_OK, data: { step_data: 'OLD' } }))) : START_OK)
+    })
+    const old = s.send('start')
+    while (s.calls.length === 0) await new Promise((r) => setImmediate(r))
+    s.row.request_meta.startingAt = new Date(Date.now() - 91_000).toISOString()
+    assert.equal((await s.send('start')).ok, true)
+    releaseOld()
+    assert.equal((await old).code, 'START_SUPERSEDED')
+    assert.equal(s.row.request_meta.startCount, 2)
+    assert.equal(s.row.two_way.step_data, 'STEP')
+  }))
+
+test('2차 확인 — 대기 재시도 · 결과 저장 실패 시 되돌리기 · 다시 확인하면 완료', () =>
+  quiet(async () => {
+    let approved = false
+    const s = await edgeSetup({ hyphen: (body) => (!body.step_data ? START_OK : approved ? RESULT_OK : { common: {}, data: {} }) })
+    assert.equal((await s.send('start')).ok, true)
+    const { userTrNo } = s.row.two_way
+
+    // 승인 전 — 여러 번 눌러도 링크·횟수는 그대로
+    for (let i = 0; i < 2; i += 1) assert.equal((await s.send('confirm', { step_data: 'STEP' })).code, 'WAITING')
+    assert.equal(s.row.status, 'consented')
+    assert.equal(s.row.request_meta.startCount, 1)
+
+    // 결과 저장 실패 → 링크를 다시 쓸 수 있게 되돌린다
+    approved = true
+    s.db.fail = (q) => q.op === 'insert'
+    assert.equal((await s.send('confirm', { step_data: 'STEP' })).status, 500)
+    assert.equal(s.row.status, 'consented')
+    assert.equal(s.row.link_used_at, null)
+    assert.deepEqual(s.row.two_way, { step_data: 'STEP', userTrNo })
+    assert.equal(s.row.request_meta.startCount, 1)
+
+    // 화면을 새로고침해 step_data 가 없어도 저장된 값으로 이어서 완료
+    s.db.fail = () => false
+    const done = await s.send('confirm')
+    assert.equal(done.ok, true)
+    assert.equal(done.count, 1)
+    assert.equal(done.dxCount, 1)
+    assert.equal(s.row.status, 'completed')
+    assert.equal(s.row.two_way, null)
+    assert.equal(s.row.request_meta.completedRequestId, done.requestId)
+    assert.equal(s.row.request_meta.startCount, 1)
+    assert.equal(s.db.rows.length, 2)
+    assert.equal(s.db.rows[1].provider, 'hyphen')
+    assert.ok(s.calls.every((c) => c.userTrNo === userTrNo), '2차는 모두 1차 거래고유번호를 재사용')
+    assert.equal((await s.send('start')).code, 'LINK_USED')
+  }))
+
+test('2차 확인을 기다리는 사이 1차를 다시 요청해도 — 되돌리기가 횟수를 줄이지 않는다', () =>
+  quiet(async () => {
+    let releaseConfirm
+    const s = await edgeSetup({
+      meta: { startCount: 2 },
+      twoWay: { step_data: 'STEP', userTrNo: RID },
+      hyphen: (body) => (body.step_data ? new Promise((r) => (releaseConfirm = () => r(RESULT_OK))) : START_OK)
+    })
+    s.db.fail = (q) => q.op === 'insert'
+    const confirm = s.send('confirm', { step_data: 'STEP' })
+    while (s.calls.length === 0) await new Promise((r) => setImmediate(r))
+    assert.equal((await s.send('start')).ok, true)
+    releaseConfirm()
+    assert.equal((await confirm).status, 500)
+    assert.equal(s.row.status, 'consented')
+    assert.equal(s.row.request_meta.startCount, 3)
+    assert.equal((await s.send('start')).code, 'TOO_MANY')
+  }))
