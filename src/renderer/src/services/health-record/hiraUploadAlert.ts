@@ -19,6 +19,8 @@ export interface HiraAlert {
   customerName: string
   requestId: string
   at: string
+  /** 하이픈 간편인증으로 받아온 진료내역 알림이면 true (제목 문구를 '진료내역 도착'으로). */
+  hyphen?: boolean
 }
 
 export interface HiraRequestRow {
@@ -82,18 +84,49 @@ export function hiraAlertFromRow(row: HiraRequestRow | null | undefined, meId: s
       at: String(row.created_at ?? '')
     }
   }
+
+  // 하이픈 간편인증 링크(provider='hyphen-link') 동의 / 결과 행(provider='hyphen')
+  if (row.provider === 'hyphen-link') {
+    if (row.status === 'consented') {
+      return {
+        key: `consent:${id}`,
+        kind: 'consent',
+        customerName: name,
+        requestId: id,
+        at: String(row.consent_at ?? row.updated_at ?? ''),
+        hyphen: true
+      }
+    }
+    return null
+  }
+  if (row.provider === 'hyphen' && meta.source === 'customer-link') {
+    const linkId = String(meta.linkRequestId ?? id)
+    return {
+      key: `upload:${linkId}`,
+      kind: 'upload',
+      customerName: name,
+      requestId: id,
+      at: String(row.created_at ?? ''),
+      hyphen: true
+    }
+  }
   return null
 }
 
 /** 토스트 제목 — 요구 문구 그대로. */
-export function hiraAlertTitle(a: Pick<HiraAlert, 'kind' | 'customerName'>): string {
-  return a.kind === 'consent' ? `🔔 ${a.customerName}님 심평원 동의 완료!` : `📤 ${a.customerName}님 업로드 완료 — 바로 AI 분석 가능`
+export function hiraAlertTitle(a: Pick<HiraAlert, 'kind' | 'customerName' | 'hyphen'>): string {
+  if (a.kind === 'consent') return `🔔 ${a.customerName}님 심평원 동의 완료!`
+  if (a.hyphen) return `📤 ${a.customerName}님 심평원 진료내역 도착 — 상병코드 포함`
+  return `📤 ${a.customerName}님 업로드 완료 — 바로 AI 분석 가능`
 }
 
-export function hiraAlertBody(a: Pick<HiraAlert, 'kind'>): string {
-  return a.kind === 'consent'
-    ? '동의가 접수됐습니다. 고객이 PDF를 올리면 다시 알려 드릴게요.'
-    : '지금 건강기록에서 AI 분석을 바로 시작할 수 있습니다.'
+export function hiraAlertBody(a: Pick<HiraAlert, 'kind' | 'hyphen'>): string {
+  if (a.kind === 'consent') {
+    return a.hyphen
+      ? '동의가 접수됐습니다. 고객이 카톡에서 확인하면 진료내역이 바로 도착합니다.'
+      : '동의가 접수됐습니다. 고객이 PDF를 올리면 다시 알려 드릴게요.'
+  }
+  return a.hyphen ? '지금 건강기록에서 진료내역(상병코드 포함)을 확인할 수 있습니다.' : '지금 건강기록에서 AI 분석을 바로 시작할 수 있습니다.'
 }
 
 /** 중복 방지(Set) + 최신 우선 최대 max 개. 이미 본 키면 그대로 돌려준다. */

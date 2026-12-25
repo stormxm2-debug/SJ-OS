@@ -45,6 +45,13 @@ export interface HealthUpload {
   consentAt?: string
   /** 아직 고객 PDF 업로드 전 — 「동의 완료 · 업로드 대기」 행(provider='upload-link'). */
   pendingUpload?: boolean
+  /** 하이픈 링크에서 동의만 마치고 간편인증 대기 중 — provider='hyphen-link'·status='consented'. */
+  pendingAuth?: boolean
+  /** 하이픈 간편인증으로 받아온 진료내역 결과 행(provider='hyphen'). */
+  hyphen?: boolean
+  /** 하이픈 결과 요약 — 진료 건수·상병코드 건수. */
+  resultCount?: number
+  dxCount?: number
 }
 
 async function client(): Promise<any | null> {
@@ -56,31 +63,45 @@ export async function listHealthUploads(): Promise<HealthUpload[]> {
   const c = await client()
   if (!c) return []
   try {
-    // 고객 업로드(provider='upload') + 고객이 링크에서 동의만 마친 대기 행(provider='upload-link', status='consented')
+    // 고객 업로드(provider='upload') + 고객이 링크에서 동의만 마친 대기 행(provider='upload-link'·'hyphen-link', status='consented')
+    // + 하이픈 간편인증 결과(provider='hyphen')
     const { data } = await c
       .from('health_record_requests')
       .select('id, staff_id, customer_id, customer_name, provider, product, request_meta, created_at, updated_at, consent_at, status, analyzed_at:result->>extractedAt')
-      .in('provider', ['upload', 'upload-link'])
+      .in('provider', ['upload', 'upload-link', 'hyphen', 'hyphen-link'])
       .neq('status', 'expired')
       .order('updated_at', { ascending: false })
       .limit(100)
-    const rows = ((data as any[]) ?? []).filter((r) => r.provider === 'upload' || (r.provider === 'upload-link' && r.status === 'consented'))
+    const rows = ((data as any[]) ?? []).filter(
+      (r) =>
+        r.provider === 'upload' ||
+        r.provider === 'hyphen' ||
+        ((r.provider === 'upload-link' || r.provider === 'hyphen-link') && r.status === 'consented')
+    )
     return rows.map((r) => {
       const isLink = r.provider === 'upload-link'
+      const isHyphenLink = r.provider === 'hyphen-link'
+      const isHyphen = r.provider === 'hyphen'
+      const linkLike = isLink || isHyphenLink
+      const meta = (r.request_meta ?? {}) as any
       return {
         id: String(r.id),
         staffId: String(r.staff_id ?? ''),
         customerId: r.customer_id ?? undefined,
         customerName: String(r.customer_name ?? ''),
-        kind: (r.request_meta?.kind ?? 'etc') as UploadKind,
-        memo: r.request_meta?.memo ?? undefined,
-        files: !isLink && Array.isArray(r.request_meta?.files) ? (r.request_meta.files as CustomerAttachment[]) : [],
-        createdAt: String(isLink ? (r.updated_at ?? r.created_at ?? '') : (r.created_at ?? '')),
+        kind: (meta.kind ?? (isHyphen || isHyphenLink ? 'medical-history' : 'etc')) as UploadKind,
+        memo: meta.memo ?? undefined,
+        files: !linkLike && !isHyphen && Array.isArray(meta.files) ? (meta.files as CustomerAttachment[]) : [],
+        createdAt: String(linkLike ? (r.updated_at ?? r.created_at ?? '') : (r.created_at ?? '')),
         analyzed: Boolean(r.analyzed_at),
-        source: typeof r.request_meta?.source === 'string' ? r.request_meta.source : isLink ? 'customer-link' : undefined,
+        source: typeof meta.source === 'string' ? meta.source : linkLike ? 'customer-link' : undefined,
         status: String(r.status ?? ''),
         consentAt: r.consent_at ?? undefined,
-        pendingUpload: isLink
+        pendingUpload: isLink,
+        pendingAuth: isHyphenLink,
+        hyphen: isHyphen,
+        resultCount: isHyphen ? Number(meta.count ?? 0) : undefined,
+        dxCount: isHyphen ? Number(meta.dxCount ?? 0) : undefined
       }
     })
   } catch {

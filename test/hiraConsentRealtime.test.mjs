@@ -231,7 +231,7 @@ test('설계사 화면 — 실시간 구독 + 폴링 폴백 + 우상단 토스�
   assert.ok(panel.includes('동의 완료 · 업로드 대기'))
   assert.ok(panel.includes('고객 직접 업로드 완료'))
   const uploadSvc = await readFile(join(root, 'src/renderer/src/services/health-record/healthUploadService.ts'), 'utf8')
-  assert.ok(uploadSvc.includes(".in('provider', ['upload', 'upload-link'])"))
+  assert.ok(uploadSvc.includes(".in('provider', ['upload', 'upload-link', 'hyphen', 'hyphen-link'])"))
   assert.ok(uploadSvc.includes('pendingUpload'))
 
   const mig = await readFile(join(root, 'supabase/migrations/20261224_hira_upload_realtime.sql'), 'utf8')
