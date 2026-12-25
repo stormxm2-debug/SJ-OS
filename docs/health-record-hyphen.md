@@ -62,7 +62,7 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
 | `info` | 링크 토큰 | `{r,t}` | `{customerName, periodMonths, expiresAt, configured}` |
 | `consent` | 링크 토큰 | `{r,t}` | `status='consented'` · `consent_at` · 설계사 알림(멱등) |
 | `start` | 링크 토큰 + consented | `{name, ssn1, ssn2, mobileNo, step}` | `startCount` 를 먼저 +1 해 자리를 잡은 요청만 → 하이픈 1차 호출(`diseaseItemYn:'Y'`, `sensitiveCondYn:'Y'`, `loginMethod:'EASY'`) → `two_way={step_data, userTrNo}` 임시 보관 → `{ok, stepData}` |
-| `confirm` | 링크 토큰 + consented | 같은 입력 (+`step_data` 선택) | 하이픈 2차 호출 → `basicMedicalTreatmentInfoList[]` 정규화(CODEF 호환) → `provider='hyphen'` · `product='hira:medical-history'` · `status='completed'` 저장 → 링크 잠금 · `two_way` 제거 → 설계사 알림 → `{ok, requestId, count, dxCount}` |
+| `confirm` | 링크 토큰 + consented + 저장된 1차 세션 | 같은 입력 (+`step_data` 선택) | `two_way.confirmCount` 를 먼저 +1 해 자리를 잡은 요청만 → 하이픈 2차 호출 → `basicMedicalTreatmentInfoList[]` 정규화(CODEF 호환) → `provider='hyphen'` · `product='hira:medical-history'` · `status='completed'` 저장 → 링크 잠금 · `two_way` 제거 → 설계사 알림 → `{ok, requestId, count, dxCount}` |
 
 - 승인 전 2차 호출 응답은 `{ok:false, code:'WAITING'}` (고객 화면에서 “아직 확인되지 않았어요” + 재시도 안내)
 - `HYPHEN_USER_ID`/`HYPHEN_HKEY` 미설정 시 `{ok:false, code:'HYPHEN_NOT_CONFIGURED'}` + PDF 폴백 안내
@@ -71,6 +71,13 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
   - 실패한 요청도 1회로 센다.
 - 1차 요청이 진행 중이면(`request_meta.startingAt` 부터 90초) `{ok:false, code:'START_IN_PROGRESS'}` — 하이픈 1차 응답이 47~53초 걸린 실측 기준.
   응답이 오면 바로 풀리고, 함수가 도중에 끊겨도 90초가 지나면 저절로 풀린다.
+- 1차 1번당 `confirm` 최대 3회(`two_way.confirmCount`) — 화면 한도(`MAX_HYPHEN_CONFIRM_ATTEMPTS`)와 같은 값. 1차가 링크당 3회이므로 링크당 최대 9회. 넘으면 `{ok:false, code:'TOO_MANY'}`
+  - 1차와 같은 방식으로 하이픈을 부르기 **전에** 올리고, 대기(`WAITING`)·오류 응답도 1회로 센다.
+  - 횟수는 1차를 새로 받을 때만 0으로 돌아간다(세션이 새로 바뀜). 1차가 실패하거나 결과 저장이 실패해도 줄지 않는다.
+  - 서버에 저장된 1차 세션이 없으면 본문에 `step_data` 를 넣어도 `{ok:false, code:'NO_STEP'}` — 하이픈을 부르지 않는다.
+  - 5초 간격은 화면에서만 지킨다. 서버는 횟수와 진행 중 여부만 본다.
+- 2차 확인이 진행 중이면(`two_way.confirmingAt` 부터 150초) `{ok:false, code:'CONFIRM_IN_PROGRESS'}` — 화면은 이 응답을 확인 횟수에서 뺀다.
+  5년치 조회 시간이 미확인이라 1차(90초)보다 길게, 엣지 함수 응답 한도(150초)만큼 잡았다. 실측 후 줄일 수 있다(`CONFIRM_IN_FLIGHT_MS`).
 
 ### 응답 → SJ-OS `result` 매핑 (기존 `HealthRecordPage` · `claim-finder` · `summarize.ts` 무수정 호환)
 
@@ -93,7 +100,7 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
 ## 5. 개인정보·보안 원칙
 
 - **저장하지 않는 것**: 성명 · 주민등록번호(`ssn1`/`ssn2`) · 휴대폰번호. 하이픈 요청 본문에만 쓰고 DB·로그·에러 메시지에 남기지 않음.
-  `two_way` 에는 세션인증값 `step_data` 만 임시 보관하고 완료·잠금 시 `null` 로 지운다.
+  `two_way` 에는 세션인증값 `step_data`·거래고유번호 `userTrNo`·2차 확인 횟수와 시각만 임시 보관하고, 결과를 저장하면 `null` 로 지운다.
 - **시크릿**: `HYPHEN_USER_ID` · `HYPHEN_HKEY` · (선택) `HYPHEN_USE_TESTBED` · (선택) `HYPHEN_EKEY` 만 `Deno.env.get` 으로 읽는다. 코드·커밋·로그·채팅에 값 금지.
 - **토큰**: 24바이트 랜덤, DB 에는 `sha256(`${id}:${token}`)` 해시만. 24시간 만료·성공 시 1회 잠금. `provider='hyphen-link'` 행만 인정.
 - **로그**: 건수·오류 코드만. 고객명·토큰·주민번호·휴대폰·요청 본문 금지.
@@ -103,7 +110,7 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
 ## 6. 계약 전 미확인 사항 (하이픈 문의·테스트베드로 확정)
 
 1. **건당 단가** — 상품 페이지 비공개("TR 건별 부과"). (참고: 공단 진료정보 "건당 약 200원"은 출처 불명 블로그 언급)
-2. **2차(승인 확인) 호출 과금 여부** — 같은 `user-tr-no` 재호출 시 1건으로 계산되는지 → 재시도 횟수 설계에 직결
+2. **2차(승인 확인) 호출 과금 여부** — 같은 `user-tr-no` 재호출 시 1건으로 계산되는지 → 재시도 횟수 설계에 직결. 과금된다고 보고 1차 1번당 3회(링크당 최대 9회)로 서버에서 막아 둠
 3. **간편인증 타임아웃(분)과 승인 전 2차 호출의 실제 `errCd`/`errMsg`** — 현재는 모두 `WAITING` 으로 안내
 4. **부상병(secondary dx) 미제공** — 스펙상 `primaryDxCode/Name`(주상병)만
 5. **사업자인증 필수 여부** (이 상품)

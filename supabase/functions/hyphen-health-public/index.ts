@@ -12,14 +12,16 @@
 //  - start    (공개): { r, t, name, ssn1, ssn2, mobileNo, step } → 횟수(startCount)를 먼저 원자적으로 올려 자리를 잡고
 //             → 하이픈 POST /in0165001213 1차(간편인증 요청) → two_way 에 { step_data, userTrNo } 임시 보관 → { ok, stepData }
 //             자리를 못 잡으면(동시 요청·진행 중) 하이픈을 부르지 않는다 → START_IN_PROGRESS / TOO_MANY
-//  - confirm  (공개): 같은 입력 + (step_data) → 같은 API 2차(승인 확인, 1차 user-tr-no 재사용) → CODEF 호환 result 정규화
+//  - confirm  (공개): 같은 입력 + (step_data) → 인증 세션(two_way)의 횟수(confirmCount)를 먼저 원자적으로 올려 자리를 잡고
+//             → 같은 API 2차(승인 확인, 1차 user-tr-no 재사용) → CODEF 호환 result 정규화
 //             → 새 행 provider='hyphen' · product='hira:medical-history' · status='completed' 저장
 //             → 링크 잠금 · two_way 제거 · 담당 설계사 알림 → { ok, requestId, count, dxCount }
+//             자리를 못 잡으면 하이픈을 부르지 않는다 → CONFIRM_IN_PROGRESS / TOO_MANY (1차 1번당 3회)
 //
 // 보안:
 //  - 하이픈 키는 Deno.env 의 HYPHEN_USER_ID · HYPHEN_HKEY (선택 HYPHEN_USE_TESTBED) 만 사용한다. 코드·로그·DB에 절대 남기지 않는다.
 //  - 성명·주민등록번호(ssn1/ssn2)·휴대폰번호는 하이픈 요청 본문에만 쓰고 DB·로그·에러 메시지에 남기지 않는다.
-//    two_way 에는 세션인증값(step_data)과 거래고유번호(userTrNo)만 임시 보관하고, 완료·실패 잠금 시 지운다.
+//    two_way 에는 세션인증값(step_data)·거래고유번호(userTrNo)·2차 확인 횟수와 시각만 임시 보관하고, 결과를 저장하면 지운다.
 //  - 토큰은 24바이트 랜덤, DB에는 sha256(`${id}:${token}`) 해시만. 24시간 만료 · 성공 시 1회 잠금.
 //  - 로그에는 건수·오류 코드만 남기고 고객명·토큰·주민번호·휴대폰·입력 본문은 남기지 않는다.
 //
@@ -40,6 +42,7 @@ import {
   HYPHEN_MAX_PERIOD_MONTHS,
   buildHyphenBody,
   canClaimLink,
+  canConfirmAttempt,
   canStartAttempt,
   classifyHyphenResult,
   classifyHyphenStart,
@@ -49,6 +52,7 @@ import {
   hyphenHeaders,
   hyphenLogMeta,
   hyphenNotifyMessage,
+  isConfirmInFlight,
   isStartInFlight,
   isUuid,
   issueLinkToken,
@@ -122,6 +126,12 @@ interface LinkRow {
   link_token_hash: string | null
   link_expires_at: string | null
   link_used_at: string | null
+}
+
+/** 비교 후 저장 조건 — path 의 값이 앞에서 읽은 값 그대로일 때만 저장한다(값이 없었으면 여전히 없을 때만). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function whereUnchanged(query: any, path: string, readValue: unknown): any {
+  return readValue === undefined || readValue === null ? query.is(path, null) : query.eq(path, String(readValue))
 }
 
 /** 하이픈 1차/2차 호출 — 응답 메타·JSON 만 돌려준다(원문 본문·키는 로그·저장하지 않는다). */
@@ -332,11 +342,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         .update({ request_meta: { ...nextMeta, startingAt: new Date().toISOString() } })
         .eq('id', id)
         .eq('status', 'consented')
-      const slot = await (
-        meta.startCount === undefined || meta.startCount === null
-          ? slotQuery.is('request_meta->>startCount', null)
-          : slotQuery.eq('request_meta->>startCount', String(meta.startCount))
-      ).select('id')
+      const slot = await whereUnchanged(slotQuery, 'request_meta->>startCount', meta.startCount).select('id')
       if (slot.error) {
         console.error('[hyphen] start slot failed', { code: slot.error.code ?? '' })
         return json({ ok: false, error: '인증 요청을 준비하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
@@ -375,18 +381,63 @@ Deno.serve(async (req: Request): Promise<Response> => {
     }
 
     // ── 3) 2차: 승인 확인 → 진료내역 수신·정규화·저장 ─────────────────────────
-    const stepData = String(body.step_data ?? '').trim() || String(row.two_way?.step_data ?? '').trim()
-    if (!stepData) {
+    // 서버에 저장된 1차 인증 세션이 있어야 한다 — 요청 본문의 step_data 만으로는 하이픈을 부르지 않는다.
+    const session = (row.two_way ?? {}) as Record<string, unknown>
+    const savedStepData = String(session.step_data ?? '').trim()
+    if (!savedStepData) {
       return json({ ok: false, code: 'NO_STEP', error: '인증 요청이 없어요. [인증 요청]을 먼저 눌러 주세요.' }, 400)
+    }
+    const stepData = String(body.step_data ?? '').trim() || savedStepData
+    const inProgress = (): Response =>
+      json({ ok: false, code: 'CONFIRM_IN_PROGRESS', error: '인증 결과를 확인하는 중이에요. 잠시 후 다시 눌러 주세요.' }, 409)
+    if (isConfirmInFlight(session, Date.now())) return inProgress()
+    if (!canConfirmAttempt(session)) {
+      return json(
+        { ok: false, code: 'TOO_MANY', error: '확인 횟수를 모두 사용했어요. 인증 요청부터 다시 하시거나 [대신 심평원 PDF로 올리기]를 이용해 주세요.' },
+        429
+      )
     }
     // 1차 호출의 user-tr-no 재사용 — 저장된 값이 없거나 형식이 이상할 때만 새 UUID 를 만든다.
     const userTrNo = reuseUserTrNo(row.two_way)
+    // 1차와 같은 방식으로 하이픈을 부르기 전에 자리부터 잡는다 — 읽은 세션·confirmCount 가 그대로일 때만 +1.
+    // 횟수를 request_meta 가 아닌 two_way 에 두는 이유: 1차가 끝나며 request_meta 를 통째로 다시 써도 줄지 않고,
+    // 새 1차 인증을 받으면 세션과 함께 0부터 다시 센다.
+    const confirmCount = Number(session.confirmCount ?? 0) + 1
+    const claimed = { ...session, userTrNo, confirmCount }
+    const slotQuery = admin
+      .from('health_record_requests')
+      .update({ two_way: { ...claimed, confirmingAt: new Date().toISOString() } })
+      .eq('id', id)
+      .eq('status', 'consented')
+    const slot = await whereUnchanged(
+      whereUnchanged(slotQuery, 'two_way->>userTrNo', session.userTrNo),
+      'two_way->>confirmCount',
+      session.confirmCount
+    ).select('id')
+    if (slot.error) {
+      console.error('[hyphen] confirm slot failed', { code: slot.error.code ?? '' })
+      return json({ ok: false, error: '인증 확인을 준비하지 못했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+    }
+    if (!Array.isArray(slot.data) || slot.data.length === 0) return inProgress()
+
+    // 진행 중 표시를 푼다(횟수는 그대로) — 내가 잡은 자리일 때만. 늦게 끝난 확인이 새 확인·새 세션을 건드리지 않게.
+    const releaseConfirm = () =>
+      admin
+        .from('health_record_requests')
+        .update({ two_way: { ...claimed, confirmingAt: null } })
+        .eq('id', id)
+        .eq('status', 'consented')
+        .eq('two_way->>userTrNo', userTrNo)
+        .eq('two_way->>confirmCount', String(confirmCount))
+
     const call = await callHyphen(buildHyphenBody({ ...input, sdate, edate, stepData }), userTrNo)
     const cls = classifyHyphenResult(call)
     if (cls.kind === 'waiting') {
+      await releaseConfirm()
       return json({ ok: false, code: 'WAITING', error: cls.message }, 200)
     }
     if (cls.kind === 'error') {
+      await releaseConfirm()
       console.error('[hyphen] confirm failed', hyphenLogMeta(call, cls.code, cls.errCd))
       return json({ ok: false, code: cls.code, error: cls.message }, 502)
     }
@@ -397,14 +448,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
     // 링크 1회 잠금 — 먼저 잠그고(동시 확인 차단), 결과 저장이 실패하면 되돌린다.
     // request_meta 는 여기서 건드리지 않는다: 위에서 읽은 meta 는 하이픈 응답을 기다린 만큼 오래된 값이라,
-    // 그대로 되돌려 쓰면 그 사이 올라간 startCount 가 줄어든다.
+    // 그대로 되돌려 쓰면 그 사이 올라간 startCount 가 줄어든다. two_way(2차 횟수)도 같은 이유로 그대로 두고,
+    // 결과를 저장한 뒤에 지운다 — 잠긴 동안에는 상태가 completed 라 아무도 쓰거나 바꾸지 못한다.
     const lock = await admin
       .from('health_record_requests')
-      .update({ status: 'completed', link_used_at: nowIso, two_way: null })
+      .update({ status: 'completed', link_used_at: nowIso })
       .eq('id', id)
       .eq('status', 'consented')
       .select('id, request_meta')
-    if (lock.error) return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+    if (lock.error) {
+      await releaseConfirm()
+      console.error('[hyphen] confirm lock failed', { code: lock.error.code ?? '' })
+      return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+    }
     if (!Array.isArray(lock.data) || lock.data.length === 0) {
       return json({ ok: false, code: 'LINK_USED', error: '이미 진료내역을 가져온 링크입니다.' }, 409)
     }
@@ -437,15 +493,17 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (ins.error || !resultId) {
       await admin
         .from('health_record_requests')
-        .update({ status: 'consented', link_used_at: null, two_way: { step_data: stepData, userTrNo } })
+        .update({ status: 'consented', link_used_at: null })
         .eq('id', id)
+      await releaseConfirm()
       console.error('[hyphen] result insert failed', { code: ins.error?.code ?? '' })
       return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
     }
-    await admin
+    const done = await admin
       .from('health_record_requests')
-      .update({ request_meta: { ...lockedMeta, startingAt: null, completedAt: nowIso, completedRequestId: String(resultId) } })
+      .update({ two_way: null, request_meta: { ...lockedMeta, startingAt: null, completedAt: nowIso, completedRequestId: String(resultId) } })
       .eq('id', id)
+    if (done.error) console.error('[hyphen] confirm cleanup failed', { code: done.error.code ?? '' })
     await notifyStaffSafe(admin, row.staff_id, 'upload', row.customer_name ?? '')
     console.log('[hyphen] completed', { count, dxCount })
     return json({ ok: true, requestId: resultId, count, dxCount })
