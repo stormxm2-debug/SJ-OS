@@ -6,6 +6,7 @@
 param(
   [switch]$Once,
   [switch]$DryRun,
+  [switch]$RegisterOnly,
   [switch]$Verbose
 )
 
@@ -41,6 +42,7 @@ if (-not (Test-Path "dist\index.js")) {
 $workerArgs = @()
 if ($Once) { $workerArgs += "--once" } else { $workerArgs += "--watch" }
 if ($DryRun) { $workerArgs += "--dry-run" }
+if ($RegisterOnly) { $workerArgs += "--register-only" }
 if ($Verbose) { $workerArgs += "--verbose" }
 
 Write-Host "[실행] node dist\index.js $($workerArgs -join ' ')"

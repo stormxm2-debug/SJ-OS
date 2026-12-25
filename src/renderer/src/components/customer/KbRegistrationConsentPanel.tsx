@@ -74,9 +74,12 @@ function buildFilenameTag(insurer: RegistrationConsentInsurer): string {
 }
 
 export default function KbRegistrationConsentPanel({
-  reg
+  reg,
+  allowPostFaxRegister = false
 }: {
   reg: CustomerRegistration
+  /** 승인 대기 카드에 [KB 승인됨 · 고객등록 진행] 버튼을 보여 준다(관리자·총무만 true) */
+  allowPostFaxRegister?: boolean
 }): JSX.Element | null {
   const { id: registrationId, customerId, customerName } = reg
   const insurers = registrationConsentInsurersFor(reg.insurers)
@@ -417,7 +420,7 @@ export default function KbRegistrationConsentPanel({
             서명 지우고 다시 받기
           </button>
         ) : (
-          <KbPreConsentStatus reg={reg} insurers={insurerNames} hideInsurerList onSigned={() => void reloadPreConsent()} />
+          <KbPreConsentStatus reg={reg} insurers={insurerNames} hideInsurerList allowPostFaxRegister={allowPostFaxRegister} onSigned={() => void reloadPreConsent()} />
         )}
       </div>
 

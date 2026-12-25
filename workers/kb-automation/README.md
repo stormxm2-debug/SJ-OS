@@ -17,7 +17,11 @@
   → 그 고객의 동의 항목 · 서명 · 서명한 날짜 자동 채움
   → 엔팩스(www.enfax.com) 웹 발송 — 기본은 사람이 확인 후 [팩스보내기] 클릭 (solapi=기존 솔라피 경로도 그대로 있음)
   → SJ 앱에 'KB 동의서 팩스 접수 · KB 승인 대기' 표시 + 저장된 서명 삭제
-[사람] KB 승인 확인 → KB 고객등록 → SJ 앱 [완료]
+[사람] KB 승인 확인 → SJ 앱 [KB 승인됨 · 고객등록 진행] (확인 모달 1회 → register_requested_at 기록)
+[PC 워커 · --register-only 또는 kb-flow.json "registerOnly": true]
+  → 동의서 PDF·팩스 생략 · KB스마트비서 로그인 · OTP → 고객등록 화면 → 고객정보 입력
+  → KB 창과 cmd 창에 "확인 후 Enter (취소: Ctrl+C)" → 사람이 Enter 를 눌렀을 때만 최종 [등록/제출]
+  → SJ 앱 자동 '완료'(고객 보험사 반영) · 실패/취소 시 메모만 남기고 상태 유지
 
 [보험금 청구 · 보험금 청구 = enfax_fax_queue 대기열 감시 발송 (KB_FAX_MODE=enfax)]
 [휴대폰·PC] ③ 보험금 청구 Step 4 → 보험사별 [📄 모바일팩스용 PDF 저장](무료) 또는 [📠 엔팩스로 보내기](확인 모달 1회)
@@ -33,6 +37,10 @@
 1. **DRY_RUN 기본 ON** — `.env` 의 `DRY_RUN=true` 인 동안에는 **KB 최종 [등록/제출] 클릭 ✗ · 솔라피 팩스 발송 ✗ · SJ-OS 상태 변경 ✗**.
    대신 3쪽 동의서를 13슬롯까지 채운 PDF(`out/`)와 로그·요약(`logs/`)만 남깁니다.
    → 먼저 DRY_RUN 으로 한 번 돌려 **KB 화면에 값이 제대로 들어가는지 눈으로 확인**한 뒤에만 `DRY_RUN=false` 로 바꾸세요.
+2. **제출 전 사람 확인(기본 ON)** — `.env` 의 `REGISTER_CONFIRM_BEFORE_SUBMIT=true`(기본값)이면
+   고객정보를 KB 화면에 다 채운 뒤 **KB 창과 cmd 창에 `확인 후 Enter (취소: Ctrl+C)`** 를 띄우고 멈춥니다.
+   사람이 KB 화면을 눈으로 확인하고 **Enter 를 눌렀을 때만** 최종 [등록/제출] 을 클릭합니다(취소는 `Ctrl+C` — 제출 안 함).
+   입력이 끊긴 경우(터미널이 아닌 실행 등)에도 제출하지 않습니다. `DRY_RUN=true` 이면 이 게이트와 상관없이 절대 클릭하지 않습니다.
 2. **추측 셀렉터 없음** — KB는 MiAgent·등록PC 확인 뒤에만 화면이 보이므로, 모든 셀렉터는 세종님 PC에서
    `npm run record` 로 1회 기록해 만든 **`kb-flow.json`** 에만 둡니다. (리눅스 개발 환경에는 셀렉터를 넣지 않았습니다.)
 3. **로그에 평문 금지** — 주민번호 뒷자리·비밀번호·OTP 코드·서명 이미지는 로그 파일/콘솔에 절대 출력되지 않습니다.
@@ -141,12 +149,12 @@ WORKER_NAME=집
 | 고객등록 대기 | `customer_registrations` 에서 **내 계정(staff_id = 로그인한 직원)** 이 올린 요청만 읽습니다. `staff_id` 필터 없이는 조회를 거부합니다 |
 | OTP | `otp_codes` 에서 **내 계정 폰으로 받은 OTP** (`staff_id = 내 계정`) 만 집습니다. 다른 회원 OTP 는 절대 쓰지 않습니다 |
 | 고객 서명 | `registration_pre_consents` — 내가 올린 요청의 서명만 읽습니다(대표·관리자·총무는 기존처럼 전체) |
-| 상태 갱신 | 메모·팩스 접수 표시·완료(+고객 보험사 병합)는 DB 함수 `registration_worker_mark_note` · `registration_worker_mark_faxed` · `registration_worker_mark_done` 으로 보내고, 서버가 "그 요청의 요청자 본인 또는 대표·관리자·총무"인지 확인합니다. 권한이 없으면 조용히 넘기지 않고 실패로 기록합니다 |
+| 상태 갱신 | 메모·팩스 접수 표시·완료(+고객 보험사 병합)·고객등록 진행 요청(`registration_worker_mark_register_requested`)은 DB 함수로 보내고, 서버가 "그 요청의 요청자 본인 또는 대표·관리자·총무"인지 확인합니다. 권한이 없으면 조용히 넘기지 않고 실패로 기록합니다 |
 | 겹침 방지 락 | 회원별 키 `registration_worker_slot:<내 staff_id>` — 다른 회원이 워커를 켜도 내 PC 는 꺼지지 않습니다 |
 | 엔팩스 대기열 | `enfax_fax_queue_claim` 은 **내가 요청한 건(requested_by = 내 계정)** 만 원자적으로 선점합니다 — 다른 회원이 올린 보험금 청구 PDF 가 내 엔팩스 계정으로 나가지 않습니다 |
 
 **각 회원 셋업**: 자기 SJ-OS 계정(`SJ_STAFF_PHONE`/`SJ_STAFF_PASSWORD`), 자기 보험사 계정(`KB_LOGIN_*` 등), 자기 엔팩스 계정(`ENFAX_LOGIN_*`)을 자기 PC 의 `.env` 에 적고 따로 실행합니다.
-**필요한 SQL (병합 후 대표가 1회)**: `supabase/migrations/20261224_kb_worker_per_staff.sql` (멱등). 이미 `20261223_registration_pre_consents.sql` · `20261224_registration_pre_consents_max12.sql` · `20261224_enfax_fax_queue.sql` 이 적용된 DB 를 전제로 합니다.
+**필요한 SQL (병합 후 대표가 1회)**: `supabase/migrations/20261224_kb_worker_per_staff.sql` (멱등) — 그리고 팩스 승인 후 고객등록을 쓰려면 `supabase/migrations/20261225_kb_register_requested_at.sql` 도 1회 실행. 이미 `20261223_registration_pre_consents.sql` · `20261224_registration_pre_consents_max12.sql` · `20261224_enfax_fax_queue.sql` 이 적용된 DB 를 전제로 합니다.
 - 이 SQL 전에도 대표·관리자 계정 워커는 기존처럼 동작합니다(예전 표 권한으로 내려감).
 - 앱의 **고객등록 관리** 화면(대표·관리자·총무 전체 조회·수동 완료/반려·확인·메모)은 그대로입니다.
 
@@ -239,6 +247,28 @@ SJ 앱 **③ 보험금 청구 Step 4** 에서 보험사별 **[📄 모바일팩�
 
 ---
 
+## 팩스 승인 후 고객등록만 (`registerOnly`)
+
+KB 팩스 승인이 확인된 요청은 **동의서 PDF·팩스를 다시 하지 않고** 고객등록 화면만 실행합니다.
+
+1. SJ 앱(고객등록 관리 · 총무 상황판)에서 **승인 대기** 카드의 **[KB 승인됨 · 고객등록 진행]** 을 누릅니다(확인 모달 1회).
+   → `customer_registrations.register_requested_at` 이 기록되고 카드에 **`고객등록 진행 대기 중`** 배지가 보입니다.
+   → 이미 요청된 요청은 버튼이 사라지고 시각을 바꿔 다시 요청할 수 없습니다(DB 함수도 `coalesce` 로 덮어쓰지 않음).
+2. PC 워커를 **registerOnly** 로 실행합니다 — 둘 중 하나:
+   - CLI: `node dist\index.js --once --register-only` (또는 `start-kb-worker.ps1 -RegisterOnly`)
+   - `kb-flow.json` 에 `"registerOnly": true` 를 넣기(이 흐름은 `downloadConsentPdf` 셀렉터가 없어도 됩니다)
+3. 워커는 `consent_faxed_at` 이 있어도 **`register_requested_at` 이 있는 요청만** 진행합니다
+   (`consent_faxed_at` 만 있고 `register_requested_at` 이 없으면 지금처럼 '승인 대기'로 보류).
+   - 실행 순서: `login → otp → openCustomerRegister → fillCustomer` → **확인 후 Enter (취소: Ctrl+C)** → `submit` (+ `confirm` · `successWait`)
+   - `DRY_RUN=true` 이면 사람 확인 없이 최종 제출 클릭을 생략합니다(절대 클릭하지 않음).
+   - 완료 표시(`submit.successWait`)까지 통과하면 기존 `registration_worker_mark_done` 으로 고객 `registered_insurers` 병합 + `status='done'`.
+   - 실패·불확실(완료 표시 없음)·사람 확인 취소 시에는 **메모만 남기고 상태를 유지**합니다(다시 하려면 워커를 다시 시작).
+4. 필요 SQL: `supabase/migrations/20261225_kb_register_requested_at.sql` (멱등 — `register_requested_at` 컬럼 · `registration_worker_mark_register_requested` · 진행 상태 조회에 `register_requested_at` 추가).
+
+> 기본(일반) 실행에서도 `register_requested_at` 이 기록된 요청은 이 경로로 처리됩니다. `--register-only` / `registerOnly: true` 는 **그 요청들만** 처리하도록 제한합니다(서명만 받은 요청은 보류).
+
+---
+
 ## 클로드 코드 복붙용 1줄 프롬프트 (윈도우 PC 세팅)
 
 > `sj-os 저장소의 workers/kb-automation/README.md 를 읽고, 이 윈도우 PC에서 KB손보 자동화 워커를 세팅해줘. workers/kb-automation 에서 npm install·npm run build 하고, .env 를 채운 뒤(내가 값을 알려주면) npm run record 로 kb-flow.json 만들기까지 도와줘. DRY_RUN 은 true 로 유지하고 npm run dry 로 시험 실행까지 해줘.`
@@ -256,6 +286,7 @@ SJ 앱 **③ 보험금 청구 Step 4** 에서 보험사별 **[📄 모바일팩�
 | 단계 | 필수 키 | 설명 |
 |---|---|---|
 | `login` | `id` · `password` · `submit` (선택 `birth` · `successWait`) | 아이디·비밀번호는 `.env` 의 `KB_LOGIN_ID`·`KB_LOGIN_PASSWORD` 를 씁니다. 로그인 화면이 안 보이면 저장된 Chrome 세션으로 이미 로그인된 것으로 보고 넘어갑니다. |
+| `registerOnly` | (최상위, 선택) `true` | 이 흐름은 팩스 승인 후 고객등록만 — `downloadConsentPdf` 를 건너뛰고 `login → otp → openCustomerRegister → fillCustomer → (Enter 확인) → submit` 만 실행합니다. `downloadConsentPdf` 셀렉터는 없어도 됩니다. CLI `--register-only` 와 같은 효과입니다. |
 | `otp` | `input` · `submit` (선택 `beforeClicks` · `requestButton` · `successWait`) | `otp_codes` 에서 요청 직전 시각 이후·`expires_at > now` 인 최신 OTP 를 읽어 입력합니다. 6칸 분할 입력은 `input` 에 셀렉터 6개를 배열로 적으면 한 칸에 한 자리씩 넣습니다. |
 | `openCustomerRegister` | `click` (선택 `waitFor`) | 고객등록 메뉴 클릭. |
 | `fillCustomer` | `fields.name` 또는 `fields.rrnFull` + 채울 칸 `fields.<키>` (선택 `beforeClicks`) | 키: `name` `rrnFront` `rrnBack` `rrnFull` `phone` `phone1` `phone2` `phone3` `zip` `address` `addressDetail` `email` `emailId` `emailDomain`. SJ-OS 고객 카드의 성명·주민번호·휴대폰·주소에서 자동 분해해 채웁니다. |
@@ -294,7 +325,10 @@ KB [출력]을 누르면 동의서가 크롬이 아니라 **오즈 리포트 뷰
   - `solapi`: `send-claim-fax` 엣지 함수에 **고정 대상 `KB손해보험 고객등록동의서`** 로만 호출합니다. 목적지 번호는 보내지 않고 서버가 공유 화이트리스트(`registrationConsentFax.ts`)로 **0505-136-4943** 을 정합니다.
   - `enfax`: 위 [엔팩스(EnFax) 웹 발송 모드](#엔팩스enfax-웹-발송-모드) 참고 — PC 크롬으로 `www.enfax.com` 발송 화면을 채우고 (기본) 사람이 확인 후 `[팩스보내기]`를 누릅니다. 공식 접수 FAX 번호를 확인한 보험사만 보냅니다.
   - 같은 확인 주기 안에 [보험금 청구 엔팩스 대기열](#보험금-청구-엔팩스-대기열-enfax_fax_queue) 도 감시합니다 (`enfaxQueueWorker.ts`, `kind='claim'`).
-- **팩스 접수 뒤** — `beforeRegister: true` 흐름은 요청을 'KB 승인 대기'로 표시하고 끝냅니다. 고객등록과 [완료] 처리는 KB 승인 뒤 사람이 합니다.
+- **팩스 접수 뒤** — `beforeRegister: true` 흐름은 요청을 'KB 승인 대기'로 표시하고 끝냅니다.
+  KB 승인이 확인되면 SJ 앱에서 **[KB 승인됨 · 고객등록 진행]** 을 눌러 `register_requested_at` 을 기록하고,
+  워커를 `--register-only`(또는 `registerOnly: true` 흐름)로 실행하면 동의서 PDF·팩스 없이 고객등록만 진행합니다(위 [팩스 승인 후 고객등록만](#팩스-승인-후-고객등록만-registeronly)).
+  최종 제출 전에는 `REGISTER_CONFIRM_BEFORE_SUBMIT=true`(기본) 게이트로 **확인 후 Enter** 를 기다립니다.
   그 외 흐름은 최종 제출 + 팩스 접수 성공 시 `registered_insurers` 에 KB손해보험을 병합하고 요청 상태를 `done` 으로 바꿉니다
   (같은 요청에 다른 보험사가 섞여 있으면 완료 메모만 남깁니다).
 
@@ -313,6 +347,8 @@ KB [출력]을 누르면 동의서가 크롬이 아니라 **오즈 리포트 뷰
 | `겹침 방지 표시를 확인하지 못했습니다` | 인터넷 연결과 `.env` 의 SJ 계정이 대표·관리자인지 확인. 그동안 다른 PC 의 워커는 꺼 두기 |
 | `고객 서명 대기` 만 나오고 진행하지 않음 | SJ 앱 고객등록 현황에서 `일괄 동의서 서명 받기`(단일 보험사는 `KB손해보험 고객 서명 받기`)로 먼저 서명을 받기 |
 | `서명한 날(…)이 오늘과 달라 다시 서명받아야 합니다` | SJ 앱 `고객등록 관리`(대표·총무)에서 `서명 지우고 다시 받기` → 오늘 다시 서명받으면 바로 진행 |
+| `승인을 기다리는 중입니다` 만 나오고 진행하지 않음 | KB 승인을 확인했으면 SJ 앱 승인 대기 카드의 **[KB 승인됨 · 고객등록 진행]** 을 누른 뒤 `--register-only`(또는 `registerOnly: true`)로 워커를 실행. `20261225_kb_register_requested_at.sql` 적용도 확인 |
+| `확인 후 Enter (취소: Ctrl+C)` 에서 멈춤 | 정상입니다 — KB 창의 고객 정보를 확인하고 cmd 창에서 **Enter**. 취소하려면 `Ctrl+C`(제출 안 함) |
 
 ## 폴더 설명
 
@@ -330,7 +366,7 @@ workers/kb-automation/
   src/faxGate.ts         팩스 발송 가드 (KB_FAX_MODE none/solapi/enfax · autoFax · DRY_RUN)
   src/enfaxSender.ts     엔팩스(www.enfax.com) 웹 발송 — Playwright 로그인·폼 입력·사람 확인 게이트
   src/enfaxQueueWorker.ts 보험금 청구 엔팩스 대기열(enfax_fax_queue · kind='claim') 원자적 선점·발송·마감
-  src/index.ts           메인 워커 루프 (--watch / --once / --dry-run)
+  src/index.ts           메인 워커 루프 (--watch / --once / --dry-run / --register-only)
   kb-flow.example.json   kb-flow.json 구조 예시
   start-kb-worker.ps1    윈도우 더블클릭 실행 스크립트
 ```
