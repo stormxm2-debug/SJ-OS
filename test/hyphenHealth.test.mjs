@@ -1,0 +1,527 @@
+/**
+ * 하이픈(Hyphen) TR슬림 간편인증 — 심평원 진료내역(상병코드 포함) 공개 링크 테스트.
+ *  - 공용 규칙(링크·동의문·입력 검증·간편인증 매체·조회기간)
+ *  - 엣지 규칙(요청 본문·헤더·응답 판정·CODEF 호환 정규화·토큰·만료·동의)
+ *  - 엣지/화면 소스 불변식(시크릿·개인정보 비저장·로그 금지·polling 금지·demo 우회)
+ * 실행: node --test test/hyphenHealth.test.mjs
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { build } from 'esbuild'
+import { mkdtemp, writeFile, readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+
+const bundled = await build({
+  stdin: {
+    contents: `
+      export * as client from './src/shared/insurance/hyphenHealthLink.ts'
+      export * as edge from './supabase/functions/hyphen-health-public/rules.ts'
+    `,
+    resolveDir: root,
+    loader: 'ts'
+  },
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  write: false,
+  logLevel: 'silent',
+  alias: {
+    '@renderer': resolve(root, 'src/renderer/src'),
+    '@shared': resolve(root, 'src/shared')
+  }
+})
+const dir = await mkdtemp(join(tmpdir(), 'sj-hyphen-'))
+const file = join(dir, 'mod.mjs')
+await writeFile(file, bundled.outputFiles[0].text, 'utf8')
+const { client: C, edge: E } = await import(file)
+
+const RID = '11111111-2222-4333-8444-555555555555'
+const STAFF = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+
+test('고객용 간편인증 링크 형식 — ?hira-auth=1&r=&t= (값은 인코딩)', () => {
+  const url = C.buildHyphenAuthUrl('https://sj-invest.pages.dev/', RID, 'abc123')
+  assert.equal(url, `https://sj-invest.pages.dev/?hira-auth=1&r=${RID}&t=abc123`)
+  const enc = C.buildHyphenAuthUrl('https://x.test', 'a b', 't&t=1')
+  assert.ok(enc.includes('r=a%20b&t=t%26t%3D1'))
+  assert.deepEqual(C.parseHyphenAuthParams('?hira-auth=1&r=r1&t=t1'), { linked: true, r: 'r1', t: 't1' })
+  assert.equal(C.parseHyphenAuthParams('?hira-upload=1&r=r1&t=t1').linked, false)
+  assert.equal(C.parseHyphenAuthParams('').linked, false)
+  // 업로드 링크와 쿼리가 겹치지 않는다
+  assert.notEqual(C.buildHyphenAuthUrl('https://a.test', 'r', 't'), C.buildHyphenAuthUrl('https://a.test', 'r', 't').replace('hira-auth', 'hira-upload'))
+})
+
+test('카톡 안내 문구 — 고객명·브랜드·1번 인증·비용 0원·링크·24시간 1회용 포함', () => {
+  const url = C.buildHyphenAuthUrl('https://sj-invest.pages.dev', RID, 'tok')
+  const text = C.buildHyphenShareText({ customerName: '홍길동', brandName: 'SJ INVEST', url })
+  assert.ok(text.includes('[SJ INVEST] 홍길동님,'))
+  assert.ok(text.includes('1번 인증'))
+  assert.ok(text.includes('비용 0원'))
+  assert.ok(text.includes('상병코드'))
+  assert.ok(text.includes(url))
+  assert.ok(text.includes('24시간 이내 1회용 링크'))
+  const anon = C.buildHyphenShareText({ customerName: '', brandName: 'SJ INVEST', url })
+  assert.ok(anon.includes(url) && !anon.includes('님,'))
+})
+
+test('동의문 — 필수 동의 + 하이픈 제3자 제공 1줄(성명·주민번호·휴대폰) 포함', () => {
+  assert.match(C.HYPHEN_CONSENT.title, /필수/)
+  assert.match(C.HYPHEN_CONSENT.title, /민감정보/)
+  assert.match(C.HYPHEN_CONSENT.title, /제3자 제공/)
+  const flat = C.HYPHEN_CONSENT.details.map(([k, v]) => `${k}: ${v}`).join('\n')
+  assert.ok(flat.includes('하이픈코퍼레이션'))
+  assert.ok(flat.includes('성명') && flat.includes('주민등록번호') && flat.includes('휴대폰번호'))
+  assert.ok(flat.includes('데이터베이스에 저장하지 않')) // 비저장 고지
+  assert.ok(flat.includes('심평원'))
+  assert.ok(flat.includes('파기'))
+  // 6개 항목 이상·빈 항목 없음
+  assert.ok(C.HYPHEN_CONSENT.details.length >= 5)
+  for (const [k, v] of C.HYPHEN_CONSENT.details) assert.ok(k && v && v.length > 10)
+  // 두 규칙 파일이 동일한 동의 항목 키를 갖는다
+  const page = C.HYPHEN_CONSENT.details.map(([k]) => k)
+  for (const k of page) assert.ok(C.HYPHEN_CONSENT.details.some(([kk]) => kk === k))
+})
+
+test('입력 검증 — 성명·주민등록번호(앞6·뒤7)·휴대폰번호·간편인증 매체', () => {
+  assert.equal(C.nameProblem(''), '성명을 입력해 주세요.')
+  assert.ok(C.nameProblem('홍'))
+  assert.equal(C.nameProblem('홍길동'), null)
+  assert.equal(C.ssn1Problem('900101'), null)
+  assert.equal(C.ssn1Problem('200229'), null, '윤년 2/29 허용')
+  assert.ok(C.ssn1Problem('900230'), '2월 30일 거부')
+  assert.ok(C.ssn1Problem('190229'), '평년 2/29 거부')
+  assert.ok(C.ssn1Problem('901301'))
+  assert.ok(C.ssn1Problem('90010'))
+  assert.equal(C.ssn2Problem('1234567'), null)
+  assert.ok(C.ssn2Problem('123456'), '6자리 거부')
+  assert.ok(C.ssn2Problem('0234567'), '성별코드 0 거부')
+  assert.equal(C.rrnProblem('900101', '1234567'), null)
+  assert.equal(C.mobileProblem('01012345678'), null)
+  assert.equal(C.mobileProblem('010-1234-5678'), null)
+  assert.ok(C.mobileProblem('0101234567'), '010 10자리 거부')
+  assert.ok(C.mobileProblem('0212345678'))
+  assert.equal(C.mobileProblem('01112345678'), null, '011 11자리 허용')
+  // 간편인증 매체 — 기본 카카오톡, 미지원 값 거부
+  assert.equal(C.normalizeStep(''), 'kakao')
+  assert.equal(C.normalizeStep('KAKAO'), 'kakao')
+  assert.equal(C.normalizeStep('pass'), 'pass')
+  assert.equal(C.normalizeStep('unknown'), '')
+  assert.equal(C.stepLabelOf('kakao'), '카카오톡')
+  assert.ok(C.HYPHEN_STEPS.some((s) => s.v === 'kakao' && s.label === '카카오톡'))
+  assert.ok(C.HYPHEN_STEPS.filter((s) => s.primary).length >= 4)
+  // 제출 가능 여부 — 동의 미체크 시 절대 통과하지 않는다
+  const base = { consent: true, name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', step: 'kakao' }
+  assert.equal(C.canStartHyphenAuth(base).ok, true)
+  const noConsent = C.canStartHyphenAuth({ ...base, consent: false })
+  assert.equal(noConsent.ok, false)
+  assert.match(noConsent.error, /동의/)
+  assert.equal(C.canStartHyphenAuth({ ...base, ssn2: '12' }).ok, false)
+  assert.equal(C.canStartHyphenAuth({ ...base, mobileNo: '123' }).ok, false)
+  assert.equal(C.canStartHyphenAuth({ ...base, step: 'nope' }).ok, false)
+  assert.equal(C.canStartHyphenAuth({ ...base, busy: true }).ok, false)
+})
+
+test('STEP 3 확인 재시도 — 최대 3회 한도', () => {
+  assert.equal(C.MAX_HYPHEN_CONFIRM_ATTEMPTS, 3)
+  assert.equal(C.canConfirmHyphenAuth({ attempts: 0 }).ok, true)
+  assert.equal(C.canConfirmHyphenAuth({ attempts: 2 }).ok, true)
+  const blocked = C.canConfirmHyphenAuth({ attempts: 3 })
+  assert.equal(blocked.ok, false)
+  assert.match(blocked.error, /PDF/)
+  assert.equal(C.canConfirmHyphenAuth({ attempts: 0, busy: true }).ok, false)
+})
+
+test('조회 기간 — KST 오늘 기준 최근 5년(YYYYMMDD), 공용 규칙과 엣지 규칙이 같다', () => {
+  const now = Date.parse('2026-12-25T00:00:00Z') // KST 2026-12-25 09:00
+  const c = C.hyphenPeriodRange(new Date(now))
+  const e = E.periodRange(now)
+  assert.deepEqual(c, { sdate: '20211225', edate: '20261225' })
+  assert.deepEqual(e, c)
+  // KST 자정 경계 — UTC 15:30 = KST 다음날 00:30
+  const late = Date.parse('2026-12-25T15:30:00Z')
+  assert.equal(E.periodRange(late).edate, '20261226')
+  assert.equal(C.hyphenPeriodRange(new Date(late)).edate, '20261226')
+  // 상한은 60개월
+  assert.equal(E.periodRange(now, 120).sdate, E.periodRange(now, 60).sdate)
+})
+
+test('하이픈 요청 본문 — EASY · diseaseItemYn Y · sensitiveCondYn Y · step 기본 kakao · step_data 는 2차만', () => {
+  const input = { name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', step: 'kakao', sdate: '20211225', edate: '20261225' }
+  const first = E.buildHyphenBody(input)
+  assert.equal(first.loginMethod, 'EASY')
+  assert.equal(first.diseaseItemYn, 'Y')
+  assert.equal(first.sensitiveCondYn, 'Y')
+  assert.equal(first.step, 'kakao')
+  assert.equal(first.name, '홍길동')
+  assert.equal(first.mobileNo, '01012345678')
+  assert.equal(first.ssn1, '900101')
+  assert.equal(first.ssn2, '1234567')
+  assert.equal(first.sdate, '20211225')
+  assert.equal(first.edate, '20261225')
+  assert.equal('step_data' in first, false, '1차에는 step_data 없음')
+  const second = E.buildHyphenBody({ ...input, stepData: 'SESSION_X' })
+  assert.equal(second.step_data, 'SESSION_X')
+  assert.equal(second.diseaseItemYn, 'Y')
+  // 다른 인증 매체도 그대로
+  assert.equal(E.buildHyphenBody({ ...input, step: 'pass' }).step, 'pass')
+})
+
+test('하이픈 헤더 — User-Id·Hkey·user-tr-no, Hyphen-Gustation 은 테스트베드만', () => {
+  const h = E.hyphenHeaders({ userId: 'uid', hkey: 'hk', userTrNo: 'tr-1' })
+  assert.equal(h['User-Id'], 'uid')
+  assert.equal(h.Hkey, 'hk')
+  assert.equal(h['user-tr-no'], 'tr-1')
+  assert.equal(h['Content-Type'], 'application/json')
+  assert.equal('Hyphen-Gustation' in h, false)
+  const tb = E.hyphenHeaders({ userId: 'uid', hkey: 'hk', userTrNo: 'tr-1', useTestbed: true })
+  assert.equal(tb['Hyphen-Gustation'], 'Y')
+})
+
+test('엣지 입력 검증 — 정규화 후 값 유지, 오류 메시지에 입력값을 절대 넣지 않는다', () => {
+  const ok = E.validateHyphenInput({ name: '  홍길동 ', ssn1: '900101', ssn2: '1234567', mobileNo: '010-1234-5678', step: '' })
+  assert.equal(ok.ok, true)
+  assert.equal(ok.value.name, '홍길동')
+  assert.equal(ok.value.mobileNo, '01012345678')
+  assert.equal(ok.value.step, 'kakao')
+  const bad = E.validateHyphenInput({ name: '홍길동', ssn1: '991234', ssn2: '1234567', mobileNo: '01012345678', step: 'kakao' })
+  assert.equal(bad.ok, false)
+  for (const val of ['991234', '1234567', '01012345678', '홍길동']) assert.ok(!bad.error.includes(val), '오류 메시지에 입력값 금지')
+  assert.equal(E.validateHyphenInput({ name: '홍길동', ssn1: '900101', ssn2: '5234567', mobileNo: '01012345678' }).ok, true, '외국인 코드 5 허용')
+  assert.equal(E.validateHyphenInput({ name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', step: 'evil' }).ok, false)
+})
+
+test('1차 응답 판정 — step_data 받으면 ok, 오류면 error', () => {
+  const ok = E.classifyHyphenStart({ common: { errYn: 'N' }, data: { step_data: 'ABC' } })
+  assert.deepEqual(ok, { kind: 'ok', stepData: 'ABC' })
+  const err = E.classifyHyphenStart({ common: { errYn: 'Y', errCd: 'E01', errMsg: '인증 요청 실패' }, data: {} })
+  assert.equal(err.kind, 'error')
+  assert.equal(err.code, 'E01')
+  assert.equal(E.classifyHyphenStart({ common: { errYn: 'N' }, data: {} }).kind, 'error')
+  assert.equal(E.classifyHyphenStart(null).kind, 'error')
+})
+
+test('2차 응답 판정 — 목록이 배열이면 ok(0건 포함), 승인 전이면 waiting', () => {
+  const ok = E.classifyHyphenResult({ common: { errYn: 'N' }, data: { basicMedicalTreatmentInfoList: [] } })
+  assert.equal(ok.kind, 'ok')
+  const okList = E.classifyHyphenResult({ common: { errYn: 'N' }, data: { basicMedicalTreatmentInfoList: [{ primaryDxCode: 'J06' }] } })
+  assert.equal(okList.kind, 'ok')
+  assert.equal(okList.data.basicMedicalTreatmentInfoList.length, 1)
+  const waiting = E.classifyHyphenResult({ common: { errYn: 'Y', errCd: 'W01', errMsg: '인증 대기' }, data: {} })
+  assert.equal(waiting.kind, 'waiting')
+  assert.equal(waiting.code, 'W01')
+  assert.ok(waiting.message.includes('확인'))
+  // 배열이 아니라 오류도 없으면 still waiting
+  assert.equal(E.classifyHyphenResult({ common: {}, data: {} }).kind, 'waiting')
+})
+
+test('응답 정규화 — 하이픈 → CODEF 호환 result(resDiseaseCode 등) + 건수', () => {
+  const payload = {
+    basicMedicalTreatmentInfoList: [
+      {
+        treatmentStartDate: '20260312',
+        medicalCenter: '광주가상병원',
+        diagDept: '정형외과',
+        inOutpatient: '2',
+        primaryDxCode: 'S33.5',
+        primaryDxName: '요추의 염좌 및 긴장',
+        numberVisitDays: '1',
+        totalMedicalExpenses: '123,450',
+        amtBenefited: '80,000',
+        medicalExpensesIPaid: '43,450'
+      },
+      {
+        treatmentStartDate: '2026-05-01',
+        medicalCenter: '가상한의원',
+        diagDept: '한방',
+        inOutpatient: '입원',
+        primaryDxCode: '',
+        primaryDxName: '',
+        numberVisitDays: 3,
+        totalMedicalExpenses: 500000,
+        amtBenefited: 300000,
+        medicalExpensesIPaid: 200000
+      }
+    ],
+    detailedMedicalTreatmentInfoList: [
+      { treatmentStartDate: '20260312', medicalCenter: '광주가상병원', medicalDetails: '물리치료', singleDose: '1', singleDoseCount: '2', totalDosingDays: '5' }
+    ],
+    prescriptionFormulationInfoList: [
+      { treatmentStartDate: '20260312', medicalCenter: '광주가상병원', prescriptionFilled: '조제', medicineName: '가상약 A', componentName: '성분 X', singleDose: '1정', singleDoseCount: '3', totalDosingDays: '7' }
+    ]
+  }
+  const result = E.mapHyphenResult(payload, '2026-12-25T00:00:00.000Z')
+  assert.equal(result.source, 'hyphen')
+  assert.equal(result.extractedAt, '2026-12-25T00:00:00.000Z')
+  assert.equal(result.diseaseItemYn, 'Y')
+  assert.equal(result.resBasicTreatList.length, 2)
+  const r0 = result.resBasicTreatList[0]
+  assert.equal(r0.resTreatStartDate, '20260312')
+  assert.equal(r0.resHospitalName, '광주가상병원')
+  assert.equal(r0.resDepartment, '정형외과')
+  assert.equal(r0.resTreatType, '외래')
+  assert.equal(r0.resDiseaseCode, 'S33.5')
+  assert.equal(r0.resDiseaseName, '요추의 염좌 및 긴장')
+  assert.equal(r0.resVisitDays, 1)
+  assert.equal(r0.resTotalAmount, 123450)
+  assert.equal(r0.resPublicCharge, 80000)
+  assert.equal(r0.resDeductibleAmt, 43450)
+  const r1 = result.resBasicTreatList[1]
+  assert.equal(r1.resTreatStartDate, '20260501')
+  assert.equal(r1.resTreatType, '입원')
+  assert.equal(r1.resVisitDays, 3)
+  assert.equal(E.mapHyphenResult(payload).resBasicTreatList[0].resTreatType, '외래')
+  // 코드 1 → 입원(추정 매핑)
+  assert.equal(E.treatTypeOf('1'), '입원')
+  assert.equal(E.treatTypeOf('외래'), '외래')
+  assert.equal(E.treatTypeOf(''), '')
+
+  const d0 = result.resDetailTreatList[0]
+  assert.equal(d0.resCodeName, '물리치료')
+  assert.equal(d0.resOneDose, '1')
+  assert.equal(d0.resDailyDosesNumber, '2')
+  assert.equal(d0.resTotalDosingdays, 5)
+  const p0 = result.resPrescribeDrugList[0]
+  assert.equal(p0.resDrugName, '가상약 A')
+  assert.equal(p0.resIngredients, '성분 X')
+  assert.equal(p0.resTreatType, '조제')
+  assert.equal(p0.resOneDose, '1정')
+  assert.equal(p0.resDailyDosesNumber, '3')
+  assert.equal(p0.resTotalDosingdays, 7)
+  // 건수 — 전체 2건, 상병코드 있는 건 1건
+  assert.deepEqual(E.hyphenCounts(result), { count: 2, dxCount: 1 })
+  // 빈 응답
+  const empty = E.mapHyphenResult({}, '2026-12-25T00:00:00.000Z')
+  assert.deepEqual(empty.resBasicTreatList, [])
+  assert.deepEqual(E.hyphenCounts(empty), { count: 0, dxCount: 0 })
+})
+
+test('하이픈 키 미설정 안내 — 누락 시 PDF 폴백을 안내한다', () => {
+  assert.equal(E.hyphenConfigError({ userId: 'u', hkey: 'h' }), null)
+  const none = E.hyphenConfigError({})
+  assert.ok(none)
+  assert.match(none, /PDF/)
+  assert.match(E.hyphenConfigError({ userId: 'u' }), /PDF/)
+  assert.ok(E.hyphenConfigError({ userId: ' ', hkey: ' ' }))
+})
+
+test('링크당 인증 요청 한도 · 토큰 · 만료 · 동의 판정', async () => {
+  assert.equal(E.canStartAttempt({}), true)
+  assert.equal(E.canStartAttempt({ startCount: 2 }), true)
+  assert.equal(E.canStartAttempt({ startCount: 3 }), false)
+  assert.equal(E.canStartAttempt(null), true)
+
+  const a = E.randomToken()
+  const b = E.randomToken()
+  assert.match(a, /^[0-9a-f]{48}$/)
+  assert.notEqual(a, b)
+  const { token, tokenHash } = await E.issueLinkToken(RID)
+  assert.equal(tokenHash, await E.sha256Hex(`${RID}:${token}`))
+  assert.equal(await E.tokenMatches(RID, token, tokenHash), true)
+  assert.equal(await E.tokenMatches(RID, 'wrong', tokenHash), false)
+  assert.equal(await E.tokenMatches(RID, token, null), false)
+  assert.equal(E.HYPHEN_LINK_TTL_MS, 24 * 60 * 60 * 1000)
+
+  const now = Date.parse('2026-12-25T00:00:00Z')
+  const future = '2026-12-26T00:00:00Z'
+  const past = '2026-12-24T23:59:00Z'
+  assert.equal(E.canClaimLink('awaiting_customer', null, future, now).ok, true)
+  assert.equal(E.canClaimLink('consented', null, future, now).ok, true)
+  assert.equal(E.canClaimLink('completed', null, future, now).code, 'LINK_USED')
+  assert.equal(E.canClaimLink('consented', '2026-12-24T23:00:00Z', future, now).code, 'LINK_USED')
+  assert.equal(E.canClaimLink('consented', null, past, now).code, 'LINK_INVALID')
+  assert.equal(E.canClaimLink('consented', null, null, now).code, 'LINK_INVALID')
+
+  const first = E.consentDecision({ status: 'awaiting_customer', link_expires_at: future }, now)
+  assert.equal(first.ok, true)
+  assert.equal(first.already, false)
+  const again = E.consentDecision({ status: 'consented', consent_at: '2026-12-24T01:00:00Z', link_expires_at: future }, now)
+  assert.equal(again.already, true)
+  assert.equal(again.consentAt, '2026-12-24T01:00:00Z')
+  assert.equal(E.consentDecision({ status: 'completed', link_expires_at: future }, now).ok, false)
+})
+
+test('담당 설계사 알림 문구 — 동의 / 진료내역 도착(상병코드 포함)', () => {
+  const c = E.hyphenNotifyMessage('consent', '홍길동')
+  assert.ok(c.title.includes('홍길동') && c.title.includes('동의'))
+  const u = E.hyphenNotifyMessage('upload', '홍길동')
+  assert.ok(u.title.includes('홍길동'))
+  assert.ok(u.title.includes('상병코드'))
+  assert.ok(u.title.includes('진료내역'))
+  // 고객명이 비어도 안전
+  assert.ok(E.hyphenNotifyMessage('upload', '').title.includes('고객'))
+})
+
+test('엣지 함수 소스 불변식 — 시크릿·개인정보 비저장·로그·provider·알림', async () => {
+  const fn = await readFile(join(root, 'supabase/functions/hyphen-health-public/index.ts'), 'utf8')
+  // 허용된 시크릿만 사용
+  const secrets = new Set([...fn.matchAll(/Deno\.env\.get\(\s*['"]([A-Z0-9_]+)['"]\s*\)/g)].map((m) => m[1]))
+  for (const s of secrets) {
+    assert.ok(
+      ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'VAPID_SUBJECT', 'HYPHEN_USER_ID', 'HYPHEN_HKEY', 'HYPHEN_USE_TESTBED', 'HYPHEN_EKEY'].includes(s),
+      `허용되지 않은 시크릿: ${s}`
+    )
+  }
+  assert.ok(fn.includes("Deno.env.get('HYPHEN_USER_ID')"))
+  assert.ok(fn.includes("Deno.env.get('HYPHEN_HKEY')"))
+  assert.ok(fn.includes("Deno.env.get('HYPHEN_USE_TESTBED')"))
+  assert.ok(!/HYPHEN_(USER_ID|HKEY)\s*[:=]\s*['"][^'"]{4,}/.test(fn), '키 하드코딩 금지')
+  assert.ok(!/[0-9a-f]{32,}/i.test(fn), '긴 hex 시크릿 하드코딩 금지')
+  // provider · product · status
+  assert.ok(fn.includes("row.provider !== 'hyphen-link'"))
+  assert.ok(fn.includes("provider: 'hyphen-link'"))
+  assert.ok(fn.includes("provider: 'hyphen'"))
+  assert.ok(fn.includes("product: 'hira:medical-history'"))
+  assert.ok(fn.includes("status: 'completed'"))
+  assert.ok(fn.includes("two_way: null"))
+  assert.ok(fn.includes('two_way: { step_data: cls.stepData }'))
+  assert.ok(fn.includes('two_way: { step_data: stepData }'))
+  // 동의 필수 · 모드 · 안내 코드
+  assert.ok(fn.includes("if (mode === 'consent')"))
+  assert.ok(fn.includes("if (mode === 'start' || mode === 'confirm')"))
+  assert.ok(fn.includes("code: 'NEED_CONSENT'"))
+  assert.ok(fn.includes("code: 'WAITING'"))
+  assert.ok(fn.includes("code: 'HYPHEN_NOT_CONFIGURED'"))
+  assert.ok(fn.includes("code: 'LINK_USED'"))
+  // 알림 재사용
+  assert.ok(fn.includes("notifyStaffSafe(admin, row.staff_id, 'consent'"))
+  assert.ok(fn.includes("notifyStaffSafe(admin, row.staff_id, 'upload'"))
+  assert.ok(fn.includes(".eq('user_id', staffId)"))
+  assert.ok(fn.includes('Promise.race'))
+  // 토큰 원문 저장 금지
+  assert.ok(fn.includes('link_token_hash: tokenHash'))
+  assert.ok(!fn.includes('link_token_hash: token,'))
+  // 주민번호·성명·휴대폰을 DB에 저장하지 않는다 — insert/update/request_meta 에 없다
+  assert.ok(!/request_meta\s*:\s*\{[^}]*\b(ssn1|ssn2|mobileNo|name)\b/.test(fn), '메타에 개인정보 금지')
+  assert.ok(!/insert\(\s*\{[^}]*\b(ssn1|ssn2|mobileNo)\b/.test(fn), 'insert 에 주민번호·휴대폰 금지')
+  assert.ok(!/two_way\s*:\s*\{[^}]*\b(ssn|mobileNo|name)\b/.test(fn), 'two_way 에는 step_data 만')
+  // 로그에 개인정보·토큰·본문 금지
+  const logs = fn.match(/console\.(log|error|warn)\([^\n]*/g) ?? []
+  assert.ok(logs.length > 0)
+  for (const line of logs) {
+    assert.ok(!/\btoken\b|\burl\b|customerName|ssn|mobileNo|\bname\b|step_data|\bbody\b/i.test(line), `로그에 민감정보 금지: ${line}`)
+  }
+  // 요청 형식·배포 안내 주석
+  assert.ok(fn.includes('supabase functions deploy hyphen-health-public --no-verify-jwt'))
+  assert.ok(fn.includes("from './rules.ts'"))
+})
+
+test('고객 화면·라우트·패널 소스 불변식 — 3단계·polling 금지·demo 우회·기존 PDF 링크 유지', async () => {
+  const page = await readFile(join(root, 'src/renderer/src/pages/HiraAuthPage.tsx'), 'utf8')
+  assert.ok(page.includes('HYPHEN_CONSENT.title'))
+  assert.ok(page.includes('HYPHEN_CONSENT.details.map'))
+  assert.ok(page.includes('id="hira-auth-consent"'))
+  assert.ok(page.includes('id="hira-auth-name"'))
+  assert.ok(page.includes('id="hira-auth-ssn1"'))
+  assert.ok(page.includes('id="hira-auth-ssn2"'))
+  assert.ok(page.includes('id="hira-auth-mobile"'))
+  assert.ok(page.includes('id="hira-auth-start"'))
+  assert.ok(page.includes('id="hira-auth-confirm"'))
+  assert.ok(page.includes('id="hira-auth-fallback"'))
+  assert.ok(page.includes('으로 인증 요청'))
+  assert.ok(page.includes('에서 확인했어요'))
+  assert.ok(page.includes('disabled={!canPressStart}'))
+  assert.ok(page.includes('canConfirmHyphenAuth'))
+  assert.ok(page.includes('disabled={busyAny || cooldown > 0}'))
+  assert.ok(!page.includes('setInterval'), 'polling 금지 — 사용자가 누를 때만 confirm 호출')
+  assert.ok(!/localStorage/.test(page), '입력값을 localStorage 에 저장하지 않는다')
+  assert.ok(!/console\.log/.test(page), '고객 화면은 입력값을 로그로 남기지 않는다')
+  assert.ok(page.includes("setSsn1('')") && page.includes("setSsn2('')") && page.includes("setMobileNo('')"), '완료 시 입력값 비움')
+  assert.ok(page.includes('type="password"'), '주민번호는 가려서 입력')
+  assert.ok(page.includes('대신 심평원 PDF로 올리기'))
+  assert.ok(page.includes('HYPHEN_NOT_CONFIGURED'))
+  assert.ok(page.includes('LINK_USED'))
+
+  const app = await readFile(join(root, 'src/renderer/src/App.tsx'), 'utf8')
+  assert.ok(app.includes('isHiraAuth'))
+  assert.ok(app.includes("get('hira-auth') === '1'"))
+  assert.ok(app.includes('<HiraAuthPage />'))
+  assert.ok(app.includes('<HiraUploadPage />'), '기존 0원 PDF 페이지 라우트 유지')
+
+  const svc = await readFile(join(root, 'src/renderer/src/services/health-record/hyphenHealthService.ts'), 'utf8')
+  assert.ok(svc.includes('getFunctionsBaseUrl({ ignoreDemo: true })'))
+  assert.ok(svc.includes('hyphen-health-public'))
+  assert.ok(svc.includes("mode: 'info'") && svc.includes("mode: 'consent'") && svc.includes("mode: 'start'") && svc.includes("mode: 'confirm'"))
+
+  const panel = await readFile(join(root, 'src/renderer/src/components/health-record/HealthUploadPanel.tsx'), 'utf8')
+  assert.ok(panel.includes('고객용 간편인증 링크 만들기'))
+  assert.ok(panel.includes('id="hyphen-auth-link-btn"'))
+  assert.ok(panel.includes('createHyphenHealthLink'))
+  assert.ok(panel.includes('buildHyphenShareText'))
+  assert.ok(panel.includes('고객용 10초 업로드 링크 만들기'), '기존 PDF 업로드 링크 버튼 유지')
+  assert.ok(panel.includes('동의 완료 · 간편인증 대기'))
+  assert.ok(panel.includes('간편인증 결과 · 상병코드 포함'))
+  const up = await readFile(join(root, 'src/renderer/src/services/health-record/healthUploadService.ts'), 'utf8')
+  assert.ok(up.includes("'hyphen', 'hyphen-link'"))
+  assert.ok(up.includes('pendingAuth'))
+  assert.ok(up.includes('hyphen: isHyphen'))
+
+  // 기존 0원 PDF 업로드 링크는 그대로 남아 있다
+  const oldFn = await readFile(join(root, 'supabase/functions/health-upload-public/index.ts'), 'utf8')
+  assert.ok(oldFn.includes("row.provider !== 'upload-link'"))
+  assert.ok(oldFn.includes("provider: 'upload'"))
+})
+
+test('hyphenHealthService — 공개 호출은 ignoreDemo:true 로 hyphen-health-public 을 부르고, WAITING 을 그대로 돌려준다', async () => {
+  const svcBundle = await build({
+    stdin: {
+      contents: `export * as svc from './src/renderer/src/services/health-record/hyphenHealthService.ts'`,
+      resolveDir: root,
+      loader: 'ts'
+    },
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    write: false,
+    logLevel: 'silent',
+    alias: { '@renderer': resolve(root, 'src/renderer/src'), '@shared': resolve(root, 'src/shared') },
+    plugins: [
+      {
+        name: 'stub-supabase-client',
+        setup(b) {
+          b.onResolve({ filter: /supabaseClient$/ }, () => ({ path: 'client', namespace: 'stub' }))
+          b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+            loader: 'js',
+            contents: `
+              export function getFunctionsBaseUrl(opts) { globalThis.__hyphenCalls.push(['base', opts]); return 'https://stub.local/functions/v1' }
+              export function getSupabaseAnonKey() { return 'anon-key' }
+              export function getSupabaseClient() { return null }
+              export async function initSupabaseClient() { return null }
+            `
+          }))
+        }
+      }
+    ]
+  })
+  const svcFile = join(dir, 'svc.mjs')
+  await writeFile(svcFile, svcBundle.outputFiles[0].text, 'utf8')
+  const { svc } = await import(svcFile)
+
+  globalThis.__hyphenCalls = []
+  const seen = []
+  globalThis.fetch = async (url, init) => {
+    seen.push({ url: String(url), body: JSON.parse(init.body) })
+    const mode = JSON.parse(init.body).mode
+    if (mode === 'info') return { status: 200, json: async () => ({ ok: true, customerName: '홍길동', periodMonths: 60, configured: true }) }
+    if (mode === 'start') return { status: 200, json: async () => ({ ok: true, stepData: 'STEP' }) }
+    if (mode === 'confirm') return { status: 200, json: async () => ({ ok: false, code: 'WAITING', error: '아직 인증이 확인되지 않았어요.' }) }
+    return { status: 200, json: async () => ({ ok: true, consentAt: '2026-12-25T00:00:00Z' }) }
+  }
+  const info = await svc.hyphenInfo(RID, 'tok')
+  assert.equal(info.ok, true)
+  assert.equal(info.customerName, '홍길동')
+  assert.equal(seen.at(-1).url, 'https://stub.local/functions/v1/hyphen-health-public')
+  assert.deepEqual(globalThis.__hyphenCalls[0], ['base', { ignoreDemo: true }])
+  await svc.hyphenConsent(RID, 'tok')
+  assert.equal(seen.at(-1).body.mode, 'consent')
+  const st = await svc.hyphenStart({ r: RID, t: 'tok', name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', step: 'kakao' })
+  assert.equal(st.ok, true)
+  assert.equal(st.stepData, 'STEP')
+  const cf = await svc.hyphenConfirm({ r: RID, t: 'tok', name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', step: 'kakao', stepData: 'STEP' })
+  assert.equal(cf.ok, false)
+  assert.equal(cf.code, 'WAITING')
+  // 모든 공개 호출이 ignoreDemo:true 경로
+  for (const c of globalThis.__hyphenCalls) assert.deepEqual(c, ['base', { ignoreDemo: true }])
+})

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2, Trash2, FileText, ExternalLink, UploadCloud, X, Lock, CheckCircle2, Search, Link2, Copy, Check } from 'lucide-react'
+import { Loader2, Trash2, FileText, ExternalLink, UploadCloud, X, Lock, CheckCircle2, Search, Link2, Copy, Check, Fingerprint } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { BRAND, brandSiteUrl } from '@renderer/brand/brand'
@@ -11,6 +11,8 @@ import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { extractUpload } from '@renderer/services/health-record/healthUploadAiService'
 import { buildHiraUploadShareText } from '@renderer/services/health-record/hiraUploadLink'
 import { createHiraUploadLink } from '@renderer/services/health-record/hiraUploadService'
+import { buildHyphenShareText } from '@shared/insurance/hyphenHealthLink'
+import { createHyphenHealthLink } from '@renderer/services/health-record/hyphenHealthService'
 import {
   HIRA_KINDS,
   UPLOAD_KINDS,
@@ -52,6 +54,12 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
   const [link, setLink] = useState<{ url: string; shareText: string } | null>(null)
   const [linkCopied, setLinkCopied] = useState(false)
   const [linkError, setLinkError] = useState<string | null>(null)
+
+  // 고객용 '심평원 진료내역 1번 인증' 링크(하이픈 간편인증) — 고객이 카톡 확인 1번으로 진료내역(상병코드 포함)을 바로 보낸다
+  const [authLinkBusy, setAuthLinkBusy] = useState(false)
+  const [authLink, setAuthLink] = useState<{ url: string; shareText: string } | null>(null)
+  const [authLinkCopied, setAuthLinkCopied] = useState(false)
+  const [authLinkError, setAuthLinkError] = useState<string | null>(null)
 
   const [dragging, setDragging] = useState(false)
   // 비밀번호 걸린 PDF — 풀기 전에는 AI가 읽지 못하므로 올리기 전에 이 기기에서 푼다
@@ -198,6 +206,34 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
     setLinkCopied(await copyText(link.shareText))
   }
 
+  /** 고객용 간편인증 링크(하이픈) 발급 + 카톡 안내 문구 복사. */
+  const makeHyphenLink = async (): Promise<void> => {
+    if (authLinkBusy) return
+    setAuthLinkError(null)
+    const cname = customerName.trim()
+    if (!cname) {
+      setAuthLinkError('먼저 아래 ①에서 고객을 고르거나 이름을 입력해 주세요.')
+      return
+    }
+    setAuthLinkBusy(true)
+    const origin = brandSiteUrl(BRAND, typeof window !== 'undefined' ? window.location.origin : '')
+    const res = await createHyphenHealthLink({ customerId: customerId || undefined, customerName: cname, appOrigin: origin })
+    setAuthLinkBusy(false)
+    if (!res.ok || !res.url) {
+      setAuthLinkError(res.error ?? '링크를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      return
+    }
+    const shareText = buildHyphenShareText({ customerName: cname, brandName: BRAND.name, url: res.url })
+    const copied = await copyText(shareText)
+    setAuthLink({ url: res.url, shareText })
+    setAuthLinkCopied(copied)
+  }
+
+  const copyHyphenLinkText = async (): Promise<void> => {
+    if (!authLink) return
+    setAuthLinkCopied(await copyText(authLink.shareText))
+  }
+
   /** 올린 자료를 AI로 읽어 조회 결과와 같은 표로 만든다 — 성공하면 결과 화면을 바로 연다. */
   const analyze = async (u: HealthUpload, extraNote = ''): Promise<void> => {
     if (analyzingId) return
@@ -282,6 +318,56 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-[#64748b]">
               고객이 올린 PDF는 아래 「올린 자료」에 '고객 직접 업로드'로 표시되고, [AI로 분석]을 누르면 다른 자료처럼 진료 내역을 정리합니다. 심평원 열람 정보는 보험사 제출용 증빙이 아닌 상담·검토 참고용입니다.
+            </p>
+          </div>
+        ) : null}
+
+        <div className="my-3 flex items-center gap-2 text-[11.5px] font-bold text-[#64748b]">
+          <span className="h-px flex-1 bg-[#cbd5e1]" /> 또는 <span className="h-px flex-1 bg-[#cbd5e1]" />
+        </div>
+        <button
+          id="hyphen-auth-link-btn"
+          type="button"
+          onClick={() => void makeHyphenLink()}
+          disabled={authLinkBusy}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#0e1e3a] bg-white py-3 text-[15px] font-extrabold text-[#0e1e3a] transition hover:bg-[#f1f5f9] disabled:opacity-60"
+        >
+          {authLinkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4 text-[#1b64da]" />}
+          {authLinkBusy ? '링크 만드는 중…' : '고객용 간편인증 링크 만들기'}
+        </button>
+        <p className="mt-1.5 text-[12px] leading-5 text-[#475569]">
+          고객이 카톡 인증 <b>1번</b>으로 심평원 진료내역(상병코드 포함)을 자동으로 보내줍니다. (24시간 1회용 · 바로 저장)
+        </p>
+        {authLinkError ? (
+          <p role="alert" className="mt-2 rounded-lg bg-[#ffe4e6] px-3 py-2 text-[12.5px] font-semibold text-[#be123c]">
+            {authLinkError}
+          </p>
+        ) : null}
+        {authLink ? (
+          <div className="mt-3 rounded-xl border border-[#cbd5e1] bg-white p-3">
+            <div className="text-[12.5px] font-extrabold text-[#0e1e3a]">카톡에 붙여넣을 안내 문구 + 간편인증 링크</div>
+            <textarea
+              readOnly
+              value={authLink.shareText}
+              rows={5}
+              aria-label="고객에게 보낼 간편인증 안내 문구와 링크"
+              className="mt-1.5 w-full resize-none rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2.5 text-[12.5px] leading-5 text-[#0f172a]"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void copyHyphenLinkText()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-2 text-[12.5px] font-extrabold text-white hover:brightness-110"
+              >
+                {authLinkCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {authLinkCopied ? '복사됨 · 다시 복사' : '안내 문구 복사'}
+              </button>
+              <span className="text-[11.5px] text-[#64748b]">
+                {authLinkCopied ? '카톡 대화창에 붙여넣기만 하세요.' : '복사가 막히면 위 문구를 길게 눌러 직접 복사하세요.'}
+              </span>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-[#64748b]">
+              고객이 인증을 마치면 아래 「올린 자료」에 '간편인증 결과'로 진료 내역(상병코드 포함)이 바로 저장됩니다.
             </p>
           </div>
         ) : null}
@@ -485,9 +571,9 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
         ) : (
           <ul className="mt-1 divide-y divide-[#eef2f7]">
             {items.map((u) => (
-              <li key={u.id} className="py-2.5" data-upload-status={u.pendingUpload ? 'consent-awaiting-upload' : u.status ?? ''}>
+              <li key={u.id} className="py-2.5" data-upload-status={u.pendingUpload ? 'consent-awaiting-upload' : u.pendingAuth ? 'consent-awaiting-auth' : u.hyphen ? 'hyphen-completed' : u.status ?? ''}>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px]">
-                  {u.pendingUpload ? (
+                  {u.pendingUpload || u.pendingAuth ? (
                     <span className="font-extrabold text-[#0e1e3a]">{u.customerName || '이름 미상'}</span>
                   ) : (
                     <button type="button" onClick={() => setViewId(viewId === u.id ? null : u.id)} title="올린 파일 보기" className="font-extrabold text-[#0e1e3a] hover:underline">
@@ -497,15 +583,36 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                   <span className="rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[11.5px] font-bold text-[#475569]">{kindLabel(u.kind)}</span>
                   {u.pendingUpload ? (
                     <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#92400e]">동의 완료 · 업로드 대기</span>
+                  ) : u.pendingAuth ? (
+                    <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#92400e]">동의 완료 · 간편인증 대기</span>
+                  ) : u.hyphen ? (
+                    <span className="rounded-full bg-[#e0f2fe] px-2.5 py-0.5 text-[11.5px] font-bold text-[#075985]">간편인증 결과 · 상병코드 포함</span>
                   ) : u.source === 'customer-link' ? (
                     <span className="rounded-full bg-[#e0f2fe] px-2.5 py-0.5 text-[11.5px] font-bold text-[#075985]">고객 직접 업로드 완료</span>
                   ) : null}
                   <span className="text-[12px] text-[#64748b]">
                     {new Date(u.createdAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    {u.pendingUpload ? ' · 동의 접수' : ` · 파일 ${u.files.length}개`}
+                    {u.pendingUpload || u.pendingAuth
+                      ? ' · 동의 접수'
+                      : u.hyphen
+                        ? ` · 진료 ${u.resultCount ?? 0}건${u.dxCount ? ` · 상병 ${u.dxCount}건` : ''}`
+                        : ` · 파일 ${u.files.length}개`}
                   </span>
                   {u.pendingUpload ? (
                     <span className="ml-auto text-[11.5px] font-semibold text-[#92400e]">고객이 PDF를 올리면 여기에 나타납니다</span>
+                  ) : u.pendingAuth ? (
+                    <span className="ml-auto text-[11.5px] font-semibold text-[#92400e]">고객이 간편인증을 마치면 결과가 여기에 나타납니다</span>
+                  ) : u.hyphen ? (
+                    <span className="ml-auto flex items-center gap-1.5">
+                      <button type="button" onClick={() => onAnalyzed?.(u.id)} className="rounded-lg bg-[#d1fae5] px-3 py-1.5 text-[12.5px] font-extrabold text-[#065f46] hover:brightness-95">
+                        결과 보기
+                      </button>
+                      {u.staffId === session.id ? (
+                        <button type="button" onClick={() => void remove(u)} aria-label="삭제" className="rounded p-1 text-[#64748b] hover:text-[#be123c]">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      ) : null}
+                    </span>
                   ) : (
                     <span className="ml-auto flex items-center gap-1.5">
                       {u.analyzed ? (
@@ -529,7 +636,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                     </span>
                   )}
                 </div>
-                {!u.pendingUpload && viewId === u.id ? (
+                {!u.pendingUpload && !u.pendingAuth && !u.hyphen && viewId === u.id ? (
                   <div className="mt-2 space-y-2">
                     {u.files.map((f) => {
                       const url = urls.get(f.path)
