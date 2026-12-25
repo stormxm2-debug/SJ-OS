@@ -83,9 +83,19 @@ export function isDemoMode(): boolean {
   }
 }
 
+/**
+ * 서버 설정 조회 옵션.
+ * `ignoreDemo: true` — 이 기기가 데모 모드(테스트 빠른 로그인)여도 실제 서버 설정을 돌려준다.
+ * 로그인 없이 여는 고객 공개 링크(?hira-upload=1·?hira-auth=1·?hr=1)는 직원의 데모 플래그를 따라가면
+ * 서버 주소를 못 찾아 "링크가 유효하지 않습니다"로 막히므로, 공개 링크 호출만 이 옵션을 쓴다.
+ */
+export interface SupabaseConfigOptions {
+  ignoreDemo?: boolean
+}
+
 /** Read the public Supabase config (no secrets returned). Web build uses built-in defaults. */
-export function getSupabaseConfigStatus(): SupabaseConfigStatus {
-  if (isDemoMode()) return { url: undefined, urlConfigured: false, anonKeyConfigured: false, isConfigured: false }
+export function getSupabaseConfigStatus(opts: SupabaseConfigOptions = {}): SupabaseConfigStatus {
+  if (!opts.ignoreDemo && isDemoMode()) return { url: undefined, urlConfigured: false, anonKeyConfigured: false, isConfigured: false }
   const url = resolvedSupabaseUrl()
   const anonKey = resolvedSupabaseAnonKey()
   return {
@@ -106,27 +116,37 @@ export function getSupabaseAnonKey(): string | undefined {
  * VITE_SJ_EDGE_FUNCTION_URL override, else derives `<project-url>/functions/v1`.
  * No secrets — the anon key (public) is sent separately as the Authorization Bearer.
  */
-export function getFunctionsBaseUrl(): string | undefined {
+export function getFunctionsBaseUrl(opts: SupabaseConfigOptions = {}): string | undefined {
   const override = env().VITE_SJ_EDGE_FUNCTION_URL?.trim()
   if (override) return override.replace(/\/+$/, '')
-  const url = getSupabaseConfigStatus().url
+  const url = getSupabaseConfigStatus(opts).url
   return url ? `${url.replace(/\/+$/, '')}/functions/v1` : undefined
 }
 
 // Cached client (any — the package types are optional/not installed).
 let cachedClient: unknown = null
+let cachedIgnoreDemoClient: unknown = null
 let initTried = false
 
 /**
  * Initialize the Supabase client if configured + package available. Uses the anon
  * public key only; RLS enforces per-row access on the server. Safe to call
  * repeatedly. Returns null when not configured or package missing.
+ *
+ * `{ ignoreDemo: true }` — 데모 모드여도 실제 서버 클라이언트를 만든다(공개 고객 링크 전용).
+ * 이때는 데모용 캐시(initTried·cachedClient)를 건드리지 않고 별도로 보관해, 직원 화면의
+ * 데모 동작은 그대로 둔다.
  */
-export async function initSupabaseClient(): Promise<unknown | null> {
-  if (cachedClient) return cachedClient
-  if (initTried) return cachedClient
-  initTried = true
-  const status = getSupabaseConfigStatus()
+export async function initSupabaseClient(opts: SupabaseConfigOptions = {}): Promise<unknown | null> {
+  if (opts.ignoreDemo) {
+    if (cachedIgnoreDemoClient) return cachedIgnoreDemoClient
+    if (cachedClient) return cachedClient
+  } else {
+    if (cachedClient) return cachedClient
+    if (initTried) return cachedClient
+    initTried = true
+  }
+  const status = getSupabaseConfigStatus(opts)
   if (!status.isConfigured) return null
   try {
     // Lazy dynamic import → Vite code-splits @supabase/supabase-js into its own
@@ -135,10 +155,12 @@ export async function initSupabaseClient(): Promise<unknown | null> {
     const mod: any = await import('@supabase/supabase-js')
     const createClient = mod?.createClient
     if (typeof createClient !== 'function') return null
-    cachedClient = createClient(resolvedSupabaseUrl(), resolvedSupabaseAnonKey(), {
+    const client = createClient(resolvedSupabaseUrl(), resolvedSupabaseAnonKey(), {
       auth: { persistSession: true, autoRefreshToken: true }
     })
-    return cachedClient
+    if (opts.ignoreDemo) cachedIgnoreDemoClient = client
+    else cachedClient = client
+    return client
   } catch {
     // Package not installed / failed to load — stay in local-mock.
     return null

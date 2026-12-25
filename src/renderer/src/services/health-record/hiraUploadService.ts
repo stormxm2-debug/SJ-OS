@@ -81,7 +81,8 @@ export async function createHiraUploadLink(input: {
 }
 
 async function publicCall(payload: Record<string, unknown>): Promise<Record<string, unknown> & { ok: boolean }> {
-  const base = getFunctionsBaseUrl()
+  // 고객 공개 링크는 이 기기의 데모 모드(sj_demo_mode)와 무관하게 실제 서버로 보낸다.
+  const base = getFunctionsBaseUrl({ ignoreDemo: true })
   const anon = getSupabaseAnonKey()
   if (!base || !anon) return { ok: false, error: '연결 설정이 없습니다.' }
   try {
@@ -154,7 +155,7 @@ export async function hiraUploadSign(
 /** 고객: 서명된 경로로 파일 하나 올리기(브라우저 → 저장소 직접). */
 export async function uploadHiraFileToSignedUrl(path: string, token: string, file: File, contentType: string): Promise<{ ok: boolean; error?: string }> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const client = (await initSupabaseClient()) as any
+  const client = (await initSupabaseClient({ ignoreDemo: true })) as any
   if (!client?.storage) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
   try {
     const body = file.type === contentType ? file : new File([file], file.name, { type: contentType })

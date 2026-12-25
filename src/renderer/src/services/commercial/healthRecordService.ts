@@ -185,7 +185,8 @@ export interface PublicHrResult {
 }
 /** 공개(anon) 호출 — 고객 링크 페이지 전용(health-record-public). 세션 없이 anon 키로. */
 async function publicCall(payload: Record<string, unknown>): Promise<PublicHrResult> {
-  const base = getFunctionsBaseUrl()
+  // 고객 공개 링크는 이 기기의 데모 모드(sj_demo_mode)와 무관하게 실제 서버로 보낸다.
+  const base = getFunctionsBaseUrl({ ignoreDemo: true })
   const anon = getSupabaseAnonKey()
   if (!base || !anon) return { ok: false, error: '연결 설정이 없습니다.' }
   try {
