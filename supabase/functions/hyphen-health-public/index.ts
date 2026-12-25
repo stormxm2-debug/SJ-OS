@@ -10,7 +10,9 @@
 //  - info     (공개): { r, t } → { customerName, periodMonths, expiresAt, configured }
 //  - consent  (공개): { r, t } → STEP 1 동의 즉시 status='consented'·consent_at 기록 + 담당 설계사 실시간 알림(멱등)
 //  - start    (공개): { r, t, name, ssn1, ssn2, mobileNo, step } → 횟수(startCount)를 먼저 원자적으로 올려 자리를 잡고
-//             → 하이픈 POST /in0165001213 1차(간편인증 요청) → two_way 에 { step_data, userTrNo } 임시 보관 → { ok, stepData }
+//             → 하이픈 POST /in0165001213 1차(간편인증 요청). 하이픈은 고객이 휴대폰에서 승인할 때까지 기다렸다가 응답한다.
+//               · 응답에 진료내역이 바로 오면 confirm 과 똑같이 저장·완료 → { ok, done:true, requestId, count, dxCount }
+//               · step_data 만 오면 two_way 에 { step_data, userTrNo } 임시 보관 → { ok, stepData } → confirm 으로 이어진다
 //             자리를 못 잡으면(동시 요청·진행 중) 하이픈을 부르지 않는다 → START_IN_PROGRESS / TOO_MANY
 //  - confirm  (공개): 같은 입력 + (step_data) → 같은 API 2차(승인 확인, 1차 user-tr-no 재사용) → CODEF 호환 result 정규화
 //             → 새 행 provider='hyphen' · product='hira:medical-history' · status='completed' 저장
@@ -162,7 +164,17 @@ async function callHyphen(body: Record<string, unknown>, userTrNo: string): Prom
   }
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+/**
+ * 고객이 승인하려고 카톡·PASS 앱으로 넘어가면 휴대폰 브라우저가 연결을 끊을 수 있다.
+ * 그래도 이미 보낸 조회(과금)의 결과 저장까지 마치도록 런타임에 맡긴다.
+ */
+function keepAlive<T>(work: Promise<T>): Promise<T> {
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime
+  runtime?.waitUntil?.(work.catch(() => undefined))
+  return work
+}
+
+async function handle(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ ok: false, error: 'POST 요청만 지원합니다.' }, 405)
 
@@ -312,6 +324,68 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const input = v.value
     const { sdate, edate } = periodRange(Date.now(), periodMonths)
 
+    /** 받은 진료내역을 정규화·저장하고 링크를 잠근다(1차·2차 공용). 저장에 실패하면 retryTwoWay 로 되돌린다. */
+    const completeLink = async (data: Record<string, unknown>, retryTwoWay: Record<string, unknown> | null): Promise<Response> => {
+      const nowIso = new Date().toISOString()
+      const result = mapHyphenResult(data, nowIso)
+      const { count, dxCount } = hyphenCounts(result)
+
+      // 링크 1회 잠금 — 먼저 잠그고(동시 확인 차단), 결과 저장이 실패하면 되돌린다.
+      // request_meta 는 여기서 건드리지 않는다: 위에서 읽은 meta 는 하이픈 응답을 기다린 만큼 오래된 값이라,
+      // 그대로 되돌려 쓰면 그 사이 올라간 startCount 가 줄어든다.
+      const lock = await admin
+        .from('health_record_requests')
+        .update({ status: 'completed', link_used_at: nowIso, two_way: null })
+        .eq('id', id)
+        .eq('status', 'consented')
+        .select('id, request_meta')
+      if (lock.error) return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+      if (!Array.isArray(lock.data) || lock.data.length === 0) {
+        return json({ ok: false, code: 'LINK_USED', error: '이미 진료내역을 가져온 링크입니다.' }, 409)
+      }
+      const lockedMeta = (lock.data[0] as { request_meta?: Record<string, unknown> | null }).request_meta ?? meta
+
+      const ins = await admin
+        .from('health_record_requests')
+        .insert({
+          staff_id: row.staff_id,
+          customer_id: row.customer_id,
+          customer_name: row.customer_name ?? '',
+          provider: 'hyphen',
+          product: 'hira:medical-history',
+          status: 'completed',
+          consent_at: row.consent_at ?? nowIso,
+          result,
+          request_meta: {
+            kind: 'medical-history',
+            source: 'customer-link',
+            linkRequestId: id,
+            periodMonths,
+            count,
+            dxCount,
+            extractedAt: nowIso
+          }
+        })
+        .select('id')
+        .single()
+      const resultId = (ins.data as { id?: string } | null)?.id
+      if (ins.error || !resultId) {
+        await admin
+          .from('health_record_requests')
+          .update({ status: 'consented', link_used_at: null, two_way: retryTwoWay })
+          .eq('id', id)
+        console.error('[hyphen] result insert failed', { code: ins.error?.code ?? '' })
+        return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+      }
+      await admin
+        .from('health_record_requests')
+        .update({ request_meta: { ...lockedMeta, startingAt: null, completedAt: nowIso, completedRequestId: String(resultId) } })
+        .eq('id', id)
+      await notifyStaffSafe(admin, row.staff_id, 'upload', row.customer_name ?? '')
+      console.log('[hyphen] completed', { count, dxCount })
+      return json({ ok: true, done: true, requestId: resultId, count, dxCount })
+    }
+
     // ── 2) 1차: 간편인증 요청 ───────────────────────────────────────────────
     if (mode === 'start') {
       const inProgress = (): Response =>
@@ -356,6 +430,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
           .eq('status', 'consented')
           .eq('request_meta->>startCount', String(startCount))
           .select('id')
+      if (cls.kind === 'done') {
+        // 진료내역이 이미 왔다 — 버리지 않고 바로 저장한다. 저장에 실패했을 때만 진행 중 표시를 풀어 다시 시도하게 한다.
+        const res = await completeLink(cls.data, null)
+        if (res.status >= 500) await finishStart({ request_meta: nextMeta })
+        return res
+      }
       if (cls.kind !== 'ok') {
         await finishStart({ request_meta: nextMeta })
         console.error('[hyphen] start failed', hyphenLogMeta(call, cls.code, cls.errCd))
@@ -391,65 +471,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return json({ ok: false, code: cls.code, error: cls.message }, 502)
     }
 
-    const nowIso = new Date().toISOString()
-    const result = mapHyphenResult(cls.data, nowIso)
-    const { count, dxCount } = hyphenCounts(result)
-
-    // 링크 1회 잠금 — 먼저 잠그고(동시 확인 차단), 결과 저장이 실패하면 되돌린다.
-    // request_meta 는 여기서 건드리지 않는다: 위에서 읽은 meta 는 하이픈 응답을 기다린 만큼 오래된 값이라,
-    // 그대로 되돌려 쓰면 그 사이 올라간 startCount 가 줄어든다.
-    const lock = await admin
-      .from('health_record_requests')
-      .update({ status: 'completed', link_used_at: nowIso, two_way: null })
-      .eq('id', id)
-      .eq('status', 'consented')
-      .select('id, request_meta')
-    if (lock.error) return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
-    if (!Array.isArray(lock.data) || lock.data.length === 0) {
-      return json({ ok: false, code: 'LINK_USED', error: '이미 진료내역을 가져온 링크입니다.' }, 409)
-    }
-    const lockedMeta = (lock.data[0] as { request_meta?: Record<string, unknown> | null }).request_meta ?? meta
-
-    const ins = await admin
-      .from('health_record_requests')
-      .insert({
-        staff_id: row.staff_id,
-        customer_id: row.customer_id,
-        customer_name: row.customer_name ?? '',
-        provider: 'hyphen',
-        product: 'hira:medical-history',
-        status: 'completed',
-        consent_at: row.consent_at ?? nowIso,
-        result,
-        request_meta: {
-          kind: 'medical-history',
-          source: 'customer-link',
-          linkRequestId: id,
-          periodMonths,
-          count,
-          dxCount,
-          extractedAt: nowIso
-        }
-      })
-      .select('id')
-      .single()
-    const resultId = (ins.data as { id?: string } | null)?.id
-    if (ins.error || !resultId) {
-      await admin
-        .from('health_record_requests')
-        .update({ status: 'consented', link_used_at: null, two_way: { step_data: stepData, userTrNo } })
-        .eq('id', id)
-      console.error('[hyphen] result insert failed', { code: ins.error?.code ?? '' })
-      return json({ ok: false, error: '결과 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
-    }
-    await admin
-      .from('health_record_requests')
-      .update({ request_meta: { ...lockedMeta, startingAt: null, completedAt: nowIso, completedRequestId: String(resultId) } })
-      .eq('id', id)
-    await notifyStaffSafe(admin, row.staff_id, 'upload', row.customer_name ?? '')
-    console.log('[hyphen] completed', { count, dxCount })
-    return json({ ok: true, requestId: resultId, count, dxCount })
+    return completeLink(cls.data, { step_data: stepData, userTrNo })
   }
 
   return json({ ok: false, error: '잘못된 요청입니다.' }, 400)
-})
+}
+
+Deno.serve((req: Request): Promise<Response> => keepAlive(handle(req)))

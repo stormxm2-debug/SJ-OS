@@ -55,6 +55,10 @@ export interface HyphenStartInput {
 
 export interface HyphenStartResult {
   ok: boolean
+  /** true 면 1차 응답에 진료내역이 바로 와서 저장까지 끝났다(확인 단계 불필요). */
+  done?: boolean
+  count?: number
+  dxCount?: number
   stepData?: string
   error?: string
   code?: string
@@ -136,7 +140,7 @@ async function publicCall(payload: Record<string, unknown>): Promise<Record<stri
     if (!data) return { ok: false, error: `요청 실패 (HTTP ${res.status})` }
     return { ...data, ok: Boolean(data.ok) }
   } catch {
-    return { ok: false, error: '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.' }
+    return { ok: false, code: 'NETWORK', error: '서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.' }
   }
 }
 
@@ -167,11 +171,14 @@ export async function hyphenConsent(r: string, t: string): Promise<HyphenConsent
   }
 }
 
-/** 고객: STEP 2 [인증 요청] — 하이픈 1차 호출(간편인증 요청). */
+/** 고객: STEP 2 [인증 요청] — 하이픈 1차 호출. 고객이 휴대폰에서 승인할 때까지 응답이 오지 않는다. */
 export async function hyphenStart(input: HyphenStartInput): Promise<HyphenStartResult> {
   const data = await publicCall({ mode: 'start', ...input })
   return {
     ok: data.ok,
+    done: data.done === true,
+    count: typeof data.count === 'number' ? data.count : undefined,
+    dxCount: typeof data.dxCount === 'number' ? data.dxCount : undefined,
     stepData: typeof data.stepData === 'string' ? data.stepData : undefined,
     error: data.error as string | undefined,
     code: data.code as string | undefined
