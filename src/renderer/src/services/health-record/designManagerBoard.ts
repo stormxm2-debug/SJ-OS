@@ -18,7 +18,7 @@ import {
   type DisclosureReport
 } from './disclosureCheck'
 import { looksSurgery, normalizeDisease } from './summarize'
-import { validCareDate, type CareRecord } from './careWorkspace'
+import { validCareDate, periodStart, localYmd, type CareRecord } from './careWorkspace'
 
 export type BoardCheckState = Record<string, boolean>
 
@@ -49,14 +49,20 @@ export interface BoardVisit {
   date: string
   dateLabel: string
   hospital: string
+  /** 진료과 — 원본에 없으면 빈 문자열(화면에서 '—') */
+  department: string
   kind: CareRecord['kind']
   admissionDays: number | null
+  /** 원본 처치·수술 명칭 전체(원본 명칭 그대로) */
+  procedures: string[]
   /** 원본 처치·수술명 중 수술로 보이는 명칭(추정 아님 — 원본 명칭 그대로) */
   surgeryNames: string[]
   /** 진료형태에 '수술' 표기는 있으나 수술명이 없는 경우 안내 */
   surgeryNote: string | null
   medications: { name: string; days: number }[]
   cost: BoardVisitCost
+  /** 이 방문 기록이 걸린 고지 문항 제목(예: '최근 3개월 이내') */
+  disclosureTags: string[]
 }
 
 export interface BoardDiseaseCard {
@@ -194,12 +200,15 @@ function buildCards(records: CareRecord[], report: DisclosureReport): BoardDisea
         date: r.date,
         dateLabel: fmtDate(r.date),
         hospital: r.hospital || '기관 확인 필요',
+        department: (r.department ?? '').trim(),
         kind: r.kind,
         admissionDays: r.admissionDays,
+        procedures: [...new Set(r.procedures.filter(Boolean))],
         surgeryNames,
         surgeryNote: r.surgery && surgeryNames.length === 0 ? '진료형태에 수술 표기 · 수술명 자료 없음' : null,
         medications: r.medications.map((m) => ({ name: m.name, days: Number.isFinite(m.days) ? m.days : 0 })),
-        cost: costOfRecord(r)
+        cost: costOfRecord(r),
+        disclosureTags: tagsByRecord.get(r.key) ?? []
       }
     })
     const dated = sorted.map((r) => r.date).filter(validCareDate).sort()
@@ -466,4 +475,275 @@ export function buildHandoffPayload(
     sendable: !gate.blocked,
     note: '검토 후보이며 최종 인수 여부는 보험사 심사 결과를 따릅니다. 병명·약명·병원명 등 민감 상세는 포함하지 않았습니다.'
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// C안(하이브리드) 화면용 순수 도우미 — 기간·조건 필터, 표 행, 정렬, CSV, 히어로 통계.
+// ★ 원본 값이 없는 항목은 만들어내지 않는다(표에서는 '—', 카드에서는 '자료 없음').
+// ★ 화면 필터는 표시만 바꾼다 — 고지 판정·게이트·카톡 요약·인계 값은 전체 기록 기준 그대로.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type BoardPeriodFilter = 'all' | '3m' | '1y' | '5y'
+
+export const BOARD_PERIOD_OPTIONS: { value: BoardPeriodFilter; label: string }[] = [
+  { value: 'all', label: '전체' },
+  { value: '3m', label: '3개월' },
+  { value: '1y', label: '1년' },
+  { value: '5y', label: '5년' }
+]
+
+export interface BoardFilterState {
+  period: BoardPeriodFilter
+  /** 입원 또는 수술(수술 표기 포함) 방문만 */
+  admissionSurgery: boolean
+  /** 고지 문항에 걸린 방문만 */
+  disclosureOnly: boolean
+}
+
+export const DEFAULT_BOARD_FILTER: BoardFilterState = { period: 'all', admissionSurgery: false, disclosureOnly: false }
+
+export function isBoardFilterActive(f: BoardFilterState): boolean {
+  return f.period !== 'all' || f.admissionSurgery || f.disclosureOnly
+}
+
+const treatmentSummaryOf = (visits: BoardVisit[]): string => {
+  const inpatient = visits.filter((v) => v.kind === '입원')
+  const outpatient = visits.filter((v) => v.kind === '통원').length
+  const unknown = visits.filter((v) => v.kind === '확인 필요').length
+  const days = inpatient.reduce((s, v) => s + (v.admissionDays ?? 0), 0)
+  const parts: string[] = []
+  if (inpatient.length) parts.push(`입원 ${inpatient.length}회${days > 0 ? `(총 ${days}일)` : ''}`)
+  if (outpatient) parts.push(`통원 ${outpatient}회`)
+  if (unknown) parts.push(`유형 확인 필요 ${unknown}회`)
+  return parts.join(' · ') || '치료 구분 자료 없음'
+}
+
+function aggregateVisits(
+  visits: BoardVisit[]
+): Pick<BoardDiseaseCard, 'firstDate' | 'lastDate' | 'visitCount' | 'treatmentSummary' | 'surgeryNames' | 'medications' | 'costTotals' | 'disclosureTags'> {
+  const dated = visits
+    .map((v) => v.date)
+    .filter(validCareDate)
+    .sort()
+  return {
+    firstDate: dated[0] ?? '',
+    lastDate: dated[dated.length - 1] ?? '',
+    visitCount: visits.length,
+    treatmentSummary: treatmentSummaryOf(visits),
+    surgeryNames: [...new Set(visits.flatMap((v) => v.surgeryNames))],
+    medications: additiveUnique(visits.map((v) => v.medications)),
+    costTotals: {
+      deductible: visits.reduce((s, v) => s + v.cost.deductible, 0),
+      total: sumNullable(visits.map((v) => v.cost.total)),
+      publicCharge: sumNullable(visits.map((v) => v.cost.publicCharge)),
+      hasAny: visits.some((v) => v.cost.hasAny)
+    },
+    disclosureTags: [...new Set(visits.flatMap((v) => v.disclosureTags))]
+  }
+}
+
+/**
+ * 기간·조건 필터를 카드 목록에 적용한다(표시 전용).
+ * - 기간(3m/1y/5y): 기준일에서 그 기간 안의 방문만 남기고, 날짜 미확인 방문은 제외한다.
+ * - 입원·수술: 입원 방문 또는 수술명·수술 표기가 있는 방문만.
+ * - 고지 후보: 고지 문항에 걸린 방문만.
+ */
+export function filterDiseaseCards(cards: BoardDiseaseCard[], filter: BoardFilterState, today: Date = new Date()): BoardDiseaseCard[] {
+  if (!isBoardFilterActive(filter)) return cards
+  const start = filter.period === 'all' ? '' : periodStart(filter.period, today)
+  const end = localYmd(today)
+  const out: BoardDiseaseCard[] = []
+  for (const card of cards) {
+    const visits = card.visits.filter((v) => {
+      if (filter.period !== 'all') {
+        if (!validCareDate(v.date) || v.date < start || v.date > end) return false
+      }
+      if (filter.admissionSurgery && !(v.kind === '입원' || v.surgeryNames.length > 0 || !!v.surgeryNote)) return false
+      if (filter.disclosureOnly && v.disclosureTags.length === 0) return false
+      return true
+    })
+    if (!visits.length) continue
+    out.push({ ...card, ...aggregateVisits(visits), visits })
+  }
+  return out.sort((a, b) => (b.lastDate || '').localeCompare(a.lastDate || '') || a.disease.localeCompare(b.disease))
+}
+
+export interface BoardHeroStats {
+  totalVisits: number
+  diseaseCount: number
+  hospitalCount: number
+  departmentCount: number
+  inpatientCount: number
+  inpatientDays: number
+  surgeryCount: number
+  medicationCount: number
+  disclosureDiseaseCount: number
+  totalDeductible: number
+  latestDate: string
+  topDisease: { disease: string; code: string; visitCount: number } | null
+}
+
+export function buildBoardHeroStats(cards: BoardDiseaseCard[]): BoardHeroStats {
+  const visits = cards.flatMap((c) => c.visits)
+  const hospitals = new Set(visits.map((v) => v.hospital).filter((h) => h && h !== '기관 확인 필요'))
+  const depts = new Set(visits.map((v) => v.department).filter(Boolean))
+  const inpatient = visits.filter((v) => v.kind === '입원')
+  const surgeryCount = visits.filter((v) => v.surgeryNames.length > 0 || !!v.surgeryNote).length
+  const meds = new Set(cards.flatMap((c) => c.medications.map((m) => m.name)))
+  const dated = visits
+    .map((v) => v.date)
+    .filter(validCareDate)
+    .sort()
+  const top = [...cards].sort((a, b) => b.visitCount - a.visitCount || a.disease.localeCompare(b.disease))[0]
+  return {
+    totalVisits: visits.length,
+    diseaseCount: cards.length,
+    hospitalCount: hospitals.size,
+    departmentCount: depts.size,
+    inpatientCount: inpatient.length,
+    inpatientDays: inpatient.reduce((s, v) => s + (v.admissionDays ?? 0), 0),
+    surgeryCount,
+    medicationCount: meds.size,
+    disclosureDiseaseCount: cards.filter((c) => c.disclosureTags.length > 0).length,
+    totalDeductible: visits.reduce((s, v) => s + v.cost.deductible, 0),
+    latestDate: dated[dated.length - 1] ?? '',
+    topDisease: top ? { disease: top.disease, code: top.code, visitCount: top.visitCount } : null
+  }
+}
+
+export type BoardTableSortKey =
+  | 'date'
+  | 'hospital'
+  | 'department'
+  | 'kind'
+  | 'disease'
+  | 'procedures'
+  | 'medicationDays'
+  | 'total'
+  | 'deductible'
+  | 'publicCharge'
+  | 'disclosure'
+
+export interface BoardTableRow {
+  key: string
+  date: string
+  dateLabel: string
+  hospital: string
+  /** 원본에 없으면 빈 문자열 — 표에서는 '—' */
+  department: string
+  kind: CareRecord['kind']
+  disease: string
+  code: string
+  proceduresText: string
+  /** 처방일수 합계 — 처방약이 없거나 일수가 없으면 null('—') */
+  medicationDays: number | null
+  total: number | null
+  deductible: number
+  /** 비용 항목이 하나라도 있는지 — 없으면 본인부담금도 '—' */
+  hasCost: boolean
+  publicCharge: number | null
+  disclosureStatus: '고지 후보' | '—'
+  disclosureLabel: string
+}
+
+/** 카드(방문)를 표 행으로 평탄화 — 진료일 최신순 기본. */
+export function buildVisitTableRows(cards: BoardDiseaseCard[]): BoardTableRow[] {
+  const rows: BoardTableRow[] = []
+  for (const c of cards) {
+    for (const v of c.visits) {
+      const days = v.medications.reduce((s, m) => s + (m.days > 0 ? m.days : 0), 0)
+      rows.push({
+        key: v.key,
+        date: v.date,
+        dateLabel: v.dateLabel,
+        hospital: v.hospital,
+        department: v.department,
+        kind: v.kind,
+        disease: c.disease,
+        code: c.code,
+        proceduresText: v.procedures.join(' · '),
+        medicationDays: v.medications.length && days > 0 ? days : null,
+        total: v.cost.total,
+        deductible: v.cost.deductible,
+        hasCost: v.cost.hasAny,
+        publicCharge: v.cost.publicCharge,
+        disclosureStatus: v.disclosureTags.length ? '고지 후보' : '—',
+        disclosureLabel: v.disclosureTags[0] ?? '—'
+      })
+    }
+  }
+  return rows.sort((a, b) => b.date.localeCompare(a.date) || a.key.localeCompare(b.key))
+}
+
+const sortValue = (r: BoardTableRow, key: BoardTableSortKey): string | number | null => {
+  switch (key) {
+    case 'date':
+      return r.date || null
+    case 'hospital':
+      return r.hospital || null
+    case 'department':
+      return r.department || null
+    case 'kind':
+      return r.kind
+    case 'disease':
+      return r.disease || null
+    case 'procedures':
+      return r.proceduresText || null
+    case 'medicationDays':
+      return r.medicationDays
+    case 'total':
+      return r.total
+    case 'deductible':
+      return r.hasCost ? r.deductible : null
+    case 'publicCharge':
+      return r.publicCharge
+    case 'disclosure':
+      return r.disclosureStatus === '고지 후보' ? r.disclosureStatus : null
+  }
+}
+
+/** 빈 값(null/'')은 방향과 무관하게 항상 뒤로 — 없는 값을 0으로 섞지 않는다. */
+export function sortVisitTableRows(rows: BoardTableRow[], key: BoardTableSortKey, dir: 'asc' | 'desc'): BoardTableRow[] {
+  const sign = dir === 'asc' ? 1 : -1
+  return [...rows].sort((a, b) => {
+    const av = sortValue(a, key)
+    const bv = sortValue(b, key)
+    if (av === null && bv === null) return b.date.localeCompare(a.date) || a.key.localeCompare(b.key)
+    if (av === null) return 1
+    if (bv === null) return -1
+    const cmp = typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av).localeCompare(String(bv), 'ko')
+    if (cmp !== 0) return cmp * sign
+    return b.date.localeCompare(a.date) || a.key.localeCompare(b.key)
+  })
+}
+
+const csvCell = (v: string | number | null): string => {
+  const s = v === null || v === undefined ? '' : String(v)
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+/** 전체 진료표 CSV — 열 순서는 표와 동일(11열), 원본에 없는 값은 빈칸/'자료 없음'. */
+export function buildVisitTableCsv(rows: BoardTableRow[]): string {
+  const header = ['진료일', '병원', '진료과', '구분', '병명', '처치·수술', '처방일수', '총진료비', '본인부담금', '공단부담금', '고지상태']
+  const lines = [header.map(csvCell).join(',')]
+  for (const r of rows) {
+    lines.push(
+      [
+        r.date ? r.dateLabel : '날짜 확인 필요',
+        r.hospital,
+        r.department || '자료 없음',
+        r.kind,
+        r.code ? `${r.disease} (${r.code})` : r.disease,
+        r.proceduresText || '자료 없음',
+        r.medicationDays !== null ? `${r.medicationDays}일` : '',
+        r.total !== null ? r.total : '',
+        r.hasCost ? r.deductible : '',
+        r.publicCharge !== null ? r.publicCharge : '',
+        r.disclosureStatus === '고지 후보' ? `고지 후보 (${r.disclosureLabel})` : ''
+      ]
+        .map(csvCell)
+        .join(',')
+    )
+  }
+  return '\uFEFF' + lines.join('\r\n') + '\r\n'
 }

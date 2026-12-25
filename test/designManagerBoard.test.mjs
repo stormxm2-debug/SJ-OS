@@ -233,3 +233,189 @@ test('조회 실패 대안: 0원 PDF 업로드·문답 안내가 항상 함께 �
   assert.match(b.fallback[1].description, /문답|확인 질문/)
   assert.equal(b.cards.length, 0)
 })
+
+// ─────────────────────────────────────────────────────────────────────────────
+// C안(하이브리드) 화면 도우미 — 히어로 통계 · 기간/조건 필터 · 진료표 행 · 정렬 · CSV
+// ─────────────────────────────────────────────────────────────────────────────
+
+const cData = {
+  resBasicTreatList: [
+    {
+      resTreatStartDate: '20250601', resHospitalName: '가상외과의원', resDepartment: '외과', resTreatType: '입원',
+      resDiseaseName: '급성 충수염', resDiseaseCode: 'K35.8', resVisitDays: '4',
+      resTotalAmount: 1200000, resDeductibleAmt: 300000, resPublicCharge: 900000
+    },
+    {
+      resTreatStartDate: '20261110', resHospitalName: '가상정형외과', resDepartment: '정형외과', resTreatType: '외래',
+      resDiseaseName: '무릎 관절증', resDiseaseCode: 'M17.9',
+      resTotalAmount: 350000, resDeductibleAmt: 120000, resPublicCharge: 230000
+    },
+    {
+      resTreatStartDate: '20261120', resHospitalName: '가상정형외과', resDepartment: '정형외과', resTreatType: '외래',
+      resDiseaseName: '무릎 관절증', resDiseaseCode: 'M17.9',
+      resTotalAmount: 90000, resDeductibleAmt: 30000, resPublicCharge: 60000
+    },
+    {
+      resTreatStartDate: '20200101', resHospitalName: '가상내과', resDepartment: '', resTreatType: '외래',
+      resDiseaseName: '오래된 위염', resDiseaseCode: 'K29.7'
+    }
+  ],
+  resDetailTreatList: [
+    { resTreatStartDate: '20250601', resHospitalName: '가상외과의원', resTreatType: '수술', resCodeName: '충수절제술' },
+    { resTreatStartDate: '20261110', resHospitalName: '가상정형외과', resTreatType: '처치', resCodeName: '물리치료' },
+    { resTreatStartDate: '20261120', resHospitalName: '가상정형외과', resTreatType: '처치', resCodeName: '물리치료' }
+  ],
+  resPrescribeDrugList: [
+    { resTreatStartDate: '20261110', resHospitalName: '가상정형외과', resDrugName: '가상진통정', resTotalDosingdays: 5 },
+    { resTreatStartDate: '20261120', resHospitalName: '가상정형외과', resDrugName: '가상진통정', resTotalDosingdays: 3 }
+  ]
+}
+const cRecords = care.buildCareRecords(cData)
+const cBoard = board.buildDesignManagerBoard(cRecords, { today })
+
+test('진료과(resDepartment)를 보존하고, 방문마다 처치 목록·고지 태그를 담는다', () => {
+  const knee = cRecords.find((r) => r.date === '20261110')
+  assert.equal(knee.department, '정형외과')
+  const b = board.buildDesignManagerBoard(cRecords, { today })
+  const card = b.cards.find((c) => c.disease === '무릎 관절증')
+  const v = card.visits.find((x) => x.date === '20261110')
+  assert.equal(v.department, '정형외과')
+  assert.ok(v.procedures.includes('물리치료'))
+  assert.ok(v.disclosureTags.length > 0)
+  assert.ok(v.disclosureTags.includes('최근 3개월 이내'))
+})
+
+test('히어로 통계: 진료·질환·병원·입원·수술·처방약·고지대상·본인부담 합계·최근 진료·최다 질환', () => {
+  const h = board.buildBoardHeroStats(cBoard.cards)
+  assert.equal(h.totalVisits, 4)
+  assert.equal(h.diseaseCount, 3)
+  assert.equal(h.hospitalCount, 3)
+  assert.equal(h.inpatientCount, 1)
+  assert.equal(h.inpatientDays, 4)
+  assert.equal(h.surgeryCount, 1)
+  assert.equal(h.medicationCount, 1)
+  assert.ok(h.disclosureDiseaseCount >= 2)
+  assert.equal(h.totalDeductible, 300000 + 120000 + 30000)
+  assert.equal(h.latestDate, '20261120')
+  assert.equal(h.topDisease.disease, '무릎 관절증')
+  assert.equal(h.topDisease.visitCount, 2)
+  // 빈 카드 목록이면 0/널
+  const empty = board.buildBoardHeroStats([])
+  assert.equal(empty.totalVisits, 0)
+  assert.equal(empty.topDisease, null)
+  assert.equal(empty.latestDate, '')
+})
+
+test('기간 필터: 3개월 안 방문만 남기고 카드 합계를 다시 계산하며, 날짜 미확인 방문은 빠진다', () => {
+  const f3m = board.filterDiseaseCards(cBoard.cards, { period: '3m', admissionSurgery: false, disclosureOnly: false }, today)
+  const names = f3m.map((c) => c.disease)
+  assert.ok(names.includes('무릎 관절증'))
+  assert.ok(!names.includes('급성 충수염'))
+  assert.ok(!names.includes('오래된 위염'))
+  const knee = f3m.find((c) => c.disease === '무릎 관절증')
+  assert.equal(knee.visitCount, 2)
+  assert.equal(knee.costTotals.deductible, 150000)
+  // 1년 필터에서도 2025-06 입원·수술은 제외
+  const f1y = board.filterDiseaseCards(cBoard.cards, { period: '1y', admissionSurgery: false, disclosureOnly: false }, today)
+  assert.ok(!f1y.some((c) => c.disease === '급성 충수염'))
+  // 전체는 원본 그대로
+  const all = board.filterDiseaseCards(cBoard.cards, { period: 'all', admissionSurgery: false, disclosureOnly: false }, today)
+  assert.equal(all, cBoard.cards)
+  // 날짜 미확인 방문은 기간 필터에서 빠진다
+  const undated = board.buildDesignManagerBoard(care.buildCareRecords({
+    resBasicTreatList: [{ resTreatStartDate: '', resHospitalName: '가상의원', resTreatType: '외래', resDiseaseName: '날짜 미상' }]
+  }), { today })
+  assert.equal(board.filterDiseaseCards(undated.cards, { period: '5y', admissionSurgery: false, disclosureOnly: false }, today).length, 0)
+  assert.equal(board.filterDiseaseCards(undated.cards, { period: 'all', admissionSurgery: false, disclosureOnly: false }, today).length, 1)
+})
+
+test('조건 필터: 입원·수술은 입원/수술 방문만, 고지 후보는 고지 문항에 걸린 방문만', () => {
+  const adm = board.filterDiseaseCards(cBoard.cards, { period: 'all', admissionSurgery: true, disclosureOnly: false }, today)
+  assert.equal(adm.length, 1)
+  assert.equal(adm[0].disease, '급성 충수염')
+  assert.equal(adm[0].visits.length, 1)
+  assert.deepEqual(adm[0].surgeryNames, ['충수절제술'])
+
+  const disc = board.filterDiseaseCards(cBoard.cards, { period: 'all', admissionSurgery: false, disclosureOnly: true }, today)
+  assert.ok(disc.length >= 1)
+  assert.ok(disc.every((c) => c.visits.every((v) => v.disclosureTags.length > 0)))
+  // 5년 밖(2020) 기록은 고지 문항에 걸리지 않는다
+  assert.ok(!disc.some((c) => c.disease === '오래된 위염'))
+
+  // 두 조건을 같이: 3개월 + 고지 후보
+  const both = board.filterDiseaseCards(cBoard.cards, { period: '3m', admissionSurgery: false, disclosureOnly: true }, today)
+  assert.ok(both.length >= 1 && both.every((c) => c.disease === '무릎 관절증'))
+})
+
+test('전체 진료표 행: 11열 값(진료과·처치·처방일수·금액·고지상태)과 없는 값 null 유지', () => {
+  const rows = board.buildVisitTableRows(cBoard.cards)
+  assert.equal(rows.length, 4)
+  // 기본은 진료일 최신순
+  assert.equal(rows[0].date, '20261120')
+  assert.equal(rows[rows.length - 1].date, '20200101')
+  const knee11 = rows.find((r) => r.date === '20261110')
+  assert.equal(knee11.disease, '무릎 관절증')
+  assert.equal(knee11.code, 'M17.9')
+  assert.equal(knee11.department, '정형외과')
+  assert.equal(knee11.kind, '통원')
+  assert.equal(knee11.proceduresText, '물리치료')
+  assert.equal(knee11.medicationDays, 5)
+  assert.equal(knee11.total, 350000)
+  assert.equal(knee11.deductible, 120000)
+  assert.equal(knee11.hasCost, true)
+  assert.equal(knee11.publicCharge, 230000)
+  assert.equal(knee11.disclosureStatus, '고지 후보')
+  assert.ok(knee11.disclosureLabel.includes('3개월'))
+  // 원본에 없는 값은 만들어내지 않는다
+  const old = rows.find((r) => r.date === '20200101')
+  assert.equal(old.department, '')
+  assert.equal(old.proceduresText, '')
+  assert.equal(old.medicationDays, null)
+  assert.equal(old.total, null)
+  assert.equal(old.publicCharge, null)
+  assert.equal(old.hasCost, false)
+  assert.equal(old.disclosureStatus, '—')
+})
+
+test('진료표 정렬: 금액·처방일수 정렬에서 null(자료 없음)은 방향과 무관하게 뒤로 간다', () => {
+  const rows = board.buildVisitTableRows(cBoard.cards)
+  const desc = board.sortVisitTableRows(rows, 'total', 'desc')
+  assert.equal(desc[0].total, 1200000)
+  assert.equal(desc[1].total, 350000)
+  assert.equal(desc[2].total, 90000)
+  assert.equal(desc[3].total, null)
+  const asc = board.sortVisitTableRows(rows, 'total', 'asc')
+  assert.equal(asc[0].total, 90000)
+  assert.equal(asc[asc.length - 1].total, null)
+  // 처방일수: 5일 → 3일 → null → null
+  const med = board.sortVisitTableRows(rows, 'medicationDays', 'desc')
+  assert.equal(med[0].medicationDays, 5)
+  assert.equal(med[1].medicationDays, 3)
+  assert.equal(med[2].medicationDays, null)
+  // 날짜 오름차순
+  const dateAsc = board.sortVisitTableRows(rows, 'date', 'asc')
+  assert.equal(dateAsc[0].date, '20200101')
+  // 고지 상태: 고지 후보가 앞, '—'는 뒤
+  const disc = board.sortVisitTableRows(rows, 'disclosure', 'desc')
+  assert.equal(disc[0].disclosureStatus, '고지 후보')
+  assert.equal(disc[disc.length - 1].disclosureStatus, '—')
+})
+
+test('진료표 CSV: 11열 헤더·BOM·원본에 없는 값은 빈칸/자료 없음·쉼표/따옴표 이스케이프', () => {
+  const rows = board.buildVisitTableRows(cBoard.cards)
+  const csv = board.buildVisitTableCsv(rows)
+  assert.ok(csv.startsWith('\uFEFF'))
+  const lines = csv.slice(1).trimEnd().split('\r\n')
+  assert.equal(lines.length, 1 + rows.length)
+  assert.equal(lines[0], '진료일,병원,진료과,구분,병명,처치·수술,처방일수,총진료비,본인부담금,공단부담금,고지상태')
+  const knee = lines.find((l) => l.startsWith('2026.11.10,'))
+  assert.ok(knee.includes('가상정형외과,정형외과,통원,무릎 관절증 (M17.9),물리치료,5일,350000,120000,230000,고지 후보'))
+  const old = lines.find((l) => l.startsWith('2020.01.01,'))
+  assert.ok(old.includes('가상내과,자료 없음,통원,오래된 위염 (K29.7),자료 없음,,,,,'))
+  // 쉼표·따옴표·줄바꿈이 든 병원명은 따옴표로 감싼다
+  const tricky = board.buildVisitTableRows(board.buildDesignManagerBoard(care.buildCareRecords({
+    resBasicTreatList: [{ resTreatStartDate: '20261110', resHospitalName: '가상"병원", 본관', resTreatType: '외래', resDiseaseName: '감기' }]
+  }), { today }).cards)
+  const tCsv = board.buildVisitTableCsv(tricky)
+  assert.ok(tCsv.includes('"가상""병원"", 본관"'))
+})

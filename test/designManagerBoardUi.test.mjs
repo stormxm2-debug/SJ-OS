@@ -132,3 +132,68 @@ test('기록이 없어도 화면이 깨지지 않고 자료 없음·조회 대�
   assert.ok(html.includes('0원 심평원 PDF 업로드'))
   assert.ok(!/가입\s*가능/.test(html))
 })
+
+// ─────────────────────────────────────────────────────────────────────────────
+// C안(하이브리드) — 히어로 KPI·빠른 필터·보기 전환·FC 진료표
+// ─────────────────────────────────────────────────────────────────────────────
+
+test('C안 히어로: KPI 4칸(총 진료/질환·본인부담 합계·고지 후보·필수 확인) + 검토 후보 상태 필·진행 바', () => {
+  const html = renderBoard(mixed, today)
+  for (const id of ['dm-kpi-total', 'dm-kpi-cost', 'dm-top-disclosure', 'dm-top-confirm', 'dm-top-review', 'dm-total-deductible']) {
+    assert.ok(html.includes(`data-testid="${id}"`), `히어로 요소 누락: ${id}`)
+  }
+  assert.ok(html.includes('총 진료/질환'))
+  assert.ok(html.includes('본인부담 합계'))
+  assert.ok(html.includes('건강체·간편(3.x.5) 검토 후보'))
+  assert.ok(html.includes('role="progressbar"'))
+  assert.ok(html.includes('120,000원')) // mixed 본인부담 합계
+  assert.ok(html.includes('진료 2건'))
+})
+
+test('C안 빠른 필터: 전체/3개월/1년/5년 + 입원·수술 + 고지 후보 칩이 한 줄에 있고 기본은 전체', () => {
+  const html = renderBoard(candidate, today)
+  const filter = blockAfter(html, 'dm-quick-filter')
+  for (const id of ['dm-filter-period-all', 'dm-filter-period-3m', 'dm-filter-period-1y', 'dm-filter-period-5y', 'dm-filter-admission', 'dm-filter-disclosure']) {
+    assert.ok(html.includes(`data-testid="${id}"`), `필터 칩 누락: ${id}`)
+  }
+  const allTag = filter.slice(Math.max(0, filter.indexOf('data-testid="dm-filter-period-all"') - 160), filter.indexOf('data-testid="dm-filter-period-all"') + 60)
+  assert.ok(allTag.includes('aria-pressed="true"'), '기본 필터는 전체여야 함')
+  assert.ok(html.includes('입원·수술'))
+  assert.ok(html.includes('overflow-x-auto')) // 모바일 가로 스크롤
+})
+
+test('C안 보기 전환: 기본은 질환 카드(추천) — 첫 카드는 방문 타임라인이 펼쳐지고, 전체 진료표는 기본 비표시', () => {
+  const html = renderBoard(candidate, today)
+  assert.ok(html.includes('질환 카드 (추천)') && html.includes('전체 진료표 (FC용)'))
+  const cardTab = html.slice(Math.max(0, html.indexOf('data-testid="dm-view-cards"') - 160), html.indexOf('data-testid="dm-view-cards"') + 60)
+  assert.ok(cardTab.includes('aria-selected="true"'), '기본 보기는 질환 카드')
+  assert.ok(html.includes('data-testid="dm-cards"'))
+  assert.ok(!html.includes('data-testid="dm-table"'))
+  assert.ok(html.includes('data-testid="dm-card-timeline"')) // 첫 카드 펼침
+  assert.ok(html.includes('data-testid="dm-visit"'))
+  assert.ok(html.includes('dm-card-toggle'))
+})
+
+test('C안 전체 진료표(FC용): 11열 머리글·정렬 버튼·CSV 다운로드·가로 스크롤 컨테이너, 없는 값은 —', () => {
+  const html = renderBoard(mixed, today, { initialView: 'table' })
+  assert.ok(html.includes('data-testid="dm-table"'))
+  const tableTab = html.slice(Math.max(0, html.indexOf('data-testid="dm-view-table"') - 160), html.indexOf('data-testid="dm-view-table"') + 60)
+  assert.ok(tableTab.includes('aria-selected="true"'), '진료표 보기 탭이 활성화되어야 함')
+  const table = blockAfter(html, 'dm-table-wrap')
+  for (const label of ['진료일', '병원', '진료과', '구분', '병명', '처치/수술', '처방일수', '총진료비', '본인부담금', '공단부담금', '고지상태']) {
+    assert.ok(table.includes(label), `진료표 열 누락: ${label}`)
+  }
+  for (const key of ['date', 'hospital', 'department', 'kind', 'disease', 'procedures', 'medicationDays', 'total', 'deductible', 'publicCharge', 'disclosure']) {
+    assert.ok(html.includes(`data-testid="dm-sort-${key}"`), `정렬 버튼 누락: ${key}`)
+  }
+  assert.ok(html.includes('data-testid="dm-table-csv"'))
+  assert.ok(html.includes('CSV 다운로드'))
+  // 390px에서도 페이지가 넘치지 않도록 표 전용 가로 스크롤 컨테이너 안에 표를 둔다
+  const scroll = html.slice(html.indexOf('data-testid="dm-table-scroll"') - 200, html.indexOf('data-testid="dm-table-scroll"') + 100)
+  assert.ok(scroll.includes('overflow-x-auto'))
+  assert.ok(html.includes('min-w-[980px]'))
+  assert.ok(html.includes('data-testid="dm-table-row"'))
+  assert.ok(html.includes('무릎 관절증'))
+  assert.ok(html.includes('>—<')) // 진료과 등 원본에 없는 값
+  assert.ok(!/가입\s*가능/.test(html))
+})

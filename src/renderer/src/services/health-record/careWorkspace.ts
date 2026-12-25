@@ -57,6 +57,8 @@ export interface CareRecord {
   key: string
   date: string
   hospital: string
+  /** 진료과(resDepartment/resDept) — 원본에 없으면 빈 문자열 */
+  department?: string
   disease: string
   code: string
   side: string
@@ -101,7 +103,7 @@ export function buildCareRecords(result: Record<string, unknown>): CareRecord[] 
       const name = text(r, ['resDrugName', 'resMedicineName']), ingredient = text(r, ['resIngredients', 'resIngredient'])
       return { name, ingredient, days: num(r.resTotalDosingdays ?? r.resPrescribeDays ?? r.resMedicationDays), flu: fluMedication(name, ingredient) }
     }).filter(m => !!m.name)
-    rows.push({ key, date, hospital: hosp, disease, code, kind, admissionDays,
+    rows.push({ key, date, hospital: hosp, department: text(basic, ['resDepartment', 'resDept']), disease, code, kind, admissionDays,
       side: sideFromSource(basic), surgery: /수술/.test(type) || detail.some((r, i) => looksSurgery(names[i], text(r, ['resTreatType', 'resType']))),
       medications: medications.filter((m, i, all) => all.findIndex(x => x.name === m.name && x.ingredient === m.ingredient && x.days === m.days) === i),
       procedures: [...new Set(names.filter(Boolean))], selfPay: num(basic.resDeductibleAmt ?? basic.resSelfPay),
@@ -117,7 +119,7 @@ export function buildCareRecords(result: Record<string, unknown>): CareRecord[] 
     const key = JSON.stringify(['medication', date, hosp, name, ingredient])
     if (seen.has(key)) continue
     seen.add(key)
-    rows.push({ key, date, hospital: hosp, disease: '약물 단독 기록 · 상병 연결 미확인', code: '', side: '미확인', kind: '확인 필요', surgery: false, admissionDays: null,
+    rows.push({ key, date, hospital: hosp, department: '', disease: '약물 단독 기록 · 상병 연결 미확인', code: '', side: '미확인', kind: '확인 필요', surgery: false, admissionDays: null,
       medications: [{ name, ingredient, days: num(med.resTotalDosingdays ?? med.resPrescribeDays ?? med.resMedicationDays), flu: fluMedication(name, ingredient) }], procedures: [], selfPay: 0,
       totalAmount: null, publicCharge: null })
   }

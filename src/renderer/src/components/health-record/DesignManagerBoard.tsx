@@ -1,25 +1,48 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowRight, Check, ChevronDown, Copy, FileText, ListChecks, Lock } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Copy,
+  Download,
+  FileText,
+  ListChecks,
+  Lock
+} from 'lucide-react'
 import { copyText } from '@renderer/services/share/clipboard'
 import type { DisclosureReport } from '@renderer/services/health-record/disclosureCheck'
 import type { CareRecord } from '@renderer/services/health-record/careWorkspace'
 import {
+  BOARD_PERIOD_OPTIONS,
+  DEFAULT_BOARD_FILTER,
+  buildBoardHeroStats,
   buildDesignManagerBoard,
   buildHandoffPayload,
   buildKakaoSummary,
   buildSendGate,
+  buildVisitTableCsv,
+  buildVisitTableRows,
+  filterDiseaseCards,
+  isBoardFilterActive,
+  sortVisitTableRows,
   type BoardCheckState,
   type BoardDiseaseCard,
+  type BoardFilterState,
+  type BoardTableSortKey,
+  type BoardVisit,
   type BoardVisitCost
 } from '@renderer/services/health-record/designManagerBoard'
 
 /**
- * AI 설계매니저 1단계 — 한 화면 상담판.
- *   상단: 고지 후보 · 필수 확인 요약 + 건강체·간편(3.x.5) '검토 후보'(확정 아님)
- *   중앙: 질환별 카드(날짜 · 치료 · 약 · 확인된 수술 · 비용 항목명) — 원본에 없는 항목은 '자료 없음'
- *   하단: 인라인 확인 질문 · 원본 펼치기 · 카톡 3줄 요약(민감 정보 제외) · 확인값 복사 · ① 보험금 발굴 연결
+ * AI 설계매니저 1단계 — 한 화면 상담판 (C안 = A+B 하이브리드).
+ *   상단 히어로: 이름·진료/질환·병원·입원·수술·처방약·고지대상 칩 + 한 줄 빠른 필터(전체/3개월/1년/5년 · 입원·수술 · 고지 후보)
+ *                + KPI 4칸(총 진료/질환 · 본인부담 합계 · 고지 후보 · 필수 확인) + 건강체·간편(3.x.5) '검토 후보'(확정 아님) + 진행 바
+ *   본문: [질환 카드 (추천)] (기본) — 카드마다 처치·수술·약·비용, 펼치면 방문 타임라인
+ *         [전체 진료표 (FC용)] — 정렬 가능한 11열 표 + CSV 다운로드(390px에서는 표 안에서만 가로 스크롤)
+ *   하단: 인라인 확인 질문 · 잠금/해제 배너 · 카톡 3줄 요약(민감 정보 제외) · 확인값 복사(2단계 인계) · 원본 펼치기 · 조회 실패 대안
  *
- * 흰 카드 + 고정 hex 색(CLAUDE.md 색상 규칙).
+ * 흰 카드 + 고정 hex 색(CLAUDE.md 색상 규칙). 원본에 없는 값은 '자료 없음'/'—' 로만 표시한다.
  */
 
 interface Props {
@@ -36,6 +59,8 @@ interface Props {
   resetKey?: string
   /** 테스트용 기준일 주입 */
   today?: Date
+  /** 첫 화면 보기(기본 'cards' — 질환 카드 추천) */
+  initialView?: 'cards' | 'table'
 }
 
 const fmtYmd = (ymd: string): string =>
@@ -48,73 +73,212 @@ const cardCostText = (c: BoardVisitCost): string => {
   if (c.publicCharge !== null) parts.push(`공단부담금 ${won(c.publicCharge)}`)
   return parts.join(' · ')
 }
-const visitCostText = (c: BoardVisitCost): string => {
-  if (!c.hasAny) return '비용 자료 없음'
-  const parts = [`본인부담금 ${won(c.deductible)}`]
-  if (c.total !== null) parts.push(`총액 ${won(c.total)}`)
-  if (c.publicCharge !== null) parts.push(`공단부담 ${won(c.publicCharge)}`)
-  return parts.join(' · ')
+const medsText = (meds: { name: string; days: number }[]): string =>
+  meds.map((m) => (m.days > 0 ? `${m.name} ${m.days}일` : m.name)).join(' · ')
+
+const TABLE_COLUMNS: { key: BoardTableSortKey; label: string; align?: 'right' }[] = [
+  { key: 'date', label: '진료일' },
+  { key: 'hospital', label: '병원' },
+  { key: 'department', label: '진료과' },
+  { key: 'kind', label: '구분' },
+  { key: 'disease', label: '병명' },
+  { key: 'procedures', label: '처치/수술' },
+  { key: 'medicationDays', label: '처방일수', align: 'right' },
+  { key: 'total', label: '총진료비', align: 'right' },
+  { key: 'deductible', label: '본인부담금', align: 'right' },
+  { key: 'publicCharge', label: '공단부담금', align: 'right' },
+  { key: 'disclosure', label: '고지상태' }
+]
+
+function kindTone(kind: CareRecord['kind']): string {
+  if (kind === '입원') return 'bg-[#e0f2fe] text-[#075985]'
+  if (kind === '통원') return 'bg-[#e8eef8] text-[#334155]'
+  return 'bg-[#fef3c7] text-[#92400e]'
 }
 
-function DiseaseCard({ card: c }: { card: BoardDiseaseCard }): JSX.Element {
+function VisitBox({ visit: v }: { visit: BoardVisit }): JSX.Element {
+  return (
+    <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[12.5px] leading-5" data-testid="dm-visit">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-[13px] font-extrabold text-[#0e1e3a]">{v.dateLabel}</span>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${kindTone(v.kind)}`}>
+          {v.kind}
+          {v.kind === '입원' && v.admissionDays ? ` · ${v.admissionDays}일` : ''}
+        </span>
+        <span className="break-words font-bold text-[#0e1e3a]">{v.hospital}</span>
+        {v.department ? <span className="text-[#64748b]">{v.department}</span> : null}
+        <span className="ml-auto shrink-0 text-[11.5px] font-bold text-[#64748b]">
+          {v.admissionDays
+            ? `${v.admissionDays}일`
+            : v.kind === '입원'
+              ? '일수 확인 필요'
+              : ''}
+        </span>
+      </div>
+      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1">
+        <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">처치</dt>
+        <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
+          {v.procedures.length ? v.procedures.join(' · ') : v.surgeryNote ? v.surgeryNote : '처치 자료 없음'}
+        </dd>
+        <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">처방약</dt>
+        <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
+          {v.medications.length ? medsText(v.medications) : '처방약 자료 없음'}
+        </dd>
+      </dl>
+      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] font-semibold text-[#475569]">
+        <span>
+          총액 <b className="text-[#0e1e3a]">{v.cost.hasAny && v.cost.total !== null ? won(v.cost.total) : '자료 없음'}</b>
+        </span>
+        <span>
+          본인부담 <b className="text-[#1b64da]">{v.cost.hasAny ? won(v.cost.deductible) : '자료 없음'}</b>
+        </span>
+        <span>
+          공단부담 <b className="text-[#0e1e3a]">{v.cost.hasAny && v.cost.publicCharge !== null ? won(v.cost.publicCharge) : '자료 없음'}</b>
+        </span>
+      </p>
+    </div>
+  )
+}
+
+function DiseaseCard({
+  card: c,
+  expanded,
+  showAllVisits,
+  onToggle,
+  onToggleVisits
+}: {
+  card: BoardDiseaseCard
+  expanded: boolean
+  showAllVisits: boolean
+  onToggle: () => void
+  onToggleVisits: () => void
+}): JSX.Element {
   const dateRange =
     c.firstDate && c.lastDate
       ? c.firstDate === c.lastDate
         ? fmtYmd(c.firstDate)
         : `${fmtYmd(c.firstDate)} ~ ${fmtYmd(c.lastDate)}`
       : '날짜 확인 필요'
+  const hospitals = [...new Set(c.visits.map((v) => v.hospital))].filter(Boolean)
+  const departments = [...new Set(c.visits.map((v) => v.department).filter(Boolean))]
+  const procedures = [...new Set(c.visits.flatMap((v) => v.procedures))]
+  const inpatient = c.visits.filter((v) => v.kind === '입원')
+  const inpatientDays = inpatient.reduce((s, v) => s + (v.admissionDays ?? 0), 0)
+  const outpatientCount = c.visits.filter((v) => v.kind === '통원').length
+  const surgeryMarked = c.visits.filter((v) => v.surgeryNames.length > 0 || !!v.surgeryNote).length
+  const visibleVisits = showAllVisits ? c.visits : c.visits.slice(0, 2)
+
   return (
-    <article className="min-w-0 rounded-2xl border border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]" data-testid="dm-disease-card">
-      <header className="flex flex-wrap items-center gap-1.5">
-        <h5 className="min-w-0 break-words text-[15px] font-extrabold text-[#0e1e3a]">{c.disease}</h5>
-        <span
-          data-testid="dm-card-code"
-          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${c.code ? 'bg-[#e0f2fe] text-[#075985]' : 'bg-[#fef3c7] text-[#92400e]'}`}
+    <article
+      className={`min-w-0 rounded-2xl border bg-white p-4 transition-shadow ${
+        expanded ? 'border-[#bcd5ff] shadow-[0_2px_14px_rgba(34,114,235,0.09)]' : 'border-[#e2e8f0] hover:border-[#bcd5ff]'
+      }`}
+      data-testid="dm-disease-card"
+    >
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span
+            data-testid="dm-card-code"
+            className={`rounded-md px-1.5 py-0.5 text-[11px] font-black ${
+              c.code ? 'bg-[#e8eef8] text-[#0e1e3a]' : 'bg-[#fef3c7] text-[#92400e]'
+            }`}
+          >
+            {c.code ? `상병코드 ${c.code}` : '상병코드 자료 없음'}
+          </span>
+          <h5 className="min-w-0 break-words text-[16px] font-extrabold leading-snug text-[#0e1e3a]">{c.disease}</h5>
+          {c.side !== '미확인' ? (
+            <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-bold text-[#475569]">{c.side}</span>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={expanded}
+          data-testid="dm-card-toggle"
+          className="inline-flex min-h-9 shrink-0 items-center gap-0.5 rounded-full bg-[#e8f3ff] px-2.5 text-[11.5px] font-extrabold text-[#1957c2] hover:bg-[#dbeafe]"
         >
-          {c.code ? `상병코드 ${c.code}` : '상병코드 자료 없음'}
-        </span>
-        {c.side !== '미확인' ? (
-          <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-bold text-[#475569]">{c.side}</span>
+          방문 {c.visitCount}회
+          <ChevronDown className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {inpatient.length ? (
+          <span className="rounded-full bg-[#e8f3ff] px-2 py-0.5 text-[11px] font-bold text-[#1957c2]">
+            입원 {inpatient.length}회{inpatientDays > 0 ? ` · ${inpatientDays}일` : ''}
+          </span>
+        ) : null}
+        {outpatientCount ? (
+          <span className="rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-bold text-[#475569]">통원 {outpatientCount}회</span>
+        ) : null}
+        {surgeryMarked ? (
+          <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] font-bold text-[#92400e]">
+            {c.surgeryNames.length ? `수술 ${surgeryMarked}회` : '수술 표기 · 수술명 자료 없음'}
+          </span>
         ) : null}
         {c.disclosureTags.map((t) => (
-          <span key={t} className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[11px] font-bold text-[#be123c]">
+          <span key={t} className="rounded-full bg-[#ede9fe] px-2 py-0.5 text-[11px] font-bold text-[#5b21b6]">
             고지 후보 · {t}
           </span>
         ))}
-      </header>
-      <p className="mt-1 text-[12px] font-semibold text-[#64748b]">
-        {dateRange} · 총 {c.visitCount}회 · {c.treatmentSummary}
+      </div>
+
+      <p className="mt-1.5 break-words text-[12.5px] font-semibold text-[#64748b]">
+        {hospitals.join(' · ') || '기관 확인 필요'}
+        {departments.length ? ` · ${departments.join(' · ')}` : ''} · {dateRange}
       </p>
-      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-[12.5px] leading-5">
-        <dt className="font-bold text-[#475569]">확인된 수술</dt>
-        <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
-          {c.surgeryNames.length ? c.surgeryNames.join(', ') : '자료 없음'}
-        </dd>
-        <dt className="font-bold text-[#475569]">약</dt>
-        <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
-          {c.medications.length
-            ? c.medications.map((m) => (m.days > 0 ? `${m.name} ${m.days}일` : m.name)).join(' · ')
-            : '처방약 자료 없음'}
-        </dd>
-        <dt className="font-bold text-[#475569]">비용</dt>
-        <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]" data-testid="dm-card-cost">
-          {cardCostText(c.costTotals)}
-        </dd>
+
+      <dl className="mt-2.5 space-y-1.5 text-[13px] leading-5">
+        <div className="flex min-w-0 items-start gap-2">
+          <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">받은 처치</dt>
+          <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
+            {procedures.length ? procedures.join(' · ') : '처치 자료 없음'}
+          </dd>
+        </div>
+        <div className="flex min-w-0 items-start gap-2">
+          <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">확인된 수술</dt>
+          <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
+            {c.surgeryNames.length ? c.surgeryNames.join(', ') : '자료 없음'}
+          </dd>
+        </div>
+        <div className="flex min-w-0 items-start gap-2">
+          <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">처방약</dt>
+          <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
+            {c.medications.length ? medsText(c.medications) : '처방약 자료 없음'}
+          </dd>
+        </div>
       </dl>
-      <ul className="mt-2 space-y-1 border-t border-[#eef2f7] pt-2">
-        {c.visits.map((v) => (
-          <li key={v.key} className="break-words text-[12px] leading-snug text-[#334155]">
-            <span className="font-bold text-[#0e1e3a]">{v.dateLabel}</span> · {v.hospital} ·{' '}
-            {v.kind === '입원' ? (v.admissionDays ? `입원 ${v.admissionDays}일` : '입원 · 일수 확인 필요') : v.kind}
-            {v.surgeryNames.length ? ` · 수술 ${v.surgeryNames.join(', ')}` : v.surgeryNote ? ` · ${v.surgeryNote}` : ''}
-            {v.medications.length
-              ? ` · 약 ${v.medications.map((m) => (m.days > 0 ? `${m.name} ${m.days}일` : m.name)).join(', ')}`
-              : ''}
-            {' · '}
-            {visitCostText(v.cost)}
-          </li>
-        ))}
-      </ul>
+
+      <div className="mt-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-1 border-t border-[#eef2f7] pt-2.5">
+        <p className="min-w-0 break-words text-[11.5px] font-semibold leading-snug text-[#64748b]" data-testid="dm-card-cost">
+          {cardCostText(c.costTotals)}
+        </p>
+        <p className="shrink-0 text-[12px] font-bold text-[#475569]">
+          본인부담 합계{' '}
+          <span className="text-[15px] font-black text-[#1b64da]" data-testid="dm-card-deductible">
+            {c.costTotals.hasAny ? won(c.costTotals.deductible) : '자료 없음'}
+          </span>
+        </p>
+      </div>
+
+      {expanded ? (
+        <div className="mt-3 space-y-2" data-testid="dm-card-timeline">
+          {visibleVisits.map((v) => (
+            <VisitBox key={v.key} visit={v} />
+          ))}
+          {c.visits.length > 2 ? (
+            <button
+              type="button"
+              onClick={onToggleVisits}
+              data-testid="dm-card-more-visits"
+              className="min-h-10 w-full rounded-xl bg-[#f1f5f9] px-3 text-[12.5px] font-extrabold text-[#1957c2] hover:bg-[#e8eef8]"
+            >
+              {showAllVisits ? '방문 타임라인 접기 ▲' : `나머지 ${c.visits.length - 2}회 방문 타임라인 보기 ▼`}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       <p className="mt-2 text-[11.5px] leading-snug text-[#64748b]" data-testid="dm-card-missing">
         자료 없음(원본 미제공): {c.missingFields.join(' · ')}
       </p>
@@ -130,27 +294,89 @@ export default function DesignManagerBoard({
   onOpenClaimFinder,
   onOpenUploadFallback,
   resetKey,
-  today
+  today,
+  initialView = 'cards'
 }: Props): JSX.Element {
   const [checks, setChecks] = useState<BoardCheckState>({})
   const [kakaoCopied, setKakaoCopied] = useState(false)
   const [handoffCopied, setHandoffCopied] = useState(false)
   const [copyNote, setCopyNote] = useState('')
+  const [view, setView] = useState<'cards' | 'table'>(initialView)
+  const [filter, setFilter] = useState<BoardFilterState>(DEFAULT_BOARD_FILTER)
+  const [showAllCards, setShowAllCards] = useState(false)
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({})
+  const [showAllVisitsByCard, setShowAllVisitsByCard] = useState<Record<string, boolean>>({})
+  const [sortKey, setSortKey] = useState<BoardTableSortKey>('date')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
+  const [csvNote, setCsvNote] = useState('')
 
   useEffect(() => {
     setChecks({})
     setKakaoCopied(false)
     setHandoffCopied(false)
     setCopyNote('')
-  }, [resetKey])
+    setView(initialView)
+    setFilter(DEFAULT_BOARD_FILTER)
+    setShowAllCards(false)
+    setExpandedCards({})
+    setShowAllVisitsByCard({})
+    setSortKey('date')
+    setSortDir('desc')
+    setCsvNote('')
+  }, [resetKey, initialView])
 
+  const todayDate = useMemo(() => today ?? new Date(), [today])
   const board = useMemo(() => buildDesignManagerBoard(records, { disclosure, today }), [records, disclosure, today])
   const gate = useMemo(() => buildSendGate(board.confirmItems, checks), [board.confirmItems, checks])
   const kakao = useMemo(() => buildKakaoSummary(board, gate), [board, gate])
   const rc = board.summary.reviewCandidate
   const progress = gate.totalBlocking ? Math.round((gate.confirmedCount / gate.totalBlocking) * 100) : 100
 
+  const filterActive = isBoardFilterActive(filter)
+  const filteredCards = useMemo(() => filterDiseaseCards(board.cards, filter, todayDate), [board.cards, filter, todayDate])
+  const hero = useMemo(() => buildBoardHeroStats(filteredCards), [filteredCards])
+  const visibleCards = showAllCards ? filteredCards : filteredCards.slice(0, 6)
+  const tableRows = useMemo(
+    () => sortVisitTableRows(buildVisitTableRows(filteredCards), sortKey, sortDir),
+    [filteredCards, sortKey, sortDir]
+  )
+
   const toggle = (id: string): void => setChecks((prev) => ({ ...prev, [id]: !prev[id] }))
+  const toggleCard = (id: string, current: boolean): void =>
+    setExpandedCards((prev) => ({ ...prev, [id]: !current }))
+  const toggleVisits = (id: string): void =>
+    setShowAllVisitsByCard((prev) => ({ ...prev, [id]: !prev[id] }))
+  const resetFilter = (): void => setFilter(DEFAULT_BOARD_FILTER)
+  const onSort = (key: BoardTableSortKey): void => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))
+      return
+    }
+    setSortKey(key)
+    setSortDir(['date', 'medicationDays', 'total', 'deductible', 'publicCharge'].includes(key) ? 'desc' : 'asc')
+  }
+
+  const downloadCsv = (): void => {
+    try {
+      const csv = buildVisitTableCsv(tableRows)
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `sj-os-care-table-${todayDate.getFullYear()}${String(todayDate.getMonth() + 1).padStart(2, '0')}${String(
+        todayDate.getDate()
+      ).padStart(2, '0')}.csv`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      setCsvNote(`진료표 ${tableRows.length}건을 CSV로 내려받았습니다.`)
+      window.setTimeout(() => setCsvNote(''), 3000)
+    } catch {
+      setCsvNote('CSV 다운로드에 실패했습니다.')
+    }
+  }
+
   const copyKakao = (): void => {
     if (gate.blocked) return
     void copyText(kakao.text).then((ok) => {
@@ -182,144 +408,505 @@ export default function DesignManagerBoard({
 
   return (
     <section
-      className="mt-3 space-y-3 rounded-[22px] border border-[#e2e8f0] bg-white p-3 text-[#0e1e3a] sm:p-5"
+      className="mt-3 min-w-0 max-w-full space-y-3 rounded-[22px] text-[#0e1e3a]"
       aria-label="AI 설계매니저 1단계 한 화면 상담판"
       data-testid="dm-board"
     >
-      {/* 헤더 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11px] font-black text-[#1b64da]">AI 설계매니저 · 1단계</span>
-        <h3 className="text-[17px] font-black text-[#0e1e3a]">한 화면 상담판</h3>
+      {/* ── 헤더 ── */}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="rounded-full bg-[#2272eb] px-2.5 py-1 text-[11px] font-black text-white">C안 · AI 설계매니저 1단계</span>
+        <h3 className="text-[19px] font-black tracking-[-0.01em] text-[#0e1e3a]">한 화면 상담판</h3>
+        <span className="hidden text-[12.5px] font-semibold text-[#64748b] sm:inline">A + B 하이브리드 · FC·고객 한 화면</span>
         <span className="ml-auto text-[12px] font-bold text-[#64748b]" data-testid="dm-source-count">
           {customerName ? `${customerName} · ` : ''}진료기록 {board.summary.totalRecords}건
           {board.summary.undatedCount > 0 ? ` · 날짜 미확인 ${board.summary.undatedCount}건` : ''}
         </span>
       </div>
-      <p className="text-[12.5px] leading-5 text-[#64748b]">
-        진료내역 원본만으로 정리했습니다. 원본에 없는 부상병·수술코드·검사수치는 추정하지 않고 ‘자료 없음’으로 표시합니다.
-      </p>
 
-      {/* ── 상단: 고지 후보 · 필수 확인 · 검토 후보 ── */}
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-3" data-testid="dm-top">
-        <div className="min-w-0 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3" data-testid="dm-top-disclosure">
-          <div className="flex items-baseline justify-between gap-2">
-            <h4 className="text-[13px] font-extrabold text-[#0e1e3a]">고지 후보</h4>
-            <span className="text-[11.5px] font-bold text-[#64748b]">확인 필요 {board.summary.disclosureCheckCount}건</span>
-          </div>
-          <p className="mt-1">
-            <strong className="text-[26px] font-black leading-none text-[#0e1e3a]" data-testid="dm-need-count">
-              {board.summary.disclosureNeedCount}
-            </strong>
-            <span className="ml-1 text-[13px] font-bold text-[#334155]">건</span>
-          </p>
-          <ul className="mt-2 space-y-1">
-            {board.summary.questions.map((q) => (
-              <li key={q.id} className="flex items-start justify-between gap-2 text-[12px] leading-tight">
-                <span className="min-w-0 font-semibold text-[#334155]">{q.title}</span>
-                <span
-                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold ${
-                    q.status === 'need'
-                      ? 'bg-[#ffe4e6] text-[#be123c]'
-                      : q.status === 'check'
-                        ? 'bg-[#fef3c7] text-[#92400e]'
-                        : 'bg-[#f1f5f9] text-[#475569]'
-                  }`}
-                >
-                  {q.statusLabel}
-                  {q.status !== 'none' ? ` ${q.needCount + q.checkCount}` : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="min-w-0 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3" data-testid="dm-top-confirm">
-          <div className="flex items-baseline justify-between gap-2">
-            <h4 className="text-[13px] font-extrabold text-[#0e1e3a]">필수 확인</h4>
-            <span className="text-[11.5px] font-bold text-[#64748b]">총 {gate.totalBlocking}건</span>
-          </div>
-          <p className="mt-1">
-            <strong className="text-[26px] font-black leading-none text-[#0e1e3a]" data-testid="dm-pending-count">
-              {gate.pendingCount}
-            </strong>
-            <span className="ml-1 text-[13px] font-bold text-[#334155]">건 남음</span>
-          </p>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#e2e8f0]" aria-hidden="true">
-            <div
-              className={`h-full rounded-full transition-all ${gate.blocked ? 'bg-[#d97706]' : 'bg-[#059669]'}`}
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-          <p className="mt-1.5 text-[11.5px] leading-snug text-[#64748b]">
-            고지에 영향 주는 미확인 항목만 카톡 요약·확인값 복사를 잠급니다. 체크하면 바로 열립니다.
-          </p>
-        </div>
-
-        <div className="min-w-0 rounded-2xl border border-[#cfe3ff] bg-[#f5f9ff] p-3" data-testid="dm-top-review">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <h4 className="text-[13px] font-extrabold text-[#0e1e3a]">건강체·간편(3.x.5)</h4>
-            <span
-              className="rounded-full border border-[#93c5fd] bg-[#e0f2fe] px-2 py-0.5 text-[11px] font-black text-[#075985]"
-              data-testid="dm-review-badge"
-            >
-              {rc.badge}
+      {/* ── 히어로: 요약 + 빠른 필터 + KPI + 검토 후보 ── */}
+      <div className="min-w-0 rounded-[20px] border border-[#dbe6f5] bg-white p-4 shadow-[0_1px_3px_rgba(15,35,80,0.05)] sm:p-5">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="min-w-0 text-[18px] font-black leading-tight text-[#0e1e3a] sm:text-[20px]">
+            {customerName || '고객'}
+            <span className="ml-1.5 text-[13px] font-bold text-[#64748b]">
+              · 최근 5년 · 진료 {hero.totalVisits}건{filterActive ? ' (필터 적용)' : ''}
             </span>
+          </p>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px] font-bold">
+          <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[#334155]">병원 {hero.hospitalCount}곳</span>
+          {hero.inpatientCount > 0 ? (
+            <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[#1957c2]">
+              입원 {hero.inpatientCount}회{hero.inpatientDays > 0 ? ` (약 ${hero.inpatientDays}일)` : ''}
+            </span>
+          ) : null}
+          {hero.surgeryCount > 0 ? (
+            <span className="rounded-full bg-[#fef3c7] px-2.5 py-1 text-[#92400e]">수술 {hero.surgeryCount}회</span>
+          ) : null}
+          {hero.medicationCount > 0 ? (
+            <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[#334155]">처방약 {hero.medicationCount}종</span>
+          ) : null}
+          {hero.disclosureDiseaseCount > 0 ? (
+            <span className="rounded-full bg-[#ede9fe] px-2.5 py-1 text-[#5b21b6]">고지대상 {hero.disclosureDiseaseCount}개 질환</span>
+          ) : null}
+        </div>
+
+        <p className="mt-2 text-[12px] font-semibold text-[#64748b]">
+          최근 진료 <b className="text-[#0e1e3a]">{hero.latestDate ? fmtYmd(hero.latestDate) : '날짜 확인 필요'}</b>
+          {hero.topDisease ? (
+            <>
+              {' · '}가장 많이 간 질환 <b className="text-[#0e1e3a]">{hero.topDisease.disease}</b>
+              {hero.topDisease.code ? ` (${hero.topDisease.code})` : ''} · {hero.topDisease.visitCount}회
+            </>
+          ) : null}
+        </p>
+
+        {/* 한 줄 빠른 필터 — 모바일에서는 가로 스크롤(페이지 넘침 없음) */}
+        <div
+          className="mt-3 flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-1"
+          role="group"
+          aria-label="빠른 필터"
+          data-testid="dm-quick-filter"
+        >
+          <span className="shrink-0 text-[11px] font-bold text-[#64748b]">기간</span>
+          {BOARD_PERIOD_OPTIONS.map((p) => {
+            const on = filter.period === p.value
+            return (
+              <button
+                key={p.value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setFilter((f) => ({ ...f, period: p.value }))}
+                data-testid={`dm-filter-period-${p.value}`}
+                className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-3 text-[12.5px] font-bold ${
+                  on ? 'bg-[#2272eb] text-white shadow-sm' : 'bg-[#f1f5f9] text-[#334155] hover:bg-[#e8eef8]'
+                }`}
+              >
+                {p.label}
+              </button>
+            )
+          })}
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-[#e2e8f0]" aria-hidden="true" />
+          <button
+            type="button"
+            aria-pressed={filter.admissionSurgery}
+            onClick={() => setFilter((f) => ({ ...f, admissionSurgery: !f.admissionSurgery }))}
+            data-testid="dm-filter-admission"
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-[12.5px] font-bold ${
+              filter.admissionSurgery
+                ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white'
+                : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f8fafc]'
+            }`}
+          >
+            {filter.admissionSurgery ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+            입원·수술
+          </button>
+          <button
+            type="button"
+            aria-pressed={filter.disclosureOnly}
+            onClick={() => setFilter((f) => ({ ...f, disclosureOnly: !f.disclosureOnly }))}
+            data-testid="dm-filter-disclosure"
+            className={`inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-3 text-[12.5px] font-bold ${
+              filter.disclosureOnly
+                ? 'border-[#5b21b6] bg-[#5b21b6] text-white'
+                : 'border-[#cbd5e1] bg-white text-[#334155] hover:bg-[#f8fafc]'
+            }`}
+          >
+            {filter.disclosureOnly ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+            고지 후보
+          </button>
+          {filterActive ? (
+            <button
+              type="button"
+              onClick={resetFilter}
+              data-testid="dm-filter-reset"
+              className="min-h-9 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-bold text-[#1b64da] underline"
+            >
+              필터 초기화
+            </button>
+          ) : null}
+        </div>
+
+        {/* KPI 4칸 */}
+        <div className="mt-3 grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-4" data-testid="dm-top">
+          <div className="min-w-0 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] px-3.5 py-3" data-testid="dm-kpi-total">
+            <p className="text-[11.5px] font-bold text-[#64748b]">총 진료/질환</p>
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-1">
+              <strong className="text-[20px] font-black leading-none tracking-[-0.01em] text-[#0e1e3a] sm:text-[22px]">
+                {hero.totalVisits}건
+              </strong>
+              <span className="text-[13px] font-bold text-[#334155]">/ {hero.diseaseCount}질환</span>
+            </p>
+            <p className="mt-1.5 break-words text-[11px] font-semibold leading-snug text-[#64748b]">
+              병원 {hero.hospitalCount}곳 · 입원 {hero.inpatientCount}회 · 수술 {hero.surgeryCount}회
+            </p>
           </div>
-          <p className="mt-1 break-words text-[17px] font-black leading-tight text-[#0e1e3a]" data-testid="dm-review-grade">
-            {rc.gradeLabel}
-          </p>
-          <p className="mt-0.5 break-words text-[12.5px] font-bold text-[#1957c2]" data-testid="dm-review-plan">
-            {rc.planLabel}
-          </p>
-          <ul className="mt-1.5 space-y-0.5">
-            {rc.reasons.map((r) => (
-              <li key={r} className="flex items-start gap-1 text-[11.5px] leading-snug text-[#334155]">
-                <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#1d6fe2]" aria-hidden="true" />
-                <span className="min-w-0 break-words">{r}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1.5 flex items-start gap-1 text-[11.5px] leading-snug text-[#92400e]" data-testid="dm-review-caution">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>확정 아님 · {rc.caution}.</span>
-          </p>
+
+          <div className="min-w-0 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] px-3.5 py-3" data-testid="dm-kpi-cost">
+            <p className="text-[11.5px] font-bold text-[#64748b]">본인부담 합계</p>
+            <p className="mt-1">
+              <strong className="text-[20px] font-black leading-none tracking-[-0.01em] text-[#1b64da] sm:text-[22px]" data-testid="dm-total-deductible">
+                {won(hero.totalDeductible)}
+              </strong>
+            </p>
+            <p className="mt-1.5 break-words text-[11px] font-semibold leading-snug text-[#64748b]">원본 진료내역 기준{filterActive ? ' · 필터 적용' : ''}</p>
+          </div>
+
+          <div className="min-w-0 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] px-3.5 py-3" data-testid="dm-top-disclosure">
+            <p className="text-[11.5px] font-bold text-[#64748b]">고지 후보</p>
+            <p className="mt-1 flex items-baseline gap-x-1">
+              <strong className="text-[20px] font-black leading-none tracking-[-0.01em] text-[#0e1e3a] sm:text-[22px]" data-testid="dm-need-count">
+                {board.summary.disclosureNeedCount}
+              </strong>
+              <span className="text-[13px] font-bold text-[#334155]">건</span>
+              <span className="ml-1 text-[11.5px] font-bold text-[#64748b]">확인 필요 {board.summary.disclosureCheckCount}건</span>
+            </p>
+            <p className="mt-1.5 break-words text-[11px] font-semibold leading-snug text-[#64748b]">고지 문항별 판정은 아래 칩 참고</p>
+          </div>
+
+          <div className="min-w-0 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] px-3.5 py-3" data-testid="dm-top-confirm">
+            <p className="text-[11.5px] font-bold text-[#64748b]">필수 확인</p>
+            <p className="mt-1 flex items-baseline gap-x-1">
+              <strong className="text-[20px] font-black leading-none tracking-[-0.01em] text-[#0e1e3a] sm:text-[22px]" data-testid="dm-pending-count">
+                {gate.pendingCount}
+              </strong>
+              <span className="text-[13px] font-bold text-[#334155]">건 남음</span>
+            </p>
+            <p className="mt-1.5 break-words text-[11px] font-semibold leading-snug text-[#64748b]">
+              총 {gate.totalBlocking}건 중 확인 {gate.confirmedCount}건
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-2 flex min-w-0 flex-wrap gap-1.5" data-testid="dm-questions">
+          {board.summary.questions.map((q) => (
+            <span
+              key={q.id}
+              data-testid={`dm-question-${q.id}`}
+              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                q.status === 'need'
+                  ? 'border-[#fecdd3] bg-[#fff1f2] text-[#be123c]'
+                  : q.status === 'check'
+                    ? 'border-[#fde68a] bg-[#fffbeb] text-[#92400e]'
+                    : 'border-[#e2e8f0] bg-[#f8fafc] text-[#475569]'
+              }`}
+            >
+              {q.title} · {q.statusLabel}
+              {q.status !== 'none' ? ` ${q.needCount + q.checkCount}` : ''}
+            </span>
+          ))}
+        </div>
+
+        {/* 건강체·간편(3.x.5) 검토 후보 + 진행 바 */}
+        <div
+          className="mt-3 flex min-w-0 flex-col gap-2.5 rounded-2xl border border-[#cfe3ff] bg-[#f5f9ff] px-3.5 py-3 sm:flex-row sm:items-center sm:gap-4"
+          data-testid="dm-top-review"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h4 className="text-[13px] font-extrabold text-[#0e1e3a]">건강체·간편(3.x.5) 검토 후보</h4>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-black text-white ${
+                  rc.badge === '검토 후보' ? 'bg-[#2272eb]' : rc.badge === '확인 필요' ? 'bg-[#d97706]' : 'bg-[#64748b]'
+                }`}
+                data-testid="dm-review-badge"
+              >
+                {rc.badge}
+              </span>
+              <span className="text-[11.5px] font-bold text-[#64748b]">확정 아님</span>
+            </div>
+            <p className="mt-1 break-words text-[16px] font-black leading-snug text-[#0e1e3a]" data-testid="dm-review-grade">
+              {rc.gradeLabel}
+            </p>
+            <p className="break-words text-[12.5px] font-bold text-[#1957c2]" data-testid="dm-review-plan">
+              {rc.planLabel}
+            </p>
+            <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5">
+              {rc.reasons.map((r) => (
+                <li key={r} className="flex items-start gap-1 text-[11.5px] leading-snug text-[#334155]">
+                  <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#1d6fe2]" aria-hidden="true" />
+                  <span className="min-w-0 break-words">{r}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5 flex items-start gap-1 text-[11.5px] leading-snug text-[#92400e]" data-testid="dm-review-caution">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>확정 아님 · {rc.caution}.</span>
+            </p>
+          </div>
+          <div className="w-full min-w-0 shrink-0 sm:w-44">
+            <div className="flex items-baseline justify-between gap-2 text-[11.5px] font-bold text-[#475569]">
+              <span>확인 진행</span>
+              <span data-testid="dm-progress-label">
+                {gate.confirmedCount}/{gate.totalBlocking}
+              </span>
+            </div>
+            <div
+              className="mt-1 h-2 w-full overflow-hidden rounded-full bg-[#dbe6f5]"
+              role="progressbar"
+              aria-label="필수 확인 진행률"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress}
+            >
+              <div
+                className={`h-full rounded-full transition-all ${gate.blocked ? 'bg-[#2272eb]' : 'bg-[#059669]'}`}
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <p className="mt-1 text-[11px] font-semibold text-[#64748b]">
+              {gate.blocked ? `확인 필요 ${gate.pendingCount}건 · 체크하면 바로 열림` : '전송 잠금 해제됨'}
+            </p>
+          </div>
+        </div>
+
+        <p className="mt-2.5 text-[11.5px] leading-snug text-[#64748b]">
+          진료내역 원본만으로 정리했습니다. 원본에 없는 부상병·수술코드·검사수치는 추정하지 않고 ‘자료 없음’으로 표시합니다.
+        </p>
+      </div>
+
+      {/* ── 보기 전환: 질환 카드(추천) / 전체 진료표(FC용) ── */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <h4 className="text-[15px] font-extrabold text-[#0e1e3a]" data-testid="dm-section-title">
+            {view === 'cards' ? '질환별 묶음' : '전체 진료표'}
+          </h4>
+          <span className="text-[12px] font-semibold text-[#64748b]">
+            {view === 'cards'
+              ? `상위 ${Math.min(6, filteredCards.length)}개 질환 · 카드를 누르면 처치·약·금액 상세가 펼쳐집니다`
+              : `${tableRows.length}건 · 11열 표 · 열 제목을 누르면 정렬 · 빈칸은 — (원본에 없는 값)`}
+          </span>
+        </div>
+        <div
+          role="tablist"
+          aria-label="보기 방식"
+          className="flex shrink-0 rounded-xl bg-[#eef3fa] p-1"
+          data-testid="dm-view-switch"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'cards'}
+            onClick={() => setView('cards')}
+            data-testid="dm-view-cards"
+            className={`min-h-9 rounded-lg px-3 text-[12.5px] font-extrabold ${
+              view === 'cards' ? 'bg-white text-[#0e1e3a] shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'
+            }`}
+          >
+            질환 카드 (추천)
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'table'}
+            onClick={() => setView('table')}
+            data-testid="dm-view-table"
+            className={`min-h-9 rounded-lg px-3 text-[12.5px] font-extrabold ${
+              view === 'table' ? 'bg-white text-[#0e1e3a] shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'
+            }`}
+          >
+            전체 진료표 (FC용)
+          </button>
         </div>
       </div>
 
-      {/* ── 중앙: 질환별 카드 ── */}
-      <section aria-labelledby="dm-cards-title" data-testid="dm-cards">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-          <h4 id="dm-cards-title" className="text-[14px] font-extrabold text-[#0e1e3a]">
-            질환별 카드 <span className="text-[12px] font-bold text-[#64748b]">{board.cards.length}개 · 최근 순</span>
+      {/* ── 질환 카드 보기 ── */}
+      {view === 'cards' ? (
+        <section aria-labelledby="dm-cards-title" data-testid="dm-cards" className="min-w-0">
+          <h4 id="dm-cards-title" className="sr-only">
+            질환별 카드
           </h4>
-          <span className="text-[11.5px] text-[#64748b]">날짜 · 치료 · 약 · 확인된 수술 · 비용(항목명)</span>
-        </div>
-        {board.cards.length === 0 ? (
-          <p className="mt-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] text-[#64748b]">
-            조회된 진료기록이 없습니다. 아래 ‘조회가 안 되거나 빠진 기록이 있을 때’에서 0원 PDF 업로드나 문답으로 상담을 이어갈 수 있습니다.
-          </p>
-        ) : (
-          <div className="mt-2 grid grid-cols-1 gap-2 xl:grid-cols-2">
-            {board.cards.map((c) => (
-              <DiseaseCard key={c.id} card={c} />
-            ))}
+          {board.cards.length === 0 ? (
+            <p className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[13px] leading-relaxed text-[#64748b]">
+              조회된 진료기록이 없습니다. 아래 ‘조회가 안 되거나 빠진 기록이 있을 때’에서 0원 PDF 업로드나 문답으로 상담을 이어갈 수 있습니다.
+            </p>
+          ) : filteredCards.length === 0 ? (
+            <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[13px] text-[#64748b]">
+              <p>선택한 조건에 맞는 진료기록이 없습니다.</p>
+              <button
+                type="button"
+                onClick={resetFilter}
+                data-testid="dm-filter-reset-empty"
+                className="mt-2 inline-flex min-h-9 items-center rounded-lg border border-[#cfe3ff] bg-[#f5f9ff] px-3 text-[12px] font-extrabold text-[#1957c2]"
+              >
+                필터 초기화
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="columns-1 gap-3 lg:columns-2">
+                {visibleCards.map((c, i) => {
+                  const expanded = expandedCards[c.id] ?? i === 0
+                  return (
+                    <div key={c.id} className="mb-3 break-inside-avoid">
+                      <DiseaseCard
+                        card={c}
+                        expanded={expanded}
+                        showAllVisits={showAllVisitsByCard[c.id] === true}
+                        onToggle={() => toggleCard(c.id, expanded)}
+                        onToggleVisits={() => toggleVisits(c.id)}
+                      />
+                    </div>
+                  )
+                })}
+              </div>
+              {filteredCards.length > 6 ? (
+                <div className="mt-3 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllCards((v) => !v)}
+                    data-testid="dm-cards-more"
+                    className="min-h-10 rounded-full border border-[#cfe3ff] bg-white px-4 text-[12.5px] font-extrabold text-[#1957c2] hover:bg-[#f5f9ff]"
+                  >
+                    {showAllCards ? '질환 카드 접기 ▲' : `전체 ${filteredCards.length}개 질환 보기 (${filteredCards.length - 6}개 더) →`}
+                  </button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </section>
+      ) : (
+        /* ── 전체 진료표 보기(FC용) ── */
+        <section aria-labelledby="dm-table-title" data-testid="dm-table" className="min-w-0 max-w-full">
+          <h4 id="dm-table-title" className="sr-only">
+            전체 진료표 (FC용)
+          </h4>
+          <div className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-[#e2e8f0] bg-white" data-testid="dm-table-wrap">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-[#eef2f7] px-3 py-2.5">
+              <p className="min-w-0 text-[12px] font-semibold text-[#64748b]">
+                표시 {tableRows.length}건 · 진료일 최신순 기본 · 누르면 정렬 방향이 바뀝니다
+              </p>
+              <button
+                type="button"
+                onClick={downloadCsv}
+                data-testid="dm-table-csv"
+                className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#cfe3ff] bg-[#f5f9ff] px-3 text-[12px] font-extrabold text-[#1957c2] hover:bg-[#e8f3ff]"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                CSV 다운로드
+              </button>
+            </div>
+            {csvNote ? (
+              <p role="status" className="border-b border-[#eef2f7] px-3 py-1.5 text-[12px] font-semibold text-[#065f46]" data-testid="dm-csv-note">
+                {csvNote}
+              </p>
+            ) : null}
+            <div className="w-full max-w-full overflow-x-auto" data-testid="dm-table-scroll">
+              <table className="w-full min-w-[980px] border-collapse text-left text-[12px] text-[#334155]">
+                <caption className="sr-only">전체 진료표 — 진료일·병원·진료과·구분·병명·처치/수술·처방일수·총진료비·본인부담금·공단부담금·고지상태</caption>
+                <thead>
+                  <tr className="bg-[#f8fafc] text-[11.5px] font-bold text-[#475569]">
+                    {TABLE_COLUMNS.map((col) => {
+                      const active = sortKey === col.key
+                      return (
+                        <th
+                          key={col.key}
+                          scope="col"
+                          aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                          className={`whitespace-nowrap border-b border-[#e2e8f0] px-2.5 py-2 font-bold ${
+                            col.align === 'right' ? 'text-right' : ''
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onSort(col.key)}
+                            data-testid={`dm-sort-${col.key}`}
+                            className={`inline-flex items-center gap-0.5 text-[11.5px] font-bold hover:text-[#1b64da] ${
+                              active ? 'text-[#1b64da]' : ''
+                            } ${col.align === 'right' ? 'flex-row-reverse' : ''}`}
+                          >
+                            {col.label}
+                            <span aria-hidden="true">{active ? (sortDir === 'asc' ? '▲' : '▼') : '↕'}</span>
+                          </button>
+                        </th>
+                      )
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {tableRows.map((r) => (
+                    <tr key={r.key} className="border-b border-[#f1f5f9] align-top last:border-b-0 hover:bg-[#f8fbff]" data-testid="dm-table-row">
+                      <td className="whitespace-nowrap px-2.5 py-2 font-bold text-[#0e1e3a]">
+                        {r.date ? r.dateLabel : '날짜 확인 필요'}
+                      </td>
+                      <td className="min-w-[120px] break-words px-2.5 py-2 font-semibold text-[#0e1e3a]">{r.hospital}</td>
+                      <td className="whitespace-nowrap px-2.5 py-2">
+                        {r.department ? <span>{r.department}</span> : <span className="text-[#94a3b8]">—</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-2.5 py-2">
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${kindTone(r.kind)}`}>{r.kind}</span>
+                      </td>
+                      <td className="min-w-[130px] break-words px-2.5 py-2 font-bold text-[#0e1e3a]">
+                        {r.disease}
+                        {r.code ? <span className="block text-[11px] font-semibold text-[#64748b]">{r.code}</span> : null}
+                      </td>
+                      <td className="min-w-[130px] break-words px-2.5 py-2">
+                        {r.proceduresText ? r.proceduresText : <span className="text-[#94a3b8]">—</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
+                        {r.medicationDays !== null ? `${r.medicationDays}일` : <span className="text-[#94a3b8]">—</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
+                        {r.total !== null ? won(r.total) : <span className="text-[#94a3b8]">—</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-2.5 py-2 text-right font-bold tabular-nums text-[#1b64da]">
+                        {r.hasCost ? won(r.deductible) : <span className="font-semibold text-[#94a3b8]">—</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
+                        {r.publicCharge !== null ? won(r.publicCharge) : <span className="text-[#94a3b8]">—</span>}
+                      </td>
+                      <td className="whitespace-nowrap px-2.5 py-2">
+                        {r.disclosureStatus === '고지 후보' ? (
+                          <span className="rounded-full bg-[#ede9fe] px-2 py-0.5 text-[11px] font-bold text-[#5b21b6]">
+                            고지 후보
+                            {r.disclosureLabel !== '—' ? ` · ${r.disclosureLabel}` : ''}
+                          </span>
+                        ) : (
+                          <span className="text-[#94a3b8]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {tableRows.length === 0 ? (
+                <p className="px-3 py-8 text-center text-[12.5px] text-[#64748b]">표시할 진료기록이 없습니다.</p>
+              ) : null}
+            </div>
+            <p className="px-3 py-2 text-[11px] font-semibold text-[#64748b]">※ — 는 원본에 없는 값입니다(추정하지 않음).</p>
           </div>
-        )}
-      </section>
+        </section>
+      )}
 
-      {/* ── 하단: 확인 질문 · 복사 · 원본 펼치기 ── */}
-      <section className="rounded-2xl border border-[#e2e8f0] bg-white p-3" aria-labelledby="dm-confirm-title" data-testid="dm-confirm">
-        <div className="flex flex-wrap items-center gap-2">
-          <ListChecks className="h-4 w-4 text-[#1d6fe2]" aria-hidden="true" />
-          <h4 id="dm-confirm-title" className="text-[14px] font-extrabold text-[#0e1e3a]">
+      {/* ── 하단: 인라인 확인 질문 + 액션 바 + 원본 + 조회 실패 대안 ── */}
+      <section
+        className="min-w-0 rounded-[20px] border border-[#dbe6f5] bg-white p-4 sm:p-5"
+        aria-labelledby="dm-confirm-title"
+        data-testid="dm-confirm"
+      >
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#e8f3ff]">
+            <ListChecks className="h-4 w-4 text-[#1d6fe2]" aria-hidden="true" />
+          </span>
+          <h4 id="dm-confirm-title" className="text-[15px] font-extrabold text-[#0e1e3a]">
             확인 질문
           </h4>
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-black ${
+              gate.blocked ? 'bg-[#fef3c7] text-[#92400e]' : 'bg-[#d1fae5] text-[#065f46]'
+            }`}
+            data-testid="dm-pending-pill"
+          >
+            {gate.blocked ? `남은 확인 ${gate.pendingCount}건` : '확인 완료'}
+          </span>
           <span className="text-[12px] text-[#64748b]">고지에 영향 주는 항목만 체크하면 전송이 바로 열립니다.</span>
         </div>
+
         <p
           role="status"
           data-testid="dm-gate-banner"
-          className={`mt-2 rounded-xl border px-3 py-2 text-[12.5px] font-semibold leading-snug ${
+          className={`mt-2.5 rounded-xl border px-3 py-2 text-[12.5px] font-semibold leading-snug ${
             gate.blocked ? 'border-[#fcd34d] bg-[#fffbeb] text-[#92400e]' : 'border-[#6ee7b7] bg-[#ecfdf5] text-[#065f46]'
           }`}
         >
@@ -328,19 +915,19 @@ export default function DesignManagerBoard({
             : '필수 확인을 마쳤습니다 — 카톡 3줄 요약과 확인값 복사가 열렸습니다.'}
         </p>
 
-        <ul id="dm-confirm-list" className="mt-2 space-y-1.5">
+        <ul id="dm-confirm-list" className="mt-2.5 grid min-w-0 grid-cols-1 gap-2 lg:grid-cols-2">
           {board.confirmItems.map((item) => {
             const on = checks[item.id] === true
             return (
-              <li key={item.id}>
+              <li key={item.id} className="min-w-0">
                 <label
-                  className={`flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 ${
+                  className={`flex min-h-12 cursor-pointer items-start gap-2.5 rounded-xl border p-2.5 ${
                     on ? 'border-[#93c5fd] bg-[#eff6ff]' : 'border-[#e2e8f0] bg-[#f8fafc] hover:border-[#93c5fd]'
                   }`}
                 >
                   <input
                     type="checkbox"
-                    className="mt-0.5 h-5 w-5 shrink-0 accent-[#1d6fe2]"
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[#2272eb]"
                     checked={on}
                     onChange={() => toggle(item.id)}
                     data-testid={`dm-confirm-${item.id}`}
@@ -364,15 +951,25 @@ export default function DesignManagerBoard({
           })}
         </ul>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        {/* 액션 바 */}
+        <div
+          className="mt-3 flex min-w-0 flex-col gap-2 rounded-2xl border border-[#dbe6f5] bg-[#f8fbff] p-3 sm:flex-row sm:flex-wrap sm:items-center"
+          data-testid="dm-action-bar"
+        >
           <button
             type="button"
             onClick={copyKakao}
             disabled={gate.blocked}
             data-testid="dm-copy-kakao"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[#1d6fe2] px-3.5 py-2 text-[13px] font-extrabold text-white shadow-[0_2px_10px_rgba(29,111,226,0.22)] hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#64748b] disabled:shadow-none"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 py-2 text-[13px] font-extrabold text-white shadow-[0_2px_10px_rgba(34,114,235,0.24)] hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#64748b] disabled:shadow-none sm:w-auto"
           >
-            {gate.blocked ? <Lock className="h-4 w-4" aria-hidden="true" /> : kakaoCopied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+            {gate.blocked ? (
+              <Lock className="h-4 w-4" aria-hidden="true" />
+            ) : kakaoCopied ? (
+              <Check className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Copy className="h-4 w-4" aria-hidden="true" />
+            )}
             {kakaoCopied ? '복사됨!' : '카톡 3줄 요약 복사'}
           </button>
           <button
@@ -380,9 +977,15 @@ export default function DesignManagerBoard({
             onClick={copyHandoff}
             disabled={gate.blocked}
             data-testid="dm-copy-handoff"
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#cfe3ff] bg-white px-3.5 py-2 text-[13px] font-bold text-[#1957c2] hover:border-[#1d6fe2] disabled:cursor-not-allowed disabled:border-[#e2e8f0] disabled:bg-[#f1f5f9] disabled:text-[#94a3b8]"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[#cfe3ff] bg-white px-4 py-2 text-[13px] font-bold text-[#1957c2] hover:border-[#2272eb] disabled:cursor-not-allowed disabled:border-[#e2e8f0] disabled:bg-[#f1f5f9] disabled:text-[#94a3b8] sm:w-auto"
           >
-            {gate.blocked ? <Lock className="h-4 w-4" aria-hidden="true" /> : handoffCopied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+            {gate.blocked ? (
+              <Lock className="h-4 w-4" aria-hidden="true" />
+            ) : handoffCopied ? (
+              <Check className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Copy className="h-4 w-4" aria-hidden="true" />
+            )}
             {handoffCopied ? '복사됨!' : '확인값 복사 (2단계 인계)'}
           </button>
           {onOpenClaimFinder ? (
@@ -390,7 +993,7 @@ export default function DesignManagerBoard({
               type="button"
               onClick={onOpenClaimFinder}
               data-testid="dm-open-claim-finder"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-3.5 py-2 text-[13px] font-bold text-[#0e1e3a] hover:bg-[#f8fafc]"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-[#0e1e3a] bg-white px-4 py-2 text-[13px] font-extrabold text-[#0e1e3a] hover:bg-[#f8fafc] sm:ml-auto sm:w-auto"
             >
               ① 보험금 발굴·청구 검토
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -408,7 +1011,7 @@ export default function DesignManagerBoard({
           </p>
         ) : null}
 
-        <div className="mt-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2.5">
+        <div className="mt-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
           <p className="text-[11.5px] font-bold text-[#475569]">카톡 3줄 요약 미리보기 — 병명·약명·민감 진료내용 제외</p>
           <ol className="mt-1 space-y-0.5 text-[12.5px] leading-snug text-[#334155]" data-testid="dm-kakao-preview">
             {kakao.lines.map((l, i) => (
@@ -453,11 +1056,11 @@ export default function DesignManagerBoard({
           </div>
         </details>
 
-        <div className="mt-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2.5" data-testid="dm-fallback">
+        <div className="mt-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3" data-testid="dm-fallback">
           <p className="text-[12.5px] font-extrabold text-[#0e1e3a]">조회가 안 되거나 빠진 기록이 있을 때</p>
-          <ul className="mt-1 space-y-1.5 text-[12px] leading-snug text-[#334155]">
+          <ul className="mt-1.5 space-y-2 text-[12px] leading-snug text-[#334155]">
             {board.fallback.map((f) => (
-              <li key={f.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <li key={f.id} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="min-w-0 flex-1">
                   <b className="text-[#0e1e3a]">{f.title}</b> — {f.description}
                 </span>
@@ -466,7 +1069,7 @@ export default function DesignManagerBoard({
                     type="button"
                     onClick={onOpenUploadFallback}
                     data-testid="dm-open-upload"
-                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12px] font-bold text-[#0e1e3a]"
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12px] font-bold text-[#0e1e3a]"
                   >
                     <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                     업로드로 이동
@@ -477,7 +1080,7 @@ export default function DesignManagerBoard({
                     type="button"
                     onClick={scrollToConfirm}
                     data-testid="dm-open-qa"
-                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12px] font-bold text-[#0e1e3a]"
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-[#cbd5e1] bg-white px-2.5 text-[12px] font-bold text-[#0e1e3a]"
                   >
                     확인 질문으로 이동
                   </button>
@@ -488,7 +1091,7 @@ export default function DesignManagerBoard({
         </div>
       </section>
 
-      <p className="text-[11.5px] leading-snug text-[#64748b]" data-testid="dm-disclaimer">
+      <p className="px-1 text-[11.5px] leading-snug text-[#64748b]" data-testid="dm-disclaimer">
         {board.disclaimer}
       </p>
     </section>
