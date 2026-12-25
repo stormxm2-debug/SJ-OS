@@ -3,6 +3,7 @@ import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog
 import { loadPreConsentStatus, type PreConsentStatus } from '@renderer/services/commercial/registrationPreConsentService'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
 import { registrationConsentInsurersFor } from '@renderer/services/insurance-claim/registrationConsentDefaults'
+import { isSignedToday } from '@renderer/services/insurance-claim/registrationPreConsent'
 import type { CustomerRegistration } from '@renderer/services/commercial/registrationService'
 
 /**
@@ -52,6 +53,11 @@ export default function KbPreConsentStatus({
       ) : status.faxedAt ? (
         <span className="rounded-full bg-[#e0f2fe] px-2.5 py-1 font-bold text-[#075985]">
           ✓ {isBatch ? '동의서 팩스 접수' : `${labels[0]} 동의서 팩스 접수`} · 승인 대기 · {fmt(status.faxedAt)}
+        </span>
+      ) : status.signedAt && !isSignedToday(status.signedAt) ? (
+        <span className="rounded-lg bg-[#fef3c7] px-2.5 py-1.5 font-bold text-[#92400e]">
+          ⚠ {label} 다시 서명 필요 · {fmt(status.signedAt)} 서명은 날짜가 지났습니다. 대표·총무가 [서명 지우고 다시 받기]를 누르면 다시
+          서명받을 수 있습니다.
         </span>
       ) : status.signedAt ? (
         <span className="rounded-full bg-[#d1fae5] px-2.5 py-1 font-bold text-[#065f46]">
