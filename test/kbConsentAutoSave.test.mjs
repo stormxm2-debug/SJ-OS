@@ -86,6 +86,11 @@ test('자동 저장 — 도중에 실패하면 이유를 알려 주고(직접 �
   assert.match(failed.auto.failure(), /\[저장\] 창이 열리지 않았습니다/)
   assert.equal(await failed.auto.finish(), false)
 
+  const noPdf = await start(`console.log('READY 0'); setTimeout(() => console.log('FAIL not-pdf [\\\\uc5d1\\\\uc140(*.xls)] 1: a; '), 100)`)
+  await later(600)
+  assert.match(noPdf.auto.failure(), /PDF 형식을 고르지 못했습니다/)
+  assert.match(noPdf.text(), /저장 창의 목록: \[엑셀\(\*\.xls\)\] 1: a;/, '다음에 맞출 수 있게 형식 목록을 남긴다')
+
   const crashed = await start(`console.log('READY 0'); setTimeout(() => process.exit(9), 100)`)
   await later(600)
   assert.match(crashed.auto.failure(), /멈췄습니다/)

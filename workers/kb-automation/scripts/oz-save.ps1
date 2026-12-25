@@ -1,7 +1,8 @@
 # SJ-OS KB worker - saves the consent form shown by the "OZ report viewer" window as a PDF.
 # Started by src/ozAutoSave.ts just before [print] is clicked. ASCII only on purpose: Windows
 # PowerShell 5.1 reads files without BOM as ANSI, so Korean window titles arrive through SJ_OZ_* variables.
-# Output (one ASCII line each): READY <old windows> | SAVED closed | SAVED open | FAIL <reason>
+# Output (one ASCII line each): READY <old windows> | SAVED closed | SAVED open | FAIL <reason> [lists]
+# [lists] = what the save dialog offers as file formats, non-ASCII written as \uXXXX. Never the path or the form.
 # Rules: only a viewer window opened after READY is used, keys are sent only while that window is
 # in front, and on any failure everything is left open so that a person can finish the save.
 $ErrorActionPreference = 'Stop'
@@ -41,9 +42,12 @@ public static class SjOzSaver
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetClassNameW")] static extern int GetClassName(IntPtr h, StringBuilder s, int max);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendGet(IntPtr h, uint msg, IntPtr w, StringBuilder l, uint flags, uint ms, out IntPtr res);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendSet(IntPtr h, uint msg, IntPtr w, string l, uint flags, uint ms, out IntPtr res);
+    [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendNum(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr res);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr h);
     [DllImport("user32.dll", EntryPoint = "PostMessageW")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
 
     const uint WM_NULL = 0, WM_SETTEXT = 0x0C, WM_GETTEXT = 0x0D, WM_CLOSE = 0x10, BM_CLICK = 0xF5, ABORT_IF_HUNG = 2;
+    const uint WM_COMMAND = 0x111, CB_GETCOUNT = 0x146, CB_GETLBTEXT = 0x148, CB_SETCURSEL = 0x14E;
     static int parentPid;
 
     static void Say(string line) { Console.Out.WriteLine(line); Console.Out.Flush(); }
@@ -152,6 +156,90 @@ public static class SjOzSaver
         return IntPtr.Zero;
     }
 
+    static int Count(IntPtr combo)
+    {
+        IntPtr r;
+        if (SendNum(combo, CB_GETCOUNT, IntPtr.Zero, IntPtr.Zero, ABORT_IF_HUNG, 2000, out r) == IntPtr.Zero) return 0;
+        return (int)Math.Max(0, Math.Min(50, r.ToInt64()));
+    }
+    static string Item(IntPtr combo, int index)
+    {
+        StringBuilder s = new StringBuilder(2048); IntPtr r;
+        if (SendGet(combo, CB_GETLBTEXT, new IntPtr(index), s, ABORT_IF_HUNG, 2000, out r) == IntPtr.Zero) return "";
+        return s.ToString().Trim();
+    }
+    static bool SaysPdf(string s) { return s.IndexOf("pdf", StringComparison.OrdinalIgnoreCase) >= 0; }
+
+    // Choose an entry the way a click does: the dialog only notices it when it is told (CBN_SELENDOK, CBN_SELCHANGE).
+    static void Choose(IntPtr combo, int index)
+    {
+        IntPtr r, parent = GetParent(combo);
+        SendNum(combo, CB_SETCURSEL, new IntPtr(index), IntPtr.Zero, ABORT_IF_HUNG, 2000, out r);
+        foreach (int code in new int[] { 9, 1 })
+            SendNum(parent, WM_COMMAND, new IntPtr((code << 16) | (GetDlgCtrlID(combo) & 0xFFFF)), combo, ABORT_IF_HUNG, 3000, out r);
+    }
+
+    // The format list may still be filling up, or may show another format than PDF.
+    // If its text cannot be read at all, go on: the saved file itself is checked before the window is closed.
+    static bool PickPdf(IntPtr dialog)
+    {
+        Stopwatch clock = Stopwatch.StartNew();
+        bool readable = false;
+        do
+        {
+            List<IntPtr> combos = Children(dialog, "ComboBox");
+            if (combos.Count == 0) return true;
+            foreach (IntPtr h in combos) { string s = Text(h); if (SaysPdf(s)) return true; if (s != "") readable = true; }
+            foreach (IntPtr h in combos)
+                for (int i = 0, n = Count(h); i < n; i++)
+                {
+                    string s = Item(h, i);
+                    if (s != "") readable = true;
+                    if (!SaysPdf(s)) continue;
+                    Choose(h, i);
+                    Rest(400);
+                    if (SaysPdf(Text(h))) return true;
+                    break;
+                }
+            Rest(250);
+        } while (clock.ElapsedMilliseconds < 4000 && IsWindow(dialog));
+        return !readable && IsWindow(dialog);
+    }
+
+    // For the worker log when PDF could not be chosen: shown text and entries of each list.
+    static string Lists(IntPtr dialog)
+    {
+        StringBuilder all = new StringBuilder();
+        foreach (IntPtr h in Children(dialog, "ComboBox"))
+        {
+            List<string> items = new List<string>();
+            int n = Count(h);
+            for (int i = 0; i < n && i < 15; i++) items.Add(Item(h, i));
+            all.Append("[" + Text(h) + "] " + n + ": " + string.Join(" / ", items.ToArray()) + "; ");
+        }
+        StringBuilder ascii = new StringBuilder();
+        foreach (char c in all.ToString())
+        {
+            if (c >= ' ' && c < (char)127 && c != '\\') ascii.Append(c);
+            else ascii.Append("\\u" + ((int)c).ToString("x4"));
+            if (ascii.Length > 900) break;
+        }
+        return ascii.ToString();
+    }
+
+    static bool IsPdfFile(string path)
+    {
+        try
+        {
+            using (FileStream s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                byte[] b = new byte[5];
+                return s.Read(b, 0, 5) == 5 && Encoding.ASCII.GetString(b) == "%PDF-";
+            }
+        }
+        catch (Exception) { return false; }
+    }
+
     // A message box with a single button ("saved") only needs to be acknowledged.
     static void Acknowledge(IntPtr viewer, uint pid)
     {
@@ -198,10 +286,7 @@ public static class SjOzSaver
         if (dialog == IntPtr.Zero) return focused ? "FAIL no-dialog" : "FAIL no-focus";
         Rest(300);
 
-        List<IntPtr> combos = Children(dialog, "ComboBox");
-        bool pdf = combos.Count == 0;
-        foreach (IntPtr h in combos) if (Text(h).IndexOf("pdf", StringComparison.OrdinalIgnoreCase) >= 0) pdf = true;
-        if (!pdf) return "FAIL not-pdf";
+        if (!PickPdf(dialog)) return IsWindow(dialog) ? "FAIL not-pdf " + Lists(dialog) : "FAIL layout";
 
         IntPtr box = PathBox(dialog, browse), okButton = Button(dialog, ok), res;
         if (box == IntPtr.Zero || okButton == IntPtr.Zero) return "FAIL layout";
@@ -220,7 +305,7 @@ public static class SjOzSaver
             while (clock.ElapsedMilliseconds < (IsWindow(dialog) && IsWindowVisible(dialog) && IsWindowEnabled(dialog) ? 5000 : 30000))
             {
                 Rest(250);
-                if (Written(path)) return Close(viewer, pid);
+                if (Written(path)) return IsPdfFile(path) ? Close(viewer, pid) : "FAIL not-pdf-file";
             }
         }
         return "FAIL no-file";
