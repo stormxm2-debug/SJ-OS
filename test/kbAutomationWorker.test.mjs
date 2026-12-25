@@ -35,6 +35,8 @@ const bundled = await build({
       export * from './workers/kb-automation/src/faxGate.ts'
       export * from './workers/kb-automation/src/enfaxSender.ts'
       export * from './workers/kb-automation/src/workerLease.ts'
+      export * from './workers/kb-automation/src/kbRunner.ts'
+      export { parseCliArgs, processRegistration } from './workers/kb-automation/src/index.ts'
       export * from './src/shared/insurance/registrationInsurerRegistry.ts'
       export { REGISTRATION_CONSENT_SLOTS } from './src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts'
       export {
@@ -63,7 +65,7 @@ const bundled = await build({
         b.onResolve({ filter: /^playwright$/ }, () => ({ path: 'playwright-stub', namespace: 'pwstub' }))
         b.onLoad({ filter: /.*/, namespace: 'pwstub' }, () => ({
           contents:
-            'export const chromium = { launchPersistentContext: async () => { throw new Error("playwright stub: 브라우저 실행 안 함") } }; export default {}',
+            'export const chromium = { launchPersistentContext: async (d, o) => { if (globalThis.__sjKbFakeChrome) return globalThis.__sjKbFakeChrome(d, o); throw new Error("playwright stub: 브라우저 실행 안 함") } }; export default {}',
           loader: 'js'
         }))
       }
@@ -146,7 +148,16 @@ const {
   registrationTargetForInsurer,
   REGISTRATION_INSURER_DEFS,
   isPendingRegistrationFor,
-  filterPendingRegistrationsFor
+  filterPendingRegistrationsFor,
+  // 팩스 승인 후 고객등록(registerOnly) · 제출 전 사람 확인
+  parseCliArgs,
+  processRegistration,
+  runRegistrationSession,
+  waitForEnterConfirmation,
+  REGISTER_CONFIRM_PROMPT,
+  isRegisterOnlyRun,
+  registrationStepsFor,
+  registrationModeForLookup
 } = mod
 
 const FONT_PATH = resolve(root, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf')
@@ -2228,4 +2239,480 @@ test('enfaxSender 도우미 — 30자 제목 · 완료/실패 문구 구분 · �
   assert.match(src, /process\.once\('SIGINT'/, '사람 확인 대기 중 Ctrl+C 로 취소할 수 있다')
   assert.match(src, /enfax-failure-/, '실패 스크린샷을 logs/ 에 저장한다')
   assert.match(src, /if \(isEnfaxLoginUrl\(page\.url\(\)\)\) \{\s*await page\s*\.locator\('#userPwd'\)\s*\.fill\(''\)/, '로그인 화면 스크린샷 전에는 비밀번호 칸을 비운다')
+})
+
+// ═══════════════════════════════════════════════════════════════════
+// 팩스 승인 후 고객등록(registerOnly) · 제출 전 사람 확인 게이트
+// ═══════════════════════════════════════════════════════════════════
+
+/** 가짜 KB 크롬 — 실제 KB 에 접속하지 않고 화면 단계(클릭·입력·확인 띠)만 기록한다. */
+function installFakeKbChrome(opts = {}) {
+  const clickLog = []
+  const fillLog = []
+  const bannerLog = []
+  const visible = opts.visible ?? (() => true)
+  const frame = {
+    name: () => '',
+    url: () => opts.url ?? 'https://kb.example.invalid/portal',
+    locator: (selector) => {
+      const loc = {
+        first: () => loc,
+        count: async () => (visible(selector) ? 1 : 0),
+        isVisible: async () => visible(selector),
+        click: async () => {
+          clickLog.push(selector)
+          opts.onClick?.(selector)
+        },
+        fill: async (value) => {
+          fillLog.push([selector, value])
+        }
+      }
+      return loc
+    }
+  }
+  const page = {
+    setDefaultTimeout: () => {},
+    goto: async () => {},
+    waitForTimeout: async () => {},
+    bringToFront: async () => {},
+    context: () => context,
+    frames: () => [frame],
+    evaluate: async (_fn, arg) => {
+      bannerLog.push(arg)
+      return undefined
+    },
+    waitForEvent: async () => null,
+    on: () => {}
+  }
+  const context = {
+    pages: () => [page],
+    frames: () => [frame],
+    on: () => {},
+    close: async () => {}
+  }
+  globalThis.__sjKbFakeChrome = async () => context
+  return { clickLog, fillLog, bannerLog, page, context, frame }
+}
+
+/** 실제 kb-flow.json 모양 — 동의서 먼저(beforeRegister) 흐름에 registerOnly 를 덮어쓰는 경우. */
+const KB_FULL_FLOW = {
+  version: 1,
+  portalUrl: 'https://kb.example.invalid/portal',
+  login: { id: '#loginId', password: '#loginPw', submit: '#loginBtn', successWait: '#mainMenu' },
+  otp: { requestButton: '#otpReq', input: '#otpInput', submit: '#otpBtn' },
+  openCustomerRegister: { click: '#openRegister', waitFor: '#registerForm' },
+  fillCustomer: {
+    fields: { name: '#custName', rrnFull: '#custRrn', phone: '#custPhone' }
+  },
+  downloadConsentPdf: { click: '#dlBtn', beforeRegister: true, fields: { rrnFull: '#dlRrn' } },
+  submit: { click: '#submitBtn', confirm: '#submitConfirm', successWait: '#doneMsg' }
+}
+
+const KB_TEST_INSURER = {
+  key: 'kb손해',
+  slug: 'kb',
+  name: 'KB손해보험',
+  loginId: 'kb-id',
+  loginPassword: 'kb-pw',
+  loginBirth: '900101',
+  loginIdEnv: 'KB_LOGIN_ID',
+  loginPasswordEnv: 'KB_LOGIN_PASSWORD',
+  loginBirthEnv: 'KB_LOGIN_BIRTH',
+  portalUrl: '',
+  flowPath: join(bundleDir, 'kb-flow.json')
+}
+
+const KB_TEST_CUSTOMER = {
+  name: '홍길동',
+  rrn: '9001011234567',
+  phone: '01012345678',
+  address: '광주광역시 광산구 시험로 1'
+}
+
+function kbWorkerCfg(overrides = {}) {
+  return {
+    faxMode: 'none',
+    enfax: {
+      loginId: '',
+      loginPassword: '',
+      senderNumber: '031-601-8448',
+      chromeProfileDir: join(bundleDir, 'enfax-profile'),
+      confirmBeforeSend: true
+    },
+    supabaseUrl: 'https://example.invalid',
+    supabaseAnonKey: 'anon',
+    staffPhone: '',
+    staffEmail: '',
+    staffPassword: '',
+    dryRun: false,
+    registerOnly: false,
+    registerConfirmBeforeSubmit: true,
+    workerName: 'TEST-PC',
+    pollIntervalMs: 15000,
+    otpTimeoutMs: 1000,
+    otpPollMs: 50,
+    downloadDir: join(bundleDir, 'kb-downloads'),
+    outDir: join(bundleDir, 'kb-out'),
+    logDir: join(bundleDir, 'kb-logs'),
+    flowPath: join(bundleDir, 'kb-flow.json'),
+    profileDir: join(bundleDir, 'kb-chrome-profile'),
+    autoSavePdf: false,
+    browserChannel: 'chrome',
+    headless: false,
+    loginId: 'kb-id',
+    loginPassword: 'kb-pw',
+    loginBirth: '900101',
+    fontPath: FONT_PATH,
+    insurers: [],
+    ...overrides
+  }
+}
+
+test('CLI --register-only · REGISTER_CONFIRM_BEFORE_SUBMIT — 기본값 true(사람 확인 후 Enter)', () => {
+  assert.deepEqual(parseCliArgs(['--once', '--register-only']), {
+    mode: 'once',
+    dryRunFlag: false,
+    registerOnlyFlag: true,
+    verbose: false
+  })
+  assert.equal(parseCliArgs(['--once']).registerOnlyFlag, false)
+
+  const baseDir = join(bundleDir, 'worker-base-register-only')
+  assert.equal(loadConfig({}, { baseDir }).registerConfirmBeforeSubmit, true, '기본은 사람 확인')
+  assert.equal(loadConfig({ REGISTER_CONFIRM_BEFORE_SUBMIT: 'false' }, { baseDir }).registerConfirmBeforeSubmit, false)
+  assert.equal(loadConfig({ REGISTER_CONFIRM_BEFORE_SUBMIT: '0' }, { baseDir }).registerConfirmBeforeSubmit, false)
+  assert.equal(loadConfig({ REGISTER_CONFIRM_BEFORE_SUBMIT: ' TRUE ' }, { baseDir }).registerConfirmBeforeSubmit, true)
+  assert.equal(loadConfig({}, { baseDir }).registerOnly, false)
+  assert.equal(loadConfig({}, { baseDir, registerOnly: true }).registerOnly, true)
+
+  assert.match(describeConfig(loadConfig({}, { baseDir })), /제출전확인=사람 확인 후 Enter/)
+  assert.match(describeConfig(loadConfig({}, { baseDir, registerOnly: true })), /고객등록전용\(registerOnly\)=ON/)
+})
+
+test('registerOnly — flow.registerOnly: true 는 downloadConsentPdf 없이 검증되고 동의서·팩스 단계를 생략한다', () => {
+  const registerOnlyFlow = {
+    version: 1,
+    registerOnly: true,
+    portalUrl: 'https://kb.example.invalid/portal',
+    login: { id: '#loginId', password: '#loginPw', submit: '#loginBtn' },
+    otp: { input: '#otpInput', submit: '#otpBtn' },
+    openCustomerRegister: { click: '#openRegister' },
+    fillCustomer: { fields: { name: '#custName' } },
+    submit: { click: '#submitBtn' }
+  }
+  const parsed = parseKbFlow(registerOnlyFlow)
+  assert.equal(parsed.registerOnly, true)
+  assert.equal(isRegisterOnlyRun(parsed), true)
+  assert.deepEqual(registrationStepsFor(parsed), ['login', 'otp', 'openCustomerRegister', 'fillCustomer', 'submit'])
+  assert.equal(registrationStepsFor(parsed).includes('downloadConsentPdf'), false, '동의서 PDF·팩스 단계 없음')
+
+  // flow.registerOnly 가 없으면 downloadConsentPdf 셀렉터가 반드시 있어야 하고 단계에 포함된다
+  const { registerOnly: _flag, ...noFlag } = registerOnlyFlow
+  assert.equal(validateKbFlow(noFlag).ok, false)
+  const withDl = { ...noFlag, downloadConsentPdf: { click: '#dlBtn', beforeRegister: true } }
+  assert.equal(validateKbFlow(withDl).ok, true)
+  assert.deepEqual(registrationStepsFor(withDl), ['login', 'otp', 'downloadConsentPdf'])
+  // CLI --register-only 가 flow.registerOnly 를 대신한다
+  assert.deepEqual(registrationStepsFor(withDl, { registerOnly: true }), [
+    'login',
+    'otp',
+    'openCustomerRegister',
+    'fillCustomer',
+    'submit'
+  ])
+  // 잘못된 registerOnly 타입은 거부
+  assert.equal(validateKbFlow({ ...registerOnlyFlow, registerOnly: 'yes' }).ok, false)
+})
+
+test('fetchPreConsent — consent_faxed_at 이 있어도 register_requested_at 이 있으면 register_only(진행), 없으면 faxed(건너뜀)', async () => {
+  const lookupState = (state) =>
+    signSj(
+      tableClient({
+        customer_registrations: { data: state, error: null },
+        registration_pre_consents: { data: [], error: null }
+      }).client
+    ).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' })
+
+  const faxedOnly = await lookupState([{ consent_faxed_at: '2026-12-24T00:00:00Z', register_requested_at: null }])
+  assert.equal(faxedOnly.status, 'faxed')
+  assert.match(mod.consentHoldReason(faxedOnly, 'KB손해보험'), /승인을 기다리는 중/)
+  assert.equal(registrationModeForLookup(faxedOnly), null)
+
+  const requested = await lookupState([
+    { consent_faxed_at: '2026-12-24T00:00:00Z', register_requested_at: '2026-12-25T01:00:00Z' }
+  ])
+  assert.equal(requested.status, 'register_only')
+  assert.equal(mod.consentHoldReason(requested, 'KB손해보험'), null, 'register_requested_at 이 있으면 진행한다')
+  assert.equal(registrationModeForLookup(requested), 'register')
+  assert.equal(registrationModeForLookup(requested, { registerOnly: true }), 'register')
+
+  // 서명만 받은 요청('ok')은 일반 실행에서는 동의서 경로, registerOnly 실행에서는 보류한다
+  const signed = await lookupWith(SIGN_ROW)
+  assert.equal(signed.status, 'ok')
+  assert.equal(registrationModeForLookup(signed), 'consent')
+  assert.equal(registrationModeForLookup(signed, { registerOnly: true }), null)
+  assert.match(mod.consentHoldReason(signed, 'KB손해보험', { registerOnly: true }), /registerOnly/)
+})
+
+test('registerOnly 경로 — 동의서 PDF·팩스를 생략하고 openCustomerRegister → fillCustomer → (Enter 확인) → submit', async () => {
+  const order = []
+  const fake = installFakeKbChrome({ onClick: (sel) => sel === '#submitBtn' && order.push('submit-click') })
+  const logger = createLogger({ prefix: 'T' })
+  const res = await runRegistrationSession({
+    insurer: KB_TEST_INSURER,
+    flow: KB_FULL_FLOW,
+    flowFileName: 'kb-flow.json',
+    config: kbWorkerCfg({ registerConfirmBeforeSubmit: true }),
+    registerOnly: true,
+    customer: KB_TEST_CUSTOMER,
+    otpProvider: async () => '123456',
+    logger,
+    beforeSubmit: async () => {
+      order.push('beforeSubmit')
+      return true
+    },
+    confirmSubmit: async () => {
+      order.push('confirm')
+      return true
+    }
+  })
+
+  assert.equal(res.registerOnly, true)
+  assert.equal(res.consentOnly, false)
+  assert.equal(res.rawPdfPath, '', '동의서 PDF 를 만들지 않는다')
+  assert.equal(res.submitted, true)
+  assert.equal(res.submitSkipped, false)
+  assert.deepEqual(res.stepsDone, ['login', 'otp', 'openCustomerRegister', 'fillCustomer', 'submit'])
+  assert.deepEqual([...res.filledFields].sort(), ['name', 'phone', 'rrnFull'].sort())
+  assert.equal(fake.clickLog.includes('#dlBtn'), false, '동의서 출력 버튼(#dlBtn)을 누르지 않는다')
+  assert.equal(fake.clickLog.includes('#loginBtn'), true)
+  assert.equal(fake.clickLog.includes('#openRegister'), true)
+  assert.equal(fake.clickLog.includes('#submitBtn'), true)
+  assert.equal(order.includes('beforeSubmit'), false, '동의서 채움·검증(beforeSubmit)도 하지 않는다')
+  // 사람 확인(confirm)이 최종 제출 클릭보다 먼저다
+  assert.deepEqual(order, ['confirm', 'submit-click'])
+  assert.ok(
+    fake.bannerLog.some((b) => b && typeof b === 'object' && String(b.msg ?? '').includes(REGISTER_CONFIRM_PROMPT)),
+    'KB 창에 확인 안내 띠를 띄운다'
+  )
+  assert.ok(logger.lines.join('\n').includes('확인 후 Enter (취소: Ctrl+C)'), 'cmd 창에도 같은 문구를 남긴다')
+})
+
+test('registerOnly + DRY_RUN=true — 사람 확인 없이 최종 제출을 절대 클릭하지 않는다', async () => {
+  const fake = installFakeKbChrome()
+  let confirmCalled = 0
+  const res = await runRegistrationSession({
+    insurer: KB_TEST_INSURER,
+    flow: KB_FULL_FLOW,
+    flowFileName: 'kb-flow.json',
+    config: kbWorkerCfg({ dryRun: true, registerConfirmBeforeSubmit: true }),
+    registerOnly: true,
+    customer: KB_TEST_CUSTOMER,
+    otpProvider: async () => '123456',
+    logger: createLogger({ prefix: 'T' }),
+    confirmSubmit: async () => {
+      confirmCalled += 1
+      return true
+    }
+  })
+  assert.equal(res.submitted, false)
+  assert.equal(res.submitSkipped, true)
+  assert.equal(res.stepsDone.includes('submit'), false)
+  assert.equal(fake.clickLog.includes('#submitBtn'), false, 'DRY_RUN 에서는 submit.click 을 누르지 않는다')
+  assert.equal(confirmCalled, 0, 'DRY_RUN 에서는 확인 대기조차 하지 않는다')
+})
+
+test('사람 확인 게이트 — 취소(Enter 대신 Ctrl+C·false)면 제출하지 않고 상태를 유지한다', async () => {
+  const fake = installFakeKbChrome()
+  await assert.rejects(
+    () =>
+      runRegistrationSession({
+        insurer: KB_TEST_INSURER,
+        flow: KB_FULL_FLOW,
+        flowFileName: 'kb-flow.json',
+        config: kbWorkerCfg({ registerConfirmBeforeSubmit: true }),
+        registerOnly: true,
+        customer: KB_TEST_CUSTOMER,
+        otpProvider: async () => '123456',
+        logger: createLogger({ prefix: 'T' }),
+        confirmSubmit: async () => false
+      }),
+    /사람 확인이 취소/
+  )
+  assert.equal(fake.clickLog.includes('#submitBtn'), false, '확인을 취소하면 제출하지 않는다')
+})
+
+test('확인 후 Enter — Enter 를 누를 때까지 멈춰 있고, 입력이 끊기면 false(제출 안 함)', async () => {
+  const { PassThrough } = await import('node:stream')
+  const input = new PassThrough()
+  const output = new PassThrough()
+  let out = ''
+  output.on('data', (d) => {
+    out += String(d)
+  })
+  let resolved = null
+  const waiting = waitForEnterConfirmation(REGISTER_CONFIRM_PROMPT, input, output).then((v) => {
+    resolved = v
+    return v
+  })
+  await new Promise((r) => setTimeout(r, 40))
+  assert.equal(resolved, null, 'Enter 전에는 멈춰 있다')
+  assert.match(out, /확인 후 Enter \(취소: Ctrl\+C\)/)
+  input.write('\n')
+  assert.equal(await waiting, true, 'Enter 를 누르면 진행한다')
+
+  const input2 = new PassThrough()
+  const waiting2 = waitForEnterConfirmation(REGISTER_CONFIRM_PROMPT, input2, new PassThrough())
+  input2.end()
+  assert.equal(await waiting2, false, '입력이 끊기면(터미널 아님) 사람 확인이 아니므로 제출하지 않는다')
+})
+
+test('팩스 승인 후 고객등록 — 확인 후 Enter → 제출 → markRegistrationDone(고객 보험사 병합 + done)', async () => {
+  const order = []
+  installFakeKbChrome({ onClick: (sel) => sel === '#submitBtn' && order.push('submit-click') })
+  const logger = createLogger({ prefix: 'T' })
+  const calls = { done: [], note: [], faxed: [] }
+  const sj = {
+    waitForFreshOtp: async () => ({ code: '123456' }),
+    markRegistrationDone: async (reg, note, key) => {
+      calls.done.push({ regId: reg.id, note, key })
+      order.push('markRegistrationDone')
+      return { ok: true, rowDone: true }
+    },
+    markRegistrationNote: async (id, note) => {
+      calls.note.push({ id, note })
+      return { ok: true }
+    },
+    markConsentFaxed: async () => {
+      calls.faxed.push(1)
+      return { ok: true }
+    }
+  }
+  const summaries = []
+  const ctx = {
+    cfg: kbWorkerCfg({ registerConfirmBeforeSubmit: true }),
+    logger,
+    sj,
+    lease: { confirm: async () => true },
+    queue: {},
+    targets: [],
+    confirmSubmit: async () => {
+      order.push('confirm')
+      return true
+    }
+  }
+  const reg = {
+    id: 'reg-1',
+    staffId: 'staff-1',
+    customerId: 'cust-1',
+    customerName: '홍길동',
+    insurers: ['KB손해보험'],
+    status: 'requested',
+    requestedAt: '2026-12-24T01:00:00Z',
+    consentFaxedAt: '2026-12-24T02:00:00Z',
+    registerRequestedAt: '2026-12-25T01:00:00Z'
+  }
+  await processRegistration(
+    ctx,
+    { insurer: { ...KB_TEST_INSURER, slots: [], autoFax: true, target: '0505-136-4943' }, flow: KB_FULL_FLOW, flowFileName: 'kb-flow.json' },
+    reg,
+    { status: 'register_only' },
+    (s) => summaries.push(s)
+  )
+
+  assert.equal(calls.done.length, 1, 'markRegistrationDone 을 호출한다')
+  assert.equal(calls.done[0].regId, 'reg-1')
+  assert.equal(calls.done[0].key, 'kb손해')
+  assert.match(calls.done[0].note, /registerOnly/)
+  assert.equal(calls.faxed.length, 0, '팩스 접수 표시·발송을 하지 않는다')
+  assert.equal(calls.note.length, 0)
+  assert.deepEqual(order, ['confirm', 'submit-click', 'markRegistrationDone'])
+  assert.equal(summaries.length, 1)
+  assert.equal(summaries[0].registerOnly, true)
+  assert.equal(summaries[0].faxStatus, 'skipped_register_only')
+  assert.equal(summaries[0].submitted, true)
+  assert.equal(summaries[0].rowDone, true)
+})
+
+test('팩스 승인 후 고객등록 — 사람 확인 취소/실패면 markRegistrationNote 만 남기고 상태 유지(완료 처리 안 함)', async () => {
+  installFakeKbChrome()
+  const logger = createLogger({ prefix: 'T' })
+  const calls = { done: [], note: [] }
+  const sj = {
+    waitForFreshOtp: async () => ({ code: '123456' }),
+    markRegistrationDone: async () => {
+      calls.done.push(1)
+      return { ok: true, rowDone: true }
+    },
+    markRegistrationNote: async (id, note) => {
+      calls.note.push({ id, note })
+      return { ok: true }
+    },
+    markConsentFaxed: async () => ({ ok: true })
+  }
+  const summaries = []
+  const ctx = {
+    cfg: kbWorkerCfg({ registerConfirmBeforeSubmit: true }),
+    logger,
+    sj,
+    lease: { confirm: async () => true },
+    queue: {},
+    targets: [],
+    confirmSubmit: async () => false
+  }
+  const reg = {
+    id: 'reg-2',
+    staffId: 'staff-1',
+    customerId: 'cust-1',
+    customerName: '홍길동',
+    insurers: ['KB손해보험'],
+    status: 'requested',
+    requestedAt: '2026-12-24T01:00:00Z'
+  }
+  await processRegistration(
+    ctx,
+    { insurer: { ...KB_TEST_INSURER, slots: [], autoFax: true, target: '0505-136-4943' }, flow: KB_FULL_FLOW, flowFileName: 'kb-flow.json' },
+    reg,
+    { status: 'register_only' },
+    (s) => summaries.push(s)
+  )
+  assert.equal(calls.done.length, 0, '완료 처리하지 않는다')
+  assert.equal(calls.note.length, 1, '실패 메모만 남긴다')
+  assert.equal(calls.note[0].id, 'reg-2')
+  assert.match(calls.note[0].note, /처리 실패/)
+  assert.equal(summaries[0].submitted, false)
+  assert.ok(summaries[0].error)
+  // 로그·메모에 주민번호가 평문으로 남지 않는다
+  assert.equal(logger.lines.join('\n').includes(KB_TEST_CUSTOMER.rrn), false)
+  assert.equal(calls.note[0].note.includes(KB_TEST_CUSTOMER.rrn), false)
+})
+
+test('팩스 승인 후 고객등록 UI — [KB 승인됨 · 고객등록 진행] 버튼 · 확인 모달 · 고객등록 진행 대기 중 배지 (소스 불변식)', async () => {
+  const pre = await readFile(resolve(root, 'src/renderer/src/components/customer/KbPreConsentStatus.tsx'), 'utf8')
+  assert.match(pre, /KB 승인됨 · 고객등록 진행/)
+  assert.match(pre, /고객등록 진행 대기 중/)
+  assert.match(pre, /window\.confirm\(/)
+  assert.match(pre, /requestRegistrationAfterFax/)
+  assert.match(pre, /allowPostFaxRegister/)
+  assert.match(pre, /status\.registerRequestedAt \? \(/, '이미 요청됐으면 버튼 대신 배지')
+
+  const panel = await readFile(resolve(root, 'src/renderer/src/components/customer/KbRegistrationConsentPanel.tsx'), 'utf8')
+  assert.match(panel, /allowPostFaxRegister/)
+  const admin = await readFile(resolve(root, 'src/renderer/src/pages/RegistrationAdminPage.tsx'), 'utf8')
+  assert.match(admin, /<KbRegistrationConsentPanel reg=\{r\} allowPostFaxRegister \/>/)
+  assert.match(admin, /고객등록 진행 대기 중/)
+  const desk = await readFile(resolve(root, 'src/renderer/src/pages/BackOfficeDeskPage.tsx'), 'utf8')
+  assert.match(desk, /<KbRegistrationConsentPanel reg=\{r\} allowPostFaxRegister=\{canProcess\} \/>/)
+  assert.match(desk, /고객등록 진행 대기 중/)
+
+  const svc = await readFile(resolve(root, 'src/renderer/src/services/commercial/registrationService.ts'), 'utf8')
+  assert.match(svc, /registration_worker_mark_register_requested/)
+  assert.match(svc, /register_requested_at: null/, '되돌리기 시 진행 요청을 지워 다시 등록되지 않게 한다')
+  const svc2 = await readFile(resolve(root, 'src/renderer/src/services/commercial/registrationPreConsentService.ts'), 'utf8')
+  assert.match(svc2, /register_requested_at/)
+  const sql = await readFile(resolve(root, 'supabase/migrations/20261225_kb_register_requested_at.sql'), 'utf8')
+  assert.match(sql, /add column if not exists register_requested_at timestamptz/)
+  assert.match(sql, /registration_worker_mark_register_requested/)
+  assert.match(sql, /coalesce\(r\.register_requested_at, now\(\)\)/)
+  assert.match(sql, /r\.consent_faxed_at is not null/)
 })

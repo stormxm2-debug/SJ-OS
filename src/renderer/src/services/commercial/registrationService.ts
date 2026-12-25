@@ -70,6 +70,10 @@ export interface CustomerRegistration {
   processedAt?: string
   /** 총무가 '확인함'을 누른 시각 — 있으면 요청자에게 '총무 확인 · 처리중'으로 보인다. */
   checkedAt?: string
+  /** 동의서 팩스 접수 시각 — 있으면 'KB 승인 대기' */
+  consentFaxedAt?: string
+  /** KB 승인 뒤 [KB 승인됨 · 고객등록 진행]을 누른 시각 — 있으면 '고객등록 진행 대기 중'(동의서 PDF·팩스 생략) */
+  registerRequestedAt?: string
   /** FC가 입력한 고객 정보 — 총무가 보험사 전산에 등록할 때 보는 값 (현재 고객 카드 기준). */
   customer?: RegistrationCustomerInfo
 }
@@ -109,7 +113,7 @@ async function uid(client: any): Promise<string | null> {
 // staff 는 FK 이름을 명시한다 — profiles 를 가리키는 FK 가 둘(staff_id, checked_by)이라
 // 'profiles(...)' 만 쓰면 PostgREST 가 모호하다며(PGRST201) 목록 전체가 실패한다.
 const COLS =
-  'id, customer_id, staff_id, insurers, status, note, requested_at, processed_at, checked_at, customer:customers(id, name, phone, rrn, birth_date, address, medical_history, job, job_grade, height_cm, weight_kg, relation, memo, source, attachments, updated_at), staff:profiles!customer_registrations_staff_id_fkey(id, name)'
+  'id, customer_id, staff_id, insurers, status, note, requested_at, processed_at, checked_at, consent_faxed_at, register_requested_at, customer:customers(id, name, phone, rrn, birth_date, address, medical_history, job, job_grade, height_cm, weight_kg, relation, memo, source, attachments, updated_at), staff:profiles!customer_registrations_staff_id_fkey(id, name)'
 
 function mapRow(r: Record<string, any>): CustomerRegistration {
   const cust = (r.customer as Record<string, any> | null) ?? null
@@ -126,6 +130,8 @@ function mapRow(r: Record<string, any>): CustomerRegistration {
     requestedAt: String(r.requested_at ?? ''),
     processedAt: (r.processed_at as string | null) ?? undefined,
     checkedAt: (r.checked_at as string | null) ?? undefined,
+    consentFaxedAt: (r.consent_faxed_at as string | null) ?? undefined,
+    registerRequestedAt: (r.register_requested_at as string | null) ?? undefined,
     customer: cust
       ? {
           phone: (cust.phone as string | null) ?? undefined,
@@ -219,6 +225,8 @@ export async function markRegistrationsChecked(ids: string[]): Promise<{ ok: boo
 /**
  * 처리 되돌리기: 완료·반려를 다시 '대기'로 되돌린다(다시 처리할 수 있게).
  * 이미 고객 카드에 반영된 보험사는 그대로 남는다(지우지 않음).
+ * 고객등록 진행 요청(register_requested_at)도 지운다 — 되돌리기만으로 워커가 같은 고객을 다시
+ * 등록하지 않게, 필요하면 [KB 승인됨 · 고객등록 진행]을 다시 누르게 한다.
  */
 export async function reopenRegistration(reg: CustomerRegistration): Promise<{ ok: boolean; error?: string }> {
   const client = await getClient()
@@ -226,7 +234,7 @@ export async function reopenRegistration(reg: CustomerRegistration): Promise<{ o
   try {
     const { error } = await client
       .from('customer_registrations')
-      .update({ status: 'requested', processed_at: null, processed_by: null })
+      .update({ status: 'requested', processed_at: null, processed_by: null, register_requested_at: null })
       .eq('id', reg.id)
     if (error) return { ok: false, error: '되돌리기에 실패했습니다.' }
     return { ok: true }
@@ -251,6 +259,43 @@ export async function saveRegistrationNote(reg: CustomerRegistration, note: stri
     return { ok: true }
   } catch {
     return { ok: false, error: '메모 저장 중 오류가 발생했습니다.' }
+  }
+}
+
+/**
+ * KB 팩스 승인 후 고객등록(registerOnly) 진행 요청 — register_requested_at 기록.
+ * 승인 대기(consent_faxed_at)가 있는 '대기' 요청에만, 요청자 본인 또는 대표·관리자·총무가 남긴다.
+ * 이미 요청된 요청이면 시각을 바꾸지 않는다(DB 함수가 coalesce — 다시 요청·취소로 덮어쓰지 못함).
+ */
+export async function requestRegistrationAfterFax(registrationId: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const client = await getClient()
+    if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+    const { data, error } = await client.rpc('registration_worker_mark_register_requested', {
+      p_registration_id: registrationId
+    })
+    if (error) {
+      const code = String(error.code ?? '')
+      const msg = String(error.message ?? '')
+      if (code === 'PGRST202' || code === '42883' || /could not find the function|does not exist/i.test(msg)) {
+        return {
+          ok: false,
+          error:
+            '고객등록 진행 요청을 저장하지 못했습니다 — 운영 DB에 supabase/migrations/20261225_kb_register_requested_at.sql 마이그레이션을 먼저 적용해 주세요.'
+        }
+      }
+      if (code === '42501') {
+        return { ok: false, error: '이 계정으로는 고객등록 진행을 요청할 수 없습니다(요청자 본인 또는 대표·관리자·총무만).' }
+      }
+      return { ok: false, error: '고객등록 진행 요청을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' }
+    }
+    if (data === true) return { ok: true }
+    return {
+      ok: false,
+      error: '이 요청은 지금 고객등록을 진행할 수 없습니다 — 팩스 접수(승인 대기) 상태이고 아직 대기 중인지 새로고침 후 확인해 주세요.'
+    }
+  } catch {
+    return { ok: false, error: '고객등록 진행 요청 중 오류가 발생했습니다.' }
   }
 }
 

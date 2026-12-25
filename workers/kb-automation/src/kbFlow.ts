@@ -95,6 +95,13 @@ export interface RegistrationFlow {
    * 고객 서명이 들어간 시험 PDF 를 사람이 확인하기 전에 실제 팩스가 나가지 않게 하는 잠금장치.
    */
   dryRunOnly?: boolean
+  /**
+   * true 면 이 흐름은 **팩스 승인 후 고객등록(registerOnly)** 전용이다.
+   * 동의서 PDF 출력·팩스 발송(downloadConsentPdf)을 건너뛰고 login → otp → openCustomerRegister →
+   * fillCustomer → submit 만 실행한다. 이 흐름에서는 downloadConsentPdf 가 없어도 된다.
+   * CLI `--register-only` 로도 같은 실행을 할 수 있다.
+   */
+  registerOnly?: boolean
   /** 보험사 포털 주소 (새 보험사 flow 에서는 필수, 기존 KB flow 는 없으면 KB 기본값) */
   portalUrl?: string
   /** 보험사 키(선택) — 없으면 insurers.config.json 의 key 로 간주 */
@@ -186,7 +193,12 @@ export function validateRegistrationFlow(raw: unknown): { ok: boolean; errors: s
     errors.push('fillCustomer.fields.name 셀렉터가 필요합니다. (주민번호로 조회하는 화면이면 rrnFull)')
   }
   const dl = flow.downloadConsentPdf ?? {}
-  if (!hasSelector(dl.click)) errors.push('downloadConsentPdf.click 셀렉터가 필요합니다.')
+  // registerOnly 흐름은 동의서 PDF 출력·팩스 발송을 하지 않으므로 downloadConsentPdf 셀렉터가 없어도 된다.
+  if (flow.registerOnly !== true) {
+    if (!hasSelector(dl.click)) errors.push('downloadConsentPdf.click 셀렉터가 필요합니다.')
+  } else if (dl.click !== undefined && !hasSelector(dl.click)) {
+    errors.push('downloadConsentPdf.click 셀렉터가 비어 있습니다.')
+  }
   const submit = flow.submit ?? {}
   if (!hasSelector(submit.click)) errors.push('submit.click 셀렉터가 필요합니다.')
   if (login.birth !== undefined && !hasSelector(login.birth)) errors.push('login.birth 셀렉터가 비어 있습니다.')
@@ -203,6 +215,9 @@ export function validateRegistrationFlow(raw: unknown): { ok: boolean; errors: s
   }
   if (flow.dryRunOnly !== undefined && typeof flow.dryRunOnly !== 'boolean') {
     errors.push('dryRunOnly 는 true 또는 false 여야 합니다.')
+  }
+  if (flow.registerOnly !== undefined && typeof flow.registerOnly !== 'boolean') {
+    errors.push('registerOnly 는 true 또는 false 여야 합니다.')
   }
   return { ok: errors.length === 0, errors }
 }
@@ -253,4 +268,32 @@ export function isLiveRunBlocked(flow: Pick<RegistrationFlow, 'dryRunOnly'>, dry
 /** DRY_RUN=true 이면 최종 등록/제출 클릭은 절대 하지 않는다. */
 export function shouldClickSubmit(dryRun: boolean): boolean {
   return dryRun !== true
+}
+
+/**
+ * 이번 실행이 '팩스 승인 후 고객등록(registerOnly)' 경로인지 — flow.registerOnly: true 또는 CLI --register-only.
+ * registerOnly 실행은 동의서 PDF 출력·팩스 발송을 생략한다.
+ */
+export function isRegisterOnlyRun(
+  flow: Pick<RegistrationFlow, 'registerOnly'> | null | undefined,
+  cliFlag = false
+): boolean {
+  return cliFlag === true || flow?.registerOnly === true
+}
+
+/**
+ * 이 실행에서 거칠 화면 단계. registerOnly 면 downloadConsentPdf(동의서 PDF·팩스)를 건너뛴다.
+ *   registerOnly          → login · otp · openCustomerRegister · fillCustomer · submit
+ *   beforeRegister: true  → login · otp · downloadConsentPdf  (팩스 접수까지만)
+ *   그 외                 → login · otp · openCustomerRegister · fillCustomer · downloadConsentPdf · submit
+ */
+export function registrationStepsFor(
+  flow: Pick<RegistrationFlow, 'registerOnly'> & { downloadConsentPdf?: { beforeRegister?: boolean } | null },
+  opts: { registerOnly?: boolean } = {}
+): string[] {
+  if (isRegisterOnlyRun(flow, opts.registerOnly === true)) {
+    return ['login', 'otp', 'openCustomerRegister', 'fillCustomer', 'submit']
+  }
+  if (flow.downloadConsentPdf?.beforeRegister === true) return ['login', 'otp', 'downloadConsentPdf']
+  return ['login', 'otp', 'openCustomerRegister', 'fillCustomer', 'downloadConsentPdf', 'submit']
 }

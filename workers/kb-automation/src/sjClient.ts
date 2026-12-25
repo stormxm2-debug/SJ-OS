@@ -73,6 +73,10 @@ export interface KbRegistration {
   insurers: string[]
   status: string
   requestedAt: string
+  /** 동의서 팩스 접수 시각(있으면 승인 대기) */
+  consentFaxedAt?: string
+  /** KB 승인 뒤 [고객등록 진행] 요청 시각 — 있으면 동의서 PDF·팩스 없이 고객등록만 진행 */
+  registerRequestedAt?: string
   customer?: KbCustomerInfo
 }
 
@@ -87,17 +91,39 @@ export interface OtpRow {
   staff_id?: string | null
 }
 
-/** 고객 서명 조회 결과 — none: 아직 안 받음 · old: 오늘 받은 서명이 아님 · faxed: 팩스 접수 후 KB 승인 대기 · invalid: 쓸 수 없거나 조회 실패 */
+/** 고객 서명 조회 결과 — none: 아직 안 받음 · old: 오늘 받은 서명이 아님 · faxed: 팩스 접수 후 KB 승인 대기 ·
+ *  register_only: KB 승인이 확인돼 [고객등록 진행] 이 눌린 요청(동의서 PDF·팩스 생략, 고객등록만) · invalid: 쓸 수 없거나 조회 실패 */
 export type PreConsentLookup =
   | { status: 'ok'; consent: PreConsent }
+  | { status: 'register_only' }
   | { status: 'none' }
   | { status: 'old'; signedOn: string }
   | { status: 'faxed' }
   | { status: 'invalid'; reason: string }
 
-/** 이 요청을 지금 처리하지 않는 이유 — 서명이 준비됐으면 null. 시험 실행도 같은 기준을 쓴다. */
-export function consentHoldReason(lookup: PreConsentLookup, insurerName = 'KB'): string | null {
-  if (lookup.status === 'ok') return null
+/** 이 조회 결과로 지금 돌릴 세션 — 'consent'(동의서 PDF·팩스) · 'register'(승인 후 고객등록만) · null(보류). */
+export function registrationModeForLookup(
+  lookup: PreConsentLookup,
+  opts: { registerOnly?: boolean } = {}
+): 'consent' | 'register' | null {
+  if (lookup.status === 'register_only') return 'register'
+  if (lookup.status === 'ok') return opts.registerOnly === true ? null : 'consent'
+  return null
+}
+
+/** 이 요청을 지금 처리하지 않는 이유 — 진행할 수 있으면 null. 시험 실행도 같은 기준을 쓴다. */
+export function consentHoldReason(
+  lookup: PreConsentLookup,
+  insurerName = 'KB',
+  opts: { registerOnly?: boolean } = {}
+): string | null {
+  if (lookup.status === 'register_only') return null
+  if (lookup.status === 'ok') {
+    if (opts.registerOnly === true) {
+      return `고객등록만(registerOnly) 실행 중입니다 — 동의서 팩스·승인이 끝나고 [KB 승인됨 · 고객등록 진행] 이 눌린 요청만 진행합니다.`
+    }
+    return null
+  }
   if (lookup.status === 'faxed') return `동의서 팩스 접수 완료 — ${insurerName} 승인을 기다리는 중입니다.`
   if (lookup.status === 'none') return '고객 서명 대기 — SJ 앱에서 서명을 받으면 바로 진행합니다.'
   if (lookup.status === 'old') {
@@ -120,6 +146,9 @@ export function mapKbRegistrationRow(r: Record<string, any>): KbRegistration {
     insurers: Array.isArray(r.insurers) ? (r.insurers as unknown[]).map(String) : [],
     status: String(r.status ?? ''),
     requestedAt: String(r.requested_at ?? ''),
+    consentFaxedAt: r.consent_faxed_at != null && String(r.consent_faxed_at).trim() ? String(r.consent_faxed_at) : undefined,
+    registerRequestedAt:
+      r.register_requested_at != null && String(r.register_requested_at).trim() ? String(r.register_requested_at) : undefined,
     customer: cust
       ? {
           name: cust.name != null ? String(cust.name) : undefined,
@@ -305,7 +334,7 @@ export interface MarkResult {
 
 // customers 테이블에는 email 컬럼이 없다(스키마 baseline.sql 확인) — 존재하는 컬럼만 select 한다.
 const REG_SELECT_COLS =
-  'id, staff_id, customer_id, insurers, status, requested_at, customer:customers(id, name, phone, rrn, birth_date, address, memo)'
+  'id, staff_id, customer_id, insurers, status, requested_at, consent_faxed_at, register_requested_at, customer:customers(id, name, phone, rrn, birth_date, address, memo)'
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
@@ -496,9 +525,27 @@ export function createSjClient(deps: SjClientDeps) {
         status: 'invalid',
         reason: `고객 서명 조회 실패: ${e.message ?? '알 수 없는 오류'}`
       })
-      const state = await client.from('customer_registrations').select('consent_faxed_at').eq('id', reg.id).limit(1)
+      // register_requested_at 컬럼(20261225 마이그레이션)이 아직 없는 DB 에서도 기존 동작을 유지한다.
+      const isMissingRegisterColumn = (e: { code?: string; message?: string }): boolean => {
+        const code = String(e.code ?? '')
+        const msg = String(e.message ?? '')
+        return code === '42703' || /register_requested_at/i.test(msg) && /does not exist|could not find/i.test(msg)
+      }
+      let state = await client
+        .from('customer_registrations')
+        .select('consent_faxed_at, register_requested_at')
+        .eq('id', reg.id)
+        .limit(1)
+      if (state.error && isMissingRegisterColumn(state.error)) {
+        state = await client.from('customer_registrations').select('consent_faxed_at').eq('id', reg.id).limit(1)
+      }
       if (state.error) return failed(state.error)
-      if (state.data?.[0]?.consent_faxed_at) return { status: 'faxed' }
+      const stateRow = (state.data?.[0] ?? null) as { consent_faxed_at?: string | null; register_requested_at?: string | null } | null
+      if (stateRow?.consent_faxed_at) {
+        // 팩스는 이미 나갔다. KB 승인이 확인돼 [KB 승인됨 · 고객등록 진행] 이 눌렸으면 동의서·팩스 없이 고객등록만 진행한다.
+        if (stateRow.register_requested_at) return { status: 'register_only' }
+        return { status: 'faxed' }
+      }
       const { data, error } = await client
         .from('registration_pre_consents')
         .select('registration_id, signer_name, agreed_items, signature_png, signed_at')

@@ -108,6 +108,11 @@ export default function RegistrationAdminPage(): JSX.Element {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[12px] font-bold text-amber-700">대기</span>
                   <span className="text-[15px] font-bold text-[#0e1e3a]">{r.customerName || '(고객)'}</span>
+                  {r.registerRequestedAt ? (
+                    <span className="rounded-full bg-[#ede9fe] px-2 py-0.5 text-[12px] font-bold text-[#5b21b6]">
+                      ⏳ 고객등록 진행 대기 중 · {fmt(r.registerRequestedAt)}
+                    </span>
+                  ) : null}
                   <span className="text-[13.5px] text-[#64748b]">{r.staffName || '(직원)'} 요청 · {fmt(r.requestedAt)}</span>
                   <span className="ml-auto flex gap-1.5">
                     <button
@@ -157,7 +162,7 @@ export default function RegistrationAdminPage(): JSX.Element {
                   ))}
                 </div>
                 {hasRegistrationConsentInsurer(r.insurers) ? (
-                  <KbRegistrationConsentPanel reg={r} />
+                  <KbRegistrationConsentPanel reg={r} allowPostFaxRegister />
                 ) : null}
               </div>
             ))}
