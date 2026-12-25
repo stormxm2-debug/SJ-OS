@@ -42,6 +42,17 @@ const { client: C, edge: E } = await import(file)
 const RID = '11111111-2222-4333-8444-555555555555'
 const STAFF = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 
+/** callHyphen() 반환 모양 — 정상 JSON 200 응답 기본값. */
+const jsonCall = (payload, extra = {}) => ({
+  ok: true,
+  status: 200,
+  contentType: 'application/json; charset=utf-8',
+  isJson: true,
+  jsonError: '',
+  payload,
+  ...extra
+})
+
 test('고객용 간편인증 링크 형식 — ?hira-auth=1&r=&t= (값은 인코딩)', () => {
   const url = C.buildHyphenAuthUrl('https://sj-invest.pages.dev/', RID, 'abc123')
   assert.equal(url, `https://sj-invest.pages.dev/?hira-auth=1&r=${RID}&t=abc123`)
@@ -193,28 +204,159 @@ test('엣지 입력 검증 — 정규화 후 값 유지, 오류 메시지에 입
   assert.equal(E.validateHyphenInput({ name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', step: 'evil' }).ok, false)
 })
 
-test('1차 응답 판정 — step_data 받으면 ok, 오류면 error', () => {
-  const ok = E.classifyHyphenStart({ common: { errYn: 'N' }, data: { step_data: 'ABC' } })
+test('1차 응답 판정 — 정상 step_data · 네트워크 · HTML/비-JSON · HTTP · HYPHEN_ERROR · NO_STEP_DATA', () => {
+  const ok = E.classifyHyphenStart(jsonCall({ common: { errYn: 'N' }, data: { step_data: 'ABC' } }))
   assert.deepEqual(ok, { kind: 'ok', stepData: 'ABC' })
-  const err = E.classifyHyphenStart({ common: { errYn: 'Y', errCd: 'E01', errMsg: '인증 요청 실패' }, data: {} })
+
+  // 네트워크 오류(status 0)
+  const net = E.classifyHyphenStart({ ok: false, status: 0, contentType: '', isJson: false, jsonError: 'NETWORK', payload: null })
+  assert.equal(net.kind, 'error')
+  assert.equal(net.code, 'HYPHEN_NETWORK')
+  assert.equal(E.classifyHyphenStart(null).code, 'HYPHEN_NETWORK')
+
+  // HTML 200 (해외 IP WAF 차단 페이지 등) — payload null
+  const html = E.classifyHyphenStart({
+    ok: true,
+    status: 200,
+    contentType: 'text/html; charset=utf-8',
+    isJson: false,
+    jsonError: 'INVALID_JSON',
+    payload: null
+  })
+  assert.equal(html.kind, 'error')
+  assert.equal(html.code, 'HYPHEN_HTML_OR_NON_JSON')
+  assert.equal(html.message, '하이픈 서버 연결이 차단되었거나 응답 형식이 올바르지 않습니다.')
+
+  // content-type 이 json 이어도 파싱 실패면 같은 코드
+  const badJson = E.classifyHyphenStart({ ok: true, status: 200, contentType: 'application/json', isJson: false, jsonError: 'INVALID_JSON', payload: null })
+  assert.equal(badJson.code, 'HYPHEN_HTML_OR_NON_JSON')
+
+  // Spring 식 401 JSON (common 없음)
+  const spring = E.classifyHyphenStart({
+    ok: false,
+    status: 401,
+    contentType: 'application/json',
+    isJson: true,
+    jsonError: '',
+    payload: { timestamp: '2026-12-25T00:00:00Z', status: 401, error: 'Unauthorized', path: '/in0165001213' }
+  })
+  assert.equal(spring.kind, 'error')
+  assert.equal(spring.code, 'HYPHEN_HTTP_401')
+  assert.ok(spring.message.includes('HTTP 401'))
+
+  // 하이픈 오류(common.errYn Y + errCd + errMsg)
+  const err = E.classifyHyphenStart(jsonCall({ common: { errYn: 'Y', errCd: 'E01', errMsg: '인증 요청 실패' }, data: {} }))
   assert.equal(err.kind, 'error')
-  assert.equal(err.code, 'E01')
-  assert.equal(E.classifyHyphenStart({ common: { errYn: 'N' }, data: {} }).kind, 'error')
-  assert.equal(E.classifyHyphenStart(null).kind, 'error')
+  assert.equal(err.code, 'HYPHEN_ERROR')
+  assert.equal(err.errCd, 'E01')
+  assert.ok(err.message.includes('E01'))
+  assert.ok(err.message.includes('인증 요청 실패'))
+
+  // common.errMsg 가 '' 이면 data.errMsg 로 넘어간다
+  const dataMsg = E.classifyHyphenStart(jsonCall({ common: { errYn: 'N', errCd: '', errMsg: '' }, data: { errMsg: '진짜 사유' } }))
+  assert.equal(dataMsg.kind, 'error')
+  assert.equal(dataMsg.code, 'HYPHEN_ERROR')
+  assert.ok(dataMsg.message.includes('진짜 사유'))
+  assert.equal(E.firstNonEmpty('', '  ', undefined, '진짜 사유'), '진짜 사유')
+
+  // top-level errYn/errMsg 도 방어적으로 확인
+  const topErr = E.classifyHyphenStart(jsonCall({ errYn: 'Y', errCd: 'T01', errMsg: '최상위 오류' }))
+  assert.equal(topErr.kind, 'error')
+  assert.equal(topErr.code, 'HYPHEN_ERROR')
+  assert.ok(topErr.message.includes('최상위 오류') && topErr.message.includes('T01'))
+
+  // errMsg 는 200자 cap
+  const longMsg = '가'.repeat(300)
+  const capped = E.classifyHyphenStart(jsonCall({ common: { errYn: 'Y', errCd: 'E02', errMsg: longMsg } }))
+  assert.equal(capped.kind, 'error')
+  assert.ok(capped.message.includes('가'.repeat(200)))
+  assert.ok(!capped.message.includes('가'.repeat(201)))
+
+  // 정상 JSON 인데 step_data 만 비었을 때만 NO_STEP_DATA
+  const noStep = E.classifyHyphenStart(jsonCall({ common: { errYn: 'N' }, data: {} }))
+  assert.equal(noStep.kind, 'error')
+  assert.equal(noStep.code, 'NO_STEP_DATA')
+  assert.equal(noStep.message, '하이픈 인증 요청 응답이 올바르지 않습니다.')
 })
 
-test('2차 응답 판정 — 목록이 배열이면 ok(0건 포함), 승인 전이면 waiting', () => {
-  const ok = E.classifyHyphenResult({ common: { errYn: 'N' }, data: { basicMedicalTreatmentInfoList: [] } })
+test('2차 응답 판정 — 배열이면 ok(0건 포함), 승인 전만 waiting, 오류는 코드·errMsg 노출', () => {
+  const ok = E.classifyHyphenResult(jsonCall({ common: { errYn: 'N' }, data: { basicMedicalTreatmentInfoList: [] } }))
   assert.equal(ok.kind, 'ok')
-  const okList = E.classifyHyphenResult({ common: { errYn: 'N' }, data: { basicMedicalTreatmentInfoList: [{ primaryDxCode: 'J06' }] } })
+  const okList = E.classifyHyphenResult(jsonCall({ common: { errYn: 'N' }, data: { basicMedicalTreatmentInfoList: [{ primaryDxCode: 'J06' }] } }))
   assert.equal(okList.kind, 'ok')
   assert.equal(okList.data.basicMedicalTreatmentInfoList.length, 1)
-  const waiting = E.classifyHyphenResult({ common: { errYn: 'Y', errCd: 'W01', errMsg: '인증 대기' }, data: {} })
+
+  // 정상 JSON 인데 목록이 아직 없으면 waiting
+  const waiting = E.classifyHyphenResult(jsonCall({ common: {}, data: {} }))
   assert.equal(waiting.kind, 'waiting')
-  assert.equal(waiting.code, 'W01')
   assert.ok(waiting.message.includes('확인'))
-  // 배열이 아니라 오류도 없으면 still waiting
-  assert.equal(E.classifyHyphenResult({ common: {}, data: {} }).kind, 'waiting')
+
+  // 승인 전이라도 하이픈이 준 실제 오류는 waiting 으로 뭉개지 않는다
+  const err = E.classifyHyphenResult(jsonCall({ common: { errYn: 'Y', errCd: 'W01', errMsg: '인증 대기' }, data: {} }))
+  assert.equal(err.kind, 'error')
+  assert.equal(err.code, 'HYPHEN_ERROR')
+  assert.equal(err.errCd, 'W01')
+  assert.ok(err.message.includes('W01') && err.message.includes('인증 대기'))
+
+  // common.errMsg '' → data.errMsg
+  const dataMsg = E.classifyHyphenResult(jsonCall({ common: { errYn: '', errCd: '', errMsg: '' }, data: { errMsg: '진짜 사유' } }))
+  assert.equal(dataMsg.kind, 'error')
+  assert.equal(dataMsg.code, 'HYPHEN_ERROR')
+  assert.ok(dataMsg.message.includes('진짜 사유'))
+
+  // HTML 200 → HYPHEN_HTML_OR_NON_JSON, Spring 401 → HYPHEN_HTTP_401, 네트워크 → HYPHEN_NETWORK
+  const html = E.classifyHyphenResult({ ok: true, status: 200, contentType: 'text/html', isJson: false, jsonError: 'INVALID_JSON', payload: null })
+  assert.equal(html.code, 'HYPHEN_HTML_OR_NON_JSON')
+  assert.equal(html.message, '하이픈 서버 연결이 차단되었거나 응답 형식이 올바르지 않습니다.')
+  const spring = E.classifyHyphenResult({
+    ok: false,
+    status: 401,
+    contentType: 'application/json',
+    isJson: true,
+    jsonError: '',
+    payload: { status: 401, error: 'Unauthorized' }
+  })
+  assert.equal(spring.code, 'HYPHEN_HTTP_401')
+  const net = E.classifyHyphenResult({ ok: false, status: 0, contentType: '', isJson: false, jsonError: 'NETWORK', payload: null })
+  assert.equal(net.code, 'HYPHEN_NETWORK')
+})
+
+test('진단 로그 메타 — { code, status, contentType, errCd, topKeys } 만, 응답 errMsg·본문 미포함', () => {
+  const htmlCall = { ok: true, status: 200, contentType: 'text/html; charset=utf-8', isJson: false, jsonError: 'INVALID_JSON', payload: null }
+  const m0 = E.hyphenLogMeta(htmlCall, 'HYPHEN_HTML_OR_NON_JSON')
+  assert.deepEqual(Object.keys(m0).sort(), ['code', 'contentType', 'errCd', 'status', 'topKeys'])
+  assert.equal(m0.contentType, 'html')
+  assert.equal(m0.status, 200)
+  assert.deepEqual(m0.topKeys, [])
+
+  const errCall = jsonCall({ common: { errYn: 'Y', errCd: 'E01', errMsg: '홍길동 민감사유' }, data: { step_data: '' } })
+  const m1 = E.hyphenLogMeta(errCall, 'HYPHEN_ERROR', 'E01')
+  assert.equal(m1.contentType, 'json')
+  assert.equal(m1.errCd, 'E01')
+  assert.deepEqual(m1.topKeys, ['common', 'data'])
+  assert.ok(!JSON.stringify(m1).includes('홍길동'), '로그 메타에 응답 errMsg 가 들어가면 안 된다')
+
+  assert.equal(E.hyphenContentTypeKind(jsonCall({})), 'json')
+  assert.equal(E.hyphenContentTypeKind({ ok: false, status: 500, contentType: 'text/plain', isJson: false, jsonError: 'INVALID_JSON', payload: null }), 'other')
+  assert.equal(E.hyphenContentTypeKind({ ok: false, status: 0, contentType: '', isJson: false, jsonError: 'NETWORK', payload: null }), 'empty')
+})
+
+test('userTrNo — 1차 값을 two_way 에 저장해 2차(confirm)에서 재사용, 없거나 이상할 때만 새 UUID', () => {
+  const saved = '11111111-2222-4333-8444-555555555555'
+  let made = 0
+  const gen = () => {
+    made += 1
+    return 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+  }
+  assert.equal(E.reuseUserTrNo({ step_data: 'X', userTrNo: saved }, gen), saved)
+  assert.equal(made, 0, '저장된 userTrNo 가 있으면 새로 만들지 않는다')
+  assert.equal(E.reuseUserTrNo({ step_data: 'X' }, gen), 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
+  assert.equal(made, 1)
+  assert.equal(E.reuseUserTrNo(null, gen), 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
+  assert.equal(made, 2)
+  // 헤더 주입 등 이상한 값은 버리고 새로 만든다
+  assert.equal(E.reuseUserTrNo({ userTrNo: 'bad\r\nX-Evil: 1' }, gen), 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')
+  assert.equal(made, 3)
 })
 
 test('응답 정규화 — 하이픈 → CODEF 호환 result(resDiseaseCode 등) + 건수', () => {
@@ -376,8 +518,11 @@ test('엣지 함수 소스 불변식 — 시크릿·개인정보 비저장·로�
   assert.ok(fn.includes("product: 'hira:medical-history'"))
   assert.ok(fn.includes("status: 'completed'"))
   assert.ok(fn.includes("two_way: null"))
-  assert.ok(fn.includes('two_way: { step_data: cls.stepData }'))
-  assert.ok(fn.includes('two_way: { step_data: stepData }'))
+  assert.ok(fn.includes('two_way: { step_data: cls.stepData, userTrNo }'), '1차 step_data 와 userTrNo 를 함께 보관')
+  assert.ok(fn.includes('two_way: { step_data: stepData, userTrNo }'), '실패 롤백에도 userTrNo 유지')
+  assert.ok(fn.includes('reuseUserTrNo(row.two_way)'), 'confirm 은 1차 userTrNo 를 재사용')
+  assert.ok(fn.includes("console.error('[hyphen] start failed', hyphenLogMeta(call, cls.code, cls.errCd))"))
+  assert.ok(fn.includes("console.error('[hyphen] confirm failed', hyphenLogMeta(call, cls.code, cls.errCd))"))
   // 동의 필수 · 모드 · 안내 코드
   assert.ok(fn.includes("if (mode === 'consent')"))
   assert.ok(fn.includes("if (mode === 'start' || mode === 'confirm')"))
@@ -401,7 +546,7 @@ test('엣지 함수 소스 불변식 — 시크릿·개인정보 비저장·로�
   const logs = fn.match(/console\.(log|error|warn)\([^\n]*/g) ?? []
   assert.ok(logs.length > 0)
   for (const line of logs) {
-    assert.ok(!/\btoken\b|\burl\b|customerName|ssn|mobileNo|\bname\b|step_data|\bbody\b/i.test(line), `로그에 민감정보 금지: ${line}`)
+    assert.ok(!/\btoken\b|\burl\b|customerName|ssn|mobileNo|\bname\b|step_data|\bbody\b|errMsg|payload|jsonError/i.test(line), `로그에 민감정보 금지: ${line}`)
   }
   // 요청 형식·배포 안내 주석
   assert.ok(fn.includes('supabase functions deploy hyphen-health-public --no-verify-jwt'))

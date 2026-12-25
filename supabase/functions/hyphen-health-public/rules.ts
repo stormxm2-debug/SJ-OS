@@ -226,53 +226,212 @@ export function hyphenConfigError(env: { userId?: string | null; hkey?: string |
   return '하이픈 간편인증 연동 키가 아직 설정되지 않았어요. 담당 설계사에게 알려 주시고, 지금은 [대신 심평원 PDF로 올리기]로 진행해 주세요.'
 }
 
-export function extractStepData(payload: unknown): string {
-  const p = (payload ?? {}) as { data?: Record<string, unknown> }
-  const d = (p.data ?? {}) as Record<string, unknown>
-  return String(d.step_data ?? '').trim()
+// ── 하이픈 호출 응답 판정 ─────────────────────────────────────────────────────
+// callHyphen() 이 돌려주는 메타({ ok, status, contentType, isJson, jsonError, payload })를
+// 통째로 받아, 네트워크 / HTML(차단 페이지)·비-JSON / HTTP 오류 / 하이픈 errMsg / 빈 step_data 를 구분한다.
+// 응답 본문·errMsg·성명·주민번호·휴대폰·키는 로그에 남기지 않는다(오류 안내에만 errMsg 200자 cap 노출).
+
+export interface HyphenCallResult {
+  ok: boolean
+  status: number
+  contentType: string
+  isJson: boolean
+  jsonError: string
+  payload: unknown
+}
+
+export interface HyphenErrorClassified {
+  kind: 'error'
+  code: string
+  message: string
+  errCd: string
 }
 
 export type HyphenStartClassified =
   | { kind: 'ok'; stepData: string }
-  | { kind: 'error'; code: string; message: string }
-
-/** 1차 요청(인증 요청) 응답 판정 — step_data 를 받았는지. */
-export function classifyHyphenStart(payload: unknown): HyphenStartClassified {
-  const p = (payload ?? {}) as { common?: Record<string, unknown>; data?: Record<string, unknown> }
-  const common = p.common ?? {}
-  const errYn = String(common.errYn ?? '').toUpperCase() === 'Y' || common.errYn === true
-  const errMsg = String(common.errMsg ?? p.data?.errMsg ?? '').trim()
-  const errCd = String(common.errCd ?? '').trim()
-  if (errYn || errMsg) return { kind: 'error', code: errCd || 'HYPHEN_ERROR', message: errMsg || '하이픈 인증 요청에 실패했습니다.' }
-  const stepData = extractStepData(payload)
-  if (!stepData) return { kind: 'error', code: 'NO_STEP_DATA', message: '하이픈 인증 요청 응답이 올바르지 않습니다.' }
-  return { kind: 'ok', stepData }
-}
+  | HyphenErrorClassified
 
 export type HyphenResultClassified =
   | { kind: 'ok'; data: Record<string, unknown> }
   | { kind: 'waiting'; code: string; message: string }
+  | HyphenErrorClassified
+
+export const HYPHEN_MSG_NETWORK = '하이픈 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'
+export const HYPHEN_MSG_NON_JSON = '하이픈 서버 연결이 차단되었거나 응답 형식이 올바르지 않습니다.'
+export const HYPHEN_ERRMSG_MAX = 200
+
+const asRecord = (v: unknown): Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
+
+/** 처음으로 비어 있지 않은 문자열 — common.errMsg 가 '' 일 때 data.errMsg 로 넘어간다. */
+export function firstNonEmpty(...values: unknown[]): string {
+  for (const v of values) {
+    if (v === null || v === undefined) continue
+    const s = String(v).trim()
+    if (s) return s
+  }
+  return ''
+}
+
+function errYes(v: unknown): boolean {
+  return v === true || String(v ?? '').trim().toUpperCase() === 'Y'
+}
+
+function clipErrMsg(v: string): string {
+  return String(v ?? '')
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, HYPHEN_ERRMSG_MAX)
+}
+
+function clipShort(v: unknown, max = 40): string {
+  return String(v ?? '')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+    .slice(0, max)
+}
+
+function normalizeHyphenCall(call: Partial<HyphenCallResult> | null | undefined): HyphenCallResult {
+  if (!call || typeof call !== 'object') {
+    return { ok: false, status: 0, contentType: '', isJson: false, jsonError: 'EMPTY_BODY', payload: null }
+  }
+  const statusRaw = Number(call.status)
+  const status = Number.isFinite(statusRaw) ? statusRaw : 0
+  const payload = call.payload ?? null
+  const isJson = call.isJson === undefined ? payload !== null && typeof payload === 'object' : Boolean(call.isJson)
+  return {
+    ok: Boolean(call.ok),
+    status,
+    contentType: String(call.contentType ?? '').trim().toLowerCase(),
+    isJson,
+    jsonError: String(call.jsonError ?? ''),
+    payload
+  }
+}
+
+/** 로그용 content-type 분류 — 'json' | 'html' | 'other' | 'empty'. */
+export function hyphenContentTypeKind(
+  call: Partial<HyphenCallResult> | null | undefined
+): 'json' | 'html' | 'other' | 'empty' {
+  const c = normalizeHyphenCall(call)
+  if (c.contentType.includes('html')) return 'html'
+  if (c.isJson) return 'json'
+  if (!c.contentType || c.jsonError === 'EMPTY_BODY') return 'empty'
+  return 'other'
+}
+
+/** 로그용 top-level 키 목록(키 이름만, 길이·개수 제한). */
+export function hyphenTopKeys(payload: unknown): string[] {
+  if (payload === null || typeof payload !== 'object') return []
+  return Object.keys(payload as Record<string, unknown>)
+    .map((k) => clipShort(k, 40))
+    .filter(Boolean)
+    .slice(0, 12)
+}
+
+/**
+ * console.error 에 남길 안전한 진단 필드 — { code, status, contentType, errCd, topKeys } 만.
+ * 응답 본문·errMsg·성명·주민번호·휴대폰·키는 절대 포함하지 않는다.
+ */
+export function hyphenLogMeta(
+  call: Partial<HyphenCallResult> | null | undefined,
+  code: string,
+  errCd = ''
+): { code: string; status: number; contentType: 'json' | 'html' | 'other' | 'empty'; errCd: string; topKeys: string[] } {
+  const c = normalizeHyphenCall(call)
+  return {
+    code: clipShort(code, 40),
+    status: c.status,
+    contentType: hyphenContentTypeKind(c),
+    errCd: clipShort(errCd, 40),
+    topKeys: hyphenTopKeys(c.payload)
+  }
+}
+
+function hyphenError(code: string, message: string, errCd = ''): HyphenErrorClassified {
+  return { kind: 'error', code, message, errCd: clipShort(errCd, 40) }
+}
+
+function hyphenErrorWithDetail(prefix: string, errCd: string, errMsg: string): string {
+  const cd = clipShort(errCd, 40)
+  const detail = clipErrMsg(errMsg)
+  const tail = [cd ? `[${cd}]` : '', detail].filter(Boolean).join(' ')
+  return tail ? `${prefix} ${tail}` : prefix
+}
+
+/** 호출 메타·HTTP 상태·하이픈 공통 오류 분기 — 실패가 아니면 null. */
+function classifyHyphenCall(c: HyphenCallResult, errorPrefix: string): HyphenErrorClassified | null {
+  if (c.status === 0) {
+    return hyphenError('HYPHEN_NETWORK', HYPHEN_MSG_NETWORK)
+  }
+  if (c.contentType.includes('html') || !c.isJson) {
+    return hyphenError('HYPHEN_HTML_OR_NON_JSON', HYPHEN_MSG_NON_JSON)
+  }
+  const p = asRecord(c.payload)
+  const common = asRecord(p.common)
+  const data = asRecord(p.data)
+  const errYn = errYes(common.errYn) || errYes(data.errYn) || errYes(p.errYn)
+  const errMsg = firstNonEmpty(common.errMsg, data.errMsg, p.errMsg)
+  const errCd = firstNonEmpty(common.errCd, data.errCd, p.errCd)
+  if (!c.ok || c.status < 200 || c.status >= 300) {
+    return hyphenError(
+      `HYPHEN_HTTP_${c.status}`,
+      hyphenErrorWithDetail(`하이픈 서버가 오류를 반환했습니다. (HTTP ${c.status})`, errCd, errMsg),
+      errCd
+    )
+  }
+  if (errYn || errMsg) {
+    return hyphenError('HYPHEN_ERROR', hyphenErrorWithDetail(errorPrefix, errCd, errMsg), errCd)
+  }
+  return null
+}
+
+export function extractStepData(payload: unknown): string {
+  const p = asRecord(payload)
+  const d = asRecord(p.data)
+  return String(d.step_data ?? '').trim()
+}
+
+/** 1차 요청(인증 요청) 응답 판정 — 정상 JSON 인데 data.step_data 가 비었을 때만 NO_STEP_DATA. */
+export function classifyHyphenStart(call: Partial<HyphenCallResult> | null | undefined): HyphenStartClassified {
+  const c = normalizeHyphenCall(call)
+  const failure = classifyHyphenCall(c, '하이픈 인증 요청에 실패했습니다.')
+  if (failure) return failure
+  const stepData = extractStepData(c.payload)
+  if (!stepData) return hyphenError('NO_STEP_DATA', '하이픈 인증 요청 응답이 올바르지 않습니다.')
+  return { kind: 'ok', stepData }
+}
 
 /**
  * 2차 요청(승인 확인) 응답 판정.
- * 승인 전이면 하이픈이 오류(common.errYn='Y' 등)를 주거나 목록이 비어 있다 → waiting(재시도 안내).
+ * 네트워크·HTML·HTTP 오류·하이픈 errMsg 는 code 를 살려 error 로 돌려주고,
+ * 정상 JSON 인데 목록이 아직 없을 때만 waiting(재시도 안내)이다.
  * basicMedicalTreatmentInfoList 가 배열이면 승인 완료로 본다(빈 배열이면 진료내역 0건).
  */
-export function classifyHyphenResult(payload: unknown): HyphenResultClassified {
-  const p = (payload ?? {}) as { common?: Record<string, unknown>; data?: Record<string, unknown> }
-  const common = p.common ?? {}
-  const data = p.data ?? {}
-  const errYn = String(common.errYn ?? '').toUpperCase() === 'Y' || common.errYn === true
-  const errMsg = String(common.errMsg ?? data.errMsg ?? '').trim()
-  const errCd = String(common.errCd ?? '').trim()
-  if (!errYn && !errMsg && Array.isArray(data.basicMedicalTreatmentInfoList)) {
+export function classifyHyphenResult(call: Partial<HyphenCallResult> | null | undefined): HyphenResultClassified {
+  const c = normalizeHyphenCall(call)
+  const failure = classifyHyphenCall(c, '하이픈 인증 확인에 실패했습니다.')
+  if (failure) return failure
+  const p = asRecord(c.payload)
+  const data = asRecord(p.data)
+  if (Array.isArray(data.basicMedicalTreatmentInfoList)) {
     return { kind: 'ok', data }
   }
   return {
     kind: 'waiting',
-    code: errCd || 'WAITING',
+    code: 'WAITING',
     message: '아직 인증이 확인되지 않았어요. 카카오톡에서 [확인]을 누른 뒤 다시 눌러 주세요.'
   }
+}
+
+/** 2차(confirm) user-tr-no — 1차에서 two_way 에 저장해 둔 UUID 를 재사용하고, 없거나 이상할 때만 새로 만든다. */
+export function reuseUserTrNo(
+  twoWay: Record<string, unknown> | null | undefined,
+  makeUuid: () => string = () => crypto.randomUUID()
+): string {
+  const saved = twoWay && typeof twoWay === 'object' ? String((twoWay as Record<string, unknown>).userTrNo ?? '').trim() : ''
+  return isUuid(saved) ? saved : makeUuid()
 }
 
 // ── 응답 정규화 — 기존 SJ-OS(CODEF) result 형식 ───────────────────────────────
