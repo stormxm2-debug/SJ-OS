@@ -53,6 +53,13 @@ export interface WorkerConfig {
   staffPassword: string
   /** 안전 스위치 — 기본 true. true 면 실제 제출/팩스/상태변경을 절대 하지 않는다. */
   dryRun: boolean
+  /** CLI --register-only (또는 flow 의 registerOnly: true) — 팩스 승인 뒤 고객등록만 하는 실행 */
+  registerOnly: boolean
+  /**
+   * 최종 [등록/제출] 직전에 사람 확인 게이트를 거칠지 (REGISTER_CONFIRM_BEFORE_SUBMIT, 기본 true).
+   * true 면 고객정보를 다 채운 뒤 '확인 후 Enter (취소: Ctrl+C)' 를 보여 주고 Enter 를 눌렀을 때만 제출한다.
+   */
+  registerConfirmBeforeSubmit: boolean
   /** 두 대로 번갈아 쓸 때 화면·서버에 보일 이 PC 이름 (WORKER_NAME, 없으면 윈도우 컴퓨터 이름) */
   workerName: string
   pollIntervalMs: number
@@ -86,6 +93,8 @@ export interface LoadConfigOptions {
   baseDir?: string
   /** CLI --dry-run 이 있으면 env 와 무관하게 DRY_RUN=true 로 고정 */
   forceDryRun?: boolean
+  /** CLI --register-only 이면 이번 실행은 팩스 승인 후 고객등록(registerOnly) 요청만 처리한다 */
+  registerOnly?: boolean
 }
 
 /** `.env` 파일 내용 → key/value. 주석(#)·빈 줄 무시, 따옴표 제거. */
@@ -186,6 +195,9 @@ export function loadConfig(
     staffEmail: String(env.SJ_STAFF_EMAIL ?? '').trim(),
     staffPassword: String(env.SJ_STAFF_PASSWORD ?? ''),
     dryRun,
+    registerOnly: opts.registerOnly === true || parseBool(env.KB_REGISTER_ONLY, false),
+    // 기본 true — 제출 직전에 사람이 KB 화면을 보고 Enter 로 확인한다.
+    registerConfirmBeforeSubmit: parseBool(env.REGISTER_CONFIRM_BEFORE_SUBMIT, true),
     workerName: parseWorkerName(env.WORKER_NAME, hostname()),
     pollIntervalMs: parsePositiveInt(env.POLL_INTERVAL_MS, 15000),
     otpTimeoutMs: parsePositiveInt(env.OTP_TIMEOUT_MS, 180000),
@@ -229,6 +241,8 @@ export function describeConfig(cfg: WorkerConfig): string {
       : []
   return [
     `DRY_RUN=${cfg.dryRun ? 'true (제출·팩스·상태변경 안 함)' : 'false (실제 실행!)'}`,
+    `고객등록전용(registerOnly)=${cfg.registerOnly ? 'ON (동의서 PDF·팩스 생략)' : 'OFF'}`,
+    `제출전확인=${cfg.registerConfirmBeforeSubmit ? '사람 확인 후 Enter (기본)' : '확인 없이 자동 제출'}`,
     `PC이름=${cfg.workerName}`,
     `poll=${cfg.pollIntervalMs}ms`,
     `flow=${cfg.flowPath}`,

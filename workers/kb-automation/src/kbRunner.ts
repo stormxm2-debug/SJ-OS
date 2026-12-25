@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { chromium, type BrowserContext, type Dialog, type Download, type Frame, type Locator, type Page } from 'playwright'
 import type { WorkerConfig } from './config'
 import type { InsurerRuntimeConfig } from './insurerConfig'
@@ -12,6 +13,7 @@ import {
 import {
   dryRunOnlyMessage,
   isLiveRunBlocked,
+  isRegisterOnlyRun,
   KB_PORTAL_URL,
   shouldClickSubmit,
   type KbFlow,
@@ -46,6 +48,10 @@ export interface KbSessionInput {
   logger: Logger
   /** 동의서 PDF 가 내려받아진 직후 · 최종 제출 전에 호출. false 면 제출하지 않는다. */
   beforeSubmit?: (rawPdfPath: string) => Promise<boolean>
+  /** true 면 팩스 승인 후 고객등록만(동의서 PDF·팩스 생략) */
+  registerOnly?: boolean
+  /** 제출 직전 사람 확인 — 기본은 '확인 후 Enter (취소: Ctrl+C)' 대기. 테스트에서 바꿔 끼운다. */
+  confirmSubmit?: () => Promise<boolean>
 }
 
 /** 멀티 보험사 공통 세션 입력. */
@@ -72,11 +78,17 @@ export interface RegistrationSessionInput {
   otpProvider: (sinceIso: string) => Promise<string | null>
   logger: Logger
   beforeSubmit?: (rawPdfPath: string) => Promise<boolean>
+  /** true 면 팩스 승인 후 고객등록만(동의서 PDF·팩스 생략, flow.registerOnly 와 같은 효과) */
+  registerOnly?: boolean
+  /** 제출 직전 사람 확인 게이트 — 기본은 cmd 창에서 Enter 를 기다린다. */
+  confirmSubmit?: () => Promise<boolean>
 }
 
 export interface KbSessionResult {
   /** true 면 동의서까지만 진행했다(고객등록은 팩스 승인 뒤). */
   consentOnly: boolean
+  /** true 면 팩스 승인 후 고객등록만 실행했다(동의서 PDF·팩스 생략). */
+  registerOnly: boolean
   rawPdfPath: string
   submitted: boolean
   submitSkipped: boolean
@@ -281,11 +293,85 @@ async function fillOtpValue(
   await found.locator.fill(otp)
 }
 
+/** 제출 직전 사람 확인 문구 — KB 창과 cmd 창에 같은 문구를 보여 준다. */
+export const REGISTER_CONFIRM_PROMPT = '확인 후 Enter (취소: Ctrl+C)'
+
+/**
+ * cmd 창에서 사람이 Enter 를 누를 때까지 기다린다.
+ * Enter → true · 입력이 끝나거나 닫히면 false (제출하지 않는다 — 사람 확인 없이는 제출 금지).
+ */
+export function waitForEnterConfirmation(
+  promptText: string = REGISTER_CONFIRM_PROMPT,
+  input: NodeJS.ReadableStream = process.stdin,
+  output: NodeJS.WritableStream = process.stdout
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false
+    const rl = createInterface({ input, output })
+    const done = (ok: boolean): void => {
+      if (settled) return
+      settled = true
+      try {
+        rl.close()
+      } catch {
+        /* 이미 닫힘 */
+      }
+      resolve(ok)
+    }
+    rl.once('close', () => done(false))
+    output.write(`\n${promptText}\n`)
+    rl.question('', () => done(true))
+  })
+}
+
+const CONFIRM_BANNER_ID = '__sj_confirm_banner'
+
+/** KB 화면 아래에 확인 안내 띠를 띄운다(클릭을 막지 않는 pointer-events:none). 실패해도 cmd 안내로 계속한다. */
+async function showConfirmBanner(page: Page, text: string): Promise<void> {
+  for (const p of page.context().pages()) {
+    await p
+      .evaluate(
+        ({ id, msg }: { id: string; msg: string }) => {
+          try {
+            document.getElementById(id)?.remove()
+            const el = document.createElement('div')
+            el.id = id
+            el.textContent = msg
+            el.style.cssText =
+              'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:14px 18px;background:#0e1e3a;color:#ffffff;font:700 20px/1.4 sans-serif;text-align:center;pointer-events:none;'
+            document.body?.appendChild(el)
+          } catch {
+            /* 화면에 못 띄워도 cmd 창 안내로 계속 */
+          }
+        },
+        { id: CONFIRM_BANNER_ID, msg: text }
+      )
+      .catch(() => undefined)
+  }
+}
+
+async function clearConfirmBanner(page: Page): Promise<void> {
+  for (const p of page.context().pages()) {
+    await p
+      .evaluate((id: string) => {
+        try {
+          document.getElementById(id)?.remove()
+        } catch {
+          /* 무시 */
+        }
+      }, CONFIRM_BANNER_ID)
+      .catch(() => undefined)
+  }
+}
+
 /** 등록 1건에 대해 보험사 포털 화면 단계를 실행하고 내려받은 동의서 원본 경로를 돌려준다. */
 export async function runRegistrationSession(input: RegistrationSessionInput): Promise<KbSessionResult> {
   const { flow, config, customer, otpProvider, logger, beforeSubmit, insurer } = input
   const flowFileName = input.flowFileName || basename(insurer.flowPath) || 'flow.json'
   const insurerName = insurer.name
+  // registerOnly — 팩스 승인 후 고객등록만. 동의서 PDF·팩스 발송(downloadConsentPdf)을 통째로 건너뛴다.
+  const registerOnlyRun = isRegisterOnlyRun(flow, input.registerOnly === true)
+  const consentBeforeRegister = !registerOnlyRun && flow.downloadConsentPdf?.beforeRegister === true
   if (isLiveRunBlocked(flow, config.dryRun)) throw new Error(dryRunOnlyMessage(flowFileName))
   const stepsDone: string[] = []
   const timeoutFor = (step: { timeoutMs?: number }, fallback = 15000): number => step.timeoutMs ?? fallback
@@ -441,9 +527,11 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     })
 
     // ── 동의서 출력·수집 (beforeRegister 면 고객등록 전에 실행하고 끝낸다) ─────
+    // registerOnly 실행에서는 동의서 PDF·팩스 발송을 하지 않으므로 collectConsentPdf 를 부르지 않는다.
     let resolvedPdfPath = ''
     let proceed = true
     const collectConsentPdf = async (): Promise<void> => {
+      if (!flow.downloadConsentPdf) throw new Error(`${flowFileName} 에 downloadConsentPdf 단계가 없습니다.`)
       const dlStep = flow.downloadConsentPdf
       const frameUrlIncludes = dlStep.frameUrlIncludes
       await clickSequence(page, dlStep.beforeClicks, 'downloadConsentPdf.beforeClicks', {
@@ -588,16 +676,23 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     }
 
     // 인증 알림창은 확인 버튼보다 늦게 뜰 수 있다 — 첫 업무 화면이 보인 뒤에 인증 단계를 끝낸다.
-    const firstStep = flow.downloadConsentPdf.beforeRegister ? flow.downloadConsentPdf : flow.openCustomerRegister
-    const firstTarget = flow.downloadConsentPdf.beforeRegister
-      ? (flow.downloadConsentPdf.beforeClicks?.[0] ?? flow.downloadConsentPdf.click)
-      : flow.openCustomerRegister.click
+    const firstStep = registerOnlyRun
+      ? flow.openCustomerRegister
+      : consentBeforeRegister
+        ? flow.downloadConsentPdf!
+        : flow.openCustomerRegister
+    const firstTarget = registerOnlyRun
+      ? flow.openCustomerRegister.click
+      : consentBeforeRegister
+        ? (flow.downloadConsentPdf!.beforeClicks?.[0] ?? flow.downloadConsentPdf!.click)
+        : flow.openCustomerRegister.click
     await findVisible(page, firstTarget, { frameUrlIncludes: firstStep.frameUrlIncludes, timeoutMs: 60000 })
     authPhase = false
-    if (flow.downloadConsentPdf.beforeRegister) {
+    if (consentBeforeRegister) {
       await collectConsentPdf()
       return {
         consentOnly: true,
+        registerOnly: false,
         rawPdfPath: resolvedPdfPath,
         submitted: false,
         submitSkipped: false,
@@ -668,9 +763,10 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     if (flow.fillCustomer.waitAfterMs) await page.waitForTimeout(flow.fillCustomer.waitAfterMs)
     stepsDone.push('fillCustomer')
 
-    await collectConsentPdf()
+    // registerOnly — 동의서 PDF·팩스 발송을 생략하고 바로 최종 제출(사람 확인 게이트)로 간다.
+    if (!registerOnlyRun) await collectConsentPdf()
 
-    // ── 6) submit (DRY_RUN 이면 절대 클릭하지 않음) ─────────────────────────
+    // ── 6) submit (DRY_RUN 이면 절대 클릭하지 않음 · RegisterConfirm 이면 Enter 확인 뒤에만) ───
     return await finishSubmit({
       page,
       flow,
@@ -678,6 +774,8 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       logger,
       insurerName,
       flowFileName,
+      registerOnly: registerOnlyRun,
+      confirmSubmit: input.confirmSubmit,
       stepsDone,
       rawPdfPath: resolvedPdfPath,
       proceed,
@@ -701,6 +799,8 @@ async function finishSubmit(args: {
   logger: Logger
   insurerName: string
   flowFileName: string
+  registerOnly?: boolean
+  confirmSubmit?: () => Promise<boolean>
   stepsDone: string[]
   rawPdfPath: string
   proceed: boolean
@@ -717,6 +817,8 @@ async function finishSubmit(args: {
     logger,
     insurerName,
     flowFileName,
+    registerOnly = false,
+    confirmSubmit,
     stepsDone,
     rawPdfPath,
     proceed,
@@ -733,6 +835,23 @@ async function finishSubmit(args: {
   } else if (!proceed) {
     logger.warn(`동의서 채움·검증이 실패해 ${insurerName} 최종 제출을 건너뜁니다.`)
   } else {
+    // 사람 확인 게이트(REGISTER_CONFIRM_BEFORE_SUBMIT, 기본 true) —
+    // 고객정보를 KB 화면에 다 채운 뒤 KB 창과 cmd 창에 안내를 띄우고, Enter 를 눌렀을 때만 제출한다.
+    if (config.registerConfirmBeforeSubmit) {
+      try {
+        await page.bringToFront?.()
+      } catch {
+        /* 창 앞으로 못 가져와도 계속 */
+      }
+      logger.info(`▶ ${insurerName} 고객정보를 모두 채웠습니다. KB 화면을 확인한 뒤 ${REGISTER_CONFIRM_PROMPT}`)
+      await showConfirmBanner(page, REGISTER_CONFIRM_PROMPT)
+      const confirmed = confirmSubmit ? await confirmSubmit() : await waitForEnterConfirmation(REGISTER_CONFIRM_PROMPT)
+      await clearConfirmBanner(page)
+      if (!confirmed) {
+        throw new Error(`사람 확인이 취소되어 ${insurerName} 최종 등록/제출을 하지 않았습니다(상태 유지).`)
+      }
+      logger.info(`${insurerName} 사람 확인 완료 — 최종 등록/제출을 진행합니다.`)
+    }
     const submitBtn = await findVisible(page, flow.submit.click, {
       frameUrlIncludes: flow.submit.frameUrlIncludes,
       timeoutMs: flow.submit.timeoutMs ?? 10000
@@ -766,6 +885,7 @@ async function finishSubmit(args: {
   }
   return {
     consentOnly: false,
+    registerOnly,
     rawPdfPath,
     submitted,
     submitSkipped,
@@ -800,6 +920,8 @@ export async function runKbSession(input: KbSessionInput): Promise<KbSessionResu
     customer: input.customer,
     otpProvider: input.otpProvider,
     logger: input.logger,
-    beforeSubmit: input.beforeSubmit
+    beforeSubmit: input.beforeSubmit,
+    registerOnly: input.registerOnly,
+    confirmSubmit: input.confirmSubmit
   })
 }

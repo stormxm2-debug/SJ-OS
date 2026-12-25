@@ -38,7 +38,8 @@ const MIGRATIONS = [
   '../supabase/migrations/20261223_registration_pre_consents.sql',
   '../supabase/migrations/20261224_registration_pre_consents_max12.sql',
   '../supabase/migrations/20261224_enfax_fax_queue.sql',
-  '../supabase/migrations/20261224_kb_worker_per_staff.sql'
+  '../supabase/migrations/20261224_kb_worker_per_staff.sql',
+  '../supabase/migrations/20261225_kb_register_requested_at.sql'
 ]
 
 async function setup() {
@@ -417,6 +418,69 @@ test('enfax_fax_queue — 선점은 requested_by = 내 계정인 자기 요청�
     await assert.rejects(() => claimQueue(db, 'X'), /재직 직원 계정|42501/)
     await as(db, '', 'anon')
     await assert.rejects(() => claimQueue(db, 'X'), /permission denied/)
+  } finally {
+    await db.close()
+  }
+})
+
+test('고객등록 진행 요청(register_requested_at) — 팩스 접수된 대기 요청에만 본인·대표·총무가 기록, 남의 요청·미팩스·완료는 false', { skip }, async () => {
+  const db = await setup()
+  try {
+    const markRequested = async (reg) =>
+      (await db.query('select public.registration_worker_mark_register_requested($1)', [reg])).rows[0]
+        .registration_worker_mark_register_requested
+
+    // 팩스 접수 표시(승인 대기) — A 본인 요청 2건, 대표가 B 요청·완료된 요청
+    await as(db, FC_A)
+    assert.equal((await db.query('select public.registration_worker_mark_faxed($1)', [REG_A])).rows[0].registration_worker_mark_faxed, true)
+    assert.equal((await db.query('select public.registration_worker_mark_faxed($1)', [REG_A2])).rows[0].registration_worker_mark_faxed, true)
+
+    // 팩스 전 요청(REG_A3)에는 진행 요청을 기록할 수 없다
+    assert.equal(await markRequested(REG_A3), false)
+
+    // 남의 요청(B)은 false + 아무것도 안 바뀐다
+    await as(db, FC_B)
+    assert.equal(await markRequested(REG_A), false)
+
+    // A 본인: 자기 승인 대기 요청에 기록 → status 는 그대로 requested
+    await as(db, FC_A)
+    assert.equal(await markRequested(REG_A), true)
+    let a = (await raw(db, 'select status, register_requested_at from public.customer_registrations where id = $1', [REG_A]))[0]
+    assert.ok(a.register_requested_at, 'register_requested_at 이 기록된다')
+    assert.equal(a.status, 'requested', '상태는 그대로')
+
+    // 이미 기록된 시각은 다시 요청해도 덮어쓰지 않는다(coalesce — 재요청·취소 방어)
+    await raw(db, "update public.customer_registrations set register_requested_at = '2026-12-25T00:00:00Z' where id = $1", [REG_A])
+    await as(db, FC_A)
+    assert.equal(await markRequested(REG_A), true)
+    const kept = (await raw(db, 'select register_requested_at from public.customer_registrations where id = $1', [REG_A]))[0]
+      .register_requested_at
+    assert.equal(new Date(kept).toISOString(), '2026-12-25T00:00:00.000Z', '재요청해도 시각이 바뀌지 않는다')
+
+    // 총무(OFFICE)는 A 의 다른 승인 대기 요청(A2)에 기록할 수 있다
+    await as(db, OFFICE)
+    assert.equal(await markRequested(REG_A2), true)
+
+    // 대표(OWNER)는 B 의 승인 대기 요청에 기록할 수 있다 — 단 팩스 접수 전에는 false
+    await as(db, OWNER)
+    assert.equal(await markRequested(REG_B), false, '팩스 접수 전에는 진행 요청 불가')
+    assert.equal((await db.query('select public.registration_worker_mark_faxed($1)', [REG_B])).rows[0].registration_worker_mark_faxed, true)
+    assert.equal(await markRequested(REG_B), true)
+    // 완료(done) 요청은 팩스 접수 표시가 있어도 false
+    assert.equal((await db.query('select public.registration_worker_mark_faxed($1)', [REG_DONE])).rows[0].registration_worker_mark_faxed, true)
+    assert.equal(await markRequested(REG_DONE), false, '완료된 요청은 진행 요청 불가')
+
+    // 진행 상태 조회 RPC 에 register_requested_at 이 포함된다(진행 대기 배지)
+    await as(db, FC_A)
+    const st = (await db.query('select * from public.registration_pre_consent_status($1::uuid[])', [`{${REG_A}}`])).rows[0]
+    assert.ok(st.register_requested_at, 'registration_pre_consent_status 가 register_requested_at 을 돌려준다')
+    assert.ok(st.faxed_at)
+
+    // 퇴사자(비활성)·비로그인은 거부
+    await as(db, INACTIVE)
+    await assert.rejects(() => markRequested(REG_A), /재직 직원 계정|42501/)
+    await as(db, '', 'anon')
+    await assert.rejects(() => db.query(`select public.registration_worker_mark_register_requested('${REG_A}')`), /permission denied/)
   } finally {
     await db.close()
   }

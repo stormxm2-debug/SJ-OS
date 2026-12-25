@@ -288,6 +288,14 @@ export default function BackOfficeDeskPage(): JSX.Element {
                       <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-bold text-[#92400e]">{canProcess ? '대기 · 미확인' : '총무 확인 전'}</span>
                     )}
                     <span className="text-sm font-bold text-slate-100">{r.customerName || '(고객)'}</span>
+                    {r.registerRequestedAt ? (
+                      <span
+                        title={`고객등록 진행 요청 ${fmt(r.registerRequestedAt)}`}
+                        className="rounded-full bg-[#ede9fe] px-2 py-0.5 text-[10px] font-bold text-[#5b21b6]"
+                      >
+                        ⏳ 고객등록 진행 대기 중 · {fmt(r.registerRequestedAt)}
+                      </span>
+                    ) : null}
                     {edited ? (
                       <span
                         title={`요청 이후 고객정보가 수정됨 (${fmt(r.customer!.updatedAt!)})`}
@@ -308,7 +316,7 @@ export default function BackOfficeDeskPage(): JSX.Element {
                     ))}
                   </div>
                   {canProcess && hasRegistrationConsentInsurer(r.insurers) ? (
-                    <KbRegistrationConsentPanel reg={r} />
+                    <KbRegistrationConsentPanel reg={r} allowPostFaxRegister={canProcess} />
                   ) : null}
                   {!canProcess && hasRegistrationConsentInsurer(r.insurers) ? (
                     <KbPreConsentStatus

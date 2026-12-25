@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog'
 import { loadPreConsentStatus, type PreConsentStatus } from '@renderer/services/commercial/registrationPreConsentService'
+import { requestRegistrationAfterFax } from '@renderer/services/commercial/registrationService'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
 import { registrationConsentInsurersFor } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import { isSignedToday } from '@renderer/services/insurance-claim/registrationPreConsent'
@@ -16,6 +17,7 @@ export default function KbPreConsentStatus({
   insurerName,
   insurers,
   hideInsurerList = false,
+  allowPostFaxRegister = false,
   onSigned
 }: {
   reg: CustomerRegistration
@@ -25,11 +27,18 @@ export default function KbPreConsentStatus({
   insurers?: string[]
   /** 바깥 카드가 이미 보험사 배지를 보여줄 때는 중복으로 그리지 않는다 */
   hideInsurerList?: boolean
+  /**
+   * 승인 대기 카드에 [KB 승인됨 · 고객등록 진행] 버튼을 보여 준다.
+   * 관리자·총무(백오피스) 카드에서만 true — 누르면 확인 모달 1회 뒤 register_requested_at 을 기록한다.
+   */
+  allowPostFaxRegister?: boolean
   onSigned?: () => void
 }): JSX.Element {
   // undefined: 확인 중 · null: 조회 실패
   const [status, setStatus] = useState<PreConsentStatus | null | undefined>()
   const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [requestError, setRequestError] = useState<string | null>(null)
   const minor = (parseRrn(reg.customer?.rrn)?.age ?? 19) < 19
 
   const specs = insurers && insurers.length > 0 ? registrationConsentInsurersFor(insurers) : []
@@ -44,6 +53,33 @@ export default function KbPreConsentStatus({
   const fmt = (iso: string): string =>
     new Date(iso).toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
+  const includesKb = labels.some((n) => n.replace(/\s+/g, '') === 'KB손해보험')
+
+  // KB 승인 확인 뒤 고객등록 진행 요청 — 확인 모달 1회 → register_requested_at 기록.
+  const requestPostFaxRegister = async (): Promise<void> => {
+    if (busy) return
+    const confirmed = window.confirm(
+      [
+        'KB 팩스 승인을 확인하셨나요?',
+        '',
+        '동의서 팩스는 다시 보내지 않고, PC 워커가 KB 고객등록 화면에 고객정보만 채웁니다.',
+        '최종 [등록/제출] 전에는 PC 워커(cmd 창)에서 Enter 로 한 번 더 확인합니다.',
+        '',
+        `고객: ${reg.customerName || '(고객)'}`,
+        '이미 KB에 등록된 고객이면 다시 진행하지 마세요.',
+        '',
+        '[KB 승인됨 · 고객등록 진행] — 지금 요청할까요?'
+      ].join('\n')
+    )
+    if (!confirmed) return
+    setBusy(true)
+    setRequestError(null)
+    const res = await requestRegistrationAfterFax(reg.id)
+    setBusy(false)
+    if (!res.ok) setRequestError(res.error ?? '고객등록 진행 요청을 저장하지 못했습니다.')
+    await reload()
+  }
+
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
       {status === undefined ? (
@@ -51,9 +87,33 @@ export default function KbPreConsentStatus({
       ) : status === null ? (
         <span className="font-semibold text-[#92400e]">{label} 서명 상태를 불러오지 못했습니다. 새로고침해 주세요.</span>
       ) : status.faxedAt ? (
-        <span className="rounded-full bg-[#e0f2fe] px-2.5 py-1 font-bold text-[#075985]">
-          ✓ {isBatch ? '동의서 팩스 접수' : `${labels[0]} 동의서 팩스 접수`} · 승인 대기 · {fmt(status.faxedAt)}
-        </span>
+        <>
+          <span className="rounded-full bg-[#e0f2fe] px-2.5 py-1 font-bold text-[#075985]">
+            ✓ {isBatch ? '동의서 팩스 접수' : `${labels[0]} 동의서 팩스 접수`} · 승인 대기 · {fmt(status.faxedAt)}
+          </span>
+          {status.registerRequestedAt ? (
+            <>
+              <span className="rounded-full bg-[#ede9fe] px-2.5 py-1 font-bold text-[#5b21b6]">
+                ⏳ 고객등록 진행 대기 중 · {fmt(status.registerRequestedAt)}
+              </span>
+              <span className="text-[#475569]">PC 워커가 KB 고객정보를 채운 뒤 Enter 확인을 기다립니다.</span>
+            </>
+          ) : allowPostFaxRegister && includesKb ? (
+            <button
+              type="button"
+              onClick={() => void requestPostFaxRegister()}
+              disabled={busy}
+              className="rounded-lg bg-[#1b64da] px-3 py-2 font-bold text-white hover:bg-[#1557c0] disabled:opacity-60"
+            >
+              {busy ? '요청 저장 중…' : 'KB 승인됨 · 고객등록 진행'}
+            </button>
+          ) : null}
+          {requestError ? (
+            <span role="alert" className="w-full font-semibold text-[#be123c]">
+              {requestError}
+            </span>
+          ) : null}
+        </>
       ) : status.signedAt && !isSignedToday(status.signedAt) ? (
         <span className="rounded-lg bg-[#fef3c7] px-2.5 py-1.5 font-bold text-[#92400e]">
           ⚠ {label} 다시 서명 필요 · {fmt(status.signedAt)} 서명은 날짜가 지났습니다. 대표·총무가 [서명 지우고 다시 받기]를 누르면 다시

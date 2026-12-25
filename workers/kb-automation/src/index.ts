@@ -18,6 +18,7 @@ import {
 import {
   dryRunOnlyMessage,
   isLiveRunBlocked,
+  isRegisterOnlyRun,
   KbFlowInvalidError,
   KbFlowMissingError,
   loadRegistrationFlow,
@@ -53,21 +54,28 @@ import { createWorkerLease, type WorkerLease } from './workerLease'
  * 으로 KB손해보험 1항목 자동 합성 — 하위 호환).
  * `autoFax` 기본값은 false · KB_FAX_MODE 기본값은 none — 신규 보험사는 동의서 PDF 파일 저장까지.
  *
- * 실행: node dist/index.js --watch | --once [--dry-run] [--verbose]
+ * 실행: node dist/index.js --watch | --once [--dry-run] [--register-only] [--verbose]
+ *
+ * --register-only (또는 kb-flow.json 의 "registerOnly": true) — 팩스 승인 뒤 고객등록만:
+ *   동의서 PDF·팩스 발송을 생략하고 login → otp → openCustomerRegister → fillCustomer →
+ *   (사람 확인 Enter — REGISTER_CONFIRM_BEFORE_SUBMIT=true 기본) → submit 만 실행한다.
+ *   SJ 앱에서 [KB 승인됨 · 고객등록 진행] 을 눌러 register_requested_at 이 기록된 요청만 진행한다.
  */
 
 interface CliArgs {
   mode: 'watch' | 'once'
   dryRunFlag: boolean
+  registerOnlyFlag: boolean
   verbose: boolean
 }
 
 function parseCliArgs(argv: string[]): CliArgs {
   const dryRunFlag = argv.includes('--dry-run')
+  const registerOnlyFlag = argv.includes('--register-only')
   const verbose = argv.includes('--verbose') || argv.includes('-v')
   const once = argv.includes('--once')
   const watch = argv.includes('--watch')
-  return { mode: once && !watch ? 'once' : 'watch', dryRunFlag, verbose }
+  return { mode: once && !watch ? 'once' : 'watch', dryRunFlag, registerOnlyFlag, verbose }
 }
 
 function timestampForFile(d = new Date()): string {
@@ -105,6 +113,8 @@ interface WorkerContext {
   queue: EnfaxQueueGateway
   /** 이번 실행에서 돌릴 활성 보험사 + 로드한 flow */
   targets: RunnableInsurer[]
+  /** 최종 제출 직전 사람 확인 — 기본은 cmd 창에서 Enter 대기. 테스트에서 바꿔 끼운다. */
+  confirmSubmit?: () => Promise<boolean>
 }
 
 /** SjClient 의 대기열 함수를 enfaxQueueWorker 가 쓰는 입구로 묶는다. */
@@ -125,6 +135,8 @@ interface ProcessSummary {
   insurerName: string
   target: string
   autoFax: boolean
+  /** 팩스 승인 후 고객등록만(registerOnly) 실행이었는지 */
+  registerOnly?: boolean
   /** 표시용 FAX (KB 공개 동의서 인쇄값이 아니면 null) */
   faxTarget: string | null
   registrationId: string
@@ -144,6 +156,7 @@ interface ProcessSummary {
   submitSkipped: boolean
   faxStatus:
     | 'skipped_dry_run'
+    | 'skipped_register_only'
     | 'skipped_auto_fax_off'
     | 'skipped_mode_none'
     | 'skipped_no_fax_target'
@@ -164,15 +177,15 @@ function automationTagFor(insurer: Pick<InsurerRuntimeConfig, 'key' | 'name'>): 
   return registrationInsurerTag(insurer.key) || insurer.name
 }
 
-function compositeKey(insurerKey: string, registrationId: string): string {
-  return `${insurerKey}:${registrationId}`
+function compositeKey(insurerKey: string, registrationId: string, phase: 'consent' | 'register' = 'consent'): string {
+  return `${insurerKey}:${registrationId}:${phase}`
 }
 
 async function processRegistration(
   ctx: WorkerContext,
   runnable: RunnableInsurer,
   reg: KbRegistration,
-  consent: PreConsent,
+  lookup: PreConsentLookup,
   writeSummary: (s: ProcessSummary) => void
 ): Promise<void> {
   const { cfg, logger, sj } = ctx
@@ -180,6 +193,9 @@ async function processRegistration(
   const tag = automationTagFor(insurer)
   const displayFax = displayFaxFor(insurer)
   const slots = insurer.slots ?? []
+  // register_only → 팩스 승인 뒤 [고객등록 진행] 이 눌린 요청: 동의서 PDF·팩스 발송을 생략하고 고객등록만 실행
+  const registerOnly = lookup.status === 'register_only'
+  const consent: PreConsent | null = lookup.status === 'ok' ? lookup.consent : null
   const summary: ProcessSummary = {
     at: new Date().toISOString(),
     dryRun: cfg.dryRun,
@@ -187,6 +203,7 @@ async function processRegistration(
     insurerName: insurer.name,
     target: insurer.target,
     autoFax: insurer.autoFax,
+    registerOnly,
     faxTarget: displayFax || null,
     registrationId: reg.id,
     stepsDone: [],
@@ -195,11 +212,11 @@ async function processRegistration(
     notFoundSelectors: [],
     submitted: false,
     submitSkipped: false,
-    faxStatus: cfg.dryRun ? 'skipped_dry_run' : 'not_attempted'
+    faxStatus: cfg.dryRun ? 'skipped_dry_run' : registerOnly ? 'skipped_register_only' : 'not_attempted'
   }
 
   logger.info(
-    `[${insurer.name}] 고객등록 처리 시작 — 등록ID ${reg.id} · 고객 ${maskName(reg.customerName)} · 대상 ${insurer.target} · autoFax ${insurer.autoFax ? 'ON' : 'OFF'} · 팩스모드 ${cfg.faxMode}`
+    `[${insurer.name}] ${registerOnly ? '고객등록만(registerOnly) 처리 시작' : '고객등록 처리 시작'} — 등록ID ${reg.id} · 고객 ${maskName(reg.customerName)} · 대상 ${insurer.target} · autoFax ${insurer.autoFax ? 'ON' : 'OFF'} · 팩스모드 ${cfg.faxMode}`
   )
 
   const rrnDigits = String(reg.customer?.rrn ?? '').replace(/\D/g, '')
@@ -211,7 +228,7 @@ async function processRegistration(
   let stampedPath: string | null = null
 
   try {
-    if (slots.length === 0) {
+    if (!registerOnly && slots.length === 0) {
       throw new Error(`${insurer.name} 양식 슬롯이 없습니다. insurers.config.json 의 slots 또는 slotsPath 를 지정해 주세요.`)
     }
     const session = await runRegistrationSession({
@@ -219,6 +236,8 @@ async function processRegistration(
       flow,
       flowFileName,
       config: cfg,
+      registerOnly,
+      confirmSubmit: ctx.confirmSubmit,
       customer: {
         name: reg.customerName || reg.customer?.name || '',
         rrn: reg.customer?.rrn,
@@ -233,51 +252,55 @@ async function processRegistration(
         const r = await sj.waitForFreshOtp({ sinceIso, timeoutMs: cfg.otpTimeoutMs, insurer: insurer.name })
         return r ? r.code : null
       },
-      beforeSubmit: async (rawPdfPath: string) => {
-        // 처리하는 동안 자정을 넘기면 동의서 발급일과 서명한 날이 달라진다.
-        if (!isSignedToday(consent.signedAt)) {
-          throw new Error('처리하는 동안 날짜가 바뀌었습니다. SJ 앱에서 [서명 지우고 다시 받기]로 다시 서명받은 뒤 워커를 다시 켜 주세요.')
-        }
-        // 최종 제출 전에 보험사 슬롯을 채운 동의서 PDF 를 먼저 만들어 검증한다.
-        const outName = `${insurer.name}고객등록동의서_${sanitizeFilenamePart(reg.customerName)}_${timestampForFile()}${cfg.dryRun ? '_DRYRUN' : ''}.pdf`
-        stampedPath = join(cfg.outDir, outName)
-        const stamp = await stampConsentPdfFile(rawPdfPath, stampedPath, {
-          slots,
-          // 고객이 서명한 날짜·동의한 항목·본인 서명만 넣는다.
-          date: new Date(consent.signedAt),
-          agreedItems: consent.agreedItems,
-          signerName: consent.signerName,
-          signaturePng: new Uint8Array(Buffer.from(consent.signatureDataUrl.split(',')[1], 'base64')),
-          customer: {
-            name: reg.customerName || reg.customer?.name,
-            rrn: reg.customer?.rrn,
-            phone: reg.customer?.phone,
-            address: reg.customer?.address,
-            email: reg.customer?.email,
-            birthDate: reg.customer?.birthDate
-          },
-          fontPath: cfg.fontPath
-        })
-        summary.pdfPath = stampedPath
-        summary.stamp = {
-          outputPath: stampedPath,
-          pageCount: stamp.pageCount,
-          counts: stamp.counts,
-          dateValues: stamp.dateValues,
-          signatureIncluded: stamp.signatureIncluded
-        }
-        logger.info(
-          `[${insurer.name}] 동의서 자동 채움 완료 — ${stamp.pageCount}쪽 · V체크 ${stamp.counts.check}곳 · 작성일 ` +
-            `${stamp.dateValues.registrationYYYY}/${stamp.dateValues.registrationMM}/${stamp.dateValues.registrationDD} · ` +
-            `서명 ${stamp.counts.signature}곳${stamp.signatureIncluded ? '' : '(없음)'} → ${stampedPath}`
-        )
-        if (stamp.warning) logger.warn(stamp.warning)
-        if (!cfg.dryRun && !(await ctx.lease.confirm())) {
-          logger.warn(`[${insurer.name}] 다른 PC 가 이어받아 최종 제출을 하지 않습니다.`)
-          return false
-        }
-        return true
-      }
+      // registerOnly — 동의서 PDF 가 없으니 채움·검증(beforeSubmit)도 거치지 않는다.
+      beforeSubmit: registerOnly
+        ? undefined
+        : async (rawPdfPath: string) => {
+            if (!consent) throw new Error('고객 서명이 없어 동의서를 채울 수 없습니다.')
+            // 처리하는 동안 자정을 넘기면 동의서 발급일과 서명한 날이 달라진다.
+            if (!isSignedToday(consent.signedAt)) {
+              throw new Error('처리하는 동안 날짜가 바뀌었습니다. SJ 앱에서 [서명 지우고 다시 받기]로 다시 서명받은 뒤 워커를 다시 켜 주세요.')
+            }
+            // 최종 제출 전에 보험사 슬롯을 채운 동의서 PDF 를 먼저 만들어 검증한다.
+            const outName = `${insurer.name}고객등록동의서_${sanitizeFilenamePart(reg.customerName)}_${timestampForFile()}${cfg.dryRun ? '_DRYRUN' : ''}.pdf`
+            stampedPath = join(cfg.outDir, outName)
+            const stamp = await stampConsentPdfFile(rawPdfPath, stampedPath, {
+              slots,
+              // 고객이 서명한 날짜·동의한 항목·본인 서명만 넣는다.
+              date: new Date(consent.signedAt),
+              agreedItems: consent.agreedItems,
+              signerName: consent.signerName,
+              signaturePng: new Uint8Array(Buffer.from(consent.signatureDataUrl.split(',')[1], 'base64')),
+              customer: {
+                name: reg.customerName || reg.customer?.name,
+                rrn: reg.customer?.rrn,
+                phone: reg.customer?.phone,
+                address: reg.customer?.address,
+                email: reg.customer?.email,
+                birthDate: reg.customer?.birthDate
+              },
+              fontPath: cfg.fontPath
+            })
+            summary.pdfPath = stampedPath
+            summary.stamp = {
+              outputPath: stampedPath,
+              pageCount: stamp.pageCount,
+              counts: stamp.counts,
+              dateValues: stamp.dateValues,
+              signatureIncluded: stamp.signatureIncluded
+            }
+            logger.info(
+              `[${insurer.name}] 동의서 자동 채움 완료 — ${stamp.pageCount}쪽 · V체크 ${stamp.counts.check}곳 · 작성일 ` +
+                `${stamp.dateValues.registrationYYYY}/${stamp.dateValues.registrationMM}/${stamp.dateValues.registrationDD} · ` +
+                `서명 ${stamp.counts.signature}곳${stamp.signatureIncluded ? '' : '(없음)'} → ${stampedPath}`
+            )
+            if (stamp.warning) logger.warn(stamp.warning)
+            if (!cfg.dryRun && !(await ctx.lease.confirm())) {
+              logger.warn(`[${insurer.name}] 다른 PC 가 이어받아 최종 제출을 하지 않습니다.`)
+              return false
+            }
+            return true
+          }
     })
 
     summary.stepsDone = session.stepsDone
@@ -289,10 +312,40 @@ async function processRegistration(
 
     if (cfg.dryRun) {
       logger.info(
-        `[DRY_RUN] 종료 — ${session.consentOnly ? '' : `${insurer.name} 최종 제출 건너뜀 · `}` +
+        `[DRY_RUN] 종료 — ${registerOnly ? '고객등록만(registerOnly) · ' : session.consentOnly ? '' : `${insurer.name} 최종 제출 건너뜀 · `}` +
           `팩스 발송 건너뜀(autoFax ${insurer.autoFax ? 'ON' : 'OFF'} · 팩스모드 ${cfg.faxMode} · 대상 ${insurer.target}${displayFax ? ` → ${displayFax}` : ''}) · 상태 변경 안 함. ` +
           `생성된 PDF: ${stampedPath ?? '없음'}`
       )
+      writeSummary(summary)
+      return
+    }
+
+    // ── 팩스 승인 후 고객등록만(registerOnly) 끝 — 제출 성공이면 완료 처리, 아니면 메모만 남기고 상태 유지 ──
+    if (registerOnly) {
+      if (!session.submitted) {
+        const why = `${insurer.name} 고객등록 최종 제출이 완료되지 않았습니다 — 상태를 바꾸지 않았습니다.`
+        logger.warn(`[${insurer.name}] ${why}`)
+        await sj.markRegistrationNote(reg.id, `[${tag}자동화] ${why}`).catch(() => undefined)
+        writeSummary(summary)
+        return
+      }
+      const done = await sj
+        .markRegistrationDone(
+          reg,
+          `[${tag}자동화] ${insurer.name} 고객등록 완료 — 동의서 팩스 승인 후 고객등록만 진행(registerOnly)`,
+          insurer.key
+        )
+        .catch((): MarkResult => ({ ok: false, error: '완료 처리 실패' }))
+      summary.rowDone = done.rowDone
+      if (!done.ok) {
+        logger.error(`[${insurer.name}] 완료 처리 실패: ${maskSensitive(done.error ?? '알 수 없는 오류')}`)
+      } else if (done.rowDone === false) {
+        logger.info(
+          `[${insurer.name}] 이 요청에는 다른 보험사(${(done.otherInsurers ?? []).join(', ')})가 함께 있어 전체 완료 처리 대신 메모만 남겼습니다.`
+        )
+      } else {
+        logger.info(`[${insurer.name}] SJ-OS 고객등록 완료 처리 완료 (고객 보험사 반영 + 상태 done)`)
+      }
       writeSummary(summary)
       return
     }
@@ -487,33 +540,40 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       logger.info(`${insurer.name} 고객등록 대기 없음`)
       continue
     }
-    const fresh = regs.filter((r) => !seen.has(compositeKey(insurer.key, r.id)))
+    const fresh = regs.filter(
+      (r) => !seen.has(compositeKey(insurer.key, r.id, r.registerRequestedAt ? 'register' : 'consent'))
+    )
     if (fresh.length === 0) {
       logger.debug(`[${insurer.name}] 대기 ${regs.length}건은 이번 세션에서 이미 처리(또는 시도)했습니다.`)
       continue
     }
+    const registerOnlyRun = isRegisterOnlyRun(runnable.flow, cfg.registerOnly)
 
     for (const reg of fresh) {
-      const ck = compositeKey(insurer.key, reg.id)
+      // 팩스 승인 뒤 [고객등록 진행] 이 눌린 요청(register_requested_at)은 앞서 동의서 단계를 처리했어도 다시 집는다.
+      const ck = compositeKey(insurer.key, reg.id, reg.registerRequestedAt ? 'register' : 'consent')
       let lookup: PreConsentLookup
       try {
         lookup = await sj.fetchPreConsent(reg, insurer.key)
       } catch (e) {
         lookup = { status: 'invalid', reason: e instanceof Error ? e.message : String(e) }
       }
-      if (lookup.status !== 'ok') {
-        // 서명이 들어올 때까지 보험사 포털에 접속하지 않는다. 같은 이유는 한 번만 알린다.
-        const reason = maskSensitive(consentHoldReason(lookup, insurer.name) ?? '')
-        if (held.get(ck) !== reason) {
-          logger.info(`${insurer.name} · ${maskName(reg.customerName)} · 등록ID ${reg.id} — ${reason}`)
+      // consent_faxed_at 이 있어도 register_requested_at 이 있으면 'register_only' 로 진행한다.
+      // (없으면 'faxed' 로 보류 · registerOnly 실행 중에는 서명만 받은 요청('ok')도 보류)
+      const reason = consentHoldReason(lookup, insurer.name, { registerOnly: registerOnlyRun })
+      if (reason) {
+        // 아직 진행할 수 없으면 보험사 포털에 접속하지 않는다. 같은 이유는 한 번만 알린다.
+        const masked = maskSensitive(reason)
+        if (held.get(ck) !== masked) {
+          logger.info(`${insurer.name} · ${maskName(reg.customerName)} · 등록ID ${reg.id} — ${masked}`)
         }
-        held.set(ck, reason)
+        held.set(ck, masked)
         continue
       }
       if (!(await ctx.lease.begin())) return hadError ? 1 : 0
       seen.add(ck)
       try {
-        await processRegistration(ctx, runnable, reg, lookup.consent, writeSummaryFor)
+        await processRegistration(ctx, runnable, reg, lookup, writeSummaryFor)
       } finally {
         await ctx.lease.end()
       }
@@ -545,7 +605,7 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
   loadDotEnvFile(join(baseDir, '.env'))
   let cfg: WorkerConfig
   try {
-    cfg = loadConfig(process.env, { baseDir, forceDryRun: args.dryRunFlag })
+    cfg = loadConfig(process.env, { baseDir, forceDryRun: args.dryRunFlag, registerOnly: args.registerOnlyFlag })
   } catch (e) {
     const msg = e instanceof InsurersConfigInvalidError || e instanceof Error ? e.message : String(e)
     console.error(`[KB] 설정 오류: ${msg}`)
@@ -572,6 +632,9 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
 
   logger.info('보험사 고객등록 자동화 워커 시작 — ' + describeConfig(cfg))
   if (cfg.dryRun) logger.info('안전 스위치 DRY_RUN=true — 실제 제출·팩스·상태변경은 절대 하지 않습니다.')
+  if (args.registerOnlyFlag || cfg.registerOnly) {
+    logger.info('고객등록만(registerOnly) 실행 — 동의서 PDF·팩스 발송을 생략합니다. [KB 승인됨 · 고객등록 진행]이 눌린 요청만 처리합니다.')
+  }
 
   const enabled = enabledInsurers(cfg.insurers)
   if (enabled.length === 0) {
@@ -602,7 +665,7 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
       logger.error(`[${insurer.name}] ${dryRunOnlyMessage(flowFileName)}`)
       continue
     }
-    if (!insurer.slots || insurer.slots.length === 0) {
+    if (!isRegisterOnlyRun(flow, cfg.registerOnly) && (!insurer.slots || insurer.slots.length === 0)) {
       logger.error(
         `[${insurer.name}] 양식 슬롯이 없습니다 — insurers.config.json 에 slots(배열) 또는 slotsPath(JSON 파일)를 지정해 주세요.`
       )
@@ -724,7 +787,7 @@ async function main(): Promise<void> {
   }
 }
 
-if (require.main === module) {
+if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
   main().catch((e) => {
     console.error(`[KB] 치명 오류: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
     process.exitCode = 1
