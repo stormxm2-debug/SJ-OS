@@ -55,10 +55,60 @@ export function carrierLabelOf(v: string): string {
   return HYPHEN_CARRIERS.find((c) => c.v === v)?.label ?? ''
 }
 
-/** 보안문자 이미지 — 하이픈이 준 data:image/...;base64 URI만 화면에 싣는다. */
+/** 보안문자 이미지(base64 data URL) 최대 길이 — 응답·요청 남용 차단(엣지 규칙과 같은 값). */
+export const HYPHEN_CAPTCHA_MAX_LEN = 120_000
+const HYPHEN_CAPTCHA_DATA_URI_RE = /^data:image\/(png|jpe?g|gif|bmp|webp);base64,/i
+
+/** base64 정리 — 이스케이프된 슬래시(\/)·줄바꿈·공백 제거, URL-safe(-_)를 표준(+/)로, 빠진 패딩(=) 채움. 형식이 깨졌으면 ''. */
+function normalizeCaptchaBase64(raw: string): string {
+  let b = raw.replace(/\\\//g, '/').replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/')
+  if (!b || !/^[A-Za-z0-9+/]+={0,2}$/.test(b)) return ''
+  b = b.replace(/=+$/, '')
+  const mod = b.length % 4
+  if (mod === 1) return ''
+  if (mod) b += '='.repeat(4 - mod)
+  return b
+}
+
+/** 접두어 없는 base64 의 첫 바이트를 풀어 실제 이미지 형식을 알아낸다(못 알아내면 ''). */
+function detectCaptchaImageMime(b64: string): string {
+  let head = ''
+  try {
+    head = atob(b64.slice(0, 16))
+  } catch {
+    return ''
+  }
+  if (head.length >= 8 && head.charCodeAt(0) === 0x89 && head.slice(1, 4) === 'PNG' && head.slice(4, 8) === '\r\n\x1a\n') return 'png'
+  if (head.length >= 3 && head.charCodeAt(0) === 0xff && head.charCodeAt(1) === 0xd8 && head.charCodeAt(2) === 0xff) return 'jpeg'
+  if (head.length >= 6 && /^GIF8[79]a$/.test(head.slice(0, 6))) return 'gif'
+  if (head.length >= 12 && head.slice(0, 4) === 'RIFF' && head.slice(8, 12) === 'WEBP') return 'webp'
+  if (head.length >= 2 && head.slice(0, 2) === 'BM') return 'bmp'
+  return ''
+}
+
+/**
+ * 보안문자 이미지 — 화면에 싣는 data:image/...;base64 URL 로만 정규화한다(엣지 규칙과 같은 규칙).
+ *  - 외부 URL(http/https) · javascript: · SVG · HTML/텍스트는 거부한다.
+ *  - 원본 base64(매직 바이트로 PNG/JPEG/GIF/WebP/BMP 판별), 잘못 붙은 MIME, 줄바꿈·URL-safe(-_)·빠진 패딩을 바로잡는다.
+ */
 export function safeCaptchaImage(v: string): string {
-  const s = String(v ?? '').trim()
-  return /^data:image\/(png|jpeg|gif|bmp|webp);base64,[A-Za-z0-9+/=]+$/.test(s) ? s : ''
+  const raw = String(v ?? '').trim()
+  if (!raw || raw.length > HYPHEN_CAPTCHA_MAX_LEN) return ''
+  const uri = HYPHEN_CAPTCHA_DATA_URI_RE.exec(raw)
+  if (uri) {
+    const declared = uri[1].toLowerCase() === 'jpg' ? 'jpeg' : uri[1].toLowerCase()
+    const b64 = normalizeCaptchaBase64(raw.slice(uri[0].length))
+    if (!b64) return ''
+    return `data:image/${detectCaptchaImageMime(b64) || declared};base64,${b64}`
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return ''
+  if (/^(?:<!doctype|<html|<[a-z][\s\S]*>|\{[\s\S]*\}|\[[\s\S]*\])/i.test(raw)) return ''
+  const b64 = normalizeCaptchaBase64(raw)
+  if (!b64) return ''
+  const detected = detectCaptchaImageMime(b64)
+  if (detected) return `data:image/${detected};base64,${b64}`
+  if (b64.length >= 100) return `data:image/png;base64,${b64}`
+  return ''
 }
 
 export const HYPHEN_STEPS = [
