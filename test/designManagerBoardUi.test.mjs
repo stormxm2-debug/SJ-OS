@@ -371,7 +371,7 @@ test('보안문자 단계: captcha_img(data URL) 를 img 로 그리고 숫자 �
     initialPayoutOpen: true,
     initialRecovery: { action: 'find_id', stage: 'captcha' }
   })
-  assert.ok(noImg.includes('보안문자 이미지를 받지 못했습니다'))
+  assert.ok(noImg.includes('보안문자 이미지를 불러오지 못했습니다. 다시 요청해 주세요.'))
 })
 
 test('인증번호 단계: 인증번호 입력 + 받을 곳(휴대폰 문자/이메일) — 비밀번호 찾기는 아이디·임시비밀번호 안내', () => {

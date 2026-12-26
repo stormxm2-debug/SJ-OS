@@ -1329,7 +1329,7 @@ export default function DesignManagerBoard({
                       />
                     ) : (
                       <p className="mt-2 text-[11.5px] font-semibold text-[#92400e]">
-                        보안문자 이미지를 받지 못했습니다. [정보 다시 입력]으로 다시 시도해 주세요.
+                        보안문자 이미지를 불러오지 못했습니다. 다시 요청해 주세요.
                       </p>
                     )}
                     <div className="mt-2 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
