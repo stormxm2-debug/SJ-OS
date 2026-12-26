@@ -564,16 +564,16 @@ export default function DesignManagerBoard({
 
   return (
     <section
-      className="mt-3 min-w-0 max-w-full space-y-3 rounded-[22px] text-[#0e1e3a]"
+      className="mt-2 min-w-0 max-w-full space-y-3 rounded-[22px] text-[#0e1e3a] sm:mt-3"
       aria-label="AI 설계매니저 1단계 한 화면 상담판"
       data-testid="dm-board"
     >
-      {/* ── 헤더 ── */}
+      {/* ── 헤더 — 390px에서는 배지+제목 한 줄만. 중복 건수는 히어로에 이미 있어 모바일에선 숨긴다 ── */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="rounded-full bg-[#2272eb] px-2.5 py-1 text-[11px] font-black text-white">C안 · AI 설계매니저 1단계</span>
-        <h3 className="text-[19px] font-black tracking-[-0.01em] text-[#0e1e3a]">한 화면 상담판</h3>
+        <span className="shrink-0 whitespace-nowrap rounded-full bg-[#2272eb] px-2 py-0.5 text-[10.5px] font-black leading-tight text-white sm:px-2.5 sm:py-1 sm:text-[11px]">C안 · AI 설계매니저 1단계</span>
+        <h3 className="whitespace-nowrap text-[17px] font-black leading-tight tracking-[-0.01em] text-[#0e1e3a] sm:text-[19px]">한 화면 상담판</h3>
         <span className="hidden text-[12.5px] font-semibold text-[#64748b] sm:inline">A + B 하이브리드 · FC·고객 한 화면</span>
-        <span className="ml-auto text-[12px] font-bold text-[#64748b]" data-testid="dm-source-count">
+        <span className="hidden min-w-0 truncate text-[12px] font-bold text-[#64748b] sm:ml-auto sm:inline" data-testid="dm-source-count">
           {customerName ? `${customerName} · ` : ''}진료기록 {board.summary.totalRecords}건
           {board.summary.undatedCount > 0 ? ` · 날짜 미확인 ${board.summary.undatedCount}건` : ''}
         </span>
