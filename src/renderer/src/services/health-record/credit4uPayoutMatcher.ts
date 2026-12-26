@@ -14,6 +14,24 @@ export const CREDIT4U_NEAR_WINDOW_DAYS = 3
 
 /** 화면 상단·안내용 — 실손형만 대조됨을 명시. */
 export const CREDIT4U_ONLY_NOTICE = '실손형 보장 지급내역만 대조되며, 수술비·진단비·일당 등 정액형은 별도 확인이 필요합니다.'
+/** 지급 확정 아님 안내 — 실손 지급 대조 결과 화면에 반드시 함께 보여 준다(2026-12-26 5팀 판정 2순위). */
+export const CREDIT4U_PAYOUT_DISCLAIMER = '지급 여부는 보험사 심사 기준이며 매칭 결과는 지급 확정이 아닙니다.'
+/** 대조·조회 실패 시 1줄 대체 행동 — 보험사 앱 직접 확인 전환 + 담당자 인계. 긴 수동 안내문 대신 이것만 보여 준다. */
+export const CREDIT4U_MANUAL_FALLBACK = '보험사 앱에서 직접 지급내역을 확인하고, 확인 결과를 담당자에게 인계하세요.'
+
+/**
+ * 오류 배너 문구 안전 정리 — 아이디·비밀번호 같은 계정 정보가 섞여 오면 '***' 로 가리고,
+ * 너무 길면 200자로 줄여 배너에 그대로 쏟지 않는다(민감 계정 정보 노출·장문 안내 방지).
+ */
+export function safeCredit4uErrorMessage(message: string, secrets?: (string | null | undefined)[]): string {
+  let out = String(message ?? '')
+  for (const s of secrets ?? []) {
+    const v = String(s ?? '')
+    if (v.length >= 2) out = out.split(v).join('***')
+  }
+  out = out.replace(/\s+/g, ' ').trim()
+  return out.length > 200 ? `${out.slice(0, 200)}…` : out
+}
 /** 정액형(수술비·진단비·일당)은 이 대조에 포함되지 않는다. */
 export const CREDIT4U_FIXED_BENEFIT_LABEL = '정액 별도 확인'
 export const CREDIT4U_FIXED_BENEFIT_NOTE = '수술·입원 기록 — 수술비·진단비·입원일당 등 정액형은 별도 확인이 필요합니다.'

@@ -119,6 +119,27 @@ test('용량 가드 — 7MB대 PDF 는 발송 전에 큰 파일을 지목해 막
   assert.match(res.error, /용량/)
 })
 
+test('발송 전 팩스번호 재확인 가드 — 끝 4자리가 없으면 서버를 부르지 않고 막는다', async () => {
+  const pdf = { name: '동의서.pdf', size: 1000, type: 'application/pdf' }
+  const res = await createAndSendFax({
+    files: [pdf],
+    targets: [{ insurer: '삼성화재', fileIndexes: [0] }],
+    consent: true
+  })
+  assert.equal(res.ok, false)
+  assert.equal(res.code, 'FAX_CONFIRM_REQUIRED')
+  assert.match(res.error, /끝 4자리/)
+  // 4자리가 아니어도 막는다
+  const short = await createAndSendFax({
+    files: [pdf],
+    targets: [{ insurer: '삼성화재', fileIndexes: [0] }],
+    consent: true,
+    confirmFaxLast4: '12'
+  })
+  assert.equal(short.ok, false)
+  assert.equal(short.code, 'FAX_CONFIRM_REQUIRED')
+})
+
 test('발송 대상이 비면 거부한다', async () => {
   const res = await createAndSendFax({
     files: [{ name: '진단서.pdf', size: 1000, type: 'application/pdf' }],

@@ -19,7 +19,24 @@ import {
   sanitizeFilenamePart,
   saveClaimPdf
 } from '@renderer/services/insurance-claim/claimPdfBundle'
-import { createAndSendFax } from '@renderer/services/insurance-claim/claimFaxService'
+import {
+  createAndSendFax,
+  listMyFaxSubmissions,
+  markFaxReceiptConfirmed,
+  type FaxSubmissionSummary,
+  type FaxTargetStatus
+} from '@renderer/services/insurance-claim/claimFaxService'
+import {
+  CLAIM_FAX_RECEIPT_CHECKBOX_LABEL,
+  CLAIM_FAX_STAGE_LABEL,
+  CLAIM_FAX_STAGE_NOTE,
+  CLAIM_FAX_STATUS_LABEL,
+  CLAIM_FAX_UNKNOWN_BLOCK_MESSAGE,
+  blocksResendUntilReceiptCheck,
+  claimFaxTargetDetail,
+  faxConfirmLast4Matches,
+  faxLast4
+} from '@shared/insurance/claimFaxStatus'
 import {
   buildRegistrationConsentPdf,
   buildRegistrationConsentValuesForSlots
@@ -98,6 +115,14 @@ export default function KbRegistrationConsentPanel({
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [preConsent, setPreConsent] = useState<PreConsent | null>(null)
   const [preConsentNotice, setPreConsentNotice] = useState<string | null>(null)
+  // 팩스 안전 가드 — 발송 전 번호 재확인(끝 4자리) · 최근 발송 상태(결과불명 잠금) · 총무 수신 확인 체크
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [confirmLast4, setConfirmLast4] = useState('')
+  const [lastSend, setLastSend] = useState<FaxSubmissionSummary | null>(null)
+  // 결과불명 응답(시간초과·네트워크 오류)을 받은 직후에는 서버 행 갱신을 기다리지 않고 바로 잠근다.
+  const [unknownHold, setUnknownHold] = useState(false)
+  const [receiptBusy, setReceiptBusy] = useState(false)
+  const [receiptNote, setReceiptNote] = useState<string | null>(null)
 
   const checkCount = current?.checkCount ?? 0
   const insurerCount = insurers.length
@@ -113,6 +138,24 @@ export default function KbRegistrationConsentPanel({
   }, [registrationId, customerName, insurerCount])
   useEffect(() => void reloadPreConsent(), [reloadPreConsent, reg])
 
+  // 이 고객·보험사의 최근 동의서 팩스 제출을 찾아 발송 상태(결과불명 잠금 포함)를 보여 준다.
+  const lookupInsurer = current?.name ?? ''
+  const lookupTarget = current?.target || REGISTRATION_CONSENT_KB_TARGET
+  const refreshLastSend = useCallback(async (): Promise<void> => {
+    if (!lookupTarget || !customerName) return
+    const res = await listMyFaxSubmissions(10)
+    if (!res.configured) return
+    const note = `${lookupInsurer} 고객등록 동의서`
+    const hit = res.items.find(
+      (it) =>
+        it.note === note &&
+        it.customerName === customerName &&
+        it.targets.some((t) => t.insurer === lookupTarget)
+    )
+    setLastSend(hit ?? null)
+  }, [lookupTarget, customerName, lookupInsurer])
+  useEffect(() => void refreshLastSend(), [refreshLastSend, reg])
+
   if (!current) return null
 
   const insurerLabel = current.name
@@ -121,6 +164,12 @@ export default function KbRegistrationConsentPanel({
   const faxConfirmed = current.faxConfirmed && Boolean(fax)
   const pages = current.pages
   const canRecall = insurers.length > 1
+  // 최근 발송 상태 — 결과불명인데 총무 수신 확인이 없으면 재발송·PDF 대체 발송을 막는다.
+  const targetStatuses: FaxTargetStatus[] = (lastSend?.targets ?? []).filter((t) => t.insurer === target)
+  const latestTarget: FaxTargetStatus | null = targetStatuses.length ? targetStatuses[targetStatuses.length - 1] : null
+  const blockedTargets = targetStatuses.filter((t) => blocksResendUntilReceiptCheck(t))
+  const blockedByUnknown = blockedTargets.length > 0 || unknownHold
+  const receiptCheckedUnknown = targetStatuses.some((t) => t.status === 'unknown' && Boolean(t.receiptConfirmedAt))
 
   const pickInsurer = (key: string): void => {
     if (busy || key === current.key) return
@@ -235,18 +284,15 @@ export default function KbRegistrationConsentPanel({
       setMessage({ tone: 'error', text: `먼저 ${insurerLabel} 고객등록 동의서 PDF를 올려주세요.` })
       return
     }
-    const confirmed = window.confirm(
-      [
-        `${insurerLabel} 고객등록 동의서(${pages}쪽)를 ${fax}으로 팩스 발송합니다.`,
-        '',
-        `고객: ${customerName || '(고객)'}`,
-        `동의함 체크: ${consentSummary}`,
-        `서명: ${hasSignature ? '포함' : '비어 있음'}`,
-        '',
-        '발송 후에는 취소할 수 없습니다. 보내시겠어요?'
-      ].join('\n')
-    )
-    if (!confirmed) return
+    if (blockedByUnknown) {
+      setMessage({ tone: 'error', text: CLAIM_FAX_UNKNOWN_BLOCK_MESSAGE })
+      return
+    }
+    // 발송 전 팩스번호 재확인 — 직원이 입력한 끝 4자리가 화면에 보여 준 번호와 맞아야 보낸다.
+    if (!faxConfirmLast4Matches(confirmLast4, fax)) {
+      setMessage({ tone: 'error', text: '발송 전에 받는 팩스번호 끝 4자리를 다시 확인해 주세요.' })
+      return
+    }
 
     setBusy('fax')
     setMessage(null)
@@ -265,15 +311,31 @@ export default function KbRegistrationConsentPanel({
       customerName: customerName ?? null,
       consent: true,
       note: `${insurerLabel} 고객등록 동의서`,
-      fileDocTypes: ['고객등록동의서']
+      fileDocTypes: ['고객등록동의서'],
+      confirmFaxLast4: confirmLast4.replace(/\D/g, '').slice(-4)
     })
+    setConfirmOpen(false)
+    setConfirmLast4('')
     // 접수가 끝났으면 '(보험사) 승인 대기'로 표시한다 — 받아 둔 서명도 함께 지워진다.
     // 단, 일괄 서명 요청은 접수 표시가 요청 전체에 하나뿐이라 여러 보험사일 때는 자동 표시하지 않는다
     // (한 곳만 보냈다고 나머지까지 끝난 것처럼 보이거나 공용 서명이 지워지면 안 된다).
-    const marked = res.ok && insurerCount === 1 ? await markConsentFaxed(registrationId) : null
+    // 결과불명(uncertain)이면 접수 표시를 하지 않는다 — 팩스가 나갔는지 아직 모른다.
+    const marked = res.ok && !res.uncertain && insurerCount === 1 ? await markConsentFaxed(registrationId) : null
     setBusy(null)
+    void refreshLastSend()
+
+    if (res.uncertain) {
+      // 결과불명 — 총무 수신 여부 확인 완료 전까지 재발송·PDF 대체 발송을 막는다(위 잠금 카드).
+      setUnknownHold(true)
+      setMessage({
+        tone: 'error',
+        text: `${CLAIM_FAX_STAGE_LABEL.unknown} — 발송 결과를 확인하지 못했습니다. 같은 동의서를 다시 보내면 이중 접수가 될 수 있어 ${CLAIM_FAX_RECEIPT_CHECKBOX_LABEL} 체크 전에는 다시 보낼 수 없습니다.`
+      })
+      return
+    }
 
     if (res.ok) {
+      setUnknownHold(false)
       const warns = [
         ...(res.warnings ?? []),
         ...(marked && !marked.ok ? ['팩스 접수 표시를 저장하지 못했습니다 — 같은 고객에게 다시 보내지 않도록 확인해 주세요'] : []),
@@ -282,7 +344,10 @@ export default function KbRegistrationConsentPanel({
           : [])
       ]
       const warn = warns.length ? ` 참고: ${warns.join(' / ')}` : ''
-      setMessage({ tone: 'ok', text: `${insurerLabel} ${fax}으로 팩스 발송을 접수했습니다.${warn}` })
+      setMessage({
+        tone: 'ok',
+        text: `${insurerLabel} ${fax} — 팩스 발송 요청을 접수했습니다(${CLAIM_FAX_STAGE_LABEL.sent}). ${CLAIM_FAX_STAGE_LABEL.receipt}·${CLAIM_FAX_STAGE_LABEL.insurer}는 별도로 확인해 주세요.${warn}`
+      })
       // 같은 동의서를 실수로 두 번 보내지 않게 화면의 PDF 를 비운다(단일 보험사면 서명도 비운다).
       setPdfFile(null)
       if (insurerCount === 1) setSignatureDataUrl(null)
@@ -298,6 +363,25 @@ export default function KbRegistrationConsentPanel({
       return
     }
     setMessage({ tone: 'error', text: res.error ?? '팩스 발송에 실패했습니다.' })
+  }
+
+  /** 총무 수신 여부 확인 완료 체크 — 결과불명 대상의 재발송 잠금을 푼다(서버 RPC 저장). */
+  const confirmReceipt = async (): Promise<void> => {
+    if (receiptBusy || !blockedByUnknown) return
+    setReceiptBusy(true)
+    setReceiptNote(null)
+    let failed = ''
+    for (const t of blockedTargets) {
+      const r = await markFaxReceiptConfirmed(t.id)
+      if (!r.ok && !failed) failed = r.error ?? '수신 확인을 저장하지 못했습니다.'
+    }
+    setReceiptBusy(false)
+    if (failed) {
+      setReceiptNote(failed)
+      return
+    }
+    setUnknownHold(false)
+    await refreshLastSend()
   }
 
   const saveForMobileFax = async (): Promise<void> => {
@@ -612,11 +696,82 @@ export default function KbRegistrationConsentPanel({
         )}
       </div>
 
+      {/* 팩스 상태 구분 — 발송(요청) ≠ 수신 확인 ≠ 보험사 접수, 그리고 결과불명 */}
+      <div
+        data-testid="kb-fax-status-guide"
+        className="mt-2.5 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2 text-[11.5px] leading-4 text-[#475569]"
+      >
+        <p className="font-bold text-[#0e1e3a]">팩스 상태 구분</p>
+        <ul className="mt-1 space-y-0.5">
+          <li>
+            <b>{CLAIM_FAX_STAGE_LABEL.sent}</b> — {CLAIM_FAX_STAGE_NOTE.sent}
+          </li>
+          <li>
+            <b>{CLAIM_FAX_STAGE_LABEL.receipt}</b> — {CLAIM_FAX_STAGE_NOTE.receipt}
+          </li>
+          <li>
+            <b>{CLAIM_FAX_STAGE_LABEL.insurer}</b> — {CLAIM_FAX_STAGE_NOTE.insurer}
+          </li>
+          <li>
+            <b>{CLAIM_FAX_STAGE_LABEL.unknown}</b> — {CLAIM_FAX_STAGE_NOTE.unknown}
+          </li>
+        </ul>
+        {latestTarget ? (
+          <p className="mt-1.5" data-testid="kb-fax-last-status">
+            최근 발송 상태: <b>{CLAIM_FAX_STATUS_LABEL[latestTarget.status]}</b> · {claimFaxTargetDetail(latestTarget)}
+          </p>
+        ) : null}
+      </div>
+
+      {blockedByUnknown ? (
+        <div
+          role="alert"
+          data-testid="kb-fax-unknown-block"
+          className="mt-2 rounded-xl border border-rose-300 bg-rose-50 px-2.5 py-2 text-[12px] leading-4 text-rose-900"
+        >
+          <div className="font-extrabold">⚠ {CLAIM_FAX_UNKNOWN_BLOCK_MESSAGE}</div>
+          <label className="mt-1.5 flex cursor-pointer items-start gap-2 font-bold">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-[#be123c]"
+              checked={false}
+              disabled={receiptBusy}
+              onChange={() => void confirmReceipt()}
+              data-testid="kb-fax-receipt-check"
+            />
+            <span>
+              {CLAIM_FAX_RECEIPT_CHECKBOX_LABEL}
+              <span className="ml-1 block font-medium text-rose-800">
+                총무가 팩스 도착 여부를 확인한 뒤에만 체크하세요. 체크 전에는 다시 보내거나 PDF로 대체 발송할 수 없습니다.
+              </span>
+            </span>
+          </label>
+          {receiptNote ? (
+            <p role="alert" className="mt-1 font-semibold text-rose-700">
+              {receiptNote}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {!blockedByUnknown && receiptCheckedUnknown ? (
+        <p data-testid="kb-fax-receipt-done" className="mt-1.5 text-[11.5px] font-semibold text-[#065f46]">
+          {CLAIM_FAX_RECEIPT_CHECKBOX_LABEL} — 이제 다시 보내거나 PDF로 대체 발송할 수 있습니다.
+        </p>
+      ) : null}
+
       <div className="mt-3 flex flex-wrap gap-1.5">
         <button
           type="button"
-          onClick={() => void sendBySolapiFax()}
-          disabled={!pdfFile || Boolean(busy) || !faxConfirmed}
+          onClick={() => {
+            if (busy) return
+            if (blockedByUnknown) {
+              setMessage({ tone: 'error', text: CLAIM_FAX_UNKNOWN_BLOCK_MESSAGE })
+              return
+            }
+            setConfirmLast4('')
+            setConfirmOpen(true)
+          }}
+          disabled={!pdfFile || Boolean(busy) || !faxConfirmed || blockedByUnknown}
           className="inline-flex items-center gap-1.5 rounded-lg bg-[#1b64da] px-3 py-2 text-[12.5px] font-bold text-white hover:bg-[#1557c0] disabled:opacity-50"
         >
           {busy === 'fax' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
@@ -625,7 +780,7 @@ export default function KbRegistrationConsentPanel({
         <button
           type="button"
           onClick={() => void saveForMobileFax()}
-          disabled={!pdfFile || Boolean(busy)}
+          disabled={!pdfFile || Boolean(busy) || blockedByUnknown}
           className="inline-flex items-center gap-1.5 rounded-lg border border-[#93c5fd] bg-white px-3 py-2 text-[12.5px] font-bold text-[#1b64da] hover:bg-[#e8f3ff] disabled:opacity-50"
         >
           {busy === 'save' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
@@ -641,6 +796,60 @@ export default function KbRegistrationConsentPanel({
           {copied ? '복사됨' : faxConfirmed ? `FAX ${fax} 복사` : 'FAX 미확인'}
         </button>
       </div>
+
+      {confirmOpen ? (
+        <div
+          data-testid="kb-fax-confirm"
+          className="mt-2 rounded-xl border border-[#93c5fd] bg-[#eff6ff] p-2.5 text-[12px] leading-4 text-[#0e1e3a]"
+        >
+          <div className="font-extrabold">발송 전 마지막 확인 — {insurerLabel} 고객등록 동의서</div>
+          <p className="mt-1 break-words">
+            받는 번호 <b>{fax}</b> · {pages}쪽 · 고객 <b>{customerName || '(고객)'}</b> · 동의함 <b>{consentSummary}</b> · 서명{' '}
+            <b>{hasSignature ? '포함' : '비어 있음'}</b>
+          </p>
+          <label className="mt-1.5 block font-bold">
+            받는 팩스번호 끝 4자리를 입력해 다시 확인해 주세요
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={4}
+              value={confirmLast4}
+              onChange={(e) => setConfirmLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="4자리"
+              aria-label="받는 팩스번호 끝 4자리"
+              data-testid="kb-fax-confirm-last4"
+              className="mt-1 block min-h-11 w-28 rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-extrabold tracking-[0.2em] text-[#0e1e3a] outline-none focus:border-[#2272eb]"
+            />
+          </label>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void sendBySolapiFax()}
+              disabled={!faxConfirmLast4Matches(confirmLast4, fax) || Boolean(busy) || blockedByUnknown}
+              data-testid="kb-fax-confirm-send"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#be123c] px-3 py-2 text-[12.5px] font-bold text-white hover:brightness-110 disabled:opacity-50"
+            >
+              {busy === 'fax' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              이 번호({faxLast4(fax)})로 팩스 발송
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmOpen(false)
+                setConfirmLast4('')
+              }}
+              disabled={Boolean(busy)}
+              className="inline-flex items-center rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[12.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-50"
+            >
+              취소
+            </button>
+          </div>
+          <p className="mt-1 text-[11px] text-[#64748b]">
+            발송 후에는 취소할 수 없습니다. 여기서의 발송은 '{CLAIM_FAX_STAGE_LABEL.sent}(요청 접수)'이며 {CLAIM_FAX_STAGE_LABEL.receipt}·{CLAIM_FAX_STAGE_LABEL.insurer}는 별도입니다.
+          </p>
+        </div>
+      ) : null}
 
       {!pdfFile ? (
         <p className="mt-1.5 text-[11.5px] text-[#64748b]">동의서 PDF를 올리면 저장 버튼이 켜집니다.</p>

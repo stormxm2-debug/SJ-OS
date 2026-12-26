@@ -317,6 +317,9 @@ export default function HealthRecordPage(): JSX.Element {
   const [requestId, setRequestId] = useState<string | undefined>(undefined)
   const [twoWay, setTwoWay] = useState<TwoWayInfo | undefined>(undefined)
   const [result, setResult] = useState<Record<string, unknown> | null>(null)
+  // 지금 보고 있는 결과의 고객 이름 — 저장된 결과(최근 요청)를 다시 열면 결과 JSON 에 이름이 없을 수 있어
+  // 그 요청의 customer_name(또는 조회 때 입력한 이름)을 함께 기억한다(히어로가 '고객'으로 떨어지지 않게).
+  const [resultCustomerName, setResultCustomerName] = useState('')
   const [history, setHistory] = useState<HealthRecordRequest[]>([])
   const [historyQuery, setHistoryQuery] = useState('') // 최근 요청 고객명 검색
   const historyQueryRef = useRef('')
@@ -511,7 +514,10 @@ export default function HealthRecordPage(): JSX.Element {
         }
         setRequestId(r.requestId)
         setTwoWay(r.twoWay)
-        if (r.status === 'completed' && r.result) setResult(r.result)
+        if (r.status === 'completed' && r.result) {
+          setResult(r.result)
+          setResultCustomerName(name.trim())
+        }
         setNotice(r.message ?? '고객님 휴대폰에서 간편인증을 승인해 주세요. 승인 후 아래 「결과 조회」를 누르세요.')
         void refresh()
       },
@@ -556,6 +562,7 @@ export default function HealthRecordPage(): JSX.Element {
           return
         }
         setResult(r.result ?? {})
+        setResultCustomerName(name.trim())
         setRequestId(r.requestId ?? requestId)
         setTwoWay(undefined) // 2-way 세션은 1회용 — 성공 후 재조회 방지(새 조회는 다시 요청).
         setNotice('건강기록을 받아왔습니다.')
@@ -656,6 +663,7 @@ export default function HealthRecordPage(): JSX.Element {
     setCopied(false)
     setRequestId(h.id)
     setResult(h.result)
+    setResultCustomerName((h.customerName ?? '').trim())
     setNotice(`저장된 결과를 불러왔습니다 — ${h.customerName || '고객'} · ${new Date(h.createdAt).toLocaleDateString('ko-KR')}`)
     setTimeout(() => document.getElementById('hr-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
@@ -1052,6 +1060,7 @@ export default function HealthRecordPage(): JSX.Element {
             key={requestId ?? 'unsaved'}
             result={result}
             requestId={requestId}
+            customerName={resultCustomerName}
             onOpenClaimFinder={goClaimFinder}
             onOpenUploadFallback={() => document.getElementById('hr-upload-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
           />
@@ -1192,11 +1201,14 @@ type DetailTab = 'summary' | 'claims' | 'uw' | 'review'
 export function ResultReport({
   result,
   requestId,
+  customerName,
   onOpenClaimFinder,
   onOpenUploadFallback
 }: {
   result: Record<string, unknown>
   requestId?: string
+  /** 결과 JSON 에 이름(resUserNm)이 없을 때 쓸 고객 이름 — 저장된 결과를 다시 열 때 그 요청의 customer_name */
+  customerName?: string
   onOpenClaimFinder?: () => void
   onOpenUploadFallback?: () => void
 }): JSX.Element {
@@ -1229,13 +1241,17 @@ export function ResultReport({
   // 건강체·간편(3.x.5) 자동 분류·상담판 — 기간 필터와 무관하게 조회된 전체 진료내역(최대 5년 문항 기준)으로 계산한다.
   const allCareRecords = useMemo(() => buildCareRecords(result), [result])
   const uwDisclosure = useMemo(() => buildDisclosureReport(allCareRecords), [allCareRecords])
+  // 고객 이름 — 기간 필터(기본 3개월)와 무관하게 '전체 결과'에서 찾는다.
+  //  저장된 결과를 다시 열었을 때 최근 3개월 기록이 없으면 sections 가 비어 이름이 '고객'으로 떨어졌다(2026-12-26 수정).
+  //  결과에 resUserNm 이 없으면 그 요청의 고객 이름(customerName prop)으로 채운다.
   const userNm = useMemo(() => {
-    for (const s of sections) {
-      const n = userNameOf(s.rows)
+    for (const s of collectSections(result)) {
+      const n = userNameOf(s.rows).trim()
       if (n) return n
     }
-    return String(result?.resUserNm ?? '')
-  }, [sections, result])
+    const top = String(result?.resUserNm ?? '').trim()
+    return top || String(customerName ?? '').trim()
+  }, [result, customerName])
 
   // AI 요약/질문
   const [aiBusy, setAiBusy] = useState(false)
