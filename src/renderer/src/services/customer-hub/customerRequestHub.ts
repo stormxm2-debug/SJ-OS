@@ -7,8 +7,11 @@
  * - 링크 형식: <origin>/?hub=1&d=<base64url(JSON)>   (로그인·세션 없이 열림)
  * - `d` 안에는 **가운데를 가린 표시 이름(김○수)** 과 항목·상태, 그리고 기존 공개 링크(불투명 r·t 토큰)만 들어간다.
  *   주민등록번호·휴대폰 번호·질병명·약 이름·비밀번호는 절대 담지 않는다(넣으려 하면 거절).
- * - 서버 저장이 필요 없다 — 링크 자체가 요청서다. FC 쪽 발송/접수/완료 기록과 고객 화면의 진행 표시는
- *   이 기기의 localStorage 에만 남는다(기기 밖으로 나가지 않음).
+ * - 기본은 링크 자체가 요청서다 — 서버 저장이 없어도 동작한다. FC 쪽 발송/접수/완료 기록과 고객 화면의
+ *   진행 표시는 이 기기의 localStorage 에만 남는다(기기 저장(임시)).
+ * - 서버 표(customer_request_hubs)가 있으면 무작위 토큰 링크(?hub=1&token=…)로 서버에 동기화한다
+ *   (customerRequestHubSync.ts). 표가 없으면(42P01/PGRST205/404) 조용히 localStorage 로 폴백한다.
+ * - 책임성: 건별 담당자 · 처리기한 · 인계 상태(assigned/pending_handoff/overdue) · 완료 증빙.
  * - 상태: 고객 화면 `할 일 / 접수됨 / 완료`, FC 관리 `발송 / 접수 / 완료`.
  */
 
@@ -22,6 +25,23 @@ export const HUB_MAX_URL_LENGTH = 6000
 export type HubItemKey = 'hira' | 'claim' | 'consent'
 export type HubItemState = 'todo' | 'received' | 'done'
 export type HubOverall = 'sent' | 'received' | 'done'
+export type HubHandoffStatus = 'assigned' | 'pending_handoff' | 'overdue'
+export type HubAccountabilityTone = 'danger' | 'warn' | 'info' | 'good'
+
+export const HUB_HANDOFF_LABEL: Record<HubHandoffStatus, string> = {
+  assigned: '담당 지정',
+  pending_handoff: '인계 대기',
+  overdue: '지연'
+}
+
+/** 처리기한 기본값 — 만든 날로부터 3일 뒤. */
+export const HUB_DEFAULT_DUE_DAYS = 3
+/** 공개 링크 만료 기본값 — 만든 날로부터 14일 뒤(서버 기본값과 같음). */
+export const HUB_DEFAULT_EXPIRES_DAYS = 14
+/** 완료 증빙 최대 글자 수. */
+export const HUB_EVIDENCE_MAX = 500
+/** 서버 동기화 공개 링크의 쿼리 키(?hub=1&token=…). */
+export const HUB_TOKEN_QUERY_KEY = 'token'
 
 /** 항목이 보여지는 고정 순서 — 링크·화면 모두 이 순서. */
 export const HUB_ITEM_ORDER: readonly HubItemKey[] = ['hira', 'claim', 'consent']
@@ -197,6 +217,32 @@ const RRN_LIKE = /(^|\D)\d{6}[-]?\d{7}(\D|$)/
 /** 이 쿼리 키가 개인정보를 담는 자리인가. */
 export function isPiiQueryKey(key: string): boolean {
   return PII_QUERY_KEYS.has((key ?? '').trim().toLowerCase())
+}
+
+/**
+ * 완료 증빙 메모/링크 검사 — 문제가 없으면 null.
+ *  - 500자 이하, 주민등록번호·휴대폰 번호 모양 금지
+ *  - 안에 들어 있는 http(s) 링크는 기존 linkProblem 검사를 그대로 받는다.
+ */
+export function evidenceProblem(raw: string | null | undefined): string | null {
+  const v = (raw ?? '').trim()
+  if (!v) return null
+  if (v.length > HUB_EVIDENCE_MAX) return `완료 증빙은 ${HUB_EVIDENCE_MAX}자 이하로 적어 주세요.`
+  if (RRN_LIKE.test(v)) return '완료 증빙에 주민등록번호 같은 개인정보는 적을 수 없어요.'
+  if (PHONE_LIKE.test(v)) return '완료 증빙에 휴대폰 번호는 적을 수 없어요.'
+  const urls = v.match(/https?:\/\/[^\s]+/g) ?? []
+  for (const u of urls) {
+    const p = linkProblem(u)
+    if (p) return `완료 증빙 링크: ${p}`
+  }
+  return null
+}
+
+/** 저장·전송 전 완료 증빙을 정리한다 — 개인정보가 섞였거나 너무 길면 빈 값. */
+export function sanitizeCompletedEvidence(raw: string | null | undefined): string {
+  const v = (raw ?? '').trim()
+  if (!v || evidenceProblem(v)) return ''
+  return v.slice(0, HUB_EVIDENCE_MAX)
 }
 
 /**
@@ -445,12 +491,307 @@ export function makeHubId(random: () => number = Math.random, now: number = Date
   return `h${time}${rnd}`
 }
 
+export function isHubHandoffStatus(v: unknown): v is HubHandoffStatus {
+  return v === 'assigned' || v === 'pending_handoff' || v === 'overdue'
+}
+
+// ── 서버 동기화 토큰 링크(?hub=1&token=…) ────────────────────────────────────────
+
+/**
+ * 공개 링크 토큰 모양 검사 — 서버가 만든 64자리 hex(UUID 2개)나 같은 길이의 불투명 토큰만.
+ * 순번·숫자 id·개인정보 모양은 토큰으로 받지 않는다.
+ */
+export function isValidHubToken(token: unknown): token is string {
+  return typeof token === 'string' && /^[A-Za-z0-9_-]{24,128}$/.test(token)
+}
+
+/** 주소에서 서버 토큰 링크(?hub=1&token=…)를 읽는다. 토큰이 없으면 token:null(기존 d= 링크). */
+export function parseHubServerToken(search: string): { linked: boolean; token: string | null; error: string | null } {
+  let p: URLSearchParams
+  try {
+    p = new URLSearchParams(search)
+  } catch {
+    return { linked: false, token: null, error: null }
+  }
+  const linked = p.get(HUB_QUERY_KEY) === HUB_QUERY_VALUE
+  if (!linked) return { linked: false, token: null, error: null }
+  const raw = p.get(HUB_TOKEN_QUERY_KEY)
+  if (raw === null) return { linked: true, token: null, error: null }
+  const t = raw.trim()
+  if (!isValidHubToken(t)) {
+    return { linked: true, token: null, error: '링크가 올바르지 않습니다. 담당 설계사에게 받은 링크를 다시 열어 주세요.' }
+  }
+  return { linked: true, token: t, error: null }
+}
+
+/** 서버 동기화 공개 링크. */
+export function buildServerHubUrl(origin: string, token: string): string {
+  return `${normalizeHubOrigin(origin)}/?${HUB_QUERY_KEY}=${HUB_QUERY_VALUE}&${HUB_TOKEN_QUERY_KEY}=${encodeURIComponent(token)}`
+}
+
+/** 고객 기기 진행 표시(localStorage)의 키 — 토큰 앞부분만 쓴다. */
+export function hubPublicLocalId(token: string): string {
+  return `srv:${(token ?? '').slice(0, 24)}`
+}
+
+/** 서버 공개 RPC 가 돌려준 사유 → 고객 화면 안내 문구. */
+export const HUB_SERVER_REASON_MESSAGE: Record<string, string> = {
+  invalid: '링크가 올바르지 않습니다. 담당 설계사에게 받은 링크를 다시 열어 주세요.',
+  revoked: '이 링크는 담당 설계사가 폐기했어요. 담당 설계사에게 새 링크를 요청해 주세요.',
+  expired: '이 링크는 만료되었어요. 담당 설계사에게 새 링크를 요청해 주세요.',
+  unavailable: '지금은 링크를 확인할 수 없어요. 잠시 후 다시 열어 주세요.'
+}
+
+export function hubServerReasonMessage(reason: string | null | undefined): string {
+  return HUB_SERVER_REASON_MESSAGE[String(reason ?? 'invalid')] ?? HUB_SERVER_REASON_MESSAGE.invalid
+}
+
+/**
+ * 공개 RPC(get_customer_request_hub) 응답을 고객 화면 요청서로 바꾼다.
+ *  - ok:false → 사유별 안내 문구(만료·폐기·잘못된 토큰)
+ *  - 최소 반환만 꺼내 쓴다 — 이름은 다시 한 번 가리고(김세종→김○종), 담당자·기한·증빙·연락처 같은
+ *    서버에 더 붙어 있어도 화면 요청서에는 담지 않는다.
+ */
+export function hubPayloadFromServerResponse(token: string, raw: unknown): { payload: HubPayload | null; error: string | null } {
+  const invalidErr = hubServerReasonMessage('invalid')
+  if (!raw || typeof raw !== 'object') return { payload: null, error: invalidErr }
+  const r = raw as Record<string, unknown>
+  if (r.ok !== true) return { payload: null, error: hubServerReasonMessage(typeof r.reason === 'string' ? r.reason : 'invalid') }
+  const rawItems = Array.isArray(r.items) ? r.items : []
+  const items: HubItem[] = []
+  for (const it of rawItems) {
+    if (!it || typeof it !== 'object') continue
+    const o = it as Record<string, unknown>
+    if (!isHubItemKey(o.key) || !isHubItemState(o.state)) continue
+    let url: string | undefined
+    if (typeof o.url === 'string' && o.url.trim() && !linkProblem(o.url)) url = o.url.trim()
+    if (o.key === 'hira' && !url) continue
+    if (items.some((x) => x.key === o.key)) continue
+    items.push({ key: o.key, state: o.state, ...(url ? { url } : {}) })
+  }
+  const norm = normalizeHubItems(items)
+  if (norm.length === 0) return { payload: null, error: invalidErr }
+  const fcRaw = typeof r.fc === 'string' ? r.fc.replace(/[0-9]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30) : ''
+  return {
+    payload: {
+      id: hubPublicLocalId(token),
+      name: maskDisplayName(typeof r.name === 'string' ? r.name : ''),
+      fc: fcRaw || '담당 설계사',
+      createdAt: typeof r.createdAt === 'string' ? r.createdAt.slice(0, 10) : '',
+      items: norm
+    },
+    error: null
+  }
+}
+
+/** 서버 customer_request_hubs 행(항목 조인 포함) 모양. */
+export interface ServerHubRow {
+  id?: unknown
+  token?: unknown
+  display_name?: unknown
+  fc_label?: unknown
+  created_at?: unknown
+  updated_at?: unknown
+  assignee_staff_id?: unknown
+  due_at?: unknown
+  handoff_status?: unknown
+  completed_evidence?: unknown
+  expires_at?: unknown
+  revoked_at?: unknown
+  customer_request_hub_items?: unknown
+}
+
+/** 서버 허브 행 → FC 기록 한 건. 항목이 없거나 id 가 없으면 null. */
+export function trackerEntryFromServerHub(row: ServerHubRow | null | undefined): HubTrackerEntry | null {
+  if (!row || typeof row !== 'object') return null
+  const id = typeof row.id === 'string' ? row.id.trim() : ''
+  if (!id) return null
+  const rawItems = Array.isArray(row.customer_request_hub_items) ? row.customer_request_hub_items : []
+  const items: HubItem[] = []
+  for (const it of rawItems) {
+    if (!it || typeof it !== 'object') continue
+    const o = it as Record<string, unknown>
+    if (!isHubItemKey(o.item_key) || !isHubItemState(o.state)) continue
+    let url: string | undefined
+    if (typeof o.url === 'string' && o.url.trim() && !linkProblem(o.url)) url = o.url.trim()
+    if (o.item_key === 'hira' && !url) continue
+    if (items.some((x) => x.key === o.item_key)) continue
+    items.push({ key: o.item_key, state: o.state, ...(url ? { url } : {}) })
+  }
+  const norm = normalizeHubItems(items)
+  if (norm.length === 0) return null
+  const createdIso = typeof row.created_at === 'string' ? row.created_at : ''
+  const updatedIso = typeof row.updated_at === 'string' ? row.updated_at : ''
+  const revokedIso = typeof row.revoked_at === 'string' ? row.revoked_at : undefined
+  const assigneeStaffId = typeof row.assignee_staff_id === 'string' && row.assignee_staff_id.trim() ? row.assignee_staff_id.trim() : undefined
+  const dueAt = kstDateKeyFromIso(typeof row.due_at === 'string' ? row.due_at : undefined)
+  const handoffStatus = isHubHandoffStatus(row.handoff_status) ? row.handoff_status : undefined
+  const completedEvidence = sanitizeCompletedEvidence(typeof row.completed_evidence === 'string' ? row.completed_evidence : '') || undefined
+  const token = isValidHubToken(row.token) ? row.token : undefined
+  const fcRaw = typeof row.fc_label === 'string' ? row.fc_label.replace(/[0-9]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30) : ''
+  return {
+    id: `srv_${id.slice(0, 8)}`,
+    name: maskDisplayName(typeof row.display_name === 'string' ? row.display_name : ''),
+    fc: fcRaw || '담당 설계사',
+    createdAt: kstDateKeyFromIso(createdIso) ?? hubDateKey(),
+    sentAt: createdIso,
+    items: norm,
+    ...(assigneeStaffId ? { assigneeStaffId } : {}),
+    ...(dueAt ? { dueAt } : {}),
+    ...(handoffStatus ? { handoffStatus } : {}),
+    ...(completedEvidence ? { completedEvidence } : {}),
+    serverId: id,
+    ...(token ? { serverToken: token } : {}),
+    ...(updatedIso ? { updatedAt: updatedIso } : {}),
+    ...(revokedIso ? { revokedAt: revokedIso } : {})
+  }
+}
+
+/**
+ * 서버 허브 목록을 이 기기 기록과 합친다 — 같은 serverId 는 서버 정보가 기준이고,
+ * 항목 상태는 더 앞선 쪽(완료 > 접수 > 할 일)이 이긴다. 서버에 없는 기기 전용 기록은 그대로 둔다.
+ */
+export function mergeServerHubs(local: readonly HubTrackerEntry[], rows: readonly (ServerHubRow | null | undefined)[]): HubTrackerEntry[] {
+  const serverEntries = rows
+    .map((r) => trackerEntryFromServerHub(r))
+    .filter((e): e is HubTrackerEntry => Boolean(e))
+  const serverIds = new Set(serverEntries.map((e) => e.serverId))
+  const mergedServer = serverEntries.map((se) => {
+    const loc = local.find((e) => e.serverId && e.serverId === se.serverId)
+    if (!loc) return se
+    const items = normalizeHubItems(
+      se.items.map((si) => {
+        const li = loc.items.find((x) => x.key === si.key)
+        if (!li) return si
+        const state = mergeHubState(si.state, li.state)
+        const url = si.url ?? li.url
+        return url ? { ...si, state, url } : { ...si, state }
+      })
+    )
+    const next: HubTrackerEntry = { ...se, items }
+    if (!next.serverToken && isValidHubToken(loc.serverToken)) next.serverToken = loc.serverToken
+    return next
+  })
+  const hiddenLocals = local.filter((e) => e.serverId && !serverIds.has(e.serverId))
+  const localsOnly = local.filter((e) => !e.serverId)
+  const combined = [...mergedServer, ...hiddenLocals, ...localsOnly]
+  combined.sort((a, b) => {
+    const ta = Date.parse(a.updatedAt || a.sentAt || a.createdAt) || 0
+    const tb = Date.parse(b.updatedAt || b.sentAt || b.createdAt) || 0
+    return tb - ta
+  })
+  return combined.slice(0, 50)
+}
+
 /** 만든 날짜 키 (YYYY-MM-DD, 기기 로컬). */
 export function hubDateKey(date: Date = new Date()): string {
   const y = date.getFullYear()
   const m = String(date.getMonth() + 1).padStart(2, '0')
   const d = String(date.getDate()).padStart(2, '0')
   return `${y}-${m}-${d}`
+}
+
+/** YYYY-MM-DD 날짜 키에 일수를 더한다(시간대 영향 없는 달력 계산). */
+export function addDaysToDateKey(dateKey: string, days: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((dateKey ?? '').slice(0, 10))
+  if (!m) return ''
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + days))
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
+}
+
+/** 기본 처리기한 — 오늘(KST 기기 날짜)로부터 3일 뒤. */
+export function defaultHubDueDate(now: Date = new Date(), days: number = HUB_DEFAULT_DUE_DAYS): string {
+  return addDaysToDateKey(hubDateKey(now), days)
+}
+
+/** 서버 timestamptz(ISO) → 한국 날짜 키(YYYY-MM-DD). */
+export function kstDateKeyFromIso(iso: string | null | undefined): string | undefined {
+  if (!iso) return undefined
+  const t = Date.parse(iso)
+  if (Number.isNaN(t)) return undefined
+  return new Date(t + 9 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+
+/** 처리기한 날짜 키 → 그날 끝(23:59:59 KST) timestamptz ISO. */
+export function kstDateKeyToIsoEnd(dateKey: string | null | undefined): string | undefined {
+  const k = (dateKey ?? '').slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return undefined
+  return new Date(`${k}T23:59:59+09:00`).toISOString()
+}
+
+// ── 책임성 기본값·상태·배지 ─────────────────────────────────────────────────────
+
+export interface HubAccountabilityDefaults {
+  assigneeStaffId?: string
+  assigneeName?: string
+  dueAt: string
+  handoffStatus: HubHandoffStatus
+  completedEvidence: string
+}
+
+/**
+ * 새 요청의 책임성 기본값 — 담당자가 있으면 assigned, 없으면 pending_handoff(미처리).
+ * 처리기한은 기본 3일 뒤, 완료 증빙은 빈 값에서 시작한다.
+ */
+export function defaultHubAccountability(input: {
+  now?: Date
+  assigneeStaffId?: string | null
+  assigneeName?: string | null
+  dueDays?: number
+} = {}): HubAccountabilityDefaults {
+  const now = input.now ?? new Date()
+  const assigneeStaffId = (input.assigneeStaffId ?? '').trim().slice(0, 64) || undefined
+  const assigneeName = (input.assigneeName ?? '').trim().replace(/[0-9]/g, '').slice(0, 30) || undefined
+  return {
+    ...(assigneeStaffId ? { assigneeStaffId } : {}),
+    ...(assigneeName ? { assigneeName } : {}),
+    dueAt: defaultHubDueDate(now, input.dueDays ?? HUB_DEFAULT_DUE_DAYS),
+    handoffStatus: assigneeStaffId ? 'assigned' : 'pending_handoff',
+    completedEvidence: ''
+  }
+}
+
+function isAllDone(items: readonly HubItem[]): boolean {
+  return items.length > 0 && items.every((i) => i.state === 'done')
+}
+
+/**
+ * 지금 보여 줄 인계 상태를 계산한다.
+ *  - 미완료 + 처리기한 지남 → overdue(지연)
+ *  - 담당자 없음 → pending_handoff(미처리·인계 대기)
+ *  - 그 밖에는 assigned(담당 지정 · 처리 중)
+ */
+export function effectiveHandoffStatus(
+  entry: { items: readonly HubItem[]; assigneeStaffId?: string; assigneeName?: string; dueAt?: string; handoffStatus?: HubHandoffStatus },
+  todayKey: string
+): HubHandoffStatus {
+  if (!isAllDone(entry.items) && entry.dueAt && entry.dueAt.slice(0, 10) < todayKey) return 'overdue'
+  // 서버 직원 id 가 없어도(기기 저장 임시) 담당자 이름만 있으면 담당 지정으로 본다.
+  if (!entry.assigneeStaffId && !entry.assigneeName) return 'pending_handoff'
+  return 'assigned'
+}
+
+export interface HubAccountabilityBadge {
+  kind: 'overdue' | 'unassigned' | 'pending_handoff' | 'assigned' | 'done_no_evidence' | 'done_evidence'
+  label: string
+  tone: HubAccountabilityTone
+}
+
+/** FC 관리 화면의 책임성 배지 — 지연·미처리(담당자 없음)를 먼저 강조한다. */
+export function hubAccountabilityBadge(
+  entry: { items: readonly HubItem[]; assigneeStaffId?: string; assigneeName?: string; dueAt?: string; handoffStatus?: HubHandoffStatus; completedEvidence?: string },
+  todayKey: string
+): HubAccountabilityBadge {
+  if (isAllDone(entry.items)) {
+    return (entry.completedEvidence ?? '').trim()
+      ? { kind: 'done_evidence', label: '완료 · 증빙 있음', tone: 'good' }
+      : { kind: 'done_no_evidence', label: '완료 · 증빙 필요', tone: 'warn' }
+  }
+  const eff = effectiveHandoffStatus(entry, todayKey)
+  if (eff === 'overdue') return { kind: 'overdue', label: '지연 · 기한 지남', tone: 'danger' }
+  if (!entry.assigneeStaffId && !entry.assigneeName) return { kind: 'unassigned', label: '미처리 · 담당자 없음', tone: 'danger' }
+  if (entry.handoffStatus === 'pending_handoff') return { kind: 'pending_handoff', label: '인계 대기', tone: 'warn' }
+  return { kind: 'assigned', label: '처리 중', tone: 'info' }
 }
 
 // ── FC 발송/접수/완료 기록 (이 기기 localStorage) ──────────────────────────────
@@ -465,6 +806,21 @@ export interface HubTrackerEntry {
   createdAt: string
   sentAt: string
   items: HubItem[]
+  /** 건별 담당자(직원 profiles.id) */
+  assigneeStaffId?: string
+  /** 담당자 표시 이름(숫자 제거) */
+  assigneeName?: string
+  /** 처리기한 (YYYY-MM-DD, 한국 날짜) */
+  dueAt?: string
+  /** 인계 상태 — assigned / pending_handoff / overdue */
+  handoffStatus?: HubHandoffStatus
+  /** 완료 증빙 메모/링크 (500자 이하, 개인정보 금지) */
+  completedEvidence?: string
+  /** 서버 동기화된 허브 id·토큰(있을 때만). 없으면 기기 저장(임시). */
+  serverId?: string
+  serverToken?: string
+  updatedAt?: string
+  revokedAt?: string
 }
 
 function storage(): Storage | null {
@@ -491,13 +847,31 @@ function sanitizeEntry(raw: unknown): HubTrackerEntry | null {
   }
   const norm = normalizeHubItems(items)
   if (norm.length === 0) return null
+  const assigneeStaffId = typeof e.assigneeStaffId === 'string' && e.assigneeStaffId.trim() ? e.assigneeStaffId.trim().slice(0, 64) : undefined
+  const assigneeName = typeof e.assigneeName === 'string' ? e.assigneeName.trim().replace(/[0-9]/g, '').slice(0, 30) || undefined : undefined
+  const dueAt = typeof e.dueAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.dueAt.slice(0, 10)) ? e.dueAt.slice(0, 10) : undefined
+  const handoffStatus = isHubHandoffStatus(e.handoffStatus) ? e.handoffStatus : undefined
+  const completedEvidence = sanitizeCompletedEvidence(typeof e.completedEvidence === 'string' ? e.completedEvidence : '') || undefined
+  const serverId = typeof e.serverId === 'string' && e.serverId.trim() ? e.serverId.trim().slice(0, 64) : undefined
+  const serverToken = isValidHubToken(e.serverToken) ? e.serverToken : undefined
+  const updatedAt = typeof e.updatedAt === 'string' && e.updatedAt.trim() ? e.updatedAt.slice(0, 40) : undefined
+  const revokedAt = typeof e.revokedAt === 'string' && e.revokedAt.trim() ? e.revokedAt.slice(0, 40) : undefined
   return {
     id: e.id.slice(0, 40),
     name: maskDisplayName(typeof e.name === 'string' ? e.name : ''),
     fc: typeof e.fc === 'string' && e.fc.trim() ? e.fc.trim().slice(0, 30) : '담당 설계사',
     createdAt: typeof e.createdAt === 'string' ? e.createdAt.slice(0, 10) : '',
     sentAt: typeof e.sentAt === 'string' ? e.sentAt : '',
-    items: norm
+    items: norm,
+    ...(assigneeStaffId ? { assigneeStaffId } : {}),
+    ...(assigneeName ? { assigneeName } : {}),
+    ...(dueAt ? { dueAt } : {}),
+    ...(handoffStatus ? { handoffStatus } : {}),
+    ...(completedEvidence ? { completedEvidence } : {}),
+    ...(serverId ? { serverId } : {}),
+    ...(serverToken ? { serverToken } : {}),
+    ...(updatedAt ? { updatedAt } : {}),
+    ...(revokedAt ? { revokedAt } : {})
   }
 }
 
@@ -528,14 +902,83 @@ export function addHubTrackerEntry(entries: readonly HubTrackerEntry[], entry: H
 }
 
 /** 항목 상태를 다음 칸으로 돌린다 — 할 일 → 접수됨 → 완료 → 할 일 (FC가 직접 기록). */
-export function updateHubTrackerItem(entries: readonly HubTrackerEntry[], id: string, key: HubItemKey, state?: HubItemState): HubTrackerEntry[] {
+export function updateHubTrackerItem(
+  entries: readonly HubTrackerEntry[],
+  id: string,
+  key: HubItemKey,
+  state?: HubItemState,
+  todayKey: string = hubDateKey()
+): HubTrackerEntry[] {
   return entries.map((e) => {
     if (e.id !== id) return e
-    return {
-      ...e,
-      items: e.items.map((it) => (it.key === key ? { ...it, state: state ?? nextHubState(it.state) } : it))
-    }
+    const items = e.items.map((it) => (it.key === key ? { ...it, state: state ?? nextHubState(it.state) } : it))
+    const next: HubTrackerEntry = { ...e, items }
+    next.handoffStatus = effectiveHandoffStatus(next, todayKey)
+    return next
   })
+}
+
+export interface HubAccountabilityPatch {
+  assigneeStaffId?: string | null
+  assigneeName?: string | null
+  dueAt?: string | null
+  handoffStatus?: HubHandoffStatus
+  completedEvidence?: string | null
+}
+
+/**
+ * 담당자 · 처리기한 · 완료 증빙을 바꾸고 인계 상태를 다시 계산한다.
+ * 완료 증빙에 개인정보(주민번호·휴대폰·개인정보 링크)가 있으면 빈 값으로 버린다.
+ */
+export function updateHubTrackerAccountability(
+  entries: readonly HubTrackerEntry[],
+  id: string,
+  patch: HubAccountabilityPatch,
+  todayKey: string = hubDateKey()
+): HubTrackerEntry[] {
+  return entries.map((e) => {
+    if (e.id !== id) return e
+    const assigneeStaffId =
+      patch.assigneeStaffId !== undefined ? (patch.assigneeStaffId ?? '').trim().slice(0, 64) || undefined : e.assigneeStaffId
+    const assigneeName =
+      patch.assigneeName !== undefined
+        ? (patch.assigneeName ?? '').trim().replace(/[0-9]/g, '').slice(0, 30) || undefined
+        : e.assigneeName
+    const dueRaw = patch.dueAt !== undefined ? (patch.dueAt ?? '').slice(0, 10) : e.dueAt
+    const dueAt = dueRaw && /^\d{4}-\d{2}-\d{2}$/.test(dueRaw) ? dueRaw : undefined
+    const completedEvidence =
+      patch.completedEvidence !== undefined
+        ? sanitizeCompletedEvidence(patch.completedEvidence ?? '') || undefined
+        : e.completedEvidence
+    const next: HubTrackerEntry = { ...e, assigneeStaffId, assigneeName, dueAt, completedEvidence }
+    if (!assigneeStaffId) delete next.assigneeStaffId
+    if (!assigneeName) delete next.assigneeName
+    if (!dueAt) delete next.dueAt
+    if (!completedEvidence) delete next.completedEvidence
+    next.handoffStatus = patch.handoffStatus ?? effectiveHandoffStatus(next, todayKey)
+    return next
+  })
+}
+
+/** 서버 동기화 결과를 기록에 붙인다 — 같은 기기에 토큰·id 를 남겨 다음 동기화가 이어지게. */
+export function setHubTrackerServerLink(
+  entries: readonly HubTrackerEntry[],
+  id: string,
+  link: { serverId?: string; serverToken?: string; updatedAt?: string }
+): HubTrackerEntry[] {
+  return entries.map((e) => {
+    if (e.id !== id) return e
+    const next: HubTrackerEntry = { ...e }
+    if (link.serverId) next.serverId = link.serverId.slice(0, 64)
+    if (isValidHubToken(link.serverToken)) next.serverToken = link.serverToken
+    if (link.updatedAt) next.updatedAt = link.updatedAt.slice(0, 40)
+    return next
+  })
+}
+
+/** 허브를 폐기 표시한다(로컬 기록용 — 서버 revoked_at 은 sync 가 따로 기록). */
+export function markHubTrackerRevoked(entries: readonly HubTrackerEntry[], id: string, at: string = new Date().toISOString()): HubTrackerEntry[] {
+  return entries.map((e) => (e.id === id ? { ...e, revokedAt: at } : e))
 }
 
 export function removeHubTrackerEntry(entries: readonly HubTrackerEntry[], id: string): HubTrackerEntry[] {
@@ -548,6 +991,7 @@ export function trackerEntryToPayload(entry: HubTrackerEntry): HubPayload {
 }
 
 export function buildHubTrackerUrl(origin: string, entry: HubTrackerEntry): string {
+  if (isValidHubToken(entry.serverToken)) return buildServerHubUrl(origin, entry.serverToken)
   return buildCustomerHubUrl(origin, trackerEntryToPayload(entry))
 }
 

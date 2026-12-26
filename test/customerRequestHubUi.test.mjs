@@ -225,3 +225,100 @@ test('FC 생성기 — 자동 링크 생성기(간편인증·PDF)를 넘기면 �
   assert.ok(html.includes('간편인증 링크 만들기'))
   assert.ok(html.includes('0원 PDF 업로드 링크 만들기'))
 })
+
+test('고객 화면 — 이미 마친 항목은 다시 하지 않고 남은 것만 이어서(계속 배너·가린 이름 표시)', () => {
+  const html = renderView({ payload: mixedPayload, items: mixedPayload.items })
+  assert.ok(html.includes('data-testid="hub-continue-banner"'))
+  assert.ok(html.includes('이미 마친 1개는 다시 하지 않아도 돼요'))
+  assert.ok(html.includes('남은 2개만 이어서'))
+  assert.match(html, /data-testid="hub-masked-name"[^>]*>이름 가림: 김○수</)
+  assert.ok(!html.includes('data-testid="hub-go-hira"'), '완료 항목은 다시 제출 버튼이 없다')
+  assert.ok(!html.includes('김세종'))
+  // 모두 완료면 계속 배너 대신 감사 배너만
+  const done = renderView({
+    payload: { ...mixedPayload, items: [{ key: 'claim', state: 'done' }] },
+    items: [{ key: 'claim', state: 'done' }]
+  })
+  assert.ok(!done.includes('data-testid="hub-continue-banner"'))
+  assert.ok(done.includes('data-testid="hub-all-done"'))
+})
+
+test('FC 생성기 — 동기화 배지(기기 저장 임시 / 서버 동기화됨)와 새 요청 책임성 입력', () => {
+  const localHtml = renderPanel({ brandName: 'SJ INVEST', origin: 'https://sj-invest.pages.dev', persist: false, initialTracker: [], initialSyncMode: 'local' })
+  assert.match(localHtml, /data-testid="hub-sync-badge"[^>]*data-sync-mode="local"/)
+  assert.ok(localHtml.includes('기기 저장(임시)'))
+  assert.ok(localHtml.includes('data-testid="hub-draft-accountability"'))
+  assert.ok(localHtml.includes('data-testid="hub-due-date"'))
+  assert.ok(localHtml.includes('data-testid="hub-assignee-name"'), '직원 목록이 없으면 담당자 이름 입력')
+  assert.ok(localHtml.includes('담당자'))
+  assert.ok(localHtml.includes('처리기한'))
+
+  const serverHtml = renderPanel({
+    brandName: 'SJ INVEST',
+    origin: 'https://sj-invest.pages.dev',
+    persist: false,
+    initialTracker: [],
+    initialSyncMode: 'server',
+    currentStaff: { id: 'u-1', name: '김세종 설계사' },
+    staffOptions: [
+      { id: 'u-1', name: '김세종 설계사' },
+      { id: 'u-2', name: '박지훈 설계사' }
+    ],
+    initialDraft: { name: '김○수', include: { claim: true } }
+  })
+  assert.match(serverHtml, /data-testid="hub-sync-badge"[^>]*data-sync-mode="server"/)
+  assert.ok(serverHtml.includes('서버 동기화됨'))
+  assert.ok(serverHtml.includes('<select'))
+  assert.ok(serverHtml.includes('data-testid="hub-assignee"'))
+  assert.ok(serverHtml.includes('박지훈 설계사'))
+  assert.ok(serverHtml.includes('미지정 (인계 대기)'))
+})
+
+test('FC 생성기 — 기록에 담당자·처리기한·완료 증빙, 지연·미처리 강조 배지와 건별 동기화 배지', () => {
+  const html = renderPanel({
+    brandName: 'SJ INVEST',
+    origin: 'https://sj-invest.pages.dev',
+    persist: false,
+    initialSyncMode: 'server',
+    staffOptions: [
+      { id: 'u-1', name: '김세종 설계사' },
+      { id: 'u-2', name: '박지훈 설계사' }
+    ],
+    initialTracker: [
+      {
+        ...trackerEntry,
+        id: 'h_over',
+        name: '김○수',
+        assigneeStaffId: 'u-1',
+        assigneeName: '김세종 설계사',
+        dueAt: '2026-12-24',
+        handoffStatus: 'assigned',
+        items: [{ key: 'claim', state: 'todo' }]
+      },
+      { ...trackerEntry, id: 'h_un', name: '박○영', items: [{ key: 'consent', state: 'todo' }] },
+      {
+        ...trackerEntry,
+        id: 'h_done',
+        name: '이○희',
+        assigneeStaffId: 'u-1',
+        assigneeName: '김세종 설계사',
+        dueAt: '2026-12-20',
+        completedEvidence: '심평원 진료내역 수신 확인',
+        serverId: 'hub-uuid-1',
+        serverToken: 'ab12cd34'.repeat(8),
+        items: [{ key: 'claim', state: 'done' }]
+      }
+    ]
+  })
+  assert.match(html, /data-testid="hub-handoff-h_over"[^>]*data-handoff="overdue"[^>]*>지연/)
+  assert.match(html, /data-testid="hub-handoff-h_un"[^>]*data-handoff="unassigned"[^>]*>미처리/)
+  assert.match(html, /data-testid="hub-handoff-h_done"[^>]*data-handoff="done_evidence"[^>]*>완료 · 증빙 있음/)
+  assert.ok(html.includes('data-testid="hub-accountability-h_over"'))
+  assert.ok(html.includes('data-testid="hub-entry-assignee-h_over"'))
+  assert.ok(html.includes('data-testid="hub-entry-due-h_over"'))
+  assert.ok(html.includes('data-testid="hub-entry-evidence-h_done"'))
+  assert.ok(html.includes('2026-12-24'))
+  assert.ok(html.includes('심평원 진료내역 수신 확인'))
+  assert.match(html, /data-testid="hub-entry-sync-h_done"[^>]*>서버 동기화됨</)
+  assert.match(html, /data-testid="hub-entry-sync-h_un"[^>]*>기기 저장\(임시\)</)
+})
