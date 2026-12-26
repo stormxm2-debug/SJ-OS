@@ -52,12 +52,21 @@ export function daysUntilBirthday(month: number, day: number, from: Date = new D
   return 365 // 도달 불가 — 방어값
 }
 
-/** 고객 목록 → 생일 정보가 있는 고객만 CustomerBirthday로 변환. */
+/** 고객 목록 → 생일 정보가 있는 고객만 CustomerBirthday로 변환.
+ *  같은 사람이 두 줄로 들어와도(중복 등록·중복 동기화) 생일 목록에는 한 번만 넣는다 —
+ *  고객 id 또는 이름+생년월일 기준 (2026-12-27 생일 칩 중복 수정). */
 export function toBirthdays(customers: CustomerRecord[], from: Date = new Date()): CustomerBirthday[] {
   const out: CustomerBirthday[] = []
+  const seen = new Set<string>()
   for (const c of customers) {
     const info = getBirthInfo(c)
     if (!info) continue
+    const birthKey = `${info.birthYear ?? ''}-${info.month}-${info.day}`
+    const key = c.id || `${c.name.trim()}|${birthKey}`
+    const nameBirthKey = `${c.name.trim()}|${birthKey}`
+    if (seen.has(key) || seen.has(nameBirthKey)) continue
+    seen.add(key)
+    seen.add(nameBirthKey)
     const dDay = daysUntilBirthday(info.month, info.day, from)
     const nextYear = new Date(from.getFullYear(), from.getMonth(), from.getDate() + dDay).getFullYear()
     out.push({
