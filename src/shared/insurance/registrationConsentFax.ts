@@ -1,5 +1,5 @@
-import { normalizeInsurerName } from './insurerName'
-import { REGISTRATION_CONSENT_TARGET_SUFFIX } from './registrationInsurerRegistry'
+import { normalizeInsurerName } from './insurerName.ts'
+import { REGISTRATION_CONSENT_TARGET_SUFFIX } from './registrationInsurerRegistry.ts'
 
 /**
  * 보험사 고객등록 동의서 접수 FAX — 클라이언트와 send-claim-fax 엣지 함수가 공유한다.

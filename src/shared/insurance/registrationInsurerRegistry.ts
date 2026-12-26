@@ -1,5 +1,5 @@
-import { INSURER_CATALOG, type InsurerCategory } from './insurerCategory'
-import { normalizeInsurerName } from './insurerName'
+import { INSURER_CATALOG, type InsurerCategory } from './insurerCategory.ts'
+import { normalizeInsurerName } from './insurerName.ts'
 
 /**
  * 고객등록(가입설계) 동의서 자동화 — 보험사 구조 레지스트리.
