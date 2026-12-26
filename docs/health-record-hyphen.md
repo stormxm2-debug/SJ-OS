@@ -134,7 +134,7 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
 
 - **저장하지 않는 것**: 성명 · 주민등록번호(`ssn1`/`ssn2`) · 휴대폰번호 · 통신사(`mobileCo`). 하이픈 요청 본문에만 쓰고 DB·로그·에러 메시지에 남기지 않음.
   `two_way` 에는 세션인증값 `step_data`(간편인증) 또는 `userData`·`phase`(문자인증) · 거래고유번호 `userTrNo` · 확인 횟수와 시각만 임시 보관하고, 결과를 저장하면 `null` 로 지운다.
-  보안문자 이미지(`captcha_img`)는 응답으로 브라우저에만 돌려주고 DB·로그에 저장하지 않는다. 외부 URL·`javascript:` 는 받지 않고 `data:image/(png|jpeg|gif|bmp|webp);base64,` 만 허용한다(길이 12만 자 상한).
+  보안문자 이미지(`captcha_img`)는 응답으로 브라우저에만 돌려주고 DB·로그에 저장하지 않는다. 외부 URL·`javascript:`·SVG·HTML 은 받지 않고 `data:image/(png|jpeg|gif|bmp|webp);base64,` 만 허용한다(길이 12만 자 상한). 하이픈이 접두어 없는 원본 base64(실측: JPEG)·잘못 붙은 MIME·줄바꿈·URL-safe(`-`/`_`)·빠진 패딩·이스케이프된 슬래시로 보내도 매직 바이트로 실제 형식을 판별해 맞는 data URL 로 정규화한다(`normalizeCaptchaImage`/`safeCaptchaImage`, `hyphen-credit4u-payout` 의 `normalizeRecoveryCaptchaImage` 와 같은 규칙). 필드 이름은 `captcha_img` 외에 `captchaImg`·`captchaImage`·`captcha`·`img`·`image`(한 겹 중첩 포함)도 받는다. 로그에는 필드 이름·형식·바이트 수만 남긴다. 화면은 이미지를 `object-contain`·흰 배경으로 그리고, 해석에 실패하거나 빈 값이면 깨진 아이콘 대신 안내 문구를 보여 주며, 모바일 하단 `pb-24` 여백으로 떠 있는 스크롤 버튼이 [보안문자 확인]을 가리지 않게 한다.
 - **시크릿**: `HYPHEN_USER_ID` · `HYPHEN_HKEY` · (선택) `HYPHEN_USE_TESTBED` · (선택) `HYPHEN_EKEY` 만 `Deno.env.get` 으로 읽는다. 코드·커밋·로그·채팅에 값 금지.
 - **토큰**: 24바이트 랜덤, DB 에는 `sha256(`${id}:${token}`)` 해시만. 24시간 만료·성공 시 1회 잠금. `provider='hyphen-link'` 행만 인정.
 - **로그**: 건수·오류 코드만. 고객명·토큰·주민번호·휴대폰·요청 본문 금지.

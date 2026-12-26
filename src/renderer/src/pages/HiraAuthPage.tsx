@@ -90,6 +90,8 @@ export default function HiraAuthPage(): JSX.Element {
   const [carrier, setCarrier] = useState('')
   const [smsPhase, setSmsPhase] = useState<SmsPhase | null>(null)
   const [captchaImage, setCaptchaImage] = useState('')
+  // 브라우저가 이미지를 해석하지 못했을 때(깨진 이미지 아이콘 대신 안내 문구를 보여 준다)
+  const [captchaBroken, setCaptchaBroken] = useState(false)
   const [smsInput, setSmsInput] = useState('')
   const [smsAttempts, setSmsAttempts] = useState(0)
 
@@ -120,6 +122,11 @@ export default function HiraAuthPage(): JSX.Element {
     const timer = window.setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000)
     return () => window.clearTimeout(timer)
   }, [cooldown])
+
+  // 보안문자 이미지가 바뀌면(새로고침·오답 재시도) 깨짐 표시를 지운다.
+  useEffect(() => {
+    setCaptchaBroken(false)
+  }, [captchaImage])
 
   const load = async (): Promise<void> => {
     if (!params.linked || !r || !t) {
@@ -510,7 +517,7 @@ export default function HiraAuthPage(): JSX.Element {
   const captchaSrc = safeCaptchaImage(captchaImage)
 
   return (
-    <div className="min-h-screen bg-[#f5f8fd] px-4 py-6 text-[#0e1e3a]" style={{ colorScheme: 'light' }}>
+    <div className="min-h-screen bg-[#f5f8fd] px-4 pt-6 pb-24 text-[#0e1e3a]" style={{ colorScheme: 'light' }}>
       <div className="mx-auto max-w-md">
         {/* 헤더 */}
         <header className="mb-3 rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-4 text-[#0e1e3a]">
@@ -935,17 +942,26 @@ export default function HiraAuthPage(): JSX.Element {
                 <p className="mt-2 text-[12.5px] leading-relaxed text-[#475569]">
                   {carrierLabelOf(carrierCode) ? `${carrierLabelOf(carrierCode)} · ` : ''}아래 보안문자를 입력하고 [보안문자 확인]을 눌러 주세요.
                 </p>
-                {captchaSrc ? (
-                  <div className="mt-3 flex justify-center rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
+                {captchaSrc && !captchaBroken ? (
+                  <div className="mt-3 flex justify-center rounded-xl border border-[#e2e8f0] bg-white p-3">
                     <img
                       id="hira-auth-captcha-img"
                       src={captchaSrc}
                       alt="보안문자 이미지"
-                      className="h-[60px] w-auto max-w-full select-none"
+                      className="h-[60px] w-full max-w-full select-none object-contain"
                       draggable={false}
+                      onError={() => setCaptchaBroken(true)}
                     />
                   </div>
-                ) : null}
+                ) : (
+                  <p
+                    id="hira-auth-captcha-error"
+                    role="status"
+                    className="mt-3 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3.5 py-2.5 text-center text-[12.5px] font-semibold leading-relaxed text-[#92400e]"
+                  >
+                    보안문자 이미지를 표시하지 못했어요. [새로고침]을 눌러 다시 받아 주세요.
+                  </p>
+                )}
                 <div className="mt-3 flex items-center gap-2">
                   <input
                     id="hira-auth-captcha"
