@@ -8,7 +8,10 @@ import {
   Download,
   FileText,
   ListChecks,
-  Lock
+  Loader2,
+  Lock,
+  ShieldCheck,
+  X
 } from 'lucide-react'
 import { copyText } from '@renderer/services/share/clipboard'
 import type { DisclosureReport } from '@renderer/services/health-record/disclosureCheck'
@@ -33,13 +36,28 @@ import {
   type BoardVisit,
   type BoardVisitCost
 } from '@renderer/services/health-record/designManagerBoard'
+import {
+  CREDIT4U_FIXED_BENEFIT_NOTE,
+  CREDIT4U_ONLY_NOTICE,
+  buildCredit4uPayoutMatch,
+  describeCredit4uSummary,
+  type Credit4uCardMatch,
+  type Credit4uPayoutRecord,
+  type Credit4uVisitMatch
+} from '@renderer/services/health-record/credit4uPayoutMatcher'
+import {
+  fetchCredit4uPayout,
+  type Credit4uPayoutLookupResult
+} from '@renderer/services/health-record/credit4uPayoutService'
 
 /**
  * AI 설계매니저 1단계 — 한 화면 상담판 (C안 = A+B 하이브리드).
  *   상단 히어로: 이름·진료/질환·병원·입원·수술·처방약·고지대상 칩 + 한 줄 빠른 필터(전체/3개월/1년/5년 · 입원·수술 · 고지 후보)
  *                + KPI 4칸(총 진료/질환 · 본인부담 합계 · 고지 후보 · 필수 확인) + 건강체·간편(3.x.5) '검토 후보'(확정 아님) + 진행 바
  *   본문: [질환 카드 (추천)] (기본) — 카드마다 처치·수술·약·비용, 펼치면 방문 타임라인
- *         [전체 진료표 (FC용)] — 정렬 가능한 11열 표 + CSV 다운로드(390px에서는 표 안에서만 가로 스크롤)
+ *         [전체 진료표 (FC용)] — 정렬 가능한 12열 표(실손지급 열 포함) + CSV 다운로드(390px에서는 표 안에서만 가로 스크롤)
+ *   실손 지급 대조: 히어로 [실손 지급내역 자동 대조] → 내보험다보여(Credit4U) 아이디·비밀번호 입력(저장 없음·제출 즉시 폐기)
+ *         → 실손형 보장 지급내역만 대조(정액형은 '정액 별도 확인') → 카드·표에 지급 확인/지급기록 없음/미대조 배지
  *   하단: 인라인 확인 질문 · 잠금/해제 배너 · 카톡 3줄 요약(민감 정보 제외) · 확인값 복사(2단계 인계) · 원본 펼치기 · 조회 실패 대안
  *
  * 흰 카드 + 고정 hex 색(CLAUDE.md 색상 규칙). 원본에 없는 값은 '자료 없음'/'—' 로만 표시한다.
@@ -61,6 +79,12 @@ interface Props {
   today?: Date
   /** 첫 화면 보기(기본 'cards' — 질환 카드 추천) */
   initialView?: 'cards' | 'table'
+  /** 테스트·미리보기용 초기 실손 지급 대조 결과(없거나 null 이면 '미대조') */
+  initialPayoutRecords?: Credit4uPayoutRecord[] | null
+  /** 테스트·미리보기용 조회 함수 주입 — 기본은 hyphen-credit4u-payout 엣지함수 호출 */
+  payoutLookup?: (input: { userId: string; userPw: string }) => Promise<Credit4uPayoutLookupResult>
+  /** 테스트용: 실손 지급 대조 입력 패널을 처음부터 열어 둠 */
+  initialPayoutOpen?: boolean
 }
 
 const fmtYmd = (ymd: string): string =>
@@ -87,7 +111,8 @@ const TABLE_COLUMNS: { key: BoardTableSortKey; label: string; align?: 'right' }[
   { key: 'total', label: '총진료비', align: 'right' },
   { key: 'deductible', label: '본인부담금', align: 'right' },
   { key: 'publicCharge', label: '공단부담금', align: 'right' },
-  { key: 'disclosure', label: '고지상태' }
+  { key: 'disclosure', label: '고지상태' },
+  { key: 'payout', label: '실손지급' }
 ]
 
 function kindTone(kind: CareRecord['kind']): string {
@@ -96,7 +121,20 @@ function kindTone(kind: CareRecord['kind']): string {
   return 'bg-[#fef3c7] text-[#92400e]'
 }
 
-function VisitBox({ visit: v }: { visit: BoardVisit }): JSX.Element {
+/** 실손 지급 대조 배지 색 — paid(초록) · near(주황) · unmatched(빨강 계열) · not_checked(회색). */
+function payoutTone(status: Credit4uCardMatch['status'], match: Credit4uCardMatch['match']): string {
+  if (status === 'paid') return match === 'exact' ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#fef3c7] text-[#92400e]'
+  if (status === 'unmatched') return 'bg-[#fee2e2] text-[#991b1b]'
+  return 'bg-[#f1f5f9] text-[#475569]'
+}
+
+const payoutIcon = (m: { status: Credit4uCardMatch['status']; match: Credit4uCardMatch['match'] }): string =>
+  m.status === 'paid' ? (m.match === 'exact' ? '✅ ' : '⚠️ ') : m.status === 'unmatched' ? '🔍 ' : ''
+
+/** 입력 패널을 닫을 때 아이디·비밀번호를 모두 비운다(자격증명은 어디에도 저장하지 않는다). */
+const EMPTY_PAYOUT_INPUT = { id: '', pw: '' }
+
+function VisitBox({ visit: v, payout }: { visit: BoardVisit; payout?: Credit4uVisitMatch }): JSX.Element {
   return (
     <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[12.5px] leading-5" data-testid="dm-visit">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -136,6 +174,19 @@ function VisitBox({ visit: v }: { visit: BoardVisit }): JSX.Element {
           공단부담 <b className="text-[#0e1e3a]">{v.cost.hasAny && v.cost.publicCharge !== null ? won(v.cost.publicCharge) : '자료 없음'}</b>
         </span>
       </p>
+      {payout && payout.status !== 'not_checked' ? (
+        <p className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5" data-testid="dm-visit-payout">
+          <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${payoutTone(payout.status, payout.match)}`}>
+            {payoutIcon(payout)}
+            {payout.label}
+          </span>
+          {payout.details.length > 0 ? (
+            <span className="text-[11px] font-semibold text-[#64748b]">
+              {[...new Set(payout.details.map((d) => d.insurerName).filter(Boolean))].slice(0, 2).join(' · ') || '보험사 확인 필요'}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -145,13 +196,17 @@ function DiseaseCard({
   expanded,
   showAllVisits,
   onToggle,
-  onToggleVisits
+  onToggleVisits,
+  payout,
+  visitPayouts
 }: {
   card: BoardDiseaseCard
   expanded: boolean
   showAllVisits: boolean
   onToggle: () => void
   onToggleVisits: () => void
+  payout?: Credit4uCardMatch
+  visitPayouts?: Record<string, Credit4uVisitMatch>
 }): JSX.Element {
   const dateRange =
     c.firstDate && c.lastDate
@@ -221,6 +276,25 @@ function DiseaseCard({
             고지 후보 · {t}
           </span>
         ))}
+        {payout ? (
+          <span
+            data-testid="dm-card-payout"
+            data-status={payout.status}
+            data-match={payout.match}
+            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${payoutTone(payout.status, payout.match)}`}
+          >
+            {payout.status === 'not_checked' ? `실손 지급 ${payout.label}` : `${payoutIcon(payout)}${payout.label}`}
+          </span>
+        ) : null}
+        {payout?.fixedBenefit ? (
+          <span
+            data-testid="dm-card-fixed-benefit"
+            title={CREDIT4U_FIXED_BENEFIT_NOTE}
+            className="rounded-full border border-[#fcd34d] bg-[#fffbeb] px-2 py-0.5 text-[11px] font-bold text-[#92400e]"
+          >
+            {payout.fixedBenefitLabel}
+          </span>
+        ) : null}
       </div>
 
       <p className="mt-1.5 break-words text-[12.5px] font-semibold text-[#64748b]">
@@ -264,7 +338,7 @@ function DiseaseCard({
       {expanded ? (
         <div className="mt-3 space-y-2" data-testid="dm-card-timeline">
           {visibleVisits.map((v) => (
-            <VisitBox key={v.key} visit={v} />
+            <VisitBox key={v.key} visit={v} payout={visitPayouts?.[v.key]} />
           ))}
           {c.visits.length > 2 ? (
             <button
@@ -295,7 +369,10 @@ export default function DesignManagerBoard({
   onOpenUploadFallback,
   resetKey,
   today,
-  initialView = 'cards'
+  initialView = 'cards',
+  initialPayoutRecords = null,
+  payoutLookup,
+  initialPayoutOpen = false
 }: Props): JSX.Element {
   const [checks, setChecks] = useState<BoardCheckState>({})
   const [kakaoCopied, setKakaoCopied] = useState(false)
@@ -309,6 +386,15 @@ export default function DesignManagerBoard({
   const [sortKey, setSortKey] = useState<BoardTableSortKey>('date')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const [csvNote, setCsvNote] = useState('')
+  // 실손형 보장 지급 대조 — 자격증명(아이디·비밀번호)은 상태에만 쓰고 제출 즉시 비밀번호를 버린다.
+  const [payoutRecords, setPayoutRecords] = useState<Credit4uPayoutRecord[] | null>(initialPayoutRecords)
+  const [payoutOpen, setPayoutOpen] = useState(initialPayoutOpen === true)
+  const [payoutId, setPayoutId] = useState(EMPTY_PAYOUT_INPUT.id)
+  const [payoutPw, setPayoutPw] = useState(EMPTY_PAYOUT_INPUT.pw)
+  const [payoutBusy, setPayoutBusy] = useState(false)
+  const [payoutError, setPayoutError] = useState('')
+  const [payoutNote, setPayoutNote] = useState('')
+  const [payoutTestbed, setPayoutTestbed] = useState(false)
 
   useEffect(() => {
     setChecks({})
@@ -323,6 +409,16 @@ export default function DesignManagerBoard({
     setSortKey('date')
     setSortDir('desc')
     setCsvNote('')
+    setPayoutRecords(initialPayoutRecords)
+    setPayoutOpen(initialPayoutOpen === true)
+    setPayoutId(EMPTY_PAYOUT_INPUT.id)
+    setPayoutPw(EMPTY_PAYOUT_INPUT.pw)
+    setPayoutBusy(false)
+    setPayoutError('')
+    setPayoutNote('')
+    setPayoutTestbed(false)
+    // initialPayoutRecords·initialPayoutOpen 은 결과(resetKey)가 바뀔 때만 새로 읽는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey, initialView])
 
   const todayDate = useMemo(() => today ?? new Date(), [today])
@@ -336,9 +432,24 @@ export default function DesignManagerBoard({
   const filteredCards = useMemo(() => filterDiseaseCards(board.cards, filter, todayDate), [board.cards, filter, todayDate])
   const hero = useMemo(() => buildBoardHeroStats(filteredCards), [filteredCards])
   const visibleCards = showAllCards ? filteredCards : filteredCards.slice(0, 6)
+  const payoutMatch = useMemo(
+    () =>
+      buildCredit4uPayoutMatch(
+        board.cards.map((c) => ({
+          id: c.id,
+          visits: c.visits.map((v) => ({
+            key: v.key,
+            date: v.date,
+            fixedBenefit: v.kind === '입원' || v.surgeryNames.length > 0 || !!v.surgeryNote
+          }))
+        })),
+        payoutRecords
+      ),
+    [board.cards, payoutRecords]
+  )
   const tableRows = useMemo(
-    () => sortVisitTableRows(buildVisitTableRows(filteredCards), sortKey, sortDir),
-    [filteredCards, sortKey, sortDir]
+    () => sortVisitTableRows(buildVisitTableRows(filteredCards, payoutMatch), sortKey, sortDir),
+    [filteredCards, payoutMatch, sortKey, sortDir]
   )
 
   const toggle = (id: string): void => setChecks((prev) => ({ ...prev, [id]: !prev[id] }))
@@ -406,6 +517,51 @@ export default function DesignManagerBoard({
     document.getElementById('dm-confirm-list')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }
 
+  const closePayoutPanel = (): void => {
+    setPayoutOpen(false)
+    setPayoutId(EMPTY_PAYOUT_INPUT.id)
+    setPayoutPw(EMPTY_PAYOUT_INPUT.pw)
+    setPayoutError('')
+  }
+
+  const runPayoutLookup = (): void => {
+    const userId = payoutId.trim()
+    const userPw = payoutPw
+    // 비밀번호는 조회 즉시 폐기 — 실패하든 성공하든 상태에 남기지 않는다.
+    setPayoutPw(EMPTY_PAYOUT_INPUT.pw)
+    if (payoutBusy) return
+    if (!userId || !userPw.trim()) {
+      setPayoutError('내보험다보여 아이디와 비밀번호를 모두 입력해 주세요.')
+      return
+    }
+    setPayoutBusy(true)
+    setPayoutError('')
+    setPayoutNote('')
+    const lookup = payoutLookup ?? fetchCredit4uPayout
+    void lookup({ userId, userPw })
+      .then((res) => {
+        if (!res.ok) {
+          setPayoutError(res.error || '실손 지급내역을 조회하지 못했습니다.')
+          return
+        }
+        const list = Array.isArray(res.payouts) ? res.payouts : []
+        setPayoutRecords(list)
+        setPayoutTestbed(res.testbed === true)
+        setPayoutId(EMPTY_PAYOUT_INPUT.id)
+        setPayoutOpen(false)
+        setPayoutNote(
+          `실손 지급내역 ${res.entryCount ?? list.length}건(지급 상세 ${res.detailCount ?? 0}건)을 받아 진료일과 대조했습니다.`
+        )
+      })
+      .catch(() => {
+        setPayoutError('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+      })
+      .finally(() => {
+        setPayoutPw(EMPTY_PAYOUT_INPUT.pw)
+        setPayoutBusy(false)
+      })
+  }
+
   return (
     <section
       className="mt-3 min-w-0 max-w-full space-y-3 rounded-[22px] text-[#0e1e3a]"
@@ -425,14 +581,132 @@ export default function DesignManagerBoard({
 
       {/* ── 히어로: 요약 + 빠른 필터 + KPI + 검토 후보 ── */}
       <div className="min-w-0 rounded-[20px] border border-[#dbe6f5] bg-white p-4 shadow-[0_1px_3px_rgba(15,35,80,0.05)] sm:p-5">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <p className="min-w-0 text-[18px] font-black leading-tight text-[#0e1e3a] sm:text-[20px]">
             {customerName || '고객'}
             <span className="ml-1.5 text-[13px] font-bold text-[#64748b]">
               · 최근 5년 · 진료 {hero.totalVisits}건{filterActive ? ' (필터 적용)' : ''}
             </span>
           </p>
+          <button
+            type="button"
+            onClick={() => (payoutOpen ? closePayoutPanel() : setPayoutOpen(true))}
+            aria-expanded={payoutOpen}
+            aria-controls="dm-payout-drawer"
+            data-testid="dm-payout-open"
+            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-3.5 text-[12.5px] font-extrabold text-white shadow-[0_2px_10px_rgba(14,30,58,0.18)] hover:bg-[#16294d]"
+          >
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            실손 지급내역 자동 대조
+          </button>
         </div>
+
+        {/* 실손형 보장 지급 자동 대조 — 내보험다보여(Credit4U) 아이디·비밀번호 입력(저장 없음) */}
+        {payoutOpen ? (
+          <div
+            id="dm-payout-drawer"
+            data-testid="dm-payout-drawer"
+            className="mt-3 min-w-0 rounded-2xl border border-[#cfe3ff] bg-[#f5f9ff] p-3.5"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h4 className="text-[13.5px] font-extrabold text-[#0e1e3a]">실손 지급내역 자동 대조 — 내보험다보여(Credit4U) 조회</h4>
+                <p className="mt-1 text-[11.5px] leading-snug text-[#475569]">
+                  고객의 내보험다보여 아이디·비밀번호로 실손형 보장 지급내역을 조회해 진료일과 대조합니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closePayoutPanel}
+                data-testid="dm-payout-close"
+                aria-label="실손 지급 대조 입력 닫기"
+                className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border border-[#cbd5e1] bg-white text-[#475569] hover:bg-[#f1f5f9]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <form
+              autoComplete="off"
+              onSubmit={(e) => {
+                e.preventDefault()
+                runPayoutLookup()
+              }}
+              className="mt-2.5 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+            >
+              <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                내보험다보여 아이디
+                <input
+                  type="text"
+                  value={payoutId}
+                  onChange={(e) => setPayoutId(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoCapitalize="off"
+                  placeholder="아이디"
+                  data-testid="dm-payout-id"
+                  className="mt-1 block min-h-11 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0e1e3a] outline-none focus:border-[#2272eb]"
+                />
+              </label>
+              <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                내보험다보여 비밀번호
+                <input
+                  type="password"
+                  value={payoutPw}
+                  onChange={(e) => setPayoutPw(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  data-testid="dm-payout-pw"
+                  className="mt-1 block min-h-11 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0e1e3a] outline-none focus:border-[#2272eb]"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={payoutBusy || !payoutId.trim() || !payoutPw.trim()}
+                data-testid="dm-payout-submit"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 text-[13px] font-extrabold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#64748b] sm:w-auto"
+              >
+                {payoutBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                {payoutBusy ? '조회 중…' : '조회해서 대조'}
+              </button>
+            </form>
+            <p data-testid="dm-payout-pw-notice" className="mt-2 text-[11.5px] font-bold text-[#065f46]">
+              비밀번호는 저장되지 않고 조회 즉시 폐기됩니다
+            </p>
+            <p data-testid="dm-payout-notice" className="mt-1 text-[11.5px] leading-snug text-[#92400e]">
+              {CREDIT4U_ONLY_NOTICE}
+            </p>
+            {payoutError ? (
+              <p role="alert" data-testid="dm-payout-error" className="mt-1.5 rounded-lg border border-[#fecdd3] bg-[#fff1f2] px-2.5 py-1.5 text-[12px] font-semibold text-[#be123c]">
+                {payoutError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {payoutRecords !== null ? (
+          <div
+            data-testid="dm-payout-summary"
+            className="mt-3 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border border-[#cfe3ff] bg-[#f5f9ff] px-3.5 py-2.5"
+          >
+            <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[11px] font-black text-white">실손 지급 대조 결과</span>
+            <span className="text-[12.5px] font-bold text-[#0e1e3a]" data-testid="dm-payout-summary-counts">
+              {describeCredit4uSummary(payoutMatch)}
+            </span>
+            <span className="text-[11.5px] font-semibold text-[#64748b]">
+              지급내역 {payoutMatch.summary.entryCount}건 · 지급 상세 {payoutMatch.summary.detailCount}건
+            </span>
+            {payoutTestbed ? (
+              <span data-testid="dm-payout-testbed" className="w-full text-[11.5px] font-bold text-[#92400e]">
+                지금은 하이픈 시험 모드(HYPHEN_USE_TESTBED)입니다 — 이 결과는 실제 지급내역이 아닙니다.
+              </span>
+            ) : null}
+            {payoutNote ? (
+              <span role="status" data-testid="dm-payout-note" className="w-full text-[11.5px] font-semibold text-[#065f46]">
+                {payoutNote}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px] font-bold">
           <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[#334155]">병원 {hero.hospitalCount}곳</span>
@@ -664,6 +938,9 @@ export default function DesignManagerBoard({
         <p className="mt-2.5 text-[11.5px] leading-snug text-[#64748b]">
           진료내역 원본만으로 정리했습니다. 원본에 없는 부상병·수술코드·검사수치는 추정하지 않고 ‘자료 없음’으로 표시합니다.
         </p>
+        <p className="mt-1 text-[11.5px] leading-snug text-[#92400e]" data-testid="dm-payout-only-hint">
+          ※ {CREDIT4U_ONLY_NOTICE}
+        </p>
       </div>
 
       {/* ── 보기 전환: 질환 카드(추천) / 전체 진료표(FC용) ── */}
@@ -675,7 +952,7 @@ export default function DesignManagerBoard({
           <span className="text-[12px] font-semibold text-[#64748b]">
             {view === 'cards'
               ? `상위 ${Math.min(6, filteredCards.length)}개 질환 · 카드를 누르면 처치·약·금액 상세가 펼쳐집니다`
-              : `${tableRows.length}건 · 11열 표 · 열 제목을 누르면 정렬 · 빈칸은 — (원본에 없는 값)`}
+              : `${tableRows.length}건 · 12열 표 · 열 제목을 누르면 정렬 · 빈칸은 — (원본에 없는 값)`}
           </span>
         </div>
         <div
@@ -746,6 +1023,8 @@ export default function DesignManagerBoard({
                         showAllVisits={showAllVisitsByCard[c.id] === true}
                         onToggle={() => toggleCard(c.id, expanded)}
                         onToggleVisits={() => toggleVisits(c.id)}
+                        payout={payoutMatch.cards[c.id]}
+                        visitPayouts={payoutMatch.visits}
                       />
                     </div>
                   )
@@ -793,8 +1072,8 @@ export default function DesignManagerBoard({
               </p>
             ) : null}
             <div className="w-full max-w-full overflow-x-auto" data-testid="dm-table-scroll">
-              <table className="w-full min-w-[980px] border-collapse text-left text-[12px] text-[#334155]">
-                <caption className="sr-only">전체 진료표 — 진료일·병원·진료과·구분·병명·처치/수술·처방일수·총진료비·본인부담금·공단부담금·고지상태</caption>
+              <table className="w-full min-w-[1080px] border-collapse text-left text-[12px] text-[#334155]">
+                <caption className="sr-only">전체 진료표 — 진료일·병원·진료과·구분·병명·처치/수술·처방일수·총진료비·본인부담금·공단부담금·고지상태·실손지급</caption>
                 <thead>
                   <tr className="bg-[#f8fafc] text-[11.5px] font-bold text-[#475569]">
                     {TABLE_COLUMNS.map((col) => {
@@ -830,18 +1109,18 @@ export default function DesignManagerBoard({
                       <td className="whitespace-nowrap px-2.5 py-2 font-bold text-[#0e1e3a]">
                         {r.date ? r.dateLabel : '날짜 확인 필요'}
                       </td>
-                      <td className="min-w-[120px] break-words px-2.5 py-2 font-semibold text-[#0e1e3a]">{r.hospital}</td>
+                      <td className="min-w-[100px] break-words px-2.5 py-2 font-semibold text-[#0e1e3a]">{r.hospital}</td>
                       <td className="whitespace-nowrap px-2.5 py-2">
                         {r.department ? <span>{r.department}</span> : <span className="text-[#94a3b8]">—</span>}
                       </td>
                       <td className="whitespace-nowrap px-2.5 py-2">
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${kindTone(r.kind)}`}>{r.kind}</span>
                       </td>
-                      <td className="min-w-[130px] break-words px-2.5 py-2 font-bold text-[#0e1e3a]">
+                      <td className="min-w-[105px] break-words px-2.5 py-2 font-bold text-[#0e1e3a]">
                         {r.disease}
                         {r.code ? <span className="block text-[11px] font-semibold text-[#64748b]">{r.code}</span> : null}
                       </td>
-                      <td className="min-w-[130px] break-words px-2.5 py-2">
+                      <td className="min-w-[105px] break-words px-2.5 py-2">
                         {r.proceduresText ? r.proceduresText : <span className="text-[#94a3b8]">—</span>}
                       </td>
                       <td className="whitespace-nowrap px-2.5 py-2 text-right tabular-nums">
@@ -866,6 +1145,29 @@ export default function DesignManagerBoard({
                           <span className="text-[#94a3b8]">—</span>
                         )}
                       </td>
+                      <td className="min-w-[150px] max-w-[200px] whitespace-normal px-2.5 py-2 align-top" data-testid="dm-table-payout">
+                        {r.payoutStatus === 'not_checked' ? (
+                          <span className="inline-block rounded-full bg-[#f1f5f9] px-2 py-0.5 text-[11px] font-bold text-[#475569]">
+                            {r.payoutLabel}
+                          </span>
+                        ) : (
+                          <span
+                            className={`inline-block whitespace-normal break-words rounded-full px-2 py-0.5 text-[11px] font-bold leading-snug ${
+                              r.payoutStatus === 'paid'
+                                ? r.payoutLabel.includes('근처 날짜 매칭')
+                                  ? 'bg-[#fef3c7] text-[#92400e]'
+                                  : 'bg-[#d1fae5] text-[#065f46]'
+                                : 'bg-[#fee2e2] text-[#991b1b]'
+                            }`}
+                          >
+                            {r.payoutStatus === 'paid'
+                              ? r.payoutLabel.includes('근처 날짜 매칭')
+                                ? `⚠️ ${r.payoutLabel}`
+                                : `✅ ${r.payoutLabel}`
+                              : `🔍 ${r.payoutLabel}`}
+                          </span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -874,7 +1176,7 @@ export default function DesignManagerBoard({
                 <p className="px-3 py-8 text-center text-[12.5px] text-[#64748b]">표시할 진료기록이 없습니다.</p>
               ) : null}
             </div>
-            <p className="px-3 py-2 text-[11px] font-semibold text-[#64748b]">※ — 는 원본에 없는 값입니다(추정하지 않음).</p>
+            <p className="px-3 py-2 text-[11px] font-semibold text-[#64748b]">※ — 는 원본에 없는 값입니다(추정하지 않음). 실손지급은 실손형 보장 지급내역만 대조한 결과입니다(정액형 별도 확인).</p>
           </div>
         </section>
       )}
