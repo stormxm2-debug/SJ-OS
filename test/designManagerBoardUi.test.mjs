@@ -291,3 +291,165 @@ test('실손 대조 결과가 있어도 카톡 3줄 요약·인계 확인값에�
   }
   assert.ok(!/가입\s*가능/.test(html))
 })
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 내보험다보여 아이디 찾기 · 비밀번호 찾기 — 탭·단계 화면 (합성 더미)
+// ─────────────────────────────────────────────────────────────────────────────
+
+const CAPTCHA_IMG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+const recBlock = (html) => {
+  const start = html.indexOf('data-testid="dm-recovery"')
+  return start < 0 ? '' : html.slice(start)
+}
+
+test('내보험다보여 찾기 탭: 로그인 폼 아래에 아이디 찾기·비밀번호 찾기 탭이 있고 기본은 로그인 탭', () => {
+  const html = renderBoard(mixed, today, { initialPayoutOpen: true })
+  const tabs = blockAfter(html, 'dm-recovery-tabs')
+  assert.ok(tabs.includes('data-testid="dm-recovery-tab-login"'))
+  assert.ok(tabs.includes('data-testid="dm-recovery-tab-find_id"'))
+  assert.ok(tabs.includes('data-testid="dm-recovery-tab-find_pw"'))
+  assert.ok(tabs.includes('아이디 찾기'))
+  assert.ok(tabs.includes('비밀번호 찾기'))
+  assert.ok(!html.includes('data-testid="dm-recovery"'), '기본은 로그인 탭')
+  assert.ok(html.includes('data-testid="dm-payout-id"'))
+})
+
+test('아이디 찾기 1단계(정보 입력): 성명·생년월일·성별·통신사(문서 코드)·휴대폰·문자 SMS/PASS — 아이디 입력칸은 없다', () => {
+  const html = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: { action: 'find_id', stage: 'form' }
+  })
+  const rec = recBlock(html)
+  assert.ok(rec.includes('data-testid="dm-rec-name"'))
+  assert.ok(rec.includes('data-testid="dm-rec-birth"'))
+  assert.ok(rec.includes('data-testid="dm-rec-gender"'))
+  assert.ok(rec.includes('data-testid="dm-rec-mobileco"'))
+  assert.ok(rec.includes('data-testid="dm-rec-mobileno"'))
+  assert.ok(rec.includes('data-testid="dm-rec-authtype-mobile"'))
+  assert.ok(rec.includes('data-testid="dm-rec-authtype-app"'))
+  assert.ok(rec.includes('문자 SMS') && rec.includes('PASS 앱'))
+  for (const code of ['SKT', 'KTF', 'LGT', 'SKM', 'KTM', 'LGM']) assert.ok(rec.includes(`value="${code}"`), `통신사 코드 ${code}`)
+  assert.ok(rec.includes('보안문자 받기'))
+  assert.ok(rec.includes('입력한 정보는 저장되지 않고 요청에만 사용됩니다'))
+  assert.ok(!rec.includes('data-testid="dm-rec-userid"'), '아이디 찾기에는 아이디 입력이 없다')
+  assert.ok(!html.includes('data-testid="dm-payout-id"'), '찾기 탭에서는 로그인 입력폼을 숨긴다')
+})
+
+test('비밀번호 찾기 1단계: 내보험다보여 아이디 입력칸이 함께 있다', () => {
+  const html = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: { action: 'find_pw', stage: 'form' }
+  })
+  const rec = recBlock(html)
+  assert.ok(rec.includes('data-testid="dm-rec-userid"'))
+  assert.ok(rec.includes('비밀번호 찾기'))
+  // 단계 표시: 1 정보 입력 → 2 보안문자 → 3 인증번호 → 4 새 비밀번호 → 5 완료
+  assert.ok(rec.includes('data-testid="dm-rec-step-change"'))
+  assert.ok(rec.includes('4 새 비밀번호'))
+})
+
+test('보안문자 단계: captcha_img(data URL) 를 img 로 그리고 숫자 입력→확인 버튼', () => {
+  const html = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: { action: 'find_id', stage: 'captcha', captchaImage: CAPTCHA_IMG }
+  })
+  const rec = recBlock(html)
+  const img = rec.match(/<img[^>]*data-testid="dm-rec-captcha-img"[^>]*>/)?.[0] ?? ''
+  assert.ok(img.length > 0)
+  assert.ok(img.includes(`src="${CAPTCHA_IMG}"`))
+  assert.ok(rec.includes('data-testid="dm-rec-captcha-input"'))
+  assert.ok(rec.includes('data-testid="dm-rec-captcha-submit"'))
+  assert.ok(rec.includes('확인하고 인증번호 받기'))
+  // PASS 선택 시 버튼 문구가 바뀐다
+  const app = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: { action: 'find_id', stage: 'captcha', authType: 'app', captchaImage: CAPTCHA_IMG }
+  })
+  assert.ok(app.includes('확인하고 PASS 인증 요청'))
+  // 이미지가 없으면 안내 문구
+  const noImg = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: { action: 'find_id', stage: 'captcha' }
+  })
+  assert.ok(noImg.includes('보안문자 이미지를 받지 못했습니다'))
+})
+
+test('인증번호 단계: 인증번호 입력 + 받을 곳(휴대폰 문자/이메일) — 비밀번호 찾기는 아이디·임시비밀번호 안내', () => {
+  const html = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: { action: 'find_pw', stage: 'sms', userId: 'gildong01', mobileNo: '01012345678' }
+  })
+  const rec = recBlock(html)
+  assert.ok(rec.includes('data-testid="dm-rec-sms-input"'))
+  assert.ok(rec.includes('data-testid="dm-rec-sendmethod"'))
+  assert.ok(rec.includes('value="mobile"') && rec.includes('value="email"'))
+  assert.ok(rec.includes('인증 확인 · 임시비밀번호 받기'))
+  assert.ok(rec.includes('gildong01'))
+  assert.ok(rec.includes('010****5678'), '휴대폰번호는 가려서 안내')
+  assert.ok(!rec.includes('01012345678'), '휴대폰번호 전체를 화면 안내에 쓰지 않는다')
+  const idFind = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: { action: 'find_id', stage: 'sms', mobileNo: '01012345678' }
+  })
+  assert.ok(idFind.includes('인증 확인 · 아이디 받기'))
+  // PASS 는 인증번호 입력칸 없이 안내
+  const pass = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: { action: 'find_id', stage: 'sms', authType: 'app' }
+  })
+  assert.ok(pass.includes('PASS 앱에서 인증을 완료한 뒤'))
+  assert.ok(!pass.includes('data-testid="dm-rec-sms-input"'))
+})
+
+test('새 비밀번호 단계(비밀번호 찾기): 임시·새·확인 모두 type=password·autoComplete=off, 건너뛰기 가능', () => {
+  const html = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: { action: 'find_pw', stage: 'change', userId: 'gildong01' }
+  })
+  const rec = recBlock(html)
+  for (const id of ['dm-rec-tmp-pw', 'dm-rec-new-pw', 'dm-rec-new-pw2']) {
+    const chunk = rec.slice(0, rec.indexOf(`data-testid="${id}"`))
+    const input = rec.slice(rec.indexOf(`data-testid="${id}"`) - 400, rec.indexOf(`data-testid="${id}"`))
+    assert.ok(chunk.length > 0)
+    assert.ok(input.includes('type="password"'), `${id} type=password`)
+    assert.ok(input.includes('autoComplete="off"'), `${id} autoComplete=off`)
+  }
+  assert.ok(rec.includes('data-testid="dm-rec-change-submit"'))
+  assert.ok(rec.includes('비밀번호 변경'))
+  assert.ok(rec.includes('data-testid="dm-rec-skip"'))
+  assert.ok(rec.includes('건너뛰고 로그인으로'))
+})
+
+test('완료 단계: 아이디 찾기 — 받은 아이디 입력(또는 응답에 오면 표시) + 1탭 로그인 칸 채우기', () => {
+  const typed = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: { action: 'find_id', stage: 'done', guide: '가입된 아이디를 휴대폰 문자로 보냈습니다.' }
+  })
+  assert.ok(typed.includes('data-testid="dm-rec-done"'))
+  assert.ok(typed.includes('data-testid="dm-rec-received-id"'))
+  assert.ok(typed.includes('로그인 화면으로 채우기'))
+  assert.ok(typed.includes('가입된 아이디를 휴대폰 문자로 보냈습니다.'))
+  const found = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: { action: 'find_id', stage: 'done', foundId: 'gildong01' }
+  })
+  assert.ok(found.includes('data-testid="dm-rec-found-id"'))
+  assert.ok(found.includes('gildong01'))
+  assert.ok(!found.includes('data-testid="dm-rec-received-id"'))
+})
+
+test('오류 안내: 찾기 단계 오류는 role=alert 로 보이고, 색·문구가 로그인 오류와 분리된다', () => {
+  const html = renderBoard(mixed, today, {
+    initialPayoutOpen: true,
+    initialRecovery: {
+      action: 'find_id',
+      stage: 'captcha',
+      captchaImage: CAPTCHA_IMG,
+      error: '아이디 찾기에 실패했습니다. [C002] 보안문자가 일치하지 않습니다.'
+    }
+  })
+  assert.ok(html.includes('role="alert"'))
+  assert.ok(html.includes('data-testid="dm-rec-error"'))
+  assert.ok(html.includes('보안문자가 일치하지 않습니다'))
+  assert.ok(!html.includes('data-testid="dm-payout-error"'), '찾기 오류를 로그인 오류 칸에 섞지 않는다')
+})

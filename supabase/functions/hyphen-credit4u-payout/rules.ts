@@ -268,3 +268,356 @@ export function classifyCredit4uPayout(
     detailCount: countPayoutDetails(payouts)
   }
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 내보험다보여(Credit4U) 아이디 찾기 · 비밀번호 찾기 (하이픈 in0017000779 / in0017000780)
+//
+//  - 공식 문서(하이픈 API 문서 · 세종님 캡처 2026-12-26):
+//      아이디 찾기   POST https://api.hyphen.im/in0017000779  step init → captcha → sms
+//      비밀번호 찾기 POST https://api.hyphen.im/in0017000780  step init → captcha → sms → change
+//  - 헤더는 실손 지급 조회(credit4uHeaders)와 같다(Content-Type · User-Id · Hkey · user-tr-no · 시험모드 Hyphen-Gustation).
+//  - 단계 사이 값(step_data · proxy · user-tr-no)은 응답으로 돌려주고 다음 요청에 그대로 이어 보낸다(서버 저장 없음).
+//  - 성명 · 생년월일 · 성별 · 휴대폰번호 · 아이디 · 임시비번 · 새 비밀번호 · 보안문자/인증번호 · step_data · proxy 는
+//    로그·응답 메시지·저장소 어디에도 남기지 않는다(오류 문구에 섞여 오면 '***' 로 가린다).
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const HYPHEN_FIND_ID_URL = 'https://api.hyphen.im/in0017000779'
+export const HYPHEN_FIND_PW_URL = 'https://api.hyphen.im/in0017000780'
+
+export type RecoveryAction = 'find_id' | 'find_pw'
+export type RecoveryStep = 'init' | 'captcha' | 'sms' | 'change'
+export type RecoveryAuthType = 'mobile' | 'app'
+export type RecoverySendMethod = 'mobile' | 'email'
+export type RecoveryMobileCo = 'SKT' | 'KTF' | 'LGT' | 'SKM' | 'KTM' | 'LGM'
+export type RecoveryNextStep = 'captcha' | 'sms' | 'change' | 'done'
+
+/** 통신사 코드 — 문서상 SKT/KTF/LGT/SKM/KTM/LGM (KT·LG 가 아니라 KTF·LGT). */
+export const RECOVERY_MOBILE_COS: readonly RecoveryMobileCo[] = ['SKT', 'KTF', 'LGT', 'SKM', 'KTM', 'LGM']
+
+/** 화면에서 쓰는 통신사 선택지 — 값은 문서 코드, 라벨만 알기 쉽게. */
+export const RECOVERY_MOBILE_CO_OPTIONS: ReadonlyArray<{ value: RecoveryMobileCo; label: string }> = [
+  { value: 'SKT', label: 'SKT' },
+  { value: 'KTF', label: 'KT' },
+  { value: 'LGT', label: 'LG U+' },
+  { value: 'SKM', label: 'SKT 알뜰폰' },
+  { value: 'KTM', label: 'KT 알뜰폰' },
+  { value: 'LGM', label: 'LG U+ 알뜰폰' }
+]
+
+const MOBILE_CO_ALIASES: Record<string, RecoveryMobileCo> = {
+  SKT: 'SKT',
+  SK: 'SKT',
+  'SK텔레콤': 'SKT',
+  SKT알뜰폰: 'SKM',
+  SK알뜰폰: 'SKM',
+  SKM: 'SKM',
+  KTF: 'KTF',
+  KT: 'KTF',
+  KTF알뜰폰: 'KTM',
+  KT알뜰폰: 'KTM',
+  KTM: 'KTM',
+  LGT: 'LGT',
+  LG: 'LGT',
+  LGU: 'LGT',
+  'LGU+': 'LGT',
+  'LG+': 'LGT',
+  LG유플러스: 'LGT',
+  LGM: 'LGM',
+  LG알뜰폰: 'LGM',
+  'LGU+알뜰폰': 'LGM',
+  LGU알뜰폰: 'LGM'
+}
+
+/** 통신사 입력 정규화 — SKT/KTF/LGT/SKM/KTM/LGM 만 돌려주고 나머지는 null (KT·LG·LGU+ 같은 표기도 문서 코드로). */
+export function normalizeMobileCo(v: unknown): RecoveryMobileCo | null {
+  const key = String(v ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '')
+  return MOBILE_CO_ALIASES[key] ?? null
+}
+
+/** 본인인증 방식 — 'mobile'(문자 SMS) | 'app'(PASS). 문서 외 표기도 받아 준다. */
+export function normalizeAuthType(v: unknown): RecoveryAuthType | null {
+  const key = String(v ?? '').trim().toLowerCase()
+  if (key === 'mobile' || key === 'sms' || key === '문자') return 'mobile'
+  if (key === 'app' || key === 'pass') return 'app'
+  return null
+}
+
+/** 발송 방법 — 'mobile'(휴대폰) | 'email'(이메일). */
+export function normalizeSendMethod(v: unknown): RecoverySendMethod | null {
+  const key = String(v ?? '').trim().toLowerCase()
+  if (key === 'mobile' || key === 'sms' || key === '휴대폰') return 'mobile'
+  if (key === 'email' || key === '이메일') return 'email'
+  return null
+}
+
+/** 생년월일 8자리(YYYYMMDD) — 구분자를 지우고 실제 달력 날짜인지 확인한다. */
+export function normalizeBirth(v: unknown): string {
+  const d = String(v ?? '').replace(/[^0-9]/g, '')
+  if (!/^\d{8}$/.test(d)) return ''
+  const y = Number(d.slice(0, 4))
+  const m = Number(d.slice(4, 6))
+  const day = Number(d.slice(6, 8))
+  if (y < 1900 || y > 2100 || m < 1 || m > 12 || day < 1 || day > 31) return ''
+  const dt = new Date(Date.UTC(y, m - 1, day))
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== day) return ''
+  return d
+}
+
+/** 휴대폰번호 — 숫자만 남겨 10~11자리(01로 시작)인지 확인한다. 잘못되면 빈 문자열. */
+export function normalizeMobileNo(v: unknown): string {
+  let d = String(v ?? '').replace(/[^0-9]/g, '')
+  if (/^10\d{8}$/.test(d)) d = `0${d}`
+  return /^01\d{8,9}$/.test(d) ? d : ''
+}
+
+/** 단계 사이 거래고유번호(user-tr-no 헤더) — 이전 응답에서 받은 값이 안전한 형식이면 그대로, 아니면 새 UUID. */
+export function recoveryUserTrNo(raw: unknown, makeUuid: () => string = () => crypto.randomUUID()): string {
+  const s = typeof raw === 'string' ? raw.trim() : ''
+  return /^[A-Za-z0-9_-]{8,80}$/.test(s) ? s : makeUuid()
+}
+
+function recoveryStr(v: unknown, max: number): string {
+  const s = typeof v === 'string' ? v.trim() : ''
+  return s.length > max ? '' : s
+}
+
+/** 다음 단계 — init→captcha→sms→(비밀번호 찾기만 change)→done. */
+export function nextRecoveryStep(action: RecoveryAction, step: RecoveryStep): RecoveryNextStep {
+  if (step === 'init') return 'captcha'
+  if (step === 'captcha') return 'sms'
+  if (step === 'sms') return action === 'find_pw' ? 'change' : 'done'
+  return 'done'
+}
+
+export interface PreparedRecoveryRequest {
+  action: RecoveryAction
+  url: string
+  step: RecoveryStep
+  next: RecoveryNextStep
+  /** 하이픈으로 보낼 본문(허용된 필드만) */
+  body: Record<string, string>
+  /** user-tr-no 헤더 값(이전 응답에서 이어받았거나 새 UUID) */
+  userTrNo: string
+  /** 오류 문구에 섞여 오면 가릴 값들(성명·생년월일·휴대폰·아이디·비밀번호·보안문자/인증번호·step_data·proxy) */
+  secrets: string[]
+}
+
+export type PreparedRecoveryResult = { ok: true; value: PreparedRecoveryRequest } | { ok: false; code: string; error: string }
+
+const RECOVERY_STEP_DATA_MAX = 4000
+const RECOVERY_PROXY_MAX = 4000
+const RECOVERY_STEP_INPUT_MAX = 60
+const RECOVERY_PW_MAX = 200
+const RECOVERY_USER_ID_MAX = 100
+
+export const RECOVERY_MSG_NEED_FRESH = '보안문자 응답 정보가 없습니다. 처음부터 다시 시도해 주세요.'
+
+/**
+ * 아이디 찾기 · 비밀번호 찾기 요청 본문 검증·조립.
+ *  - 오류 문구에 입력값(성명·생년월일·휴대폰·비밀번호·보안문자 등)을 되풀이하지 않는다.
+ *  - 본문에는 문서에 있는 필드만 담는다.
+ *      · 항상: step · userName · birth · gender · mobileCo · authType
+ *      · captcha: mobileNo · step_data · step_input · proxy
+ *      · sms: step_data · step_input(문자 인증일 때 필수) · proxy · sendMethod · (find_pw) userId
+ *      · change: userId · tmpPw · userPw · proxy · (있으면) step_data
+ */
+export function buildRecoveryRequest(
+  action: RecoveryAction,
+  raw: Record<string, unknown>,
+  makeUuid: () => string = () => crypto.randomUUID()
+): PreparedRecoveryResult {
+  const fail = (error: string, code = 'INPUT_INVALID'): PreparedRecoveryResult => ({ ok: false, code, error })
+  const steps: RecoveryStep[] = action === 'find_pw' ? ['init', 'captcha', 'sms', 'change'] : ['init', 'captcha', 'sms']
+  const step = String(raw.step ?? '').trim().toLowerCase() as RecoveryStep
+  if (!steps.includes(step)) return fail('요청 단계가 올바르지 않습니다.')
+
+  const userName = typeof raw.userName === 'string' ? raw.userName.trim() : ''
+  if (!userName) return fail('성명을 입력해 주세요.')
+  if (userName.length > 40) return fail('성명이 너무 깁니다. 다시 확인해 주세요.')
+
+  const birth = normalizeBirth(raw.birth)
+  if (!birth) return fail('생년월일 8자리(YYYYMMDD)를 확인해 주세요.')
+
+  const gender = String(raw.gender ?? '').trim()
+  if (!/^[1-9]$/.test(gender)) return fail('성별(주민번호 뒷자리 첫 번째 자리) 1자리를 선택해 주세요.')
+
+  const mobileCo = normalizeMobileCo(raw.mobileCo)
+  if (!mobileCo) return fail('통신사를 선택해 주세요.')
+
+  const authType = normalizeAuthType(raw.authType)
+  if (!authType) return fail('본인인증 방식(SMS 또는 PASS)을 선택해 주세요.')
+
+  const body: Record<string, string> = { step, userName, birth, gender, mobileCo, authType }
+  const secrets: string[] = [userName, birth, gender]
+
+  if (step === 'captcha') {
+    const mobileNo = normalizeMobileNo(raw.mobileNo)
+    if (!mobileNo) return fail('휴대폰번호를 확인해 주세요.')
+    const stepData = recoveryStr(raw.step_data, RECOVERY_STEP_DATA_MAX)
+    const proxy = recoveryStr(raw.proxy, RECOVERY_PROXY_MAX)
+    if (!stepData || !proxy) return fail(RECOVERY_MSG_NEED_FRESH)
+    const stepInput = recoveryStr(raw.step_input, RECOVERY_STEP_INPUT_MAX)
+    if (!stepInput) return fail('보안문자를 입력해 주세요.')
+    body.mobileNo = mobileNo
+    body.step_data = stepData
+    body.step_input = stepInput
+    body.proxy = proxy
+    secrets.push(mobileNo, stepData, stepInput, proxy)
+  } else if (step === 'sms') {
+    const stepData = recoveryStr(raw.step_data, RECOVERY_STEP_DATA_MAX)
+    const proxy = recoveryStr(raw.proxy, RECOVERY_PROXY_MAX)
+    if (!stepData || !proxy) return fail(RECOVERY_MSG_NEED_FRESH)
+    const stepInput = recoveryStr(raw.step_input, RECOVERY_STEP_INPUT_MAX)
+    if (!stepInput && authType === 'mobile') return fail('인증번호를 입력해 주세요.')
+    const sendMethod = normalizeSendMethod(raw.sendMethod)
+    if (!sendMethod) return fail('발송 방법(휴대폰 또는 이메일)을 선택해 주세요.')
+    body.step_data = stepData
+    if (stepInput) body.step_input = stepInput
+    body.proxy = proxy
+    body.sendMethod = sendMethod
+    secrets.push(stepData, stepInput, proxy)
+    if (action === 'find_pw') {
+      const userId = recoveryStr(raw.userId, RECOVERY_USER_ID_MAX)
+      if (!userId) return fail('내보험다보여 아이디를 입력해 주세요.')
+      body.userId = userId
+      secrets.push(userId)
+    }
+  } else if (step === 'change') {
+    const userId = recoveryStr(raw.userId, RECOVERY_USER_ID_MAX)
+    if (!userId) return fail('내보험다보여 아이디를 입력해 주세요.')
+    const tmpPw = typeof raw.tmpPw === 'string' ? raw.tmpPw : ''
+    const userPw = typeof raw.userPw === 'string' ? raw.userPw : ''
+    if (!tmpPw.trim()) return fail('임시비밀번호를 입력해 주세요.')
+    if (tmpPw.length > RECOVERY_PW_MAX) return fail('임시비밀번호가 너무 깁니다. 다시 확인해 주세요.')
+    if (!userPw.trim()) return fail('새 비밀번호를 입력해 주세요.')
+    if (userPw.length > RECOVERY_PW_MAX) return fail('새 비밀번호가 너무 깁니다. 다시 확인해 주세요.')
+    const proxy = recoveryStr(raw.proxy, RECOVERY_PROXY_MAX)
+    if (!proxy) return fail(RECOVERY_MSG_NEED_FRESH)
+    const stepData = recoveryStr(raw.step_data, RECOVERY_STEP_DATA_MAX)
+    body.userId = userId
+    body.tmpPw = tmpPw
+    body.userPw = userPw
+    body.proxy = proxy
+    if (stepData) body.step_data = stepData
+    secrets.push(userId, tmpPw, userPw, proxy, stepData)
+  }
+
+  return {
+    ok: true,
+    value: {
+      action,
+      url: action === 'find_pw' ? HYPHEN_FIND_PW_URL : HYPHEN_FIND_ID_URL,
+      step,
+      next: nextRecoveryStep(action, step),
+      body,
+      userTrNo: recoveryUserTrNo(raw.userTrNo, makeUuid),
+      secrets: secrets.filter(Boolean)
+    }
+  }
+}
+
+// ── 응답 판정 ─────────────────────────────────────────────────────────────────
+
+export interface RecoveryCallResult extends Credit4uCallResult {}
+
+/** 보안문자 이미지 — data URL 로만 받는다(외부 URL·스크립트 금지). hyphen-health-public 과 같은 기준. */
+export function normalizeRecoveryCaptchaImage(v: unknown): string {
+  const s = String(v ?? '').trim()
+  if (!s || s.length > 120_000) return ''
+  const dataUri = /^data:image\/(png|jpe?g|gif|bmp|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(s)
+  if (dataUri) {
+    const mime = dataUri[1].toLowerCase() === 'jpg' ? 'jpeg' : dataUri[1].toLowerCase()
+    return `data:image/${mime};base64,${dataUri[2].replace(/\s+/g, '')}`
+  }
+  if (/^[A-Za-z0-9+/=\s]+$/.test(s) && s.replace(/\s+/g, '').length >= 16) {
+    return `data:image/png;base64,${s.replace(/\s+/g, '')}`
+  }
+  return ''
+}
+
+export interface RecoveryChallenge {
+  stepData: string
+  proxy: string
+  captchaImage: string
+}
+
+export type RecoveryClassified =
+  | {
+      kind: 'ok'
+      stepData: string
+      proxy: string
+      captchaImage: string
+      /** 아이디 찾기 최종 단계 응답에 아이디가 함께 온 경우에만(문서에 없는 선택 필드) */
+      foundId: string
+      /** 하이픈이 안내 문구를 돌려준 경우(보통 빈 문자열) */
+      message: string
+      errCd: string
+    }
+  | { kind: 'error'; code: string; message: string; errCd: string; challenge: RecoveryChallenge }
+
+/**
+ * 아이디 찾기 · 비밀번호 찾기 응답 판정 — hyphen-health-public 과 같은 진단 코드.
+ *  - 네트워크 / HTML(WAF 차단)·비-JSON → HYPHEN_NETWORK · HYPHEN_HTML_OR_NON_JSON
+ *  - HTTP 오류 → HYPHEN_HTTP_<status>, common.errYn·errMsg → HYPHEN_ERROR
+ *  - 보안문자 오답처럼 새 보안문자가 같이 오면 challenge 에 담아 돌려준다(화면이 바로 다시 물을 수 있게).
+ *  - init·captcha 단계인데 step_data 도 보안문자도 없으면 NO_STEP_DATA.
+ *  - opts.secrets 는 오류 문구에 섞여 온 개인정보를 가리기 위해서만 쓴다.
+ */
+export function classifyRecovery(
+  call: Partial<Credit4uCallResult> | null | undefined,
+  opts: { action: RecoveryAction; step: RecoveryStep; secrets?: (string | null | undefined)[] }
+): RecoveryClassified {
+  const c = normalizeCall(call)
+  const secrets = opts?.secrets ?? []
+  const label = opts.action === 'find_pw' ? '비밀번호 찾기' : '아이디 찾기'
+  const empty: RecoveryChallenge = { stepData: '', proxy: '', captchaImage: '' }
+  const fail = (code: string, message: string, errCd = '', challenge: RecoveryChallenge = empty): RecoveryClassified => ({
+    kind: 'error',
+    code,
+    message: redactSecrets(message, secrets),
+    errCd: clipShort(errCd, 40),
+    challenge
+  })
+  if (c.status === 0) return fail('HYPHEN_NETWORK', CREDIT4U_MSG_NETWORK)
+  if (c.contentType.includes('html') || !c.isJson) return fail('HYPHEN_HTML_OR_NON_JSON', CREDIT4U_MSG_NON_JSON)
+  const p = asRecord(c.payload)
+  const common = asRecord(p.common)
+  const data = asRecord(p.data)
+  const errYn = errYes(common.errYn) || errYes(data.errYn) || errYes(p.errYn)
+  const errMsg = firstNonEmpty(common.errMsg, data.errMsg, p.errMsg)
+  const errCd = firstNonEmpty(common.errCd, data.errCd, p.errCd)
+  const stepData = recoveryStr(data.step_data, RECOVERY_STEP_DATA_MAX)
+  const proxy = recoveryStr(data.proxy, RECOVERY_PROXY_MAX)
+  const captchaImage = normalizeRecoveryCaptchaImage(data.captcha_img)
+  const foundId = opts.action === 'find_id' && opts.step === 'sms' ? recoveryStr(data.userId, RECOVERY_USER_ID_MAX) : ''
+  const challenge: RecoveryChallenge = { stepData, proxy, captchaImage }
+  const detail = redactSecrets(clipText(errMsg, HYPHEN_ERRMSG_MAX), secrets)
+  const tail = [clipShort(errCd, 40) ? `[${clipShort(errCd, 40)}]` : '', detail].filter(Boolean).join(' ')
+  if (!c.ok || c.status < 200 || c.status >= 300) {
+    const prefix = `하이픈 ${label} 요청이 실패했습니다. (HTTP ${c.status})`
+    return fail(`HYPHEN_HTTP_${c.status}`, tail ? `${prefix} ${tail}` : prefix, errCd)
+  }
+  if (errYn || errMsg) {
+    const prefix = `${label}에 실패했습니다.`
+    return fail('HYPHEN_ERROR', tail ? `${prefix} ${tail}` : prefix, errCd, challenge)
+  }
+  if ((opts.step === 'init' || opts.step === 'captcha') && !stepData && !captchaImage) {
+    return fail('NO_STEP_DATA', '하이픈 응답에 다음 단계 정보가 없습니다. 잠시 후 다시 시도해 주세요.', errCd)
+  }
+  return { kind: 'ok', stepData, proxy, captchaImage, foundId, message: '', errCd: '' }
+}
+
+/** console.error 에 남길 안전한 진단 필드 — 응답 본문·errMsg·개인정보·하이픈 키는 담지 않는다. */
+export function recoveryLogMeta(
+  call: Partial<Credit4uCallResult> | null | undefined,
+  action: RecoveryAction,
+  step: RecoveryStep,
+  code: string,
+  errCd = ''
+): { action: string; step: string; code: string; status: number; contentType: string; errCd: string; topKeys: string[]; dataKeys: string[] } {
+  const base = credit4uLogMeta(call, code, errCd)
+  return { action: clipShort(action, 10), step: clipShort(step, 10), ...base }
+}

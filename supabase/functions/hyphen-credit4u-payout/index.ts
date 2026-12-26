@@ -4,6 +4,13 @@
 //  하이픈 POST https://api.hyphen.im/in0017000052 로 실손형 보장 지급내역을 조회해
 //  정규화한 지급 목록만 돌려준다. 날짜 대조·배지 표시는 화면(credit4uPayoutMatcher.ts)에서 한다.
 //
+// 같은 엣지 함수에서 내보험다보여 '아이디 찾기'(in0017000779) · '비밀번호 찾기'(in0017000780) 단계 요청도 받는다.
+//  - 요청 본문 action: 'payout'(기본, 없으면 payout) | 'find_id' | 'find_pw'
+//  - find_id/find_pw 는 step(init → captcha → sms → (find_pw) change)과 공식 문서 필드를 그대로 받아
+//    하이픈으로 넘기고, 응답의 step_data · proxy · user-tr-no 만 돌려준다(단계 사이 값은 서버에 저장하지 않는다).
+//  - 성명·생년월일·성별·휴대폰번호·아이디·임시비번·새 비밀번호·보안문자/인증번호·step_data·proxy 는
+//    로그·저장·오류 문구에 남기지 않는다(오류 문구에 섞여 오면 rules.ts 의 redactSecrets 로 '***' 로 가린다).
+//
 // 보안(엣지):
 //  - 고객 아이디·비밀번호는 하이픈 요청 본문에만 쓰고 DB·로그·응답·오류 문구에 남기지 않는다.
 //    오류 문구(errMsg)에 섞여 오면 rules.ts 의 redactSecrets 로 '***' 로 가린다. 저장하는 곳은 없다(DB 쓰기 없음).
@@ -22,14 +29,17 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import {
   HYPHEN_CREDIT4U_URL,
+  buildRecoveryRequest,
   classifyCredit4uPayout,
+  classifyRecovery,
   credit4uHeaders,
   credit4uLogMeta,
   hyphenConfigError,
   isTestbedFlag,
+  recoveryLogMeta,
   validateCredit4uInput
 } from './rules.ts'
-import type { Credit4uCallResult } from './rules.ts'
+import type { Credit4uCallResult, RecoveryAction } from './rules.ts'
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -42,12 +52,12 @@ function json(body: unknown, status = 200): Response {
 }
 
 /** 하이픈 호출 — 응답 메타·JSON 만 돌려준다(원문 본문·키·고객 자격증명은 로그·저장하지 않는다). */
-async function callHyphen(body: { userId: string; userPw: string }, userTrNo: string): Promise<Credit4uCallResult> {
+async function callHyphen(url: string, body: Record<string, unknown>, userTrNo: string): Promise<Credit4uCallResult> {
   const userId = (Deno.env.get('HYPHEN_USER_ID') ?? '').trim()
   const hkey = (Deno.env.get('HYPHEN_HKEY') ?? '').trim()
   const useTestbed = isTestbedFlag(Deno.env.get('HYPHEN_USE_TESTBED'))
   try {
-    const res = await fetch(HYPHEN_CREDIT4U_URL, {
+    const res = await fetch(url, {
       method: 'POST',
       headers: credit4uHeaders({ userId, hkey, userTrNo, useTestbed }),
       body: JSON.stringify(body)
@@ -109,12 +119,21 @@ async function handle(req: Request): Promise<Response> {
     return json({ ok: false, code: 'INPUT_INVALID', error: '요청 형식이 올바르지 않습니다.' }, 400)
   }
 
+  const actionRaw = body.action === undefined || body.action === null || body.action === '' ? 'payout' : String(body.action).trim()
+  if (actionRaw !== 'payout' && actionRaw !== 'find_id' && actionRaw !== 'find_pw') {
+    return json({ ok: false, code: 'INPUT_INVALID', error: '지원하지 않는 요청입니다.' }, 400)
+  }
+
+  if (actionRaw === 'find_id' || actionRaw === 'find_pw') {
+    return handleRecovery(actionRaw, body)
+  }
+
   const v = validateCredit4uInput(body)
   if (!v.ok) return json({ ok: false, code: 'INPUT_INVALID', error: v.error }, 400)
   const input = v.value
 
   const userTrNo = crypto.randomUUID()
-  const call = await callHyphen(input, userTrNo)
+  const call = await callHyphen(HYPHEN_CREDIT4U_URL, { userId: input.userId, userPw: input.userPw }, userTrNo)
   const cls = classifyCredit4uPayout(call, { secrets: [input.userId, input.userPw] })
   if (cls.kind === 'error') {
     console.error('[credit4u] payout lookup failed', credit4uLogMeta(call, cls.code, cls.errCd))
@@ -125,6 +144,56 @@ async function handle(req: Request): Promise<Response> {
   console.log('[credit4u] payout lookup ok', { entryCount: cls.entryCount, detailCount: cls.detailCount, testbed })
   // 고객 아이디·비밀번호는 응답·로그 어디에도 담지 않는다 — 정규화된 지급내역만 돌려준다.
   return json({ ok: true, payouts: cls.payouts, entryCount: cls.entryCount, detailCount: cls.detailCount, testbed })
+}
+
+/**
+ * 내보험다보여 아이디 찾기(in0017000779) · 비밀번호 찾기(in0017000780) — 단계별 1회 호출.
+ * 받은 입력을 문서 필드만 골라 하이픈으로 넘기고, 다음 단계에 필요한 step_data · proxy · userTrNo 만 돌려준다.
+ * 서버에는 아무것도 저장하지 않는다(단계 사이 값은 화면 메모리가 이어 보낸다).
+ */
+async function handleRecovery(action: RecoveryAction, body: Record<string, unknown>): Promise<Response> {
+  const prepared = buildRecoveryRequest(action, body)
+  if (!prepared.ok) return json({ ok: false, code: prepared.code, error: prepared.error }, 400)
+  const prep = prepared.value
+
+  const call = await callHyphen(prep.url, prep.body, prep.userTrNo)
+  const cls = classifyRecovery(call, { action: prep.action, step: prep.step, secrets: prep.secrets })
+  const testbed = isTestbedFlag(Deno.env.get('HYPHEN_USE_TESTBED'))
+  if (cls.kind === 'error') {
+    console.error('[credit4u] recovery failed', recoveryLogMeta(call, prep.action, prep.step, cls.code, cls.errCd))
+    const retry = cls.challenge.captchaImage || cls.challenge.stepData
+    return json(
+      {
+        ok: false,
+        action: prep.action,
+        step: prep.step,
+        code: cls.code,
+        error: cls.message,
+        errCd: cls.errCd,
+        userTrNo: prep.userTrNo,
+        ...(retry
+          ? { captchaImage: cls.challenge.captchaImage, stepData: cls.challenge.stepData, proxy: cls.challenge.proxy }
+          : {})
+      },
+      502
+    )
+  }
+
+  console.log('[credit4u] recovery ok', { action: prep.action, step: prep.step, next: prep.next, testbed })
+  const out: Record<string, unknown> = {
+    ok: true,
+    action: prep.action,
+    step: prep.step,
+    next: prep.next,
+    stepData: cls.stepData,
+    proxy: cls.proxy,
+    captchaImage: cls.captchaImage,
+    userTrNo: prep.userTrNo,
+    message: cls.message,
+    testbed
+  }
+  if (cls.foundId) out.foundId = cls.foundId
+  return json(out)
 }
 
 Deno.serve(handle)
