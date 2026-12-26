@@ -1,0 +1,212 @@
+# SJ INVEST — Supabase(엣지 함수 · DB 마이그레이션) 자동 배포
+#
+# main 에 supabase/functions 또는 supabase/migrations 변경이 들어오면 운영 프로젝트에 반영한다.
+# 웹(PWA) 배포(deploy-web.yml)와는 파일도, 동시 실행 그룹도 따로라 서로 기다리거나 끊지 않는다.
+#
+# 순서: DB 마이그레이션 → 엣지 함수. 마이그레이션 SQL 이 실패하면 함수는 올리지 않는다.
+#
+# 필요한 저장소 Secret (Settings → Secrets and variables → Actions):
+#   SUPABASE_ACCESS_TOKEN  — 필수. Supabase > Account > Access Tokens 에서 발급
+#   SUPABASE_PROJECT_REF   — 선택. 없으면 SJ 운영 프로젝트(kmjnluubjgyxkppxxjel)
+#   SUPABASE_DB_PASSWORD   — 선택. 없으면 마이그레이션은 건너뛰고 경고만 남긴다
+#
+# 손으로 돌리기: Actions 탭 → "Supabase 배포" → Run workflow → 함수 이름 또는 all
+#
+# 알아둘 점
+#  - 저장소에서 지운 함수는 운영에서 지우지 않는다(--prune 을 쓰지 않는다).
+#  - src/shared 만 고친 push 로는 돌지 않는다. 그 파일을 쓰는 함수(send-claim-fax)는 손으로 배포한다.
+
+name: Supabase 배포
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/**'
+      - 'supabase/migrations/**'
+  workflow_dispatch:
+    inputs:
+      functions:
+        description: '배포할 함수 이름 (여러 개는 띄어쓰기, 전체는 all)'
+        required: true
+        type: string
+
+# 배포가 겹치면 나중 것만 살린다. 진행 중인 배포는 중간에 끊지 않는다.
+# 대기하다 취소된 배포의 변경분은 아래 "배포할 함수 고르기"가 다음 배포에 포함시킨다.
+concurrency:
+  group: deploy-supabase
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read # 마지막으로 성공한 배포 커밋을 찾는 데 쓴다
+
+defaults:
+  run:
+    shell: bash # 명시해야 pipefail 이 켜져 파이프 앞쪽 명령의 실패도 잡힌다
+
+env:
+  # 로그인(JWT) 검사를 끄고 배포하는 함수 — 운영 설정(verify_jwt=false)과 같게 유지한다.
+  # 여기 없는 함수는 운영의 기존 설정을 그대로 이어받고, 처음 올리는 함수는 검사가 켜진다.
+  # 로그인 없이 불러야 하는 함수를 새로 만들면 여기에 추가한다.
+  NO_VERIFY_JWT: >-
+    health-record-public
+    hyphen-health-public
+    otp-ingest
+    push-send
+    referral-digest
+
+jobs:
+  deploy:
+    name: 마이그레이션 · 함수 배포
+    # 손으로 돌릴 때 다른 브랜치를 골라도 운영에는 main 만 올라가게 한다.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: 토큰 확인
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::SUPABASE_ACCESS_TOKEN 이 등록되지 않았습니다 — Settings → Secrets and variables → Actions 에 등록한 뒤 다시 실행하세요."
+            exit 1
+          fi
+
+      - name: 코드 받기
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 마지막 배포 이후 바뀐 파일을 비교하려면 전체 이력이 필요하다
+
+      - name: 배포할 함수 고르기
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          REQUESTED: ${{ inputs.functions }}
+        run: |
+          all=$(for f in supabase/functions/*/index.ts; do basename "$(dirname "$f")"; done)
+          migrations=""
+
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            if [ "$REQUESTED" = "all" ]; then
+              picked=$all
+            else
+              picked=$(tr -s ' ,' '\n' <<< "$REQUESTED" | sed '/^$/d' | sort -u)
+              unknown=$(comm -23 <(echo "$picked") <(sort <<< "$all"))
+              if [ -n "$unknown" ]; then
+                echo "::error::저장소에 없는 함수입니다: ${unknown//$'\n'/ }"
+                exit 1
+              fi
+            fi
+          else
+            # 직전 커밋이 아니라 '마지막으로 성공한 자동 배포' 이후를 비교한다.
+            # 그래야 실패했거나 대기 중 취소된 배포의 변경분이 빠지지 않는다.
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/supabase-deploy.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty')
+            base=${base:-$BEFORE}
+            if ! git merge-base --is-ancestor "$base" HEAD; then
+              echo "::error::마지막 배포 커밋($base)이 이 커밋보다 앞에 있지 않습니다(예전 실행을 다시 돌렸거나 main 이력이 바뀜). 옛 코드가 올라가지 않게 멈춥니다 — 필요한 함수는 Run workflow 로 배포하세요."
+              exit 1
+            fi
+            echo "비교 기준: $base"
+            changed=$(git diff --name-only "$base" HEAD -- supabase/functions | cut -d/ -f3 | sort -u)
+            if grep -q '^_' <<< "$changed"; then
+              picked=$all # _shared 같은 공용 폴더가 바뀌면 전부 다시 올린다
+            else
+              picked=$(comm -12 <(echo "$changed") <(sort <<< "$all"))
+            fi
+            migrations=$(git diff --name-only --diff-filter=d "$base" HEAD -- supabase/migrations | xargs -r -n1 basename)
+          fi
+
+          echo "배포할 함수: ${picked//$'\n'/ }"
+          {
+            echo "functions=${picked//$'\n'/ }"
+            echo "migrations=${migrations//$'\n'/ }"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Supabase CLI 준비
+        uses: supabase/setup-cli@v1
+        with:
+          # 버전을 고정한다 — 2.x 와 3.x 는 db push 기본 대상(원격/로컬)과 옵션 이름이 다르다.
+          version: 3.8.0
+
+      - name: DB 마이그레이션
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF || 'kmjnluubjgyxkppxxjel' }}
+          CHANGED: ${{ steps.pick.outputs.migrations }}
+        run: |
+          skip() {
+            if [ -n "$CHANGED" ]; then
+              echo "::warning title=마이그레이션 건너뜀::$1 — 운영 DB 에 직접 적용했는지 확인하세요: $CHANGED"
+            else
+              echo "::notice title=마이그레이션 건너뜀::$1"
+            fi
+            {
+              echo "### DB 마이그레이션: 건너뜀"
+              echo ""
+              echo "$1"
+              for m in $CHANGED; do echo "- 확인 필요: \`$m\`"; done
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          }
+
+          [ -n "$SUPABASE_DB_PASSWORD" ] || skip "SUPABASE_DB_PASSWORD 가 등록되지 않았습니다"
+
+          # CLI 는 파일명 앞 숫자를 버전으로 쓴다. 같은 날짜가 겹치거나 형식이 다르면
+          # 중간에 멈추거나 이미 적용된 SQL 을 다시 돌릴 수 있어, 접속하기 전에 막는다.
+          names=$(for f in supabase/migrations/*.sql; do basename "$f"; done)
+          odd=$(grep -cvE '^[0-9]{14}_.+\.sql$' <<< "$names" || true)
+          dup=$(cut -d_ -f1 <<< "$names" | sort | uniq -d | wc -l)
+          if [ "$odd" -gt 0 ] || [ "$dup" -gt 0 ]; then
+            skip "파일명이 운영 이력과 맞지 않습니다(14자리 시각이 아닌 파일 ${odd}개, 겹치는 버전 ${dup}개)"
+          fi
+
+          supabase link "$PROJECT_REF"
+
+          if ! supabase db push --remote --include-all --dry-run 2>&1 | tee "$RUNNER_TEMP/dry-run.log"; then
+            if grep -q "Remote migration versions not found" "$RUNNER_TEMP/dry-run.log"; then
+              skip "운영 DB 에만 있는 마이그레이션 이력이 있습니다(위 로그의 migration repair 는 실행하지 마세요 — 옛 SQL 이 다시 돕니다)"
+            fi
+            echo "::error::마이그레이션 사전 점검에 실패했습니다 — DB 비밀번호와 위 로그를 확인하세요. 적용된 SQL 은 없습니다."
+            exit 1
+          fi
+
+          supabase db push --remote --include-all --yes
+          printf '### DB 마이그레이션: 운영 DB 최신 상태\n\n' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 엣지 함수 배포
+        if: steps.pick.outputs.functions != ''
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF || 'kmjnluubjgyxkppxxjel' }}
+          FUNCTIONS: ${{ steps.pick.outputs.functions }}
+        run: |
+          printf '### 엣지 함수\n\n| 함수 | JWT 검사 | 결과 |\n|---|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+          failed=""
+          # 하나가 실패해도 나머지는 올리고, 마지막에 실패로 표시한다.
+          for fn in $FUNCTIONS; do
+            args=(--remote="$PROJECT_REF" --use-api --yes)
+            jwt="기존 설정 유지"
+            if [[ " $NO_VERIFY_JWT " == *" $fn "* ]]; then
+              args+=(--no-verify-jwt)
+              jwt="끔"
+            fi
+            echo "::group::$fn (JWT 검사: $jwt)"
+            if supabase functions deploy "$fn" "${args[@]}"; then
+              result="완료"
+            else
+              result="**실패**"
+              failed="$failed $fn"
+            fi
+            echo "::endgroup::"
+            echo "| \`$fn\` | $jwt | $result |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::배포에 실패한 함수:$failed"
+            exit 1
+          fi
