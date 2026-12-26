@@ -140,6 +140,40 @@ export function signedDayLabel(signedAt: string): string {
   return kstDayKey(signedAt).slice(5).replace('-', '/')
 }
 
+/**
+ * [팩스 이미 보냄 · KB 고객등록만 진행] 버튼을 보여 줄지 — consent_faxed_at 이 비어 있는 '대기' KB 요청일 때.
+ *  · 팩스 접수(consent_faxed_at)가 이미 있으면 [KB 승인됨 · 고객등록 진행] 버튼이 맡는다.
+ *  · 고객등록 진행 요청·KB 부분 완료가 이미 있으면 버튼 대신 배지가 보인다.
+ */
+export interface ManualFaxRegisterVisibility {
+  registrationStatus?: string | null
+  /** 이 요청에 KB손해보험이 포함됐는지 */
+  includesKb: boolean
+  /** 관리자·총무(백오피스) 카드에서만 true */
+  allowPostFaxRegister: boolean
+  /** 서명·팩스 상태 조회가 끝났는지(undefined/null 이면 아직) */
+  statusLoaded: boolean
+  /** customer_registrations.consent_faxed_at (목록 행) */
+  consentFaxedAt?: string | null
+  /** registration_pre_consent_status.faxed_at (RPC) */
+  faxedAt?: string | null
+  registerRequestedAt?: string | null
+  kbRegisteredAt?: string | null
+}
+
+export function showManualFaxRegisterButton(v: ManualFaxRegisterVisibility): boolean {
+  return (
+    v.allowPostFaxRegister &&
+    v.includesKb &&
+    v.registrationStatus === 'requested' &&
+    v.statusLoaded &&
+    !v.consentFaxedAt &&
+    !v.faxedAt &&
+    !v.registerRequestedAt &&
+    !v.kbRegisteredAt
+  )
+}
+
 export type PreConsentCheck = { ok: true; consent: PreConsent } | { ok: false; reason: string }
 
 /**

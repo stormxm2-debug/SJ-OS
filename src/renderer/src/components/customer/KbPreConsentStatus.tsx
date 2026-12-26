@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog'
 import { loadPreConsentStatus, type PreConsentStatus } from '@renderer/services/commercial/registrationPreConsentService'
-import { requestRegistrationAfterFax } from '@renderer/services/commercial/registrationService'
+import { requestRegistrationAfterFax, requestKbRegisterAfterManualFax } from '@renderer/services/commercial/registrationService'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
 import { registrationConsentInsurersFor } from '@renderer/services/insurance-claim/registrationConsentDefaults'
-import { isSignedToday } from '@renderer/services/insurance-claim/registrationPreConsent'
+import { isSignedToday, showManualFaxRegisterButton } from '@renderer/services/insurance-claim/registrationPreConsent'
 import { parseRegistrationFaxFailureNote } from '@shared/insurance/registrationFaxNote'
 import type { CustomerRegistration } from '@renderer/services/commercial/registrationService'
 
@@ -40,6 +40,7 @@ export default function KbPreConsentStatus({
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [requestError, setRequestError] = useState<string | null>(null)
+  const [manualFaxConfirmOpen, setManualFaxConfirmOpen] = useState(false)
   const minor = (parseRrn(reg.customer?.rrn)?.age ?? 19) < 19
 
   const specs = insurers && insurers.length > 0 ? registrationConsentInsurersFor(insurers) : []
@@ -83,6 +84,29 @@ export default function KbPreConsentStatus({
     await reload()
   }
 
+  // 팩스 접수 기록(consent_faxed_at)이 비어 있어도 직접 팩스를 이미 보낸 요청이면 — 확인 1회 뒤
+  // consent_faxed_at + register_requested_at 을 기록해 PC 워커가 registerOnly 로 고객등록만 진행하게 한다.
+  const canManualFaxRegister = showManualFaxRegisterButton({
+    registrationStatus: reg.status,
+    includesKb,
+    allowPostFaxRegister,
+    statusLoaded: status !== undefined && status !== null,
+    consentFaxedAt: reg.consentFaxedAt,
+    faxedAt: status?.faxedAt,
+    registerRequestedAt: status?.registerRequestedAt,
+    kbRegisteredAt: status?.kbRegisteredAt
+  })
+  const requestManualFaxRegister = async (): Promise<void> => {
+    if (busy) return
+    setBusy(true)
+    setRequestError(null)
+    const res = await requestKbRegisterAfterManualFax(reg.id)
+    setBusy(false)
+    setManualFaxConfirmOpen(false)
+    if (!res.ok) setRequestError(res.error ?? '고객등록 진행 요청을 저장하지 못했습니다.')
+    await reload()
+  }
+
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 text-[12.5px]">
       {status === undefined ? (
@@ -117,11 +141,6 @@ export default function KbPreConsentStatus({
             >
               {busy ? '요청 저장 중…' : 'KB 승인됨 · 고객등록 진행'}
             </button>
-          ) : null}
-          {requestError ? (
-            <span role="alert" className="w-full font-semibold text-[#be123c]">
-              {requestError}
-            </span>
           ) : null}
         </>
       ) : status.signedAt && !isSignedToday(status.signedAt) ? (
@@ -158,6 +177,60 @@ export default function KbPreConsentStatus({
           </span>
         </>
       )}
+      {canManualFaxRegister ? (
+        manualFaxConfirmOpen ? (
+          <div
+            role="alertdialog"
+            aria-label="팩스 이미 보냄 확인"
+            data-testid="kb-manual-fax-confirm"
+            className="basis-full rounded-xl border border-[#93c5fd] bg-[#eff6ff] p-2.5 text-[12px] leading-4 text-[#0e1e3a]"
+          >
+            <div className="font-extrabold">동의서 팩스를 이미 보내신 경우에만 눌러 주세요.</div>
+            <p className="mt-0.5 break-words">팩스는 다시 보내지 않고 KB 전산 고객등록만 자동으로 진행합니다.</p>
+            <p className="mt-0.5 break-words text-[#475569]">
+              고객: <b>{reg.customerName || '(고객)'}</b> · 이미 KB에 등록된 고객이면 다시 진행하지 마세요.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void requestManualFaxRegister()}
+                disabled={busy}
+                data-testid="kb-manual-fax-confirm-go"
+                className="rounded-lg bg-[#1b64da] px-3 py-2 text-[12.5px] font-bold text-white hover:bg-[#1557c0] disabled:opacity-60"
+              >
+                {busy ? '요청 저장 중…' : '진행'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setManualFaxConfirmOpen(false)}
+                disabled={busy}
+                className="rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[12.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-50"
+              >
+                취소
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              if (busy) return
+              setRequestError(null)
+              setManualFaxConfirmOpen(true)
+            }}
+            disabled={busy}
+            data-testid="kb-manual-fax-register-btn"
+            className="rounded-lg border border-[#93c5fd] bg-white px-3 py-2 font-bold text-[#1b64da] hover:bg-[#e8f3ff] disabled:opacity-60"
+          >
+            팩스 이미 보냄 · KB 고객등록만 진행
+          </button>
+        )
+      ) : null}
+      {requestError ? (
+        <span role="alert" className="w-full font-semibold text-[#be123c]">
+          {requestError}
+        </span>
+      ) : null}
       {!hideInsurerList && isBatch && status !== undefined && status !== null && (status.signedAt || status.faxedAt || (!minor && Boolean(reg.customerName.trim()))) ? (
         <div className="flex basis-full flex-wrap gap-1" aria-label="일괄 서명 적용 보험사">
           {labels.map((n) => (
