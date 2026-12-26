@@ -88,6 +88,20 @@ export interface KbSubmitStep extends KbStepBase {
   successWait?: Selector
 }
 
+/**
+ * 팩스 접수 후 자동 고객등록(원패스) — KB 동의 승인 전 상태 감지 (선택).
+ * 승인이 아직 안 됐을 때 KB 화면에 뜨는 안내 요소나 문구를 적어 두면,
+ * 워커가 제출하지 않고 '동의 승인 대기'로 돌려 백오프로 다시 확인한다.
+ */
+export interface KbAutoRegisterFlow {
+  /** 이 요소가 보이면 KB 동의 승인이 아직 안 된 것으로 보고 제출하지 않는다(예: 화면의 '승인 대기' 문구). */
+  pendingSelector?: Selector
+  /** 승인 대기로 볼 안내 문구 정규식(문자열) — 기본 패턴(승인 대기·승인 후 등록 등)에 더한다. */
+  pendingTextPattern?: string
+  /** pendingSelector 를 찾을 프레임(선택) */
+  frameUrlIncludes?: string
+}
+
 export interface RegistrationFlow {
   version: 1
   /**
@@ -106,6 +120,8 @@ export interface RegistrationFlow {
   portalUrl?: string
   /** 보험사 키(선택) — 없으면 insurers.config.json 의 key 로 간주 */
   insurerKey?: string
+  /** 팩스 후 자동 고객등록(원패스) 승인 대기 감지 (선택 — 없으면 알림창 문구로만 판별) */
+  autoRegister?: KbAutoRegisterFlow
   login: KbLoginStep
   otp: KbOtpStep
   openCustomerRegister: KbOpenCustomerRegisterStep
@@ -218,6 +234,30 @@ export function validateRegistrationFlow(raw: unknown): { ok: boolean; errors: s
   }
   if (flow.registerOnly !== undefined && typeof flow.registerOnly !== 'boolean') {
     errors.push('registerOnly 는 true 또는 false 여야 합니다.')
+  }
+  if (flow.autoRegister !== undefined) {
+    const ar = flow.autoRegister
+    if (!ar || typeof ar !== 'object' || Array.isArray(ar)) {
+      errors.push('autoRegister 는 객체여야 합니다.')
+    } else {
+      if (ar.pendingSelector !== undefined && !hasSelector(ar.pendingSelector)) {
+        errors.push('autoRegister.pendingSelector 가 비어 있습니다.')
+      }
+      if (ar.pendingTextPattern !== undefined) {
+        if (typeof ar.pendingTextPattern !== 'string' || !ar.pendingTextPattern.trim()) {
+          errors.push('autoRegister.pendingTextPattern 은 비어 있지 않은 문자열이어야 합니다.')
+        } else {
+          try {
+            new RegExp(ar.pendingTextPattern)
+          } catch {
+            errors.push('autoRegister.pendingTextPattern 이 올바른 정규식이 아닙니다.')
+          }
+        }
+      }
+      if (ar.frameUrlIncludes !== undefined && typeof ar.frameUrlIncludes !== 'string') {
+        errors.push('autoRegister.frameUrlIncludes 는 문자열이어야 합니다.')
+      }
+    }
   }
   return { ok: errors.length === 0, errors }
 }
