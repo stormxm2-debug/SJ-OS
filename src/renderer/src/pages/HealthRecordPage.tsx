@@ -1185,7 +1185,7 @@ function StepGuide({ current }: { current: 1 | 2 | 3 }): JSX.Element {
   )
 }
 
-type ResultTab = 'board' | 'summary' | 'claims' | 'uw' | 'review'
+type DetailTab = 'summary' | 'claims' | 'uw' | 'review'
 
 /** 결과 렌더러 — 응답 안의 모든 목록을 섹션별 표로. 각 섹션은 데이터 모양으로
  *  진료(카테고리 보고서)/약품·기타(상세 표)를 자동 구분한다. */
@@ -1200,8 +1200,11 @@ export function ResultReport({
   onOpenClaimFinder?: () => void
   onOpenUploadFallback?: () => void
 }): JSX.Element {
-  // 기본 탭: AI 설계매니저 1단계 한 화면 상담판. 기존 탭(한눈에 요약·청구 관리·건강체·간편·가입 검토)은 그대로 유지한다.
-  const [tab, setTab] = useState<ResultTab>('board')
+  // 주 화면은 AI 설계매니저 1단계 한 화면 상담판(단일 뷰)이다.
+  // 기존 4개 보기(한눈에 요약·청구 관리·건강체·간편·가입 검토)는 맨 아래 '다른 상세 보기' 접힘 영역에 그대로 두어
+  // 기능은 잃지 않고, 첫 화면에서는 5탭 그리드·설명 문단·중복 기간 필터를 걷어 낸다.
+  const [detailTab, setDetailTab] = useState<DetailTab>('summary')
+  const [moreOpen, setMoreOpen] = useState(false)
   // 기본 표시 기간: 최근 3개월. 저장된 결과의 표시 필터일 뿐 새 기관 조회·인증·AI 요청을 일으키지 않는다.
   const [carePeriod, setCarePeriod] = useState<CarePeriod>('3m')
   const filteredResult = useMemo(() => filterCareResult(result, carePeriod), [result, carePeriod])
@@ -1259,22 +1262,23 @@ export function ResultReport({
     }
   }
 
-  const tabs: { id: ResultTab; label: string; hint: string; guide: string; beta?: boolean }[] = [
-    { id: 'board', label: 'AI 상담판', hint: '한 화면 3단', guide: '고지 후보·필수 확인·검토 후보 요약, 질환별 카드, 인라인 확인 질문과 원본 펼치기를 한 화면에서 봅니다. 원본에 없는 항목은 자료 없음으로 표시합니다.' },
+  const detailTabs: { id: DetailTab; label: string; hint: string; guide: string }[] = [
     { id: 'summary', label: '한눈에 요약', hint: '핵심·최근 진료', guide: '' },
-    { id: 'claims', label: '청구 관리', beta: true, hint: '청구 상태 확인', guide: '기록을 검색·선택해 청구 상태(수동 확인)를 저장하고 목록을 출력합니다.' },
+    { id: 'claims', label: '청구 관리', hint: '청구 상태 확인', guide: '기록을 검색·선택해 청구 상태(수동 확인)를 저장하고 목록을 출력합니다.' },
     { id: 'uw', label: '건강체·간편', hint: '3.x.5 자동 분류', guide: '조회된 진료내역을 고지의무 문항별로 나눠 건강체(표준체)와 간편 3.x.5 중 통과 가능한 유형을 추천합니다.' },
-    { id: 'review', label: '가입 검토', beta: true, hint: '기준 조회·AI', guide: '건강기록과 등록된 기준을 연결해 상담 시 확인할 내용을 정리합니다.' }
+    { id: 'review', label: '가입 검토', hint: '기준 조회·AI', guide: '건강기록과 등록된 기준을 연결해 상담 시 확인할 내용을 정리합니다.' }
   ]
-  const activeTab = tabs.find((t) => t.id === tab) ?? tabs[0]
+  const activeDetail = detailTabs.find((t) => t.id === detailTab) ?? detailTabs[0]
   const onTabKey = (e: React.KeyboardEvent<HTMLButtonElement>, index: number): void => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return
     e.preventDefault()
-    const next = tabs[(index + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]
-    setTab(next.id)
-    document.getElementById(`hr-tab-${next.id}`)?.focus()
+    const next = detailTabs[(index + (e.key === 'ArrowRight' ? 1 : detailTabs.length - 1)) % detailTabs.length]
+    setDetailTab(next.id)
+    document.getElementById(`hr-detail-tab-${next.id}`)?.focus()
   }
   const periodRange = carePeriod === 'all' ? '조회된 기록 전체' : `${ymd(periodStart(carePeriod))} ~ ${ymd(localYmd())}`
+  // 기간 필터는 조회 기간으로 결과를 좁히는 상세 보기(요약·청구·가입 검토)에만 둔다. 건강체·간편은 전체 기록 기준이고, AI 상담판은 자체 빠른 필터를 쓴다.
+  const detailUsesPeriod = detailTab !== 'uw'
   const detailOptions: { id: typeof detailView; label: string }[] = [
     { id: 'episodes', label: `병명별 묶음${episodes.length ? ` ${episodes.length}` : ''}` },
     { id: 'disease', label: `병명별 집계${diseases.length ? ` ${diseases.length}` : ''}` },
@@ -1283,196 +1287,204 @@ export function ResultReport({
   ]
 
   return (
-    <div className="min-w-0 rounded-[22px] border border-[#e2e8f0] bg-white p-5 sm:p-4">
+    <div className="min-w-0 rounded-[22px] border border-[#e2e8f0] bg-white p-4 sm:p-5">
       <h2 className="break-words text-[15px] font-bold text-slate-100">
         조회 결과
         {userNm ? <span className="text-slate-400"> · {userNm}</span> : null}
       </h2>
 
-      {/* 목적별 3탭 — 이름 + 짧은 설명, 활성 탭은 남색 바탕 + 금색 밑줄. */}
-      <div role="tablist" aria-label="조회 결과 보기" className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-        {tabs.map((t, i) => (
-          <button key={t.id} id={`hr-tab-${t.id}`} type="button" role="tab" aria-selected={tab === t.id} aria-controls="hr-result-panel"
-            tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)} onKeyDown={(e) => onTabKey(e, i)}
-            className={`flex min-h-14 min-w-0 flex-col items-center justify-center rounded-xl border-2 px-1 py-1.5 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c6982f] ${tab === t.id ? 'border-[#0e1e3a] border-b-[#c6982f] bg-[#2272eb] text-white shadow-sm' : 'border-slate-800 bg-white text-slate-200 hover:bg-slate-950'}`}>
-            <span className="flex max-w-full flex-wrap items-center justify-center gap-x-1 gap-y-0.5">
-              <span className="text-[14px] font-bold leading-tight">{t.label}</span>
-            </span>
-            <span className={`mt-0.5 text-[11px] leading-tight ${tab === t.id ? 'text-[#2272eb]' : 'text-slate-500'}`}>{t.hint}</span>
-          </button>
-        ))}
-      </div>
-      {activeTab.guide ? <p className="mt-2 text-[14.5px] leading-snug text-slate-400">{activeTab.guide}</p> : null}
+      {/* 주 화면 — 조회 결과는 AI 상담판(DesignManagerBoard) 단일 뷰. 5탭 그리드·설명 문단·중복 기간 필터 없이 바로 히어로 카드로 이어진다. */}
+      <section id="hr-result-panel" aria-label="AI 상담판 결과" className="min-w-0">
+        <DesignManagerBoard
+          records={allCareRecords}
+          disclosure={uwDisclosure}
+          rawText={raw}
+          customerName={userNm}
+          resetKey={requestId ?? 'unsaved'}
+          onOpenClaimFinder={onOpenClaimFinder}
+          onOpenUploadFallback={onOpenUploadFallback}
+        />
+      </section>
 
-      {/* 공통 기간 — 핵심 숫자·최근 진료·자세히 보기·청구·가입 검토·AI 입력에 같은 기간을 적용한다(저장된 결과의 표시 필터). */}
-      <div className="mt-2 rounded-xl border border-[#e8d6a8] bg-[#fdf7ea]/60 px-3 py-2" role="group" aria-labelledby="hr-period-title">
-        <span id="hr-period-title" className="sr-only">기간 선택</span>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {CARE_PERIODS.map((p) => (
-            <button key={p.value} type="button" aria-pressed={carePeriod === p.value} onClick={() => changePeriod(p.value)}
-              className={`min-h-11 rounded-full border px-3.5 text-[13px] font-bold ${carePeriod === p.value ? 'border-[#2272eb] bg-[#fdf7ea] text-[#0e1e3a] ring-1 ring-[#2272eb]' : 'border-slate-700 bg-white text-slate-300'}`}>
-              {p.label}
-            </button>
-          ))}
-        </div>
-        <p className="mt-1 text-[13.5px] text-slate-500" aria-live="polite">{periodRange}</p>
-      </div>
-
-      <div id="hr-result-panel" role="tabpanel" aria-labelledby={`hr-tab-${tab}`}>
-        {/* 같은 위치(패널 첫 자식)에 한 번만 마운트 — 탭은 표시 모드만 바꾼다(청구 상태·검색·선택·기준 조회 유지, 저장 API 재호출 없음). */}
-        <HealthRecordWorkspace result={filteredResult} requestId={requestId} period={carePeriod} mode={tab} onContextChange={setUnderwritingContext} onGuideStatusChange={setGuideStatus}
-          summaryFilter={summaryFilter} onSummaryFilterChange={setSummaryFilter} />
-
-        {tab === 'board' ? (
-          <DesignManagerBoard
-            records={allCareRecords}
-            disclosure={uwDisclosure}
-            rawText={raw}
-            customerName={userNm}
-            resetKey={requestId ?? 'unsaved'}
-            onOpenClaimFinder={onOpenClaimFinder}
-            onOpenUploadFallback={onOpenUploadFallback}
-          />
-        ) : null}
-
-        {tab === 'summary' ? (
-          <>
-            {/* 최근 진료 — 핵심 숫자와 같은 공통 기간·같은 기록으로 계산(고정 3개월 예외 없음). */}
-            <RecentCareTable result={result} period={carePeriod} filter={summaryFilter}
-              onShowAll={() => changePeriod('all')} onClearFilter={() => setSummaryFilter('all')} />
-
-            {/* 전체 상세 기록(선택 기간 전체 — 숫자 카드 목록 필터와 무관) — 한 개의 접힌 영역에서 보기 방식을 선택한다(기본: 병명별 묶음). 원자료는 이 안에서만. */}
-            <section className="mt-3 rounded-xl border border-slate-800" aria-labelledby="hr-detail-toggle">
-              <button id="hr-detail-toggle" type="button" onClick={() => setDetailOpen((v) => !v)} aria-expanded={detailOpen} aria-controls="hr-detail-body"
-                className="flex min-h-12 w-full items-center gap-2 rounded-xl px-3 text-left text-[14px] font-bold text-slate-100 hover:bg-slate-950">
-                <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${detailOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
-                전체 상세 기록
-                <span className="ml-auto text-[13.5px] font-semibold text-slate-400">{detailOpen ? '접기' : '펼치기'}</span>
+      {/* 다른 상세 보기 — 접힘 기본. 한눈에 요약·청구 관리·건강체·간편·가입 검토는 여기서 그대로 연다. */}
+      <details className="mt-4 border-t border-[#eef2f7] pt-1" data-testid="hr-more-views" onToggle={(e) => setMoreOpen(e.currentTarget.open)}>
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-1 rounded-lg text-[13px] font-bold text-[#64748b] hover:text-[#0e1e3a] [&::-webkit-details-marker]:hidden">
+          다른 상세 보기
+          <ChevronDown className={`h-4 w-4 transition-transform ${moreOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </summary>
+        <div className="mt-1 min-w-0 space-y-2">
+          <div role="tablist" aria-label="다른 상세 보기" className="flex flex-wrap gap-1.5">
+            {detailTabs.map((t, i) => (
+              <button key={t.id} id={`hr-detail-tab-${t.id}`} type="button" role="tab" aria-selected={detailTab === t.id} aria-controls="hr-detail-panel"
+                tabIndex={detailTab === t.id ? 0 : -1} onClick={() => setDetailTab(t.id)} onKeyDown={(e) => onTabKey(e, i)}
+                className={`min-h-11 rounded-full border px-3.5 text-[13px] font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2272eb] ${detailTab === t.id ? 'border-[#2272eb] bg-[#f5f9ff] text-[#1957c2]' : 'border-[#e2e8f0] bg-white text-[#475569] hover:bg-[#f8fafc]'}`}>
+                {t.label}
               </button>
-              {detailOpen ? (
-                <div id="hr-detail-body" className="border-t border-slate-800 p-3">
-                  <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="상세 기록 보기 방식">
-                    {detailOptions.map((o) => (
-                      <button key={o.id} type="button" aria-pressed={detailView === o.id} onClick={() => setDetailView(o.id)}
-                        className={`min-h-11 rounded-lg border px-3 text-[13px] font-bold ${detailView === o.id ? 'border-[#0e1e3a] bg-[#2272eb] text-white' : 'border-slate-700 bg-white text-slate-300'}`}>
-                        {o.label}
-                      </button>
-                    ))}
-                    {detailView === 'sections' ? (
-                      <>
-                        <span className="mx-1 text-slate-300" aria-hidden="true">|</span>
-                        <HrChip active={groupBy === 'year'} onClick={() => setGroupBy('year')}>연도별</HrChip>
-                        <HrChip active={groupBy === 'month'} onClick={() => setGroupBy('month')}>월별</HrChip>
-                      </>
-                    ) : null}
-                  </div>
-                  {detailView === 'raw' ? (
-                    <>
-                      <p className="mt-2 text-[13.5px] text-slate-500">원자료는 기간 선택과 관계없이 조회된 전체 응답입니다.</p>
-                      <pre className="mt-1 max-h-80 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 text-[13.5px] leading-relaxed text-slate-100">{raw}</pre>
-                    </>
-                  ) : sections.length === 0 ? (
-                    <p className="mt-2 text-[14.5px] text-slate-500">선택한 기간에 조회된 기록이 없습니다.</p>
-                  ) : detailView === 'episodes' ? (
-                    <div className="mt-3"><EpisodeView episodes={episodes} records={careRecords} /></div>
-                  ) : detailView === 'disease' ? (
-                    <div className="mt-3"><DiseaseSummaryView diseases={diseases} /></div>
-                  ) : (
-                    <div className="mt-3 space-y-5">
-                      {sections.map((s) => (
-                        <div key={s.key}>
-                          {sections.length > 1 ? (
-                            <div className="mb-1.5 flex items-center gap-2">
-                              <span className="rounded-full bg-[#2272eb] px-2.5 py-0.5 text-[13.5px] font-bold text-white">{s.label}</span>
-                              <span className="text-[13.5px] font-semibold text-slate-400">{s.rows.length}건</span>
-                            </div>
-                          ) : null}
-                          {SECTION_SPECS[s.key] ? (
-                            <SpecTable cols={SECTION_SPECS[s.key]} records={s.rows} groupBy={groupBy} />
-                          ) : isTreatmentShape(s.rows) ? (
-                            <TreatmentReport records={s.rows} />
-                          ) : (
-                            <GenericTable records={s.rows} />
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </section>
-
-            {/* 자료 안내 — 처리 방식·자료 범위 설명을 한곳에 접어 둔다. 값의 의미(추정·미확인)는 각 값 옆에 짧게 남긴다. */}
-            <details className="mt-3 rounded-xl border border-slate-800 px-3 py-1">
-              <summary className="flex min-h-11 cursor-pointer items-center text-[14.5px] font-bold text-slate-300">자료 안내</summary>
-              <ul className="list-disc space-y-1 pb-2 pl-5 text-[14.5px] leading-relaxed text-slate-400">
-                <li>기간 버튼은 이미 조회된 자료를 나눠 보여줄 뿐 새로 조회하지 않으며, 해당 기간 자료가 모두 조회됐다는 뜻이 아닙니다.{careSpan ? ` 조회된 자료의 날짜: ${careSpan}.` : ''}</li>
-                <li>날짜가 확인되지 않은 기록은 ‘전체’에서만 보입니다.</li>
-                <li>기록이 없거나 적다는 것이 건강 이상 없음·가입 가능·수술 없음·청구 가능을 뜻하지 않습니다. 조회 기간·기관 범위가 부족할 수 있습니다.</li>
-                <li>진료기록은 조회된 기록 건수입니다(방문 횟수가 아님).</li>
-                <li>입원일수는 같은 날짜·기관의 최대값을 한 번 합산한 추정치입니다. 일수가 없는 입원은 0일로 세지 않고 ‘일수 미확인’으로 따로 표시합니다.</li>
-                <li>수술 추정과 처방약·병명 연결은 치료 명칭과 진료일·기관 일치로 추정한 것이며 의학적 확정이 아닙니다.</li>
-                <li>최근 기록은 고지 확인용 참고이며 고지 의무·인수 여부를 확정하지 않습니다. 청구 여부는 ‘청구 관리’ 탭에서 확인하세요.</li>
-              </ul>
-            </details>
-          </>
-        ) : null}
-
-        {tab === 'uw' ? (
-          <div className="mt-3">
-            <HealthClassClassifierCard
-              disclosure={uwDisclosure}
-              customerName={userNm}
-              sourceLabel={`이 조회 결과 ${uwDisclosure.totalRecords}건 자동 반영`}
-              resetKey={requestId ?? 'unsaved'}
-              testIdPrefix="hr-uw"
-            />
+            ))}
           </div>
-        ) : null}
+          {activeDetail.guide ? <p className="text-[13.5px] leading-snug text-slate-400">{activeDetail.guide}</p> : null}
 
-        {tab === 'review' ? (
-          <section className="mt-3 rounded-[22px] border border-[#e2e8f0] bg-white p-5" aria-label="AI 참고 요약">
-            <h3 className="text-[14px] font-bold text-slate-100">3. AI 참고 요약</h3>
-            <p className="mt-1 text-[14.5px] leading-relaxed text-slate-400">선택 기간 건강기록과 2단계에서 연결된 기준을 함께 검토합니다. 버튼을 누를 때만 AI를 호출합니다.</p>
-            {(() => {
-              // 기준 상태 안내 — AI 실행을 막지 않고, 실제 AI에 전송되는 검수된 기준 수만 알린다(조회 중에는 끝난 뒤 실행).
-              const note = aiGuideNote(guideStatus, underwritingContext)
-              return <p data-ai-guide-note className={`mt-1 text-[13px] ${note.warn ? 'text-rose-700' : 'text-[#0e1e3a]'}`}>{note.text}</p>
-            })()}
-            {sections.length === 0 ? (
-              <p className="mt-2 text-[14.5px] text-slate-500">선택한 기간에 기록이 없어 AI 요약을 요청할 수 없습니다.</p>
-            ) : (
-              <div className="mt-2 space-y-2">
-                <details className="rounded-lg border border-slate-800 px-3">
-                  <summary className="flex min-h-11 cursor-pointer items-center text-[14.5px] font-bold text-slate-300">질문 추가 (선택){aiQ.trim() ? ' · 입력됨' : ''}</summary>
-                  <input value={aiQ} onChange={(e) => setAiQ(e.target.value)} aria-label="AI에게 질문(선택)" placeholder="예: 최근 2년 입원·수술 정리해줘"
-                    className="mb-2 min-h-11 w-full min-w-0 rounded-lg border border-slate-700 bg-white px-3 text-[14px] text-slate-100" />
-                </details>
-                <button type="button" onClick={() => void runAi()} disabled={aiBusy || guideStatus === 'loading'}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-lg bg-[#2272eb] px-4 text-[14.5px] font-bold text-white disabled:opacity-50 sm:w-auto">
-                  {aiBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ShieldCheck className="h-4 w-4 text-[#2272eb]" aria-hidden="true" />}
-                  {aiBusy ? '분석 중…' : aiErr ? '다시 시도' : aiAnswer !== null ? 'AI 요약 다시 받기' : 'AI 참고 요약 받기'}
-                </button>
+          {/* 공통 기간 — 상세 보기(핵심 숫자·최근 진료·자세히 보기·청구·가입 검토·AI 입력)에만 적용한다(저장된 결과의 표시 필터). */}
+          {detailUsesPeriod ? (
+            <div className="rounded-xl border border-[#e8d6a8] bg-[#fdf7ea]/60 px-3 py-2" role="group" aria-labelledby="hr-period-title">
+              <span id="hr-period-title" className="sr-only">기간 선택</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {CARE_PERIODS.map((p) => (
+                  <button key={p.value} type="button" aria-pressed={carePeriod === p.value} onClick={() => changePeriod(p.value)}
+                    className={`min-h-11 rounded-full border px-3.5 text-[13px] font-bold ${carePeriod === p.value ? 'border-[#2272eb] bg-[#fdf7ea] text-[#0e1e3a] ring-1 ring-[#2272eb]' : 'border-slate-700 bg-white text-slate-300'}`}>
+                    {p.label}
+                  </button>
+                ))}
               </div>
-            )}
-            {aiBusy ? <p role="status" className="mt-2 text-[14.5px] text-slate-500">AI가 분석 중입니다…</p> : null}
-            {aiErr && !aiBusy ? <p role="alert" className="mt-2 break-words text-[14.5px] font-semibold text-rose-700">AI 요약 실패: {aiErr} — ‘다시 시도’를 누르세요.</p> : null}
-            {aiAnswer !== null && !aiBusy ? (
-              <div className="mt-2">
-                <p role="status" className="text-[13.5px] font-bold text-[#0e1e3a]">요약 완료 · 상담 참고용</p>
-                <div className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-slate-950 p-3 text-[14.5px] leading-relaxed text-slate-100">{aiAnswer || '(빈 응답)'}</div>
+              <p className="mt-1 text-[13.5px] text-slate-500" aria-live="polite">{periodRange}</p>
+            </div>
+          ) : null}
+
+          <div id="hr-detail-panel" role="tabpanel" aria-labelledby={`hr-detail-tab-${detailTab}`}>
+            {/* 같은 위치(패널 첫 자식)에 한 번만 마운트 — 탭은 표시 모드만 바꾼다(청구 상태·검색·선택·기준 조회 유지, 저장 API 재호출 없음). */}
+            <HealthRecordWorkspace result={filteredResult} requestId={requestId} period={carePeriod} mode={moreOpen ? detailTab : 'board'} onContextChange={setUnderwritingContext} onGuideStatusChange={setGuideStatus}
+              summaryFilter={summaryFilter} onSummaryFilterChange={setSummaryFilter} />
+
+            {detailTab === 'summary' ? (
+              <>
+                {/* 최근 진료 — 핵심 숫자와 같은 공통 기간·같은 기록으로 계산(고정 3개월 예외 없음). */}
+                <RecentCareTable result={result} period={carePeriod} filter={summaryFilter}
+                  onShowAll={() => changePeriod('all')} onClearFilter={() => setSummaryFilter('all')} />
+
+                {/* 전체 상세 기록(선택 기간 전체 — 숫자 카드 목록 필터와 무관) — 한 개의 접힌 영역에서 보기 방식을 선택한다(기본: 병명별 묶음). 원자료는 이 안에서만. */}
+                <section className="mt-3 rounded-xl border border-slate-800" aria-labelledby="hr-detail-toggle">
+                  <button id="hr-detail-toggle" type="button" onClick={() => setDetailOpen((v) => !v)} aria-expanded={detailOpen} aria-controls="hr-detail-body"
+                    className="flex min-h-12 w-full items-center gap-2 rounded-xl px-3 text-left text-[14px] font-bold text-slate-100 hover:bg-slate-950">
+                    <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${detailOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+                    전체 상세 기록
+                    <span className="ml-auto text-[13.5px] font-semibold text-slate-400">{detailOpen ? '접기' : '펼치기'}</span>
+                  </button>
+                  {detailOpen ? (
+                    <div id="hr-detail-body" className="border-t border-slate-800 p-3">
+                      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="상세 기록 보기 방식">
+                        {detailOptions.map((o) => (
+                          <button key={o.id} type="button" aria-pressed={detailView === o.id} onClick={() => setDetailView(o.id)}
+                            className={`min-h-11 rounded-lg border px-3 text-[13px] font-bold ${detailView === o.id ? 'border-[#0e1e3a] bg-[#2272eb] text-white' : 'border-slate-700 bg-white text-slate-300'}`}>
+                            {o.label}
+                          </button>
+                        ))}
+                        {detailView === 'sections' ? (
+                          <>
+                            <span className="mx-1 text-slate-300" aria-hidden="true">|</span>
+                            <HrChip active={groupBy === 'year'} onClick={() => setGroupBy('year')}>연도별</HrChip>
+                            <HrChip active={groupBy === 'month'} onClick={() => setGroupBy('month')}>월별</HrChip>
+                          </>
+                        ) : null}
+                      </div>
+                      {detailView === 'raw' ? (
+                        <>
+                          <p className="mt-2 text-[13.5px] text-slate-500">원자료는 기간 선택과 관계없이 조회된 전체 응답입니다.</p>
+                          <pre className="mt-1 max-h-80 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-3 text-[13.5px] leading-relaxed text-slate-100">{raw}</pre>
+                        </>
+                      ) : sections.length === 0 ? (
+                        <p className="mt-2 text-[14.5px] text-slate-500">선택한 기간에 조회된 기록이 없습니다.</p>
+                      ) : detailView === 'episodes' ? (
+                        <div className="mt-3"><EpisodeView episodes={episodes} records={careRecords} /></div>
+                      ) : detailView === 'disease' ? (
+                        <div className="mt-3"><DiseaseSummaryView diseases={diseases} /></div>
+                      ) : (
+                        <div className="mt-3 space-y-5">
+                          {sections.map((s) => (
+                            <div key={s.key}>
+                              {sections.length > 1 ? (
+                                <div className="mb-1.5 flex items-center gap-2">
+                                  <span className="rounded-full bg-[#2272eb] px-2.5 py-0.5 text-[13.5px] font-bold text-white">{s.label}</span>
+                                  <span className="text-[13.5px] font-semibold text-slate-400">{s.rows.length}건</span>
+                                </div>
+                              ) : null}
+                              {SECTION_SPECS[s.key] ? (
+                                <SpecTable cols={SECTION_SPECS[s.key]} records={s.rows} groupBy={groupBy} />
+                              ) : isTreatmentShape(s.rows) ? (
+                                <TreatmentReport records={s.rows} />
+                              ) : (
+                                <GenericTable records={s.rows} />
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
+                </section>
+
+                {/* 자료 안내 — 처리 방식·자료 범위 설명을 한곳에 접어 둔다. 값의 의미(추정·미확인)는 각 값 옆에 짧게 남긴다. */}
+                <details className="mt-3 rounded-xl border border-slate-800 px-3 py-1">
+                  <summary className="flex min-h-11 cursor-pointer items-center text-[14.5px] font-bold text-slate-300">자료 안내</summary>
+                  <ul className="list-disc space-y-1 pb-2 pl-5 text-[14.5px] leading-relaxed text-slate-400">
+                    <li>기간 버튼은 이미 조회된 자료를 나눠 보여줄 뿐 새로 조회하지 않으며, 해당 기간 자료가 모두 조회됐다는 뜻이 아닙니다.{careSpan ? ` 조회된 자료의 날짜: ${careSpan}.` : ''}</li>
+                    <li>날짜가 확인되지 않은 기록은 ‘전체’에서만 보입니다.</li>
+                    <li>기록이 없거나 적다는 것이 건강 이상 없음·가입 가능·수술 없음·청구 가능을 뜻하지 않습니다. 조회 기간·기관 범위가 부족할 수 있습니다.</li>
+                    <li>진료기록은 조회된 기록 건수입니다(방문 횟수가 아님).</li>
+                    <li>입원일수는 같은 날짜·기관의 최대값을 한 번 합산한 추정치입니다. 일수가 없는 입원은 0일로 세지 않고 ‘일수 미확인’으로 따로 표시합니다.</li>
+                    <li>수술 추정과 처방약·병명 연결은 치료 명칭과 진료일·기관 일치로 추정한 것이며 의학적 확정이 아닙니다.</li>
+                    <li>최근 기록은 고지 확인용 참고이며 고지 의무·인수 여부를 확정하지 않습니다. 청구 여부는 ‘청구 관리’ 탭에서 확인하세요.</li>
+                  </ul>
+                </details>
+              </>
+            ) : null}
+
+            {detailTab === 'uw' ? (
+              <div className="mt-3">
+                <HealthClassClassifierCard
+                  disclosure={uwDisclosure}
+                  customerName={userNm}
+                  sourceLabel={`이 조회 결과 ${uwDisclosure.totalRecords}건 자동 반영`}
+                  resetKey={requestId ?? 'unsaved'}
+                  testIdPrefix="hr-uw"
+                />
               </div>
             ) : null}
-            <p className="mt-2 text-[13.5px] leading-relaxed text-slate-500">식별자는 보내지 않고 비식별 요약만 전달합니다 · 병명·수술·투약 연결은 추정이며, 보험사 최종 심사·가입 가능 여부를 확정하지 않습니다.</p>
-          </section>
-        ) : null}
 
-        {/* 실손 예상(시나리오) — 청구 탭의 접힌 영역. 항상 마운트해 탭 전환에도 입력·계산 상태를 유지한다. */}
-        <details className="mt-3 rounded-xl border border-slate-800 p-3" hidden={tab !== 'claims'}>
-          <summary className="min-h-9 cursor-pointer py-1 text-[14.5px] font-bold text-slate-100">추가 확인: 실손 예상액</summary>
-          <SonsonEstimator />
-        </details>
-      </div>
+            {detailTab === 'review' ? (
+              <section className="mt-3 rounded-[22px] border border-[#e2e8f0] bg-white p-5" aria-label="AI 참고 요약">
+                <h3 className="text-[14px] font-bold text-slate-100">3. AI 참고 요약</h3>
+                <p className="mt-1 text-[14.5px] leading-relaxed text-slate-400">선택 기간 건강기록과 2단계에서 연결된 기준을 함께 검토합니다. 버튼을 누를 때만 AI를 호출합니다.</p>
+                {(() => {
+                  // 기준 상태 안내 — AI 실행을 막지 않고, 실제 AI에 전송되는 검수된 기준 수만 알린다(조회 중에는 끝난 뒤 실행).
+                  const note = aiGuideNote(guideStatus, underwritingContext)
+                  return <p data-ai-guide-note className={`mt-1 text-[13px] ${note.warn ? 'text-rose-700' : 'text-[#0e1e3a]'}`}>{note.text}</p>
+                })()}
+                {sections.length === 0 ? (
+                  <p className="mt-2 text-[14.5px] text-slate-500">선택한 기간에 기록이 없어 AI 요약을 요청할 수 없습니다.</p>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    <details className="rounded-lg border border-slate-800 px-3">
+                      <summary className="flex min-h-11 cursor-pointer items-center text-[14.5px] font-bold text-slate-300">질문 추가 (선택){aiQ.trim() ? ' · 입력됨' : ''}</summary>
+                      <input value={aiQ} onChange={(e) => setAiQ(e.target.value)} aria-label="AI에게 질문(선택)" placeholder="예: 최근 2년 입원·수술 정리해줘"
+                        className="mb-2 min-h-11 w-full min-w-0 rounded-lg border border-slate-700 bg-white px-3 text-[14px] text-slate-100" />
+                    </details>
+                    <button type="button" onClick={() => void runAi()} disabled={aiBusy || guideStatus === 'loading'}
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-1 rounded-lg bg-[#2272eb] px-4 text-[14.5px] font-bold text-white disabled:opacity-50 sm:w-auto">
+                      {aiBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ShieldCheck className="h-4 w-4 text-[#2272eb]" aria-hidden="true" />}
+                      {aiBusy ? '분석 중…' : aiErr ? '다시 시도' : aiAnswer !== null ? 'AI 요약 다시 받기' : 'AI 참고 요약 받기'}
+                    </button>
+                  </div>
+                )}
+                {aiBusy ? <p role="status" className="mt-2 text-[14.5px] text-slate-500">AI가 분석 중입니다…</p> : null}
+                {aiErr && !aiBusy ? <p role="alert" className="mt-2 break-words text-[14.5px] font-semibold text-rose-700">AI 요약 실패: {aiErr} — ‘다시 시도’를 누르세요.</p> : null}
+                {aiAnswer !== null && !aiBusy ? (
+                  <div className="mt-2">
+                    <p role="status" className="text-[13.5px] font-bold text-[#0e1e3a]">요약 완료 · 상담 참고용</p>
+                    <div className="mt-1 whitespace-pre-wrap break-words rounded-lg bg-slate-950 p-3 text-[14.5px] leading-relaxed text-slate-100">{aiAnswer || '(빈 응답)'}</div>
+                  </div>
+                ) : null}
+                <p className="mt-2 text-[13.5px] leading-relaxed text-slate-500">식별자는 보내지 않고 비식별 요약만 전달합니다 · 병명·수술·투약 연결은 추정이며, 보험사 최종 심사·가입 가능 여부를 확정하지 않습니다.</p>
+              </section>
+            ) : null}
+
+            {/* 실손 예상(시나리오) — 청구 탭의 접힌 영역. 항상 마운트해 탭 전환에도 입력·계산 상태를 유지한다. */}
+            <details className="mt-3 rounded-xl border border-slate-800 p-3" hidden={detailTab !== 'claims'}>
+              <summary className="min-h-9 cursor-pointer py-1 text-[14.5px] font-bold text-slate-100">추가 확인: 실손 예상액</summary>
+              <SonsonEstimator />
+            </details>
+          </div>
+        </div>
+      </details>
     </div>
   )
 }
