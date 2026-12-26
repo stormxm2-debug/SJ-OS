@@ -22,6 +22,7 @@ import {
   registrationConsentInsurersFor
 } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import KbPreConsentStatus from '@renderer/components/customer/KbPreConsentStatus'
+import RegistrationWorkerBadge from '@renderer/components/customer/RegistrationWorkerBadge'
 
 /**
  * 총무 상황판 — FC가 고객등록을 저장하면 여기에 카드로 올라온다.
@@ -186,6 +187,7 @@ export default function BackOfficeDeskPage(): JSX.Element {
           </button>
         }
       >
+        <RegistrationWorkerBadge staffId={session.id} />
         <p className="text-[12px] text-slate-500">
           {canProcess ? (
             <>

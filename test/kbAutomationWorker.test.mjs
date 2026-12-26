@@ -1776,6 +1776,59 @@ test('회원별 락 키 — workerSlotKey(staffId) 로 분리되고, 다른 회�
   assert.deepEqual([...rows.keys()].sort(), ['registration_worker_slot:staff-a', 'registration_worker_slot:staff-b'])
 })
 
+test('PC 워커 상태 — 일감이 없어 놀고 있어도 주기적으로 신호(beat)를 남긴다 · 기존 키·형식 그대로 · 끄면 멈춘다', async () => {
+  const server = makeSlotServer()
+  const clock = newClock()
+  const pc = makePc(server, '집', clock, { idleBeatMs: 20 })
+  assert.equal(await pc.lease.myTurn(), true)
+  const first = JSON.parse(server.row.value)
+  assert.equal(first.busy, false)
+  assert.equal(first.holder.name, '집')
+  assert.equal(first.beat, new Date(clock.ms).toISOString())
+
+  // 60초 뒤에도 아무 일 없이 켜져 있으면 신호가 새 시각으로 바뀐다 — busy 는 그대로 false.
+  clock.ms += 60_000
+  await new Promise((r) => setTimeout(r, 90))
+  const second = JSON.parse(server.row.value)
+  assert.equal(second.busy, false)
+  assert.equal(second.holder.name, '집')
+  assert.equal(second.beat, new Date(clock.ms).toISOString())
+  assert.deepEqual(Object.keys(second).sort(), ['beat', 'busy', 'holder', 'next', 'v'], '슬롯 형식은 기존 그대로')
+  assert.deepEqual(Object.keys(second.holder).sort(), ['id', 'name', 'since'])
+  assert.equal(/고객|주민|phone|rrn/i.test(server.row.value), false, '고객 정보는 넣지 않는다')
+
+  // 끄면 holder 가 지워지고 더는 신호를 쓰지 않는다.
+  await pc.lease.release()
+  const released = JSON.parse(server.row.value)
+  assert.equal(released.holder, null)
+  const stoppedWrites = server.writes
+  clock.ms += 60_000
+  await new Promise((r) => setTimeout(r, 90))
+  assert.equal(server.writes, stoppedWrites, '끈 뒤에는 놀 때 신호도 멈춘다')
+})
+
+test('PC 워커 상태 — 고객을 처리하는 중에는 놀 때 신호를 멈추고, 처리가 끝나면 다시 놀 때 신호를 남긴다', async () => {
+  const server = makeSlotServer()
+  const clock = newClock()
+  const pc = makePc(server, '집', clock, { idleBeatMs: 20, beatMs: 1_000_000 })
+  assert.equal(await pc.lease.myTurn(), true)
+  assert.equal(await pc.lease.begin(), true)
+  clock.ms += 5_000
+  await new Promise((r) => setTimeout(r, 60))
+  const whileBusy = JSON.parse(server.row.value)
+  assert.equal(whileBusy.busy, true)
+  assert.equal(whileBusy.beat, new Date(clock.ms - 5_000).toISOString(), '처리 중에는 놀 때 신호가 돌지 않는다')
+
+  await pc.lease.end()
+  const afterEnd = JSON.parse(server.row.value)
+  assert.equal(afterEnd.busy, false)
+  assert.equal(afterEnd.beat, new Date(clock.ms).toISOString(), '끝나면 바로 대기(busy=false)로 남는다')
+  clock.ms += 60_000
+  await new Promise((r) => setTimeout(r, 90))
+  assert.equal(JSON.parse(server.row.value).beat, new Date(clock.ms).toISOString(), '끝난 뒤에는 다시 놀 때 신호가 돈다')
+  assert.equal(JSON.parse(server.row.value).busy, false)
+})
+
 // ═══════════════════════════════════════════════════════════════════
 // 13) 회원별 격리 — 본인 요청 · 본인 OTP · 본인 요청만 갱신
 // ═══════════════════════════════════════════════════════════════════
