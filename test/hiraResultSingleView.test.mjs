@@ -14,7 +14,7 @@ const entry = `
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ResultReport } from './src/renderer/src/pages/HealthRecordPage'
-export const renderResult = (result) => renderToStaticMarkup(h(ResultReport, { result, requestId: 'req-test' }))
+export const renderResult = (result, extra = {}) => renderToStaticMarkup(h(ResultReport, { result, requestId: 'req-test', ...extra }))
 `
 async function load() {
   const output = await build({
@@ -74,4 +74,52 @@ test('DesignManagerBoard 모바일 헤더 — 배지·제목 줄바꿈 방지, �
   assert.ok(badge.includes('whitespace-nowrap'), '배지 한 줄 고정')
   const count = /<span[^>]*data-testid="dm-source-count"[^>]*>/.exec(header)?.[0] ?? ''
   assert.ok(/\bhidden\b/.test(count) && count.includes('sm:inline'), '중복 건수는 모바일에서 숨기고 sm 이상에서만 표시')
+})
+
+// ── 저장된 결과를 다시 열 때 히어로 고객 이름(2026-12-26 수정) ──────────────────────────
+//  증상: 기간 필터(기본 3개월) 안에 진료가 없으면 이름이 '고객'으로 떨어졌다.
+//  수정: 기간 필터와 무관하게 전체 결과의 resUserNm 을 찾고, 없으면 그 요청의 customerName(저장된 customer_name)을 쓴다.
+test('저장된 결과에 최근 3개월 진료가 없어도 resUserNm 이 있으면 히어로에 실제 이름을 보여 준다', () => {
+  const oldOnly = {
+    resBasicTreatList: [
+      {
+        resUserNm: '홍길동',
+        resTreatStartDate: '20240101',
+        resHospitalName: '가상내과',
+        resDepartment: '내과',
+        resTreatType: '외래',
+        resDiseaseName: '위염',
+        resDiseaseCode: 'K29.7',
+        resTotalAmount: 120000,
+        resDeductibleAmt: 40000,
+        resPublicCharge: 80000
+      }
+    ]
+  }
+  const html = renderResult(oldOnly)
+  assert.ok(html.includes('홍길동'), '히어로에 고객 이름')
+  assert.ok(!/>\s*고객\s*</.test(html), "'고객' 대체 문구로 떨어지지 않는다")
+})
+
+test('결과에 이름이 없으면 그 요청의 customerName(저장된 customer_name)으로 히어로를 채운다', () => {
+  const noName = {
+    resBasicTreatList: [{ resTreatStartDate: '20240101', resHospitalName: '가상내과', resTreatType: '외래', resDiseaseName: '위염' }]
+  }
+  const withSaved = renderResult(noName, { customerName: '김○수' })
+  assert.ok(withSaved.includes('김○수'), '저장된 고객 이름을 쓴다')
+  assert.ok(!/>\s*고객\s*</.test(withSaved))
+  // 이름이 정말 없을 때만 '고객' 으로 떨어진다
+  const none = renderResult(noName)
+  assert.ok(/>\s*고객\s*</.test(none))
+})
+
+test('기간 필터(기본 3개월)보다 오래된 기록에도 resUserNm 이 있으면 이름을 보여 준다', () => {
+  const mixed = {
+    resBasicTreatList: [
+      { resUserNm: '홍길동', resTreatStartDate: '20240101', resHospitalName: '가상내과', resTreatType: '외래', resDiseaseName: '위염' }
+    ]
+  }
+  // 상세 보기(기간 필터)는 비어도, 상담판 히어로 이름은 유지된다
+  const html = renderResult(mixed, { customerName: '' })
+  assert.ok(html.includes('홍길동'))
 })

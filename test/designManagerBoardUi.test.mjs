@@ -274,6 +274,16 @@ test('실손 대조 결과: 카드 배지 — ✅ 실손 지급 확인·🔍 지
   assert.ok(near.includes('수술비·진단비·입원일당 등 정액형은 별도 확인이 필요합니다'))
 })
 
+test('실손 대조 안전 고지 — 지급 확정 아님 문구가 결과 요약과 입력 패널 모두에 보인다', () => {
+  const paid = renderBoard(mixed, today, { initialPayoutRecords: payoutForKnee })
+  assert.ok(paid.includes('data-testid="dm-payout-disclaimer"'))
+  assert.ok(paid.includes('지급 여부는 보험사 심사 기준이며 매칭 결과는 지급 확정이 아닙니다'))
+  const drawer = renderBoard(mixed, today, { initialPayoutOpen: true })
+  const panel = blockAfter(drawer, 'dm-payout-drawer')
+  assert.ok(panel.includes('data-testid="dm-payout-disclaimer-drawer"'))
+  assert.ok(panel.includes('지급 여부는 보험사 심사 기준이며 매칭 결과는 지급 확정이 아닙니다'))
+})
+
 test('실손 대조 결과: FC 진료표 실손지급 열과 CSV에 그대로 들어간다', () => {
   const html = renderBoard(mixed, today, { initialView: 'table', initialPayoutRecords: payoutForKnee })
   assert.ok(html.includes('data-testid="dm-table-payout"'))

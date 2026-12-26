@@ -322,9 +322,9 @@ export interface SendConsentFaxResult {
   submissionId?: string | null
   fax?: string
   target?: string
-  results?: { insurer: string; ok: boolean; error?: string }[]
+  results?: { insurer: string; ok: boolean; status?: string; code?: string; error?: string }[]
   error?: string
-  /** 보내기는 눌렀지만 완료를 확인하지 못함 — 다시 보내기 전에 발송결과 확인이 필요하다 */
+  /** 보내기는 눌렀지만 완료를 확인하지 못함(결과불명 포함) — 다시 보내기 전에 발송결과 확인이 필요하다 */
   unconfirmed?: boolean
 }
 
@@ -696,20 +696,30 @@ export function createSjClient(deps: SjClientDeps) {
       }
       const submissionId = String(subRow.id)
 
-      const { error: tgtErr } = await client.from('claim_fax_targets').insert({
+      // idempotency 키 — 이 발송 시도 1건을 식별한다(서버가 대상 점유·중복 차단에 쓴다).
+      const requestId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
+      const baseRow = {
         submission_id: submissionId,
         insurer: target,
         fax: '',
         file_paths: [path],
         status: 'queued'
-      })
+      }
+      let { error: tgtErr } = await client.from('claim_fax_targets').insert({ ...baseRow, request_id: requestId })
+      if (tgtErr && /request_id|column .* does not exist|could not find the '.*' column/i.test(`${tgtErr.message ?? ''} ${tgtErr.code ?? ''}`)) {
+        // 20261226_claim_fax_safety_guards.sql 미적용 — request_id 컬럼 없이 넣는다(서버는 본문 requestId 로 점유).
+        ;({ error: tgtErr } = await client.from('claim_fax_targets').insert(baseRow))
+      }
       if (tgtErr) {
         return { ok: false, submissionId, error: `팩스 대상 저장 실패: ${tgtErr.message ?? '알 수 없는 오류'}` }
       }
 
       // 3) 엣지 함수 호출 — files 는 base64 그대로 패스스루
+      //    confirmFaxLast4: 발송 전 팩스번호 재확인 — 서버가 정한 목적지 번호의 끝 4자리와 맞아야 발송된다
+      //    (목적지 번호 전체는 보내지 않는다 — 서버가 화이트리스트로 정한다).
       const b64 = Buffer.from(input.pdfBytes).toString('base64')
       const token = accessToken ?? anonKey
+      const confirmFaxLast4 = String(fax ?? '').replace(/\D/g, '').slice(-4)
       let res: Response
       try {
         res = await fetchFn(`${functionsUrl.replace(/\/+$/, '')}/send-claim-fax`, {
@@ -717,19 +727,22 @@ export function createSjClient(deps: SjClientDeps) {
           headers: { 'Content-Type': 'application/json', apikey: anonKey, Authorization: `Bearer ${token}` },
           body: JSON.stringify({
             submissionId,
+            requestId,
+            confirmFaxLast4,
             files: [{ path, name: input.fileName, mediaType: 'application/pdf', data: b64 }],
             targets: [{ insurer: target, filePaths: [path] }]
           })
         })
       } catch {
-        return { ok: false, submissionId, error: 'send-claim-fax 서버에 연결할 수 없습니다.' }
+        // 서버에 닿았는지 알 수 없다 — 발송됐을 수도 있으니 '확인 필요(결과불명)'으로 표시한다.
+        return { ok: false, submissionId, unconfirmed: true, error: 'send-claim-fax 서버에 연결할 수 없습니다(발송 결과 불명).' }
       }
       const data = (await res.json().catch(() => null)) as
         | {
             success?: boolean
             code?: string
             error?: string
-            results?: { insurer: string; ok: boolean; error?: string }[]
+            results?: { insurer: string; ok: boolean; status?: string; code?: string; error?: string }[]
           }
         | null
       if (res.status === 503 && data?.code === 'CLAIM_FAX_NOT_CONFIGURED') {
@@ -740,11 +753,15 @@ export function createSjClient(deps: SjClientDeps) {
           .filter((r) => !r.ok)
           .map((r) => `${r.insurer}: ${r.error ?? '실패'}`)
           .join(' / ')
+        const unknown =
+          data?.code === 'RESULT_UNKNOWN' ||
+          (Array.isArray(data?.results) && data.results.some((r) => r.status === 'unknown' || r.code === 'RESULT_UNKNOWN'))
         return {
           ok: false,
           submissionId,
           error: String(data?.error ?? (detail || `팩스 발송 실패 (HTTP ${res.status})`)),
-          results: data?.results
+          results: data?.results,
+          ...(unknown ? { unconfirmed: true } : {})
         }
       }
       return { ok: true, submissionId, fax, target, results: data.results }
