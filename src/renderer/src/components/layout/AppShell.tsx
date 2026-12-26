@@ -55,11 +55,11 @@ export default function AppShell(): JSX.Element {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-gradient-to-br from-[#eef3fb] via-[#f5f8fd] to-[#e9eff9] text-slate-100">
       <Sidebar />
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <Topbar />
-        <main className="flex-1 overflow-y-auto p-6">
+        <main className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-6">
           {/* 모든 창의 화면 폭 통일 — 1920 와이드에서도 좌우로 퍼지지 않고 한눈에 들어오게 1160px 중앙 정렬 */}
-          <div className="mx-auto w-full max-w-[1160px]">
+          <div className="mx-auto w-full min-w-0 max-w-[1160px]">
           <Fragment key={wakeKey}>
             {/* 알림 꺼진 기기에 '알림 켜기' 안내 (각자 한 번만 허용하면 됨) */}
             <NotificationPromptBanner />

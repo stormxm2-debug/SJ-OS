@@ -8,7 +8,7 @@ import { openPasswordGate } from '@renderer/services/commercial/passwordService'
 /**
  * 묶음 탭 줄 — 지금 화면이 속한 메뉴 묶음(고객·영업·보험금 …)의 다른 화면으로
  * 바로 넘어가는 탭. 묶음 안에 열 수 있는 화면이 2개 이상일 때만 보인다.
- * PC는 한 줄(넘치면 옆으로 밀기), 폰(compact)은 여러 줄로 감싸 옆으로 밀지 않아도 다 보이게 (2026-12-19).
+ * PC·폰 모두 여러 줄로 감싸(2026-12-27) 오른쪽으로 잘리거나 밀어야 보이는 탭을 없앤다.
  */
 export default function HubTabs({
   compact = false,
@@ -33,8 +33,8 @@ export default function HubTabs({
   }
 
   return (
-    <div className={compact ? 'mb-3' : '-mx-1 mb-3 overflow-x-auto px-1 pb-0.5'}>
-      <div className={['items-center gap-1 rounded-2xl border border-[#e2e8f0] bg-white p-1', compact ? 'flex flex-wrap' : 'flex w-max'].join(' ')}>
+    <div className="min-w-0 max-w-full">
+      <div className={['mb-3 flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-[#e2e8f0] bg-white p-1'].join(' ')}>
         {compact || members.some((m) => m.label === hub.label) ? null : (
           <span className="shrink-0 px-2 text-[11px] font-extrabold text-[#64748b]">{hub.label}</span>
         )}
