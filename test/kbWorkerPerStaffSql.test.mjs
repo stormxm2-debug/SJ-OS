@@ -487,6 +487,71 @@ test('고객등록 진행 요청(register_requested_at) — 팩스 접수된 대
   }
 })
 
+test('수동 팩스 고객등록 — consent_faxed_at 이 비어 있어도 한 번에 기록(총무·대표 표 UPDATE RLS) · 요청자 본인은 RPC 로 이어 기록', { skip }, async () => {
+  const db = await setup()
+  try {
+    const guardedUpdate = async (reg) =>
+      (
+        await db.query(
+          `update public.customer_registrations
+              set consent_faxed_at = now(), register_requested_at = now()
+            where id = $1 and status = 'requested' and consent_faxed_at is null and register_requested_at is null
+            returning id`,
+          [reg]
+        )
+      ).rows
+
+    // 총무(OFFICE, back-office) — 표 UPDATE 한 번으로 consent_faxed_at + register_requested_at 기록
+    await as(db, OFFICE)
+    await insertConsent(db, REG_A)
+    assert.equal((await guardedUpdate(REG_A)).length, 1)
+    let a = (await raw(db, 'select status, consent_faxed_at, register_requested_at from public.customer_registrations where id = $1', [REG_A]))[0]
+    assert.ok(a.consent_faxed_at, 'consent_faxed_at 기록')
+    assert.ok(a.register_requested_at, 'register_requested_at 기록')
+    assert.equal(a.status, 'requested', '상태는 그대로')
+    assert.equal(
+      (await raw(db, 'select count(*)::int as n from public.registration_pre_consents where registration_id = $1', [REG_A]))[0].n,
+      0,
+      '남아 있던 서명은 팩스 접수 표시와 함께 자동 삭제(기존 트리거)'
+    )
+    // 이미 기록된 요청은 다시 UPDATE 하지 않는다(0행 — 시각 유지)
+    await as(db, OWNER)
+    assert.equal((await guardedUpdate(REG_A)).length, 0, '이미 기록된 요청은 건드리지 않는다')
+
+    // 요청자 본인(FC_A, sales) — 같은 표 UPDATE 는 RLS 로 0행, 기존 RPC 두 개로 이어서 기록된다
+    await as(db, FC_A)
+    assert.equal((await guardedUpdate(REG_A2)).length, 0, '요청자 본인은 직접 UPDATE 0행(RLS)')
+    assert.equal((await db.query('select public.registration_worker_mark_faxed($1)', [REG_A2])).rows[0].registration_worker_mark_faxed, true)
+    assert.equal(
+      (await db.query('select public.registration_worker_mark_register_requested($1)', [REG_A2])).rows[0]
+        .registration_worker_mark_register_requested,
+      true
+    )
+    a = (await raw(db, 'select consent_faxed_at, register_requested_at from public.customer_registrations where id = $1', [REG_A2]))[0]
+    assert.ok(a.consent_faxed_at)
+    assert.ok(a.register_requested_at)
+
+    // 남의 요청(B)은 표 UPDATE 0행 + RPC 도 false
+    await as(db, FC_A)
+    assert.equal((await guardedUpdate(REG_B)).length, 0)
+    assert.equal((await db.query('select public.registration_worker_mark_faxed($1)', [REG_B])).rows[0].registration_worker_mark_faxed, false)
+    assert.equal(
+      (await db.query('select public.registration_worker_mark_register_requested($1)', [REG_B])).rows[0]
+        .registration_worker_mark_register_requested,
+      false
+    )
+
+    // 진행 상태 조회에 두 값이 모두 보인다 — 워커 fetchPreConsent 가 'register_only' 로 판정하는 상태
+    await as(db, FC_A)
+    const st = (await db.query('select * from public.registration_pre_consent_status($1::uuid[])', [`{${REG_A2}}`])).rows[0]
+    assert.ok(st.faxed_at)
+    assert.ok(st.register_requested_at)
+    assert.equal(st.kb_registered_at, null)
+  } finally {
+    await db.close()
+  }
+})
+
 test('부분 완료(kb_registered_at) — 다른 보험사가 섞인 요청에서 이 보험사만 기록(고객 병합·진행 요청 해제), 남의 요청·완료는 false', { skip }, async () => {
   const db = await setup()
   try {
