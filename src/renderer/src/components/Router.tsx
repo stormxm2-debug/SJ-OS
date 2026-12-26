@@ -85,6 +85,7 @@ import TrainingStudioPage from '@renderer/pages/TrainingStudioPage'
 import KnowledgeBriefingPage from '@renderer/pages/KnowledgeBriefingPage'
 import FamilyCaregiverPage from '@renderer/pages/FamilyCaregiverPage'
 import HealthRecordPage from '@renderer/pages/HealthRecordPage'
+import CustomerRequestHubPage from '@renderer/pages/CustomerRequestHubPage'
 import RemoteRunnerSettingsPage from '@renderer/pages/RemoteRunnerSettingsPage'
 import ClaimFinderPage from '@renderer/pages/ClaimFinderPage'
 import SecurityCenterPage from '@renderer/pages/SecurityCenterPage'
@@ -144,6 +145,8 @@ export default function Router(): JSX.Element {
       return <FamilyCaregiverPage />
     case 'health-record':
       return <HealthRecordPage />
+    case 'request-hub':
+      return <CustomerRequestHubPage />
     case 'fc-tools':
       return <FcQuickToolsPage />
     case 'claim-finder':
