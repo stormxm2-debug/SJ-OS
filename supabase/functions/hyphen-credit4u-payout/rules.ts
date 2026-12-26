@@ -523,18 +523,55 @@ export function buildRecoveryRequest(
 
 export interface RecoveryCallResult extends Credit4uCallResult {}
 
-/** 보안문자 이미지 — data URL 로만 받는다(외부 URL·스크립트 금지). hyphen-health-public 과 같은 기준. */
+const RECOVERY_CAPTCHA_MAX = 120_000
+const RECOVERY_CAPTCHA_DATA_URI_RE = /^data:image\/(png|jpe?g|gif|bmp|webp);base64,/i
+
+/** base64 정리 — 줄바꿈·공백 제거, URL-safe(-_)를 표준(+/)로, 빠진 패딩(=) 채움. 형식이 깨졌으면 ''. */
+function normalizeRecoveryBase64(raw: string): string {
+  let b = raw.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/')
+  if (!b || !/^[A-Za-z0-9+/]+={0,2}$/.test(b)) return ''
+  b = b.replace(/=+$/, '')
+  const mod = b.length % 4
+  if (mod === 1) return ''
+  if (mod) b += '='.repeat(4 - mod)
+  return b
+}
+
+/** 접두어 없는 원본 base64 의 매직 바이트로 이미지 형식을 알아낸다(못 알아내면 ''). */
+function detectRecoveryImageMime(b64: string): string {
+  if (b64.startsWith('iVBORw0KGgo')) return 'png'
+  if (b64.startsWith('/9j/')) return 'jpeg'
+  if (b64.startsWith('R0lGOD')) return 'gif'
+  if (b64.startsWith('UklGR')) return 'webp'
+  if (b64.startsWith('Qk')) return 'bmp'
+  return ''
+}
+
+/**
+ * 보안문자 이미지 — 화면에 바로 싣는 data URL 로만 돌려준다.
+ *  - 외부 URL(http/https) · javascript: · SVG 등은 거부한다.
+ *  - data:image/(png|jpeg|jpg|gif|bmp|webp);base64,... 와 접두어 없는 원본 base64 를 받는다.
+ *  - 원본 base64 는 매직 바이트로 실제 형식을 판별해 알맞은 MIME 을 붙인다(JPEG 를 PNG 로 잘못 붙여 깨지는 것 방지).
+ *    매직을 못 알아본 원본 base64 는 충분히 길 때만(>=100자) PNG 로 본다.
+ */
 export function normalizeRecoveryCaptchaImage(v: unknown): string {
   const s = String(v ?? '').trim()
-  if (!s || s.length > 120_000) return ''
-  const dataUri = /^data:image\/(png|jpe?g|gif|bmp|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(s)
-  if (dataUri) {
-    const mime = dataUri[1].toLowerCase() === 'jpg' ? 'jpeg' : dataUri[1].toLowerCase()
-    return `data:image/${mime};base64,${dataUri[2].replace(/\s+/g, '')}`
+  if (!s || s.length > RECOVERY_CAPTCHA_MAX) return ''
+  const uri = RECOVERY_CAPTCHA_DATA_URI_RE.exec(s)
+  if (uri) {
+    const mimeRaw = uri[1].toLowerCase()
+    const mime = mimeRaw === 'jpg' ? 'jpeg' : mimeRaw
+    const b64 = normalizeRecoveryBase64(s.slice(uri[0].length))
+    if (!b64) return ''
+    return `data:image/${mime};base64,${b64}`
   }
-  if (/^[A-Za-z0-9+/=\s]+$/.test(s) && s.replace(/\s+/g, '').length >= 16) {
-    return `data:image/png;base64,${s.replace(/\s+/g, '')}`
-  }
+  // data:image/svg+xml · http(s):// · javascript: 처럼 다른 스킴은 전부 거부한다.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s)) return ''
+  const b64 = normalizeRecoveryBase64(s)
+  if (!b64) return ''
+  const detected = detectRecoveryImageMime(b64)
+  if (detected) return `data:image/${detected};base64,${b64}`
+  if (b64.length >= 100) return `data:image/png;base64,${b64}`
   return ''
 }
 
@@ -552,11 +589,45 @@ export type RecoveryClassified =
       captchaImage: string
       /** 아이디 찾기 최종 단계 응답에 아이디가 함께 온 경우에만(문서에 없는 선택 필드) */
       foundId: string
-      /** 하이픈이 안내 문구를 돌려준 경우(보통 빈 문자열) */
+      /** 하이픈이 안내 문구를 돌려준 경우(보통 빈 문자열 · 중간 성공 안내는 정제한 errMsg) */
       message: string
       errCd: string
     }
   | { kind: 'error'; code: string; message: string; errCd: string; challenge: RecoveryChallenge }
+
+/** 하이픈이 실패가 아니라 다음 단계 진행 안내(errYn:'Y' + errCd)로 돌려주는 중간 성공 코드. */
+export const RECOVERY_INTERMEDIATE_INIT_CODE = 'L0002-100'
+/** 실패를 뜻하는 문구 — 이런 낱말이 하나라도 있으면 중간 성공으로 보지 않는다. */
+const RECOVERY_FAILURE_MSG_RE =
+  /(불일치|일치하지|틀렸|틀림|오류|실패|잘못|만료|초과|없는|없습니다|미일치|재시도|않|되지|불가|거부|차단|제한|잠김|invalid|fail|error|mismatch|wrong|expired|denied)/i
+/** init 응답이 '캡차·본인인증 요청 완료' 처럼 다음 단계(보안문자)를 안내하는 문구. */
+const RECOVERY_CHALLENGE_ISSUED_RE =
+  /(캡차\s*인증?\s*요청\s*완료|본인\s*인증\s*요청\s*완료|보안\s*문자\s*(?:요청|발급)\s*완료|캡차\s*(?:요청|발급)\s*완료|요청\s*완료|발급\s*완료|인증번호\s*발송)/i
+/** captcha 응답이 '본인인증 요청 완료 · 인증번호 발송' 처럼 다음 단계(sms)를 안내하는 문구. */
+const RECOVERY_NEXT_STAGE_RE =
+  /(요청\s*완료|인증\s*완료|발송\s*완료|전송\s*완료|인증번호\s*발송|발송되었|전송되었|요청되었)/i
+
+/**
+ * errYn:'Y' + errCd/errMsg 가 '실패'가 아니라 다음 단계 진행 안내인지 판단한다.
+ *  - init: errCd === 'L0002-100'(캡차인증 요청 완료) 또는 캡차 요청 완료 안내 + 실제 보안문자/step_data 가 있을 때만.
+ *  - captcha: 요청 완료 · 인증번호 발송 안내 + 다음 step_data 가 있을 때만.
+ *  - 불일치·오류·실패·틀림 같은 실패 문구가 있으면 언제나 false(진짜 오류).
+ */
+export function isRecoveryIntermediateSuccess(
+  step: RecoveryStep,
+  errCd: string,
+  errMsg: string,
+  challenge: { stepData: string; proxy: string; captchaImage: string }
+): boolean {
+  if (step !== 'init' && step !== 'captcha') return false
+  const msg = String(errMsg ?? '').trim()
+  if (RECOVERY_FAILURE_MSG_RE.test(msg)) return false
+  if (step === 'init') {
+    const issued = errCd === RECOVERY_INTERMEDIATE_INIT_CODE || RECOVERY_CHALLENGE_ISSUED_RE.test(msg)
+    return issued && Boolean(challenge.stepData || challenge.captchaImage)
+  }
+  return Boolean(challenge.stepData) && RECOVERY_NEXT_STAGE_RE.test(msg)
+}
 
 /**
  * 아이디 찾기 · 비밀번호 찾기 응답 판정 — hyphen-health-public 과 같은 진단 코드.
@@ -599,6 +670,13 @@ export function classifyRecovery(
   if (!c.ok || c.status < 200 || c.status >= 300) {
     const prefix = `하이픈 ${label} 요청이 실패했습니다. (HTTP ${c.status})`
     return fail(`HYPHEN_HTTP_${c.status}`, tail ? `${prefix} ${tail}` : prefix, errCd)
+  }
+  if (
+    (errYn || errMsg || errCd) &&
+    isRecoveryIntermediateSuccess(opts.step, clipShort(errCd, 40), errMsg, challenge)
+  ) {
+    // 예: init → L0002-100 '캡차인증 요청 완료' + captcha_img·step_data — 실패가 아니라 보안문자 단계로 넘어간 성공 응답.
+    return { kind: 'ok', stepData, proxy, captchaImage, foundId, message: detail, errCd: clipShort(errCd, 40) }
   }
   if (errYn || errMsg) {
     const prefix = `${label}에 실패했습니다.`
