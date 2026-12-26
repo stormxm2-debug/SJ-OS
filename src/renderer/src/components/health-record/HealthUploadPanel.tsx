@@ -13,6 +13,7 @@ import { buildHiraUploadShareText } from '@renderer/services/health-record/hiraU
 import { createHiraUploadLink } from '@renderer/services/health-record/hiraUploadService'
 import { buildHyphenShareText } from '@shared/insurance/hyphenHealthLink'
 import { createHyphenHealthLink } from '@renderer/services/health-record/hyphenHealthService'
+import HealthLinkSmsSend from '@renderer/components/health-record/HealthLinkSmsSend'
 import {
   HIRA_KINDS,
   UPLOAD_KINDS,
@@ -38,6 +39,8 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
   const { session } = useSession()
   const [customerId, setCustomerId] = useState('')
   const [customerName, setCustomerName] = useState('')
+  // ①에서 고른 내 고객의 휴대폰 번호 — 링크 아래 '문자로 바로 발송' 칸에 미리 채운다.
+  const [customerPhone, setCustomerPhone] = useState('')
   const [kind, setKind] = useState<UploadKind>('medical-history')
   const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
@@ -316,6 +319,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                 {linkCopied ? '카톡 대화창에 붙여넣기만 하세요.' : '복사가 막히면 위 문구를 길게 눌러 직접 복사하세요.'}
               </span>
             </div>
+            <HealthLinkSmsSend kind="pdf_upload" url={link.url} customerName={customerName.trim()} defaultPhone={customerPhone} />
             <p className="mt-2 text-[11px] leading-relaxed text-[#64748b]">
               고객이 올린 PDF는 아래 「올린 자료」에 '고객 직접 업로드'로 표시되고, [AI로 분석]을 누르면 다른 자료처럼 진료 내역을 정리합니다. 심평원 열람 정보는 보험사 제출용 증빙이 아닌 상담·검토 참고용입니다.
             </p>
@@ -366,6 +370,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                 {authLinkCopied ? '카톡 대화창에 붙여넣기만 하세요.' : '복사가 막히면 위 문구를 길게 눌러 직접 복사하세요.'}
               </span>
             </div>
+            <HealthLinkSmsSend kind="hyphen_auth" url={authLink.url} customerName={customerName.trim()} defaultPhone={customerPhone} />
             <p className="mt-2 text-[11px] leading-relaxed text-[#64748b]">
               고객이 인증을 마치면 아래 「올린 자료」에 '간편인증 결과'로 진료 내역(상병코드 포함)이 바로 저장됩니다.
             </p>
@@ -388,6 +393,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                 onChange={(e) => {
                   setCustomerName(e.target.value)
                   setCustomerId('')
+                  setCustomerPhone('')
                   setPickOpen(true)
                 }}
                 onFocus={() => setPickOpen(true)}
@@ -407,6 +413,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                       onClick={() => {
                         setCustomerId(c.id)
                         setCustomerName(c.name)
+                        setCustomerPhone(c.phone ?? '')
                         setPickOpen(false)
                       }}
                       className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[14px] hover:bg-[#f1f5f9]"

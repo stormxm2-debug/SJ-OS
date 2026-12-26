@@ -154,3 +154,18 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
 9. **`inOutpatient` 코드값** — 코드(1/2/3)인지 한글("입원"/"외래")인지 실제 응답으로 확인
 10. **세션 재사용(`showCookie`/`cookieData`)** — 스펙은 "조회마다 새 cookie" → 같은 고객 재조회 시 인증 생략 가능한지
 11. **SMS 인증 단계 전이(테스트베드 1건 필수)** — 공식 OpenAPI 는 `loginMethod:'SMS'`, `mobileCo`, `step`(captcha / captchaRefresh / captchaPass / identityCheck), `step_input`, `userData`, 응답 `captcha_img` 만 정의하고 단계별 예시가 없다. 현재 구현은 `captcha`(보안문자 조회·확인) → `captcha`+`step_input`(보안문자 통과) → `identityCheck`+`step_input`(문자 인증번호) 순서로 보낸다. 테스트베드(`HYPHEN_USE_TESTBED=Y`)로 본인 1건을 돌려 ① 첫 응답에 `captcha_img`·`userData`가 오는지 ② 보안문자 제출 뒤 `userData`만 와서 문자가 발송되는지 ③ `identityCheck`로 진료내역이 오는지 확인하고, 다르면 `step` 값·`userData`/`step_data` 전달만 바꾸면 된다.
+
+## 7. 건강기록 조회 고객 링크 솔라피 자동 문자 발송 (`send-hira-link-sms`)
+
+`건강기록 조회` 화면 맨 위 「고객이 직접 올리게 하기」의 두 고객 링크(간편인증 `?hira-auth=1` · PDF 업로드 `?hira-upload=1`)를 고객 휴대폰으로 문자(LMS)로 바로 보낸다.
+
+- **화면**: 링크 결과 상자의 **받는 분 휴대폰 번호**(①에서 고른 고객 번호 자동 채움 · `010-0000-0000` 하이픈 자동) + **`[⚡ 문자로 바로 발송]`** → 인라인 한 단계 확인(가린 번호 `010-****-5678` + 링크 종류 + 건당 문자 요금) → 발송.
+- **성공**: `✅ 010-****-5678로 발송 완료! 고객님 인증 끝나면 여기로 바로 알림 와요` (PDF 업로드 링크는 "고객님이 PDF 올리면 여기로 바로 알림 와요"). 고객이 인증/업로드를 마치면 기존 실시간 알림·「올린 자료」 저장 그대로.
+- **실패**: `SOLAPI_NOT_CONFIGURED`(HTTP 503)면 빠진 시크릿 **이름** 안내 + 1탭 **`문자 앱으로 열기 (sms:)`** 대체 링크(같은 문구를 채워 문자 앱을 연다).
+- **엣지 함수** `supabase/functions/send-hira-link-sms/index.ts` — 로그인 JWT + **활성 직원**(`profiles.status='active'`)만 호출.
+  - 입력 `{ toPhone, url, customerName?, kind?: 'hyphen_auth' | 'pdf_upload' }`
+  - `toPhone`: 010 11자리만(하이픈·공백 제거, `+82 10` → `010`). `url`: **`https://sj-invest.pages.dev`**(+ 환경변수 `HIRA_SMS_ALLOWED_ORIGINS`, https origin 만)의 두 고객 링크 형식(`?hira-auth=1` / `?hira-upload=1` + `r`·`t`)만 — 임의 주소 오픈 릴레이(피싱 문자) 차단.
+  - 솔라피 `POST https://api.solapi.com/messages/v4/send` (HMAC-SHA256 · 90바이트 이하면 SMS, 넘으면 LMS · 문자에는 가운데를 가린 이름 `김○종님`만).
+  - 시크릿: `SOLAPI_API_KEY` · `SOLAPI_API_SECRET` · `SOLAPI_SENDER_PHONE` (기존 send-mms·alimtalk·send-claim-fax 와 같은 이름, 선택 `BRAND_NAME`). 없으면 503 `{ ok:false, code:'SOLAPI_NOT_CONFIGURED', error:'솔라피 문자 발신 설정이 아직 안 돼 있어요.', missing:[키 이름] }`.
+  - 로그·응답에 번호 원문·토큰·고객 이름 없음(끝 4자리만). 공용 규칙 `src/shared/insurance/hiraLinkSms.ts`(화면·엣지·테스트).
+- 배포: main 병합 시 자동(`.github/workflows/supabase-deploy.yml`, JWT 검사 켜짐). 새 SQL 없음.
