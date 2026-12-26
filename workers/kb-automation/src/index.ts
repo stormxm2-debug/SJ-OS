@@ -57,7 +57,7 @@ import { createWorkerLease, type WorkerLease } from './workerLease'
  *   → 동의서 PDF 출력 → 그 고객의 동의 항목·서명·서명한 날짜 자동 채움(보험사별 슬롯)
  *   → out/{보험사명}고객등록동의서_{이름}_{ts}.pdf 저장
  *   → (KB_FAX_MODE=solapi·enfax 이고 autoFax: true && DRY_RUN=false 일 때만) 솔라피 또는 엔팩스(PC 크롬)로 팩스 발송 → '승인 대기' 표시
- *   → (KB_AUTO_REGISTER_AFTER_FAX=true 기본) 팩스 접수 뒤 승인 대기 요청을 90초 → 2분 → 5분 → 10분 … 백오프로 다시 확인해
+ *   → (KB_AUTO_REGISTER_AFTER_FAX=true 기본) 팩스 접수 뒤 승인 대기 요청을 즉시(0초) → 승인 대기면 90초 → 2분 → 5분 → 10분 … 백오프로 다시 확인해
  *     KB 승인이 확인되면 registerOnly 흐름(동의서 PDF·팩스 생략)으로 고객등록 → 완료 처리까지 사람 버튼 없이 이어서 실행(원패스 자동 고객등록)
  *   → 같은 확인 주기 안에 enfax_fax_queue 대기열(보험금 청구 · kind='claim')도 하나씩 꺼내 엔팩스로 발송(KB_FAX_MODE=enfax 일 때만)
  *
@@ -797,7 +797,7 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
 
       // 팩스 접수(승인 대기 · consent_faxed_at) 요청은 자동 고객등록 스케줄러가 맡는다.
       //   · register_only(수동 [KB 승인됨 · 고객등록 진행]) → 백오프를 건너뛰고 바로 시도
-      //   · faxed → 첫 확인 90초 뒤부터 백오프로 registerOnly 흐름 재시도(동의서 PDF·팩스 발송 없음)
+      //   · faxed → 팩스 접수 직후 즉시(0초) 첫 시도, 승인 대기면 90초부터 백오프로 registerOnly 흐름 재시도(동의서 PDF·팩스 발송 없음)
       //   · KB_AUTO_REGISTER_AFTER_FAX=false 를 명시하면 이 경로를 끄고 예전처럼 '승인 대기'로 보류한다.
       if (autoAfterFax && (lookup.status === 'faxed' || lookup.status === 'register_only')) {
         const r = await handleAutoRegisterRow({
@@ -836,8 +836,9 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
         if (outcome.kind === 'consent_faxed' && autoAfterFax) {
           const firstDelaySec = cfg.autoRegisterBackoffSec?.[0] ?? AUTO_REGISTER_DEFAULT_BACKOFF_SEC[0]
           const firstAt = new Date(nowFn().getTime() + firstDelaySec * 1000)
+          const firstLabel = firstDelaySec > 0 ? `${firstDelaySec}초 뒤부터` : '팩스 접수 직후 즉시'
           logger.info(
-            `[${insurer.name}] 동의서 팩스 접수 · 승인 대기 — ${firstDelaySec}초 뒤부터 자동으로 고객등록을 확인합니다(첫 확인 ${formatHHmm(firstAt)} · 최대 ${cfg.autoRegisterMaxWaitMin ?? AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN}분 · 팩스는 다시 보내지 않음). 등록ID ${reg.id}`
+            `[${insurer.name}] 동의서 팩스 접수 · 승인 대기 — ${firstLabel} 자동으로 고객등록을 확인합니다(첫 확인 ${formatHHmm(firstAt)} · 최대 ${cfg.autoRegisterMaxWaitMin ?? AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN}분 · 팩스는 다시 보내지 않음). 등록ID ${reg.id}`
           )
         }
       } finally {
@@ -899,8 +900,10 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
   logger.info('보험사 고객등록 자동화 워커 시작 — ' + describeConfig(cfg))
   if (cfg.dryRun) logger.info('안전 스위치 DRY_RUN=true — 실제 제출·팩스·상태변경은 절대 하지 않습니다.')
   if (cfg.autoRegisterAfterFax !== false) {
+    const firstSec = cfg.autoRegisterBackoffSec[0] ?? AUTO_REGISTER_DEFAULT_BACKOFF_SEC[0]
+    const firstLabel = firstSec === 0 ? '팩스 접수 직후 즉시' : `첫 확인 ${firstSec}초`
     logger.info(
-      `팩스 후 자동 고객등록(원패스) ON — 동의서 팩스 접수(승인 대기) 요청을 첫 확인 ${cfg.autoRegisterBackoffSec[0]}초 · 최대 ${cfg.autoRegisterMaxWaitMin}분까지 백오프로 다시 확인해 승인되면 고객등록(registerOnly)까지 자동으로 진행합니다(팩스 재발송 없음). 상태 파일: ${cfg.autoRegisterStatePath}`
+      `팩스 후 자동 고객등록(원패스) ON — 동의서 팩스 접수(승인 대기) 요청을 ${firstLabel} · 최대 ${cfg.autoRegisterMaxWaitMin}분까지 백오프로 다시 확인해 승인되면 고객등록(registerOnly)까지 자동으로 진행합니다(팩스 재발송 없음). 상태 파일: ${cfg.autoRegisterStatePath}`
     )
   } else {
     logger.info('팩스 후 자동 고객등록(원패스) OFF — 예전처럼 [KB 승인됨 · 고객등록 진행]을 누른 요청만 고객등록합니다.')

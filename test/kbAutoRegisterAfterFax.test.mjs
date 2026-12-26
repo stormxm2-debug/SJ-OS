@@ -4,7 +4,7 @@
  *
  * 검증 범위:
  *  1) KB_AUTO_REGISTER_AFTER_FAX 기본 ON · 명시적 false 면 예전 수동 게이트 유지
- *  2) 팩스 성공 → 90초 뒤 첫 확인 예약 → 승인 대기(재시도) 백오프 2분 → 5분 … → registerOnly 스스로 완료
+ *  2) 팩스 성공 → 즉시(0초) 첫 확인 예약 → 승인 대기(재시도) 백오프 90초 → 2분 → 5분 … → registerOnly 스스로 완료
  *  3) 팩스 재발송 0 — 자동 시도는 동의서 출력(#dlBtn)·팩스 발송 함수를 절대 다시 부르지 않는다
  *  4) 최대 대기(KB_AUTO_REGISTER_MAX_WAIT_MIN) 만료 → 자동 재시도 종료 + 수동 재시도 안내 메모
  *  5) 되돌릴 수 없는 오류 → 종료 + 수동 재시도 안내 메모 (반복 없음)
@@ -161,7 +161,7 @@ function kbWorkerCfg(overrides = {}) {
     registerOnly: false,
     autoRegisterAfterFax: true,
     autoRegisterMaxWaitMin: 120,
-    autoRegisterBackoffSec: [90, 120, 300, 600, 1200, 1800, 3600],
+    autoRegisterBackoffSec: [0, 90, 120, 300, 600, 1200, 1800, 3600],
     autoRegisterStatePath: null,
     registerConfirmBeforeSubmit: true,
     workerName: 'TEST-PC',
@@ -389,7 +389,7 @@ test('KB_AUTO_REGISTER_AFTER_FAX — 기본 ON, 명시적 false 면 수동 게�
   assert.equal(on.autoRegisterMaxWaitMin, AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN)
   assert.equal(on.autoRegisterMaxWaitMin, 120)
   assert.deepEqual(on.autoRegisterBackoffSec, [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC])
-  assert.deepEqual(on.autoRegisterBackoffSec, [90, 120, 300, 600, 1200, 1800, 3600])
+  assert.deepEqual(on.autoRegisterBackoffSec, [0, 90, 120, 300, 600, 1200, 1800, 3600])
   assert.equal(on.autoRegisterStatePath, join(baseDir, AUTO_REGISTER_STATE_FILE))
   assert.match(on.autoRegisterStatePath, /\.kb-auto-register-state\.json$/)
 
@@ -415,6 +415,13 @@ test('KB_AUTO_REGISTER_AFTER_FAX — 기본 ON, 명시적 false 면 수동 게�
   assert.equal(loadConfig({ KB_AUTO_REGISTER_MAX_WAIT_MIN: '0' }, { baseDir }).autoRegisterMaxWaitMin, 120)
   assert.deepEqual(parseAutoRegisterBackoffSec('a,b'), [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC])
   assert.deepEqual(parseAutoRegisterBackoffSec(''), [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC])
+  assert.deepEqual(parseAutoRegisterBackoffSec('0, 90, 120'), [0, 90, 120])
+  assert.deepEqual(
+    createAutoRegisterTracker({ backoffSec: [0, 90, 120] }).backoffSec,
+    [0, 90, 120],
+    '첫 간격 0(즉시)도 유효한 값으로 유지한다'
+  )
+  assert.deepEqual(createAutoRegisterTracker({ backoffSec: [NaN, -1] }).backoffSec, [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC])
 
   const descOn = describeConfig(on)
   assert.match(descOn, /팩스후자동고객등록=ON/)
@@ -473,10 +480,10 @@ test('KB_AUTO_REGISTER_AFTER_FAX=false — 수동 [KB 승인됨 · 고객등록 
 })
 
 // ═══════════════════════════════════════════════════════════════════
-// 2) 한 바퀴: 팩스 성공 → 90초 뒤 첫 확인 → 승인 대기 백오프 → 완료 (팩스 재발송 0)
+// 2) 한 바퀴: 팩스 성공 → 즉시(0초) 첫 확인 → 승인 대기 백오프 → 완료 (팩스 재발송 0)
 // ═══════════════════════════════════════════════════════════════════
 
-test('원패스 자동 고객등록 — 팩스 성공 → 90초 뒤 첫 확인 → 승인 대기 백오프 → registerOnly 완료 (팩스 재발송 0)', async () => {
+test('원패스 자동 고객등록 — 팩스 성공 → 즉시(0초) 첫 확인 → 승인 대기 백오프 → registerOnly 완료 (팩스 재발송 0)', async () => {
   const w = await freshWorkDir('kb-onepass-')
   await writeRawConsentPdf(w.downloadDir)
   const t0 = todayAt()
@@ -522,27 +529,17 @@ test('원패스 자동 고객등록 — 팩스 성공 → 90초 뒤 첫 확인 �
   assert.equal(calls.markRegistrationDone.length, 0, '아직 고객등록은 하지 않는다')
   assert.equal(fake.launches.length, 1)
   assert.ok(
-    ctx.logger.lines.some((l) => /동의서 팩스 접수 · 승인 대기 — 90초 뒤부터 자동으로 고객등록을 확인합니다\(첫 확인 \d\d:\d\d/.test(l)),
-    '팩스 성공 직후 90초 뒤 첫 자동 확인 예약 로그를 남긴다'
+    ctx.logger.lines.some((l) => /동의서 팩스 접수 · 승인 대기 — 팩스 접수 직후 즉시 자동으로 고객등록을 확인합니다\(첫 확인 \d\d:\d\d/.test(l)),
+    '팩스 성공 직후 즉시(0초) 첫 자동 확인 예약 로그를 남긴다'
   )
   lookup = { status: 'faxed', faxedAt: t0.toISOString() }
 
-  // ② 팩스 30초 뒤 — 아직 첫 확인 시각(90초) 전이라 KB 포털에 접속하지 않는다
-  nowMs = t0.getTime() + 30_000
+  // ② 팩스 직후(1초) — 첫 자동 시도를 바로 한다. KB 승인 전(화면에 승인 대기 표시) → 실패로 닫지 않고 백오프
+  nowMs = t0.getTime() + 1_000
   await runOnce(ctx, seen, held)
-  assert.equal(fake.launches.length, 1, '90초 전에는 포털에 접속하지 않는다')
-  assert.equal(calls.markRegistrationNote.length, 0)
-  assert.ok(
-    ctx.logger.lines.some((l) => l.includes(`다음 자동 확인 ${formatHHmm(t0.getTime() + 90_000)}`)),
-    '다음 자동 확인 시각(HH:mm)을 로그로 안내한다'
-  )
-
-  // ③ 팩스 91초 뒤 — 첫 자동 시도. KB 승인 전(화면에 승인 대기 표시) → 실패로 닫지 않고 백오프
-  nowMs = t0.getTime() + 91_000
-  await runOnce(ctx, seen, held)
-  assert.equal(fake.launches.length, 2, '첫 자동 고객등록 시도를 한다')
+  assert.equal(fake.launches.length, 2, '팩스 직후 즉시 첫 자동 고객등록 시도를 한다')
   assert.equal(calls.markRegistrationDone.length, 0, '승인 전이면 완료 처리하지 않는다')
-  const firstPendingNext = nowMs + 120_000
+  const firstPendingNext = nowMs + 90_000
   assert.equal(calls.markRegistrationNote.length, 1)
   assert.equal(
     calls.markRegistrationNote[0].note,
@@ -558,17 +555,21 @@ test('원패스 자동 고객등록 — 팩스 성공 → 90초 뒤 첫 확인 �
   assert.equal(saved1.entries['kb손해:reg-auto-1:auto'].attempts, 1)
   assert.equal(saved1.entries['kb손해:reg-auto-1:auto'].nextAttemptAt, iso(firstPendingNext))
 
-  // ④ 다음 확인 시각(2분) 전 — 기다리기만 하고 포털에 접속하지 않는다
-  nowMs = t0.getTime() + 150_000
+  // ③ 다음 확인 시각(90초) 전 — 기다리기만 하고 포털에 접속하지 않는다
+  nowMs = t0.getTime() + 30_000
   await runOnce(ctx, seen, held)
   assert.equal(fake.launches.length, 2, '백오프 중에는 포털에 접속하지 않는다')
   assert.equal(calls.markRegistrationNote.length, 1)
+  assert.ok(
+    ctx.logger.lines.some((l) => l.includes(`다음 자동 확인 ${formatHHmm(firstPendingNext)}`)),
+    '다음 자동 확인 시각(HH:mm)을 로그로 안내한다'
+  )
 
-  // ⑤ 2분 뒤 2번째 시도 — 여전히 승인 전 → 다음 간격 5분으로 늘어난다
+  // ④ 90초 뒤 2번째 시도 — 여전히 승인 전 → 다음 간격 2분으로 늘어난다
   nowMs = firstPendingNext + 1000
   await runOnce(ctx, seen, held)
   assert.equal(fake.launches.length, 3)
-  const secondPendingNext = nowMs + 300_000
+  const secondPendingNext = nowMs + 120_000
   assert.equal(calls.markRegistrationNote.length, 2)
   assert.equal(
     calls.markRegistrationNote[1].note,
@@ -576,7 +577,13 @@ test('원패스 자동 고객등록 — 팩스 성공 → 90초 뒤 첫 확인 �
   )
   assert.equal(calls.markRegistrationDone.length, 0)
 
-  // ⑥ 5분 뒤 3번째 시도 — 이제 KB 승인됨(승인 대기 표시 사라짐) → registerOnly 자동 완료
+  // ⑤ 다음 확인 시각(2분) 전 — 여전히 기다리기만 하고 포털에 접속하지 않는다
+  nowMs = firstPendingNext + 1000 + 60_000
+  await runOnce(ctx, seen, held)
+  assert.equal(fake.launches.length, 3, '2분 간격 중에는 포털에 접속하지 않는다')
+  assert.equal(calls.markRegistrationNote.length, 2)
+
+  // ⑥ 2분 뒤 3번째 시도 — 이제 KB 승인됨(승인 대기 표시 사라짐) → registerOnly 자동 완료
   pendingVisible = false
   nowMs = secondPendingNext + 1000
   await runOnce(ctx, seen, held)
@@ -756,7 +763,7 @@ test('수동 요청(register_requested_at)은 자동 백오프 대기 중이어�
   const seen = new Set()
   const held = new Map()
 
-  // 자동 1차 시도 → 승인 대기 → 다음 자동 확인은 +2분 뒤로 예약
+  // 자동 1차 시도 → 승인 대기 → 다음 자동 확인은 +90초 뒤로 예약
   await runOnce(ctx, seen, held)
   assert.equal(fake.launches.length, 1)
   assert.equal(calls.markRegistrationNote.length, 1)
@@ -810,7 +817,7 @@ test('수동 요청이 아직 승인 전이면 같은 요청으로 매 주기 �
   assert.equal(calls.markRegistrationNote.length, 1)
   assert.equal(
     calls.markRegistrationNote[0].note,
-    `[KB자동화] 동의 승인 대기 중 (재시도 1회 · 다음 확인 ${formatHHmm(nowMs + 120_000)})`
+    `[KB자동화] 동의 승인 대기 중 (재시도 1회 · 다음 확인 ${formatHHmm(nowMs + 90_000)})`
   )
   // 15초 뒤 다음 주기 — 같은 수동 요청으로 다시 즉시 시도하지 않는다
   nowMs += 15_000
@@ -983,7 +990,7 @@ test('메모 문구 — 완료·승인 대기·종료 메모는 요청한 문구
 // 6) 스케줄러 단위 — 백오프 사다리 · 상태 파일 재시작 · 깨진 파일 안전
 // ═══════════════════════════════════════════════════════════════════
 
-test('스케줄러 — 첫 확인 90초 → 2분 → 5분 → 10분 … 백오프로 늘고 최대 대기를 넘지 않는다', async () => {
+test('스케줄러 — 팩스 직후 즉시(0초) 첫 시도 → 승인 대기면 90초 → 2분 → 5분 → 10분 … 백오프로 늘고 최대 대기를 넘지 않는다', async () => {
   const w = await freshWorkDir('kb-traj-')
   const t0 = todayAt()
   const consentFaxedAt = t0.toISOString()
@@ -991,19 +998,19 @@ test('스케줄러 — 첫 확인 90초 → 2분 → 5분 → 10분 … 백오�
   let tracker = createAutoRegisterTracker(opts)
   const key = 'kb손해:reg-x:auto'
 
-  // 상태 파일이 없어도 consent_faxed_at 경과로 첫 확인 시각을 계산한다
-  let d = tracker.decide({ key, manual: false, consentFaxedAt, now: new Date(t0.getTime() + 10_000) })
+  // 상태 파일이 없어도 consent_faxed_at 경과로 첫 확인 시각을 계산한다 — 첫 간격 0초라 팩스 접수 전에는 기다리고 접수 뒤에는 바로 시도
+  let d = tracker.decide({ key, manual: false, consentFaxedAt, now: new Date(t0.getTime() - 5_000) })
   assert.equal(d.action, 'wait')
-  assert.equal(d.nextAt, iso(t0.getTime() + 90_000))
-  d = tracker.decide({ key, manual: false, consentFaxedAt, now: new Date(t0.getTime() + 90_000) })
+  assert.equal(d.nextAt, iso(t0.getTime()))
+  d = tracker.decide({ key, manual: false, consentFaxedAt, now: new Date(t0.getTime() + 10_000) })
   assert.equal(d.action, 'run')
   assert.equal(d.attempt, 1)
 
-  // 1차 시도 승인 대기 → 다음 +2분
-  let t = t0.getTime() + 90_000
+  // 1차 시도 승인 대기 → 다음 +90초
+  let t = t0.getTime() + 10_000
   let e = tracker.record(key, { outcome: 'pending', manual: false, consentFaxedAt, now: new Date(t) })
   assert.equal(e.attempts, 1)
-  assert.equal(e.nextAttemptAt, iso(t + 120_000))
+  assert.equal(e.nextAttemptAt, iso(t + 90_000))
   assert.equal(e.exhaustedAt, undefined)
 
   // 워커 재시작 — 새 트래커가 상태 파일에서 이어서 센다
@@ -1011,19 +1018,24 @@ test('스케줄러 — 첫 확인 90초 → 2분 → 5분 → 10분 … 백오�
   assert.equal(tracker.get(key).attempts, 1)
   d = tracker.decide({ key, manual: false, consentFaxedAt, now: new Date(t + 60_000) })
   assert.equal(d.action, 'wait')
-  d = tracker.decide({ key, manual: false, consentFaxedAt, now: new Date(t + 120_000) })
+  d = tracker.decide({ key, manual: false, consentFaxedAt, now: new Date(t + 90_000) })
   assert.equal(d.action, 'run')
   assert.equal(d.attempt, 2)
 
-  // 2차 → +5분, 3차 → +10분, 4차 → +20분
-  const delays = [300_000, 600_000, 1200_000]
+  // 2차 → +2분, 3차 → +5분, 4차 → +10분, 5차 → +20분
+  const steps = [
+    [90_000, 120_000],
+    [120_000, 300_000],
+    [300_000, 600_000],
+    [600_000, 1200_000]
+  ]
   let attempts = 1
-  for (const delay of delays) {
-    t = t + [120_000, 300_000, 600_000][attempts - 1]
+  for (const [runDelay, nextDelay] of steps) {
+    t = t + runDelay
     e = tracker.record(key, { outcome: 'pending', manual: false, consentFaxedAt, now: new Date(t) })
     attempts += 1
     assert.equal(e.attempts, attempts)
-    assert.equal(e.nextAttemptAt, iso(t + delay))
+    assert.equal(e.nextAttemptAt, iso(t + nextDelay))
   }
   // 최대 대기(120분)를 넘길 시각은 deadline 으로 잘라 예약한다
   const deadline = t0.getTime() + 120 * 60_000

@@ -68,7 +68,7 @@ export interface WorkerConfig {
   autoRegisterAfterFax: boolean
   /** 자동 고객등록 최대 대기(분) — 동의서 팩스 접수 시각부터 (KB_AUTO_REGISTER_MAX_WAIT_MIN, 기본 120) */
   autoRegisterMaxWaitMin: number
-  /** 자동 고객등록 재시도 간격(초) — 첫 확인 90초부터 차례로 (KB_AUTO_REGISTER_BACKOFF_SEC, 기본 90,120,300,600,1200,1800,3600) */
+  /** 자동 고객등록 재시도 간격(초) — 첫 시도 0초(팩스 직후 즉시)부터 차례로 (KB_AUTO_REGISTER_BACKOFF_SEC, 기본 0,90,120,300,600,1200,1800,3600) */
   autoRegisterBackoffSec: number[]
   /** 자동 고객등록 재시도 상태 파일 경로 (KB_AUTO_REGISTER_STATE_PATH, 기본 ./.kb-auto-register-state.json · gitignore) */
   autoRegisterStatePath: string
@@ -252,6 +252,8 @@ export function loadConfig(
 /** 로그에 안전하게 보여 줄 설정 요약 (비밀값 없음). */
 export function describeConfig(cfg: WorkerConfig): string {
   const enfax = cfg.enfax
+  const firstCheckSec = cfg.autoRegisterBackoffSec?.[0] ?? AUTO_REGISTER_DEFAULT_BACKOFF_SEC[0]
+  const firstCheckLabel = firstCheckSec === 0 ? '즉시(0초)' : `${firstCheckSec}초`
   const enfaxSummary =
     cfg.faxMode === 'enfax'
       ? [
@@ -264,7 +266,7 @@ export function describeConfig(cfg: WorkerConfig): string {
   return [
     `DRY_RUN=${cfg.dryRun ? 'true (제출·팩스·상태변경 안 함)' : 'false (실제 실행!)'}`,
     `고객등록전용(registerOnly)=${cfg.registerOnly ? 'ON (동의서 PDF·팩스 생략)' : 'OFF'}`,
-    `팩스후자동고객등록=${cfg.autoRegisterAfterFax ? `ON (첫 확인 ${cfg.autoRegisterBackoffSec?.[0] ?? AUTO_REGISTER_DEFAULT_BACKOFF_SEC[0]}초 · 최대 ${cfg.autoRegisterMaxWaitMin}분 · 재시도 간격 ${(cfg.autoRegisterBackoffSec ?? [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC]).join('/')}초)` : 'OFF (사람 [KB 승인됨 · 고객등록 진행] 대기)'}`,
+    `팩스후자동고객등록=${cfg.autoRegisterAfterFax ? `ON (첫 확인 ${firstCheckLabel} · 최대 ${cfg.autoRegisterMaxWaitMin}분 · 재시도 간격 ${(cfg.autoRegisterBackoffSec ?? [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC]).join('/')}초)` : 'OFF (사람 [KB 승인됨 · 고객등록 진행] 대기)'}`,
     `제출전확인=${cfg.registerConfirmBeforeSubmit ? '사람 확인 후 Enter (기본)' : '확인 없이 자동 제출'}${cfg.autoRegisterAfterFax ? ' · 팩스후자동고객등록 시도는 사람 확인 없이 제출' : ''}`,
     `PC이름=${cfg.workerName}`,
     `poll=${cfg.pollIntervalMs}ms`,

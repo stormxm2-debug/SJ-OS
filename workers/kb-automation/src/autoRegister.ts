@@ -5,10 +5,10 @@ import { dirname } from 'node:path'
  * 동의서 팩스 접수 → (KB 승인 대기) → 고객등록 원패스 자동화 스케줄러.
  *
  * 흐름:
- *   ① 동의서 팩스 접수(consent_faxed_at) 성공 → 그 요청을 자동 고객등록 대상으로 잡는다(첫 확인은 팩스 접수 90초 뒤).
+ *   ① 동의서 팩스 접수(consent_faxed_at) 성공 → 그 요청을 자동 고객등록 대상으로 잡는다(첫 시도는 팩스 접수 직후 즉시 · 0초).
  *   ② 확인 시각이 되면 승인 대기(faxed) 요청을 registerOnly 흐름(동의서 PDF·팩스 생략)으로 고객등록 시도한다
  *      — consent_faxed_at 이 있는 요청은 팩스를 절대 다시 보내지 않는다.
- *   ③ 아직 KB 승인이 안 됐으면(승인 대기 문구·오류) 실패로 닫지 않고 백오프(2분 → 5분 → 10분 …)로 다시 본다.
+ *   ③ 아직 KB 승인이 안 됐으면(승인 대기 문구·오류) 실패로 닫지 않고 백오프(90초 → 2분 → 5분 → 10분 …)로 다시 본다.
  *   ④ 최대 대기(KB_AUTO_REGISTER_MAX_WAIT_MIN, 기본 120분)가 지나거나 되돌릴 수 없는 오류면 중단하고,
  *      상태는 'requested' 그대로 둔 채 메모로 수동 재시도([KB 승인됨 · 고객등록 진행])를 안내한다.
  *   ⑤ 사용자가 SJ 앱에서 [KB 승인됨 · 고객등록 진행] 을 누르면(register_requested_at) 백오프를 건너뛰고 즉시 시도한다.
@@ -18,8 +18,8 @@ import { dirname } from 'node:path'
  * 첫 확인·최대 대기를 다시 계산한다(DB 마이그레이션 없음 — 새 SQL 없음).
  */
 
-/** 첫 확인(팩스 접수 후 90초) → 그다음 재시도 간격(초): 2분 · 5분 · 10분 · 20분 · 30분 · 60분(이후 60분 유지). */
-export const AUTO_REGISTER_DEFAULT_BACKOFF_SEC = [90, 120, 300, 600, 1200, 1800, 3600] as const
+/** 첫 시도(팩스 접수 직후 즉시 = 0초) → 승인 대기면 재시도 간격(초): 90초 · 2분 · 5분 · 10분 · 20분 · 30분 · 60분(이후 60분 유지). */
+export const AUTO_REGISTER_DEFAULT_BACKOFF_SEC = [0, 90, 120, 300, 600, 1200, 1800, 3600] as const
 /** 최대 대기 기본값(분) — 동의서 팩스 접수 시각부터. */
 export const AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN = 120
 
@@ -225,7 +225,7 @@ export function createAutoRegisterTracker(opts: AutoRegisterTrackerOptions = {})
   const warn = opts.onWarn
   const backoffSec = (
     Array.isArray(opts.backoffSec) && opts.backoffSec.length > 0
-      ? opts.backoffSec.filter((n) => Number.isFinite(n) && n > 0)
+      ? opts.backoffSec.filter((n) => Number.isFinite(n) && n >= 0)
       : [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC]
   ) as number[]
   const safeBackoff = backoffSec.length > 0 ? backoffSec : [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC]
@@ -379,12 +379,14 @@ export function createAutoRegisterTracker(opts: AutoRegisterTrackerOptions = {})
   }
 }
 
-/** KB_AUTO_REGISTER_BACKOFF_SEC 해석 — 쉼표·공백 구분 양의 정수(초). 잘못된 값은 기본값으로. */
+/** KB_AUTO_REGISTER_BACKOFF_SEC 해석 — 쉼표·공백 구분 0 이상의 정수(초, 0=팩스 직후 즉시). 잘못된 값은 기본값으로. */
 export function parseAutoRegisterBackoffSec(raw: unknown): number[] {
   const parts = String(raw ?? '')
     .split(/[,\s]+/)
-    .map((v) => Number(v.trim()))
-    .filter((n) => Number.isFinite(n) && n > 0)
+    .map((v) => v.trim())
+    .filter((v) => v !== '')
+    .map((v) => Number(v))
+    .filter((n) => Number.isFinite(n) && n >= 0)
     .map((n) => Math.floor(n))
   return parts.length > 0 ? parts : [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC]
 }
