@@ -168,4 +168,10 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
   - 솔라피 `POST https://api.solapi.com/messages/v4/send` (HMAC-SHA256 · 90바이트 이하면 SMS, 넘으면 LMS · 문자에는 가운데를 가린 이름 `김○종님`만).
   - 시크릿: `SOLAPI_API_KEY` · `SOLAPI_API_SECRET` · `SOLAPI_SENDER_PHONE` (기존 send-mms·alimtalk·send-claim-fax 와 같은 이름, 선택 `BRAND_NAME`). 없으면 503 `{ ok:false, code:'SOLAPI_NOT_CONFIGURED', error:'솔라피 문자 발신 설정이 아직 안 돼 있어요.', missing:[키 이름] }`.
   - 로그·응답에 번호 원문·토큰·고객 이름 없음(끝 4자리만). 공용 규칙 `src/shared/insurance/hiraLinkSms.ts`(화면·엣지·테스트).
-- 배포: main 병합 시 자동(`.github/workflows/supabase-deploy.yml`, JWT 검사 켜짐). 새 SQL 없음.
+- **회원별 사용량·월 예상 비용 원장** `public.staff_sms_usage_logs` (`supabase/migrations/20261227_staff_sms_usage_logs.sql` — 운영 DB 에 직접 1회 실행 필요, 미적용이어도 발송은 정상).
+  - 발송 성공(솔라피 `messageId`/`groupId`) 뒤 엣지 함수가 `service_role` 로 1행을 **best-effort** 기록한다(표 미적용·insert 실패여도 이미 나간 문자 응답은 200 성공 + 경고 한 줄만).
+  - 저장은 최소한만: `staff_id · kind · msg_type · unit_cost(보낸 시점 단가 스냅샷) · masked_phone(010-****-1234 만, CHECK 가 원문 번호 거부) · provider_message_id · created_at`. 번호 원문·토큰·고객 이름은 저장하지 않는다.
+  - **단가는 추정치**: 기본 SMS 20원 / LMS 50원, Edge Function 시크릿 `SOLAPI_SMS_UNIT_COST` · `SOLAPI_LMS_UNIT_COST` 로 덮어쓰기. 실제 청구는 솔라피 정산 내역 기준.
+  - RLS: 재직 직원은 자기 행만 SELECT, 대표·관리자·총무는 전 직원 SELECT. 클라이언트 INSERT/UPDATE/DELETE 없음(service_role 만).
+  - 화면: **관리 → 문자 사용량**(`sms-usage`) — 월 선택(YYYY-MM, 기본 현재 한국 시간 달) · KPI(총 발송 건수·SMS·LMS·예상 총 비용) · 회원별 표(이름·SMS 건수·LMS 건수·합계 건수·예상 금액(원)·마지막 발송일) · 각주. 직원은 `건강기록 조회` 맨 위 **이번 달 내 문자 사용량** 한 줄(본인 행만). 공용 규칙 `src/shared/insurance/smsUsage.ts`.
+- 배포: main 병합 시 자동(`.github/workflows/supabase-deploy.yml`, JWT 검사 켜짐). 새 SQL `20261227_staff_sms_usage_logs.sql` 은 자동 실행에서 빠지므로 대표가 Supabase SQL 편집기에서 1회 실행한다.

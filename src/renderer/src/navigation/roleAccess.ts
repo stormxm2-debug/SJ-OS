@@ -42,6 +42,8 @@ export const STAFF_ROUTES: ViewName[] = [
   'family-caregiver',
   'health-record',
   'request-hub',
+  // 문자 사용량: 대표·관리자·총무는 전 직원 표, 그 외 직원은 본인 것만(RLS + 화면 mine 조건).
+  'sms-usage',
   'claim-finder',
   'claim-form',
   'fc-tools',
