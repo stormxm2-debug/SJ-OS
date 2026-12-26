@@ -622,3 +622,27 @@ test('불변식: 화면·서비스는 자격증명을 저장(localStorage/sessio
   // 새 저장 스키마 없음 안내
   assert.ok(edge.includes('새 SQL 마이그레이션 없음'))
 })
+
+test('실손 대조 안전 고지 — 지급 확정 아님 문구·1줄 대체 행동이 있고, 오류 배너에는 계정 정보를 가린다', async () => {
+  // 결과 화면에 반드시 보여 줄 문구(2026-12-26 5팀 판정 2순위)
+  assert.equal(M.CREDIT4U_PAYOUT_DISCLAIMER, '지급 여부는 보험사 심사 기준이며 매칭 결과는 지급 확정이 아닙니다.')
+  assert.equal(M.CREDIT4U_MANUAL_FALLBACK, '보험사 앱에서 직접 지급내역을 확인하고, 확인 결과를 담당자에게 인계하세요.')
+  // 오류 배너: 아이디·비밀번호가 섞여 오면 *** 로 가리고, 장문은 200자로 줄인다
+  const red = M.safeCredit4uErrorMessage(`조회 실패: ${SECRET_ID} / ${SECRET_PW} 다시 확인`, [SECRET_ID, SECRET_PW])
+  assert.ok(!red.includes(SECRET_ID) && !red.includes(SECRET_PW))
+  assert.ok(red.includes('***'))
+  assert.ok(M.safeCredit4uErrorMessage('가'.repeat(500)).length <= 201)
+  assert.equal(M.safeCredit4uErrorMessage('  짧은   오류  '), '짧은 오류')
+
+  // 화면(DesignManagerBoard): 고지·대체 행동을 렌더하고, 조회 실패 문구는 safeCredit4uErrorMessage 로 가린다
+  const comp = await readFile(join(root, 'src/renderer/src/components/health-record/DesignManagerBoard.tsx'), 'utf8')
+  assert.ok(comp.includes('CREDIT4U_PAYOUT_DISCLAIMER'))
+  assert.ok(comp.includes('CREDIT4U_MANUAL_FALLBACK'))
+  assert.ok(comp.includes('data-testid="dm-payout-disclaimer"'))
+  assert.ok(comp.includes('data-testid="dm-payout-disclaimer-drawer"'))
+  assert.ok(comp.includes('data-testid="dm-payout-fallback"'))
+  assert.ok(comp.includes('safeCredit4uErrorMessage(res.error'), '오류 배너에 입력한 아이디·비밀번호를 그대로 노출하지 않는다')
+  assert.ok(comp.includes('setPayoutError(safeCredit4uErrorMessage('))
+  // 대조 실패로 오류가 난 뒤에도 콘솔 로그·저장소에 자격증명을 남기지 않는다(위 불변식과 함께)
+  assert.ok(!/payoutError[^\n]*\buserPw\b/.test(comp), '비밀번호 변수를 오류 배너 문구에 끼워 넣지 않는다')
+})

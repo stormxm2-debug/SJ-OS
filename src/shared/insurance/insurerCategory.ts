@@ -11,7 +11,7 @@
  * 쓰고, 없는 보험사는 브랜드색 모노그램 배지로 대체한다. color 는 브랜드 근사색이다.
  */
 
-import { normalizeInsurerName } from './insurerName'
+import { normalizeInsurerName } from './insurerName.ts'
 
 export type InsurerCategory = '손해보험' | '생명보험' | '유사보험'
 

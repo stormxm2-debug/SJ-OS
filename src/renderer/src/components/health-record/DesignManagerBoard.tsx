@@ -38,8 +38,11 @@ import {
 } from '@renderer/services/health-record/designManagerBoard'
 import {
   CREDIT4U_FIXED_BENEFIT_NOTE,
+  CREDIT4U_MANUAL_FALLBACK,
   CREDIT4U_ONLY_NOTICE,
+  CREDIT4U_PAYOUT_DISCLAIMER,
   buildCredit4uPayoutMatch,
+  safeCredit4uErrorMessage,
   describeCredit4uSummary,
   type Credit4uCardMatch,
   type Credit4uPayoutRecord,
@@ -687,7 +690,8 @@ export default function DesignManagerBoard({
     void lookup({ userId, userPw })
       .then((res) => {
         if (!res.ok) {
-          setPayoutError(res.error || '실손 지급내역을 조회하지 못했습니다.')
+          // 오류 배너에는 계정 정보(아이디·비밀번호)를 남기지 않는다 — 섞여 오면 가리고 200자로 줄인다.
+          setPayoutError(safeCredit4uErrorMessage(res.error || '실손 지급내역을 조회하지 못했습니다.', [userId, userPw]))
           return
         }
         const list = Array.isArray(res.payouts) ? res.payouts : []
@@ -1587,10 +1591,18 @@ export default function DesignManagerBoard({
             <p data-testid="dm-payout-notice" className="mt-1 text-[11.5px] leading-snug text-[#92400e]">
               {CREDIT4U_ONLY_NOTICE}
             </p>
+            <p data-testid="dm-payout-disclaimer-drawer" className="mt-1 text-[11.5px] font-bold leading-snug text-[#92400e]">
+              {CREDIT4U_PAYOUT_DISCLAIMER}
+            </p>
             {payoutError ? (
-              <p role="alert" data-testid="dm-payout-error" className="mt-1.5 rounded-lg border border-[#fecdd3] bg-[#fff1f2] px-2.5 py-1.5 text-[12px] font-semibold text-[#be123c]">
-                {payoutError}
-              </p>
+              <div className="mt-1.5">
+                <p role="alert" data-testid="dm-payout-error" className="rounded-lg border border-[#fecdd3] bg-[#fff1f2] px-2.5 py-1.5 text-[12px] font-semibold text-[#be123c]">
+                  {payoutError}
+                </p>
+                <p data-testid="dm-payout-fallback" className="mt-1 text-[11.5px] font-bold leading-snug text-[#92400e]">
+                  → {CREDIT4U_MANUAL_FALLBACK}
+                </p>
+              </div>
             ) : null}
           </div>
         ) : null}
@@ -1612,6 +1624,9 @@ export default function DesignManagerBoard({
                 지금은 하이픈 시험 모드(HYPHEN_USE_TESTBED)입니다 — 이 결과는 실제 지급내역이 아닙니다.
               </span>
             ) : null}
+            <span data-testid="dm-payout-disclaimer" className="w-full text-[11.5px] font-bold leading-snug text-[#92400e]">
+              ⚠ {CREDIT4U_PAYOUT_DISCLAIMER}
+            </span>
             {payoutNote ? (
               <span role="status" data-testid="dm-payout-note" className="w-full text-[11.5px] font-semibold text-[#065f46]">
                 {payoutNote}

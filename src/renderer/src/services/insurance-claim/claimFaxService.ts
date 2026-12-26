@@ -6,6 +6,12 @@ import {
 } from '@renderer/services/commercial/supabaseClient'
 import type { ClaimExpertResult } from './claimExpertService'
 import { normalizeInsurerName } from '@shared/insurance/insurerName'
+import {
+  CLAIM_FAX_CONFIRM_REQUIRED_MESSAGE,
+  CLAIM_FAX_UNKNOWN_ERROR,
+  effectiveClaimFaxStatus,
+  type ClaimFaxStatus
+} from '@shared/insurance/claimFaxStatus'
 import { DEFAULT_INSURER_FAX, NO_FIXED_FAX_NOTES } from './claimFaxDefaults'
 import {
   MAX_TOTAL_B64,
@@ -49,10 +55,15 @@ export interface FaxTargetStatus {
   insurer: string
   fax: string
   filePaths: string[]
-  status: 'queued' | 'sending' | 'sent' | 'failed'
+  /** 발송 대기·발송 중·발송 요청 완료·발송 실패·결과불명(unknown) — 문구는 CLAIM_FAX_STATUS_LABEL */
+  status: ClaimFaxStatus
   error?: string
   sentAt?: string
   pageCount?: number
+  /** 결과불명일 때 총무가 수신 여부를 확인하고 체크한 시각(ISO). 있으면 재발송을 허용한다 */
+  receiptConfirmedAt?: string
+  /** 이 대상을 마지막으로 점유한 발송 요청의 idempotency 키 */
+  requestId?: string
 }
 
 /** 내 팩스 접수 이력 1건(제출 + 회사별 상태). */
@@ -423,18 +434,32 @@ export interface SendFaxInput {
   note?: string
   /** files[i] 서류종류(감사 기록용) — suggestRouting 의 fileDocTypes. */
   fileDocTypes?: string[]
+  /** idempotency 키 — 같은 발송 시도의 재호출이면 같은 값을 넘긴다(없으면 새로 만든다). */
+  requestId?: string
+  /**
+   * 발송 전 팩스번호 재확인 — 화면에 보여 준 받는 번호의 끝 4자리(직원이 입력).
+   * 목적지 번호 자체는 여전히 서버가 정하고, 서버가 정한 번호의 끝 4자리와 일치할 때만 발송한다.
+   */
+  confirmFaxLast4?: string
 }
 
 export interface SendFaxResult {
   ok: boolean
-  code?: 'NOT_CONFIGURED' | 'NO_FAX_NUMBER'
+  code?: 'NOT_CONFIGURED' | 'NO_FAX_NUMBER' | 'FAX_CONFIRM_REQUIRED' | 'RESULT_UNKNOWN'
   error?: string
   submissionId?: string
-  results?: { insurer: string; ok: boolean; error?: string }[]
+  /** 이번 발송 요청의 idempotency 키(서버가 그대로 돌려준다) */
+  requestId?: string
+  results?: { insurer: string; ok: boolean; status?: ClaimFaxStatus; code?: string; error?: string }[]
   /** 발송은 됐지만 감사 원본 보관 등 부가 작업이 실패했을 때의 경고. */
   warnings?: string[]
   /** 클라이언트 사전 용량 검사에서 초과로 막힌 경우. */
   overLimit?: boolean
+  /**
+   * 결과불명 — 발송 요청이 서버에 닿았는지 / 팩스가 나갔는지 확인하지 못했다(네트워크·시간초과·모호한 응답).
+   * 이 상태에서는 총무 수신 여부 확인 완료 전까지 재발송·PDF 대체 발송을 막는다.
+   */
+  uncertain?: boolean
 }
 
 /**
@@ -463,6 +488,14 @@ export async function createAndSendFax(input: SendFaxInput): Promise<SendFaxResu
   if (earlyCap.overLimit) {
     return { ok: false, overLimit: true, error: faxOverLimitMessage(earlyCap.totalB64, earlyCap.largest) }
   }
+
+  // 0.5) 발송 전 팩스번호 재확인 — 화면에서 입력한 받는 번호 끝 4자리(서버가 정한 번호와 대조한다)
+  const confirmLast4 = String(input.confirmFaxLast4 ?? '').replace(/\D/g, '').slice(-4)
+  if (confirmLast4.length !== 4) {
+    return { ok: false, code: 'FAX_CONFIRM_REQUIRED', error: CLAIM_FAX_CONFIRM_REQUIRED_MESSAGE }
+  }
+  // idempotency 키 — 한 번의 발송 시도에 하나. 없으면 새로 만든다.
+  const requestId = String(input.requestId ?? '').trim() || crypto.randomUUID()
 
   const client = await getClient()
   if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
@@ -528,16 +561,22 @@ export async function createAndSendFax(input: SendFaxInput): Promise<SendFaxResu
   }
   const submissionId = String((subRow as { id: string }).id)
 
-  // 4) 대상 insert (queued)
+  // 4) 대상 insert (queued) — request_id 는 idempotency 키. 아직 컬럼이 없는 DB 면 그것 없이 넣는다.
   const targetRows = targets.map((t) => ({
     submission_id: submissionId,
     insurer: t.insurer,
     fax: '', // 서버가 insurer_fax 에서 채운다
     file_paths: t.fileIndexes.map((i) => paths[i]).filter(Boolean),
-    status: 'queued' as const
+    status: 'queued' as const,
+    request_id: requestId
   }))
-  const { error: tgtErr } = await client.from('claim_fax_targets').insert(targetRows)
-  if (tgtErr) return withWarnings({ ok: false, submissionId, error: tgtErr.message ?? '발송 대상 저장에 실패했습니다.' })
+  let tgtErr = (await client.from('claim_fax_targets').insert(targetRows)).error
+  if (tgtErr && /request_id|column .* does not exist|could not find the '.*' column/i.test(`${tgtErr.message ?? ''} ${tgtErr.code ?? ''}`)) {
+    // 20261226_claim_fax_safety_guards.sql 미적용 — request_id 컬럼 없이 넣는다(서버는 본문 requestId 로 점유).
+    const legacyRows = targetRows.map(({ request_id: _req, ...rest }) => rest)
+    tgtErr = (await client.from('claim_fax_targets').insert(legacyRows)).error
+  }
+  if (tgtErr) return withWarnings({ ok: false, submissionId, requestId, error: tgtErr.message ?? '발송 대상 저장에 실패했습니다.' })
 
   // 5) 엣지 함수 호출 — 발송 대상에 실제로 쓰는 파일만 base64 로 넘긴다(용량 절약)
   const filesPayload = usedIndexes.map((i) => ({
@@ -550,16 +589,28 @@ export async function createAndSendFax(input: SendFaxInput): Promise<SendFaxResu
     insurer: t.insurer,
     filePaths: t.fileIndexes.map((i) => paths[i]).filter(Boolean)
   }))
-  const res = await invokeSendClaimFax(client, submissionId, filesPayload, targetsPayload)
+  const res = await invokeSendClaimFax(client, submissionId, filesPayload, targetsPayload, {
+    requestId,
+    confirmFaxLast4: confirmLast4
+  })
   return withWarnings(res)
 }
 
-/** send-claim-fax 엣지 함수 호출(최초 발송·재시도 공용). */
+/** 발송 요청 제한시간 — 응답이 없으면 중단하고 '결과불명'으로 처리한다(무한 대기 금지). */
+const SEND_CLAIM_FAX_TIMEOUT_MS = 120_000
+
+/**
+ * send-claim-fax 엣지 함수 호출(최초 발송·재시도 공용).
+ *  - requestId: idempotency 키(같은 발송 시도의 재호출이면 같은 값 → 서버가 두 번 보내지 않는다).
+ *  - confirmFaxLast4: 발송 전 재확인한 받는 번호 끝 4자리.
+ *  - 응답을 받지 못하거나(네트워크·시간초과) 서버가 결과불명을 돌려주면 uncertain=true 로 표시한다.
+ */
 async function invokeSendClaimFax(
   client: any,
   submissionId: string,
   filesPayload: { path: string; name: string; mediaType: string; data: string }[],
-  targetsPayload: { insurer: string; filePaths: string[] }[]
+  targetsPayload: { insurer: string; filePaths: string[] }[],
+  opts?: { requestId?: string; confirmFaxLast4?: string }
 ): Promise<SendFaxResult> {
   const base = getFunctionsBaseUrl()
   const anon = getSupabaseAnonKey()
@@ -571,33 +622,63 @@ async function invokeSendClaimFax(
   } catch {
     /* keep anon */
   }
+  const requestId = opts?.requestId
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+  const timer = controller ? setTimeout(() => controller.abort(), SEND_CLAIM_FAX_TIMEOUT_MS) : null
   try {
     const res = await fetch(`${base}/send-claim-fax`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: anon, Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ submissionId, files: filesPayload, targets: targetsPayload })
+      body: JSON.stringify({
+        submissionId,
+        files: filesPayload,
+        targets: targetsPayload,
+        ...(requestId ? { requestId } : {}),
+        ...(opts?.confirmFaxLast4 ? { confirmFaxLast4: opts.confirmFaxLast4 } : {})
+      }),
+      ...(controller ? { signal: controller.signal } : {})
     })
     const data = (await res.json().catch(() => null)) as
-      | { success?: boolean; code?: string; error?: string; results?: { insurer: string; ok: boolean; error?: string }[] }
+      | {
+          success?: boolean
+          code?: string
+          error?: string
+          requestId?: string
+          results?: { insurer: string; ok: boolean; status?: ClaimFaxStatus; code?: string; error?: string }[]
+        }
       | null
     if (res.status === 503 && data?.code === 'CLAIM_FAX_NOT_CONFIGURED') {
-      return { ok: false, code: 'NOT_CONFIGURED', submissionId, error: data.error ?? '자동청구(팩스) 설정 전입니다.' }
+      return { ok: false, code: 'NOT_CONFIGURED', submissionId, requestId, error: data.error ?? '자동청구(팩스) 설정 전입니다.' }
     }
+    const results = data?.results
+    const uncertain =
+      data?.code === 'RESULT_UNKNOWN' ||
+      (Array.isArray(results) && results.some((r) => r.status === 'unknown' || r.code === 'RESULT_UNKNOWN'))
     if (!res.ok || !data?.success) {
-      const detail = (data?.results ?? [])
+      const detail = (results ?? [])
         .filter((r) => !r.ok)
         .map((r) => `${r.insurer}: ${r.error ?? '실패'}`)
         .join(' / ')
+      let error = String(data?.error ?? (detail || `팩스 발송 실패 (HTTP ${res.status})`))
+      if (data?.code === 'FAX_CONFIRM_REQUIRED' || data?.code === 'FAX_CONFIRM_MISMATCH') {
+        return { ok: false, code: 'FAX_CONFIRM_REQUIRED', submissionId, requestId, error, results }
+      }
+      if (uncertain && !error.includes('결과불명')) error = `${CLAIM_FAX_UNKNOWN_ERROR} (${error})`
       return {
         ok: false,
         submissionId,
-        error: String(data?.error ?? (detail || `팩스 발송 실패 (HTTP ${res.status})`)),
-        results: data?.results
+        requestId: data?.requestId ?? requestId,
+        error,
+        results,
+        ...(uncertain ? { uncertain: true, code: 'RESULT_UNKNOWN' as const } : {})
       }
     }
-    return { ok: true, submissionId, results: data.results }
+    return { ok: true, submissionId, requestId: data.requestId ?? requestId, results, ...(uncertain ? { uncertain: true } : {}) }
   } catch {
-    return { ok: false, submissionId, error: '서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.' }
+    // 네트워크 오류·시간초과 — 서버에 닿았는지 알 수 없다. '실패'로 단정하지 않고 결과불명으로 표시한다.
+    return { ok: false, submissionId, requestId, uncertain: true, code: 'RESULT_UNKNOWN', error: CLAIM_FAX_UNKNOWN_ERROR }
+  } finally {
+    if (timer) clearTimeout(timer)
   }
 }
 
@@ -609,10 +690,13 @@ async function fetchFaxTargets(client: any, submissionId: string): Promise<FaxTa
     insurer: String(r.insurer ?? ''),
     fax: String(r.fax ?? ''),
     filePaths: (r.file_paths as string[] | null) ?? [],
-    status: (r.status as FaxTargetStatus['status']) ?? 'queued',
+    // 마이그레이션 전에는 결과불명이 failed + '[결과불명]' 표식이므로 effective 로 읽는다.
+    status: effectiveClaimFaxStatus(r.status, r.error as string | null),
     error: (r.error as string | null) ?? undefined,
     sentAt: (r.sent_at as string | null) ?? undefined,
-    pageCount: typeof r.page_count === 'number' ? r.page_count : undefined
+    pageCount: typeof r.page_count === 'number' ? r.page_count : undefined,
+    receiptConfirmedAt: (r.receipt_confirmed_at as string | null) ?? undefined,
+    requestId: (r.request_id as string | null) ?? undefined
   }))
 }
 
@@ -677,8 +761,14 @@ function mediaTypeFromPath(path: string, fallback?: string): string {
  * 실패 건 재시도 — 같은 submissionId 로 send-claim-fax 를 다시 호출한다.
  * 원본은 claim-fax 버킷(감사 보관본)에서 내려받아 base64 로 넘긴다.
  * 서버가 sent 대상은 건너뛰므로 이미 접수된 회사는 이중 발송되지 않는다.
+ *
+ * 결과불명(unknown) 대상은 총무 수신 여부 확인 완료(receiptConfirmedAt) 전에는 재시도하지 않는다.
+ * 재시도는 새 발송 시도이므로 새 requestId 를 쓰고, 발송 전 재확인한 팩스번호 끝 4자리를 함께 보낸다.
  */
-export async function retryFaxSubmission(submissionId: string): Promise<SendFaxResult> {
+export async function retryFaxSubmission(
+  submissionId: string,
+  opts?: { requestId?: string; confirmFaxLast4?: string }
+): Promise<SendFaxResult> {
   const client = await getClient()
   if (!client) return { ok: false, submissionId, error: '서버 연결 후 사용할 수 있습니다.' }
   const { data: subRow, error: subErr } = await client
@@ -694,7 +784,18 @@ export async function retryFaxSubmission(submissionId: string): Promise<SendFaxR
   if (targetsAll.length === 0) return { ok: false, submissionId, error: '재시도할 접수 대상이 없습니다.' }
   const pending = targetsAll.filter((t) => t.status !== 'sent')
   if (pending.length === 0) {
-    return { ok: true, submissionId, results: targetsAll.map((t) => ({ insurer: t.insurer, ok: true })) }
+    return { ok: true, submissionId, results: targetsAll.map((t) => ({ insurer: t.insurer, ok: true, status: 'sent' as const })) }
+  }
+  // 결과불명 잠김 — 총무 수신 여부 확인 완료 전에는 다시 보내지 않는다.
+  const locked = pending.filter((t) => t.status === 'unknown' && !t.receiptConfirmedAt)
+  if (locked.length > 0) {
+    return {
+      ok: false,
+      submissionId,
+      uncertain: true,
+      code: 'RESULT_UNKNOWN',
+      error: `결과불명 — ${locked.map((t) => t.insurer).join(', ')} 은(는) 총무 수신 여부 확인 완료 전에는 다시 보낼 수 없습니다.`
+    }
   }
   const docs = Array.isArray((subRow as { documents?: unknown }).documents)
     ? ((subRow as { documents: { path?: string; name?: string }[] }).documents)
@@ -735,7 +836,34 @@ export async function retryFaxSubmission(submissionId: string): Promise<SendFaxR
     return { ok: false, overLimit: true, submissionId, error: faxOverLimitMessage(cap.totalB64, cap.largest) }
   }
   const targetsPayload = pending.map((t) => ({ insurer: t.insurer, filePaths: t.filePaths }))
-  return await invokeSendClaimFax(client, submissionId, filesPayload, targetsPayload)
+  return await invokeSendClaimFax(client, submissionId, filesPayload, targetsPayload, {
+    requestId: String(opts?.requestId ?? '').trim() || crypto.randomUUID(),
+    confirmFaxLast4: opts?.confirmFaxLast4
+  })
+}
+
+/**
+ * 총무 수신 여부 확인 완료 체크 — 결과불명(unknown) 대상의 재발송 잠금을 푼다.
+ * 서버 RPC confirm_claim_fax_receipt(p_target_id) 를 호출한다(제출 소유자·대표/관리자·총무만 허용).
+ * 마이그레이션(20261226_claim_fax_safety_guards.sql) 전에는 RPC 가 없어 실패 안내를 돌려준다.
+ */
+export async function markFaxReceiptConfirmed(targetId: string): Promise<{ ok: boolean; error?: string }> {
+  const client = await getClient()
+  if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+  try {
+    const { error } = await client.rpc('confirm_claim_fax_receipt', { p_target_id: targetId })
+    if (error) {
+      const code = String(error.code ?? '')
+      const msg = String(error.message ?? '')
+      if (code === 'PGRST202' || code === '42883' || /Could not find the function|does not exist/i.test(msg)) {
+        return { ok: false, error: '수신 확인 저장 기능이 아직 준비되지 않았습니다(20261226_claim_fax_safety_guards.sql 미적용).' }
+      }
+      return { ok: false, error: msg || '수신 확인을 저장하지 못했습니다.' }
+    }
+    return { ok: true }
+  } catch {
+    return { ok: false, error: '수신 확인 저장 중 오류가 발생했습니다.' }
+  }
 }
 
 // ── FC별 팩스 사용료(정산) ─────────────────────────────────────────────────────
