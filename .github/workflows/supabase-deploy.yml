@@ -7,14 +7,17 @@
 #
 # 필요한 저장소 Secret (Settings → Secrets and variables → Actions):
 #   SUPABASE_ACCESS_TOKEN  — 필수. Supabase > Account > Access Tokens 에서 발급
+#                            (엣지 함수 배포 + DB 마이그레이션 실행에 같이 쓴다)
 #   SUPABASE_PROJECT_REF   — 선택. 없으면 SJ 운영 프로젝트(kmjnluubjgyxkppxxjel)
-#   SUPABASE_DB_PASSWORD   — 선택. 없으면 마이그레이션은 건너뛰고 경고만 남긴다
 #
 # 손으로 돌리기: Actions 탭 → "Supabase 배포" → Run workflow → 함수 이름 또는 all
 #
 # 알아둘 점
 #  - 저장소에서 지운 함수는 운영에서 지우지 않는다(--prune 을 쓰지 않는다).
 #  - src/shared 만 고친 push 로는 돌지 않는다. 그 파일을 쓰는 함수(send-claim-fax)는 손으로 배포한다.
+#  - DB 마이그레이션은 supabase db push 가 아니라 Management API(database/query)로
+#    '이번 배포에서 바뀐 파일'만 실행한다. (운영 schema_migrations 이력은 14자리 129건,
+#    저장소 파일은 8자리 이름이라 db push 를 쓰면 옛 SQL 69개를 전부 다시 돌리려 한다.)
 
 name: Supabase 배포
 
@@ -135,49 +138,51 @@ jobs:
       - name: DB 마이그레이션
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF || 'kmjnluubjgyxkppxxjel' }}
           CHANGED: ${{ steps.pick.outputs.migrations }}
         run: |
-          skip() {
-            if [ -n "$CHANGED" ]; then
-              echo "::warning title=마이그레이션 건너뜀::$1 — 운영 DB 에 직접 적용했는지 확인하세요: $CHANGED"
-            else
-              echo "::notice title=마이그레이션 건너뜀::$1"
-            fi
-            {
-              echo "### DB 마이그레이션: 건너뜀"
-              echo ""
-              echo "$1"
-              for m in $CHANGED; do echo "- 확인 필요: \`$m\`"; done
-              echo ""
-            } >> "$GITHUB_STEP_SUMMARY"
+          # 새로 들어온 마이그레이션 파일만 Supabase Management API(database/query)로 실행한다.
+          #  - 이미 엣지 함수 배포에 쓰는 SUPABASE_ACCESS_TOKEN 만 있으면 된다(DB 비밀번호 불필요).
+          #  - 실행 대상은 '직전 성공 배포 이후 바뀐 파일'(pick 단계)뿐 — 옛 파일은 다시 돌지 않는다.
+          #  - 한 파일이라도 실패하면 이 실행을 실패로 끝낸다. 기준 커밋이 전진하지 않아
+          #    다음 배포에서 그 파일을 다시 시도한다. (마이그레이션 실패 시 함수는 올리지 않는다.)
+          if [ -z "$CHANGED" ]; then
+            echo "::notice title=마이그레이션 없음::이번 배포에 바뀐 SQL 파일이 없습니다"
+            printf '### DB 마이그레이션: 바뀐 파일 없음\n\n' >> "$GITHUB_STEP_SUMMARY"
             exit 0
-          }
-
-          [ -n "$SUPABASE_DB_PASSWORD" ] || skip "SUPABASE_DB_PASSWORD 가 등록되지 않았습니다"
-
-          # CLI 는 파일명 앞 숫자를 버전으로 쓴다. 같은 날짜가 겹치거나 형식이 다르면
-          # 중간에 멈추거나 이미 적용된 SQL 을 다시 돌릴 수 있어, 접속하기 전에 막는다.
-          names=$(for f in supabase/migrations/*.sql; do basename "$f"; done)
-          odd=$(grep -cvE '^[0-9]{14}_.+\.sql$' <<< "$names" || true)
-          dup=$(cut -d_ -f1 <<< "$names" | sort | uniq -d | wc -l)
-          if [ "$odd" -gt 0 ] || [ "$dup" -gt 0 ]; then
-            skip "파일명이 운영 이력과 맞지 않습니다(14자리 시각이 아닌 파일 ${odd}개, 겹치는 버전 ${dup}개)"
           fi
 
-          supabase link "$PROJECT_REF"
-
-          if ! supabase db push --remote --include-all --dry-run 2>&1 | tee "$RUNNER_TEMP/dry-run.log"; then
-            if grep -q "Remote migration versions not found" "$RUNNER_TEMP/dry-run.log"; then
-              skip "운영 DB 에만 있는 마이그레이션 이력이 있습니다(위 로그의 migration repair 는 실행하지 마세요 — 옛 SQL 이 다시 돕니다)"
+          printf '### DB 마이그레이션 (Management API 실행)\n\n| 파일 | 결과 |\n|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+          failed=""
+          for m in $CHANGED; do
+            file="supabase/migrations/$m"
+            if [ ! -f "$file" ]; then
+              echo "::notice::$file 이 저장소에 없습니다(삭제된 파일) — 건너뜁니다"
+              continue
             fi
-            echo "::error::마이그레이션 사전 점검에 실패했습니다 — DB 비밀번호와 위 로그를 확인하세요. 적용된 SQL 은 없습니다."
+            echo "::group::$m"
+            python3 -c 'import json,sys; print(json.dumps({"query": open(sys.argv[1], encoding="utf-8").read()}))' "$file" > "$RUNNER_TEMP/query.json"
+            code=$(curl -sS --max-time 120 -o "$RUNNER_TEMP/query.out" -w '%{http_code}' \
+              -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data-binary @"$RUNNER_TEMP/query.json" || true)
+            head -c 1000 "$RUNNER_TEMP/query.out"; echo
+            echo "::endgroup::"
+            if [ "$code" = "200" ] || [ "$code" = "201" ]; then
+              echo "| \`$m\` | 완료 |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error title=마이그레이션 실패::$m (HTTP ${code:-000}) — 엣지 함수는 배포하지 않았습니다"
+              echo "| \`$m\` | **실패** (HTTP ${code:-000}) |" >> "$GITHUB_STEP_SUMMARY"
+              failed="$failed $m"
+            fi
+          done
+
+          if [ -n "$failed" ]; then
+            echo "::error::마이그레이션에 실패한 파일:$failed"
             exit 1
           fi
-
-          supabase db push --remote --include-all --yes
-          printf '### DB 마이그레이션: 운영 DB 최신 상태\n\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '\n운영 DB 반영 완료\n' >> "$GITHUB_STEP_SUMMARY"
 
       - name: 엣지 함수 배포
         if: steps.pick.outputs.functions != ''
