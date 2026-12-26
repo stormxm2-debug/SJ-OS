@@ -34,6 +34,7 @@ import { classifyHealthError, createForegroundGuard, createHistoryRefresher, hea
 import { askHealthRecordAi } from '@renderer/services/health-record/healthRecordAiService'
 import HealthRecordWorkspace from '@renderer/components/health-record/HealthRecordWorkspace'
 import HealthUploadPanel from '@renderer/components/health-record/HealthUploadPanel'
+import MySmsUsageLine from '@renderer/components/health-record/MySmsUsageLine'
 import SonsonEstimator from '@renderer/components/health-record/SonsonEstimator'
 import RecentCareTable from '@renderer/components/health-record/RecentCareTable'
 import { admissionSummary, buildCareRecords, CARE_PERIODS, careListSummary, calendarMonthsAgo, filterCareResult, localYmd, periodStart, validCareDate, type CarePeriod, type CareRecord, type HrUnderwritingContext, type SummaryKindFilter } from '@renderer/services/health-record/careWorkspace'
@@ -765,6 +766,8 @@ export default function HealthRecordPage(): JSX.Element {
     <div className="space-y-4 overflow-x-hidden">
       {/* 헤더 */}
       {/* API 조회가 안 될 때 — 고객이 받은 PDF·캡처를 직접 올려 확인 */}
+      {/* 이번 달 내 문자 사용량 한 줄 — 본인 행만. 표 미적용이면 조용히 숨김 */}
+      <MySmsUsageLine />
       <div id="hr-upload-panel">
         <HealthUploadPanel
           customers={customers}

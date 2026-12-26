@@ -28,6 +28,13 @@ import {
   safeProviderError,
   smsLogMeta
 } from '../../../src/shared/insurance/hiraLinkSms.ts'
+import {
+  buildStaffSmsUsageLog,
+  resolveSmsUnitCosts,
+  SMS_UNIT_COST_ENV_KEYS,
+  SMS_USAGE_TABLE,
+  smsUsageLogWarning
+} from '../../../src/shared/insurance/smsUsage.ts'
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -166,6 +173,31 @@ Deno.serve(async (req: Request): Promise<Response> => {
       { ok: false, code: 'SOLAPI_SEND_FAILED', uncertain: true, error: '문자 발송 결과를 확인하지 못했어요. 문자 앱에서 직접 보내 주세요.' },
       502
     )
+  }
+
+  // 7) 사용량 원장 1행 — 발송 성공 뒤 service_role 로 best-effort 기록.
+  //    표 미적용·insert 실패해도 이미 나간 문자 응답은 성공 그대로 돌려준다(깨끗한 경고 한 줄만).
+  const costs = resolveSmsUnitCosts({
+    sms: Deno.env.get(SMS_UNIT_COST_ENV_KEYS.SMS),
+    lms: Deno.env.get(SMS_UNIT_COST_ENV_KEYS.LMS)
+  })
+  const usageRow = buildStaffSmsUsageLog({
+    staffId: uid,
+    kind: urlCheck.kind,
+    msgType: message.type,
+    toPhone,
+    providerMessageId: providerId,
+    costs
+  })
+  if (usageRow) {
+    try {
+      const logRes = await admin.from(SMS_USAGE_TABLE).insert(usageRow)
+      if (logRes?.error) console.warn('[send-hira-link-sms] usage_log_failed', JSON.stringify(smsUsageLogWarning(logRes.error)))
+    } catch (e) {
+      console.warn('[send-hira-link-sms] usage_log_failed', JSON.stringify(smsUsageLogWarning(e)))
+    }
+  } else {
+    console.warn('[send-hira-link-sms] usage_log_skipped', JSON.stringify({ reason: 'INVALID_ROW' }))
   }
 
   console.log('[send-hira-link-sms]', logMeta(true))

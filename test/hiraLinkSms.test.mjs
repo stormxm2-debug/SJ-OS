@@ -259,6 +259,11 @@ function makeBackend(opts = {}) {
       this.cols = '*'
       this.filters = []
       this.single = false
+      this.insertRow = undefined
+    }
+    insert(row) {
+      this.insertRow = row
+      return this
     }
     select(cols = '*') {
       this.cols = cols
@@ -273,6 +278,10 @@ function makeBackend(opts = {}) {
       return this
     }
     run() {
+      if (this.table === 'staff_sms_usage_logs') {
+        if (this.insertRow && opts.onUsageInsert) opts.onUsageInsert(this.insertRow)
+        return { data: null, error: opts.usageInsertError ?? null }
+      }
       if (this.table === 'profiles') {
         if (opts.profileError) return { data: null, error: { message: 'db down' } }
         const raw = opts.profile === undefined ? { role: 'fc', status: 'active' } : opts.profile

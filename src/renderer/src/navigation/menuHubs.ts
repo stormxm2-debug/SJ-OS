@@ -166,6 +166,7 @@ export const MENU_HUBS: MenuHub[] = [
       v('staff-manage', '계정·팀 관리'),
       { ...v('staff-team', '팀·역할'), tabOf: 'staff-manage' },
       v('registration-admin', '고객등록 관리'),
+      v('sms-usage', '문자 사용량'),
       v('announcements', '공지 관리'),
       v('perf-coaching', '실적 미달'),
       v('approvals', '승인 센터'),
