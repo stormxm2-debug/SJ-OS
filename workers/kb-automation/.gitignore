@@ -28,3 +28,8 @@ signatures/
 # 브라우저 프로필(로그인 세션)
 .chrome-profile/
 .chrome-profile-*/
+
+# 원클릭 시작 스크립트가 만드는 로컬 파일
+worker.log
+.worker.lock/
+worker.stop

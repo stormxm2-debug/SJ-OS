@@ -107,7 +107,7 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 
 - **15초마다**(`POLL_INTERVAL_MS`) SJ-OS의 KB손해보험 고객등록 대기를 확인합니다. 멈추려면 `Ctrl+C`.
 - 같은 세션에서 이미 처리(또는 실패)한 등록 건은 다시 건드리지 않습니다 — 재시도가 필요하면 워커를 다시 시작하세요.
-- 윈도우 시작 시 자동 실행: `Win+R` → `shell:startup` → `start-kb-worker.ps1` 바로가기 만들기.
+- 윈도우 시작 시 자동 실행(원클릭): **`install-autostart.bat` 을 한 번 더블클릭** → 시작 폴더에 바로가기 생성·최소화 창 자동 실행. 로그는 `worker.log`, 끄기는 `shell:startup` 에서 `SJ-OS-KB-Worker.lnk` 삭제. 자세한 내용은 [README-AUTOSTART.md](README-AUTOSTART.md).
 
 ---
 
@@ -375,4 +375,7 @@ workers/kb-automation/
   src/index.ts           메인 워커 루프 (--watch / --once / --dry-run / --register-only)
   kb-flow.example.json   kb-flow.json 구조 예시
   start-kb-worker.ps1    윈도우 더블클릭 실행 스크립트
+  start-kb-worker.bat    원클릭 시작 — git pull·필요 시 install/build·중복 실행 방지·worker.log·10초 자동 재시작
+  install-autostart.bat  한 번 더블클릭 — 시작 폴더 바로가기(최소화) 설치 + 바로 시작
+  README-AUTOSTART.md    자동 시작 설치·확인(worker.log)·끄기 3줄 안내
 ```
