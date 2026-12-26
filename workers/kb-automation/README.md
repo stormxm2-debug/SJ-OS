@@ -17,8 +17,13 @@
   → 그 고객의 동의 항목 · 서명 · 서명한 날짜 자동 채움
   → 엔팩스(www.enfax.com) 웹 발송 — 기본은 사람이 확인 후 [팩스보내기] 클릭 (solapi=기존 솔라피 경로도 그대로 있음)
   → SJ 앱에 'KB 동의서 팩스 접수 · KB 승인 대기' 표시 + 저장된 서명 삭제
-[사람] KB 승인 확인 → SJ 앱 [KB 승인됨 · 고객등록 진행] (확인 모달 1회 → register_requested_at 기록)
-[PC 워커 · --register-only 또는 kb-flow.json "registerOnly": true]
+[PC 워커 · KB_AUTO_REGISTER_AFTER_FAX=true (기본) = 원패스 자동 고객등록]
+  → 팩스 접수 90초 뒤부터 2분 → 5분 → 10분 … 백오프로 다시 확인 (동의서 PDF·팩스 재발송 없음 · 최대 120분)
+  → KB 승인이 확인되면 같은 워커가 고객등록 화면 → 고객정보 입력 → 최종 [등록/제출] → SJ 앱 자동 '완료'까지 스스로 끝냄
+  → 아직 승인 전이면 실패로 닫지 않고 메모 '동의 승인 대기 중 (재시도 N회 · 다음 확인 HH:mm)' + 다음 백오프 예약
+  → 최대 대기를 넘기거나 되돌릴 수 없는 오류면 중단 + 메모 '자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능'
+[사람 · 선택] SJ 앱 [KB 승인됨 · 고객등록 진행] (확인 모달 1회 → register_requested_at 기록) → 백오프를 건너뛰고 바로 고객등록 시도
+[PC 워커 · --register-only 또는 kb-flow.json "registerOnly": true 로 따로 돌릴 때]
   → 동의서 PDF·팩스 생략 · KB스마트비서 로그인 · OTP → 고객등록 화면 → 고객정보 입력
   → KB 창과 cmd 창에 "확인 후 Enter (취소: Ctrl+C)" → 사람이 Enter 를 눌렀을 때만 최종 [등록/제출]
   → SJ 앱 자동 '완료'(고객 보험사 반영) · 실패/취소 시 메모만 남기고 상태 유지
@@ -41,6 +46,7 @@
    고객정보를 KB 화면에 다 채운 뒤 **KB 창과 cmd 창에 `확인 후 Enter (취소: Ctrl+C)`** 를 띄우고 멈춥니다.
    사람이 KB 화면을 눈으로 확인하고 **Enter 를 눌렀을 때만** 최종 [등록/제출] 을 클릭합니다(취소는 `Ctrl+C` — 제출 안 함).
    입력이 끊긴 경우(터미널이 아닌 실행 등)에도 제출하지 않습니다. `DRY_RUN=true` 이면 이 게이트와 상관없이 절대 클릭하지 않습니다.
+   ⚠ 예외: **팩스 접수 뒤 원패스 자동 고객등록**(`KB_AUTO_REGISTER_AFTER_FAX=true`, 기본) 시도는 무인으로 돌기 때문에 이 Enter 확인을 생략합니다. Enter 확인을 반드시 쓰려면 `KB_AUTO_REGISTER_AFTER_FAX=false` 로 두세요.
 2. **추측 셀렉터 없음** — KB는 MiAgent·등록PC 확인 뒤에만 화면이 보이므로, 모든 셀렉터는 세종님 PC에서
    `npm run record` 로 1회 기록해 만든 **`kb-flow.json`** 에만 둡니다. (리눅스 개발 환경에는 셀렉터를 넣지 않았습니다.)
 3. **로그에 평문 금지** — 주민번호 뒷자리·비밀번호·OTP 코드·서명 이미지는 로그 파일/콘솔에 절대 출력되지 않습니다.
@@ -272,6 +278,58 @@ KB 팩스 승인이 확인된 요청은 **동의서 PDF·팩스를 다시 하지
 > 동의서 팩스가 실패(예: 엔팩스 사람 확인 10분 초과)하면 요청 메모에 `[KB자동화] 동의서 팩스 미발송(엔팩스) — …`(또는 `발송 확인 필요 — …`)가 남고, SJ 앱 카드에 같은 안내가 보입니다. 저장된 고객 서명이 그대로 남아 있으니 **PC 워커를 다시 실행**(상주 모드면 Ctrl+C 후 다시 시작, 또는 `--once`)하면 다시 보냅니다. `발송 확인 필요`는 이미 나갔을 수 있으니 엔팩스 발송결과를 먼저 확인하세요.
 
 > 기본(일반) 실행에서도 `register_requested_at` 이 기록된 요청은 이 경로로 처리됩니다. `--register-only` / `registerOnly: true` 는 **그 요청들만** 처리하도록 제한합니다(서명만 받은 요청은 보류).
+> 단, `KB_AUTO_REGISTER_AFTER_FAX=true`(기본)이면 아래 '원패스 자동 고객등록'이 켜져 있어 팩스 접수(승인 대기) 요청도 스케줄러가 자동으로 고객등록까지 진행합니다.
+> 그 제한을 되돌리려면 `.env` 에 `KB_AUTO_REGISTER_AFTER_FAX=false` 를 적으세요.
+
+---
+
+## 팩스 접수 뒤 원패스 자동 고객등록 (`KB_AUTO_REGISTER_AFTER_FAX`)
+
+> **동의서를 보내고 나면 자동으로 고객등록까지** — 사람이 버튼을 누르지 않아도 팩스 → 승인 대기 → 전산입력(고객등록)을 한 번에 이어서 끝냅니다.
+
+`.env` 의 `KB_AUTO_REGISTER_AFTER_FAX` **기본값은 `true`(켜짐)**. `false` 를 명시하면 예전처럼 승인 대기에서 멈추고 [KB 승인됨 · 고객등록 진행] 수동 버튼을 기다립니다.
+
+### 동작 순서
+
+1. **동의서 팩스 성공** → `consent_faxed_at` 기록(승인 대기). 이 순간부터 이 요청은 자동 고객등록 대상입니다.
+2. **첫 자동 확인은 팩스 접수 90초 뒤** → 그다음은 **2분 → 5분 → 10분 → 20분 → 30분 → 60분**(이후 60분 간격) 백오프로 다시 봅니다 (`KB_AUTO_REGISTER_BACKOFF_SEC`).
+3. **매 확인은 registerOnly 흐름 그대로** — 동의서 PDF 출력·팩스 발송 단계를 통째로 건너뜁니다. **`consent_faxed_at` 이 있는 요청의 팩스는 절대 다시 보내지 않습니다(재발송 0).**
+4. **KB 아직 승인 전** — 알림창 문구가 승인 대기 패턴(예: `승인 대기` · `승인 후 고객등록`)이거나 `kb-flow.json` 의 `autoRegister.pendingSelector` 요소가 보이면, 최종 제출을 누르지 않고 **실패로 닫지 않음** → 메모 `[KB자동화] 동의 승인 대기 중 (재시도 N회 · 다음 확인 HH:mm)` 을 남기고 다음 백오프 예약.
+5. **KB 승인 확인 → 고객등록 성공** → 상태 `done`(고객 보험사 병합) + 메모 `[KB자동화] KB손해보험 고객등록 완료 (동의서 팩스 후 원패스 자동 처리)`.
+6. **최대 대기(기본 120분 · `KB_AUTO_REGISTER_MAX_WAIT_MIN`)가 지나거나 되돌릴 수 없는 오류** → 그 요청의 자동 재시도를 멈추고 상태는 `requested` 그대로 둔 채 메모 `[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능` 을 남깁니다. 이후 저절로 다시 시도하지 않습니다(무한 반복·KB 계속 두드리기 방지).
+7. **수동 요청 우선** — SJ 앱에서 **[KB 승인됨 · 고객등록 진행]** 을 누르면(`register_requested_at`) 백오프·최대 대기·종료 상태를 모두 건너뛰고 **즉시** 고객등록을 시도합니다. 같은 수동 요청으로는 다시 두드리지 않고 승인 대기 중이면 백오프로 넘깁니다.
+
+### 안전 · 주의
+
+- **무인(원패스) 자동 고객등록 시도(`KB_AUTO_REGISTER_AFTER_FAX=true`, 기본)는 최종 제출 직전 사람 확인(Enter) 게이트를 생략합니다.** 팩스 접수 뒤 자동 재시도와 [KB 승인됨 · 고객등록 진행] 수동 요청 모두 같은 원패스 경로라 Enter 로 멈추지 않습니다. 사람이 KB 화면을 보며 Enter 로 확인하려면 `KB_AUTO_REGISTER_AFTER_FAX=false` 로 두고 수동 [KB 승인됨 · 고객등록 진행] + `--register-only` 흐름을 쓰세요. `DRY_RUN=true` 이면 언제든 최종 제출을 절대 누르지 않습니다.
+- **`DRY_RUN=true`** 이면 자동 시도도 KB 포털에 접속하지 않고 `[DRY_RUN] 자동 고객등록 예정 — …` 로그만 남깁니다(상태 파일·메모 변경 없음).
+- 재시도 상태는 `workers/kb-automation/.kb-auto-register-state.json`(로컬 PC 전용 · `.gitignore`)에 **시도 횟수·시각만** 저장합니다(개인정보 없음). 워커를 껐다 켜도 이어서 세고, 이 파일이 없거나 깨졌어도 `consent_faxed_at` 경과로 첫 확인·최대 대기를 다시 계산합니다.
+- **새 SQL 마이그레이션은 없습니다** — 기존 `consent_faxed_at` · `register_requested_at` · `kb_registered_at` 컬럼만 씁니다.
+- 같은 요청에 다른 보험사가 섞여 KB 등록만 이미 끝난 요청(`kb_registered_at`)은 다시 등록하지 않습니다.
+
+### kb-flow.json — 승인 전 상태 감지 (선택)
+
+KB 화면이 승인 전 상태를 따로 보여 주면 `kb-flow.json` 에 적어 두면 더 정확합니다(없어도 알림창 문구로 판별):
+
+```json
+"autoRegister": {
+  "pendingSelector": "text=동의서 승인 대기",
+  "pendingTextPattern": "승인\\s*대기|승인\\s*후\\s*(고객)?\\s*등록",
+  "frameUrlIncludes": "nsales.kbinsure.co.kr"
+}
+```
+
+- `pendingSelector`: 이 요소가 보이면 동의 승인이 아직 안 된 것으로 보고 제출하지 않고 '승인 대기'로 돌려 백오프합니다.
+- `pendingTextPattern`: 승인 대기로 볼 알림창 문구 정규식(기본 패턴에 더함).
+
+### 환경변수
+
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `KB_AUTO_REGISTER_AFTER_FAX` | `true` | `true`=원패스 자동 고객등록(팩스 → 승인 대기 → 고객등록). `false`=예전 수동 게이트 |
+| `KB_AUTO_REGISTER_MAX_WAIT_MIN` | `120` | 최대 대기(분) — 동의서 팩스 접수 시각부터. 넘으면 자동 재시도 종료 |
+| `KB_AUTO_REGISTER_BACKOFF_SEC` | `90,120,300,600,1200,1800,3600` | 첫 확인부터 차례로 적용할 재시도 간격(초) |
+| `KB_AUTO_REGISTER_STATE_PATH` | `./.kb-auto-register-state.json` | 재시도 상태 파일(로컬 · gitignore) |
 
 ---
 
@@ -293,6 +351,7 @@ KB 팩스 승인이 확인된 요청은 **동의서 PDF·팩스를 다시 하지
 |---|---|---|
 | `login` | `id` · `password` · `submit` (선택 `birth` · `successWait`) | 아이디·비밀번호는 `.env` 의 `KB_LOGIN_ID`·`KB_LOGIN_PASSWORD` 를 씁니다. 로그인 화면이 안 보이면 저장된 Chrome 세션으로 이미 로그인된 것으로 보고 넘어갑니다. |
 | `registerOnly` | (최상위, 선택) `true` | 이 흐름은 팩스 승인 후 고객등록만 — `downloadConsentPdf` 를 건너뛰고 `login → otp → openCustomerRegister → fillCustomer → (Enter 확인) → submit` 만 실행합니다. `downloadConsentPdf` 셀렉터는 없어도 됩니다. CLI `--register-only` 와 같은 효과입니다. |
+| `autoRegister` | (최상위, 선택) `pendingSelector` · `pendingTextPattern` · `frameUrlIncludes` | 팩스 접수 뒤 자동 고객등록(원패스)의 **승인 전 상태 감지**. `pendingSelector` 가 보이거나 알림창 문구가 `pendingTextPattern`/기본 패턴에 맞으면 최종 제출 없이 '동의 승인 대기'로 돌려 백오프합니다. |
 | `otp` | `input` · `submit` (선택 `beforeClicks` · `requestButton` · `successWait`) | `otp_codes` 에서 요청 직전 시각 이후·`expires_at > now` 인 최신 OTP 를 읽어 입력합니다. 6칸 분할 입력은 `input` 에 셀렉터 6개를 배열로 적으면 한 칸에 한 자리씩 넣습니다. |
 | `openCustomerRegister` | `click` (선택 `waitFor`) | 고객등록 메뉴 클릭. |
 | `fillCustomer` | `fields.name` 또는 `fields.rrnFull` + 채울 칸 `fields.<키>` (선택 `beforeClicks`) | 키: `name` `rrnFront` `rrnBack` `rrnFull` `phone` `phone1` `phone2` `phone3` `zip` `address` `addressDetail` `email` `emailId` `emailDomain`. SJ-OS 고객 카드의 성명·주민번호·휴대폰·주소에서 자동 분해해 채웁니다. |
@@ -332,9 +391,8 @@ KB [출력]을 누르면 동의서가 크롬이 아니라 **오즈 리포트 뷰
   - `enfax`: 위 [엔팩스(EnFax) 웹 발송 모드](#엔팩스enfax-웹-발송-모드) 참고 — PC 크롬으로 `www.enfax.com` 발송 화면을 채우고 (기본) 사람이 확인 후 `[팩스보내기]`를 누릅니다. 공식 접수 FAX 번호를 확인한 보험사만 보냅니다.
   - 같은 확인 주기 안에 [보험금 청구 엔팩스 대기열](#보험금-청구-엔팩스-대기열-enfax_fax_queue) 도 감시합니다 (`enfaxQueueWorker.ts`, `kind='claim'`).
 - **팩스 접수 뒤** — `beforeRegister: true` 흐름은 요청을 'KB 승인 대기'로 표시하고 끝냅니다.
-  KB 승인이 확인되면 SJ 앱에서 **[KB 승인됨 · 고객등록 진행]** 을 눌러 `register_requested_at` 을 기록하고,
-  워커를 `--register-only`(또는 `registerOnly: true` 흐름)로 실행하면 동의서 PDF·팩스 없이 고객등록만 진행합니다(위 [팩스 승인 후 고객등록만](#팩스-승인-후-고객등록만-registeronly)).
-  최종 제출 전에는 `REGISTER_CONFIRM_BEFORE_SUBMIT=true`(기본) 게이트로 **확인 후 Enter** 를 기다립니다.
+  - `KB_AUTO_REGISTER_AFTER_FAX=true`(기본)이면 같은 워커가 **원패스 자동 고객등록**을 이어서 합니다: 90초 뒤부터 백오프(2분·5분·10분 …)로 다시 확인해 KB 승인이 확인되면 동의서 PDF·팩스 없이 고객등록만 실행(registerOnly) → 완료 처리. 승인 전이면 `동의 승인 대기 중 (재시도 N회 · 다음 확인 HH:mm)` 메모를 남기고 다음 백오프 예약, 최대 대기(기본 120분) 또는 되돌릴 수 없는 오류면 `자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능` 메모와 함께 멈춥니다. 위 [팩스 접수 뒤 원패스 자동 고객등록](#팩스-접수-뒤-원패스-자동-고객등록-kb_auto_register_after_fax).
+  - `KB_AUTO_REGISTER_AFTER_FAX=false`(명시)이면 예전처럼 승인 대기에서 멈추고, SJ 앱 **[KB 승인됨 · 고객등록 진행]** 으로 `register_requested_at` 을 기록해 `--register-only` 실행으로 고객등록합니다(이때는 `REGISTER_CONFIRM_BEFORE_SUBMIT=true` 면 **확인 후 Enter**).
   그 외 흐름은 최종 제출 + 팩스 접수 성공 시 `registered_insurers` 에 KB손해보험을 병합하고 요청 상태를 `done` 으로 바꿉니다
   (같은 요청에 다른 보험사가 섞여 있으면 완료 메모만 남깁니다).
 
@@ -353,7 +411,9 @@ KB [출력]을 누르면 동의서가 크롬이 아니라 **오즈 리포트 뷰
 | `겹침 방지 표시를 확인하지 못했습니다` | 인터넷 연결과 `.env` 의 SJ 계정이 대표·관리자인지 확인. 그동안 다른 PC 의 워커는 꺼 두기 |
 | `고객 서명 대기` 만 나오고 진행하지 않음 | SJ 앱 고객등록 현황에서 `일괄 동의서 서명 받기`(단일 보험사는 `KB손해보험 고객 서명 받기`)로 먼저 서명을 받기 |
 | `서명한 날(…)이 오늘과 달라 다시 서명받아야 합니다` | SJ 앱 `고객등록 관리`(대표·총무)에서 `서명 지우고 다시 받기` → 오늘 다시 서명받으면 바로 진행 |
-| `승인을 기다리는 중입니다` 만 나오고 진행하지 않음 | KB 승인을 확인했으면 SJ 앱 승인 대기 카드의 **[KB 승인됨 · 고객등록 진행]** 을 누른 뒤 `--register-only`(또는 `registerOnly: true`)로 워커를 실행. `20261225_kb_register_requested_at.sql` 적용도 확인 |
+| `승인을 기다리는 중입니다` 만 나오고 진행하지 않음 | `KB_AUTO_REGISTER_AFTER_FAX=false` 인지 확인(기본 `true` 면 90초 뒤부터 자동으로 다시 확인). 수동으로 하려면 SJ 앱 승인 대기 카드의 **[KB 승인됨 · 고객등록 진행]** 을 누른 뒤 `--register-only`(또는 `registerOnly: true`)로 워커를 실행. `20261225_kb_register_requested_at.sql` 적용도 확인 |
+| `동의 승인 대기 중 (재시도 N회 · 다음 확인 HH:mm)` 메모 | 정상 대기입니다 — KB 승인이 아직 확인되지 않아 다음 확인 시각을 다시 예약한 상태입니다. 워커를 켜 두면 승인 뒤 자동으로 고객등록합니다 |
+| `자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능` 메모 | 최대 대기(`KB_AUTO_REGISTER_MAX_WAIT_MIN`, 기본 120분)가 지났거나 되돌릴 수 없는 오류가 있었습니다. KB 승인을 확인했으면 SJ 앱 **[KB 승인됨 · 고객등록 진행]** 을 누르면 백오프 없이 바로 다시 시도합니다 |
 | `동의서 팩스 미발송` / `발송 확인 필요` 메모가 남음 | 사람 확인 대기 10분 초과 등으로 팩스가 안 나간 상태입니다. 저장된 서명은 그대로 있으니 PC 워커를 다시 실행(Ctrl+C 후 재시작 또는 `--once`)하세요. `발송 확인 필요`는 [팩스보내기]까지 눌렀던 경우이니 엔팩스 발송결과를 먼저 확인하세요 |
 | `확인 후 Enter (취소: Ctrl+C)` 에서 멈춤 | 정상입니다 — KB 창의 고객 정보를 확인하고 cmd 창에서 **Enter**. 취소하려면 `Ctrl+C`(제출 안 함) |
 
@@ -374,6 +434,7 @@ workers/kb-automation/
   src/enfaxSender.ts     엔팩스(www.enfax.com) 웹 발송 — Playwright 로그인·폼 입력·사람 확인 게이트
   src/enfaxQueueWorker.ts 보험금 청구 엔팩스 대기열(enfax_fax_queue · kind='claim') 원자적 선점·발송·마감
   src/index.ts           메인 워커 루프 (--watch / --once / --dry-run / --register-only)
+  src/autoRegister.ts    팩스 접수 뒤 원패스 자동 고객등록 스케줄러(백오프·최대 대기·승인 대기 판별·상태 파일)
   kb-flow.example.json   kb-flow.json 구조 예시
   start-kb-worker.ps1    윈도우 더블클릭 실행 스크립트
   start-kb-worker.bat    원클릭 시작 — git pull·필요 시 install/build·중복 실행 방지·worker.log·10초 자동 재시작

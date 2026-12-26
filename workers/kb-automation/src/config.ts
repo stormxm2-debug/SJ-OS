@@ -6,6 +6,12 @@ import {
   loadInsurerConfigs,
   type InsurerRuntimeConfig
 } from './insurerConfig'
+import {
+  AUTO_REGISTER_DEFAULT_BACKOFF_SEC,
+  AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN,
+  AUTO_REGISTER_STATE_FILE,
+  parseAutoRegisterBackoffSec
+} from './autoRegister'
 
 /**
  * 워커 환경설정 — env 로드 + 안전 기본값.
@@ -55,6 +61,17 @@ export interface WorkerConfig {
   dryRun: boolean
   /** CLI --register-only (또는 flow 의 registerOnly: true) — 팩스 승인 뒤 고객등록만 하는 실행 */
   registerOnly: boolean
+  /**
+   * 동의서 팩스 접수(승인 대기) 뒤 사람 버튼 없이 고객등록(registerOnly)까지 자동으로 이어서 시도할지
+   * (KB_AUTO_REGISTER_AFTER_FAX, 기본 true · 'false' 를 명시하면 예전처럼 [KB 승인됨 · 고객등록 진행] 수동 대기).
+   */
+  autoRegisterAfterFax: boolean
+  /** 자동 고객등록 최대 대기(분) — 동의서 팩스 접수 시각부터 (KB_AUTO_REGISTER_MAX_WAIT_MIN, 기본 120) */
+  autoRegisterMaxWaitMin: number
+  /** 자동 고객등록 재시도 간격(초) — 첫 확인 90초부터 차례로 (KB_AUTO_REGISTER_BACKOFF_SEC, 기본 90,120,300,600,1200,1800,3600) */
+  autoRegisterBackoffSec: number[]
+  /** 자동 고객등록 재시도 상태 파일 경로 (KB_AUTO_REGISTER_STATE_PATH, 기본 ./.kb-auto-register-state.json · gitignore) */
+  autoRegisterStatePath: string
   /**
    * 최종 [등록/제출] 직전에 사람 확인 게이트를 거칠지 (REGISTER_CONFIRM_BEFORE_SUBMIT, 기본 true).
    * true 면 고객정보를 다 채운 뒤 '확인 후 Enter (취소: Ctrl+C)' 를 보여 주고 Enter 를 눌렀을 때만 제출한다.
@@ -196,6 +213,11 @@ export function loadConfig(
     staffPassword: String(env.SJ_STAFF_PASSWORD ?? ''),
     dryRun,
     registerOnly: opts.registerOnly === true || parseBool(env.KB_REGISTER_ONLY, false),
+    // 기본 true — 동의서 팩스 접수 뒤 자동으로 고객등록(registerOnly)까지 이어서 시도한다(원패스).
+    autoRegisterAfterFax: parseBool(env.KB_AUTO_REGISTER_AFTER_FAX, true),
+    autoRegisterMaxWaitMin: parsePositiveInt(env.KB_AUTO_REGISTER_MAX_WAIT_MIN, AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN),
+    autoRegisterBackoffSec: parseAutoRegisterBackoffSec(env.KB_AUTO_REGISTER_BACKOFF_SEC),
+    autoRegisterStatePath: resolveFrom(baseDir, env.KB_AUTO_REGISTER_STATE_PATH ?? '', `./${AUTO_REGISTER_STATE_FILE}`),
     // 기본 true — 제출 직전에 사람이 KB 화면을 보고 Enter 로 확인한다.
     registerConfirmBeforeSubmit: parseBool(env.REGISTER_CONFIRM_BEFORE_SUBMIT, true),
     workerName: parseWorkerName(env.WORKER_NAME, hostname()),
@@ -242,7 +264,8 @@ export function describeConfig(cfg: WorkerConfig): string {
   return [
     `DRY_RUN=${cfg.dryRun ? 'true (제출·팩스·상태변경 안 함)' : 'false (실제 실행!)'}`,
     `고객등록전용(registerOnly)=${cfg.registerOnly ? 'ON (동의서 PDF·팩스 생략)' : 'OFF'}`,
-    `제출전확인=${cfg.registerConfirmBeforeSubmit ? '사람 확인 후 Enter (기본)' : '확인 없이 자동 제출'}`,
+    `팩스후자동고객등록=${cfg.autoRegisterAfterFax ? `ON (첫 확인 ${cfg.autoRegisterBackoffSec?.[0] ?? AUTO_REGISTER_DEFAULT_BACKOFF_SEC[0]}초 · 최대 ${cfg.autoRegisterMaxWaitMin}분 · 재시도 간격 ${(cfg.autoRegisterBackoffSec ?? [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC]).join('/')}초)` : 'OFF (사람 [KB 승인됨 · 고객등록 진행] 대기)'}`,
+    `제출전확인=${cfg.registerConfirmBeforeSubmit ? '사람 확인 후 Enter (기본)' : '확인 없이 자동 제출'}${cfg.autoRegisterAfterFax ? ' · 팩스후자동고객등록 시도는 사람 확인 없이 제출' : ''}`,
     `PC이름=${cfg.workerName}`,
     `poll=${cfg.pollIntervalMs}ms`,
     `flow=${cfg.flowPath}`,

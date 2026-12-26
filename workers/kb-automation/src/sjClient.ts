@@ -96,11 +96,11 @@ export interface OtpRow {
  *  kb_registered: 같은 요청에 다른 보험사가 섞여 KB 등록만 끝난 요청(다시 등록하지 않는다) · invalid: 쓸 수 없거나 조회 실패 */
 export type PreConsentLookup =
   | { status: 'ok'; consent: PreConsent }
-  | { status: 'register_only' }
-  | { status: 'kb_registered' }
+  | { status: 'register_only'; requestedAt?: string; faxedAt?: string }
+  | { status: 'kb_registered'; faxedAt?: string }
   | { status: 'none' }
   | { status: 'old'; signedOn: string }
-  | { status: 'faxed' }
+  | { status: 'faxed'; faxedAt?: string }
   | { status: 'invalid'; reason: string }
 
 /** 이 조회 결과로 지금 돌릴 세션 — 'consent'(동의서 PDF·팩스) · 'register'(승인 후 고객등록만) · null(보류). */
@@ -551,11 +551,14 @@ export function createSjClient(deps: SjClientDeps) {
         kb_registered_at?: string | null
       } | null
       if (stateRow?.consent_faxed_at) {
+        const faxedAt = String(stateRow.consent_faxed_at)
         // 같은 요청에 다른 보험사가 섞여 KB 등록만 이미 끝난 요청 — 다시 등록하면 중복 등록이므로 보류한다.
-        if (stateRow.kb_registered_at) return { status: 'kb_registered' }
+        if (stateRow.kb_registered_at) return { status: 'kb_registered', faxedAt }
         // 팩스는 이미 나갔다. KB 승인이 확인돼 [KB 승인됨 · 고객등록 진행] 이 눌렸으면 동의서·팩스 없이 고객등록만 진행한다.
-        if (stateRow.register_requested_at) return { status: 'register_only' }
-        return { status: 'faxed' }
+        if (stateRow.register_requested_at) {
+          return { status: 'register_only', requestedAt: String(stateRow.register_requested_at), faxedAt }
+        }
+        return { status: 'faxed', faxedAt }
       }
       const { data, error } = await client
         .from('registration_pre_consents')

@@ -21,6 +21,7 @@ import {
   type Selector
 } from './kbFlow'
 import { fillNameIfEmpty, findNameField, typeAndVerify } from './kbInput'
+import { isConsentPendingMessage, KbConsentPendingError } from './autoRegister'
 import type { Logger } from './logger'
 import { startOzAutoSave } from './ozAutoSave'
 
@@ -400,11 +401,56 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     let authPhase = true
     // KB 문구에 고객 이름이 섞여 있어도 로그에는 남기지 않는다(주민번호는 Logger 가 가린다).
     const hideName = (s: string): string => (customer.name ? s.split(customer.name).join('[고객]') : s)
+    // 알림창 문구를 모아 둔다 — registerOnly 실행에서 '동의 승인 대기' 문구가 뜨면 제출 실패가 아니라 승인 대기로 돌린다.
+    const dialogs: string[] = []
     context.on('dialog', (dialog: Dialog) => {
+      const msg = hideName(dialog.message())
+      dialogs.push(String(msg ?? ''))
       const accept = dialog.type() === 'alert' || dialog.type() === 'beforeunload' || authPhase
-      logger.info(`${insurerName} 알림창(${dialog.type()}) ${accept ? '확인' : '취소'} — ${hideName(dialog.message())}`)
+      logger.info(`${insurerName} 알림창(${dialog.type()}) ${accept ? '확인' : '취소'} — ${msg}`)
       void (accept ? dialog.accept() : dialog.dismiss()).catch(() => undefined)
     })
+
+    const pendingTextRe = (() => {
+      const raw = flow.autoRegister?.pendingTextPattern
+      if (!raw || !String(raw).trim()) return null
+      try {
+        return new RegExp(String(raw))
+      } catch {
+        return null
+      }
+    })()
+    /**
+     * 팩스 후 자동 고객등록(registerOnly) — KB 동의 승인이 아직 안 됐으면 KbConsentPendingError 를 던진다.
+     *  · 알림창(dialog) 문구가 승인 대기 패턴(승인 대기·승인 후 고객등록 등)에 맞을 때
+     *  · flow.autoRegister.pendingSelector 요소가 화면에 보일 때
+     * 승인 전이면 최종 제출을 누르지 않고 깔끔하게 '승인 대기'로 끝낸다(실패·완료 처리 안 함).
+     */
+    const checkPendingConsent = async (): Promise<void> => {
+      if (!registerOnlyRun) return
+      for (const text of dialogs) {
+        if (isConsentPendingMessage(text) || (pendingTextRe && pendingTextRe.test(text))) {
+          throw new KbConsentPendingError(`KB 동의 승인 대기 — ${text.replace(/\s+/g, ' ').trim().slice(0, 160)}`)
+        }
+      }
+      const pendingSel = flow.autoRegister?.pendingSelector
+      if (pendingSel) {
+        const found = await findVisible(page, pendingSel, {
+          frameUrlIncludes: flow.autoRegister?.frameUrlIncludes,
+          timeoutMs: 0
+        })
+        if (found) {
+          let text = ''
+          try {
+            const t = await found.locator.innerText?.()
+            text = String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+          } catch {
+            /* 문구를 못 읽어도 요소가 보이면 승인 대기로 본다 */
+          }
+          throw new KbConsentPendingError(`KB 동의 승인 대기 — 화면에 승인 대기 표시${text ? `(${text})` : ''}`)
+        }
+      }
+    }
 
     const portalUrl = flow.portalUrl || insurer.portalUrl || (insurer.key === 'kb손해' ? KB_PORTAL_URL : '')
     if (!portalUrl) {
@@ -710,6 +756,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       timeoutMs: timeoutFor(flow.openCustomerRegister)
     })
     if (!menu) {
+      await checkPendingConsent()
       throw new Error(`고객등록 메뉴를 찾지 못했습니다 — ${flowFileName} 의 openCustomerRegister.click 을 확인해 주세요.`)
     }
     await menu.locator.click()
@@ -766,6 +813,9 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     // registerOnly — 동의서 PDF·팩스 발송을 생략하고 바로 최종 제출(사람 확인 게이트)로 간다.
     if (!registerOnlyRun) await collectConsentPdf()
 
+    // 최종 제출 전 확인 — KB 동의 승인이 아직 전이면(승인 대기 문구·요소) 제출하지 않고 승인 대기로 끝낸다.
+    await checkPendingConsent()
+
     // ── 6) submit (DRY_RUN 이면 절대 클릭하지 않음 · RegisterConfirm 이면 Enter 확인 뒤에만) ───
     return await finishSubmit({
       page,
@@ -776,6 +826,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       flowFileName,
       registerOnly: registerOnlyRun,
       confirmSubmit: input.confirmSubmit,
+      checkPending: checkPendingConsent,
       stepsDone,
       rawPdfPath: resolvedPdfPath,
       proceed,
@@ -801,6 +852,8 @@ async function finishSubmit(args: {
   flowFileName: string
   registerOnly?: boolean
   confirmSubmit?: () => Promise<boolean>
+  /** registerOnly — KB 승인 전이면 KbConsentPendingError 를 던지는 확인 함수 */
+  checkPending?: () => Promise<void>
   stepsDone: string[]
   rawPdfPath: string
   proceed: boolean
@@ -819,6 +872,7 @@ async function finishSubmit(args: {
     flowFileName,
     registerOnly = false,
     confirmSubmit,
+    checkPending,
     stepsDone,
     rawPdfPath,
     proceed,
@@ -857,6 +911,7 @@ async function finishSubmit(args: {
       timeoutMs: flow.submit.timeoutMs ?? 10000
     })
     if (!submitBtn) {
+      await checkPending?.()
       throw new Error(`최종 등록/제출 버튼을 찾지 못했습니다 — ${flowFileName} 의 submit.click 을 확인해 주세요.`)
     }
     await submitBtn.locator.click()
@@ -874,6 +929,7 @@ async function finishSubmit(args: {
         timeoutMs: 20000
       })
       if (!ok) {
+        await checkPending?.()
         throw new Error(
           `${insurerName} 최종 제출 뒤 완료 표시(submit.successWait)가 보이지 않습니다. ${insurerName} 화면에서 접수 여부를 직접 확인해 주세요.`
         )

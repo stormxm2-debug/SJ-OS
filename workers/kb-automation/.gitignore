@@ -29,6 +29,10 @@ signatures/
 .chrome-profile/
 .chrome-profile-*/
 
+# 팩스 후 자동 고객등록 재시도 상태(로컬 PC 전용 — 시도 횟수·시각만) — 커밋 금지
+.kb-auto-register-state.json
+.kb-auto-register-state.json.tmp
+
 # 원클릭 시작 스크립트가 만드는 로컬 파일
 worker.log
 .worker.lock/
