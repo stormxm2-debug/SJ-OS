@@ -46,8 +46,13 @@ import {
   type Credit4uVisitMatch
 } from '@renderer/services/health-record/credit4uPayoutMatcher'
 import {
+  callCredit4uRecovery,
   fetchCredit4uPayout,
-  type Credit4uPayoutLookupResult
+  type Credit4uPayoutLookupResult,
+  type Credit4uRecoveryAction,
+  type Credit4uRecoveryRequestInput,
+  type Credit4uRecoveryResult,
+  type Credit4uRecoveryStep
 } from '@renderer/services/health-record/credit4uPayoutService'
 
 /**
@@ -57,6 +62,7 @@ import {
  *   본문: [질환 카드 (추천)] (기본) — 카드마다 처치·수술·약·비용, 펼치면 방문 타임라인
  *         [전체 진료표 (FC용)] — 정렬 가능한 12열 표(실손지급 열 포함) + CSV 다운로드(390px에서는 표 안에서만 가로 스크롤)
  *   실손 지급 대조: 히어로 [실손 지급내역 자동 대조] → 내보험다보여(Credit4U) 아이디·비밀번호 입력(저장 없음·제출 즉시 폐기)
+ *         → 같은 패널 안 [아이디 찾기]·[비밀번호 찾기] 탭(하이픈 in0017000779/in0017000780 · 문자 SMS/PASS → 보안문자 → 인증번호 → 새 비밀번호)
  *         → 실손형 보장 지급내역만 대조(정액형은 '정액 별도 확인') → 카드·표에 지급 확인/지급기록 없음/미대조 배지
  *   하단: 인라인 확인 질문 · 잠금/해제 배너 · 카톡 3줄 요약(민감 정보 제외) · 확인값 복사(2단계 인계) · 원본 펼치기 · 조회 실패 대안
  *
@@ -85,6 +91,10 @@ interface Props {
   payoutLookup?: (input: { userId: string; userPw: string }) => Promise<Credit4uPayoutLookupResult>
   /** 테스트용: 실손 지급 대조 입력 패널을 처음부터 열어 둠 */
   initialPayoutOpen?: boolean
+  /** 테스트·미리보기용 아이디·비밀번호 찾기 요청 함수 주입 — 기본은 hyphen-credit4u-payout 엣지함수 호출 */
+  payoutRecovery?: (input: Credit4uRecoveryRequestInput) => Promise<Credit4uRecoveryResult>
+  /** 테스트·미리보기용: 내보험다보여 아이디·비밀번호 찾기 화면을 특정 단계부터 열어 둠 */
+  initialRecovery?: Credit4uRecoverySeed
 }
 
 const fmtYmd = (ymd: string): string =>
@@ -133,6 +143,130 @@ const payoutIcon = (m: { status: Credit4uCardMatch['status']; match: Credit4uCar
 
 /** 입력 패널을 닫을 때 아이디·비밀번호를 모두 비운다(자격증명은 어디에도 저장하지 않는다). */
 const EMPTY_PAYOUT_INPUT = { id: '', pw: '' }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 내보험다보여(Credit4U) 아이디 찾기 · 비밀번호 찾기 — 하이픈 in0017000779 / in0017000780
+//  정보 입력 → 보안문자 → 인증번호(문자/PASS) → (비밀번호 찾기) 새 비밀번호 변경 → 완료
+//  입력값·단계 값(step_data · proxy · userTrNo)은 화면 상태(메모리)에만 두고 저장·기록하지 않는다.
+// ─────────────────────────────────────────────────────────────────────────────
+
+type RecoveryAction = Credit4uRecoveryAction
+type RecoveryStage = 'form' | 'captcha' | 'sms' | 'change' | 'done'
+
+interface RecoveryState {
+  action: RecoveryAction
+  stage: RecoveryStage
+  userName: string
+  birth: string
+  gender: string
+  mobileCo: string
+  authType: 'mobile' | 'app'
+  mobileNo: string
+  userId: string
+  sendMethod: 'mobile' | 'email'
+  stepInput: string
+  stepData: string
+  proxy: string
+  userTrNo: string
+  captchaImage: string
+  tmpPw: string
+  newPw: string
+  newPwConfirm: string
+  foundId: string
+  receivedId: string
+  guide: string
+}
+
+interface Credit4uRecoverySeed {
+  action: RecoveryAction
+  stage: RecoveryStage
+  userName?: string
+  birth?: string
+  gender?: string
+  mobileCo?: string
+  authType?: 'mobile' | 'app'
+  mobileNo?: string
+  userId?: string
+  sendMethod?: 'mobile' | 'email'
+  captchaImage?: string
+  stepData?: string
+  proxy?: string
+  userTrNo?: string
+  foundId?: string
+  receivedId?: string
+  guide?: string
+  error?: string
+}
+
+/** 통신사 코드 — 문서상 SKT/KTF/LGT/SKM/KTM/LGM (KT·LG 가 아니라 KTF·LGT). */
+const RECOVERY_MOBILE_CO_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'SKT', label: 'SKT' },
+  { value: 'KTF', label: 'KT' },
+  { value: 'LGT', label: 'LG U+' },
+  { value: 'SKM', label: 'SKT 알뜰폰' },
+  { value: 'KTM', label: 'KT 알뜰폰' },
+  { value: 'LGM', label: 'LG U+ 알뜰폰' }
+]
+
+/** 주민번호 뒷자리 첫 번째 자리(성별). */
+const RECOVERY_GENDER_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
+  { value: '1', label: '1 · 1900년대 남' },
+  { value: '2', label: '2 · 1900년대 여' },
+  { value: '3', label: '3 · 2000년대 남' },
+  { value: '4', label: '4 · 2000년대 여' },
+  { value: '5', label: '5 · 외국인 남' },
+  { value: '6', label: '6 · 외국인 여' },
+  { value: '7', label: '7 · 외국인 남(2000년대)' },
+  { value: '8', label: '8 · 외국인 여(2000년대)' }
+]
+
+const RECOVERY_STEPS: Record<RecoveryAction, ReadonlyArray<{ stage: RecoveryStage; label: string }>> = {
+  find_id: [
+    { stage: 'form', label: '1 정보 입력' },
+    { stage: 'captcha', label: '2 보안문자' },
+    { stage: 'sms', label: '3 인증번호' },
+    { stage: 'done', label: '4 완료' }
+  ],
+  find_pw: [
+    { stage: 'form', label: '1 정보 입력' },
+    { stage: 'captcha', label: '2 보안문자' },
+    { stage: 'sms', label: '3 인증번호' },
+    { stage: 'change', label: '4 새 비밀번호' },
+    { stage: 'done', label: '5 완료' }
+  ]
+}
+
+const REC_INPUT =
+  'mt-1 block min-h-10 w-full min-w-0 rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0e1e3a] outline-none focus:border-[#2272eb]'
+const REC_BTN =
+  'inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-3.5 text-[12.5px] font-extrabold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#64748b] sm:w-auto'
+
+function seedToRecovery(seed?: Credit4uRecoverySeed): RecoveryState | null {
+  if (!seed) return null
+  return {
+    action: seed.action,
+    stage: seed.stage,
+    userName: seed.userName ?? '',
+    birth: seed.birth ?? '',
+    gender: seed.gender ?? '',
+    mobileCo: seed.mobileCo ?? 'SKT',
+    authType: seed.authType ?? 'mobile',
+    mobileNo: seed.mobileNo ?? '',
+    userId: seed.userId ?? '',
+    sendMethod: seed.sendMethod ?? 'mobile',
+    stepInput: '',
+    stepData: seed.stepData ?? '',
+    proxy: seed.proxy ?? '',
+    userTrNo: seed.userTrNo ?? '',
+    captchaImage: seed.captchaImage ?? '',
+    tmpPw: '',
+    newPw: '',
+    newPwConfirm: '',
+    foundId: seed.foundId ?? '',
+    receivedId: seed.receivedId ?? '',
+    guide: seed.guide ?? ''
+  }
+}
 
 function VisitBox({ visit: v, payout }: { visit: BoardVisit; payout?: Credit4uVisitMatch }): JSX.Element {
   return (
@@ -372,7 +506,9 @@ export default function DesignManagerBoard({
   initialView = 'cards',
   initialPayoutRecords = null,
   payoutLookup,
-  initialPayoutOpen = false
+  initialPayoutOpen = false,
+  payoutRecovery,
+  initialRecovery
 }: Props): JSX.Element {
   const [checks, setChecks] = useState<BoardCheckState>({})
   const [kakaoCopied, setKakaoCopied] = useState(false)
@@ -395,6 +531,10 @@ export default function DesignManagerBoard({
   const [payoutError, setPayoutError] = useState('')
   const [payoutNote, setPayoutNote] = useState('')
   const [payoutTestbed, setPayoutTestbed] = useState(false)
+  // 내보험다보여 아이디 찾기 · 비밀번호 찾기 — 입력값은 상태(메모리)에만 두고 저장·기록하지 않는다.
+  const [recovery, setRecovery] = useState<RecoveryState | null>(() => seedToRecovery(initialRecovery))
+  const [recoveryBusy, setRecoveryBusy] = useState(false)
+  const [recoveryError, setRecoveryError] = useState(initialRecovery?.error ?? '')
 
   useEffect(() => {
     setChecks({})
@@ -417,6 +557,9 @@ export default function DesignManagerBoard({
     setPayoutError('')
     setPayoutNote('')
     setPayoutTestbed(false)
+    setRecovery(seedToRecovery(initialRecovery))
+    setRecoveryBusy(false)
+    setRecoveryError(initialRecovery?.error ?? '')
     // initialPayoutRecords·initialPayoutOpen 은 결과(resetKey)가 바뀔 때만 새로 읽는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey, initialView])
@@ -522,6 +665,9 @@ export default function DesignManagerBoard({
     setPayoutId(EMPTY_PAYOUT_INPUT.id)
     setPayoutPw(EMPTY_PAYOUT_INPUT.pw)
     setPayoutError('')
+    setRecovery(null)
+    setRecoveryError('')
+    setRecoveryBusy(false)
   }
 
   const runPayoutLookup = (): void => {
@@ -560,6 +706,268 @@ export default function DesignManagerBoard({
         setPayoutPw(EMPTY_PAYOUT_INPUT.pw)
         setPayoutBusy(false)
       })
+  }
+
+  // ── 내보험다보여 아이디 찾기 · 비밀번호 찾기 ────────────────────────────────
+  const wipeRecovery = (): void => {
+    // 단계 값과 입력값을 모두 비운다(비밀번호류 포함 — 상태에서 즉시 지움).
+    setRecovery(null)
+    setRecoveryError('')
+    setRecoveryBusy(false)
+  }
+
+  const openRecovery = (action: RecoveryAction): void => {
+    setPayoutError('')
+    setRecoveryError('')
+    setRecoveryBusy(false)
+    setRecovery({
+      action,
+      stage: 'form',
+      userName: '',
+      birth: '',
+      gender: '',
+      mobileCo: 'SKT',
+      authType: 'mobile',
+      mobileNo: '',
+      userId: '',
+      sendMethod: 'mobile',
+      stepInput: '',
+      stepData: '',
+      proxy: '',
+      userTrNo: '',
+      captchaImage: '',
+      tmpPw: '',
+      newPw: '',
+      newPwConfirm: '',
+      foundId: '',
+      receivedId: '',
+      guide: ''
+    })
+  }
+
+  const patchRecovery = (patch: Partial<RecoveryState>): void =>
+    setRecovery((prev) => (prev ? { ...prev, ...patch } : prev))
+
+  const restartRecovery = (): void => {
+    const action = recovery?.action
+    if (action) openRecovery(action)
+  }
+
+  const submitRecovery = (step: Credit4uRecoveryStep): void => {
+    const r = recovery
+    if (!r || recoveryBusy) return
+    const action = r.action
+    // 입력 확인 — 오류 문구에 입력값을 되풀이하지 않는다.
+    if (step === 'init') {
+      if (!r.userName.trim()) return setRecoveryError('성명을 입력해 주세요.')
+      if (!/^\d{8}$/.test(r.birth.replace(/[^0-9]/g, ''))) return setRecoveryError('생년월일 8자리(YYYYMMDD)를 입력해 주세요.')
+      if (!r.gender) return setRecoveryError('성별(주민번호 뒷자리 첫 번째 자리)을 선택해 주세요.')
+      if (!r.mobileNo.replace(/[^0-9]/g, '')) return setRecoveryError('휴대폰번호를 입력해 주세요.')
+      if (action === 'find_pw' && !r.userId.trim()) return setRecoveryError('내보험다보여 아이디를 입력해 주세요.')
+    }
+    if (step === 'captcha' && !r.stepInput.trim()) return setRecoveryError('보안문자를 입력해 주세요.')
+    if (step === 'sms' && r.authType === 'mobile' && !r.stepInput.trim()) return setRecoveryError('인증번호를 입력해 주세요.')
+    if (step === 'change') {
+      if (!r.tmpPw.trim()) return setRecoveryError('임시비밀번호를 입력해 주세요.')
+      if (!r.newPw.trim()) return setRecoveryError('새 비밀번호를 입력해 주세요.')
+      if (r.newPw !== r.newPwConfirm) return setRecoveryError('새 비밀번호 두 칸이 서로 다릅니다.')
+    }
+
+    const req: Credit4uRecoveryRequestInput = {
+      action,
+      step,
+      userName: r.userName.trim(),
+      birth: r.birth.replace(/[^0-9]/g, ''),
+      gender: r.gender,
+      mobileCo: r.mobileCo,
+      authType: r.authType
+    }
+    if (step === 'captcha') {
+      req.mobileNo = r.mobileNo.replace(/[^0-9]/g, '')
+      req.step_data = r.stepData
+      req.step_input = r.stepInput.trim()
+      req.proxy = r.proxy
+      if (r.userTrNo) req.userTrNo = r.userTrNo
+    }
+    if (step === 'sms') {
+      req.step_data = r.stepData
+      if (r.stepInput.trim()) req.step_input = r.stepInput.trim()
+      req.proxy = r.proxy
+      req.sendMethod = r.sendMethod
+      if (r.userTrNo) req.userTrNo = r.userTrNo
+      if (action === 'find_pw') req.userId = r.userId.trim()
+    }
+    if (step === 'change') {
+      req.userId = r.userId.trim()
+      req.tmpPw = r.tmpPw
+      req.userPw = r.newPw
+      req.proxy = r.proxy
+      if (r.stepData) req.step_data = r.stepData
+      if (r.userTrNo) req.userTrNo = r.userTrNo
+    }
+
+    // 비밀번호류는 요청을 보내는 순간 상태에서 지운다(성공했을 때만 새 비밀번호를 메모리에 다시 둠).
+    if (step === 'change') patchRecovery({ tmpPw: '', newPw: '', newPwConfirm: '' })
+    setRecoveryError('')
+    setRecoveryBusy(true)
+    const call = payoutRecovery ?? callCredit4uRecovery
+    void call(req)
+      .then((res) => {
+        if (!res.ok) {
+          if (res.captchaImage) {
+            // 보안문자 오답 등 — 새 문제로 바로 다시 시도
+            setRecovery((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    stage: 'captcha',
+                    captchaImage: res.captchaImage as string,
+                    stepData: res.stepData ?? prev.stepData,
+                    proxy: res.proxy ?? prev.proxy,
+                    userTrNo: res.userTrNo ?? prev.userTrNo,
+                    stepInput: ''
+                  }
+                : prev
+            )
+          } else if (res.stepData || res.proxy || res.userTrNo) {
+            // 다음 단계 값이 같이 왔으면 이어 둔다(단계는 그대로 — 인증번호 오류 등은 같은 화면에서 다시 시도)
+            setRecovery((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    stepData: res.stepData ?? prev.stepData,
+                    proxy: res.proxy ?? prev.proxy,
+                    userTrNo: res.userTrNo ?? prev.userTrNo
+                  }
+                : prev
+            )
+          }
+          setRecoveryError(res.error || '요청을 처리하지 못했습니다.')
+          return
+        }
+        if (step === 'init') {
+          setRecovery((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  stage: 'captcha',
+                  captchaImage: res.captchaImage ?? '',
+                  stepData: res.stepData ?? '',
+                  proxy: res.proxy ?? '',
+                  userTrNo: res.userTrNo ?? prev.userTrNo,
+                  stepInput: '',
+                  guide: ''
+                }
+              : prev
+          )
+          return
+        }
+        if (step === 'captcha') {
+          setRecovery((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  stage: 'sms',
+                  stepData: res.stepData ?? prev.stepData,
+                  proxy: res.proxy || prev.proxy,
+                  userTrNo: res.userTrNo ?? prev.userTrNo,
+                  captchaImage: '',
+                  stepInput: '',
+                  guide: ''
+                }
+              : prev
+          )
+          return
+        }
+        if (step === 'sms') {
+          if (action === 'find_id') {
+            setRecovery((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    stage: 'done',
+                    foundId: res.foundId ?? '',
+                    guide:
+                      res.message ||
+                      (r.sendMethod === 'email'
+                        ? '가입된 아이디를 이메일로 보냈습니다.'
+                        : '가입된 아이디를 휴대폰 문자로 보냈습니다.'),
+                    stepInput: '',
+                    stepData: res.stepData ?? prev.stepData,
+                    proxy: res.proxy || prev.proxy,
+                    userTrNo: res.userTrNo ?? prev.userTrNo
+                  }
+                : prev
+            )
+            return
+          }
+          setRecovery((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  stage: 'change',
+                  guide:
+                    res.message ||
+                    (r.sendMethod === 'email'
+                      ? '임시비밀번호를 이메일로 보냈습니다.'
+                      : '임시비밀번호를 휴대폰 문자로 보냈습니다.'),
+                  stepInput: '',
+                  stepData: res.stepData ?? prev.stepData,
+                  proxy: res.proxy || prev.proxy,
+                  userTrNo: res.userTrNo ?? prev.userTrNo
+                }
+              : prev
+          )
+          return
+        }
+        // change 완료 — 새 비밀번호는 로그인 칸으로 채울 때까지만 상태에 둔다.
+        setRecovery((prev) =>
+          prev
+            ? {
+                ...prev,
+                stage: 'done',
+                guide: res.message || '비밀번호가 변경되었습니다.',
+                newPw: r.newPw,
+                tmpPw: '',
+                newPwConfirm: '',
+                stepData: '',
+                proxy: '',
+                userTrNo: '',
+                captchaImage: ''
+              }
+            : prev
+        )
+      })
+      .catch(() => setRecoveryError('서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'))
+      .finally(() => setRecoveryBusy(false))
+  }
+
+  /** 1탭으로 로그인 칸에 채운다 — 아이디·새 비밀번호는 React 상태(입력칸)에만 들어간다. */
+  const fillLoginFromRecovery = (): void => {
+    const r = recovery
+    if (!r) return
+    if (r.action === 'find_id') {
+      const found = (r.foundId || r.receivedId).trim()
+      if (!found) {
+        setRecoveryError('문자·이메일로 받은 아이디를 입력해 주세요.')
+        return
+      }
+      setPayoutId(found)
+      setPayoutPw(EMPTY_PAYOUT_INPUT.pw)
+      setPayoutError('')
+      setPayoutNote('아이디를 로그인 칸에 채웠습니다. 비밀번호를 입력하고 [조회해서 대조]를 눌러 주세요.')
+      wipeRecovery()
+      return
+    }
+    if (!r.userId.trim() || !r.newPw.trim()) {
+      setRecoveryError('새 비밀번호로 변경을 마친 뒤 채울 수 있습니다.')
+      return
+    }
+    setPayoutId(r.userId.trim())
+    setPayoutPw(r.newPw)
+    setPayoutError('')
+    setPayoutNote('아이디와 새 비밀번호를 로그인 칸에 채웠습니다. [조회해서 대조]를 눌러 주세요.')
+    wipeRecovery()
   }
 
   return (
@@ -625,53 +1033,557 @@ export default function DesignManagerBoard({
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-            <form
-              autoComplete="off"
-              onSubmit={(e) => {
-                e.preventDefault()
-                runPayoutLookup()
-              }}
-              className="mt-2.5 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+            {/* 탭: 로그인 · 아이디 찾기 · 비밀번호 찾기 (내보험다보여 공식 찾기 — 하이픈 본인인증: 문자 SMS / PASS) */}
+            <div
+              data-testid="dm-recovery-tabs"
+              role="tablist"
+              aria-label="내보험다보여 로그인·찾기"
+              className="mt-2.5 flex min-w-0 items-center gap-1 rounded-xl bg-[#e8eef8] p-1 text-[11.5px]"
             >
-              <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
-                내보험다보여 아이디
-                <input
-                  type="text"
-                  value={payoutId}
-                  onChange={(e) => setPayoutId(e.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                  autoCapitalize="off"
-                  placeholder="아이디"
-                  data-testid="dm-payout-id"
-                  className="mt-1 block min-h-11 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0e1e3a] outline-none focus:border-[#2272eb]"
-                />
-              </label>
-              <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
-                내보험다보여 비밀번호
-                <input
-                  type="password"
-                  value={payoutPw}
-                  onChange={(e) => setPayoutPw(e.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                  data-testid="dm-payout-pw"
-                  className="mt-1 block min-h-11 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0e1e3a] outline-none focus:border-[#2272eb]"
-                />
-              </label>
               <button
-                type="submit"
-                disabled={payoutBusy || !payoutId.trim() || !payoutPw.trim()}
-                data-testid="dm-payout-submit"
-                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 text-[13px] font-extrabold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#64748b] sm:w-auto"
+                type="button"
+                role="tab"
+                aria-selected={recovery === null}
+                onClick={wipeRecovery}
+                data-testid="dm-recovery-tab-login"
+                className={`min-h-9 flex-1 whitespace-nowrap rounded-lg px-2 font-extrabold ${
+                  recovery === null ? 'bg-white text-[#0e1e3a] shadow-sm' : 'text-[#475569] hover:bg-[#f1f5f9]'
+                }`}
               >
-                {payoutBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
-                {payoutBusy ? '조회 중…' : '조회해서 대조'}
+                로그인
               </button>
-            </form>
-            <p data-testid="dm-payout-pw-notice" className="mt-2 text-[11.5px] font-bold text-[#065f46]">
-              비밀번호는 저장되지 않고 조회 즉시 폐기됩니다
-            </p>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={recovery?.action === 'find_id'}
+                onClick={() => {
+                  if (recovery?.action !== 'find_id') openRecovery('find_id')
+                }}
+                data-testid="dm-recovery-tab-find_id"
+                className={`min-h-9 flex-1 whitespace-nowrap rounded-lg px-2 font-extrabold ${
+                  recovery?.action === 'find_id' ? 'bg-white text-[#1957c2] shadow-sm' : 'text-[#475569] hover:bg-[#f1f5f9]'
+                }`}
+              >
+                아이디 찾기
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={recovery?.action === 'find_pw'}
+                onClick={() => {
+                  if (recovery?.action !== 'find_pw') openRecovery('find_pw')
+                }}
+                data-testid="dm-recovery-tab-find_pw"
+                className={`min-h-9 flex-1 whitespace-nowrap rounded-lg px-2 font-extrabold ${
+                  recovery?.action === 'find_pw' ? 'bg-white text-[#1957c2] shadow-sm' : 'text-[#475569] hover:bg-[#f1f5f9]'
+                }`}
+              >
+                비밀번호 찾기
+              </button>
+            </div>
+            {recovery === null ? (
+              <>
+                <form
+                  autoComplete="off"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    runPayoutLookup()
+                  }}
+                  className="mt-2 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                >
+                  <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                    내보험다보여 아이디
+                    <input
+                      type="text"
+                      value={payoutId}
+                      onChange={(e) => setPayoutId(e.target.value)}
+                      autoComplete="off"
+                      spellCheck={false}
+                      autoCapitalize="off"
+                      placeholder="아이디"
+                      data-testid="dm-payout-id"
+                      className="mt-1 block min-h-11 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0e1e3a] outline-none focus:border-[#2272eb]"
+                    />
+                  </label>
+                  <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                    내보험다보여 비밀번호
+                    <input
+                      type="password"
+                      value={payoutPw}
+                      onChange={(e) => setPayoutPw(e.target.value)}
+                      autoComplete="off"
+                      spellCheck={false}
+                      data-testid="dm-payout-pw"
+                      className="mt-1 block min-h-11 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0e1e3a] outline-none focus:border-[#2272eb]"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={payoutBusy || !payoutId.trim() || !payoutPw.trim()}
+                    data-testid="dm-payout-submit"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 text-[13px] font-extrabold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#64748b] sm:w-auto"
+                  >
+                    {payoutBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                    {payoutBusy ? '조회 중…' : '조회해서 대조'}
+                  </button>
+                </form>
+                <p data-testid="dm-payout-pw-notice" className="mt-2 text-[11.5px] font-bold text-[#065f46]">
+                  비밀번호는 저장되지 않고 조회 즉시 폐기됩니다
+                </p>
+                {payoutNote && payoutRecords === null ? (
+                  <p
+                    role="status"
+                    data-testid="dm-payout-fill-note"
+                    className="mt-1.5 rounded-lg border border-[#a7f3d0] bg-[#ecfdf5] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#065f46]"
+                  >
+                    {payoutNote}
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <div data-testid="dm-recovery" className="mt-2 min-w-0">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span data-testid="dm-rec-title" className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[11px] font-black text-white">
+                    {recovery.action === 'find_id' ? '아이디 찾기' : '비밀번호 찾기'}
+                  </span>
+                  <span className="min-w-0 text-[11px] font-bold text-[#64748b]">
+                    내보험다보여(Credit4U) · 하이픈 본인인증(문자 SMS / PASS)
+                  </span>
+                </div>
+                <div className="mt-2 flex min-w-0 flex-wrap items-center gap-1" data-testid="dm-rec-steps" aria-label="찾기 단계">
+                  {RECOVERY_STEPS[recovery.action].map((s, i) => {
+                    const cur = RECOVERY_STEPS[recovery.action].findIndex((x) => x.stage === recovery.stage)
+                    const tone =
+                      i < cur
+                        ? 'bg-[#d1fae5] text-[#065f46]'
+                        : i === cur
+                          ? 'bg-[#2272eb] text-white'
+                          : 'bg-[#f1f5f9] text-[#64748b]'
+                    return (
+                      <span
+                        key={s.stage}
+                        data-testid={`dm-rec-step-${s.stage}`}
+                        aria-current={i === cur ? 'step' : undefined}
+                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${tone}`}
+                      >
+                        {s.label}
+                      </span>
+                    )
+                  })}
+                </div>
+
+                {recovery.stage === 'form' ? (
+                  <form
+                    autoComplete="off"
+                    className="mt-2 grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      submitRecovery('init')
+                    }}
+                  >
+                    <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                      성명
+                      <input
+                        type="text"
+                        value={recovery.userName}
+                        onChange={(e) => patchRecovery({ userName: e.target.value })}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="이름"
+                        data-testid="dm-rec-name"
+                        className={REC_INPUT}
+                      />
+                    </label>
+                    <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                      생년월일 8자리
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={8}
+                        value={recovery.birth}
+                        onChange={(e) => patchRecovery({ birth: e.target.value })}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="19900419"
+                        data-testid="dm-rec-birth"
+                        className={REC_INPUT}
+                      />
+                    </label>
+                    <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                      성별 (주민번호 뒷자리)
+                      <select
+                        value={recovery.gender}
+                        onChange={(e) => patchRecovery({ gender: e.target.value })}
+                        data-testid="dm-rec-gender"
+                        className={REC_INPUT}
+                      >
+                        <option value="">선택</option>
+                        {RECOVERY_GENDER_OPTIONS.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                      통신사
+                      <select
+                        value={recovery.mobileCo}
+                        onChange={(e) => patchRecovery({ mobileCo: e.target.value })}
+                        data-testid="dm-rec-mobileco"
+                        className={REC_INPUT}
+                      >
+                        {RECOVERY_MOBILE_CO_OPTIONS.map((o) => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="col-span-2 min-w-0 text-[11.5px] font-bold text-[#475569] sm:col-span-1">
+                      휴대폰번호
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        value={recovery.mobileNo}
+                        onChange={(e) => patchRecovery({ mobileNo: e.target.value })}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder="01012345678"
+                        data-testid="dm-rec-mobileno"
+                        className={REC_INPUT}
+                      />
+                    </label>
+                    <div className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                      본인인증
+                      <div className="mt-1 grid grid-cols-2 gap-1.5" role="group" aria-label="본인인증 방식">
+                        <button
+                          type="button"
+                          aria-pressed={recovery.authType === 'mobile'}
+                          onClick={() => patchRecovery({ authType: 'mobile' })}
+                          data-testid="dm-rec-authtype-mobile"
+                          className={`min-h-10 rounded-xl border px-2 text-[12px] font-extrabold ${
+                            recovery.authType === 'mobile'
+                              ? 'border-[#2272eb] bg-[#e8f3ff] text-[#1957c2]'
+                              : 'border-[#cbd5e1] bg-white text-[#475569]'
+                          }`}
+                        >
+                          문자 SMS
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={recovery.authType === 'app'}
+                          onClick={() => patchRecovery({ authType: 'app' })}
+                          data-testid="dm-rec-authtype-app"
+                          className={`min-h-10 rounded-xl border px-2 text-[12px] font-extrabold ${
+                            recovery.authType === 'app'
+                              ? 'border-[#2272eb] bg-[#e8f3ff] text-[#1957c2]'
+                              : 'border-[#cbd5e1] bg-white text-[#475569]'
+                          }`}
+                        >
+                          PASS 앱
+                        </button>
+                      </div>
+                    </div>
+                    {recovery.action === 'find_pw' ? (
+                      <label className="col-span-2 min-w-0 text-[11.5px] font-bold text-[#475569] sm:col-span-1">
+                        내보험다보여 아이디
+                        <input
+                          type="text"
+                          value={recovery.userId}
+                          onChange={(e) => patchRecovery({ userId: e.target.value })}
+                          autoComplete="off"
+                          spellCheck={false}
+                          autoCapitalize="off"
+                          placeholder="아이디"
+                          data-testid="dm-rec-userid"
+                          className={REC_INPUT}
+                        />
+                      </label>
+                    ) : null}
+                    <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 sm:col-span-3">
+                      <button type="submit" disabled={recoveryBusy} data-testid="dm-rec-start" className={REC_BTN}>
+                        {recoveryBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                        {recoveryBusy ? '요청 중…' : '보안문자 받기'}
+                      </button>
+                    </div>
+                  </form>
+                ) : null}
+
+                {recovery.stage === 'captcha' ? (
+                  <form
+                    autoComplete="off"
+                    className="mt-2 min-w-0 rounded-xl border border-[#dbe6f5] bg-white p-2.5"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      submitRecovery('captcha')
+                    }}
+                  >
+                    <p className="text-[11.5px] font-bold text-[#334155]">보안문자 이미지의 숫자를 입력해 주세요.</p>
+                    {recovery.captchaImage ? (
+                      <img
+                        src={recovery.captchaImage}
+                        alt="보안문자"
+                        data-testid="dm-rec-captcha-img"
+                        className="mt-2 block h-14 w-auto max-w-full rounded-lg border border-[#cbd5e1] bg-white"
+                      />
+                    ) : (
+                      <p className="mt-2 text-[11.5px] font-semibold text-[#92400e]">
+                        보안문자 이미지를 받지 못했습니다. [정보 다시 입력]으로 다시 시도해 주세요.
+                      </p>
+                    )}
+                    <div className="mt-2 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                      <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                        보안문자 숫자
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={recovery.stepInput}
+                          onChange={(e) => patchRecovery({ stepInput: e.target.value })}
+                          autoComplete="off"
+                          spellCheck={false}
+                          placeholder="이미지의 숫자"
+                          data-testid="dm-rec-captcha-input"
+                          className={REC_INPUT}
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={recoveryBusy || !recovery.stepInput.trim()}
+                        data-testid="dm-rec-captcha-submit"
+                        className={REC_BTN}
+                      >
+                        {recoveryBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                        {recoveryBusy
+                          ? '확인 중…'
+                          : recovery.authType === 'app'
+                            ? '확인하고 PASS 인증 요청'
+                            : '확인하고 인증번호 받기'}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={restartRecovery}
+                      data-testid="dm-rec-restart"
+                      className="mt-2 text-[11.5px] font-bold text-[#1957c2] underline"
+                    >
+                      정보 다시 입력
+                    </button>
+                  </form>
+                ) : null}
+
+                {recovery.stage === 'sms' ? (
+                  <form
+                    autoComplete="off"
+                    className="mt-2 min-w-0 rounded-xl border border-[#dbe6f5] bg-white p-2.5"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      submitRecovery('sms')
+                    }}
+                  >
+                    <p className="text-[11.5px] font-bold text-[#334155]">
+                      {recovery.authType === 'app'
+                        ? 'PASS 앱에서 인증을 완료한 뒤 아래 버튼을 눌러 주세요.'
+                        : `${
+                            recovery.mobileNo.replace(/[^0-9]/g, '').replace(/^(\d{3})\d+(\d{4})$/, '$1****$2') || '휴대폰'
+                          }으로 받은 인증번호를 입력해 주세요.`}
+                    </p>
+                    {recovery.action === 'find_pw' ? (
+                      <p className="mt-1 text-[11.5px] font-semibold text-[#64748b]">
+                        아이디 <b className="text-[#0e1e3a]">{recovery.userId}</b> ·{' '}
+                        {recovery.sendMethod === 'email' ? '이메일' : '휴대폰'}로 임시비밀번호를 보내 드립니다.
+                      </p>
+                    ) : null}
+                    <div className="mt-2 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 sm:items-end">
+                      {recovery.authType === 'mobile' ? (
+                        <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                          인증번호
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={8}
+                            value={recovery.stepInput}
+                            onChange={(e) => patchRecovery({ stepInput: e.target.value })}
+                            autoComplete="off"
+                            spellCheck={false}
+                            placeholder="문자로 받은 번호"
+                            data-testid="dm-rec-sms-input"
+                            className={REC_INPUT}
+                          />
+                        </label>
+                      ) : null}
+                      <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                        {recovery.action === 'find_id' ? '아이디 받을 곳' : '임시비밀번호 받을 곳'}
+                        <select
+                          value={recovery.sendMethod}
+                          onChange={(e) => patchRecovery({ sendMethod: e.target.value === 'email' ? 'email' : 'mobile' })}
+                          data-testid="dm-rec-sendmethod"
+                          className={REC_INPUT}
+                        >
+                          <option value="mobile">휴대폰 문자</option>
+                          <option value="email">이메일</option>
+                        </select>
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={recoveryBusy || (recovery.authType === 'mobile' && !recovery.stepInput.trim())}
+                        data-testid="dm-rec-sms-submit"
+                        className={`${REC_BTN} sm:col-span-2`}
+                      >
+                        {recoveryBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                        {recoveryBusy
+                          ? '확인 중…'
+                          : recovery.action === 'find_id'
+                            ? '인증 확인 · 아이디 받기'
+                            : '인증 확인 · 임시비밀번호 받기'}
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={restartRecovery}
+                      data-testid="dm-rec-restart"
+                      className="mt-2 text-[11.5px] font-bold text-[#1957c2] underline"
+                    >
+                      정보 다시 입력
+                    </button>
+                  </form>
+                ) : null}
+
+                {recovery.stage === 'change' ? (
+                  <form
+                    autoComplete="off"
+                    className="mt-2 min-w-0 rounded-xl border border-[#dbe6f5] bg-white p-2.5"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      submitRecovery('change')
+                    }}
+                  >
+                    <p className="text-[11.5px] font-bold text-[#334155]">
+                      문자·이메일로 받은 임시비밀번호와 새 비밀번호를 입력해 주세요.
+                    </p>
+                    <p className="mt-1 text-[11px] font-semibold text-[#64748b]">
+                      아이디 <b className="text-[#0e1e3a]">{recovery.userId}</b> · 이 단계는 건너뛰어도 됩니다.
+                    </p>
+                    <div className="mt-2 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-3">
+                      <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                        임시비밀번호
+                        <input
+                          type="password"
+                          value={recovery.tmpPw}
+                          onChange={(e) => patchRecovery({ tmpPw: e.target.value })}
+                          autoComplete="off"
+                          spellCheck={false}
+                          data-testid="dm-rec-tmp-pw"
+                          className={REC_INPUT}
+                        />
+                      </label>
+                      <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                        새 비밀번호
+                        <input
+                          type="password"
+                          value={recovery.newPw}
+                          onChange={(e) => patchRecovery({ newPw: e.target.value })}
+                          autoComplete="off"
+                          spellCheck={false}
+                          data-testid="dm-rec-new-pw"
+                          className={REC_INPUT}
+                        />
+                      </label>
+                      <label className="min-w-0 text-[11.5px] font-bold text-[#475569]">
+                        새 비밀번호 확인
+                        <input
+                          type="password"
+                          value={recovery.newPwConfirm}
+                          onChange={(e) => patchRecovery({ newPwConfirm: e.target.value })}
+                          autoComplete="off"
+                          spellCheck={false}
+                          data-testid="dm-rec-new-pw2"
+                          className={REC_INPUT}
+                        />
+                      </label>
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:col-span-3">
+                        <button
+                          type="submit"
+                          disabled={recoveryBusy || !recovery.tmpPw.trim() || !recovery.newPw.trim()}
+                          data-testid="dm-rec-change-submit"
+                          className={REC_BTN}
+                        >
+                          {recoveryBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : null}
+                          {recoveryBusy ? '변경 중…' : '비밀번호 변경'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={wipeRecovery}
+                          data-testid="dm-rec-skip"
+                          className="inline-flex min-h-10 items-center justify-center rounded-xl border border-[#cbd5e1] bg-white px-3.5 text-[12.5px] font-bold text-[#475569] hover:bg-[#f1f5f9]"
+                        >
+                          건너뛰고 로그인으로
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                ) : null}
+
+                {recovery.stage === 'done' ? (
+                  <div data-testid="dm-rec-done" className="mt-2 min-w-0 rounded-xl border border-[#a7f3d0] bg-[#ecfdf5] p-2.5">
+                    <p className="text-[12px] font-extrabold text-[#065f46]">
+                      {recovery.guide ||
+                        (recovery.action === 'find_id' ? '가입된 아이디를 발송했습니다.' : '비밀번호가 변경되었습니다.')}
+                    </p>
+                    {recovery.action === 'find_id' ? (
+                      recovery.foundId ? (
+                        <p className="mt-1 text-[12.5px] font-bold text-[#0e1e3a]">
+                          아이디 <b data-testid="dm-rec-found-id">{recovery.foundId}</b>
+                        </p>
+                      ) : (
+                        <label className="mt-2 block min-w-0 text-[11.5px] font-bold text-[#475569]">
+                          문자·이메일로 받은 아이디
+                          <input
+                            type="text"
+                            value={recovery.receivedId}
+                            onChange={(e) => patchRecovery({ receivedId: e.target.value })}
+                            autoComplete="off"
+                            spellCheck={false}
+                            placeholder="받은 아이디"
+                            data-testid="dm-rec-received-id"
+                            className={REC_INPUT}
+                          />
+                        </label>
+                      )
+                    ) : null}
+                    <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={fillLoginFromRecovery}
+                        data-testid="dm-rec-fill"
+                        disabled={recovery.action === 'find_pw' && (!recovery.userId.trim() || !recovery.newPw.trim())}
+                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-3.5 text-[12.5px] font-extrabold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#64748b]"
+                      >
+                        로그인 화면으로 채우기
+                      </button>
+                      {recovery.action === 'find_pw' ? (
+                        <span className="text-[11px] font-semibold text-[#64748b]">
+                          아이디와 새 비밀번호를 로그인 칸에 채웁니다.
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
+                {recoveryError ? (
+                  <p
+                    role="alert"
+                    data-testid="dm-rec-error"
+                    className="mt-1.5 rounded-lg border border-[#fecdd3] bg-[#fff1f2] px-2.5 py-1.5 text-[12px] font-semibold text-[#be123c]"
+                  >
+                    {recoveryError}
+                  </p>
+                ) : null}
+                <p data-testid="dm-rec-privacy" className="mt-2 text-[11.5px] font-bold text-[#065f46]">
+                  입력한 정보는 저장되지 않고 요청에만 사용됩니다
+                </p>
+              </div>
+            )}
             <p data-testid="dm-payout-notice" className="mt-1 text-[11.5px] leading-snug text-[#92400e]">
               {CREDIT4U_ONLY_NOTICE}
             </p>
