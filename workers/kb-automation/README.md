@@ -269,14 +269,14 @@ KB 팩스 승인이 확인된 요청은 **동의서 PDF·팩스를 다시 하지
    (`consent_faxed_at` 만 있고 `register_requested_at` 이 없으면 지금처럼 '승인 대기'로 보류).
    - 실행 순서: `login → otp → openCustomerRegister → fillCustomer` → **확인 후 Enter (취소: Ctrl+C)** → `submit` (+ `confirm` · `successWait`)
    - `DRY_RUN=true` 이면 사람 확인 없이 최종 제출 클릭을 생략합니다(절대 클릭하지 않음).
-   - 완료 표시(`submit.successWait`)까지 통과하면 기존 `registration_worker_mark_done` 으로 고객 `registered_insurers` 병합 + `status='done'`.
+   - 완료 표시(`submit.successWait`)까지 통과하면 — 이 설정이 없으면 KB 안내 상자에 `등록 완료`·`저장되었습니다` 같은 **완료 문구가 떠야만** — 기존 `registration_worker_mark_done` 으로 고객 `registered_insurers` 병합 + `status='done'`.
    - **다른 보험사가 함께 있는 요청**(예: KB+삼성)은 요청 전체를 `done` 으로 바꾸지 않고 `registration_worker_mark_partial_done` 으로 이 보험사만 완료 표시(`kb_registered_at`)합니다 — 고객 보험사 병합 · 진행 요청 해제. 워커를 다시 켜도 같은 요청을 중복 등록하지 않고, 화면에는 `✓ KB 고객등록 완료` 배지가 보입니다(남은 보험사는 별도 처리 후 [완료]).
    - 실패·불확실(완료 표시 없음)·사람 확인 취소 시에는 **메모만 남기고 상태를 유지**합니다(다시 하려면 워커를 다시 시작).
 4. 필요 SQL(둘 다 멱등):
    - `supabase/migrations/20261225_kb_register_requested_at.sql` — `register_requested_at` 컬럼 · `registration_worker_mark_register_requested` · 진행 상태 조회에 `register_requested_at` 추가.
    - `supabase/migrations/20261225_kb_register_requested_at_partial.sql` — `kb_registered_at` 컬럼 · `registration_worker_mark_partial_done` · 진행 상태 조회에 `kb_registered_at` 추가(위 파일 다음에 실행).
 
-> 동의서 팩스가 실패(예: 엔팩스 사람 확인 10분 초과)하면 요청 메모에 `[KB자동화] 동의서 팩스 미발송(엔팩스) — …`(또는 `발송 확인 필요 — …`)가 남고, SJ 앱 카드에 같은 안내가 보입니다. 저장된 고객 서명이 그대로 남아 있으니 **PC 워커를 다시 실행**(상주 모드면 Ctrl+C 후 다시 시작, 또는 `--once`)하면 다시 보냅니다. `발송 확인 필요`는 이미 나갔을 수 있으니 엔팩스 발송결과를 먼저 확인하세요.
+> 동의서 팩스가 실패(예: 엔팩스 사람 확인 10분 초과)하면 요청 메모에 `[KB자동화] 동의서 팩스 미발송(엔팩스) — …`(또는 `발송 확인 필요 — …`)가 남고, SJ 앱 카드에 같은 안내가 보입니다. 저장된 고객 서명이 그대로 남아 있으니 **PC 워커를 다시 실행**(상주 모드면 Ctrl+C 후 다시 시작, 또는 `--once`)하면 다시 보냅니다. SJ 앱에서 **서명을 새로 받으면** 워커를 껐다 켜지 않아도 새 서명으로 다시 처리합니다. `발송 확인 필요`는 이미 나갔을 수 있으니 엔팩스 발송결과를 먼저 확인하세요.
 
 > 기본(일반) 실행에서도 `register_requested_at` 이 기록된 요청은 이 경로로 처리됩니다. `--register-only` / `registerOnly: true` 는 **그 요청들만** 처리하도록 제한합니다(서명만 받은 요청은 보류).
 > 단, `KB_AUTO_REGISTER_AFTER_FAX=true`(기본)이면 아래 '원패스 자동 고객등록'이 켜져 있어 팩스 접수(승인 대기) 요청도 스케줄러가 자동으로 고객등록까지 진행합니다.
@@ -295,9 +295,11 @@ KB 팩스 승인이 확인된 요청은 **동의서 PDF·팩스를 다시 하지
 1. **동의서 팩스 성공** → `consent_faxed_at` 기록(승인 대기). 이 순간부터 이 요청은 자동 고객등록 대상입니다.
 2. **첫 자동 시도는 팩스 접수 직후 즉시(0초)** → 승인 대기면 **90초 → 2분 → 5분 → 10분 → 20분 → 30분 → 60분**(이후 60분 간격) 백오프로 다시 봅니다 (`KB_AUTO_REGISTER_BACKOFF_SEC`).
 3. **매 확인은 registerOnly 흐름 그대로** — 동의서 PDF 출력·팩스 발송 단계를 통째로 건너뜁니다. **`consent_faxed_at` 이 있는 요청의 팩스는 절대 다시 보내지 않습니다(재발송 0).**
-4. **KB 아직 승인 전** — 알림창 문구가 승인 대기 패턴(예: `승인 대기` · `승인 후 고객등록`)이거나 `kb-flow.json` 의 `autoRegister.pendingSelector` 요소가 보이면, 최종 제출을 누르지 않고 **실패로 닫지 않음** → 메모 `[KB자동화] 동의 승인 대기 중 (재시도 N회 · 다음 확인 HH:mm)` 을 남기고 다음 백오프 예약.
+4. **KB 아직 승인 전** — 알림창 또는 화면 안 안내 상자(`submit.confirm`)의 문구가 승인 대기 패턴(예: `승인 대기` · `승인 후 고객등록`)이거나 `kb-flow.json` 의 `autoRegister.pendingSelector` 요소가 보이면, 최종 제출을 누르지 않고(제출 직후 거절된 경우 포함) **완료·실패로 닫지 않음** → 메모 `[KB자동화] 동의 승인 대기 중 (재시도 N회 · 다음 확인 HH:mm)` 을 남기고 다음 백오프 예약.
+   인증번호(OTP) 문자가 늦은 경우도 고객등록 화면에 들어가기 전이라 같은 백오프로 다시 시도합니다 → 메모 `[KB자동화] 인증번호를 받지 못해 다시 시도합니다 (재시도 N회 · 다음 확인 HH:mm)`.
 5. **KB 승인 확인 → 고객등록 성공** → 상태 `done`(고객 보험사 병합) + 메모 `[KB자동화] KB손해보험 고객등록 완료 (동의서 팩스 후 원패스 자동 처리)`.
 6. **최대 대기(기본 120분 · `KB_AUTO_REGISTER_MAX_WAIT_MIN`)가 지나거나 되돌릴 수 없는 오류** → 그 요청의 자동 재시도를 멈추고 상태는 `requested` 그대로 둔 채 메모 `[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능` 을 남깁니다. 이후 저절로 다시 시도하지 않습니다(무한 반복·KB 계속 두드리기 방지).
+   최종 제출은 눌렀는데 완료 안내를 확인하지 못한 경우에는 이미 등록됐을 수 있으므로 완료로 표시하지도 다시 제출하지도 않고 메모 `[KB자동화] 고객등록 결과 확인 필요 — …` 를 남깁니다. KB 화면에서 등록 여부를 먼저 확인하세요.
 7. **수동 요청 우선** — SJ 앱에서 **[KB 승인됨 · 고객등록 진행]** 을 누르면(`register_requested_at`) 백오프·최대 대기·종료 상태를 모두 건너뛰고 **즉시** 고객등록을 시도합니다. 같은 수동 요청으로는 다시 두드리지 않고 승인 대기 중이면 백오프로 넘깁니다.
 
 ### 안전 · 주의
@@ -357,7 +359,7 @@ KB 화면이 승인 전 상태를 따로 보여 주면 `kb-flow.json` 에 적어
 | `openCustomerRegister` | `click` (선택 `waitFor`) | 고객등록 메뉴 클릭. |
 | `fillCustomer` | `fields.name` 또는 `fields.rrnFull` + 채울 칸 `fields.<키>` (선택 `beforeClicks`) | 키: `name` `rrnFront` `rrnBack` `rrnFull` `phone` `phone1` `phone2` `phone3` `zip` `address` `addressDetail` `email` `emailId` `emailDomain`. SJ-OS 고객 카드의 성명·주민번호·휴대폰·주소에서 자동 분해해 채웁니다. |
 | `downloadConsentPdf` | `click` (선택 `fileNameContains`, `timeoutMs`, `beforeRegister`, `beforeClicks`, `fields`, `manualSave`, `manualSaveTimeoutMs`, `closeClicks`) | 클릭 후 Playwright 다운로드를 받아 `downloads/` 에 저장. 다운로드 이벤트가 없으면 `downloads/`(감시 폴더)에서 새 PDF 를 찾습니다. `beforeRegister: true` 면 고객등록 전에 동의서·팩스까지만 하고 끝냅니다(KB 승인 뒤 등록). `manualSave: true` 면 동의서가 별도 프로그램에서 열리는 화면으로 보고, PDF 로 `downloads/` 에 저장될 때까지(기본 5분) 기다립니다. 저장은 워커가 자동으로 하고, 안 되면 사람이 합니다(아래 '동의서 자동 저장'). 주민번호를 넣은 뒤 **이름 칸이 비어 있으면**(보험사에 처음인 고객) SJ-OS 의 성명을 넣고, 보험사가 띄운 이름은 바꾸지 않습니다. 이름 칸은 같은 팝업에서 이름표(고객명·성명·이름)나 id(`…CustNm`)로 찾고, 못 찾으면 `fields.name` 에 셀렉터를 적습니다. |
-| `submit` | `click` (선택 `confirm`, `successWait`) | **`DRY_RUN=true` 이면 절대 실행하지 않습니다.** |
+| `submit` | `click` (선택 `confirm`, `successWait`) | **`DRY_RUN=true` 이면 절대 실행하지 않습니다.** `confirm` 은 제출 뒤 뜨는 안내 상자의 [확인] 버튼 — 누르기 전에 문구를 읽어 승인 전 거절·완료를 구분합니다. `successWait` 이 없으면 완료 문구를 본 경우에만 완료로 처리합니다. |
 
 ### 동의서 자동 저장 (오즈 리포트 뷰어)
 

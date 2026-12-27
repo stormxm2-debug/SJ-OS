@@ -69,6 +69,56 @@ export function isConsentPendingFailure(err: unknown): boolean {
   return isConsentPendingMessage(msg)
 }
 
+/**
+ * 인증번호(OTP) 문자가 늦어 이번 시도만 못 한 경우 — 고객등록 화면에 들어가기 전이라 다시 해도 안전하다.
+ * 자동 고객등록에서는 중단하지 않고 승인 대기와 같은 백오프로 다시 시도한다.
+ */
+export class KbOtpTimeoutError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'KbOtpTimeoutError'
+  }
+}
+
+/**
+ * 최종 제출은 눌렀지만 완료됐는지 확인하지 못한 경우 — 이미 등록됐을 수 있으므로
+ * 완료로 표시하지도, 자동으로 다시 제출하지도 않는다(사람이 보험사 화면에서 확인).
+ */
+export class KbSubmitUnconfirmedError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'KbSubmitUnconfirmedError'
+  }
+}
+
+function hasErrorName(err: unknown, name: string): boolean {
+  return Boolean(err) && typeof err === 'object' && String((err as { name?: unknown }).name ?? '') === name
+}
+
+export function isOtpTimeoutFailure(err: unknown): boolean {
+  return hasErrorName(err, 'KbOtpTimeoutError')
+}
+
+export function isSubmitUnconfirmedFailure(err: unknown): boolean {
+  return hasErrorName(err, 'KbSubmitUnconfirmedError')
+}
+
+/** 최종 제출 뒤 보험사가 띄운 안내 문구의 뜻. other = 뜻을 모르는 문구(완료로 보지 않는다). */
+export type SubmitMessageKind = 'pending' | 'success' | 'question' | 'other'
+
+const SUBMIT_SUCCESS_RE =
+  /(?:등록|저장|접수|처리)\s*(?:이|가|을|를)?\s*(?:정상(?:적으로)?\s*)?(?:완료(?!\s*(?:후|전|시|하(?!였)))|되었|됐|하였습니다|했습니다)/
+const SUBMIT_NOT_SUCCESS_RE = /않|못|안\s*(?:되|됐|된)|실패|오류|에러|불가|없습니다|아닙니다|이미|중복|확인해|입력해|바랍니다|주세요|주십시오/
+
+export function classifySubmitMessage(message: string | null | undefined): SubmitMessageKind {
+  const text = String(message ?? '').replace(/\s+/g, ' ').trim()
+  if (!text) return 'other'
+  if (isConsentPendingMessage(text)) return 'pending'
+  if (/\?|습니까|까요/.test(text)) return 'question'
+  if (SUBMIT_SUCCESS_RE.test(text) && !SUBMIT_NOT_SUCCESS_RE.test(text)) return 'success'
+  return 'other'
+}
+
 function pad2(n: number): string {
   return String(n).padStart(2, '0')
 }
@@ -89,6 +139,17 @@ export function autoRegisterDoneMemo(insurerName: string, tag = 'KB'): string {
 export function autoRegisterPendingMemo(input: { attempts: number; nextAt: Date | string; tag?: string }): string {
   const tag = input.tag ?? 'KB'
   return `[${tag}자동화] 동의 승인 대기 중 (재시도 ${input.attempts}회 · 다음 확인 ${formatHHmm(input.nextAt)})`
+}
+
+/** 인증번호 지연 메모 — `[KB자동화] 인증번호를 받지 못해 다시 시도합니다 (재시도 N회 · 다음 확인 HH:mm)` */
+export function autoRegisterOtpRetryMemo(input: { attempts: number; nextAt: Date | string; tag?: string }): string {
+  const tag = input.tag ?? 'KB'
+  return `[${tag}자동화] 인증번호를 받지 못해 다시 시도합니다 (재시도 ${input.attempts}회 · 다음 확인 ${formatHHmm(input.nextAt)})`
+}
+
+/** 제출 결과 미확인 메모 — 이미 등록됐을 수 있어 바로 다시 누르지 않게 안내한다. */
+export function autoRegisterUnconfirmedMemo(tag = 'KB'): string {
+  return `[${tag}자동화] 고객등록 결과 확인 필요 — 이미 등록됐을 수 있으니 ${tag} 화면에서 먼저 확인하고, 등록이 안 됐을 때만 [${tag} 승인됨 · 고객등록 진행]을 눌러 주세요`
 }
 
 /** 자동 재시도 종료 메모 — `[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능` */
