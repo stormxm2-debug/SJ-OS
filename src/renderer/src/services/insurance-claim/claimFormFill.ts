@@ -65,6 +65,14 @@ export interface ClaimFormDraft {
   insuredName?: string
   insuredBirth?: string
   insuredPhone?: string
+  /** 상해 / 질병 (Step 1 상단 토글 값 — `상해` | `질병`) */
+  claimType?: string
+  /** 계약자 성명 (피보험자와 동일이면 피보험자 성명) */
+  policyholderName?: string
+  /** 담당자(FC) 연락처 */
+  fcPhone?: string
+  /** 수령 계좌 방식 — `company`(당사 자동이체계좌) · `manual`(직접 입력). 없으면 옛 초안으로 보고 직접 입력으로 본다. */
+  accountMode?: 'company' | 'manual'
   accidentDate?: string
   hospital?: string
   diagnosis?: string
@@ -145,6 +153,14 @@ function normPersonName(name: string | null | undefined): string {
   return String(name ?? '').replace(/\s+/g, '').toLowerCase()
 }
 
+/** 청구 종류 — 저장소 코드값(`injury`/`disease`)을 청구서 표기(`상해`/`질병`)로 바꾼다. 이미 한글이면 그대로. */
+export function claimTypeText(raw: string | null | undefined): string {
+  const v = String(raw ?? '').trim()
+  if (v === 'injury') return '상해'
+  if (v === 'disease') return '질병'
+  return v === '상해' || v === '질병' ? v : ''
+}
+
 /**
  * 고객 정보 + (같은 고객일 때) 빠른도구 청구서 초안 + 청구비서 판독 문서로
  * 공식 양식에 넣을 값을 만든다.
@@ -174,6 +190,11 @@ export function buildClaimFormValues(input: BuildClaimFormValuesInput): Record<s
     if (draft.accountHolder?.trim()) out.accountHolder = draft.accountHolder.trim()
     if (draft.insuredPhone?.trim()) out.insuredPhone = draft.insuredPhone.trim()
     if (draft.insuredBirth?.trim()) out.insuredBirth = draft.insuredBirth.trim()
+    // Step 1 세로형 개편에서 추가된 값 — 있는 양식·템플릿에서 같은 fieldKey 로 채워진다.
+    const claimType = claimTypeText(draft.claimType)
+    if (claimType) out.claimType = claimType
+    copy('policyholderName', 'policyholderName')
+    copy('fcPhone', 'fcPhone')
     const draftInsurerMatches =
       Boolean(insurer) &&
       (insurerNamesMatch(draft.insurer ?? '', insurer) ||
@@ -219,7 +240,14 @@ export function buildClaimFormValues(input: BuildClaimFormValuesInput): Record<s
   const rrnBack =
     rrnBackInput.length === 7 ? rrnBackInput : customerRrnDigits.length === 13 ? customerRrnDigits.slice(6) : ''
   if (rrnBack) out.insuredRrnBack = rrnBack
-  if (customerName && !out.accountHolder) out.accountHolder = customerName
+  // 수령 계좌 — 당사 자동이체계좌(accountMode 'company')면 은행·계좌번호·예금주를 청구서에 쓰지 않는다.
+  // (직접 입력·옛 초안은 지금까지처럼 예금주가 비었으면 고객 성명으로 채운다 — 기존 출력 호환)
+  const companyAccount = draft?.accountMode === 'company'
+  if (companyAccount) {
+    delete out.bank
+    delete out.account
+    delete out.accountHolder
+  } else if (customerName && !out.accountHolder) out.accountHolder = customerName
 
   const claimDate = (input.claimDate ?? '').trim() || formatToday()
   if (claimDate) out.claimDate = claimDate
@@ -347,6 +375,9 @@ const FIELD_LABELS: Record<string, string> = {
   insuredBirth6: '생년월일',
   insuredRrn: '주민번호',
   insuredPhone: '연락처',
+  claimType: '상해/질병',
+  policyholderName: '계약자',
+  fcPhone: '담당자 연락처',
   policyNo: '증권번호',
   accidentDate: '사고일',
   accidentYY: '사고일',
