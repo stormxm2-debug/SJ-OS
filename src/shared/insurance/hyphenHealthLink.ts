@@ -11,6 +11,8 @@
  * 그 파일에 복제해 둔다 — 두 파일의 동작이 어긋나지 않게 test/hyphenHealth.test.mjs 가 검증한다.
  */
 
+import { buildHiraAuthGuideText } from './hiraLinkSms'
+
 export const HYPHEN_AUTH_QUERY_VALUE = '1'
 export const HYPHEN_LINK_TTL_HOURS = 24
 export const HYPHEN_DEFAULT_PERIOD_MONTHS = 60
@@ -181,16 +183,13 @@ export function parseHyphenAuthParams(search: string): { linked: boolean; r: str
   }
 }
 
-/** 설계사가 카톡에 붙여넣을 안내 문구 + 링크. */
+/**
+ * 설계사가 카톡에 붙여넣을 간편인증 링크 안내 문구 + 링크.
+ * 솔라피 문자(LMS) · 문자 앱(sms:)과 같은 확정 문구(hiraLinkSms.ts 의 buildHiraAuthGuideText)를 쓴다.
+ * (customerName · brandName 인자는 호출부 호환용으로 남겨 둔다 — 확정 문구에는 이름·브랜드 자리를 넣지 않는다.)
+ */
 export function buildHyphenShareText(input: { customerName: string; brandName: string; url: string }): string {
-  const name = (input.customerName ?? '').trim()
-  const who = name ? `${name}님, ` : ''
-  return [
-    `[${input.brandName}] ${who}심평원 진료내역, 1번 인증으로 가져와요 · 비용 0원`,
-    '링크를 누르고 카카오톡 [확인] 또는 문자(SMS) 인증번호만 입력해 주세요. (상병코드 포함)',
-    input.url,
-    `(${HYPHEN_LINK_TTL_HOURS}시간 이내 1회용 링크)`
-  ].join('\n')
+  return buildHiraAuthGuideText(input.url)
 }
 
 export function digitsOnly(s: string): string {

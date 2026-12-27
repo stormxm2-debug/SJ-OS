@@ -114,7 +114,7 @@ const enqueue = (db, opts = {}) => {
     kind = 'hyphen_auth',
     phone = '01012345678',
     masked = '010-****-5678',
-    text = '[SJ INVEST] 심평원 진료내역 조회 링크예요.\nhttps://sj-invest.pages.dev/?hira-auth=1&r=' + LINK_ID + '&t=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n(24시간 이내 1회용)',
+    text = '삼성화재금융서비스 | SJ INVEST\n\n아래 보안 페이지에서 본인 확인을 완료해 주세요.\nhttps://sj-invest.pages.dev/?hira-auth=1&r=' + LINK_ID + '&t=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     type = 'LMS',
     expiresAt = null
   } = opts

@@ -3,6 +3,7 @@ import {
   buildSolapiAuthHeader,
   buildSolapiSmsPayload,
   digitsOnly,
+  HIRA_AUTH_SMS_SUBJECT,
   maskPhone,
   missingSolapiSecrets,
   normalizePhone,
@@ -218,9 +219,9 @@ export const sendSolapiSmsNode: SolapiSmsSender = async (req, cfg) => {
   return { ok: true, providerMessageId, httpStatus: res.status }
 }
 
-/** LMS 제목 — 대기열에 제목 컬럼이 없어 링크 종류로만 정한다(선택 필드). */
+/** LMS 제목 — 대기열에 제목 컬럼이 없어 링크 종류로만 정한다(선택 필드). 간편인증은 확정 제목 그대로. */
 export function smsOutboxSubject(kind: SmsOutboxItem['linkKind']): string {
-  return kind === 'pdf_upload' ? '심평원 PDF 업로드' : '심평원 진료내역 조회'
+  return kind === 'pdf_upload' ? '심평원 PDF 업로드' : HIRA_AUTH_SMS_SUBJECT
 }
 
 /**

@@ -340,7 +340,7 @@ test('엣지 — 솔라피 IP 거절(403 허용되지 않은 IP) → 202 queued 
   assert.ok(!raw.includes('01012345678') && !raw.includes('1234-5678'), '응답에 번호 원문 금지')
   assert.ok(!raw.includes(TOKEN), '응답에 토큰 금지')
 
-  // 대기열 1행 — pending · 원문 번호(숫자만) · 마스킹 · 문구에 링크 · 고객 이름은 가린 것만
+  // 대기열 1행 — pending · 원문 번호(숫자만) · 마스킹 · 문구는 확정 문구 그대로(이름 없음) + 링크
   assert.equal(state.queueInserts.length, 1)
   const row = state.queueInserts[0]
   assert.equal(row.staff_id, STAFF_ID)
@@ -350,9 +350,13 @@ test('엣지 — 솔라피 IP 거절(403 허용되지 않은 IP) → 202 queued 
   assert.equal(row.recipient_to, '01012345678')
   assert.equal(row.msg_type, 'LMS')
   assert.equal(row.status, 'pending')
-  assert.ok(row.message_text.includes(AUTH_URL))
-  assert.ok(row.message_text.includes('홍○동님'))
-  assert.ok(!row.message_text.includes('홍길동'))
+  assert.ok(row.message_text.startsWith('삼성화재금융서비스 | SJ INVEST\n'))
+  assert.ok(row.message_text.endsWith(`\n${AUTH_URL}`))
+  assert.ok(row.message_text.includes('아래 보안 페이지에서 본인 확인을 완료해 주세요.'))
+  assert.ok(!row.message_text.includes('홍길동') && !row.message_text.includes('홍○동'))
+  for (const gone of ['24시간', '상병코드', '카카오톡 [확인]']) {
+    assert.ok(!row.message_text.includes(gone), `이전 문구가 남지 않는다: ${gone}`)
+  }
 
   // 대기열로 넘긴 건은 엣지가 사용량 원장을 쓰지 않는다(워커가 sent 확인 뒤 정확히 1행)
   assert.equal(state.usageInserts.length, 0)
@@ -503,7 +507,7 @@ const ITEM = {
   linkKind: 'hyphen_auth',
   recipientMasked: '010-****-5678',
   recipientTo: '01012345678',
-  messageText: `[SJ INVEST] 심평원 진료내역 조회 링크예요.\n${AUTH_URL}\n(24시간 이내 1회용)`,
+  messageText: `삼성화재금융서비스 | SJ INVEST\n\n원활한 상담을 위해 건강보험심사평가원(심평원)\n진료기록 확인을 요청드립니다.\n\n병원 기록을 바탕으로 누락된 보험금이 있는지\n점검하여 상세히 설명드리겠습니다.\n\n아래 보안 페이지에서 본인 확인을 완료해 주세요.\n${AUTH_URL}`,
   msgType: 'LMS',
   status: 'sending',
   attempts: 1,
@@ -546,7 +550,7 @@ test('워커 — 솔라피 HMAC 헤더(node:crypto)와 본문 형식이 엣지 �
   }
   try {
     const res = await W.sendSolapiSmsNode(
-      { to: '01012345678', from: '0212345678', text: ITEM.messageText, type: 'LMS', subject: '심평원 진료내역 조회' },
+      { to: '01012345678', from: '0212345678', text: ITEM.messageText, type: 'LMS', subject: '삼성화재금융서비스 | SJ INVEST 진료기록 확인 안내' },
       RELAY_CFG
     )
     assert.equal(res.ok, true)
@@ -555,7 +559,7 @@ test('워커 — 솔라피 HMAC 헤더(node:crypto)와 본문 형식이 엣지 �
     assert.equal(calls[0].url, 'https://api.solapi.com/messages/v4/send')
     assert.match(calls[0].init.headers.Authorization, /^HMAC-SHA256 apiKey=wk-key-123456, date=.+, salt=[0-9a-f]{32}, signature=[0-9a-f]{64}$/)
     assert.deepEqual(calls[0].body, {
-      message: { to: '01012345678', from: '0212345678', type: 'LMS', text: ITEM.messageText, subject: '심평원 진료내역 조회' }
+      message: { to: '01012345678', from: '0212345678', type: 'LMS', text: ITEM.messageText, subject: '삼성화재금융서비스 | SJ INVEST 진료기록 확인 안내' }
     })
   } finally {
     globalThis.fetch = origFetch
@@ -595,6 +599,9 @@ test('워커 실행 — claim → 솔라피 발송 → finish sent (원문 번�
   assert.equal(sendCalls[1].from, '0212345678')
   assert.equal(sendCalls[1].type, 'LMS')
   assert.equal(sendCalls[1].text, ITEM.messageText)
+  assert.equal(sendCalls[1].subject, '삼성화재금융서비스 | SJ INVEST 진료기록 확인 안내', 'LMS 제목도 확정 제목')
+  assert.equal(W.smsOutboxSubject('hyphen_auth'), '삼성화재금융서비스 | SJ INVEST 진료기록 확인 안내')
+  assert.equal(W.smsOutboxSubject('pdf_upload'), '심평원 PDF 업로드')
   assert.deepEqual(finished, [
     {
       id: ITEM.id,

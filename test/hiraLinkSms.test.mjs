@@ -156,17 +156,34 @@ test('보낼 링크 — 다른 사이트·http·다른 경로·임의 쿼리는 
 
 // ── 문자 문구·솔라피 본문·로그 ───────────────────────────────────────────────────
 
-test('문자 문구 — 가린 이름(선택) + 링크 + 24시간 안내, 90바이트 넘으면 LMS', () => {
+test('간편인증(문자·카톡) 문구 — 확정 문구 그대로 + 링크(이름·24시간·상병코드 안내 없음), 90바이트 넘으면 LMS', () => {
+  const EXPECTED_AUTH = [
+    '삼성화재금융서비스 | SJ INVEST',
+    '',
+    '원활한 상담을 위해 건강보험심사평가원(심평원)',
+    '진료기록 확인을 요청드립니다.',
+    '',
+    '병원 기록을 바탕으로 누락된 보험금이 있는지',
+    '점검하여 상세히 설명드리겠습니다.',
+    '',
+    '아래 보안 페이지에서 본인 확인을 완료해 주세요.',
+    AUTH_URL
+  ].join('\n')
   const auth = R.buildHiraLinkSmsMessage({ kind: 'hyphen_auth', url: AUTH_URL, customerName: '홍길동', brandName: 'SJ INVEST' })
   assert.equal(auth.type, 'LMS')
   assert.ok(auth.bytes > R.SMS_MAX_BYTES)
-  assert.ok(auth.text.includes('[SJ INVEST] 홍○동님,'))
-  assert.ok(!auth.text.includes('홍길동'), '실제 이름은 넣지 않는다')
-  assert.ok(auth.text.includes(AUTH_URL))
-  assert.ok(auth.text.includes('24시간 이내 1회용'))
-  assert.ok(auth.text.includes('카카오톡 [확인]'))
-  assert.ok(auth.subject.includes('심평원 진료내역 조회'))
+  assert.equal(auth.text, EXPECTED_AUTH, '확정 문구를 한 글자도 바꾸지 않고 링크만 채운다')
+  assert.equal(R.buildHiraAuthGuideText(AUTH_URL), EXPECTED_AUTH)
+  assert.equal(auth.subject, '삼성화재금융서비스 | SJ INVEST 진료기록 확인 안내')
+  assert.ok(!auth.text.includes('홍길동') && !auth.text.includes('홍○동'), '이름은 넣지 않는다')
+  for (const gone of ['24시간', '상병코드', '카카오톡 [확인]', '1번 인증', '비용 0원', '[SJ INVEST] 홍○동님,']) {
+    assert.ok(!auth.text.includes(gone), `이전 문구가 남지 않는다: ${gone}`)
+  }
+  // 이름·브랜드를 안 주거나 다른 브랜드를 줘도 같은 확정 문구
+  assert.equal(R.buildHiraLinkSmsMessage({ kind: 'hyphen_auth', url: AUTH_URL }).text, EXPECTED_AUTH)
+  assert.equal(R.buildHiraLinkSmsMessage({ kind: 'hyphen_auth', url: AUTH_URL, brandName: 'JH FLOW' }).text, EXPECTED_AUTH)
 
+  // pdf_upload(0원 PDF 업로드) 문구는 성격이 달라 그대로 둔다
   const upload = R.buildHiraLinkSmsMessage({ kind: 'pdf_upload', url: UPLOAD_URL, customerName: '', brandName: 'JH FLOW' })
   assert.ok(upload.text.includes('[JH FLOW] 심평원 진료정보 PDF를'))
   assert.ok(!upload.text.includes('님,'), '이름이 없으면 이름 자리를 비운다')
@@ -175,8 +192,6 @@ test('문자 문구 — 가린 이름(선택) + 링크 + 24시간 안내, 90바�
   assert.ok(upload.text.includes('24시간 이내 1회용'))
   assert.ok(upload.subject.includes('심평원 PDF 업로드'))
 
-  // 브랜드 이름을 안 주면 SJ INVEST
-  assert.ok(R.buildHiraLinkSmsMessage({ kind: 'hyphen_auth', url: AUTH_URL }).text.startsWith('[SJ INVEST] '))
   // 문자 종류 규칙
   assert.equal(R.smsTypeFor('짧은 문자'), 'SMS')
   assert.equal(R.smsTypeFor('가'.repeat(61)), 'LMS')
@@ -457,11 +472,11 @@ test('엣지 — 정상 발송: 솔라피 HMAC 인증·본문, 마스킹 응답,
   assert.equal(body.message.to, '01012345678')
   assert.equal(body.message.from, '0212345678', '발신번호는 숫자만')
   assert.equal(body.message.type, 'LMS')
-  assert.ok(body.message.subject.includes('심평원 진료내역 조회'))
+  assert.equal(body.message.subject, '삼성화재금융서비스 | SJ INVEST 진료기록 확인 안내')
+  assert.equal(body.message.text, R.buildHiraAuthGuideText(AUTH_URL), '엣지가 보내는 문자는 확정 문구 그대로')
   assert.ok(body.message.text.includes(AUTH_URL))
-  assert.ok(body.message.text.includes('홍○동님'))
-  assert.ok(!body.message.text.includes('홍길동'))
-  assert.ok(body.message.text.includes('24시간 이내 1회용'))
+  assert.ok(!body.message.text.includes('홍길동') && !body.message.text.includes('홍○동'), '문구에 이름을 넣지 않는다')
+  assert.ok(!body.message.text.includes('24시간') && !body.message.text.includes('상병코드'))
 
   // 로그에는 마스킹된 번호만 — 원문 번호·토큰·고객 이름 없음
   const logged = logs.join('\n')

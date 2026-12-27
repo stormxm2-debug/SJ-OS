@@ -66,17 +66,31 @@ test('고객용 간편인증 링크 형식 — ?hira-auth=1&r=&t= (값은 인코
   assert.notEqual(C.buildHyphenAuthUrl('https://a.test', 'r', 't'), C.buildHyphenAuthUrl('https://a.test', 'r', 't').replace('hira-auth', 'hira-upload'))
 })
 
-test('카톡 안내 문구 — 고객명·브랜드·1번 인증·비용 0원·링크·24시간 1회용 포함', () => {
+test('카톡 안내 문구 — 확정 문구 그대로(삼성화재금융서비스 | SJ INVEST … 보안 페이지 본인 확인) + 링크', () => {
   const url = C.buildHyphenAuthUrl('https://sj-invest.pages.dev', RID, 'tok')
   const text = C.buildHyphenShareText({ customerName: '홍길동', brandName: 'SJ INVEST', url })
-  assert.ok(text.includes('[SJ INVEST] 홍길동님,'))
-  assert.ok(text.includes('1번 인증'))
-  assert.ok(text.includes('비용 0원'))
-  assert.ok(text.includes('상병코드'))
+  assert.equal(
+    text,
+    [
+      '삼성화재금융서비스 | SJ INVEST',
+      '',
+      '원활한 상담을 위해 건강보험심사평가원(심평원)',
+      '진료기록 확인을 요청드립니다.',
+      '',
+      '병원 기록을 바탕으로 누락된 보험금이 있는지',
+      '점검하여 상세히 설명드리겠습니다.',
+      '',
+      '아래 보안 페이지에서 본인 확인을 완료해 주세요.',
+      url
+    ].join('\n')
+  )
   assert.ok(text.includes(url))
-  assert.ok(text.includes('24시간 이내 1회용 링크'))
+  assert.ok(!text.includes('홍길동') && !text.includes('님,'), '확정 문구에는 이름을 넣지 않는다')
+  for (const gone of ['1번 인증', '비용 0원', '상병코드', '24시간 이내 1회용 링크', '카카오톡 [확인]']) {
+    assert.ok(!text.includes(gone), `이전 문구가 남지 않는다: ${gone}`)
+  }
   const anon = C.buildHyphenShareText({ customerName: '', brandName: 'SJ INVEST', url })
-  assert.ok(anon.includes(url) && !anon.includes('님,'))
+  assert.equal(anon, text, '이름이 있든 없든 같은 확정 문구')
 })
 
 test('동의문 — 필수 동의 + 하이픈 제3자 제공 1줄(성명·주민번호·휴대폰) 포함', () => {
