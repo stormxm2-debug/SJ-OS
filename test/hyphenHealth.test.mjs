@@ -675,7 +675,7 @@ test('고객 화면·라우트·패널 소스 불변식 — 3단계·polling 금
   assert.ok(manual.includes('0원 PDF 업로드 링크 만들기 / 복사'), '0원 PDF 업로드 링크 버튼 유지(수동 모드)')
   assert.ok(manual.includes('createHiraUploadLink'))
   assert.ok(manual.includes('buildHiraUploadShareText'))
-  assert.ok(panel.includes('동의 완료 · 간편인증 대기'))
+  assert.ok(panel.includes('인증 대기 중'))
   assert.ok(panel.includes('간편인증 결과 · 상병코드 포함'))
   const up = await readFile(join(root, 'src/renderer/src/services/health-record/healthUploadService.ts'), 'utf8')
   assert.ok(up.includes("'hyphen', 'hyphen-link'"))
