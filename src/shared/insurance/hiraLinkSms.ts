@@ -299,6 +299,19 @@ export function buildSolapiSmsPayload(input: {
 }
 
 /**
+ * 솔라피 HMAC-SHA256 인증 헤더 문자열 — 엣지 함수(WebCrypto)와 PC 워커(node:crypto)가 같은 형식을 쓰도록
+ * 서명 계산은 각자 하고 헤더 조립만 이 함수로 맞춘다. (send-mms·send-claim-fax 와 같은 형식)
+ */
+export function buildSolapiAuthHeader(input: {
+  apiKey: string
+  date: string
+  salt: string
+  signature: string
+}): string {
+  return `HMAC-SHA256 apiKey=${input.apiKey}, date=${input.date}, salt=${input.salt}, signature=${input.signature}`
+}
+
+/**
  * 로그 한 줄에 남겨도 되는 값만 — 전화번호는 끝 4자리만. 링크·토큰·고객 이름은 넣지 않는다.
  */
 export function smsLogMeta(input: { kind: string; toPhone: string; type: string; ok: boolean; code?: string }): Record<string, string | boolean> {

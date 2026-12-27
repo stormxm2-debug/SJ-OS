@@ -46,7 +46,17 @@ export interface QuickSendDeps {
     url: string
     customerName: string
     kind: HiraLinkSmsKind
-  }) => Promise<{ ok: boolean; code?: string; error?: string; missing?: string[]; maskedPhone?: string }>
+  }) => Promise<{
+    ok: boolean
+    code?: string
+    error?: string
+    missing?: string[]
+    maskedPhone?: string
+    /** PC 워커 대기열에 들어감(아직 발송 완료 아님) */
+    queued?: boolean
+    queueId?: string
+    recipientMasked?: string
+  }>
 }
 
 export interface QuickSendInput {
@@ -61,6 +71,9 @@ export interface QuickSendInput {
 
 export interface QuickSendOutcome {
   ok: boolean
+  /** true = PC 워커 대기열에 들어가 발송 중 — 화면은 queueId 로 상태를 확인(폴링)한 뒤 완료/ 오류로 넘긴다. */
+  queued?: boolean
+  queueId?: string
   /** 화면 표시용 — 끝 4자리만 (010-****-5678). 번호 원문은 화면·로그에 남기지 않는다. */
   maskedPhone: string
   /** 링크가 만들어졌으면 수동 모드에서 같은 링크를 재사용한다 */
@@ -106,7 +119,16 @@ export async function quickSendHyphenLink(deps: QuickSendDeps, input: QuickSendI
   }
   const shareText = buildHyphenShareText({ customerName: smsName, brandName: input.brandName, url: link.url })
 
-  let sms: { ok: boolean; code?: string; error?: string; missing?: string[]; maskedPhone?: string }
+  let sms: {
+    ok: boolean
+    code?: string
+    error?: string
+    missing?: string[]
+    maskedPhone?: string
+    queued?: boolean
+    queueId?: string
+    recipientMasked?: string
+  }
   try {
     sms = await deps.sendSms({ toPhone, url: link.url, customerName: smsName, kind: 'hyphen_auth' })
   } catch {
@@ -122,6 +144,19 @@ export async function quickSendHyphenLink(deps: QuickSendDeps, input: QuickSendI
       error: sms.error ?? '문자를 보내지 못했어요. 아래 수동 모드에서 보내 주세요.',
       missing: sms.missing,
       suggestManual: true
+    }
+  }
+  // 발신 IP 거절로 PC 워커 대기열에 들어간 경우 — 아직 '발송 완료'가 아니다.
+  // 화면이 queueId 로 1.5초마다 상태를 확인(최대 18초)한 뒤 완료/오류로 넘긴다.
+  if (sms.queued && sms.queueId) {
+    return {
+      ok: true,
+      queued: true,
+      queueId: sms.queueId,
+      maskedPhone: sms.recipientMasked ?? sms.maskedPhone ?? masked,
+      linkUrl: link.url,
+      shareText,
+      suggestManual: false
     }
   }
   return {

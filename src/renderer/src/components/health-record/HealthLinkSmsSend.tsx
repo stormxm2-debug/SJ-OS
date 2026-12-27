@@ -14,7 +14,8 @@ import {
 } from '@shared/insurance/hiraLinkSms'
 import { BRAND } from '@renderer/brand/brand'
 import { hiraLinkSmsUiReducer, initialHiraLinkSmsUi } from '@renderer/services/health-record/hiraLinkSmsUi'
-import { sendHiraLinkSms } from '@renderer/services/health-record/hiraLinkSmsService'
+import { getSmsOutboxRow, sendHiraLinkSms } from '@renderer/services/health-record/hiraLinkSmsService'
+import { pollSmsOutboxQueue, SMS_QUEUE_WAITING_TEXT, smsQueueTimeoutMessage } from '@renderer/services/health-record/hiraSmsQueuePoll'
 
 /**
  * 건강기록 조회 고객 링크 — 받는 분 휴대폰 번호를 넣고 [⚡ 문자로 바로 발송].
@@ -42,7 +43,7 @@ export default function HealthLinkSmsSend({
 
   const phoneOk = phoneProblem(state.phone) === null
   const maskedNow = phoneOk ? maskPhone(normalizePhone(state.phone)) : ''
-  const sending = state.phase === 'sending'
+  const sending = state.phase === 'sending' || state.phase === 'queued'
   const missingSecrets = state.missing.length > 0 ? state.missing : [...SOLAPI_REQUIRED_SECRETS]
   const fallbackText = buildHiraLinkSmsMessage({ kind, url, customerName, brandName: BRAND.name }).text
   const fallbackHref = phoneOk ? smsHref(state.phone, fallbackText) : ''
@@ -56,6 +57,21 @@ export default function HealthLinkSmsSend({
       customerName: customerName.trim(),
       kind
     })
+    // PC 워커 대기열에 들어간 경우 — 1.5초마다 최대 18초 상태를 읽어 완료/오류로 넘긴다.
+    if (res.ok && res.queued && res.queueId) {
+      const queuedMasked = res.recipientMasked ?? maskedNow
+      dispatch({ type: 'queue', maskedPhone: queuedMasked })
+      const polled = await pollSmsOutboxQueue(res.queueId, { fetchRow: getSmsOutboxRow })
+      if (polled.outcome === 'sent') dispatch({ type: 'done', maskedPhone: polled.recipientMasked ?? queuedMasked })
+      else
+        dispatch({
+          type: 'fail',
+          error: polled.error ?? smsQueueTimeoutMessage(),
+          code: polled.code ?? 'SMS_QUEUE_FAILED',
+          missing: []
+        })
+      return
+    }
     if (res.ok) dispatch({ type: 'done', maskedPhone: res.maskedPhone ?? maskedNow })
     else
       dispatch({
@@ -90,7 +106,7 @@ export default function HealthLinkSmsSend({
           className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#0e1e3a] px-3.5 text-[13.5px] font-extrabold text-white hover:opacity-90 disabled:opacity-60"
         >
           {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <MessageSquareText className="h-4 w-4 text-[#e6c877]" />}
-          {sending ? '보내는 중…' : '⚡ 문자로 바로 발송'}
+          {state.phase === 'queued' ? 'PC 워커로 보내는 중…' : sending ? '보내는 중…' : '⚡ 문자로 바로 발송'}
         </button>
       </div>
 
@@ -120,6 +136,12 @@ export default function HealthLinkSmsSend({
             </button>
           </div>
         </div>
+      ) : null}
+
+      {state.phase === 'queued' ? (
+        <p role="status" data-testid="hira-sms-queued" className="mt-2 rounded-lg bg-[#e0ecff] px-3 py-2 text-[12.5px] font-extrabold text-[#1d4ed8]">
+          {SMS_QUEUE_WAITING_TEXT}
+        </p>
       ) : null}
 
       {state.phase === 'sent' ? (
