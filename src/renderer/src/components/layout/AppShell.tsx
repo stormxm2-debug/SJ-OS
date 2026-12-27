@@ -17,7 +17,6 @@ import { useNavigation } from '@renderer/navigation/NavigationContext'
 import JarvisPanel from '@renderer/components/jarvis/JarvisPanel'
 import JarvisClapListener from '@renderer/components/jarvis/JarvisClapListener'
 import NotificationCenter from '@renderer/components/notifications/NotificationCenter'
-import NotificationPromptBanner from '@renderer/components/notifications/NotificationPromptBanner'
 import MorningBriefing from '@renderer/components/notifications/MorningBriefing'
 import ResolutionLockGate from '@renderer/components/attendance/ResolutionLockGate'
 import FamilyBirthdayGate from '@renderer/components/welfare/FamilyBirthdayGate'
@@ -61,8 +60,6 @@ export default function AppShell(): JSX.Element {
           {/* 모든 창의 화면 폭 통일 — 1920 와이드에서도 좌우로 퍼지지 않고 한눈에 들어오게 1160px 중앙 정렬 */}
           <div className="mx-auto w-full min-w-0 max-w-[1160px]">
           <Fragment key={wakeKey}>
-            {/* 알림 꺼진 기기에 '알림 켜기' 안내 (각자 한 번만 허용하면 됨) */}
-            <NotificationPromptBanner />
             {/* 메뉴 묶음 탭 — 같은 묶음의 다른 화면으로 바로 이동 */}
             <HubTabs />
             <SubTabs />
