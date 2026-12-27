@@ -59,7 +59,6 @@ export default function HiraQuickSendBar({
   const sending = phase === 'sending'
   /** 보내는 중 · PC 워커 대기 중에는 번호 칸과 버튼을 잠근다(중복 발송 방지) */
   const busy = sending || phase === 'queued'
-  const name = customerName.trim()
   const highlightManual = phase === 'error' && Boolean(outcome?.suggestManual)
 
   const changePhone = (v: string): void => {
@@ -144,20 +143,6 @@ export default function HiraQuickSendBar({
           </button>
         </div>
       </div>
-
-      {/* 한 줄 안내 — 이름 없이 번호만으로 보낸다는 점을 분명히 */}
-      <p className="mt-1.5 text-[12px] leading-5 text-[#475569]">
-        {name ? (
-          <>
-            ① 고객 <b className="text-[#0e1e3a]">{name}</b>님 이름으로 발송돼요.
-          </>
-        ) : (
-          <>
-            이름 없이 번호만 넣어도 <b className="text-[#0e1e3a]">고객</b>으로 바로 발송돼요.
-          </>
-        )}{' '}
-        고객이 카톡 <b>확인 1번</b>만 하면 진료내역이 여기로 와요. · 건당 문자 요금 발생
-      </p>
 
       {phase === 'queued' ? (
         <p role="status" data-testid="hira-quick-queued" className="mt-2.5 rounded-lg bg-[#e0ecff] px-3 py-2 text-[12.5px] font-extrabold text-[#1d4ed8]">

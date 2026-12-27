@@ -43,17 +43,19 @@ test('3. PDF·사진 올리기 — 드롭존 한 줄 + 작은 안내 한 줄, �
   assert.ok(panel.includes('id="health-upload-files"'))
 })
 
-test('올린 자료 — 대기 상태는 짧은 배지 하나로, 결과 버튼은 그대로', () => {
-  assert.ok(panel.includes('>인증 대기 중</span>'))
-  assert.ok(panel.includes('>업로드 대기 중</span>'))
-  assert.ok(!panel.includes('고객이 간편인증을 마치면 결과가 여기에 나타납니다'))
-  assert.ok(!panel.includes('고객이 PDF를 올리면 여기에 나타납니다'))
-  assert.ok(!panel.includes('동의 완료 · 간편인증 대기'))
-  assert.ok(!panel.includes('동의 완료 · 업로드 대기'))
-  assert.ok(panel.includes('결과 보기'))
-  assert.ok(panel.includes('분석 완료 · 결과 보기'))
-  assert.ok(panel.includes('간편인증 결과 · 상병코드 포함'))
-  assert.ok(panel.includes('고객 직접 업로드 완료'))
+test('올린 자료 — 1줄 행: 배지 하나(결과 있음·대기·분석 전) + 짧은 날짜 + 열기/분석', async () => {
+  const row = await readFile(join(root, 'src/renderer/src/services/health-record/healthUploadRow.ts'), 'utf8')
+  assert.ok(row.includes("label: '결과 있음'"))
+  assert.ok(row.includes("label: '대기'"))
+  assert.ok(row.includes("label: '분석 전'"))
+  assert.ok(panel.includes('uploadRowBadge(u)'))
+  assert.ok(panel.includes('uploadRowActionLabel(u)'))
+  assert.ok(panel.includes('shortStamp(u.createdAt)'))
+  // 옛 군더더기·중복 칩은 화면에서 사라졌다
+  for (const gone of ['인증 대기 중', '업로드 대기 중', '결과 보기', '분석 완료 · 결과 보기', 'AI로 분석', '간편인증 결과 · 상병코드 포함', '고객 직접 업로드 완료', '동의 접수']) {
+    assert.ok(!panel.includes(gone), `옛 문구 제거: ${gone}`)
+  }
+  assert.ok(!panel.includes('진료 ${u.resultCount ?? 0}건'), '건수 줄은 배지 툴팁으로만')
 })
 
 test('기능 보존 — 발송 바·실시간 동기화·저장/분석/삭제 핸들러는 그대로', () => {
