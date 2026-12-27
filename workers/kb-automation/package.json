@@ -13,7 +13,7 @@
     "dry": "node dist/index.js --once --dry-run",
     "prerecord": "node scripts/build.mjs",
     "record": "node dist/record.js",
-    "test": "node --test ../../test/kbAutomationWorker.test.mjs ../../test/kbAutoRegisterAfterFax.test.mjs ../../test/enfaxFaxQueueWorker.test.mjs"
+    "test": "node --test ../../test/kbAutomationWorker.test.mjs ../../test/kbAutoRegisterAfterFax.test.mjs ../../test/enfaxFaxQueueWorker.test.mjs ../../test/smsRelayQueue.test.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",

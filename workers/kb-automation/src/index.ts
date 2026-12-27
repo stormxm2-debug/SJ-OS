@@ -46,6 +46,13 @@ import {
   type EnfaxQueueItem,
   type EnfaxQueueKind
 } from './enfaxQueueWorker'
+import {
+  runSmsOutboxOnce,
+  smsOutboxRelayConfigFromEnv,
+  SMS_OUTBOX_POLL_INTERVAL_MS,
+  type SmsOutboxGateway,
+  type SmsOutboxRelayConfig
+} from './smsOutboxWorker'
 import { createWorkerLease, type WorkerLease } from './workerLease'
 
 /**
@@ -127,6 +134,8 @@ interface WorkerContext {
   lease: WorkerLease
   /** 엔팩스 팩스 대기열(보험금 청구) — PC 크롬으로 발송 */
   queue: EnfaxQueueGateway
+  /** PC 워커 문자 릴레이(솔라피) — .env 에 SOLAPI_API_KEY·SECRET·SENDER_PHONE 이 모두 있을 때만(없으면 null) */
+  smsRelay?: { cfg: SmsOutboxRelayConfig; gateway: SmsOutboxGateway } | null
   /** 이번 실행에서 돌릴 활성 보험사 + 로드한 flow */
   targets: RunnableInsurer[]
   /** 최종 제출 직전 사람 확인 — 기본은 cmd 창에서 Enter 대기. 테스트에서 바꿔 끼운다. */
@@ -145,6 +154,14 @@ function enfaxQueueGatewayFrom(sj: SjClient): EnfaxQueueGateway {
     downloadFile: (filePath: string): Promise<Uint8Array | null> => sj.downloadEnfaxQueueFile(filePath),
     finish: (id: string, status: EnfaxQueueFinishStatus, resultNote: string): Promise<boolean> =>
       sj.finishEnfaxQueue(id, status, resultNote)
+  }
+}
+
+/** SjClient 의 문자 대기열 함수를 smsOutboxWorker 가 쓰는 입구로 묶는다. */
+function smsOutboxGatewayFrom(sj: SjClient): SmsOutboxGateway {
+  return {
+    claimNext: (workerName: string) => sj.claimNextSmsOutbox(workerName),
+    finish: (input) => sj.finishSmsOutbox(input)
   }
 }
 
@@ -863,6 +880,23 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       logger.error(`[청구 팩스 대기열] 처리 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
     }
   }
+
+  // PC 워커 문자 릴레이 (sms_outbox_queue) — .env 에 솔라피 키 3개가 모두 있을 때만.
+  // 상주 모드에서는 이 함수와 별개로 3초 타이머가 가볍게 대기열을 확인한다.
+  if (ctx.smsRelay) {
+    try {
+      const r = await runSmsOutboxOnce({ cfg: ctx.smsRelay.cfg, gateway: ctx.smsRelay.gateway, logger })
+      if (r.error) hadError = true
+      if (r.claimed > 0) {
+        logger.info(
+          `[문자 릴레이] ${r.claimed}건 처리 — 발송 완료 ${r.sent} · 실패 ${r.failed}${r.retried ? ` · 재시도 ${r.retried}` : ''}`
+        )
+      }
+    } catch (e) {
+      hadError = true
+      logger.error(`[문자 릴레이] 처리 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
+    }
+  }
   return hadError ? 1 : 0
 }
 
@@ -996,6 +1030,21 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     logger
   })
   const queue = enfaxQueueGatewayFrom(connected.sj)
+  // PC 워커 문자 릴레이 — .env 의 솔라피 키 3개가 모두 있을 때만 ON. 없으면 안내 한 줄만 남기고 건너뛴다.
+  const smsRelayCfg = smsOutboxRelayConfigFromEnv(process.env, cfg.workerName)
+  let smsRelay: WorkerContext['smsRelay'] = null
+  if (smsRelayCfg) {
+    logger.secret(smsRelayCfg.apiKey, '[솔라피 API 키]')
+    logger.secret(smsRelayCfg.apiSecret, '[솔라피 API 시크릿]')
+    smsRelay = { cfg: smsRelayCfg, gateway: smsOutboxGatewayFrom(connected.sj) }
+    logger.info(
+      `[문자 릴레이] ON — ${Math.round(SMS_OUTBOX_POLL_INTERVAL_MS / 1000)}초마다 sms_outbox_queue 를 확인해 이 계정으로 올라온 문자를 솔라피로 보냅니다 (발신번호 설정됨 · 키 설정됨).`
+    )
+  } else {
+    logger.info(
+      '[문자 릴레이] OFF — workers/kb-automation/.env 에 SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER_PHONE 이 모두 있어야 동작합니다. 없어도 다른 기능은 그대로 돕니다.'
+    )
+  }
   // 팩스 접수 뒤 자동 고객등록 재시도 상태 — 로컬 JSON 파일(gitignore)에 저장해 껐다 켜도 이어서 센다.
   const autoRegister = createAutoRegisterTracker({
     statePath: cfg.autoRegisterStatePath ?? null,
@@ -1003,7 +1052,7 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     maxWaitMin: cfg.autoRegisterMaxWaitMin,
     onWarn: (m) => logger.warn(m)
   })
-  return { ctx: { cfg, logger, sj: connected.sj, lease, queue, targets, autoRegister }, args, codes: null }
+  return { ctx: { cfg, logger, sj: connected.sj, lease, queue, smsRelay, targets, autoRegister }, args, codes: null }
 }
 
 async function main(): Promise<void> {
@@ -1048,6 +1097,32 @@ async function main(): Promise<void> {
   }
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => onStop(signal))
 
+  // PC 워커 문자 릴레이 — 상주 모드에서 3초마다 가볍게 대기열을 확인한다.
+  // (고객등록 자동화가 브라우저를 몇 분씩 잡고 있어도 문자는 바로 나가도록 별도 타이머로 돈다.)
+  let relayTimer: ReturnType<typeof setInterval> | null = null
+  let relayBusy = false
+  if (args.mode === 'watch' && ctx.smsRelay) {
+    const relay = ctx.smsRelay
+    relayTimer = setInterval(() => {
+      if (stopping || relayBusy) return
+      relayBusy = true
+      void runSmsOutboxOnce({ cfg: relay.cfg, gateway: relay.gateway, logger })
+        .then((r) => {
+          if (r.claimed > 0) {
+            logger.info(
+              `[문자 릴레이] ${r.claimed}건 처리 — 발송 완료 ${r.sent} · 실패 ${r.failed}${r.retried ? ` · 재시도 ${r.retried}` : ''}`
+            )
+          }
+        })
+        .catch((e) => {
+          logger.error(`[문자 릴레이] 처리 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
+        })
+        .finally(() => {
+          relayBusy = false
+        })
+    }, SMS_OUTBOX_POLL_INTERVAL_MS)
+  }
+
   try {
     if (args.mode === 'once') {
       while (!stopping && !(await lease.myTurn())) {
@@ -1069,6 +1144,7 @@ async function main(): Promise<void> {
       await pause(ctx.cfg.pollIntervalMs)
     }
   } finally {
+    if (relayTimer) clearInterval(relayTimer)
     await lease.release()
   }
 }

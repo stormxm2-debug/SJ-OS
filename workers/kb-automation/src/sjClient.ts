@@ -24,6 +24,11 @@ import {
   type EnfaxQueueItem,
   type EnfaxQueueKind
 } from './enfaxQueueWorker'
+import {
+  mapSmsOutboxRow,
+  type SmsOutboxFinishInput,
+  type SmsOutboxItem
+} from './smsOutboxWorker'
 import { workerSlotKey, type WorkerSlotRow } from './workerLease'
 
 /**
@@ -844,6 +849,50 @@ export function createSjClient(deps: SjClientDeps) {
           throw new Error('이 SJ 계정은 엔팩스 대기열 상태를 바꿀 권한이 없습니다(요청한 본인 또는 대표·관리자·총무 계정 필요)')
         }
         throw new Error(`엔팩스 대기열 상태 저장 실패: ${error.message ?? '알 수 없는 오류'}`)
+      }
+      const rows = Array.isArray(data) ? data : data ? [data] : []
+      return rows.length > 0
+    },
+
+    // ── PC 워커 문자 릴레이 대기열 (sms_outbox_queue) — 엣지가 넘긴 문자를 대신 보낸다 ──────────
+    /** pending 1건을 원자적으로 sending 선점(DB 함수 claim_next_sms_outbox). 없으면 null. */
+    async claimNextSmsOutbox(workerName: string): Promise<SmsOutboxItem | null> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      if (typeof client.rpc !== 'function') throw new Error('Supabase rpc 를 사용할 수 없습니다.')
+      const { data, error } = await client.rpc('claim_next_sms_outbox', {
+        p_worker: String(workerName ?? '').trim() || 'worker'
+      })
+      if (error) {
+        const code = String(error.code ?? '')
+        if (code === '42501') {
+          throw new Error('이 SJ 계정은 문자 대기열을 가져갈 권한이 없습니다(재직 직원 계정으로 로그인 필요)')
+        }
+        if (code === '42P01' || code === 'PGRST202' || /claim_next_sms_outbox|could not find the function/i.test(String(error.message ?? ''))) {
+          throw new Error('문자 대기열 함수가 없습니다 — 20261227_sms_outbox_queue.sql 을 먼저 실행해 주세요.')
+        }
+        throw new Error(`문자 대기열 선점 실패: ${error.message ?? '알 수 없는 오류'}`)
+      }
+      const row = Array.isArray(data) ? data[0] : data
+      return row ? mapSmsOutboxRow(row as Record<string, unknown>) : null
+    },
+
+    /** sending 행을 sent/failed 로 마감(DB 함수 finish_sms_outbox — 원문 번호 NULL + sent 면 사용량 원장 1행). */
+    async finishSmsOutbox(input: SmsOutboxFinishInput): Promise<boolean> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      if (typeof client.rpc !== 'function') throw new Error('Supabase rpc 를 사용할 수 없습니다.')
+      const { data, error } = await client.rpc('finish_sms_outbox', {
+        p_id: input.id,
+        p_status: input.status,
+        p_provider_message_id: input.providerMessageId ? String(input.providerMessageId).slice(0, 128) : null,
+        p_error_message: input.errorMessage ? String(input.errorMessage).slice(0, 300) : null,
+        p_sms_unit_cost: input.smsUnitCost ?? 20,
+        p_lms_unit_cost: input.lmsUnitCost ?? 50
+      })
+      if (error) {
+        if (String(error.code ?? '') === '42501') {
+          throw new Error('이 SJ 계정은 문자 대기열 상태를 바꿀 권한이 없습니다.')
+        }
+        throw new Error(`문자 대기열 상태 저장 실패: ${error.message ?? '알 수 없는 오류'}`)
       }
       const rows = Array.isArray(data) ? data : data ? [data] : []
       return rows.length > 0

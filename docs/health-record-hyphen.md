@@ -183,3 +183,16 @@ supabase functions deploy hyphen-health-public --no-verify-jwt
   - RLS: 재직 직원은 자기 행만 SELECT, 대표·관리자·총무는 전 직원 SELECT. 클라이언트 INSERT/UPDATE/DELETE 없음(service_role 만).
   - 화면: **관리 → 문자 사용량**(`sms-usage`) — 월 선택(YYYY-MM, 기본 현재 한국 시간 달) · KPI(총 발송 건수·SMS·LMS·예상 총 비용) · 회원별 표(이름·SMS 건수·LMS 건수·합계 건수·예상 금액(원)·마지막 발송일) · 각주. 직원은 `건강기록 조회` 맨 위 **이번 달 내 문자 사용량** 한 줄(본인 행만). 공용 규칙 `src/shared/insurance/smsUsage.ts`.
 - 배포: main 병합 시 자동(`.github/workflows/supabase-deploy.yml`, JWT 검사 켜짐). 새 SQL `20261227_staff_sms_usage_logs.sql` 은 자동 실행에서 빠지므로 대표가 Supabase SQL 편집기에서 1회 실행한다.
+
+### 7-1. PC 워커 경유 솔라피 문자 릴레이 (`sms_outbox_queue`)
+
+솔라피 SMS API 키는 발신 IP 화이트리스트를 요구한다. Supabase Edge Function 의 egress IP 가 바뀌면 솔라피가 **`허용되지 않은 IP`**(`NotAllowedIP`) 로 거절하는데, 그때 24시간 켜진 집/사무실 PC 워커(이미 화이트리스트 IP)가 대신 보낸다.
+
+- **흐름**: 엣지 함수 `send-hira-link-sms` 는 ① 솔라피가 IP 거절을 주거나 ② `SOLAPI_RELAY_MODE=worker` 이면 `public.sms_outbox_queue` 에 `pending` 1행을 넣고 **HTTP 202 `{ ok:true, queued:true, queueId, recipientMasked }`** 를 돌려준다. 화면(`HiraQuickSendBar` · `HealthLinkSmsSend`)은 **`📡 PC 워커로 문자 보내는 중… (잠시만요)`** 를 보여 주고 **1.5초마다 최대 18초** 그 행의 status 를 읽는다 — `sent` 면 `✅ 010-****-5678로 발송 완료!`, `failed`/만료/시간 초과면 솔직한 오류와 함께 **[수동 모드] 자동 펼침**(이미 만든 같은 링크 재사용, 중복 링크 없음).
+- **PC 워커** (`workers/kb-automation/src/smsOutboxWorker.ts`): 상주 모드(`--watch`)에서 **3초마다** `claim_next_sms_outbox()` 로 1건을 원자적으로 선점(`FOR UPDATE SKIP LOCKED` — 두 워커가 같은 문자를 두 번 보내지 않음) → 솔라피로 보내고 `finish_sms_outbox()` 로 마감. `workers/kb-automation/.env` 에 `SOLAPI_API_KEY` · `SOLAPI_API_SECRET` · `SOLAPI_SENDER_PHONE` 3개가 **모두 있을 때만** 동작하고, 없으면 시작할 때 안내 한 줄만 남기고 건너뛴다.
+- **개인정보**: 원문 번호(`recipient_to`)는 `pending`·`sending` 동안만 보관하고 `sent`·`failed`·`expired` 가 되는 순간 **NULL 로 지운다**(DB CHECK `sms_outbox_queue_scrub_check` 강제). 화면·로그·`error_message` 에는 `recipient_masked`(010-****-5678) 만.
+- **사용량 원장**: 대기열로 넘긴 건은 엣지가 `staff_sms_usage_logs` 를 쓰지 않고, PC 워커의 `finish_sms_outbox(..., 'sent', ...)` 가 **같은 트랜잭션에서 정확히 1행**을 남긴다(재마감 0행 = 중복 집계 없음).
+- **오류 처리**: 일시적 네트워크 오류(fetch 예외)만 1초 뒤 1회 재시도, IP 차단·키/발신번호·수신번호 오류·5xx 등 솔라피 응답 오류는 바로 `failed`.
+- **SQL·권한**: `supabase/migrations/20261227_sms_outbox_queue.sql`(main 병합 시 자동 실행 · 멱등). 재직 직원은 자기 행만 SELECT(RLS), 쓰기는 `service_role`(엣지 insert)과 `SECURITY DEFINER` 함수(`claim_next_sms_outbox` · `finish_sms_outbox`)로만 — 로그인한 재직 직원은 자기 계정 행만 선점·마감한다(PC 워커는 그 직원 계정으로 로그인해 돈다). 10분(`expires_at`)이 지나면 다음 claim 때 `expired` 로 닫고 원문 번호를 지운다.
+- **설정(1회)**: 세종님 PC `C:\SJ-OS\workers\kb-automation\.env` 에 위 3개 솔라피 값을 넣고 워커를 재시작한다. (선택) Supabase Edge Function 시크릿 `SOLAPI_RELAY_MODE=worker` 를 넣으면 IP 거절을 기다리지 않고 처음부터 항상 PC 워커로 보낸다.
+- **테스트**: `test/smsOutboxQueueSql.test.mjs`(PGlite — RLS · SKIP LOCKED 선점 · 만료/원문 삭제 · `finish` 원문 NULL + 원장 1행), `test/smsRelayQueue.test.mjs`(엣지 IP 거절 202 · 릴레이 모드 · 워커 claim/send/scrub/usage-log · 화면 폴링 queued→sent/failed/timeout). 실제 SMS 는 테스트에서 보내지 않는다.

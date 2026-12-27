@@ -7,8 +7,13 @@ import {
 } from '@shared/insurance/hiraLinkSms'
 import { BRAND, brandSiteUrl } from '@renderer/brand/brand'
 import { createHyphenHealthLink } from '@renderer/services/health-record/hyphenHealthService'
-import { sendHiraLinkSms } from '@renderer/services/health-record/hiraLinkSmsService'
+import { getSmsOutboxRow, sendHiraLinkSms } from '@renderer/services/health-record/hiraLinkSmsService'
 import { quickSendHyphenLink, type QuickSendOutcome } from '@renderer/services/health-record/hiraQuickSend'
+import {
+  applySmsPollToOutcome,
+  pollSmsOutboxQueue,
+  SMS_QUEUE_WAITING_TEXT
+} from '@renderer/services/health-record/hiraSmsQueuePoll'
 import type { UploadKind } from '@renderer/services/health-record/healthUploadService'
 import HiraManualModePanel from '@renderer/components/health-record/HiraManualModePanel'
 
@@ -20,6 +25,9 @@ import HiraManualModePanel from '@renderer/components/health-record/HiraManualMo
  * - ①에서 고른 고객이 있으면 그 이름·번호(customerPhone)가 자동으로 쓰인다.
  *   이름을 비워 두고 번호만 넣어도 링크 행에는 '고객'으로 저장되고 바로 발송된다.
  * - 한 번 누르면 하이픈 간편인증 링크 발급 + 솔라피 문자(LMS) 발송을 한 번에 한다.
+ * - 솔라피가 발신 IP 를 거절하면 엣지가 PC 워커 대기열에 넣고 202 { queued:true, queueId } 를 돌려준다.
+ *   그동안은 📡 PC 워커로 문자 보내는 중… (잠시만요) → 1.5초마다 최대 18초 상태를 읽어
+ *   sent 면 완료, failed/시간 초과면 솔직한 오류 + [수동 모드] 자동 펼침(같은 링크 그대로 재사용).
  * - 실패(솔라피 오류·링크 발급 실패)하면 바로 아래 [수동 모드]가 펼쳐져
  *   카톡 문구 복사 · 문자 앱으로 열기(sms:) · 0원 PDF 업로드 링크를 1탭으로 쓸 수 있다.
  * - 화면에는 가린 번호(010-****-5678)만 보여 주고, 번호 원문은 로그로 남기지 않는다.
@@ -39,7 +47,7 @@ export default function HiraQuickSendBar({
   kind: UploadKind
 }): JSX.Element {
   const [phone, setPhone] = useState(() => formatPhoneInput(customerPhone))
-  const [phase, setPhase] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
+  const [phase, setPhase] = useState<'idle' | 'sending' | 'queued' | 'sent' | 'error'>('idle')
   const [outcome, setOutcome] = useState<QuickSendOutcome | null>(null)
   const [manualOpen, setManualOpen] = useState(false)
 
@@ -49,11 +57,13 @@ export default function HiraQuickSendBar({
   }, [customerPhone])
 
   const sending = phase === 'sending'
+  /** 보내는 중 · PC 워커 대기 중에는 번호 칸과 버튼을 잠근다(중복 발송 방지) */
+  const busy = sending || phase === 'queued'
   const name = customerName.trim()
   const highlightManual = phase === 'error' && Boolean(outcome?.suggestManual)
 
   const changePhone = (v: string): void => {
-    if (sending) return
+    if (busy) return
     setPhone(formatPhoneInput(v))
     if (phase !== 'idle') {
       setPhase('idle')
@@ -62,7 +72,7 @@ export default function HiraQuickSendBar({
   }
 
   const send = async (): Promise<void> => {
-    if (sending) return
+    if (busy) return
     setPhase('sending')
     setOutcome(null)
     const origin = brandSiteUrl(BRAND, typeof window !== 'undefined' ? window.location.origin : '')
@@ -70,6 +80,17 @@ export default function HiraQuickSendBar({
       { createLink: createHyphenHealthLink, sendSms: sendHiraLinkSms },
       { phone, customerName, customerId: customerId || undefined, appOrigin: origin, brandName: BRAND.name }
     )
+    // PC 워커 대기열에 들어간 경우 — 1.5초마다 최대 18초 상태를 읽어 완료/오류로 넘긴다.
+    if (out.ok && out.queued && out.queueId) {
+      setOutcome(out)
+      setPhase('queued')
+      const polled = await pollSmsOutboxQueue(out.queueId, { fetchRow: getSmsOutboxRow })
+      const finalOut = applySmsPollToOutcome(out, polled)
+      setOutcome(finalOut)
+      setPhase(finalOut.ok ? 'sent' : 'error')
+      if (finalOut.suggestManual) setManualOpen(true)
+      return
+    }
     setOutcome(out)
     setPhase(out.ok ? 'sent' : 'error')
     if (out.suggestManual) setManualOpen(true)
@@ -91,7 +112,7 @@ export default function HiraQuickSendBar({
             inputMode="numeric"
             autoComplete="off"
             placeholder="010-0000-0000"
-            disabled={sending}
+            disabled={busy}
             className="min-h-[46px] w-full rounded-xl border border-[#cbd5e1] bg-white py-2.5 pl-9 pr-3 text-[16px] font-extrabold tracking-tight text-[#0e1e3a] placeholder:font-normal placeholder:text-[#94a3b8] outline-none focus:border-[#2272eb] disabled:opacity-60"
           />
         </div>
@@ -100,11 +121,11 @@ export default function HiraQuickSendBar({
             id="hira-quick-send-btn"
             type="button"
             onClick={() => void send()}
-            disabled={sending}
+            disabled={busy}
             className="inline-flex min-h-[46px] flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-[#0e1e3a] px-3.5 text-[14.5px] font-black text-white transition hover:opacity-90 disabled:opacity-60 sm:flex-none"
           >
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            {sending ? '보내는 중…' : '⚡ 문자로 바로 보내기'}
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            {phase === 'queued' ? 'PC 워커로 보내는 중…' : sending ? '보내는 중…' : '⚡ 문자로 바로 보내기'}
           </button>
           <button
             id="hira-manual-toggle"
@@ -137,6 +158,12 @@ export default function HiraQuickSendBar({
         )}{' '}
         고객이 카톡 <b>확인 1번</b>만 하면 진료내역이 여기로 와요. · 건당 문자 요금 발생
       </p>
+
+      {phase === 'queued' ? (
+        <p role="status" data-testid="hira-quick-queued" className="mt-2.5 rounded-lg bg-[#e0ecff] px-3 py-2 text-[12.5px] font-extrabold text-[#1d4ed8]">
+          {SMS_QUEUE_WAITING_TEXT}
+        </p>
+      ) : null}
 
       {phase === 'sent' && outcome ? (
         <p role="status" data-testid="hira-quick-sent" className="mt-2.5 rounded-lg bg-[#d1fae5] px-3 py-2 text-[12.5px] font-extrabold text-[#065f46]">
