@@ -34,10 +34,14 @@ import {
   AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN,
   autoRegisterDoneMemo,
   autoRegisterExhaustedMemo,
+  autoRegisterOtpRetryMemo,
   autoRegisterPendingMemo,
+  autoRegisterUnconfirmedMemo,
   createAutoRegisterTracker,
   formatHHmm,
   isConsentPendingFailure,
+  isOtpTimeoutFailure,
+  isSubmitUnconfirmedFailure,
   type AutoRegisterTracker
 } from './autoRegister'
 import {
@@ -232,7 +236,10 @@ export type ProcessOutcome =
   | { kind: 'done'; rowDone?: boolean }
   | { kind: 'consent_faxed' }
   | { kind: 'pending_consent'; message: string }
-  | { kind: 'failed'; message: string }
+  /** 인증번호가 늦어 이번 시도만 못 함 — 자동 고객등록은 백오프로 다시 시도한다 */
+  | { kind: 'otp_timeout'; message: string }
+  /** submitUnconfirmed: 최종 제출은 눌렀지만 완료를 확인하지 못함(이미 등록됐을 수 있음) */
+  | { kind: 'failed'; message: string; submitUnconfirmed?: boolean }
   | { kind: 'skipped'; reason: string }
 
 export interface ProcessRegistrationOptions {
@@ -614,6 +621,11 @@ async function processRegistration(
       writeSummary(summary)
       return { kind: 'pending_consent', message: msg }
     }
+    if (autoRegister && isOtpTimeoutFailure(e)) {
+      logger.warn(`[${insurer.name}] ${msg} — 고객등록 화면에 들어가기 전이라 자동으로 다시 시도합니다.`)
+      writeSummary(summary)
+      return { kind: 'otp_timeout', message: msg }
+    }
     logger.error(`[${insurer.name}] 처리 실패: ${msg}`)
     if (!cfg.dryRun && !autoRegister) {
       await sj
@@ -621,7 +633,7 @@ async function processRegistration(
         .catch(() => undefined)
     }
     writeSummary(summary)
-    return { kind: 'failed', message: msg }
+    return { kind: 'failed', message: msg, submitUnconfirmed: isSubmitUnconfirmedFailure(e) }
   }
 }
 
@@ -631,7 +643,7 @@ type AutoRegisterRowResult = 'ok' | 'lease_lost'
  * 팩스 접수(승인 대기) 요청 1건 — 원패스 자동 고객등록 스케줄러 처리.
  *   · decide  : 지금 시도할지 · 다음 확인 시각까지 기다릴지 · 자동 재시도를 종료할지
  *   · 시도    : processRegistration(autoRegister=true) — registerOnly 흐름만 탄다(동의서 PDF·팩스 발송 없음 → 팩스 재발송 0)
- *   · 결과    : 완료 → 상태 done · 승인 대기 → 백오프로 다음 확인 · 되돌릴 수 없는 오류 → 중단 + 수동 재시도 안내 메모
+ *   · 결과    : 완료 → 상태 done · 승인 대기·인증번호 지연 → 백오프로 다음 확인 · 되돌릴 수 없는 오류 → 중단 + 수동 재시도 안내 메모
  * 사용자가 [KB 승인됨 · 고객등록 진행] 을 누른 수동 요청(register_requested_at)은 백오프를 건너뛰고 바로 시도한다.
  */
 async function handleAutoRegisterRow(args: {
@@ -714,7 +726,8 @@ async function handleAutoRegisterRow(args: {
       logger.info(`[${insurer.name}] 원패스 자동 고객등록 완료 — 등록ID ${reg.id} · 시도 ${decision.attempt}회차`)
       return 'ok'
     }
-    if (outcome.kind === 'pending_consent') {
+    if (outcome.kind === 'pending_consent' || outcome.kind === 'otp_timeout') {
+      const otpLate = outcome.kind === 'otp_timeout'
       const entry = tracker.record(key, {
         outcome: 'pending',
         manual,
@@ -726,12 +739,13 @@ async function handleAutoRegisterRow(args: {
       if (entry?.exhaustedAt) {
         await saveNote(autoRegisterExhaustedMemo(tag))
         logger.warn(
-          `[${insurer.name}] KB 동의 승인 대기 최대 시간(${tracker.maxWaitMin}분) 만료 — 자동 재시도를 멈춥니다. (등록ID ${reg.id})`
+          `[${insurer.name}] ${otpLate ? '인증번호 재시도' : 'KB 동의 승인 대기'} 최대 시간(${tracker.maxWaitMin}분) 만료 — 자동 재시도를 멈춥니다. (등록ID ${reg.id})`
         )
       } else if (entry?.nextAttemptAt) {
-        const memo = autoRegisterPendingMemo({ attempts: entry.attempts, nextAt: entry.nextAttemptAt, tag })
+        const memoInput = { attempts: entry.attempts, nextAt: entry.nextAttemptAt, tag }
+        const memo = otpLate ? autoRegisterOtpRetryMemo(memoInput) : autoRegisterPendingMemo(memoInput)
         await saveNote(memo)
-        logger.info(`[${insurer.name}] KB 동의 승인 아직 전 — ${memo} (등록ID ${reg.id})`)
+        logger.info(`[${insurer.name}] ${otpLate ? '인증번호 지연' : 'KB 동의 승인 아직 전'} — ${memo} (등록ID ${reg.id})`)
       }
       return 'ok'
     }
@@ -760,7 +774,8 @@ async function handleAutoRegisterRow(args: {
       consentFaxedAt,
       now: now()
     })
-    await saveNote(autoRegisterExhaustedMemo(tag))
+    const unconfirmed = outcome.kind === 'failed' && outcome.submitUnconfirmed === true
+    await saveNote(unconfirmed ? autoRegisterUnconfirmedMemo(tag) : autoRegisterExhaustedMemo(tag))
     logger.warn(
       `[${insurer.name}] 자동 고객등록 중단 — ${maskSensitive(failureDetail)} · 자동 재시도를 멈추고 수동 재시도 안내 메모를 남겼습니다. (등록ID ${reg.id})`
     )
@@ -836,7 +851,10 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       }
 
       // 팩스 승인 뒤 [고객등록 진행] 이 눌린 요청(register_requested_at)은 앞서 동의서 단계를 처리했어도 다시 집는다.
-      const ck = compositeKey(insurer.key, reg.id, reg.registerRequestedAt ? 'register' : 'consent')
+      // 서명을 새로 받으면(signedAt 이 바뀌면) 워커를 껐다 켜지 않아도 새 서명으로 다시 처리한다. 같은 서명은 한 번만 처리한다.
+      const ck =
+        compositeKey(insurer.key, reg.id, reg.registerRequestedAt ? 'register' : 'consent') +
+        (lookup.status === 'ok' ? `:${lookup.consent.signedAt}` : '')
       if (seen.has(ck)) continue
       // consent_faxed_at 이 있어도 register_requested_at 이 있으면 'register_only' 로 진행한다.
       // (없으면 'faxed' 로 보류 · registerOnly 실행 중에는 서명만 받은 요청('ok')도 보류)

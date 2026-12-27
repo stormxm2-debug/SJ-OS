@@ -12,6 +12,8 @@
  *  7) DRY_RUN=true → 예정 로그만, KB 포털·상태·메모 아무것도 건드리지 않음
  *  8) 승인 대기 감지 — 알림창 문구(dialog)·화면 요소(autoRegister.pendingSelector)
  *  9) 재시도 상태 파일 저장 · 재시작 이어서 세기 · 깨진 파일에 안전
+ * 10) 제출 뒤 KB 안내 상자 문구 확인 — 승인 전 거절·모르는 문구를 완료로 표시하지 않음
+ * 11) 인증번호 지연은 중단하지 않고 다시 시도 · 다시 서명하면 워커 재시작 없이 다시 처리
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -86,6 +88,9 @@ const {
   autoRegisterDoneMemo,
   autoRegisterPendingMemo,
   autoRegisterExhaustedMemo,
+  autoRegisterOtpRetryMemo,
+  autoRegisterUnconfirmedMemo,
+  classifySubmitMessage,
   formatHHmm,
   isConsentPendingMessage,
   isConsentPendingFailure,
@@ -223,7 +228,9 @@ function installFakeKbChrome(opts = {}) {
         fill: async (value) => {
           fillLog.push([selector, value])
         },
-        innerText: async () => opts.innerText?.(selector) ?? ''
+        innerText: async () => opts.innerText?.(selector) ?? '',
+        // 안내 상자 문구 읽기(readKbMessage) — 상자 [확인] 버튼 기준으로 문구를 돌려준다
+        evaluate: async () => opts.boxText?.(selector) ?? ''
       }
       loc.first = () => loc
       return loc
@@ -269,7 +276,7 @@ function createFakeSj(opts = {}) {
     fetchPreConsent: async (reg) => (typeof opts.lookup === 'function' ? opts.lookup(reg) : opts.lookup),
     waitForFreshOtp: async () => {
       calls.waitForFreshOtp += 1
-      return { code: '123456' }
+      return opts.otp ? opts.otp(calls.waitForFreshOtp) : { code: '123456' }
     },
     sendConsentFaxSolapi: async (input) => {
       calls.sendConsentFaxSolapi.push(input)
@@ -1137,4 +1144,200 @@ test('CLI 인자 — --once / --register-only 파싱은 그대로이고, 수동 
   await runOnce(ctx, new Set(), new Map())
   assert.equal(fake.launches.length, 1)
   assert.match(calls.markRegistrationDone[0].note, /동의서 팩스 승인 후 고객등록만 진행\(registerOnly\)/)
+})
+
+// ═══════════════════════════════════════════════════════════════════
+// 10) 제출 뒤 KB 안내 상자 — 완료 안내를 본 경우에만 완료로 표시한다
+// ═══════════════════════════════════════════════════════════════════
+
+/**
+ * 안내 상자(#submitConfirm)를 [저장]을 누른 뒤에 차례로 띄우는 가짜 KB.
+ * 상자의 [확인]을 누르면 다음 문구로 넘어간다. 완료 표시(successWait)는 설정하지 않는다.
+ */
+async function runWithBoxes(boxes, { runs = 1, successWait, doneVisible = false } = {}) {
+  const w = await freshWorkDir('kb-box-')
+  const t0 = todayAt()
+  let queue = []
+  const fake = installFakeKbChrome({
+    visible: (sel) => (sel === '#submitConfirm' ? queue.length > 0 : sel === '#doneMsg' ? doneVisible : true),
+    boxText: (sel) => (sel === '#submitConfirm' ? queue[0] ?? '' : ''),
+    onClick: (sel) => {
+      if (sel === '#submitBtn') queue = [...boxes]
+      if (sel === '#submitConfirm') queue.shift()
+    }
+  })
+  const reg = baseReg({ consentFaxedAt: t0.toISOString() })
+  const { sj, calls } = createFakeSj({ regs: () => [reg], lookup: { status: 'faxed', faxedAt: t0.toISOString() } })
+  const submit = { click: '#submitBtn', confirm: '#submitConfirm', timeoutMs: 50, ...(successWait ? { successWait } : {}) }
+  let nowMs = t0.getTime() + 1000
+  const ctx = makeCtx({
+    cfg: kbWorkerCfg({ autoRegisterStatePath: w.statePath, downloadDir: w.downloadDir, outDir: w.outDir, logDir: w.logDir }),
+    sj,
+    targets: makeTargets({ ...KB_FULL_FLOW, submit }),
+    now: () => new Date(nowMs)
+  })
+  const seen = new Set()
+  const held = new Map()
+  for (let i = 0; i < runs; i += 1) {
+    await runOnce(ctx, seen, held)
+    nowMs += 600_000
+  }
+  return { fake, calls, notes: calls.markRegistrationNote.map((n) => n.note), log: ctx.logger.lines.join('\n') }
+}
+
+test('제출 뒤 KB 가 승인 전이라고 거절하면 완료로 표시하지 않고 승인 대기로 다시 본다', async () => {
+  const r = await runWithBoxes(['동의서 승인 후 고객등록이 가능합니다.'])
+  assert.equal(r.calls.markRegistrationDone.length, 0, '거절인데 완료로 표시하면 안 된다')
+  assert.equal(r.notes.length, 1)
+  assert.match(r.notes[0], /동의 승인 대기 중 \(재시도 1회/)
+  assert.equal(r.calls.sendConsentFaxSolapi.length, 0)
+})
+
+test('저장 확인 질문 뒤에 승인 전 거절이 떠도, 완료 표시(successWait)를 설정했어도 승인 대기로 끝낸다', async () => {
+  const afterQuestion = await runWithBoxes(['저장하시겠습니까?', '승인 대기 중인 고객입니다.'])
+  assert.equal(afterQuestion.calls.markRegistrationDone.length, 0)
+  assert.match(afterQuestion.notes[0], /동의 승인 대기 중/)
+
+  const withWait = await runWithBoxes(['동의서 승인 후 고객등록이 가능합니다.'], { successWait: '#doneMsg' })
+  assert.equal(withWait.calls.markRegistrationDone.length, 0)
+  assert.match(withWait.notes[0], /동의 승인 대기 중/)
+})
+
+test('완료 안내 문구가 뜨면 완료 표시(successWait) 설정이 없어도 완료로 처리한다', async () => {
+  for (const boxes of [['등록 완료되었습니다.'], ['저장하시겠습니까?', '정상적으로 저장되었습니다.']]) {
+    const r = await runWithBoxes(boxes)
+    assert.equal(r.calls.markRegistrationDone.length, 1, boxes.join(' → '))
+    assert.deepEqual(r.notes, [])
+  }
+})
+
+test('완료 안내를 못 보면 완료로 표시하지 않고, 자동으로 다시 제출하지도 않는다', async () => {
+  for (const boxes of [[], ['주민등록번호를 확인해 주세요.'], ['이미 등록된 고객입니다.']]) {
+    const r = await runWithBoxes(boxes, { runs: 3 })
+    const label = boxes.join(' → ') || '안내 없음'
+    assert.equal(r.calls.markRegistrationDone.length, 0, label)
+    assert.equal(r.fake.clickLog.filter((s) => s === '#submitBtn').length, 1, `${label} — 저장은 한 번만 누른다`)
+    assert.deepEqual(r.notes, [autoRegisterUnconfirmedMemo('KB')], label)
+    assert.match(r.log, /완료 안내를 확인하지 못했습니다/)
+  }
+})
+
+test('제출 뒤 안내 문구 분류 — 분명한 완료 문구만 success', () => {
+  const cases = {
+    success: ['등록 완료되었습니다.', '고객등록이 완료되었습니다', '저장되었습니다.', '정상 처리되었습니다', '등록을 완료하였습니다', '저장 완료'],
+    question: ['저장하시겠습니까?', '이미 등록된 고객입니다. 계속하시겠습니까?', '등록 완료하시겠습니까'],
+    pending: ['동의서 승인 후 고객등록이 가능합니다', '승인 대기 중입니다'],
+    other: [
+      '',
+      '등록되지 않았습니다',
+      '등록이 완료되지 않았습니다',
+      '저장에 실패했습니다',
+      '이미 등록되었습니다',
+      '오류가 접수되었습니다',
+      '필수 항목을 입력해 주세요',
+      '저장 완료 후 진행 가능합니다'
+    ]
+  }
+  for (const [kind, texts] of Object.entries(cases)) {
+    for (const t of texts) assert.equal(classifySubmitMessage(t), kind, t || '(빈 문구)')
+  }
+})
+
+// ═══════════════════════════════════════════════════════════════════
+// 11) 인증번호 지연 · 다시 서명
+// ═══════════════════════════════════════════════════════════════════
+
+test('인증번호가 한 번 늦어도 자동 고객등록을 끝내지 않고 다음 확인 때 다시 시도해 완료한다', async () => {
+  const w = await freshWorkDir('kb-otp-late-')
+  const t0 = todayAt()
+  const fake = installFakeKbChrome()
+  const reg = baseReg({ consentFaxedAt: t0.toISOString() })
+  const { sj, calls } = createFakeSj({
+    regs: () => (calls.markRegistrationDone.length ? [] : [reg]),
+    lookup: { status: 'faxed', faxedAt: t0.toISOString() },
+    otp: (n) => (n === 1 ? null : { code: '123456' })
+  })
+  let nowMs = t0.getTime() + 1000
+  const ctx = makeCtx({
+    cfg: kbWorkerCfg({ autoRegisterStatePath: w.statePath, downloadDir: w.downloadDir, outDir: w.outDir, logDir: w.logDir }),
+    sj,
+    targets: makeTargets(),
+    now: () => new Date(nowMs)
+  })
+  const seen = new Set()
+  const held = new Map()
+  await runOnce(ctx, seen, held)
+  assert.equal(calls.markRegistrationDone.length, 0)
+  assert.deepEqual(
+    calls.markRegistrationNote.map((n) => n.note),
+    [autoRegisterOtpRetryMemo({ attempts: 1, nextAt: new Date(nowMs + 90_000), tag: 'KB' })]
+  )
+  assert.equal(fake.clickLog.includes('#submitBtn'), false)
+
+  // 90초가 되기 전에는 KB 를 다시 두드리지 않는다
+  nowMs += 60_000
+  await runOnce(ctx, seen, held)
+  assert.equal(fake.launches.length, 1)
+
+  nowMs += 31_000
+  await runOnce(ctx, seen, held)
+  assert.equal(fake.launches.length, 2)
+  assert.equal(calls.markRegistrationDone.length, 1)
+  assert.equal(calls.sendConsentFaxSolapi.length, 0)
+})
+
+test('인증번호가 계속 안 오면 최대 대기에서 멈춘다 (무한 반복 없음)', async () => {
+  const w = await freshWorkDir('kb-otp-never-')
+  const t0 = todayAt()
+  const fake = installFakeKbChrome()
+  const reg = baseReg({ consentFaxedAt: t0.toISOString() })
+  const { sj, calls } = createFakeSj({ regs: () => [reg], lookup: { status: 'faxed', faxedAt: t0.toISOString() }, otp: () => null })
+  let nowMs = t0.getTime() + 1000
+  const ctx = makeCtx({
+    cfg: kbWorkerCfg({ autoRegisterStatePath: w.statePath, downloadDir: w.downloadDir, outDir: w.outDir, logDir: w.logDir }),
+    sj,
+    targets: makeTargets(),
+    now: () => new Date(nowMs)
+  })
+  const seen = new Set()
+  const held = new Map()
+  for (let i = 0; i < 40; i += 1) {
+    await runOnce(ctx, seen, held)
+    nowMs += 5 * 60_000
+  }
+  assert.ok(fake.launches.length <= 9, `시도 ${fake.launches.length}회`)
+  assert.equal(calls.markRegistrationNote.at(-1).note, autoRegisterExhaustedMemo('KB'))
+  assert.equal(calls.markRegistrationDone.length, 0)
+})
+
+test('팩스가 안 나간 뒤 다시 서명받으면 워커를 껐다 켜지 않아도 새 서명으로 다시 처리한다 (같은 서명은 한 번만)', async () => {
+  const w = await freshWorkDir('kb-resign-')
+  const fake = installFakeKbChrome()
+  const reg = baseReg()
+  let consent = freshConsent()
+  const { sj, calls } = createFakeSj({
+    regs: () => [reg],
+    lookup: () => ({ status: 'ok', consent }),
+    faxResult: { ok: false, error: '사람 확인 대기 시간(10분)이 지나 발송하지 않았습니다.' }
+  })
+  const ctx = makeCtx({
+    cfg: kbWorkerCfg({ autoRegisterStatePath: w.statePath, downloadDir: w.downloadDir, outDir: w.outDir, logDir: w.logDir }),
+    sj,
+    targets: makeTargets(),
+    now: () => new Date()
+  })
+  const seen = new Set()
+  const held = new Map()
+  await writeRawConsentPdf(w.downloadDir)
+  await runOnce(ctx, seen, held)
+  assert.equal(calls.sendConsentFaxSolapi.length, 1)
+
+  await runOnce(ctx, seen, held)
+  assert.equal(calls.sendConsentFaxSolapi.length, 1, '같은 서명으로는 다시 보내지 않는다')
+
+  consent = { ...freshConsent(), signedAt: new Date(Date.parse(consent.signedAt) + 1).toISOString() }
+  await writeRawConsentPdf(w.downloadDir)
+  await runOnce(ctx, seen, held)
+  assert.equal(calls.sendConsentFaxSolapi.length, 2, '새 서명으로 한 번 더 처리한다')
+  assert.equal(fake.launches.length, 2)
 })

@@ -21,7 +21,13 @@ import {
   type Selector
 } from './kbFlow'
 import { fillNameIfEmpty, findNameField, typeAndVerify } from './kbInput'
-import { isConsentPendingMessage, KbConsentPendingError } from './autoRegister'
+import {
+  classifySubmitMessage,
+  isConsentPendingMessage,
+  KbConsentPendingError,
+  KbOtpTimeoutError,
+  KbSubmitUnconfirmedError
+} from './autoRegister'
 import type { Logger } from './logger'
 import { startOzAutoSave } from './ozAutoSave'
 
@@ -228,8 +234,9 @@ async function readKbMessage(
 ): Promise<{ text: string; confirm: Locator } | null> {
   const found = await findVisible(page, confirmSelector, { frameUrlIncludes, timeoutMs: 0 })
   if (!found) return null
-  const text = await found.locator
-    .evaluate((el) => {
+  let text = ''
+  try {
+    text = await found.locator.evaluate((el) => {
       const own = (el.textContent ?? '').trim().length
       let node = el.parentElement
       for (let i = 0; node && i < 6; i += 1, node = node.parentElement) {
@@ -238,7 +245,9 @@ async function readKbMessage(
       }
       return ''
     })
-    .catch(() => '')
+  } catch {
+    /* 문구를 못 읽어도 상자가 떠 있다는 것은 알린다 */
+  }
   return { text, confirm: found.locator }
 }
 
@@ -422,13 +431,15 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     })()
     /**
      * 팩스 후 자동 고객등록(registerOnly) — KB 동의 승인이 아직 안 됐으면 KbConsentPendingError 를 던진다.
-     *  · 알림창(dialog) 문구가 승인 대기 패턴(승인 대기·승인 후 고객등록 등)에 맞을 때
+     *  · 알림창(dialog) 또는 화면 안 안내 상자(submit.confirm) 문구가 승인 대기 패턴(승인 대기·승인 후 고객등록 등)에 맞을 때
      *  · flow.autoRegister.pendingSelector 요소가 화면에 보일 때
      * 승인 전이면 최종 제출을 누르지 않고 깔끔하게 '승인 대기'로 끝낸다(실패·완료 처리 안 함).
      */
     const checkPendingConsent = async (): Promise<void> => {
       if (!registerOnlyRun) return
-      for (const text of dialogs) {
+      // KB 는 브라우저 알림창 대신 화면 안 상자로 안내한다 — 떠 있는 상자의 문구도 함께 본다.
+      const box = await readKbMessage(page, flow.submit.confirm, flow.submit.frameUrlIncludes)
+      for (const text of box?.text ? [...dialogs, hideName(box.text)] : dialogs) {
         if (isConsentPendingMessage(text) || (pendingTextRe && pendingTextRe.test(text))) {
           throw new KbConsentPendingError(`KB 동의 승인 대기 — ${text.replace(/\s+/g, ' ').trim().slice(0, 160)}`)
         }
@@ -542,7 +553,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     logger.info(`OTP 수신 대기 중 (최대 ${Math.round(config.otpTimeoutMs / 1000)}초, otp_codes 실시간 확인)…`)
     const otp = await otpProvider(sinceIso)
     if (!otp) {
-      throw new Error('시간 안에 새 OTP 가 수신되지 않았습니다. 폰 OTP 포워더 앱이 켜져 있는지 확인해 주세요.')
+      throw new KbOtpTimeoutError('시간 안에 새 OTP 가 수신되지 않았습니다. 폰 OTP 포워더 앱이 켜져 있는지 확인해 주세요.')
     }
     logger.secret(otp, '[OTP]')
     await fillOtpValue(page, flow.otp.input, otp, flow.otp.frameUrlIncludes, flowFileName)
@@ -827,6 +838,8 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       registerOnly: registerOnlyRun,
       confirmSubmit: input.confirmSubmit,
       checkPending: checkPendingConsent,
+      dialogs,
+      hideName,
       stepsDone,
       rawPdfPath: resolvedPdfPath,
       proceed,
@@ -854,6 +867,9 @@ async function finishSubmit(args: {
   confirmSubmit?: () => Promise<boolean>
   /** registerOnly — KB 승인 전이면 KbConsentPendingError 를 던지는 확인 함수 */
   checkPending?: () => Promise<void>
+  /** 지금까지 뜬 알림창 문구 — 제출 뒤에 새로 뜬 것만 결과로 본다 */
+  dialogs?: string[]
+  hideName?: (s: string) => string
   stepsDone: string[]
   rawPdfPath: string
   proceed: boolean
@@ -873,6 +889,8 @@ async function finishSubmit(args: {
     registerOnly = false,
     confirmSubmit,
     checkPending,
+    dialogs = [],
+    hideName = (s) => s,
     stepsDone,
     rawPdfPath,
     proceed,
@@ -914,13 +932,31 @@ async function finishSubmit(args: {
       await checkPending?.()
       throw new Error(`최종 등록/제출 버튼을 찾지 못했습니다 — ${flowFileName} 의 submit.click 을 확인해 주세요.`)
     }
+    const dialogMark = dialogs.length
+    let completed: string | null = null
+    let lastMessage = ''
+    let boxClicked = false
+    const shown = new Set<string>()
     await submitBtn.locator.click()
     if (flow.submit.confirm) {
       const c = await findVisible(page, flow.submit.confirm, {
         frameUrlIncludes: flow.submit.frameUrlIncludes,
         timeoutMs: 2000
       })
-      if (c) await c.locator.click()
+      if (c) {
+        // [확인]을 누르면 문구가 사라지므로 먼저 읽는다 — 승인 전 거절이면 완료로 치지 않고 승인 대기로 끝낸다.
+        await checkPending?.()
+        const first = await readKbMessage(page, flow.submit.confirm, flow.submit.frameUrlIncludes)
+        if (first?.text) {
+          lastMessage = hideName(first.text)
+          shown.add(lastMessage)
+          logger.info(`${insurerName} 안내 — ${lastMessage}`)
+          if (classifySubmitMessage(first.text) === 'success') completed = lastMessage
+        }
+        // 이미 제출한 뒤라 상자를 못 닫아도 오류로 끝내지 않는다 — 완료 여부는 아래에서 따로 확인한다.
+        await c.locator.click().catch(() => undefined)
+        boxClicked = true
+      }
     }
     if (flow.submit.waitAfterMs) await page.waitForTimeout(flow.submit.waitAfterMs)
     if (flow.submit.successWait) {
@@ -930,8 +966,36 @@ async function finishSubmit(args: {
       })
       if (!ok) {
         await checkPending?.()
-        throw new Error(
+        throw new KbSubmitUnconfirmedError(
           `${insurerName} 최종 제출 뒤 완료 표시(submit.successWait)가 보이지 않습니다. ${insurerName} 화면에서 접수 여부를 직접 확인해 주세요.`
+        )
+      }
+    } else {
+      // 완료 표시(successWait) 설정이 없으면 보험사가 띄운 완료 안내 문구가 있어야만 완료로 본다.
+      const deadline = Date.now() + (flow.submit.timeoutMs ?? 20000)
+      for (;;) {
+        if (completed) break
+        await checkPending?.()
+        const box = await readKbMessage(page, flow.submit.confirm, flow.submit.frameUrlIncludes)
+        for (const text of [...dialogs.slice(dialogMark), box?.text ? hideName(box.text) : '']) {
+          if (!text) continue
+          if (!shown.has(text)) logger.info(`${insurerName} 안내 — ${text}`)
+          shown.add(text)
+          lastMessage = text
+          if (classifySubmitMessage(text) === 'success') completed = text
+        }
+        // 화면이 느려 확인 상자가 늦게 뜬 경우 — 한 번만 누른다(그다음 상자는 읽기만 한다).
+        if (!completed && box && !boxClicked) {
+          boxClicked = true
+          await box.confirm.click().catch(() => undefined)
+        }
+        if (completed || Date.now() >= deadline) break
+        await new Promise((r) => setTimeout(r, 500))
+      }
+      if (!completed) {
+        throw new KbSubmitUnconfirmedError(
+          `${insurerName} 최종 제출 뒤 완료 안내를 확인하지 못했습니다${lastMessage ? `(마지막 안내: ${lastMessage.slice(0, 120)})` : ''}. ` +
+            `${insurerName} 화면에서 등록 여부를 직접 확인해 주세요.`
         )
       }
     }
