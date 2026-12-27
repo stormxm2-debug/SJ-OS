@@ -18,6 +18,7 @@ import {
   type PreConsent
 } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
+import type { EnfaxOtpClaim } from './enfaxOtpRelay'
 import {
   mapEnfaxQueueRow,
   type EnfaxQueueFinishStatus,
@@ -854,6 +855,62 @@ export function createSjClient(deps: SjClientDeps) {
       return rows.length > 0
     },
 
+    /**
+     * 엔팩스 인증번호 문자 릴레이 — 이 직원 계정 앞으로 온 최신 인증번호 1건을 **1회만** 꺼낸다.
+     * (DB 함수 claim_latest_enfax_otp — 만료 정리 후 최신 pending 1건을 consumed + code NULL로 바꾸고 값을 돌려준다.)
+     *  - DRY_RUN 이면 꺼내지 않는다(연습 중에 실제 인증번호를 버리지 않게).
+     *  - 함수(SQL) 미적용·권한 없음은 unavailable:true 로 돌려 한 번만 경고하고 수동 대기로 돌아간다.
+     *  - 돌려준 값은 로그에 남기지 않는다(호출한 쪽에서 Logger.secret 으로 가린다).
+     */
+    async claimLatestEnfaxOtp(): Promise<EnfaxOtpClaim> {
+      if (dryRun) return { ok: true, code: null, createdAt: null }
+      if (!client || typeof client.rpc !== 'function') {
+        return { ok: false, code: null, createdAt: null, unavailable: true, error: 'Supabase rpc 를 사용할 수 없습니다.' }
+      }
+      if (!staffId) {
+        return {
+          ok: false,
+          code: null,
+          createdAt: null,
+          unavailable: true,
+          error: '로그인한 직원 ID를 확인할 수 없습니다 — SJ-OS 직원 계정으로 로그인해야 합니다.'
+        }
+      }
+      const { data, error } = await client.rpc('claim_latest_enfax_otp', { p_staff_id: staffId })
+      if (error) {
+        const code = String(error.code ?? '')
+        const message = String(error.message ?? '')
+        if (
+          code === '42P01' ||
+          code === '42883' ||
+          code === 'PGRST202' ||
+          /claim_latest_enfax_otp|could not find the function|does not exist/i.test(message)
+        ) {
+          return {
+            ok: false,
+            code: null,
+            createdAt: null,
+            unavailable: true,
+            error: 'OTP 릴레이 함수가 아직 없습니다 — 20261228_enfax_otp_relay.sql 을 먼저 실행해 주세요.'
+          }
+        }
+        if (code === '42501') {
+          return {
+            ok: false,
+            code: null,
+            createdAt: null,
+            unavailable: true,
+            error: '이 SJ 계정으로는 인증번호를 꺼낼 수 없습니다(재직 직원 계정으로 로그인 필요).'
+          }
+        }
+        return { ok: false, code: null, createdAt: null, error: message || '인증번호를 읽지 못했습니다.' }
+      }
+      const row = (Array.isArray(data) ? data[0] : data) as { code?: unknown; created_at?: unknown } | null | undefined
+      if (!row) return { ok: true, code: null, createdAt: null }
+      const value = String(row.code ?? '').trim()
+      return { ok: true, code: value || null, createdAt: row.created_at ? String(row.created_at) : null }
+    },
+
     // ── PC 워커 문자 릴레이 대기열 (sms_outbox_queue) — 엣지가 넘긴 문자를 대신 보낸다 ──────────
     /** pending 1건을 원자적으로 sending 선점(DB 함수 claim_next_sms_outbox). 없으면 null. */
     async claimNextSmsOutbox(workerName: string): Promise<SmsOutboxItem | null> {
@@ -1038,12 +1095,13 @@ export async function connectSjClient(opts: {
   logger?: Pick<Logger, 'info' | 'warn' | 'error'>
   otpPollMs?: number
   login?: boolean
-}): Promise<{ sj: SjClient; userId: string | null }> {
+}): Promise<{ sj: SjClient; userId: string | null; accessToken: string | null }> {
   const mod: any = await import('@supabase/supabase-js')
   const client = mod.createClient(opts.supabaseUrl, opts.supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   })
   let userId: string | null = null
+  let accessToken: string | null = null
   if (opts.login !== false) {
     const credentials = buildStaffCredentials(opts)
     const { data, error } = await client.auth.signInWithPassword(credentials)
@@ -1059,6 +1117,7 @@ export async function connectSjClient(opts: {
       throw new Error(`SJ-OS 로그인 실패: ${error?.message ?? '세션 없음'}${hint}`)
     }
     userId = data.session.user?.id ?? null
+    accessToken = data.session.access_token ?? null
   }
   const functionsUrl = opts.functionsUrl ?? `${opts.supabaseUrl.replace(/\/+$/, '')}/functions/v1`
   const sj = createSjClient({
@@ -1070,5 +1129,5 @@ export async function connectSjClient(opts: {
     otpPollMs: opts.otpPollMs,
     logger: opts.logger
   })
-  return { sj, userId }
+  return { sj, userId, accessToken }
 }

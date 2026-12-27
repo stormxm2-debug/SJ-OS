@@ -28,6 +28,7 @@ import {
 import { closeBrowserSession, isBrowserSessionOpen, runRegistrationSession } from './kbRunner'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 import { sendConsentFaxIfEnabled } from './faxGate'
+import type { EnfaxOtpRelay } from './enfaxOtpRelay'
 import {
   AUTO_REGISTER_DEFAULT_BACKOFF_SEC,
   AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN,
@@ -134,6 +135,8 @@ interface WorkerContext {
   lease: WorkerLease
   /** 엔팩스 팩스 대기열(보험금 청구) — PC 크롬으로 발송 */
   queue: EnfaxQueueGateway
+  /** 엔팩스 OTP 릴레이(보안로그인 인증번호 자동 입력) — KB_FAX_MODE=enfax 이고 기본 ON, 없으면 null */
+  enfaxOtpRelay?: EnfaxOtpRelay | null
   /** PC 워커 문자 릴레이(솔라피) — .env 에 SOLAPI_API_KEY·SECRET·SENDER_PHONE 이 모두 있을 때만(없으면 null) */
   smsRelay?: { cfg: SmsOutboxRelayConfig; gateway: SmsOutboxGateway } | null
   /** 이번 실행에서 돌릴 활성 보험사 + 로드한 flow */
@@ -499,6 +502,7 @@ async function processRegistration(
       logDir: cfg.logDir,
       browserChannel: cfg.browserChannel,
       headless: cfg.headless,
+      otpRelay: ctx.enfaxOtpRelay ?? null,
       logger,
       input: {
         pdfBytes,
@@ -868,7 +872,7 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
   // 두 PC 가 동시에 돌아도 DB 함수가 pending 1건을 원자적으로 선점하므로 같은 건을 두 번 보내지 않는다.
   if (cfg.faxMode === 'enfax') {
     try {
-      const q = await runEnfaxClaimQueueOnce({ cfg, gateway: ctx.queue, logger })
+      const q = await runEnfaxClaimQueueOnce({ cfg, gateway: ctx.queue, logger, otpRelay: ctx.enfaxOtpRelay ?? null })
       if (q.error) hadError = true
       if (q.claimed > 0) {
         logger.info(
@@ -1030,6 +1034,22 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     logger
   })
   const queue = enfaxQueueGatewayFrom(connected.sj)
+  // 엔팩스 OTP 릴레이 — 보안로그인 인증번호를 폰 문자(MacroDroid → 엣지)에서 받아 열린 창에 넣는다.
+  //   기본 ON. 함수(SQL)가 없으면 화면에서 한 번만 경고하고 사람이 직접 입력하는 예전 동작으로 돌아간다.
+  let enfaxOtpRelay: EnfaxOtpRelay | null = null
+  if (cfg.faxMode !== 'enfax') {
+    logger.info('[엔팩스 OTP 릴레이] 대기 — KB_FAX_MODE=enfax 일 때만 쓸 수 있습니다.')
+  } else if (!cfg.enfaxOtpRelay.enabled) {
+    logger.info('[엔팩스 OTP 릴레이] OFF (ENFAX_OTP_RELAY=false) — 보안로그인 인증번호는 열린 창에서 직접 입력합니다.')
+  } else {
+    enfaxOtpRelay = {
+      pollMs: cfg.enfaxOtpRelay.pollMs,
+      claim: () => connected.sj.claimLatestEnfaxOtp()
+    }
+    logger.info(
+      `[엔팩스 OTP 릴레이] ON — 보안로그인 화면에서 ${Math.round(cfg.enfaxOtpRelay.pollMs / 1000) || 2}초마다 엔팩스 인증번호 문자를 확인해 자동 입력합니다(3분 만료 · 1회만 꺼냄 · 값은 로그에 남기지 않음).`
+    )
+  }
   // PC 워커 문자 릴레이 — .env 의 솔라피 키 3개가 모두 있을 때만 ON. 없으면 안내 한 줄만 남기고 건너뛴다.
   const smsRelayCfg = smsOutboxRelayConfigFromEnv(process.env, cfg.workerName)
   let smsRelay: WorkerContext['smsRelay'] = null
@@ -1052,7 +1072,21 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     maxWaitMin: cfg.autoRegisterMaxWaitMin,
     onWarn: (m) => logger.warn(m)
   })
-  return { ctx: { cfg, logger, sj: connected.sj, lease, queue, smsRelay, targets, autoRegister }, args, codes: null }
+  return {
+    ctx: {
+      cfg,
+      logger,
+      sj: connected.sj,
+      lease,
+      queue,
+      enfaxOtpRelay,
+      smsRelay,
+      targets,
+      autoRegister
+    },
+    args,
+    codes: null
+  }
 }
 
 async function main(): Promise<void> {

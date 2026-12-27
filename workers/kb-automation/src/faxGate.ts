@@ -1,5 +1,6 @@
 import type { EnfaxConfig, FaxMode } from './config'
 import { sendEnfaxFax, type EnfaxSendResult } from './enfaxSender'
+import type { EnfaxOtpRelay } from './enfaxOtpRelay'
 import type { Logger } from './logger'
 import type { InsurerRuntimeConfig } from './insurerConfig'
 import type { SendConsentFaxInput, SendConsentFaxResult, SjClient } from './sjClient'
@@ -36,6 +37,8 @@ export interface ConsentFaxGateInput {
   browserChannel?: string
   headless?: boolean
   logger?: Logger
+  /** 엔팩스 보안로그인 인증번호 자동 입력(문자 릴레이) — 없으면 사람이 직접 입력한다 */
+  otpRelay?: EnfaxOtpRelay | null
   /** 엔팩스 발송 함수 주입 (테스트용). 기본은 sendEnfaxFax */
   sendEnfax?: (args: Parameters<typeof sendEnfaxFax>[0]) => Promise<EnfaxSendResult>
 }
@@ -94,6 +97,7 @@ export async function sendConsentFaxIfEnabled(args: ConsentFaxGateInput): Promis
     logDir: args.logDir ?? './logs',
     browserChannel: args.browserChannel,
     headless: args.headless,
+    otpRelay: args.otpRelay ?? null,
     logger: args.logger
   })
   const result: SendConsentFaxResult = enfaxResult.ok

@@ -2,7 +2,9 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { chromium, type BrowserContext, type Page } from 'playwright'
 import { DEFAULT_ENFAX_SENDER_NUMBER, type EnfaxConfig } from './config'
-import type { Logger } from './logger'
+import { maskSensitive, type Logger } from './logger'
+import { ENFAX_OTP_MAX_ATTEMPTS, tryRelayedEnfaxOtp, type EnfaxOtpRelay } from './enfaxOtpRelay'
+import { ENFAX_OTP_RELAY_OFF_NOTICE, ENFAX_OTP_RELAY_ON_NOTICE } from '../../../src/shared/insurance/enfaxOtpRelay'
 
 /**
  * 엔팩스(EnFax) 웹 발송 — Playwright 로 www.enfax.com 화면을 사람 대신 채운다.
@@ -10,8 +12,10 @@ import type { Logger } from './logger'
  *  - ActiveX 없음(일반 HTML) → PC의 크롬(Playwright)으로 로그인 → 팩스 보내기 화면을 채운다.
  *  - 전용 영구 크롬 프로필(.chrome-profile-enfax)로 세션을 유지한다. 로그인 화면이면
  *    ENFAX_LOGIN_ID / ENFAX_LOGIN_PASSWORD 로 로그인한다.
- *  - 보안로그인(휴대폰 인증번호)은 워커가 읽거나 입력하지 않는다 — 콘솔 안내 후 사람이
- *    열린 크롬 창에서 직접 입력할 때까지 기다린다.
+ *  - 보안로그인(휴대폰 인증번호) — 기본은 콘솔 안내 후 사람이 열린 크롬 창에서 직접 입력할 때까지
+ *    기다린다. **OTP 릴레이**(otpRelay, 기본 ON)가 있으면 폰 문자로 온 엔팩스 인증번호를 열린 창에
+ *    자동 입력하고, 오지 않거나 실패하면 예전처럼 사람이 직접 입력할 때까지 그대로 기다린다
+ *    (사람이 직접 입력할 수 있는 동작은 100% 그대로 — 자동 입력은 덤이다).
  *  - confirmBeforeSend=true(기본)이면 #btnSendFax 를 자동으로 누르지 않는다 — 사람이
  *    화면에서 확인한 뒤 직접 [팩스보내기]를 누를 때까지 기다리고 완료 여부만 지켜본다.
  *    confirmBeforeSend=false 일 때만 #btnSendFax 를 클릭한다.
@@ -152,6 +156,11 @@ export interface EnfaxSendArgs {
   browserChannel?: string
   headless?: boolean
   logger?: Logger
+  /**
+   * OTP 릴레이 — 보안로그인 화면에서 폰 문자로 온 엔팩스 인증번호를 꺼내 입력한다.
+   * 없으면 예전과 같이 사람이 직접 입력할 때까지 기다리기만 한다.
+   */
+  otpRelay?: EnfaxOtpRelay | null
   /** 테스트·조정용 대기 시간 */
   conversionTimeoutMs?: number
   loginTimeoutMs?: number
@@ -193,6 +202,26 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
   }
   // 비밀번호는 Logger 에 비밀값으로 등록 — 설령 어딘가에 섞여도 로그에 평문으로 나가지 않는다.
   if (cfg.loginPassword) args.logger?.secret(cfg.loginPassword, '[엔팩스 비밀번호]')
+
+  /** 릴레이 헬퍼에 넘길 Logger — args.logger 가 없으면 say() 로 보내면서 인증번호를 가린다. */
+  const relayLogger: Logger = (() => {
+    if (args.logger) return args.logger
+    const secrets = new Map<string, string>()
+    const send = (level: 'info' | 'warn' | 'error', message: string): void =>
+      say(level, maskSensitive(message, secrets).replace(/^\[엔팩스\]\s*/, ''))
+    return {
+      info: (m) => send('info', m),
+      warn: (m) => send('warn', m),
+      error: (m) => send('error', m),
+      debug: () => undefined,
+      secret: (value, token) => {
+        if (typeof value === 'string' && value.length >= 4) secrets.set(value, token ?? '[비밀값]')
+      },
+      get lines() {
+        return []
+      }
+    }
+  })()
 
   const receiverNumber = normalizeFaxNumber(args.receiverNumber)
   if (!existsSync(args.pdfPath)) {
@@ -376,6 +405,13 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       const dialogMark = dialogs.length
       const deadline = Date.now() + loginTimeoutMs
       let securityNoticeShown = false
+      // OTP 릴레이 — 로그인 화면에 있는 동안 2초(기본)마다 한 번씩 본다.
+      //   · attempts: 자동 입력 성공 횟수 상한(ENFAX_OTP_MAX_ATTEMPTS) — 오작동·반복 문자로 코드를 다 써 버리지 않게
+      //   · disabled: 함수 없음·입력 실패 등 → 이번 로그인에서는 수동 입력으로 돌아간다
+      //   · 입력칸에 이미 값이 있으면(사람이 입력·앞선 코드) 꺼내지 않는다(헬퍼가 막는다)
+      const otpRelay = args.otpRelay ?? null
+      const relayPollMs = Math.max(500, Number(otpRelay?.pollMs) || 2000)
+      const relayState = { attempts: 0, disabled: false, lastPollAt: 0, submitted: false }
       const waitLogin = async (): Promise<{ ok: boolean; detail?: string }> => {
         while (Date.now() < deadline) {
           if (!page || page.isClosed()) return { ok: false, detail: '로그인 중 엔팩스 창이 닫혀 발송하지 않았습니다.' }
@@ -391,16 +427,48 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
               securityNoticeShown = true
               say(
                 'warn',
-                '보안로그인(휴대폰 인증번호) 단계입니다 — 열린 엔팩스 크롬 창에서 휴대폰으로 받은 인증번호를 직접 입력해 주세요. ' +
-                  `입력하시면 워커가 이어서 진행합니다(최대 ${Math.round(loginTimeoutMs / 60000)}분 대기). 인증번호는 워커에 입력하지 않습니다.`
+                otpRelay
+                  ? `${ENFAX_OTP_RELAY_ON_NOTICE} 문자가 오지 않거나 입력에 실패하면 열린 엔팩스 크롬 창에서 직접 입력해 주세요` +
+                    `(최대 ${Math.round(loginTimeoutMs / 60000)}분 대기). 인증번호 값은 로그에 남기지 않습니다.`
+                  : `${ENFAX_OTP_RELAY_OFF_NOTICE} ` +
+                    `입력하시면 워커가 이어서 진행합니다(최대 ${Math.round(loginTimeoutMs / 60000)}분 대기). 인증번호는 워커에 입력하지 않습니다.`
               )
+            }
+          }
+          if (otpRelay && !relayState.disabled && relayState.attempts < ENFAX_OTP_MAX_ATTEMPTS) {
+            if (Date.now() - relayState.lastPollAt >= relayPollMs) {
+              relayState.lastPollAt = Date.now()
+              const outcome = await tryRelayedEnfaxOtp({ page, relay: otpRelay, logger: relayLogger })
+              if (outcome.kind === 'filled') {
+                relayState.attempts += 1
+                relayState.submitted = relayState.submitted || outcome.submitted
+                say(
+                  'info',
+                  outcome.submitted
+                    ? '인증번호를 자동으로 넣고 확인했습니다 — 로그인 결과를 기다립니다.'
+                    : '인증번호를 입력칸에 넣었습니다 — 열린 창에서 [확인]을 눌러 주세요.'
+                )
+              } else if (outcome.kind === 'failed') {
+                relayState.disabled = true
+                say('warn', '인증번호 자동 입력을 진행하지 못했습니다 — 열린 엔팩스 창에서 직접 입력해 주세요.')
+              } else if (outcome.kind === 'unavailable') {
+                relayState.disabled = true
+                say(
+                  'warn',
+                  'OTP 릴레이를 쓸 수 없습니다' +
+                    (outcome.detail ? ` (${outcome.detail})` : '') +
+                    ' — 이번에는 열린 엔팩스 창에서 인증번호를 직접 입력해 주세요.'
+                )
+              }
             }
           }
           await sleep(1000)
         }
         return {
           ok: false,
-          detail: `엔팩스 로그인 대기 시간(${Math.round(loginTimeoutMs / 60000)}분)이 지났습니다. 보안로그인 인증번호 입력을 마친 뒤 다시 실행해 주세요.`
+          detail:
+            `엔팩스 로그인 대기 시간(${Math.round(loginTimeoutMs / 60000)}분)이 지났습니다. 보안로그인 인증번호 입력을 마친 뒤 다시 실행해 주세요.` +
+            (relayState.attempts > 0 && !relayState.submitted ? ' (인증번호는 입력했지만 제출하지 못했습니다 — [확인]을 눌러 주세요)' : '')
         }
       }
       const gotoEnfaxSend = async (): Promise<void> => {
