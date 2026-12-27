@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowRight, ChevronDown, PencilLine, Search } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
 import { birthToYYMMDD } from '@renderer/services/insurance-claim/claimFormDefaults'
+import { birthDateFromRrnFront, parseRrnFrontInput } from '@renderer/services/insurance-claim/claimRrnFront'
 import { ClaimStepHeading } from './ClaimStepBar'
 import { NfcInput, NfcTextarea, hasSplitJamo } from './ClaimTextFields'
 
@@ -89,6 +90,12 @@ function MiniField({
  *     청구일(오늘 자동) · 증권번호 → 아래 `선택 입력` 접힘 안으로 이동
  *   · 고객 검색으로 고객을 고르면 이름·연락처·생년월일·주민 뒷자리(메모리 전용)가 함께 들어온다.
  * 입력칸은 공용 NfcInput/NfcTextarea(PR #490 한글 IME 핫픽스) 그대로 재사용한다.
+ *
+ * 주민번호 앞 6자리(2026-12-27): 달력(`type="date"`) 대신 숫자 6자리 수기 입력(예: 990419)을 쓴다.
+ * - 저장소의 생년월일(basicInfo.insuredBirth)은 예전 그대로 YYYY-MM-DD — 고객 birth_date 자동 채움·
+ *   초안·청구서 PDF 채움(insuredBirth6·insuredRrn)과 그대로 호환된다.
+ * - 6자리가 차면 뒷자리 첫 글자로 세기를 정해 YYYY-MM-DD 로 바꿔 저장하고 뒷자리 칸으로 자동 이동한다.
+ * - `990419-1234567` 을 붙여넣으면 앞 6자리 + 뒷자리 7자리로 나눠 넣는다(뒷자리는 메모리 전용).
  */
 export default function ClaimBasicInfoCard({
   values,
@@ -104,6 +111,54 @@ export default function ClaimBasicInfoCard({
 
   const birth6 = useMemo(() => birthToYYMMDD(values.insuredBirth) ?? '', [values.insuredBirth])
   const rrnBackFull = values.rrnBack.length === 7
+
+  // 앞 6자리 입력칸에 보여 줄 YYMMDD — 저장소의 생년월일(YYYY-MM-DD)에서 뽑는다.
+  const derived6 = useMemo(() => birthToYYMMDD(values.insuredBirth) ?? '', [values.insuredBirth])
+  const [birthInput, setBirthInput] = useState(derived6)
+  // 마지막으로 values.insuredBirth 에서 읽은 6자리 — 고객 선택·초안 복원처럼 밖에서 생년월일이 바뀌면 입력칸도 맞춘다.
+  const syncedBirth6 = useRef(derived6)
+  useEffect(() => {
+    if (derived6 !== syncedBirth6.current) {
+      syncedBirth6.current = derived6
+      setBirthInput(derived6)
+    }
+  }, [derived6])
+
+  /**
+   * 주민번호 앞 6자리 입력 처리 — 숫자만 남기고, 6자리가 차면 생년월일(YYYY-MM-DD)로 바꿔 저장한다.
+   * 뒷자리까지 붙여넣으면(`990419-1234567`) 앞 6자리는 이 칸에, 뒷자리 7자리는 메모리(rrnBack)로 나눠 넣는다.
+   */
+  const applyRrnFront = (raw: string, pastedBack?: string): void => {
+    const { front6 } = parseRrnFrontInput(raw)
+    const nextBack = pastedBack !== undefined ? pastedBack.replace(/\D/g, '').slice(0, 7) : values.rrnBack
+    const iso = front6.length === 6 ? birthDateFromRrnFront(front6, nextBack) : ''
+    const wasComplete = birthInput.length === 6
+    syncedBirth6.current = birthToYYMMDD(iso) ?? ''
+    setBirthInput(front6)
+    if (iso !== values.insuredBirth || nextBack !== values.rrnBack) {
+      onChange(pastedBack !== undefined ? { insuredBirth: iso, rrnBack: nextBack } : { insuredBirth: iso })
+    }
+    // 6자리가 처음으로 다 차면(올바른 생년월일일 때) 뒷자리 칸으로 자동 이동한다.
+    if (!wasComplete && front6.length === 6 && iso && nextBack.length < 7) {
+      document.getElementById('claim-basic-rrn')?.focus()
+    }
+  }
+
+  // 뒷자리 첫 글자(성별·세기 코드)가 바뀌면 생년월일의 세기를 다시 계산한다.
+  // — 앞 6자리를 직접 넣어 만든 생년월일과 지금 값이 같을 때만 건드린다(고객 birth_date 등 밖에서 온 생년월일은 그대로).
+  const prevRrnBack = useRef(values.rrnBack)
+  useEffect(() => {
+    const prev = prevRrnBack.current
+    prevRrnBack.current = values.rrnBack
+    if (prev === values.rrnBack || birthInput.length !== 6) return
+    const fromPrev = birthDateFromRrnFront(birthInput, prev)
+    if (!fromPrev || fromPrev !== values.insuredBirth) return
+    const next = birthDateFromRrnFront(birthInput, values.rrnBack)
+    if (!next || next === values.insuredBirth) return
+    syncedBirth6.current = birthToYYMMDD(next) ?? ''
+    onChange({ insuredBirth: next })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [values.rrnBack])
 
   // 이름·연락처로 내 고객 검색 (등록 안 된 고객은 그대로 직접 입력)
   const custMatches = useMemo(() => {
@@ -235,11 +290,24 @@ export default function ClaimBasicInfoCard({
           <div className="flex flex-wrap items-center gap-1">
             <input
               id="claim-basic-birth"
-              type="date"
-              aria-label="생년월일 (주민등록번호 앞 6자리)"
-              value={values.insuredBirth}
-              onChange={(e) => onChange({ insuredBirth: e.target.value })}
-              className={`${requiredInputCls.replace('w-full', '')} w-[10.5rem] min-w-0 flex-none`}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={6}
+              placeholder="앞 6자리 (예: 990419)"
+              aria-label="주민등록번호 앞 6자리 (생년월일 YYMMDD)"
+              value={birthInput}
+              onChange={(e) => applyRrnFront(e.target.value)}
+              onPaste={(e) => {
+                const text = e.clipboardData.getData('text')
+                if (!text) return
+                const { back7 } = parseRrnFrontInput(text)
+                // 숫자만 6자리 이하로 붙여넣는 경우는 브라우저 기본 붙여넣기에 맡긴다.
+                if (!back7 && /^\d{1,6}$/.test(text)) return
+                e.preventDefault()
+                applyRrnFront(text, back7 || undefined)
+              }}
+              className={`${requiredInputCls.replace('w-full', '')} w-[10.5rem] min-w-0 flex-none text-center font-bold tracking-[0.12em] tabular-nums placeholder:font-normal placeholder:tracking-normal`}
             />
             <span className="shrink-0 text-[15px] font-extrabold text-[#64748b]" aria-hidden="true">
               -
@@ -265,10 +333,12 @@ export default function ClaimBasicInfoCard({
               <>
                 앞 6자리 <b className="tabular-nums text-[#1b64da]">{birth6}</b> · 보안상 뒷자리는 직접 1회 입력해 주세요.
               </>
+            ) : birthInput.length === 6 ? (
+              <span className="font-semibold text-[#be123c]">앞 6자리가 올바른 생년월일이 아닙니다. 예: 990419</span>
             ) : rrnBackFull ? (
-              '생년월일을 고르면 주민번호 앞 6자리가 맞춰집니다.'
+              '앞 6자리를 입력하면 생년월일이 맞춰집니다.'
             ) : (
-              '고객을 고르면 주민번호가 자동으로 들어옵니다. 직접 입력할 때는 생년월일을 고르세요.'
+              '고객을 고르면 주민번호가 자동으로 들어옵니다. 예: 990419 (6자리 입력하면 뒷자리로 자동 이동해요)'
             )}
           </p>
         </MiniField>

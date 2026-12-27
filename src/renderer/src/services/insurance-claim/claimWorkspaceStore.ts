@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { normalizeInsurerName } from '@shared/insurance/insurerName'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
+import { birthDateFromRrnFront } from './claimRrnFront'
 
 /**
  * 보험금 청구서 작업 공용 메모리 저장소 (③ 보험금 청구서 ↔ 청구비서).
@@ -163,21 +164,10 @@ export function patchClaimBasicInfo(patch: Partial<ClaimWorkspaceBasicInfo>): vo
  * 주민번호 앞 6자리(YYMMDD)와 뒷자리(7자리, 첫 글자 = 성별·세기 코드)로 생년월일(YYYY-MM-DD)을 만든다.
  * 뒷자리가 없으면 연도 두 자리로 세기를 추정한다(00~26 → 2000년대, 그 밖 → 1900년대).
  * 달력에 없는 날짜면 빈 문자열.
+ * (세기 규칙은 Step 1 수기 입력 헬퍼 claimRrnFront.birthDateFromRrnFront 한 곳에 둔다 — 2026-12-27)
  */
 export function birthDateFromRrnParts(front6: string, rrnBack?: string | null): string {
-  const six = String(front6 ?? '').replace(/\D/g, '').slice(0, 6)
-  if (six.length !== 6) return ''
-  const yy = Number(six.slice(0, 2))
-  const mm = Number(six.slice(2, 4))
-  const dd = Number(six.slice(4, 6))
-  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return ''
-  const g = String(rrnBack ?? '').replace(/\D/g, '')[0] ?? ''
-  const century = g === '9' || g === '0' ? 1800 : g === '3' || g === '4' || g === '7' || g === '8' ? 2000 : g ? 1900 : yy <= 26 ? 2000 : 1900
-  const year = century + yy
-  const d = new Date(year, mm - 1, dd)
-  if (d.getFullYear() !== year || d.getMonth() !== mm - 1 || d.getDate() !== dd) return ''
-  const p = (n: number): string => String(n).padStart(2, '0')
-  return `${year}-${p(mm)}-${p(dd)}`
+  return birthDateFromRrnFront(front6, rrnBack)
 }
 
 /**
