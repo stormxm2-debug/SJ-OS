@@ -66,7 +66,6 @@ import ClaimFinderPage from '@renderer/pages/ClaimFinderPage'
 import FcOsPage from '@renderer/pages/FcOsPage'
 import FamilyBirthdayGate from '@renderer/components/welfare/FamilyBirthdayGate'
 import PasswordChangeGate from '@renderer/components/security/PasswordChangeGate'
-import NotificationPromptBanner from '@renderer/components/notifications/NotificationPromptBanner'
 import ErrorBoundary from '@renderer/components/system/ErrorBoundary'
 import RegistrationAdminPage from '@renderer/pages/RegistrationAdminPage'
 import BackOfficeDeskPage from '@renderer/pages/BackOfficeDeskPage'
@@ -270,7 +269,6 @@ export default function MobileShell(): JSX.Element {
       {/* Content — wakeKey 리마운트로 복귀 시 모든 화면 재조회 */}
       <main ref={mainRef} className={['flex-1 overflow-y-auto p-3 pb-24', zoomPct > 100 ? 'overflow-x-auto' : 'overflow-x-hidden'].join(' ')}>
         <Fragment key={wakeKey}>
-          <NotificationPromptBanner />
           {/* 메뉴 묶음 탭 — 같은 묶음의 다른 화면으로 바로 이동 */}
           <HubTabs compact canOpen={mobileCanOpen} />
           <SubTabs canOpen={mobileCanOpen} />

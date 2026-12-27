@@ -107,7 +107,9 @@ export default function NotificationSettingsPage(): JSX.Element {
         setMsg(
           r.ok
             ? { ok: true, text: '알림이 켜졌습니다. 이제 [알림 테스트]를 눌러 확인해 보세요.' }
-            : { ok: false, text: '알림 권한은 켜졌지만 서버 등록에 실패했습니다. 로그인 상태를 확인하고 다시 눌러 주세요.' }
+            : r.reason === 'timeout'
+              ? { ok: false, text: '서버 등록 응답이 없어 시간 초과로 멈췄습니다. 잠시 후 [알림 켜기]를 다시 눌러 주세요.' }
+              : { ok: false, text: '알림 권한은 켜졌지만 서버 등록에 실패했습니다. 로그인 상태를 확인하고 다시 눌러 주세요.' }
         )
       } else {
         setMsg({ ok: true, text: '알림이 켜졌습니다. [알림 테스트]로 확인해 보세요.' })
