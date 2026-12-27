@@ -35,6 +35,7 @@ import { maskPhone } from '@shared/insurance/hiraLinkSms'
 import { askHealthRecordAi } from '@renderer/services/health-record/healthRecordAiService'
 import HealthRecordWorkspace from '@renderer/components/health-record/HealthRecordWorkspace'
 import HealthUploadPanel from '@renderer/components/health-record/HealthUploadPanel'
+import { HealthManualModeContext } from '@renderer/components/health-record/HealthManualModeContext'
 import MySmsUsageLine from '@renderer/components/health-record/MySmsUsageLine'
 import SonsonEstimator from '@renderer/components/health-record/SonsonEstimator'
 import RecentCareTable from '@renderer/components/health-record/RecentCareTable'
@@ -719,6 +720,9 @@ export default function HealthRecordPage(): JSX.Element {
   const currentStep: 1 | 2 | 3 = phase === 'done' ? 3 : hasContact ? 2 : 1
   // 간편인증 조회 칸 — 평소엔 접혀 있고, 조회가 진행 중이면 닫히지 않게 펼쳐 둔다
   const [apiOpen, setApiOpen] = useState(false)
+  // [수동 모드] 스위치 하나 — 1줄 발송 바 안의 수동 패널과 1·2·3 올리기 카드를 함께 연다(기본: 자동 화면).
+  const [manualMode, setManualMode] = useState(false)
+  const manualModeValue = useMemo(() => ({ open: manualMode, setOpen: setManualMode }), [manualMode])
   const apiShown = apiOpen || Boolean(busy) || inviteBusy || Boolean(invite) || Boolean(twoWay)
   const errView = classifyHealthError(error ?? '', errorCode)
   // 응답 확인 필요(시간초과·연결 불확실 등): 주행동은 최근 요청 확인, 새 인증·조회는 보조행동.
@@ -748,6 +752,11 @@ export default function HealthRecordPage(): JSX.Element {
         : phase === 'idle' ? 'border-[#e2e8f0] bg-[#f8fafc] text-[#334155]'
           : 'border-[#2272eb] bg-[#fdf7ea] text-[#6b5216]'
   const scrollToResult = (): void => document.getElementById('hr-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // 결과 화면의 PDF·사진 올리기 안내 → [수동 모드]를 열어 1·2·3 올리기 카드를 펼치고 그 자리로 내려간다.
+  const openManualWithForm = (): void => {
+    setManualMode(true)
+    window.setTimeout(() => document.getElementById('hr-upload-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
+  }
   const secondaryBtn =
     'inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#cbd5e1] bg-white px-4 py-2 text-[14px] font-bold text-[#0e1e3a] transition hover:bg-[#f8fafc] disabled:opacity-50'
   const primaryBtn =
@@ -771,6 +780,7 @@ export default function HealthRecordPage(): JSX.Element {
   }
 
   return (
+    <HealthManualModeContext.Provider value={manualModeValue}>
     <div className="space-y-4 overflow-x-hidden">
       {/* 헤더 */}
       {/* API 조회가 안 될 때 — 고객이 받은 PDF·캡처를 직접 올려 확인 */}
@@ -787,7 +797,88 @@ export default function HealthRecordPage(): JSX.Element {
               if (hit) viewSaved(hit)
             })
           }}
-        />
+        >
+          {/* 최근 요청 — 완료 건은 30일간 저장되어 다시 열람 가능 */}
+          <section aria-labelledby="hr-history" className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="hr-history" className="text-[15px] font-bold text-slate-100">최근 요청</h2>
+              <button type="button" onClick={() => void refresh()} disabled={historyLoad.loading} aria-describedby="hr-history-status" className="inline-flex min-h-[44px] items-center gap-1 px-2 text-[14.5px] font-semibold text-slate-300 hover:text-slate-100 disabled:opacity-60">
+                {historyLoad.loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} 새로고침
+              </button>
+            </div>
+            <div id="hr-history-status" role="status" aria-live="polite" className="text-[13.5px] text-slate-400">
+              {historyLoad.loading ? '새로고침 중…' : historyLoad.failed ? null : historyLoad.lastOkAt ? `${new Date(historyLoad.lastOkAt).toLocaleTimeString('ko-KR')} 확인` : null}
+            </div>
+            {historyLoad.failed && !historyLoad.loading ? (
+              <div role="alert" className="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-[14.5px] text-rose-800">
+                <span>목록을 불러오지 못했습니다{historyLoad.lastOkAt ? ` — 아래는 ${new Date(historyLoad.lastOkAt).toLocaleTimeString('ko-KR')} 기준 이전 목록` : ''}.</span>
+                <button type="button" onClick={() => void refresh()} className="min-h-[44px] px-2 font-bold underline underline-offset-2">다시 시도</button>
+              </div>
+            ) : null}
+            <div className="relative mt-2">
+              <input
+                value={historyQuery}
+                onChange={(e) => { onHistorySearch(e.target.value); setHistoryLimit(HISTORY_PAGE) }}
+                placeholder="고객 이름으로 검색"
+                aria-label="최근 요청 고객 이름 검색"
+                className="min-h-[44px] w-full rounded-lg border border-slate-700 bg-white py-2 pl-8 pr-10 text-[14px] text-[#0f172a] placeholder:text-[#94a3b8] outline-none focus:border-[#2272eb]"
+              />
+              <svg className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94a3b8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3-3"/></svg>
+              {historyQuery ? <button type="button" onClick={() => { onHistorySearch(''); setHistoryLimit(HISTORY_PAGE) }} aria-label="검색어 지우기" className="absolute inset-y-0 right-0 w-10 text-[14.5px] font-semibold text-[#64748b]">✕</button> : null}
+            </div>
+            {staleSearch ? (
+              <p className="mt-1 text-[14.5px] font-semibold text-[#6b5216]">
+                {historyLoad.loading ? `'${historyQuery.trim() || '전체'}' 검색 중…` : `'${historyQuery.trim() || '전체'}' 검색 실패.`} 아래는 {historyLoad.shownQuery.trim() ? `'${historyLoad.shownQuery.trim()}' 검색` : '전체'} 목록입니다.
+              </p>
+            ) : null}
+            {history.length === 0 ? (
+              <p className="mt-2 text-[14.5px] text-slate-500">
+                {historyLoad.lastOkAt === null
+                  ? (historyLoad.failed ? '아직 목록을 확인하지 못했습니다.' : '불러오는 중…')
+                  : historyLoad.shownQuery.trim() ? `'${historyLoad.shownQuery.trim()}' 검색 결과가 없습니다.` : '아직 요청이 없습니다.'}
+              </p>
+            ) : (
+              <div className="mt-1 divide-y divide-slate-800">
+                {visibleHistory.map((h) => {
+                  const age = daysSince(h.createdAt)
+                  const act = historyRowAction(h, age, RETAIN_DAYS)
+                  const canViewRow = act.canOpen
+                  const phoneMasked = maskedHistoryPhone(h)
+                  return (
+                    <div key={h.id} className="flex items-center gap-2 py-2" title={act.text} data-history-status={h.status}>
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <span className="truncate text-[14px] font-semibold text-slate-200">{h.customerName || '고객 미지정'}</span>
+                        {phoneMasked ? <span className="hidden shrink-0 whitespace-nowrap text-[11.5px] tabular-nums text-slate-500 sm:inline">{phoneMasked}</span> : null}
+                        <StatusBadge status={h.status} />
+                      </div>
+                      <span className="shrink-0 whitespace-nowrap tabular-nums text-[11.5px] text-slate-500">{shortStamp(h.createdAt)}</span>
+                      {canViewRow ? (
+                        <button type="button" onClick={() => viewSaved(h)}
+                          className="shrink-0 rounded-lg border border-slate-700 bg-white px-2.5 py-1 text-[12px] font-bold text-slate-200 transition hover:bg-slate-950">
+                          열기
+                        </button>
+                      ) : null}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+            {hiddenCount > 0 || historyLimit > HISTORY_PAGE ? (
+              <div className="mt-2 flex gap-2">
+                {hiddenCount > 0 ? (
+                  <button type="button" onClick={() => setHistoryLimit((n) => n + HISTORY_PAGE)}
+                    className="min-h-[44px] flex-1 rounded-lg border border-[#cbd5e1] bg-white text-[14.5px] font-bold text-[#334155]">
+                    더보기 (남은 {hiddenCount}건)
+                  </button>
+                ) : null}
+                {historyLimit > HISTORY_PAGE ? (
+                  <button type="button" onClick={() => setHistoryLimit(HISTORY_PAGE)}
+                    className="min-h-[44px] rounded-lg px-3 text-[14.5px] font-semibold text-slate-500">접기</button>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+        </HealthUploadPanel>
       </div>
 
       {/* 다른 방법 — 간편인증으로 직접 조회(평소엔 접어 둔다. 진행 중이면 자동으로 펼친다) */}
@@ -1073,7 +1164,7 @@ export default function HealthRecordPage(): JSX.Element {
             requestId={requestId}
             customerName={resultCustomerName}
             onOpenClaimFinder={goClaimFinder}
-            onOpenUploadFallback={() => document.getElementById('hr-upload-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            onOpenUploadFallback={openManualWithForm}
           />
         </div>
       ) : null}
@@ -1088,88 +1179,8 @@ export default function HealthRecordPage(): JSX.Element {
           ) : <p className="mt-1 break-words text-[14.5px]">오류: {error}</p>}
         </div>
       ) : null}
-
-      {/* 최근 요청 — 완료 건은 30일간 저장되어 다시 열람 가능 */}
-      <section aria-labelledby="hr-history" className="rounded-[22px] border border-[#e2e8f0] bg-white p-5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="hr-history" className="text-[15px] font-bold text-slate-100">최근 요청</h2>
-          <button type="button" onClick={() => void refresh()} disabled={historyLoad.loading} aria-describedby="hr-history-status" className="inline-flex min-h-[44px] items-center gap-1 px-2 text-[14.5px] font-semibold text-slate-300 hover:text-slate-100 disabled:opacity-60">
-            {historyLoad.loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />} 새로고침
-          </button>
-        </div>
-        <div id="hr-history-status" role="status" aria-live="polite" className="text-[13.5px] text-slate-400">
-          {historyLoad.loading ? '새로고침 중…' : historyLoad.failed ? null : historyLoad.lastOkAt ? `${new Date(historyLoad.lastOkAt).toLocaleTimeString('ko-KR')} 확인` : null}
-        </div>
-        {historyLoad.failed && !historyLoad.loading ? (
-          <div role="alert" className="mt-1 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-[14.5px] text-rose-800">
-            <span>목록을 불러오지 못했습니다{historyLoad.lastOkAt ? ` — 아래는 ${new Date(historyLoad.lastOkAt).toLocaleTimeString('ko-KR')} 기준 이전 목록` : ''}.</span>
-            <button type="button" onClick={() => void refresh()} className="min-h-[44px] px-2 font-bold underline underline-offset-2">다시 시도</button>
-          </div>
-        ) : null}
-        <div className="relative mt-2">
-          <input
-            value={historyQuery}
-            onChange={(e) => { onHistorySearch(e.target.value); setHistoryLimit(HISTORY_PAGE) }}
-            placeholder="고객 이름으로 검색"
-            aria-label="최근 요청 고객 이름 검색"
-            className="min-h-[44px] w-full rounded-lg border border-slate-700 bg-white py-2 pl-8 pr-10 text-[14px] text-[#0f172a] placeholder:text-[#94a3b8] outline-none focus:border-[#2272eb]"
-          />
-          <svg className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94a3b8]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3-3"/></svg>
-          {historyQuery ? <button type="button" onClick={() => { onHistorySearch(''); setHistoryLimit(HISTORY_PAGE) }} aria-label="검색어 지우기" className="absolute inset-y-0 right-0 w-10 text-[14.5px] font-semibold text-[#64748b]">✕</button> : null}
-        </div>
-        {staleSearch ? (
-          <p className="mt-1 text-[14.5px] font-semibold text-[#6b5216]">
-            {historyLoad.loading ? `'${historyQuery.trim() || '전체'}' 검색 중…` : `'${historyQuery.trim() || '전체'}' 검색 실패.`} 아래는 {historyLoad.shownQuery.trim() ? `'${historyLoad.shownQuery.trim()}' 검색` : '전체'} 목록입니다.
-          </p>
-        ) : null}
-        {history.length === 0 ? (
-          <p className="mt-2 text-[14.5px] text-slate-500">
-            {historyLoad.lastOkAt === null
-              ? (historyLoad.failed ? '아직 목록을 확인하지 못했습니다.' : '불러오는 중…')
-              : historyLoad.shownQuery.trim() ? `'${historyLoad.shownQuery.trim()}' 검색 결과가 없습니다.` : '아직 요청이 없습니다.'}
-          </p>
-        ) : (
-          <div className="mt-1 divide-y divide-slate-800">
-            {visibleHistory.map((h) => {
-              const age = daysSince(h.createdAt)
-              const act = historyRowAction(h, age, RETAIN_DAYS)
-              const canViewRow = act.canOpen
-              const phoneMasked = maskedHistoryPhone(h)
-              return (
-                <div key={h.id} className="flex items-center gap-2 py-2" title={act.text} data-history-status={h.status}>
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                    <span className="truncate text-[14px] font-semibold text-slate-200">{h.customerName || '고객 미지정'}</span>
-                    {phoneMasked ? <span className="hidden shrink-0 whitespace-nowrap text-[11.5px] tabular-nums text-slate-500 sm:inline">{phoneMasked}</span> : null}
-                    <StatusBadge status={h.status} />
-                  </div>
-                  <span className="shrink-0 whitespace-nowrap tabular-nums text-[11.5px] text-slate-500">{shortStamp(h.createdAt)}</span>
-                  {canViewRow ? (
-                    <button type="button" onClick={() => viewSaved(h)}
-                      className="shrink-0 rounded-lg border border-slate-700 bg-white px-2.5 py-1 text-[12px] font-bold text-slate-200 transition hover:bg-slate-950">
-                      열기
-                    </button>
-                  ) : null}
-                </div>
-              )
-            })}
-          </div>
-        )}
-        {hiddenCount > 0 || historyLimit > HISTORY_PAGE ? (
-          <div className="mt-2 flex gap-2">
-            {hiddenCount > 0 ? (
-              <button type="button" onClick={() => setHistoryLimit((n) => n + HISTORY_PAGE)}
-                className="min-h-[44px] flex-1 rounded-lg border border-[#cbd5e1] bg-white text-[14.5px] font-bold text-[#334155]">
-                더보기 (남은 {hiddenCount}건)
-              </button>
-            ) : null}
-            {historyLimit > HISTORY_PAGE ? (
-              <button type="button" onClick={() => setHistoryLimit(HISTORY_PAGE)}
-                className="min-h-[44px] rounded-lg px-3 text-[14.5px] font-semibold text-slate-500">접기</button>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
     </div>
+    </HealthManualModeContext.Provider>
   )
 }
 
