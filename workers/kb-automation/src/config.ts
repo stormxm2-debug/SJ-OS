@@ -12,6 +12,11 @@ import {
   AUTO_REGISTER_STATE_FILE,
   parseAutoRegisterBackoffSec
 } from './autoRegister'
+import {
+  ENFAX_OTP_DEFAULT_POLL_MS,
+  ENFAX_OTP_POLL_MS_ENV_KEY,
+  ENFAX_OTP_RELAY_ENV_KEY
+} from '../../../src/shared/insurance/enfaxOtpRelay'
 
 /**
  * 워커 환경설정 — env 로드 + 안전 기본값.
@@ -45,11 +50,20 @@ export interface EnfaxConfig {
   confirmBeforeSend: boolean
 }
 
+/** 엔팩스 보안로그인 인증번호 문자 릴레이 설정 — 기본 ON(오지 않으면 예전처럼 사람이 직접 입력). */
+export interface EnfaxOtpRelayConfig {
+  enabled: boolean
+  /** 인증번호를 꺼내 보는 간격(밀리초) — 기본 2000 */
+  pollMs: number
+}
+
 export interface WorkerConfig {
   /** 팩스 발송 모드 (KB_FAX_MODE, 기본 none) */
   faxMode: FaxMode
   /** 엔팩스 웹 발송 설정 (KB_FAX_MODE=enfax 일 때 사용) */
   enfax: EnfaxConfig
+  /** 엔팩스 OTP 릴레이(보안로그인 인증번호 자동 입력) */
+  enfaxOtpRelay: EnfaxOtpRelayConfig
   supabaseUrl: string
   supabaseAnonKey: string
   /** SJ-OS 로그인 휴대폰 번호 — 본인 직원 계정(각자 자기 계정으로 자기 요청·자기 OTP 만 처리). */
@@ -244,6 +258,11 @@ export function loadConfig(
       // 기본 true — [팩스보내기]는 사람이 화면에서 확인 후 직접 누른다.
       confirmBeforeSend: parseBool(env.ENFAX_CONFIRM_BEFORE_SEND, true)
     },
+    // 기본 true — 보안로그인 인증번호가 폰 문자로 오면 워커가 열린 창에 자동 입력한다(안 오면 수동 그대로).
+    enfaxOtpRelay: {
+      enabled: parseBool(env[ENFAX_OTP_RELAY_ENV_KEY], true),
+      pollMs: parsePositiveInt(env[ENFAX_OTP_POLL_MS_ENV_KEY], ENFAX_OTP_DEFAULT_POLL_MS)
+    },
     fontPath: resolve(repoRoot, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf'),
     insurers
   }
@@ -260,7 +279,12 @@ export function describeConfig(cfg: WorkerConfig): string {
           `엔팩스ID=${enfax.loginId ? '설정됨' : '미설정'}`,
           `엔팩스비밀번호=${enfax.loginPassword ? '설정됨(마스킹)' : '미설정'}`,
           `엔팩스발신번호=${enfax.senderNumber}`,
-          `엔팩스발송확인=${enfax.confirmBeforeSend ? '사람 확인 후 직접 클릭(기본)' : '자동 클릭'}`
+          `엔팩스발송확인=${enfax.confirmBeforeSend ? '사람 확인 후 직접 클릭(기본)' : '자동 클릭'}`,
+          `엔팩스OTP릴레이=${
+            cfg.enfaxOtpRelay.enabled
+              ? `ON (${Math.round(cfg.enfaxOtpRelay.pollMs / 1000) || 2}초 간격 · 인증번호 문자가 오면 자동 입력)`
+              : 'OFF (사람이 직접 입력)'
+          }`
         ]
       : []
   return [
