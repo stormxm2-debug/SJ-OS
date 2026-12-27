@@ -662,11 +662,19 @@ test('고객 화면·라우트·패널 소스 불변식 — 3단계·polling 금
   assert.ok(svc.includes("mode: 'info'") && svc.includes("mode: 'consent'") && svc.includes("mode: 'start'") && svc.includes("mode: 'confirm'"))
 
   const panel = await readFile(join(root, 'src/renderer/src/components/health-record/HealthUploadPanel.tsx'), 'utf8')
-  assert.ok(panel.includes('고객용 간편인증 링크 만들기'))
-  assert.ok(panel.includes('id="hyphen-auth-link-btn"'))
-  assert.ok(panel.includes('createHyphenHealthLink'))
-  assert.ok(panel.includes('buildHyphenShareText'))
-  assert.ok(panel.includes('고객용 10초 업로드 링크 만들기'), '기존 PDF 업로드 링크 버튼 유지')
+  // 맨 위는 1줄 발송 바(HiraQuickSendBar) + [수동 모드](HiraManualModePanel) — 간편인증·0원 PDF 링크는 수동 모드 3종으로 남아 있다
+  assert.ok(panel.includes('<HiraQuickSendBar'))
+  const quickBar = await readFile(join(root, 'src/renderer/src/components/health-record/HiraQuickSendBar.tsx'), 'utf8')
+  assert.ok(quickBar.includes('HiraManualModePanel'))
+  assert.ok(quickBar.includes('createHyphenHealthLink'))
+  assert.ok(quickBar.includes('⚡ 문자로 바로 보내기'))
+  const manual = await readFile(join(root, 'src/renderer/src/components/health-record/HiraManualModePanel.tsx'), 'utf8')
+  assert.ok(manual.includes('id="hyphen-auth-link-btn"'))
+  assert.ok(manual.includes('createHyphenHealthLink'))
+  assert.ok(manual.includes('buildHyphenShareText'))
+  assert.ok(manual.includes('0원 PDF 업로드 링크 만들기 / 복사'), '0원 PDF 업로드 링크 버튼 유지(수동 모드)')
+  assert.ok(manual.includes('createHiraUploadLink'))
+  assert.ok(manual.includes('buildHiraUploadShareText'))
   assert.ok(panel.includes('동의 완료 · 간편인증 대기'))
   assert.ok(panel.includes('간편인증 결과 · 상병코드 포함'))
   const up = await readFile(join(root, 'src/renderer/src/services/health-record/healthUploadService.ts'), 'utf8')
@@ -813,7 +821,7 @@ function memoryDb(rows) {
       if (db.fail(this)) return { data: null, error: { code: 'TEST' } }
       if (this.table !== 'health_record_requests') return { data: [], error: null }
       if (this.op === 'insert') {
-        const row = { id: `row-${rows.length + 1}`, ...clone(this.values) }
+        const row = { id: crypto.randomUUID(), ...clone(this.values) }
         rows.push(row)
         return { data: { id: row.id }, error: null }
       }
@@ -1056,6 +1064,57 @@ const DIRECT_OK = {
     prescriptionFormulationInfoList: [{ treatmentStartDate: '20260312', medicineName: '가짜정' }]
   }
 }
+
+test('1줄 발송 — 이름 없이 만든 링크(customer_name "고객")도 invite·동의·완료까지 저장된다', () =>
+  quiet(async () => {
+    // invite(설계사 로그인) 부터 시작 — 고객 이름 없이 '고객' 자리 이름으로 발급
+    const db = memoryDb([])
+    db.client.auth = { getUser: async () => ({ data: { user: { id: STAFF } } }) }
+    globalThis.__edgeDb = db
+    globalThis.fetch = async () => new Response(JSON.stringify(DIRECT_OK), { status: 200, headers: { 'content-type': 'application/json' } })
+    try {
+      const invRes = await edgeHandler(
+        new Request('https://edge.test/', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer staff-jwt' },
+          body: JSON.stringify({ mode: 'invite', customerName: '고객', appOrigin: 'https://sj-invest.pages.dev' })
+        })
+      )
+      const inv = await invRes.json()
+      assert.equal(invRes.status, 200)
+      assert.equal(inv.ok, true)
+      assert.equal(inv.customerName, '고객')
+      assert.ok(inv.url.startsWith('https://sj-invest.pages.dev/?hira-auth=1&r='))
+      const u = new URL(inv.url)
+      const r = u.searchParams.get('r')
+      const t = u.searchParams.get('t')
+      const link = db.rows.find((x) => x.id === r)
+      assert.equal(link.customer_name, '고객')
+      assert.ok(link.link_token_hash && !JSON.stringify(db.rows).includes(t), '토큰은 해시로만 저장')
+
+      const post = async (mode, extra = {}) => {
+        const res = await edgeHandler(
+          new Request('https://edge.test/', {
+            method: 'POST',
+            body: JSON.stringify({ mode, r, t, name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', step: 'kakao', ...extra })
+          })
+        )
+        return { status: res.status, ...(await res.json()) }
+      }
+      assert.equal((await post('info')).customerName, '고객', '고객 화면은 "고객님"으로 자연스럽게 보여 준다')
+      assert.equal((await post('consent')).ok, true)
+      const done = await post('start')
+      assert.equal(done.ok, true)
+      assert.equal(done.done, true)
+      assert.equal(link.status, 'completed')
+      const saved = db.rows.find((x) => x.provider === 'hyphen')
+      assert.ok(saved, '진료내역 결과 행 저장')
+      assert.equal(saved.customer_name, '고객', '결과 행은 링크의 자리 이름을 그대로 쓴다(실명을 새로 저장하지 않는다)')
+      assert.equal(saved.result.resBasicTreatList.length, 2)
+    } finally {
+      delete db.client.auth
+    }
+  }))
 
 test('1차 응답에 진료내역이 바로 오면 — 확인 단계 없이 저장하고 링크를 잠근다', () =>
   quiet(async () => {
