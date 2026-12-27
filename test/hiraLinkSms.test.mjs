@@ -616,7 +616,11 @@ const uiEntry = `
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import HealthLinkSmsSend from './src/renderer/src/components/health-record/HealthLinkSmsSend'
+import HiraQuickSendBar from './src/renderer/src/components/health-record/HiraQuickSendBar'
+import HiraManualModePanel from './src/renderer/src/components/health-record/HiraManualModePanel'
 export const renderSmsBox = (props) => renderToStaticMarkup(h(HealthLinkSmsSend, props))
+export const renderQuickBar = (props) => renderToStaticMarkup(h(HiraQuickSendBar, props))
+export const renderManual = (props) => renderToStaticMarkup(h(HiraManualModePanel, props))
 `
 const uiOut = await build({
   stdin: { contents: uiEntry, loader: 'tsx', resolveDir: root },
@@ -633,7 +637,7 @@ const uiOut = await build({
 const uiFile = join(dir, 'ui.cjs')
 await writeFile(uiFile, uiOut.outputFiles[0].text)
 const { createRequire } = await import('node:module')
-const { renderSmsBox } = createRequire(import.meta.url)(uiFile)
+const { renderSmsBox, renderQuickBar, renderManual } = createRequire(import.meta.url)(uiFile)
 
 test('컴포넌트 첫 렌더 — 번호 칸(010-0000-0000) + [⚡ 문자로 바로 발송], 확인 칸은 누르기 전엔 숨김', () => {
   const html = renderSmsBox({ kind: 'hyphen_auth', url: AUTH_URL, customerName: '홍길동', defaultPhone: '01012345678' })
@@ -650,20 +654,95 @@ test('컴포넌트 첫 렌더 — 번호 칸(010-0000-0000) + [⚡ 문자로 바
   assert.ok(!up.includes('010-1234-5678'), '번호를 안 주면 비어 있다')
 })
 
+test('컴포넌트 첫 렌더 — 맨 위 1줄 바(번호 칸 + [⚡ 문자로 바로 보내기] + [수동 모드]), 수동 모드는 기본 접힘', () => {
+  const bar = renderQuickBar({ customerName: '', customerPhone: '', kind: 'medical-history' })
+  assert.ok(bar.includes('data-testid="hira-quick-send-bar"'))
+  assert.ok(bar.includes('placeholder="010-0000-0000"'))
+  assert.ok(bar.includes('⚡ 문자로 바로 보내기'))
+  assert.ok(bar.includes('id="hira-manual-toggle"'))
+  assert.ok(bar.includes('수동 모드'))
+  assert.ok(bar.includes('aria-expanded="false"'))
+  assert.ok(bar.includes('이름 없이 번호만 넣어도'), '이름이 없어도 번호만으로 보낸다는 안내')
+  assert.ok(!bar.includes('id="hira-manual-panel"'), '수동 모드는 누르기 전에는 접혀 있다')
+  assert.ok(!bar.includes('발송 완료'))
+  // ①에서 고른 고객이 있으면 이름·번호가 자동으로 쓰인다
+  const named = renderQuickBar({ customerName: '홍길동', customerPhone: '01012345678', kind: 'medicine' })
+  assert.ok(named.includes('010-1234-5678'), '고른 고객 번호를 미리 채운다')
+  assert.ok(named.includes('홍길동'))
+  assert.ok(named.includes('이름으로 발송돼요'))
+  assert.ok(!named.includes('id="hira-manual-panel"'))
+})
+
+test('컴포넌트 첫 렌더 — [수동 모드] 3종(카톡 복사 · 문자 앱 sms: · 0원 PDF 업로드 링크)', () => {
+  // 1줄 발송이 이미 만든 링크가 있으면 새로 만들지 않고 그대로 문자 앱 링크(sms:)를 채운다
+  const manual = renderManual({
+    phone: '01012345678',
+    customerName: '',
+    kind: 'medical-history',
+    existingHyphenLink: { url: AUTH_URL, shareText: `안내 ${AUTH_URL}` }
+  })
+  assert.ok(manual.includes('data-testid="hira-manual-panel"'))
+  assert.ok(manual.includes('id="hyphen-auth-link-btn"') && manual.includes('카톡 문구 복사'))
+  assert.ok(manual.includes('id="hira-upload-link-btn"') && manual.includes('0원 PDF 업로드 링크 만들기 / 복사'))
+  assert.ok(manual.includes('id="hira-manual-sms-btn"') && manual.includes('문자 앱으로 열기 (sms:)'))
+  assert.ok(manual.includes('href="sms:01012345678?body='), '번호를 채운 sms: 링크')
+  assert.ok(manual.includes(encodeURIComponent(AUTH_URL)), '문자 문구에 링크가 미리 채워진다')
+  assert.ok(manual.replace(/&amp;/g, '&').includes(`안내 ${AUTH_URL}`), '카톡 문구 상자에 같은 링크')
+  assert.ok(!manual.includes('홍길동'), '이름 없이도 링크를 만들 수 있다')
+
+  // 번호·링크가 아직 없으면 sms: 대신 버튼 — 번호가 틀리면 안내하고 링크를 만들지 않는다
+  const noLink = renderManual({ phone: '', customerName: '홍길동', kind: 'medicine' })
+  assert.ok(noLink.includes('id="hira-manual-sms-btn"'))
+  assert.ok(!noLink.includes('href="sms:'), '번호가 없으면 sms: 주소를 만들지 않는다')
+  assert.ok(!noLink.includes('hira-upload-link-btn') || noLink.includes('0원 PDF 업로드 링크 만들기 / 복사'))
+})
+
 // ── 소스 불변식 ────────────────────────────────────────────────────────────────
 
-test('소스 불변식 — 두 링크 상자에 문자 발송 칸, 실시간 알림·복사 버튼은 그대로', async () => {
+test('소스 불변식 — 맨 위 1줄 발송 바 + 수동 모드 3종, ①~③·올린 자료·실시간 알림은 그대로', async () => {
   const panel = await readFile(join(root, 'src/renderer/src/components/health-record/HealthUploadPanel.tsx'), 'utf8')
-  assert.ok(panel.includes('<HealthLinkSmsSend kind="pdf_upload" url={link.url}'))
-  assert.ok(panel.includes('<HealthLinkSmsSend kind="hyphen_auth" url={authLink.url}'))
+  assert.ok(panel.includes('<HiraQuickSendBar customerName={customerName} customerId={customerId} customerPhone={customerPhone} kind={kind} />'))
   assert.ok(panel.includes('setCustomerPhone(c.phone ?? \'\')'), '고객을 고르면 번호를 미리 채운다')
-  // 기존 실시간 알림·저장 목록·복사 버튼 유지
   assert.ok(panel.includes("useRealtimeSync(HIRA_UPLOAD_RT_TABLES, () => void reload())"))
-  assert.ok(panel.includes('id="hira-upload-link-btn"'))
-  assert.ok(panel.includes('id="hyphen-auth-link-btn"'))
-  assert.ok(panel.includes('copyUploadLinkText'))
-  assert.ok(panel.includes('copyHyphenLinkText'))
+  assert.ok(!panel.includes('<HealthLinkSmsSend'), '예전 다단계 링크 상자는 맨 위 1줄 바가 대신한다')
+  // 아래쪽 ①~③ 파일 올리기 · 올린 자료 목록은 그대로 남는다
+  assert.ok(panel.includes('누구 자료인가요?'))
+  assert.ok(panel.includes('어떤 자료인가요?'))
+  assert.ok(panel.includes('파일 올리기'))
+  assert.ok(panel.includes('올리고 바로 분석하기'))
+  assert.ok(panel.includes('올린 자료'))
+  assert.ok(!/console\.log/.test(panel))
 
+  const bar = await readFile(join(root, 'src/renderer/src/components/health-record/HiraQuickSendBar.tsx'), 'utf8')
+  assert.ok(bar.includes('id="hira-quick-phone"') && bar.includes('placeholder="010-0000-0000"'))
+  assert.ok(bar.includes('id="hira-quick-send-btn"') && bar.includes('⚡ 문자로 바로 보내기'))
+  assert.ok(bar.includes('id="hira-manual-toggle"'))
+  assert.ok(bar.includes('aria-expanded={manualOpen}'))
+  assert.ok(bar.includes('quickSendHyphenLink'))
+  assert.ok(bar.includes('createHyphenHealthLink'))
+  assert.ok(bar.includes('sendHiraLinkSms'))
+  assert.ok(bar.includes('SOLAPI_NOT_CONFIGURED'))
+  assert.ok(bar.includes('hiraLinkSmsSentText'))
+  assert.ok(bar.includes('setManualOpen(true)'), '문자 발송이 실패하면 수동 모드를 바로 펼친다')
+  assert.ok(bar.includes('existingHyphenLink='), '이미 만든 링크를 수동 모드에 넘긴다')
+  assert.ok(!/console\.log/.test(bar), '화면에서 번호를 로그로 남기지 않는다')
+
+  const manual = await readFile(join(root, 'src/renderer/src/components/health-record/HiraManualModePanel.tsx'), 'utf8')
+  assert.ok(manual.includes('카톡 문구 복사'))
+  assert.ok(manual.includes('문자 앱으로 열기 (sms:)'))
+  assert.ok(manual.includes('0원 PDF 업로드 링크 만들기 / 복사'))
+  assert.ok(manual.includes('id="hyphen-auth-link-btn"'))
+  assert.ok(manual.includes('id="hira-manual-sms-btn"'))
+  assert.ok(manual.includes('id="hira-upload-link-btn"'))
+  assert.ok(manual.includes('quickSmsHref'))
+  assert.ok(manual.includes('createHyphenHealthLink'))
+  assert.ok(manual.includes('createHiraUploadLink'))
+  assert.ok(manual.includes('existingHyphenLink'), '1줄 발송이 만든 링크 재사용')
+  assert.ok(manual.includes('quickLinkName'), '이름이 없으면 고객 자리 이름')
+  assert.ok(manual.includes('buildHiraUploadShareText'))
+  assert.ok(!/console\.log/.test(manual))
+
+  // 기존 문자 발송 칸 컴포넌트(HealthLinkSmsSend)는 그대로 남아 있다 — 다른 화면·테스트가 계속 쓴다
   const box = await readFile(join(root, 'src/renderer/src/components/health-record/HealthLinkSmsSend.tsx'), 'utf8')
   assert.ok(box.includes('⚡ 문자로 바로 발송'))
   assert.ok(box.includes('010-0000-0000'))

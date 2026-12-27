@@ -1,19 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2, Trash2, FileText, ExternalLink, UploadCloud, X, Lock, CheckCircle2, Search, Link2, Copy, Check, Fingerprint } from 'lucide-react'
+import { Loader2, Trash2, FileText, ExternalLink, UploadCloud, X, Lock, CheckCircle2, Search } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
-import { BRAND, brandSiteUrl } from '@renderer/brand/brand'
-import { copyText } from '@renderer/services/share/clipboard'
 import { pdfLockState, unlockPdf, UNLOCK_MAX_PAGES } from '@renderer/services/files/pdfUnlock'
 import { isProtectedPdfMessage } from '@renderer/services/files/pdfProtection'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { extractUpload } from '@renderer/services/health-record/healthUploadAiService'
-import { buildHiraUploadShareText } from '@renderer/services/health-record/hiraUploadLink'
-import { createHiraUploadLink } from '@renderer/services/health-record/hiraUploadService'
-import { buildHyphenShareText } from '@shared/insurance/hyphenHealthLink'
-import { createHyphenHealthLink } from '@renderer/services/health-record/hyphenHealthService'
-import HealthLinkSmsSend from '@renderer/components/health-record/HealthLinkSmsSend'
+import HiraQuickSendBar from '@renderer/components/health-record/HiraQuickSendBar'
 import {
   HIRA_KINDS,
   UPLOAD_KINDS,
@@ -29,6 +23,10 @@ import {
  * PDF·캡처를 올리면 AI가 읽어 진료·투약 내역 표로 정리한다. 한 화면 3단계 + 버튼 한 번:
  *  ① 누구 자료인지 → ② 어떤 자료인지 → ③ 파일 → [올리고 바로 분석하기]
  * 고객별로 목록에 남고 30일 만료 정책을 따른다.
+ *
+ * 맨 위에는 1줄 간편 발송 바(HiraQuickSendBar) — 번호만 넣고 [⚡ 문자로 바로 보내기] 한 번으로
+ * 하이픈 간편인증 링크 발급 + 솔라피 문자 발송을 끝낸다. 오른쪽 [수동 모드]는 자동 문자가 안 될 때의
+ * 대안(카톡 문구 복사 · 문자 앱으로 열기 · 0원 PDF 업로드 링크)을 바로 펼친다.
  */
 
 const HIRA_URL = 'https://www.hira.or.kr'
@@ -51,18 +49,6 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
   const [analyzingId, setAnalyzingId] = useState<string | null>(null)
   const [progress, setProgress] = useState('')
   const [pickOpen, setPickOpen] = useState(false)
-
-  // 고객용 '0원 · 10초 심평원 PDF 업로드' 링크 — 고객이 직접 올리면 이 설계사의 「올린 자료」에 저장된다
-  const [linkBusy, setLinkBusy] = useState(false)
-  const [link, setLink] = useState<{ url: string; shareText: string } | null>(null)
-  const [linkCopied, setLinkCopied] = useState(false)
-  const [linkError, setLinkError] = useState<string | null>(null)
-
-  // 고객용 '심평원 진료내역 1번 인증' 링크(하이픈 간편인증) — 고객이 카톡 확인 1번으로 진료내역(상병코드 포함)을 바로 보낸다
-  const [authLinkBusy, setAuthLinkBusy] = useState(false)
-  const [authLink, setAuthLink] = useState<{ url: string; shareText: string } | null>(null)
-  const [authLinkCopied, setAuthLinkCopied] = useState(false)
-  const [authLinkError, setAuthLinkError] = useState<string | null>(null)
 
   const [dragging, setDragging] = useState(false)
   // 비밀번호 걸린 PDF — 풀기 전에는 AI가 읽지 못하므로 올리기 전에 이 기기에서 푼다
@@ -171,72 +157,6 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
 
   const kindLabel = (k: UploadKind): string => UPLOAD_KINDS.find((x) => x.v === k)?.label ?? '기타'
 
-  /** 고객용 업로드 링크 발급 + 카톡 안내 문구(링크 포함)를 한 번에 복사. */
-  const makeUploadLink = async (): Promise<void> => {
-    if (linkBusy) return
-    setLinkError(null)
-    const cname = customerName.trim()
-    if (!cname) {
-      setLinkError('먼저 아래 ①에서 고객을 고르거나 이름을 입력해 주세요.')
-      return
-    }
-    setLinkBusy(true)
-    const origin = brandSiteUrl(BRAND, typeof window !== 'undefined' ? window.location.origin : '')
-    const res = await createHiraUploadLink({
-      customerId: customerId || undefined,
-      customerName: cname,
-      kind: kind === 'medicine' ? 'medicine' : 'medical-history',
-      appOrigin: origin
-    })
-    setLinkBusy(false)
-    if (!res.ok || !res.url) {
-      setLinkError(res.error ?? '링크를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.')
-      return
-    }
-    const shareText = buildHiraUploadShareText({
-      customerName: cname,
-      brandName: BRAND.name,
-      url: res.url,
-      kindLabel: kindLabel(kind)
-    })
-    const copied = await copyText(shareText)
-    setLink({ url: res.url, shareText })
-    setLinkCopied(copied)
-  }
-
-  const copyUploadLinkText = async (): Promise<void> => {
-    if (!link) return
-    setLinkCopied(await copyText(link.shareText))
-  }
-
-  /** 고객용 간편인증 링크(하이픈) 발급 + 카톡 안내 문구 복사. */
-  const makeHyphenLink = async (): Promise<void> => {
-    if (authLinkBusy) return
-    setAuthLinkError(null)
-    const cname = customerName.trim()
-    if (!cname) {
-      setAuthLinkError('먼저 아래 ①에서 고객을 고르거나 이름을 입력해 주세요.')
-      return
-    }
-    setAuthLinkBusy(true)
-    const origin = brandSiteUrl(BRAND, typeof window !== 'undefined' ? window.location.origin : '')
-    const res = await createHyphenHealthLink({ customerId: customerId || undefined, customerName: cname, appOrigin: origin })
-    setAuthLinkBusy(false)
-    if (!res.ok || !res.url) {
-      setAuthLinkError(res.error ?? '링크를 만들지 못했습니다. 잠시 후 다시 시도해 주세요.')
-      return
-    }
-    const shareText = buildHyphenShareText({ customerName: cname, brandName: BRAND.name, url: res.url })
-    const copied = await copyText(shareText)
-    setAuthLink({ url: res.url, shareText })
-    setAuthLinkCopied(copied)
-  }
-
-  const copyHyphenLinkText = async (): Promise<void> => {
-    if (!authLink) return
-    setAuthLinkCopied(await copyText(authLink.shareText))
-  }
-
   /** 올린 자료를 AI로 읽어 조회 결과와 같은 표로 만든다 — 성공하면 결과 화면을 바로 연다. */
   const analyze = async (u: HealthUpload, extraNote = ''): Promise<void> => {
     if (analyzingId) return
@@ -265,118 +185,8 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
 
   return (
     <div className="space-y-4">
-      {/* 고객 직접 업로드 링크 — 0원 · 10초(고객이 심평원 PDF를 직접 올림) */}
-      <div className="rounded-2xl border border-[#bfdbfe] bg-[#eff6ff] p-4 text-[#0e1e3a] shadow-sm sm:p-5">
-        <div className="flex items-start gap-3">
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#0e1e3a] text-[#e6c877]">
-            <Link2 className="h-4 w-4" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2 text-[15px] font-extrabold text-[#0e1e3a]">
-              고객이 직접 올리게 하기
-              <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[11px] font-black text-[#e6c877]">0원 · 10초</span>
-            </div>
-            <p className="mt-0.5 text-[12.5px] leading-5 text-[#475569]">
-              고객에게 링크를 카톡으로 보내면 고객이 심평원 PDF를 직접 올립니다. 아래 ①에 고객 이름을 넣고 누르세요. (24시간 1회용)
-            </p>
-          </div>
-        </div>
-        <button
-          id="hira-upload-link-btn"
-          type="button"
-          onClick={() => void makeUploadLink()}
-          disabled={linkBusy}
-          className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#0e1e3a] py-3 text-[15px] font-extrabold text-white transition hover:opacity-90 disabled:opacity-60"
-        >
-          {linkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Link2 className="h-4 w-4 text-[#e6c877]" />}
-          {linkBusy ? '링크 만드는 중…' : '고객용 10초 업로드 링크 만들기'}
-        </button>
-        {linkError ? (
-          <p role="alert" className="mt-2 rounded-lg bg-[#ffe4e6] px-3 py-2 text-[12.5px] font-semibold text-[#be123c]">
-            {linkError}
-          </p>
-        ) : null}
-        {link ? (
-          <div className="mt-3 rounded-xl border border-[#cbd5e1] bg-white p-3">
-            <div className="text-[12.5px] font-extrabold text-[#0e1e3a]">카톡에 붙여넣을 안내 문구 + 링크</div>
-            <textarea
-              readOnly
-              value={link.shareText}
-              rows={7}
-              aria-label="고객에게 보낼 안내 문구와 링크"
-              className="mt-1.5 w-full resize-none rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2.5 text-[12.5px] leading-5 text-[#0f172a]"
-            />
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void copyUploadLinkText()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-2 text-[12.5px] font-extrabold text-white hover:brightness-110"
-              >
-                {linkCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {linkCopied ? '복사됨 · 다시 복사' : '안내 문구 복사'}
-              </button>
-              <span className="text-[11.5px] text-[#64748b]">
-                {linkCopied ? '카톡 대화창에 붙여넣기만 하세요.' : '복사가 막히면 위 문구를 길게 눌러 직접 복사하세요.'}
-              </span>
-            </div>
-            <HealthLinkSmsSend kind="pdf_upload" url={link.url} customerName={customerName.trim()} defaultPhone={customerPhone} />
-            <p className="mt-2 text-[11px] leading-relaxed text-[#64748b]">
-              고객이 올린 PDF는 아래 「올린 자료」에 '고객 직접 업로드'로 표시되고, [AI로 분석]을 누르면 다른 자료처럼 진료 내역을 정리합니다. 심평원 열람 정보는 보험사 제출용 증빙이 아닌 상담·검토 참고용입니다.
-            </p>
-          </div>
-        ) : null}
-
-        <div className="my-3 flex items-center gap-2 text-[11.5px] font-bold text-[#64748b]">
-          <span className="h-px flex-1 bg-[#cbd5e1]" /> 또는 <span className="h-px flex-1 bg-[#cbd5e1]" />
-        </div>
-        <button
-          id="hyphen-auth-link-btn"
-          type="button"
-          onClick={() => void makeHyphenLink()}
-          disabled={authLinkBusy}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#0e1e3a] bg-white py-3 text-[15px] font-extrabold text-[#0e1e3a] transition hover:bg-[#f1f5f9] disabled:opacity-60"
-        >
-          {authLinkBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Fingerprint className="h-4 w-4 text-[#1b64da]" />}
-          {authLinkBusy ? '링크 만드는 중…' : '고객용 간편인증 링크 만들기'}
-        </button>
-        <p className="mt-1.5 text-[12px] leading-5 text-[#475569]">
-          고객이 카톡 인증 <b>1번</b>으로 심평원 진료내역(상병코드 포함)을 자동으로 보내줍니다. (24시간 1회용 · 바로 저장)
-        </p>
-        {authLinkError ? (
-          <p role="alert" className="mt-2 rounded-lg bg-[#ffe4e6] px-3 py-2 text-[12.5px] font-semibold text-[#be123c]">
-            {authLinkError}
-          </p>
-        ) : null}
-        {authLink ? (
-          <div className="mt-3 rounded-xl border border-[#cbd5e1] bg-white p-3">
-            <div className="text-[12.5px] font-extrabold text-[#0e1e3a]">카톡에 붙여넣을 안내 문구 + 간편인증 링크</div>
-            <textarea
-              readOnly
-              value={authLink.shareText}
-              rows={5}
-              aria-label="고객에게 보낼 간편인증 안내 문구와 링크"
-              className="mt-1.5 w-full resize-none rounded-lg border border-[#e2e8f0] bg-[#f8fafc] p-2.5 text-[12.5px] leading-5 text-[#0f172a]"
-            />
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void copyHyphenLinkText()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-2 text-[12.5px] font-extrabold text-white hover:brightness-110"
-              >
-                {authLinkCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {authLinkCopied ? '복사됨 · 다시 복사' : '안내 문구 복사'}
-              </button>
-              <span className="text-[11.5px] text-[#64748b]">
-                {authLinkCopied ? '카톡 대화창에 붙여넣기만 하세요.' : '복사가 막히면 위 문구를 길게 눌러 직접 복사하세요.'}
-              </span>
-            </div>
-            <HealthLinkSmsSend kind="hyphen_auth" url={authLink.url} customerName={customerName.trim()} defaultPhone={customerPhone} />
-            <p className="mt-2 text-[11px] leading-relaxed text-[#64748b]">
-              고객이 인증을 마치면 아래 「올린 자료」에 '간편인증 결과'로 진료 내역(상병코드 포함)이 바로 저장됩니다.
-            </p>
-          </div>
-        ) : null}
-      </div>
+      {/* 맨 위 1줄 간편 발송 — 번호만 넣고 [⚡ 문자로 바로 보내기] + 오른쪽 [수동 모드] */}
+      <HiraQuickSendBar customerName={customerName} customerId={customerId} customerPhone={customerPhone} kind={kind} />
 
       <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] shadow-sm sm:p-5">
         {/* ① 누구 자료인가요? */}
