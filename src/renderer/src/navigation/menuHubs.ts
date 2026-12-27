@@ -38,6 +38,8 @@ export interface HubMember {
   subTab?: boolean
   /** 묶음 탭 줄에 보일 이름 (하위 탭이 있는 부모일 때 묶은 이름) */
   group?: string
+  /** 묶음 탭 줄에서만 숨긴다 — 화면·라우트·직접 URL 접근은 그대로 유지 (2026-12-28). */
+  hidden?: boolean
 }
 
 export interface MenuHub {
@@ -89,7 +91,8 @@ export const MENU_HUBS: MenuHub[] = [
       v('health-record', '건강기록 조회'),
       g('policy-vault', '증권 보관함', '증권 보관함'),
       s('exemptions', '면책기간 알람', 'policy-vault'),
-      v('request-hub', '내 요청 한 장')
+      // 2026-12-28: 고객 허브 탭 4개 한 줄 — '내 요청 한 장' 탭만 숨긴다(화면·라우트·직접 URL 은 그대로).
+      { ...v('request-hub', '내 요청 한 장'), hidden: true }
     ]
   },
   // 4. 🩺 설계·심사 — 보장분석 → 인수·심사
@@ -217,7 +220,7 @@ const canSeeAdminHubs = (role: UserRole): boolean => role === 'owner' || role ==
 /** 이 역할이 쓸 수 있는 묶음 안 항목 (막힌 화면·메뉴에서 뺀 화면 제외). */
 export function hubMembersFor(hub: MenuHub, role: UserRole): HubMember[] {
   if (ADMIN_HUBS.has(hub.key) && !canSeeAdminHubs(role)) return []
-  return hub.members.filter((m) => !m.tabOf && !REMOVED_MENU_KEYS.includes(m.key) && (!m.view || canAccessRoute(role, m.view.name)))
+  return hub.members.filter((m) => !m.hidden && !m.tabOf && !REMOVED_MENU_KEYS.includes(m.key) && (!m.view || canAccessRoute(role, m.view.name)))
 }
 
 /** 탭이 지금 화면에서 켜져야 하는지 (자기 화면이거나, 딸린 하위 화면일 때). */

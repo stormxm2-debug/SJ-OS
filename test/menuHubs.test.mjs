@@ -58,7 +58,7 @@ test('B안 6칸 안 구성 — 홈·일정·고객·설계·심사·보험금·�
   assert.deepEqual(m.hubMembersFor(m.findHub('hub-home'), 'fc').map((x) => x.key), ['staff-home', 'attendance', 'otp-relay', 'quick-actions', 'notice'])
   assert.deepEqual(m.hubMembersFor(m.findHub('hub-schedule'), 'fc').map((x) => x.key), ['schedule', 'birthdays'])
   assert.deepEqual(m.hubMembersFor(m.findHub('hub-schedule'), 'owner').map((x) => x.key), ['schedule', 'shared-schedule', 'birthdays'])
-  assert.deepEqual(m.hubMembersFor(m.findHub('hub-customer'), 'fc').map((x) => x.key), ['customer', 'today-contacts', 'health-record', 'policy-vault', 'request-hub'])
+  assert.deepEqual(m.hubMembersFor(m.findHub('hub-customer'), 'fc').map((x) => x.key), ['customer', 'today-contacts', 'health-record', 'policy-vault'])
   assert.deepEqual(m.hubMembersFor(m.findHub('hub-coverage'), 'fc').map((x) => x.key), ['coverage-before-after', 'underwriting'])
   assert.deepEqual(m.hubMembersFor(m.findHub('hub-claim'), 'fc').map((x) => x.key), ['claim-finder', 'claim-assistant', 'claim-form'])
   assert.equal(m.findHub('hub-coverage').label, '설계·심사')
@@ -211,4 +211,25 @@ test('업무 외 화면은 메뉴에서만 숨김 (승인 센터·개발 요청�
   const ceo = m.hubMembersFor(m.findHub('hub-ceo'), 'owner').map((x) => x.key)
   assert.ok(!ceo.includes('dev-requests') && !ceo.includes('sj-marketing'))
   assert.ok(!m.hubMembersFor(m.findHub('hub-admin'), 'owner').map((x) => x.key).includes('approvals'))
+})
+
+test('고객 허브 탭 4개 한 줄 — 내 요청 한 장 탭만 숨기고 화면·라우트·직접 URL 은 그대로 (2026-12-28)', () => {
+  const customer = m.findHub('hub-customer')
+  assert.deepEqual(
+    m.hubMembersFor(customer, 'fc').map((x) => x.group ?? x.label),
+    ['고객관리', '오늘의 접촉', '건강기록 조회', '증권 보관함'],
+    '고객관리 | 오늘의 접촉 | 건강기록 조회 | 증권 보관함 4개'
+  )
+  const hidden = customer.members.find((x) => x.key === 'request-hub')
+  assert.ok(hidden, '묶음 정의에는 남아 있다')
+  assert.equal(hidden.hidden, true, '탭 줄에서만 숨김')
+  assert.equal(hidden.label, '내 요청 한 장')
+  // 화면은 살아 있다 — 묶음 소속·전체 메뉴 중복 제거 키 모두 유지
+  assert.equal(m.hubOfView('request-hub').key, 'hub-customer')
+  assert.ok(m.HUB_VIEW_KEYS.has('request-hub'))
+  for (const role of ['fc', 'owner', 'back-office']) {
+    assert.ok(!m.hubMembersFor(customer, role).some((x) => x.key === 'request-hub'), `${role} 탭에서 숨김`)
+  }
+  // 다른 묶음 탭은 그대로
+  assert.deepEqual(m.hubMembersFor(m.findHub('hub-claim'), 'fc').map((x) => x.key), ['claim-finder', 'claim-assistant', 'claim-form'])
 })
