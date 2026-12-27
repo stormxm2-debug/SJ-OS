@@ -100,27 +100,30 @@ test('1줄 발송 — 이름 없이 번호만: 링크(고객) 발급 → 솔라�
   assert.deepEqual(calls.createLink[0], { customerId: undefined, customerName: '고객', appOrigin: ORIGIN })
   assert.equal(calls.sendSms.length, 1)
   assert.deepEqual(calls.sendSms[0], { toPhone: '01012345678', url: AUTH_URL, customerName: '', kind: 'hyphen_auth' })
-  // 수동 모드로 넘길 안내 문구 — 이름 없이 링크 포함
+  // 수동 모드로 넘길 안내 문구 — 확정 문구 + 링크(이름 없음)
   assert.ok(out.shareText.includes(AUTH_URL))
-  assert.ok(!out.shareText.includes('님,'))
+  assert.equal(out.shareText, S.buildHiraAuthGuideText(AUTH_URL))
+  assert.ok(!out.shareText.includes('님,') && !out.shareText.includes('고객님'))
   // 화면·반환값에 번호 원문이 남지 않는다
   assert.ok(!JSON.stringify(out).includes('01012345678') && !JSON.stringify(out).includes('010-1234-5678'))
-  // 문자 문구에도 '고○님'이 생기지 않는다
+  // 문자 문구에도 '고○님'이 생기지 않는다 — 확정 문구 그대로
   const msg = S.buildHiraLinkSmsMessage({ kind: 'hyphen_auth', url: AUTH_URL, customerName: calls.sendSms[0].customerName, brandName: 'SJ INVEST' })
-  assert.ok(msg.text.startsWith('[SJ INVEST] 심평원 진료내역 조회 링크예요.'))
+  assert.equal(msg.text, S.buildHiraAuthGuideText(AUTH_URL))
+  assert.ok(msg.text.startsWith('삼성화재금융서비스 | SJ INVEST\n'))
   assert.ok(!msg.text.includes('님,'))
 })
 
-test('1줄 발송 — ①에서 고른 고객이 있으면 그 이름·ID로 링크를 만들고 문자에는 가린 이름만', async () => {
+test('1줄 발송 — ①에서 고른 고객이 있으면 그 이름·ID로 링크를 만들고, 문자·카톡 문구는 확정 문구 그대로', async () => {
   const { calls, deps } = fakeDeps()
   const out = await Q.quickSendHyphenLink(deps, { ...INPUT, customerName: ' 홍길동 ', customerId: 'cust-1' })
   assert.equal(out.ok, true)
   assert.deepEqual(calls.createLink[0], { customerId: 'cust-1', customerName: '홍길동', appOrigin: ORIGIN })
   assert.equal(calls.sendSms[0].customerName, '홍길동')
-  assert.ok(out.shareText.includes('홍길동님,'))
+  assert.equal(out.shareText, S.buildHiraAuthGuideText(AUTH_URL))
+  assert.ok(!out.shareText.includes('홍길동'), '확정 문구에는 고객 이름을 넣지 않는다')
   const msg = S.buildHiraLinkSmsMessage({ kind: 'hyphen_auth', url: AUTH_URL, customerName: '홍길동', brandName: 'SJ INVEST' })
-  assert.ok(msg.text.includes('홍○동님,'))
-  assert.ok(!msg.text.includes('홍길동'))
+  assert.equal(msg.text, S.buildHiraAuthGuideText(AUTH_URL))
+  assert.ok(!msg.text.includes('홍길동') && !msg.text.includes('홍○동'))
 })
 
 test('1줄 발송 — 틀린 번호면 링크도 문자도 부르지 않고 PHONE_INVALID (수동 모드 자동 펼침 없음)', async () => {
@@ -181,18 +184,19 @@ test('1줄 발송 — 솔라피 실패(SOLAPI_NOT_CONFIGURED·오류·예외): �
   assert.equal(out3.linkUrl, AUTH_URL)
 })
 
-test('수동 모드 문자 앱(sms:) — 번호 + 같은 링크 + 안내 문구를 미리 채운다', () => {
+test('수동 모드 문자 앱(sms:) — 번호 + 같은 링크 + 확정 안내 문구를 미리 채운다', () => {
   const href = Q.quickSmsHref({ phone: '010-1234-5678', url: AUTH_URL, customerName: '', brandName: 'SJ INVEST' })
   assert.ok(href.startsWith('sms:01012345678?body='))
   const body = decodeURIComponent(href.slice('sms:01012345678?body='.length))
+  assert.equal(body, S.buildHiraAuthGuideText(AUTH_URL), '서버 문자와 같은 확정 문구')
   assert.ok(body.includes(AUTH_URL))
-  assert.ok(body.includes('[SJ INVEST]'))
-  assert.ok(!body.includes('님,'), '이름을 안 적으면 이름 자리를 비운다')
-  assert.ok(body.includes('24시간 이내 1회용'))
-  // 이름이 있으면 가린 이름(홍○동님)으로
+  assert.ok(body.startsWith('삼성화재금융서비스 | SJ INVEST\n'))
+  assert.ok(!body.includes('님,'))
+  assert.ok(!body.includes('24시간') && !body.includes('상병코드'))
+  // 이름이 있어도 확정 문구 그대로 — 이름을 넣지 않는다
   const named = decodeURIComponent(Q.quickSmsHref({ phone: '010-1234-5678', url: AUTH_URL, customerName: '홍길동', brandName: 'SJ INVEST' }).split('?body=')[1])
-  assert.ok(named.includes('홍○동님,'))
-  assert.ok(!named.includes('홍길동'))
+  assert.equal(named, S.buildHiraAuthGuideText(AUTH_URL))
+  assert.ok(!named.includes('홍길동') && !named.includes('홍○동'))
 })
 
 // ── 2) 백엔드 호환 — 새 SQL·새 시크릿 없음 ─────────────────────────────────────────
@@ -225,8 +229,11 @@ test('표시 이름 폴백 — 결과·알림·고객 화면이 "고객"을 그�
   assert.equal(HE.hyphenNotifyMessage('upload', '고객').title, '📤 고객님 심평원 진료내역 도착 — 상병코드 포함')
   assert.ok(HE.hyphenNotifyMessage('upload', '고객').body.includes('고객님의 심평원 진료내역'))
   assert.equal(HE.normalizeName('', '고객'), '고객')
-  // 링크 안내 문구(카톡·sms:)는 '고객'이 아니라 빈 이름으로 만들어 '고객님'이 어색하게 붙지 않게 한다
+  // 링크 안내 문구(카톡·sms:)는 이름 대신 확정 문구 그대로 — '고객님'이 어색하게 붙지 않는다
   const anonymous = H.buildHyphenShareText({ customerName: Q.quickSmsName(''), brandName: 'SJ INVEST', url: AUTH_URL })
-  assert.ok(anonymous.startsWith('[SJ INVEST] 심평원 진료내역'))
+  assert.equal(anonymous, S.buildHiraAuthGuideText(AUTH_URL))
+  assert.ok(anonymous.startsWith('삼성화재금융서비스 | SJ INVEST\n'))
   assert.ok(!anonymous.includes('고객님'))
+  // 카톡 복사 문구도 문자 문구와 한 글자도 다르지 않다
+  assert.equal(H.buildHyphenShareText({ customerName: '홍길동', brandName: 'JH FLOW', url: AUTH_URL }), S.buildHiraAuthGuideText(AUTH_URL))
 })

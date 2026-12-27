@@ -218,8 +218,38 @@ export interface HiraLinkSmsMessage {
   bytes: number
 }
 
+// ── 간편인증(hyphen_auth) 링크 안내 문구 — 확정 문구 ──────────────────────────────
+
+/** 간편인증 링크 안내 문구 첫 줄. */
+export const HIRA_AUTH_BRAND_LINE = '삼성화재금융서비스 | SJ INVEST'
+
+/** 간편인증 링크 LMS 제목. */
+export const HIRA_AUTH_SMS_SUBJECT = '삼성화재금융서비스 | SJ INVEST 진료기록 확인 안내'
+
 /**
- * 고객에게 보낼 문자 문구 — 가운데를 가린 이름(선택) + 링크 + 24시간 1회용 안내.
+ * 건강기록 조회 간편인증 링크 안내 문구 — 확정 문구 그대로(한 글자도 임의로 바꾸지 않는다).
+ * 솔라피 문자(LMS) · 문자 앱(sms:) · 카톡 문구 복사 · PC 워커 대기열 제목이 모두 이 한 곳을 쓴다.
+ * `{link}` 자리에만 실제 인증 링크를 넣는다.
+ */
+export function buildHiraAuthGuideText(url: string): string {
+  return [
+    HIRA_AUTH_BRAND_LINE,
+    '',
+    '원활한 상담을 위해 건강보험심사평가원(심평원)',
+    '진료기록 확인을 요청드립니다.',
+    '',
+    '병원 기록을 바탕으로 누락된 보험금이 있는지',
+    '점검하여 상세히 설명드리겠습니다.',
+    '',
+    '아래 보안 페이지에서 본인 확인을 완료해 주세요.',
+    String(url ?? '').trim()
+  ].join('\n')
+}
+
+/**
+ * 고객에게 보낼 문자 문구.
+ *  - hyphen_auth(간편인증) : 확정 문구 그대로 + 링크 (이름·브랜드·유효기간 안내 없음)
+ *  - pdf_upload(0원 PDF 업로드) : 가운데를 가린 이름(선택) + 링크 + 24시간 1회용 안내 — 성격이 달라 그대로 둔다.
  * 화면의 문자앱(sms:) 대체 문구와 서버가 실제로 보내는 문구가 같도록 한 곳에서 만든다.
  */
 export function buildHiraLinkSmsMessage(input: {
@@ -228,27 +258,18 @@ export function buildHiraLinkSmsMessage(input: {
   customerName?: string
   brandName?: string
 }): HiraLinkSmsMessage {
+  const url = String(input.url ?? '').trim()
+  if (input.kind === 'hyphen_auth') {
+    const text = buildHiraAuthGuideText(url)
+    return { type: smsTypeFor(text), subject: HIRA_AUTH_SMS_SUBJECT, text, bytes: utf8Bytes(text) }
+  }
   const brand = String(input.brandName ?? '').trim() || HIRA_SMS_BRAND_FALLBACK
   const who = maskName(input.customerName ?? '')
   const nameTag = who ? `${who}님, ` : ''
-  const url = String(input.url ?? '').trim()
-  const lines =
-    input.kind === 'pdf_upload'
-      ? [
-          `[${brand}] ${nameTag}심평원 진료정보 PDF를 아래 링크에 올려 주세요. (0원 · 10초)`,
-          url,
-          `(${HIRA_SMS_TTL_NOTE})`
-        ]
-      : [
-          `[${brand}] ${nameTag}심평원 진료내역 조회 링크예요.`,
-          '링크를 누르고 카카오톡 [확인]만 해 주세요. (상병코드 포함)',
-          url,
-          `(${HIRA_SMS_TTL_NOTE})`
-        ]
-  const text = lines.join('\n')
+  const text = [`[${brand}] ${nameTag}심평원 진료정보 PDF를 아래 링크에 올려 주세요. (0원 · 10초)`, url, `(${HIRA_SMS_TTL_NOTE})`].join('\n')
   const bytes = utf8Bytes(text)
   const type = bytes <= SMS_MAX_BYTES ? 'SMS' : 'LMS'
-  const subject = `[${brand}] ${input.kind === 'pdf_upload' ? '심평원 PDF 업로드' : '심평원 진료내역 조회'}`
+  const subject = `[${brand}] 심평원 PDF 업로드`
   return { type, subject, text, bytes }
 }
 
