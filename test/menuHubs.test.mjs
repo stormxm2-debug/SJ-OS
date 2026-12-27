@@ -60,7 +60,7 @@ test('B안 6칸 안 구성 — 홈·일정·고객·설계·심사·보험금·�
   assert.deepEqual(m.hubMembersFor(m.findHub('hub-schedule'), 'owner').map((x) => x.key), ['schedule', 'shared-schedule', 'birthdays'])
   assert.deepEqual(m.hubMembersFor(m.findHub('hub-customer'), 'fc').map((x) => x.key), ['customer', 'today-contacts', 'health-record', 'policy-vault'])
   assert.deepEqual(m.hubMembersFor(m.findHub('hub-coverage'), 'fc').map((x) => x.key), ['coverage-before-after', 'underwriting'])
-  assert.deepEqual(m.hubMembersFor(m.findHub('hub-claim'), 'fc').map((x) => x.key), ['claim-finder', 'claim-assistant', 'claim-form'])
+  assert.deepEqual(m.hubMembersFor(m.findHub('hub-claim'), 'fc').map((x) => x.key), ['claim-assistant', 'claim-form'])
   assert.equal(m.findHub('hub-coverage').label, '설계·심사')
   assert.equal(m.findHub('hub-more').label, '영업·관리')
 })
@@ -153,16 +153,24 @@ test('설계·심사 허브 (2026-12-24 PR A): 보장분석 3탭 · 인수·심�
   assert.deepEqual(m.subTabsFor('fc-tools', 'fc').map((x) => x.key), ['underwriting', 'pre-underwriting', 'fc-tools'])
 })
 
-test('보험금 허브 (2026-12-23 PR 1·3, 12-24 제목 개편): 1겹 3칸 — 보험금 발굴·청구비서·보험금 청구', () => {
+test('보험금 허브 (2026-12-23 PR 1·3, 12-24 제목 개편 · 12-28 ① 발굴 탭 숨김): 2칸 — 청구비서·보험금 청구', () => {
   const claim = m.findHub('hub-claim')
   const tabs = m.hubMembersFor(claim, 'fc')
-  assert.deepEqual(tabs.map((x) => x.key), ['claim-finder', 'claim-assistant', 'claim-form'])
-  assert.deepEqual(tabs.map((x) => x.label), ['① 보험금 발굴', '② 청구비서 (AI 계산)', '③ 보험금 청구'])
-  assert.equal(m.hubEntryView(claim, 'fc').name, 'claim-finder')
+  assert.deepEqual(tabs.map((x) => x.key), ['claim-assistant', 'claim-form'])
+  assert.deepEqual(tabs.map((x) => x.label), ['청구비서 (AI 계산)', '보험금 청구'])
+  assert.equal(m.hubEntryView(claim, 'fc').name, 'claim-assistant', '기본 진입은 첫 노출 탭 청구비서')
   assert.deepEqual(m.subTabsFor('claim-assistant', 'fc'), [], '평탄화되어 하위 탭 줄이 없다')
   assert.deepEqual(m.subTabsFor('claim-form', 'fc'), [], '보험금 청구는 독립 화면 — 하위 탭 없음')
   assert.equal(m.hubOfView('claim-form').key, 'hub-claim')
   assert.ok(!tabs.some((x) => x.key === 'family-caregiver'), '가족 간병인 중복 탭 제거')
+  // ① 보험금 발굴은 탭에서만 숨김 — 화면·라우트·직접 진입은 그대로
+  const hidden = claim.members.find((x) => x.key === 'claim-finder')
+  assert.ok(hidden && hidden.hidden === true, '묶음 정의에 hidden flag 로 남아 있다')
+  assert.equal(m.hubOfView('claim-finder').key, 'hub-claim')
+  assert.ok(m.HUB_VIEW_KEYS.has('claim-finder'))
+  for (const role of ['fc', 'owner', 'back-office']) {
+    assert.ok(!m.hubMembersFor(claim, role).some((x) => x.key === 'claim-finder'), `${role} 탭에서 숨김`)
+  }
 })
 
 test('전체 메뉴 중복 제거용 HUB_VIEW_KEYS에 허브 화면이 모두 들어간다 (기존 화면 삭제 0개)', () => {
@@ -230,6 +238,6 @@ test('고객 허브 탭 4개 한 줄 — 내 요청 한 장 탭만 숨기고 화
   for (const role of ['fc', 'owner', 'back-office']) {
     assert.ok(!m.hubMembersFor(customer, role).some((x) => x.key === 'request-hub'), `${role} 탭에서 숨김`)
   }
-  // 다른 묶음 탭은 그대로
-  assert.deepEqual(m.hubMembersFor(m.findHub('hub-claim'), 'fc').map((x) => x.key), ['claim-finder', 'claim-assistant', 'claim-form'])
+  // 다른 묶음 탭은 그대로(보험금은 12-28 ① 발굴 탭 숨김으로 2칸)
+  assert.deepEqual(m.hubMembersFor(m.findHub('hub-claim'), 'fc').map((x) => x.key), ['claim-assistant', 'claim-form'])
 })
