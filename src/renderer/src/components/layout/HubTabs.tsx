@@ -48,7 +48,7 @@ export default function HubTabs({
               aria-current={active ? 'page' : undefined}
               className={[
                 'shrink-0 whitespace-nowrap rounded-xl font-semibold transition',
-                compact ? 'px-2.5 py-1.5 text-[13px]' : 'px-3 py-1.5 text-[13px]',
+                compact ? 'px-2 py-1.5 text-[12px]' : 'px-3 py-1.5 text-[13px]',
                 active ? 'bg-[#2272eb] text-white' : 'text-[#475569] hover:bg-[#f1f5f9] hover:text-[#0e1e3a]'
               ].join(' ')}
             >

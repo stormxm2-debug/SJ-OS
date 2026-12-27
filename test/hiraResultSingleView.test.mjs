@@ -28,6 +28,11 @@ async function load() {
   return createRequire(import.meta.url)(file)
 }
 const { renderResult } = await load()
+const blockAfterResult = (html, testid) => {
+  const at = html.indexOf(`data-testid="${testid}"`)
+  if (at < 0) return ''
+  return html.slice(Math.max(0, at - 900), at + 1200)
+}
 
 // 가상 더미 — 실고객 정보 없음
 const dummy = {
@@ -65,15 +70,19 @@ test('기존 4개 상세 보기는 맨 아래 접힌 "다른 상세 보기"에 �
   assert.ok(periodAt > boardAt, '기간 필터는 AI 상담판 뒤 상세 영역에만 있다')
 })
 
-test('DesignManagerBoard 모바일 헤더 — 배지·제목 줄바꿈 방지, 중복 건수는 모바일에서 숨김', () => {
+test('DesignManagerBoard 모바일 헤더 — [고객명] 건강 체크 + 기간 칩, 개발용 라벨 없음', () => {
   const html = renderResult(dummy)
-  const header = html.slice(html.indexOf('data-testid="dm-board"'), html.indexOf('data-testid="dm-board"') + 2200)
-  assert.ok(header.includes('한 화면 상담판'))
-  assert.ok(/<h3[^>]*whitespace-nowrap[^>]*>한 화면 상담판<\/h3>/.test(header), '제목 한 줄 고정')
-  const badge = /<span[^>]*>C안 · AI 설계매니저 1단계<\/span>/.exec(header)?.[0] ?? ''
-  assert.ok(badge.includes('whitespace-nowrap'), '배지 한 줄 고정')
-  const count = /<span[^>]*data-testid="dm-source-count"[^>]*>/.exec(header)?.[0] ?? ''
-  assert.ok(/\bhidden\b/.test(count) && count.includes('sm:inline'), '중복 건수는 모바일에서 숨기고 sm 이상에서만 표시')
+  const header = html.slice(html.indexOf('data-testid="dm-board"'), html.indexOf('data-testid="dm-board"') + 2600)
+  assert.ok(header.includes('건강 체크'))
+  assert.ok(/<h3[^>]*data-testid="dm-health-title"/.test(header) || header.includes('data-testid="dm-health-title"'), '제목 줄 존재')
+  assert.ok(!header.includes('C안 · AI 설계매니저 1단계'), '내부 개발용 배지 없음')
+  assert.ok(!header.includes('A + B 하이브리드'))
+  // 기간 선택은 머리줄 바로 아래 한 줄 — 4개 칩
+  const filter = blockAfterResult(html, 'dm-quick-filter')
+  for (const id of ['dm-filter-period-all', 'dm-filter-period-3m', 'dm-filter-period-1y', 'dm-filter-period-5y']) {
+    assert.ok(filter.includes(`data-testid="${id}"`), `기간 칩 누락: ${id}`)
+  }
+  assert.ok(filter.includes('overflow-x-auto'))
 })
 
 // ── 저장된 결과를 다시 열 때 히어로 고객 이름(2026-12-26 수정) ──────────────────────────
