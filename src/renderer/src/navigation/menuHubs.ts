@@ -121,17 +121,22 @@ export const MENU_HUBS: MenuHub[] = [
       s('coverage-analysis', '직접 정리 (수기)', 'coverage-before-after')
     ]
   },
-  // 5. 🧾 보험금 — 1겹 3칸: ① 보험금 발굴 → ② 청구비서 → ③ 보험금 청구
+  // 5. 🧾 보험금 — 2칸: 청구비서 (AI 계산) → 보험금 청구
   {
     key: 'hub-claim',
     label: '보험금',
     icon: ReceiptText,
     // 2026-12-23 전격 개편(PR 3): 1겹 3칸 완성 — ① 보험금 발굴 → ② 청구비서 → ③ 보험금 청구.
+    // 2026-12-28 대표 피드백: ① 보험금 발굴은 '건강기록 조회'와 겹쳐 상단 탭에서 숨긴다(아래 hidden flag).
+    //  - 화면·라우트(claim-finder)·직접 URL 진입은 그대로 살아 있다.
+    //  - 다시 켜려면 claim-finder 의 hidden: true 만 지우면 된다.
+    //  - ① 이 사라졌으니 남은 탭 라벨의 ②·③ 번호도 뺐다 → [청구비서 (AI 계산)] [보험금 청구].
+    //  - 기본 진입 화면은 첫 노출 탭인 청구비서(claim-assistant)로 자동 변경(hubEntryView).
     // (가족 간병인은 보험금과 무관하므로 허브에서 빼고 '전체 메뉴'에 한 번만 남긴다)
     members: [
-      v('claim-finder', '① 보험금 발굴'),
-      v('claim-assistant', '② 청구비서 (AI 계산)'),
-      v('claim-form', '③ 보험금 청구')
+      { ...v('claim-finder', '① 보험금 발굴'), hidden: true },
+      v('claim-assistant', '청구비서 (AI 계산)'),
+      v('claim-form', '보험금 청구')
     ]
   },
   // 6. 🧰 영업·관리 — 영업 도구·자료·설정 (직원 공용). 관리·경영 화면은 아래 adminOnly 묶음으로 분리.
