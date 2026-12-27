@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Loader2, Trash2, FileText, ExternalLink, UploadCloud, X, Lock, CheckCircle2, Search } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
 import { useSession } from '@renderer/navigation/SessionContext'
@@ -10,6 +10,7 @@ import { extractUpload } from '@renderer/services/health-record/healthUploadAiSe
 import { uploadRowActionLabel, uploadRowBadge } from '@renderer/services/health-record/healthUploadRow'
 import { shortStamp } from '@renderer/services/health-record/healthStatusView'
 import HiraQuickSendBar from '@renderer/components/health-record/HiraQuickSendBar'
+import { HealthManualModeContext } from '@renderer/components/health-record/HealthManualModeContext'
 import {
   HIRA_KINDS,
   UPLOAD_KINDS,
@@ -29,14 +30,26 @@ import {
  * 맨 위에는 1줄 간편 발송 바(HiraQuickSendBar) — 번호만 넣고 [⚡ 문자로 바로 보내기] 한 번으로
  * 하이픈 간편인증 링크 발급 + 솔라피 문자 발송을 끝낸다. 오른쪽 [수동 모드]는 자동 문자가 안 될 때의
  * 대안(카톡 문구 복사 · 문자 앱으로 열기 · 0원 PDF 업로드 링크)을 바로 펼친다.
+ *
+ * 기본(자동) 화면에는 1줄 발송 바 + 최근 요청·올린 자료 목록만 보이고, 1·2·3 올리기 카드는 [수동 모드]를
+ * 눌렀을 때(또는 자동 발송 실패로 수동 모드가 열렸을 때) 수동 패널과 함께 펼쳐진다.
  */
 
 const HIRA_URL = 'https://www.hira.or.kr'
 // 고객이 링크에서 동의(consented)하거나 업로드(provider='upload' INSERT)하면 목록을 바로 새로 읽는다.
 const HIRA_UPLOAD_RT_TABLES = ['health_record_requests']
 
-export default function HealthUploadPanel({ customers, onAnalyzed }: { customers: CustomerRecord[]; onAnalyzed?: (uploadId: string) => void }): JSX.Element {
+export default function HealthUploadPanel({ customers, onAnalyzed, children }: {
+  customers: CustomerRecord[]
+  onAnalyzed?: (uploadId: string) => void
+  /** 1줄 발송 바바로 아래(첫 목록 자리)에 끼워 넣을 화면 조각 — 최근 요청 목록 */
+  children?: ReactNode
+}): JSX.Element {
   const { session } = useSession()
+  // 수동 모드 펼침 — 화면(HealthRecordPage)의 스위치. 기본(자동) 화면에서는 1·2·3 올리기 카드를 접어 두고,
+  // [수동 모드]를 누르면 수동 패널(HiraQuickSendBar 안)과 이 카드가 함께 펼쳐진다.
+  const manualMode = useContext(HealthManualModeContext)
+  const manualOpen = manualMode?.open ?? false
   const [customerId, setCustomerId] = useState('')
   const [customerName, setCustomerName] = useState('')
   // ①에서 고른 내 고객의 휴대폰 번호 — 링크 아래 '문자로 바로 발송' 칸에 미리 채운다.
@@ -190,186 +203,192 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
       {/* 맨 위 1줄 간편 발송 — 번호만 넣고 [⚡ 문자로 바로 보내기] + 오른쪽 [수동 모드] */}
       <HiraQuickSendBar customerName={customerName} customerId={customerId} customerPhone={customerPhone} kind={kind} />
 
-      <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] shadow-sm sm:p-5">
-        {/* 1. 고객 선택 */}
-        <div>
-          <div className="relative">
-            <div className={stepTitle}>1. 고객 선택</div>
-            <div className="relative mt-2">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94a3b8]" />
-              <input
-                id="health-upload-customer"
-                value={customerName}
-                autoComplete="off"
-                onChange={(e) => {
-                  setCustomerName(e.target.value)
-                  setCustomerId('')
-                  setCustomerPhone('')
-                  setPickOpen(true)
-                }}
-                onFocus={() => setPickOpen(true)}
-                onBlur={() => window.setTimeout(() => setPickOpen(false), 150)}
-                placeholder="고객 이름 검색 또는 직접 입력"
-                className="w-full rounded-xl border border-[#cbd5e1] bg-white py-3 pl-9 pr-3 text-[15px] font-semibold text-[#0e1e3a] placeholder:font-normal placeholder:text-[#94a3b8] outline-none focus:border-[#0e1e3a]"
-              />
-              {customerId ? <CheckCircle2 className="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-[#059669]" /> : null}
-            </div>
-            {pickOpen && !customerId && matches.length > 0 ? (
-              <ul className="absolute left-0 right-0 z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-[#cbd5e1] bg-white py-1 text-[#0e1e3a] shadow-lg">
-                {matches.map((c) => (
-                  <li key={c.id}>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        setCustomerId(c.id)
-                        setCustomerName(c.name)
-                        setCustomerPhone(c.phone ?? '')
-                        setPickOpen(false)
-                      }}
-                      className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[14px] hover:bg-[#f1f5f9]"
-                    >
-                      <b className="text-[#0e1e3a]">{c.name || '이름 미상'}</b>
-                      {c.phone ? <span className="text-[12px] text-[#64748b]">{c.phone}</span> : null}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        </div>
-
-        {/* 2. 자료 종류 */}
-        <div className="mt-4 border-t border-[#eef2f7] pt-4">
+      {/* 1·2·3 올리기 카드 — 기본(자동) 화면에는 없다. [수동 모드]를 누르면 수동 패널과 함께 펼쳐진다. */}
+      <div id="hira-upload-form" data-testid="hira-upload-form" hidden={!manualOpen} className={manualOpen ? '' : 'hidden'}>
+        <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] shadow-sm sm:p-5">
+          {/* 1. 고객 선택 */}
           <div>
-            <div className={stepTitle}>2. 자료 종류</div>
-            <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-              {HIRA_KINDS.map((k) => (
-                <button
-                  key={k.v}
-                  type="button"
-                  onClick={() => setKind(k.v)}
-                  aria-pressed={kind === k.v}
-                  className={[
-                    'whitespace-nowrap rounded-xl border px-2 py-2.5 text-[13px] font-extrabold transition sm:px-4 sm:text-[14px]',
-                    kind === k.v ? 'border-[#0e1e3a] bg-[#2272eb] text-white' : 'border-[#cbd5e1] bg-white text-[#0e1e3a] hover:bg-[#f1f5f9]'
-                  ].join(' ')}
-                >
-                  {k.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* 3. PDF·사진 올리기 */}
-        <div className="mt-4 border-t border-[#eef2f7] pt-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className={stepTitle}>3. PDF·사진 올리기</div>
-              <a
-                href={HIRA_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#e0f2fe] px-3 py-1.5 text-[12.5px] font-extrabold text-[#075985] hover:brightness-95"
-              >
-                <ExternalLink className="h-3.5 w-3.5" /> 심평원 열기
-              </a>
-            </div>
-            <label
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragging(true)
-              }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault()
-                setDragging(false)
-                addFiles(e.dataTransfer.files)
-              }}
-              className={[
-                'mt-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-3 py-5 text-center transition',
-                dragging ? 'border-[#0e1e3a] bg-[#e8f3ff]' : 'border-[#2272eb] bg-[#fffaf0] hover:bg-[#fdf3dc]'
-              ].join(' ')}
-            >
-              <UploadCloud className="h-6 w-6 text-[#b0821f]" />
-              <span className="text-[16px] font-extrabold text-[#0e1e3a]">PDF·사진 올리기</span>
-              <span className="text-[12px] text-[#1b64da]">비밀번호 걸린 PDF는 생년월일로 해제</span>
-              <input
-                id="health-upload-files"
-                type="file"
-                multiple
-                accept="application/pdf,image/*"
-                className="hidden"
-                onChange={(e) => {
-                  addFiles(e.target.files)
-                  e.target.value = ''
-                }}
-              />
-            </label>
-            {files.length > 0 ? (
-              <div className="mt-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2.5">
-                <div className="mb-1.5 flex items-center justify-between text-[12.5px] font-bold text-[#0e1e3a]">
-                  <span>고른 파일 {files.length}개</span>
-                  <button type="button" onClick={() => setFiles([])} className="text-[12px] font-semibold text-[#64748b] underline underline-offset-2">
-                    모두 빼기
-                  </button>
-                </div>
-                <ul className="space-y-1">
-                  {files.map((f, i) => (
-                    <li key={fileKey(f)} className={['rounded-lg px-2 py-1.5 text-[12.5px] text-[#0e1e3a]', locked.has(fileKey(f)) ? 'border border-[#f1d48a] bg-[#fff6e0]' : 'bg-white'].join(' ')}>
-                      <div className="flex items-center gap-2">
-                        {locked.has(fileKey(f)) ? <Lock className="h-3.5 w-3.5 shrink-0 text-[#b45309]" /> : <FileText className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />}
-                        <span className="min-w-0 flex-1 truncate">{f.name || '이름 없는 파일'}</span>
-                        <span className="shrink-0 tabular-nums text-[11.5px] text-[#64748b]">{f.size >= 1048576 ? `${(f.size / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(f.size / 1024))}KB`}</span>
-                        <button type="button" onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))} aria-label={`${f.name} 빼기`} className="shrink-0 rounded p-0.5 text-[#64748b] hover:text-[#be123c]">
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      {locked.has(fileKey(f)) ? (
-                        <div className="mt-1.5">
-                          <p className="text-[12px] font-semibold text-[#92400e]">비밀번호 걸린 PDF — 풀어야 AI가 읽습니다.</p>
-                          <div className="mt-1 flex items-center gap-1.5">
-                            <input
-                              id={`health-upload-pw-${i}`}
-                              type="password"
-                              inputMode="numeric"
-                              autoComplete="off"
-                              value={pw[fileKey(f)] ?? ''}
-                              onChange={(e) => setPw((prev) => ({ ...prev, [fileKey(f)]: e.target.value }))}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') void unlock(f)
-                              }}
-                              placeholder="PDF 비밀번호 (예: 850315)"
-                              className="min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[13px] text-[#0e1e3a] placeholder:text-[#94a3b8] outline-none focus:border-[#b45309]"
-                            />
-                            <button type="button" onClick={() => void unlock(f)} disabled={unlocking === fileKey(f)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12.5px] font-bold text-white disabled:opacity-60">
-                              {unlocking === fileKey(f) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} 잠금 풀기
-                            </button>
-                          </div>
-                        </div>
-                      ) : null}
+            <div className="relative">
+              <div className={stepTitle}>1. 고객 선택</div>
+              <div className="relative mt-2">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94a3b8]" />
+                <input
+                  id="health-upload-customer"
+                  value={customerName}
+                  autoComplete="off"
+                  onChange={(e) => {
+                    setCustomerName(e.target.value)
+                    setCustomerId('')
+                    setCustomerPhone('')
+                    setPickOpen(true)
+                  }}
+                  onFocus={() => setPickOpen(true)}
+                  onBlur={() => window.setTimeout(() => setPickOpen(false), 150)}
+                  placeholder="고객 이름 검색 또는 직접 입력"
+                  className="w-full rounded-xl border border-[#cbd5e1] bg-white py-3 pl-9 pr-3 text-[15px] font-semibold text-[#0e1e3a] placeholder:font-normal placeholder:text-[#94a3b8] outline-none focus:border-[#0e1e3a]"
+                />
+                {customerId ? <CheckCircle2 className="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-[#059669]" /> : null}
+              </div>
+              {pickOpen && !customerId && matches.length > 0 ? (
+                <ul className="absolute left-0 right-0 z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-[#cbd5e1] bg-white py-1 text-[#0e1e3a] shadow-lg">
+                  {matches.map((c) => (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setCustomerId(c.id)
+                          setCustomerName(c.name)
+                          setCustomerPhone(c.phone ?? '')
+                          setPickOpen(false)
+                        }}
+                        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[14px] hover:bg-[#f1f5f9]"
+                      >
+                        <b className="text-[#0e1e3a]">{c.name || '이름 미상'}</b>
+                        {c.phone ? <span className="text-[12px] text-[#64748b]">{c.phone}</span> : null}
+                      </button>
                     </li>
                   ))}
                 </ul>
-              </div>
-            ) : null}
+              ) : null}
+            </div>
           </div>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => void saveAndAnalyze()}
-          disabled={working}
-          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] py-3.5 text-[16px] font-black text-white hover:brightness-110 disabled:opacity-60"
-        >
-          {working ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-          {busy ? '올리는 중…' : analyzingId ? `AI가 읽는 중…${progress ? ` ${progress}` : ''} (1~2분)` : '올리고 바로 분석하기'}
-        </button>
-        {msg ? (
-          <p className={['mt-2 rounded-lg px-3 py-2 text-[13px] font-semibold', msg.ok ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#ffe4e6] text-[#be123c]'].join(' ')}>{msg.text}</p>
-        ) : null}
+          {/* 2. 자료 종류 */}
+          <div className="mt-4 border-t border-[#eef2f7] pt-4">
+            <div>
+              <div className={stepTitle}>2. 자료 종류</div>
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                {HIRA_KINDS.map((k) => (
+                  <button
+                    key={k.v}
+                    type="button"
+                    onClick={() => setKind(k.v)}
+                    aria-pressed={kind === k.v}
+                    className={[
+                      'whitespace-nowrap rounded-xl border px-2 py-2.5 text-[13px] font-extrabold transition sm:px-4 sm:text-[14px]',
+                      kind === k.v ? 'border-[#0e1e3a] bg-[#2272eb] text-white' : 'border-[#cbd5e1] bg-white text-[#0e1e3a] hover:bg-[#f1f5f9]'
+                    ].join(' ')}
+                  >
+                    {k.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 3. PDF·사진 올리기 */}
+          <div className="mt-4 border-t border-[#eef2f7] pt-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className={stepTitle}>3. PDF·사진 올리기</div>
+                <a
+                  href={HIRA_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#e0f2fe] px-3 py-1.5 text-[12.5px] font-extrabold text-[#075985] hover:brightness-95"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" /> 심평원 열기
+                </a>
+              </div>
+              <label
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragging(true)
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setDragging(false)
+                  addFiles(e.dataTransfer.files)
+                }}
+                className={[
+                  'mt-2 flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-3 py-5 text-center transition',
+                  dragging ? 'border-[#0e1e3a] bg-[#e8f3ff]' : 'border-[#2272eb] bg-[#fffaf0] hover:bg-[#fdf3dc]'
+                ].join(' ')}
+              >
+                <UploadCloud className="h-6 w-6 text-[#b0821f]" />
+                <span className="text-[16px] font-extrabold text-[#0e1e3a]">PDF·사진 올리기</span>
+                <span className="text-[12px] text-[#1b64da]">비밀번호 걸린 PDF는 생년월일로 해제</span>
+                <input
+                  id="health-upload-files"
+                  type="file"
+                  multiple
+                  accept="application/pdf,image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    addFiles(e.target.files)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+              {files.length > 0 ? (
+                <div className="mt-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2.5">
+                  <div className="mb-1.5 flex items-center justify-between text-[12.5px] font-bold text-[#0e1e3a]">
+                    <span>고른 파일 {files.length}개</span>
+                    <button type="button" onClick={() => setFiles([])} className="text-[12px] font-semibold text-[#64748b] underline underline-offset-2">
+                      모두 빼기
+                    </button>
+                  </div>
+                  <ul className="space-y-1">
+                    {files.map((f, i) => (
+                      <li key={fileKey(f)} className={['rounded-lg px-2 py-1.5 text-[12.5px] text-[#0e1e3a]', locked.has(fileKey(f)) ? 'border border-[#f1d48a] bg-[#fff6e0]' : 'bg-white'].join(' ')}>
+                        <div className="flex items-center gap-2">
+                          {locked.has(fileKey(f)) ? <Lock className="h-3.5 w-3.5 shrink-0 text-[#b45309]" /> : <FileText className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />}
+                          <span className="min-w-0 flex-1 truncate">{f.name || '이름 없는 파일'}</span>
+                          <span className="shrink-0 tabular-nums text-[11.5px] text-[#64748b]">{f.size >= 1048576 ? `${(f.size / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(f.size / 1024))}KB`}</span>
+                          <button type="button" onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))} aria-label={`${f.name} 빼기`} className="shrink-0 rounded p-0.5 text-[#64748b] hover:text-[#be123c]">
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                        {locked.has(fileKey(f)) ? (
+                          <div className="mt-1.5">
+                            <p className="text-[12px] font-semibold text-[#92400e]">비밀번호 걸린 PDF — 풀어야 AI가 읽습니다.</p>
+                            <div className="mt-1 flex items-center gap-1.5">
+                              <input
+                                id={`health-upload-pw-${i}`}
+                                type="password"
+                                inputMode="numeric"
+                                autoComplete="off"
+                                value={pw[fileKey(f)] ?? ''}
+                                onChange={(e) => setPw((prev) => ({ ...prev, [fileKey(f)]: e.target.value }))}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') void unlock(f)
+                                }}
+                                placeholder="PDF 비밀번호 (예: 850315)"
+                                className="min-w-0 flex-1 rounded-lg border border-[#e2e8f0] bg-white px-2.5 py-1.5 text-[13px] text-[#0e1e3a] placeholder:text-[#94a3b8] outline-none focus:border-[#b45309]"
+                              />
+                              <button type="button" onClick={() => void unlock(f)} disabled={unlocking === fileKey(f)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12.5px] font-bold text-white disabled:opacity-60">
+                                {unlocking === fileKey(f) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null} 잠금 풀기
+                              </button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void saveAndAnalyze()}
+            disabled={working}
+            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] py-3.5 text-[16px] font-black text-white hover:brightness-110 disabled:opacity-60"
+          >
+            {working ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
+            {busy ? '올리는 중…' : analyzingId ? `AI가 읽는 중…${progress ? ` ${progress}` : ''} (1~2분)` : '올리고 바로 분석하기'}
+          </button>
+          {msg ? (
+            <p className={['mt-2 rounded-lg px-3 py-2 text-[13px] font-semibold', msg.ok ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#ffe4e6] text-[#be123c]'].join(' ')}>{msg.text}</p>
+          ) : null}
+        </div>
       </div>
+
+      {/* 최근 요청·올린 자료 목록의 첫 자리 — 화면(HealthRecordPage)이 넘긴 조각 */}
+      {children}
 
       {/* 올린 자료 */}
       <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] shadow-sm sm:p-5">

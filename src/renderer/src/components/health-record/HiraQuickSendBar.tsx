@@ -16,6 +16,7 @@ import {
 } from '@renderer/services/health-record/hiraSmsQueuePoll'
 import type { UploadKind } from '@renderer/services/health-record/healthUploadService'
 import HiraManualModePanel from '@renderer/components/health-record/HiraManualModePanel'
+import { useHealthManualMode } from '@renderer/components/health-record/HealthManualModeContext'
 
 /**
  * 건강기록 조회 맨 위 1줄 바 — 번호만 넣고 [⚡ 문자로 바로 보내기] 한 번.
@@ -49,7 +50,15 @@ export default function HiraQuickSendBar({
   const [phone, setPhone] = useState(() => formatPhoneInput(customerPhone))
   const [phase, setPhase] = useState<'idle' | 'sending' | 'queued' | 'sent' | 'error'>('idle')
   const [outcome, setOutcome] = useState<QuickSendOutcome | null>(null)
-  const [manualOpen, setManualOpen] = useState(false)
+  // 수동 모드 펼침 — 화면(HealthRecordPage)이 HealthManualModeContext 로 함께 제어하면 그 스위치를 쓰고
+  // (1·2·3 올리기 카드도 같이 열림), 혼자 렌더될 때(테스트 등)는 이 컴포넌트 state 로 연다.
+  const manualMode = useHealthManualMode()
+  const [manualLocal, setManualLocal] = useState(false)
+  const manualOpen = manualMode ? manualMode.open : manualLocal
+  const setManualOpen = (open: boolean): void => {
+    if (manualMode) manualMode.setOpen(open)
+    else setManualLocal(open)
+  }
 
   // ①에서 고객을 고르면 그 번호를 미리 채운다.
   useEffect(() => {
@@ -131,7 +140,7 @@ export default function HiraQuickSendBar({
             type="button"
             aria-expanded={manualOpen}
             aria-controls="hira-manual-panel"
-            onClick={() => setManualOpen((v) => !v)}
+            onClick={() => setManualOpen(!manualOpen)}
             className={[
               'inline-flex min-h-[46px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border bg-white px-3 text-[14px] font-extrabold text-[#0e1e3a] transition hover:bg-[#f1f5f9]',
               highlightManual ? 'border-[#be123c] ring-2 ring-[#be123c]/25' : 'border-[#0e1e3a]'
