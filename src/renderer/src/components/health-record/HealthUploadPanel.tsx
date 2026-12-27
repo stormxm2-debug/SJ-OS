@@ -21,7 +21,7 @@ import {
 /**
  * 심평원 자료 올리기 — 고객이 심평원(건강보험심사평가원)에서 받은 '내 진료정보 열람'·'내가 먹는 약'
  * PDF·캡처를 올리면 AI가 읽어 진료·투약 내역 표로 정리한다. 한 화면 3단계 + 버튼 한 번:
- *  ① 누구 자료인지 → ② 어떤 자료인지 → ③ 파일 → [올리고 바로 분석하기]
+ *  1. 고객 선택 → 2. 자료 종류 → 3. PDF·사진 올리기 → [올리고 바로 분석하기]
  * 고객별로 목록에 남고 30일 만료 정책을 따른다.
  *
  * 맨 위에는 1줄 간편 발송 바(HiraQuickSendBar) — 번호만 넣고 [⚡ 문자로 바로 보내기] 한 번으로
@@ -133,8 +133,8 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
   /** 올리고 바로 분석 — 저장한 뒤 이어서 AI가 읽고, 끝나면 결과를 연다. */
   const saveAndAnalyze = async (): Promise<void> => {
     if (busy || analyzingId) return
-    if (!customerName.trim()) return setMsg({ ok: false, text: '① 누구 자료인지 고객 이름을 넣어 주세요.' })
-    if (files.length === 0) return setMsg({ ok: false, text: '③ 올릴 파일(PDF·사진)을 골라 주세요.' })
+    if (!customerName.trim()) return setMsg({ ok: false, text: '1. 고객 선택 — 고객 이름을 넣어 주세요.' })
+    if (files.length === 0) return setMsg({ ok: false, text: '3. PDF·사진을 골라 주세요.' })
     if (files.some((f) => locked.has(fileKey(f)))) return setMsg({ ok: false, text: '비밀번호 걸린 PDF가 있습니다. 파일 옆에 비밀번호를 넣고 [잠금 풀기]를 누른 뒤 다시 눌러 주세요.' })
     setBusy(true)
     setMsg(null)
@@ -180,7 +180,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
     onAnalyzed?.(u.id)
   }
 
-  const stepNo = 'grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#0e1e3a] text-[15px] font-black text-[#e6c877]'
+  const stepTitle = 'text-[15px] font-extrabold text-[#0e1e3a]'
   const working = busy || analyzingId !== null
 
   return (
@@ -189,11 +189,10 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
       <HiraQuickSendBar customerName={customerName} customerId={customerId} customerPhone={customerPhone} kind={kind} />
 
       <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] shadow-sm sm:p-5">
-        {/* ① 누구 자료인가요? */}
-        <div className="flex items-start gap-3">
-          <span className={stepNo}>1</span>
-          <div className="relative min-w-0 flex-1">
-            <div className="text-[15px] font-extrabold text-[#0e1e3a]">누구 자료인가요?</div>
+        {/* 1. 고객 선택 */}
+        <div>
+          <div className="relative">
+            <div className={stepTitle}>1. 고객 선택</div>
             <div className="relative mt-2">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94a3b8]" />
               <input
@@ -208,7 +207,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                 }}
                 onFocus={() => setPickOpen(true)}
                 onBlur={() => window.setTimeout(() => setPickOpen(false), 150)}
-                placeholder="고객 이름 검색 (내 고객) 또는 이름 직접 입력"
+                placeholder="고객 이름 검색 또는 직접 입력"
                 className="w-full rounded-xl border border-[#cbd5e1] bg-white py-3 pl-9 pr-3 text-[15px] font-semibold text-[#0e1e3a] placeholder:font-normal placeholder:text-[#94a3b8] outline-none focus:border-[#0e1e3a]"
               />
               {customerId ? <CheckCircle2 className="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-[#059669]" /> : null}
@@ -235,17 +234,13 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                 ))}
               </ul>
             ) : null}
-            <p className="mt-1 text-[12px] text-[#64748b]">
-              {customerId ? '내 고객으로 연결됩니다.' : customerName.trim() ? '목록에서 고르면 그 고객에 연결되고, 고르지 않으면 이 이름으로만 저장됩니다.' : '이름을 치면 내 고객이 아래에 나옵니다.'}
-            </p>
           </div>
         </div>
 
-        {/* ② 어떤 자료인가요? */}
-        <div className="mt-4 flex items-start gap-3 border-t border-[#eef2f7] pt-4">
-          <span className={stepNo}>2</span>
-          <div className="min-w-0 flex-1">
-            <div className="text-[15px] font-extrabold text-[#0e1e3a]">어떤 자료인가요?</div>
+        {/* 2. 자료 종류 */}
+        <div className="mt-4 border-t border-[#eef2f7] pt-4">
+          <div>
+            <div className={stepTitle}>2. 자료 종류</div>
             <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               {HIRA_KINDS.map((k) => (
                 <button
@@ -265,19 +260,18 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
           </div>
         </div>
 
-        {/* ③ 파일 올리기 */}
-        <div className="mt-4 flex items-start gap-3 border-t border-[#eef2f7] pt-4">
-          <span className={stepNo}>3</span>
-          <div className="min-w-0 flex-1">
+        {/* 3. PDF·사진 올리기 */}
+        <div className="mt-4 border-t border-[#eef2f7] pt-4">
+          <div>
             <div className="flex flex-wrap items-center gap-2">
-              <div className="text-[15px] font-extrabold text-[#0e1e3a]">파일 올리기</div>
+              <div className={stepTitle}>3. PDF·사진 올리기</div>
               <a
                 href={HIRA_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#e0f2fe] px-3 py-1.5 text-[12.5px] font-extrabold text-[#075985] hover:brightness-95"
               >
-                <ExternalLink className="h-3.5 w-3.5" /> 심평원 열기 (자료 받는 곳)
+                <ExternalLink className="h-3.5 w-3.5" /> 심평원 열기
               </a>
             </div>
             <label
@@ -297,8 +291,8 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
               ].join(' ')}
             >
               <UploadCloud className="h-6 w-6 text-[#b0821f]" />
-              <span className="text-[16px] font-extrabold text-[#0e1e3a]">여기를 눌러 파일 고르기</span>
-              <span className="text-[12px] text-[#1b64da]">PDF·사진 · 여러 개 가능 · 비밀번호 걸린 PDF는 생년월일로 바로 풀 수 있어요</span>
+              <span className="text-[16px] font-extrabold text-[#0e1e3a]">PDF·사진 올리기</span>
+              <span className="text-[12px] text-[#1b64da]">비밀번호 걸린 PDF는 생년월일로 해제</span>
               <input
                 id="health-upload-files"
                 type="file"
@@ -311,8 +305,6 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                 }}
               />
             </label>
-            <p className="mt-1.5 text-[12px] leading-5 text-[#64748b]">받는 법: 심평원 로그인(간편인증) → 내 진료정보 열람 / 내가 먹는 약 한눈에 → 조회 → PDF 저장 (휴대폰은 &quot;건강e음&quot; 앱)</p>
-
             {files.length > 0 ? (
               <div className="mt-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-2.5">
                 <div className="mb-1.5 flex items-center justify-between text-[12.5px] font-bold text-[#0e1e3a]">
@@ -334,7 +326,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                       </div>
                       {locked.has(fileKey(f)) ? (
                         <div className="mt-1.5">
-                          <p className="text-[12px] font-semibold text-[#92400e]">비밀번호가 걸린 PDF입니다. 풀어야 AI가 읽을 수 있습니다. (심평원 PDF는 보통 고객 생년월일)</p>
+                          <p className="text-[12px] font-semibold text-[#92400e]">비밀번호 걸린 PDF — 풀어야 AI가 읽습니다.</p>
                           <div className="mt-1 flex items-center gap-1.5">
                             <input
                               id={`health-upload-pw-${i}`}
@@ -375,7 +367,6 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
         {msg ? (
           <p className={['mt-2 rounded-lg px-3 py-2 text-[13px] font-semibold', msg.ok ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#ffe4e6] text-[#be123c]'].join(' ')}>{msg.text}</p>
         ) : null}
-        <p className="mt-2 text-[11.5px] leading-5 text-[#64748b]">파일은 보안 저장소에 보관되고, 올린 본인과 관리자만 열 수 있으며 30일 뒤 목록에서 만료됩니다.</p>
       </div>
 
       {/* 올린 자료 */}
@@ -399,9 +390,9 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                   )}
                   <span className="rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[11.5px] font-bold text-[#475569]">{kindLabel(u.kind)}</span>
                   {u.pendingUpload ? (
-                    <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#92400e]">동의 완료 · 업로드 대기</span>
+                    <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#92400e]">업로드 대기 중</span>
                   ) : u.pendingAuth ? (
-                    <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#92400e]">동의 완료 · 간편인증 대기</span>
+                    <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#92400e]">인증 대기 중</span>
                   ) : u.hyphen ? (
                     <span className="rounded-full bg-[#e0f2fe] px-2.5 py-0.5 text-[11.5px] font-bold text-[#075985]">간편인증 결과 · 상병코드 포함</span>
                   ) : u.source === 'customer-link' ? (
@@ -415,11 +406,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                         ? ` · 진료 ${u.resultCount ?? 0}건${u.dxCount ? ` · 상병 ${u.dxCount}건` : ''}`
                         : ` · 파일 ${u.files.length}개`}
                   </span>
-                  {u.pendingUpload ? (
-                    <span className="ml-auto text-[11.5px] font-semibold text-[#92400e]">고객이 PDF를 올리면 여기에 나타납니다</span>
-                  ) : u.pendingAuth ? (
-                    <span className="ml-auto text-[11.5px] font-semibold text-[#92400e]">고객이 간편인증을 마치면 결과가 여기에 나타납니다</span>
-                  ) : u.hyphen ? (
+                  {u.pendingUpload || u.pendingAuth ? null : u.hyphen ? (
                     <span className="ml-auto flex items-center gap-1.5">
                       <button type="button" onClick={() => onAnalyzed?.(u.id)} className="rounded-lg bg-[#d1fae5] px-3 py-1.5 text-[12.5px] font-extrabold text-[#065f46] hover:brightness-95">
                         결과 보기

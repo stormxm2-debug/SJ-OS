@@ -705,10 +705,10 @@ test('소스 불변식 — 맨 위 1줄 발송 바 + 수동 모드 3종, ①~③
   assert.ok(panel.includes('setCustomerPhone(c.phone ?? \'\')'), '고객을 고르면 번호를 미리 채운다')
   assert.ok(panel.includes("useRealtimeSync(HIRA_UPLOAD_RT_TABLES, () => void reload())"))
   assert.ok(!panel.includes('<HealthLinkSmsSend'), '예전 다단계 링크 상자는 맨 위 1줄 바가 대신한다')
-  // 아래쪽 ①~③ 파일 올리기 · 올린 자료 목록은 그대로 남는다
-  assert.ok(panel.includes('누구 자료인가요?'))
-  assert.ok(panel.includes('어떤 자료인가요?'))
-  assert.ok(panel.includes('파일 올리기'))
+  // 아래쪽 1. 고객 선택 · 2. 자료 종류 · 3. PDF·사진 올리기 · 올린 자료 목록은 그대로 남는다
+  assert.ok(panel.includes('1. 고객 선택'))
+  assert.ok(panel.includes('2. 자료 종류'))
+  assert.ok(panel.includes('3. PDF·사진 올리기'))
   assert.ok(panel.includes('올리고 바로 분석하기'))
   assert.ok(panel.includes('올린 자료'))
   assert.ok(!/console\.log/.test(panel))

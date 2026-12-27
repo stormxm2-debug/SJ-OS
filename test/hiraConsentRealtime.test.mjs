@@ -228,7 +228,7 @@ test('설계사 화면 — 실시간 구독 + 폴링 폴백 + 우상단 토스�
 
   const panel = await readFile(join(root, 'src/renderer/src/components/health-record/HealthUploadPanel.tsx'), 'utf8')
   assert.ok(panel.includes('useRealtimeSync(HIRA_UPLOAD_RT_TABLES'))
-  assert.ok(panel.includes('동의 완료 · 업로드 대기'))
+  assert.ok(panel.includes('업로드 대기 중'))
   assert.ok(panel.includes('고객 직접 업로드 완료'))
   const uploadSvc = await readFile(join(root, 'src/renderer/src/services/health-record/healthUploadService.ts'), 'utf8')
   assert.ok(uploadSvc.includes(".in('provider', ['upload', 'upload-link', 'hyphen', 'hyphen-link'])"))
