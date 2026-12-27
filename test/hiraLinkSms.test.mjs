@@ -662,14 +662,15 @@ test('컴포넌트 첫 렌더 — 맨 위 1줄 바(번호 칸 + [⚡ 문자로 �
   assert.ok(bar.includes('id="hira-manual-toggle"'))
   assert.ok(bar.includes('수동 모드'))
   assert.ok(bar.includes('aria-expanded="false"'))
-  assert.ok(bar.includes('이름 없이 번호만 넣어도'), '이름이 없어도 번호만으로 보낸다는 안내')
+  assert.ok(!bar.includes('이름 없이 번호만 넣어도'), '중복 2줄 캡션 제거')
+  assert.ok(!bar.includes('건당 문자 요금 발생'), '중복 안내 문구 제거')
   assert.ok(!bar.includes('id="hira-manual-panel"'), '수동 모드는 누르기 전에는 접혀 있다')
   assert.ok(!bar.includes('발송 완료'))
-  // ①에서 고른 고객이 있으면 이름·번호가 자동으로 쓰인다
+  // ①에서 고른 고객이 있으면 번호가 자동으로 쓰인다
   const named = renderQuickBar({ customerName: '홍길동', customerPhone: '01012345678', kind: 'medicine' })
   assert.ok(named.includes('010-1234-5678'), '고른 고객 번호를 미리 채운다')
-  assert.ok(named.includes('홍길동'))
-  assert.ok(named.includes('이름으로 발송돼요'))
+  assert.ok(!named.includes('이름으로 발송돼요'), '2줄 캡션은 화면에 없다')
+  assert.ok(!named.includes('홍길동'), '이름 캡션을 화면에 다시 넣지 않는다')
   assert.ok(!named.includes('id="hira-manual-panel"'))
 })
 

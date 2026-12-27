@@ -7,6 +7,8 @@ import { isProtectedPdfMessage } from '@renderer/services/files/pdfProtection'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { extractUpload } from '@renderer/services/health-record/healthUploadAiService'
+import { uploadRowActionLabel, uploadRowBadge } from '@renderer/services/health-record/healthUploadRow'
+import { shortStamp } from '@renderer/services/health-record/healthStatusView'
 import HiraQuickSendBar from '@renderer/components/health-record/HiraQuickSendBar'
 import {
   HIRA_KINDS,
@@ -173,7 +175,7 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
       // 보안 PDF는 다시 분석해도 같다 — 새로 저장한 파일로 바꿔 올려야 한다
       if (isProtectedPdfMessage(raw)) return setMsg({ ok: false, text: `${raw} 아래 목록에서 이 자료를 지우고 다시 저장한 파일로 올려 주세요.` })
       await reload()
-      return setMsg({ ok: false, text: `${raw || 'AI 분석에 실패했습니다.'} 자료는 저장돼 있으니 아래 목록에서 [다시 분석]을 눌러 주세요.` })
+      return setMsg({ ok: false, text: `${raw || 'AI 분석에 실패했습니다.'} 자료는 저장돼 있으니 아래 목록에서 [분석]을 눌러 주세요.` })
     }
     setMsg({ ok: true, text: `${u.customerName}님 자료에서 진료 ${res.rows ?? 0}건을 읽었습니다. 아래에 결과를 열었습니다.${extraNote}` })
     await reload()
@@ -378,58 +380,41 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
           <p className="py-5 text-center text-[13px] text-[#64748b]">아직 올린 자료가 없습니다.</p>
         ) : (
           <ul className="mt-1 divide-y divide-[#eef2f7]">
-            {items.map((u) => (
-              <li key={u.id} className="py-2.5" data-upload-status={u.pendingUpload ? 'consent-awaiting-upload' : u.pendingAuth ? 'consent-awaiting-auth' : u.hyphen ? 'hyphen-completed' : u.status ?? ''}>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px]">
-                  {u.pendingUpload || u.pendingAuth ? (
-                    <span className="font-extrabold text-[#0e1e3a]">{u.customerName || '이름 미상'}</span>
+            {items.map((u) => {
+              const pending = Boolean(u.pendingUpload || u.pendingAuth)
+              const analyzing = analyzingId === u.id
+              const badge = uploadRowBadge(u)
+              const badgeCls =
+                badge.tone === 'ok' ? 'bg-[#d1fae5] text-[#065f46]'
+                  : badge.tone === 'wait' ? 'bg-[#fef3c7] text-[#92400e]'
+                    : 'bg-[#f1f5f9] text-[#475569]'
+              const actionLabel = uploadRowActionLabel(u)
+              return (
+                <li key={u.id} className="py-2" data-upload-status={u.pendingUpload ? 'consent-awaiting-upload' : u.pendingAuth ? 'consent-awaiting-auth' : u.hyphen ? 'hyphen-completed' : u.status ?? ''}>
+                  <div className="flex items-center gap-2 text-[13px]">
+                  {pending ? (
+                    <span className="min-w-0 truncate font-extrabold text-[#0e1e3a]">{u.customerName || '이름 미상'}</span>
                   ) : (
-                    <button type="button" onClick={() => setViewId(viewId === u.id ? null : u.id)} title="올린 파일 보기" className="font-extrabold text-[#0e1e3a] hover:underline">
+                    <button type="button" onClick={() => setViewId(viewId === u.id ? null : u.id)} title="올린 파일 보기" className="min-w-0 truncate font-extrabold text-[#0e1e3a] hover:underline">
                       {u.customerName || '이름 미상'}
                     </button>
                   )}
-                  <span className="rounded-full bg-[#f1f5f9] px-2.5 py-0.5 text-[11.5px] font-bold text-[#475569]">{kindLabel(u.kind)}</span>
-                  {u.pendingUpload ? (
-                    <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#92400e]">업로드 대기 중</span>
-                  ) : u.pendingAuth ? (
-                    <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11.5px] font-bold text-[#92400e]">인증 대기 중</span>
-                  ) : u.hyphen ? (
-                    <span className="rounded-full bg-[#e0f2fe] px-2.5 py-0.5 text-[11.5px] font-bold text-[#075985]">간편인증 결과 · 상병코드 포함</span>
-                  ) : u.source === 'customer-link' ? (
-                    <span className="rounded-full bg-[#e0f2fe] px-2.5 py-0.5 text-[11.5px] font-bold text-[#075985]">고객 직접 업로드 완료</span>
-                  ) : null}
-                  <span className="text-[12px] text-[#64748b]">
-                    {new Date(u.createdAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    {u.pendingUpload || u.pendingAuth
-                      ? ' · 동의 접수'
-                      : u.hyphen
-                        ? ` · 진료 ${u.resultCount ?? 0}건${u.dxCount ? ` · 상병 ${u.dxCount}건` : ''}`
-                        : ` · 파일 ${u.files.length}개`}
-                  </span>
-                  {u.pendingUpload || u.pendingAuth ? null : u.hyphen ? (
-                    <span className="ml-auto flex items-center gap-1.5">
-                      <button type="button" onClick={() => onAnalyzed?.(u.id)} className="rounded-lg bg-[#d1fae5] px-3 py-1.5 text-[12.5px] font-extrabold text-[#065f46] hover:brightness-95">
-                        결과 보기
-                      </button>
-                      {u.staffId === session.id ? (
-                        <button type="button" onClick={() => void remove(u)} aria-label="삭제" className="rounded p-1 text-[#64748b] hover:text-[#be123c]">
-                          <Trash2 className="h-4 w-4" />
+                  <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${badgeCls}`} title={badge.tip}>{badge.label}</span>
+                  <span className="hidden shrink-0 text-[11px] font-normal text-[#94a3b8] sm:inline">{kindLabel(u.kind)}</span>
+                  <span className="ml-auto shrink-0 whitespace-nowrap tabular-nums text-[11.5px] text-[#64748b]" title={badge.tip}>{shortStamp(u.createdAt)}</span>
+                  {pending ? null : (
+                    <span className="flex shrink-0 items-center gap-1">
+                      {u.hyphen || u.analyzed ? (
+                        <button type="button" onClick={() => onAnalyzed?.(u.id)} className="rounded-lg bg-[#d1fae5] px-2.5 py-1 text-[12px] font-extrabold text-[#065f46] hover:brightness-95">
+                          {actionLabel}
                         </button>
-                      ) : null}
-                    </span>
-                  ) : (
-                    <span className="ml-auto flex items-center gap-1.5">
-                      {u.analyzed ? (
-                        <button type="button" onClick={() => onAnalyzed?.(u.id)} className="rounded-lg bg-[#d1fae5] px-3 py-1.5 text-[12.5px] font-extrabold text-[#065f46] hover:brightness-95">
-                          분석 완료 · 결과 보기
-                        </button>
-                      ) : analyzingId === u.id ? (
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#fef3c7] px-3 py-1.5 text-[12.5px] font-extrabold text-[#92400e]">
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> AI가 읽는 중…{progress ? ` ${progress}` : ''}
+                      ) : analyzing ? (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#fef3c7] px-2.5 py-1 text-[12px] font-extrabold text-[#92400e]">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> 분석 중…{progress ? ` ${progress}` : ''}
                         </span>
                       ) : (
-                        <button type="button" onClick={() => void analyze(u)} disabled={working} className="rounded-lg bg-[#2272eb] px-3 py-1.5 text-[12.5px] font-extrabold text-white hover:brightness-110 disabled:opacity-50">
-                          AI로 분석
+                        <button type="button" onClick={() => void analyze(u)} disabled={working} className="rounded-lg bg-[#2272eb] px-2.5 py-1 text-[12px] font-extrabold text-white hover:brightness-110 disabled:opacity-50">
+                          {actionLabel}
                         </button>
                       )}
                       {u.staffId === session.id ? (
@@ -460,8 +445,9 @@ export default function HealthUploadPanel({ customers, onAnalyzed }: { customers
                     })}
                   </div>
                 ) : null}
-              </li>
-            ))}
+                </li>
+              )
+            })}
           </ul>
         )}
       </div>

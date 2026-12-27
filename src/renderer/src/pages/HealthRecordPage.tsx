@@ -30,7 +30,8 @@ import {
   type PartGroup
 } from '@renderer/services/health-record/summarize'
 import { deriveEntryPhase, type EntryPhase } from '@renderer/services/health-record/entryPhase'
-import { classifyHealthError, createForegroundGuard, createHistoryRefresher, healthUiError, historyRowAction, initialHistoryLoad, PREV_REQUEST_NOTE, runForeground, type ForegroundGuard, type ForegroundTask, type HealthUiError, type HistoryLoadState, type HistoryRefresher } from '@renderer/services/health-record/healthStatusView'
+import { classifyHealthError, createForegroundGuard, createHistoryRefresher, healthUiError, historyRowAction, initialHistoryLoad, PREV_REQUEST_NOTE, runForeground, shortStamp, type ForegroundGuard, type ForegroundTask, type HealthUiError, type HistoryLoadState, type HistoryRefresher } from '@renderer/services/health-record/healthStatusView'
+import { maskPhone } from '@shared/insurance/hiraLinkSms'
 import { askHealthRecordAi } from '@renderer/services/health-record/healthRecordAiService'
 import HealthRecordWorkspace from '@renderer/components/health-record/HealthRecordWorkspace'
 import HealthUploadPanel from '@renderer/components/health-record/HealthUploadPanel'
@@ -761,6 +762,13 @@ export default function HealthRecordPage(): JSX.Element {
   // 입력한 검색어와 화면 목록의 검색어가 다르면(검색 중/실패) 현재 검색 결과로 오인하지 않게 표시.
   const staleSearch = historyLoad.lastOkAt !== null && historyQuery.trim() !== historyLoad.shownQuery.trim()
   const hiddenCount = Math.max(0, history.length - visibleHistory.length)
+  // 최근 요청 1줄 행에 붙일 가린 번호 — 연결된 내 고객의 번호 또는 링크 템플릿의 번호(끝 4자리만)
+  const maskedHistoryPhone = (h: HealthRecordRequest): string => {
+    const cust = h.customerId ? customers.find((c) => c.id === h.customerId) : undefined
+    const tpl = (h.requestMeta as { paramTemplate?: { phoneNo?: unknown } } | null | undefined)?.paramTemplate
+    const raw = String(cust?.phone ?? tpl?.phoneNo ?? '').replace(/\D/g, '')
+    return raw.length >= 10 ? maskPhone(raw) : ''
+  }
 
   return (
     <div className="space-y-4 overflow-x-hidden">
@@ -789,7 +797,7 @@ export default function HealthRecordPage(): JSX.Element {
         aria-expanded={apiShown}
         className="flex w-full items-center gap-2 rounded-2xl border border-[#e2e8f0] bg-white px-4 py-3 text-left text-[14px] font-bold text-[#475569] shadow-sm hover:bg-[#f8fafc]"
       >
-        다른 방법: 고객 휴대폰 간편인증으로 직접 조회하기
+        직접 간편인증
         <span className="ml-auto shrink-0 whitespace-nowrap text-[14px] font-semibold text-[#64748b]">{apiShown ? '접기 ▴' : '펼치기 ▾'}</span>
       </button>
       {apiShown ? (
@@ -1098,7 +1106,6 @@ export default function HealthRecordPage(): JSX.Element {
             <button type="button" onClick={() => void refresh()} className="min-h-[44px] px-2 font-bold underline underline-offset-2">다시 시도</button>
           </div>
         ) : null}
-        <p className="mt-0.5 text-[13.5px] text-slate-500">내가 조회한 건만 보입니다. 완료 결과는 {RETAIN_DAYS}일간 다시 열 수 있습니다.</p>
         <div className="relative mt-2">
           <input
             value={historyQuery}
@@ -1122,31 +1129,24 @@ export default function HealthRecordPage(): JSX.Element {
               : historyLoad.shownQuery.trim() ? `'${historyLoad.shownQuery.trim()}' 검색 결과가 없습니다.` : '아직 요청이 없습니다.'}
           </p>
         ) : (
-          <div className="mt-2 divide-y divide-slate-800">
+          <div className="mt-1 divide-y divide-slate-800">
             {visibleHistory.map((h) => {
               const age = daysSince(h.createdAt)
               const act = historyRowAction(h, age, RETAIN_DAYS)
               const canViewRow = act.canOpen
+              const phoneMasked = maskedHistoryPhone(h)
               return (
-                <div key={h.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5">
-                  <div className="min-w-0 flex-1 basis-40">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-[14px] font-semibold text-slate-200">{h.customerName || '고객 미지정'}</span>
-                      <StatusBadge status={h.status} />
-                    </div>
-                    <div className="text-[13.5px] text-slate-500">
-                      {new Date(h.createdAt).toLocaleString('ko-KR')}
-                      {h.product.startsWith('upload') ? <span className="ml-1.5 rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[12px] font-bold text-[#92400e]">올린 자료 · AI 판독</span> : null}
-                    </div>
-                    <div className={`text-[13px] ${act.tone === 'error' ? 'text-rose-800' : act.tone === 'open' ? 'text-emerald-800' : act.tone === 'wait' ? 'text-[#6b5216]' : 'text-slate-400'}`}>{act.text}</div>
-                    {h.status === 'failed' && h.error && h.error.length > 60 ? (
-                      <details className="text-[13.5px] text-slate-400"><summary className="min-h-[28px] cursor-pointer">오류 원문</summary><p className="break-words">{h.error}</p></details>
-                    ) : h.status === 'failed' && h.error ? <div className="break-words text-[13.5px] text-slate-400">오류: {h.error}</div> : null}
+                <div key={h.id} className="flex items-center gap-2 py-2" title={act.text} data-history-status={h.status}>
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                    <span className="truncate text-[14px] font-semibold text-slate-200">{h.customerName || '고객 미지정'}</span>
+                    {phoneMasked ? <span className="hidden shrink-0 whitespace-nowrap text-[11.5px] tabular-nums text-slate-500 sm:inline">{phoneMasked}</span> : null}
+                    <StatusBadge status={h.status} />
                   </div>
+                  <span className="shrink-0 whitespace-nowrap tabular-nums text-[11.5px] text-slate-500">{shortStamp(h.createdAt)}</span>
                   {canViewRow ? (
                     <button type="button" onClick={() => viewSaved(h)}
-                      className="min-h-[40px] shrink-0 rounded-lg border border-slate-700 bg-white px-3 text-[14.5px] font-bold text-slate-200 transition hover:bg-slate-950">
-                      결과 열기
+                      className="shrink-0 rounded-lg border border-slate-700 bg-white px-2.5 py-1 text-[12px] font-bold text-slate-200 transition hover:bg-slate-950">
+                      열기
                     </button>
                   ) : null}
                 </div>
@@ -2085,14 +2085,14 @@ export function SpecTable({ cols, records, groupBy = 'year' }: { cols: ColSpec[]
 function StatusBadge({ status }: { status: HealthRecordRequest['status'] }): JSX.Element {
   const map: Record<string, { label: string; cls: string }> = {
     draft: { label: '작성', cls: 'bg-slate-900 text-slate-400' },
-    awaiting_customer: { label: '고객 입력 대기', cls: 'bg-indigo-50 text-indigo-700' },
-    awaiting_auth: { label: '고객 인증 중', cls: 'bg-amber-50 text-amber-700' },
-    consented: { label: '동의', cls: 'bg-sky-50 text-sky-700' },
-    fetching: { label: '조회 중', cls: 'bg-sky-50 text-sky-700' },
+    awaiting_customer: { label: '입력 대기', cls: 'bg-indigo-50 text-indigo-700' },
+    awaiting_auth: { label: '진행 중', cls: 'bg-amber-50 text-amber-700' },
+    consented: { label: '진행 중', cls: 'bg-sky-50 text-sky-700' },
+    fetching: { label: '진행 중', cls: 'bg-sky-50 text-sky-700' },
     completed: { label: '완료', cls: 'bg-emerald-50 text-emerald-700' },
     failed: { label: '실패', cls: 'bg-rose-50 text-rose-700' },
     expired: { label: '만료', cls: 'bg-slate-900 text-slate-400' }
   }
   const s = map[status] ?? map.draft
-  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${s.cls}`}>{s.label}</span>
+  return <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${s.cls}`}>{s.label}</span>
 }
