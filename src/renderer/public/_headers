@@ -17,6 +17,8 @@
   Cache-Control: no-cache
 /index.html
   Cache-Control: no-cache
+/check.html
+  Cache-Control: no-cache
 
 # 서비스 워커도 항상 최신으로.
 /sw.js
