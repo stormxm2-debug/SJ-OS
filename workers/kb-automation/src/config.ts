@@ -6,6 +6,17 @@ import {
   loadInsurerConfigs,
   type InsurerRuntimeConfig
 } from './insurerConfig'
+import {
+  AUTO_REGISTER_DEFAULT_BACKOFF_SEC,
+  AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN,
+  AUTO_REGISTER_STATE_FILE,
+  parseAutoRegisterBackoffSec
+} from './autoRegister'
+import {
+  ENFAX_OTP_DEFAULT_POLL_MS,
+  ENFAX_OTP_POLL_MS_ENV_KEY,
+  ENFAX_OTP_RELAY_ENV_KEY
+} from '../../../src/shared/insurance/enfaxOtpRelay'
 
 /**
  * 워커 환경설정 — env 로드 + 안전 기본값.
@@ -39,11 +50,20 @@ export interface EnfaxConfig {
   confirmBeforeSend: boolean
 }
 
+/** 엔팩스 보안로그인 인증번호 문자 릴레이 설정 — 기본 ON(오지 않으면 예전처럼 사람이 직접 입력). */
+export interface EnfaxOtpRelayConfig {
+  enabled: boolean
+  /** 인증번호를 꺼내 보는 간격(밀리초) — 기본 2000 */
+  pollMs: number
+}
+
 export interface WorkerConfig {
   /** 팩스 발송 모드 (KB_FAX_MODE, 기본 none) */
   faxMode: FaxMode
   /** 엔팩스 웹 발송 설정 (KB_FAX_MODE=enfax 일 때 사용) */
   enfax: EnfaxConfig
+  /** 엔팩스 OTP 릴레이(보안로그인 인증번호 자동 입력) */
+  enfaxOtpRelay: EnfaxOtpRelayConfig
   supabaseUrl: string
   supabaseAnonKey: string
   /** SJ-OS 로그인 휴대폰 번호 — 본인 직원 계정(각자 자기 계정으로 자기 요청·자기 OTP 만 처리). */
@@ -55,6 +75,17 @@ export interface WorkerConfig {
   dryRun: boolean
   /** CLI --register-only (또는 flow 의 registerOnly: true) — 팩스 승인 뒤 고객등록만 하는 실행 */
   registerOnly: boolean
+  /**
+   * 동의서 팩스 접수(승인 대기) 뒤 사람 버튼 없이 고객등록(registerOnly)까지 자동으로 이어서 시도할지
+   * (KB_AUTO_REGISTER_AFTER_FAX, 기본 true · 'false' 를 명시하면 예전처럼 [KB 승인됨 · 고객등록 진행] 수동 대기).
+   */
+  autoRegisterAfterFax: boolean
+  /** 자동 고객등록 최대 대기(분) — 동의서 팩스 접수 시각부터 (KB_AUTO_REGISTER_MAX_WAIT_MIN, 기본 120) */
+  autoRegisterMaxWaitMin: number
+  /** 자동 고객등록 재시도 간격(초) — 첫 시도 0초(팩스 직후 즉시)부터 차례로 (KB_AUTO_REGISTER_BACKOFF_SEC, 기본 0,90,120,300,600,1200,1800,3600) */
+  autoRegisterBackoffSec: number[]
+  /** 자동 고객등록 재시도 상태 파일 경로 (KB_AUTO_REGISTER_STATE_PATH, 기본 ./.kb-auto-register-state.json · gitignore) */
+  autoRegisterStatePath: string
   /**
    * 최종 [등록/제출] 직전에 사람 확인 게이트를 거칠지 (REGISTER_CONFIRM_BEFORE_SUBMIT, 기본 true).
    * true 면 고객정보를 다 채운 뒤 '확인 후 Enter (취소: Ctrl+C)' 를 보여 주고 Enter 를 눌렀을 때만 제출한다.
@@ -196,6 +227,11 @@ export function loadConfig(
     staffPassword: String(env.SJ_STAFF_PASSWORD ?? ''),
     dryRun,
     registerOnly: opts.registerOnly === true || parseBool(env.KB_REGISTER_ONLY, false),
+    // 기본 true — 동의서 팩스 접수 뒤 자동으로 고객등록(registerOnly)까지 이어서 시도한다(원패스).
+    autoRegisterAfterFax: parseBool(env.KB_AUTO_REGISTER_AFTER_FAX, true),
+    autoRegisterMaxWaitMin: parsePositiveInt(env.KB_AUTO_REGISTER_MAX_WAIT_MIN, AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN),
+    autoRegisterBackoffSec: parseAutoRegisterBackoffSec(env.KB_AUTO_REGISTER_BACKOFF_SEC),
+    autoRegisterStatePath: resolveFrom(baseDir, env.KB_AUTO_REGISTER_STATE_PATH ?? '', `./${AUTO_REGISTER_STATE_FILE}`),
     // 기본 true — 제출 직전에 사람이 KB 화면을 보고 Enter 로 확인한다.
     registerConfirmBeforeSubmit: parseBool(env.REGISTER_CONFIRM_BEFORE_SUBMIT, true),
     workerName: parseWorkerName(env.WORKER_NAME, hostname()),
@@ -222,6 +258,11 @@ export function loadConfig(
       // 기본 true — [팩스보내기]는 사람이 화면에서 확인 후 직접 누른다.
       confirmBeforeSend: parseBool(env.ENFAX_CONFIRM_BEFORE_SEND, true)
     },
+    // 기본 true — 보안로그인 인증번호가 폰 문자로 오면 워커가 열린 창에 자동 입력한다(안 오면 수동 그대로).
+    enfaxOtpRelay: {
+      enabled: parseBool(env[ENFAX_OTP_RELAY_ENV_KEY], true),
+      pollMs: parsePositiveInt(env[ENFAX_OTP_POLL_MS_ENV_KEY], ENFAX_OTP_DEFAULT_POLL_MS)
+    },
     fontPath: resolve(repoRoot, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf'),
     insurers
   }
@@ -230,19 +271,27 @@ export function loadConfig(
 /** 로그에 안전하게 보여 줄 설정 요약 (비밀값 없음). */
 export function describeConfig(cfg: WorkerConfig): string {
   const enfax = cfg.enfax
+  const firstCheckSec = cfg.autoRegisterBackoffSec?.[0] ?? AUTO_REGISTER_DEFAULT_BACKOFF_SEC[0]
+  const firstCheckLabel = firstCheckSec === 0 ? '즉시(0초)' : `${firstCheckSec}초`
   const enfaxSummary =
     cfg.faxMode === 'enfax'
       ? [
           `엔팩스ID=${enfax.loginId ? '설정됨' : '미설정'}`,
           `엔팩스비밀번호=${enfax.loginPassword ? '설정됨(마스킹)' : '미설정'}`,
           `엔팩스발신번호=${enfax.senderNumber}`,
-          `엔팩스발송확인=${enfax.confirmBeforeSend ? '사람 확인 후 직접 클릭(기본)' : '자동 클릭'}`
+          `엔팩스발송확인=${enfax.confirmBeforeSend ? '사람 확인 후 직접 클릭(기본)' : '자동 클릭'}`,
+          `엔팩스OTP릴레이=${
+            cfg.enfaxOtpRelay.enabled
+              ? `ON (${Math.round(cfg.enfaxOtpRelay.pollMs / 1000) || 2}초 간격 · 인증번호 문자가 오면 자동 입력)`
+              : 'OFF (사람이 직접 입력)'
+          }`
         ]
       : []
   return [
     `DRY_RUN=${cfg.dryRun ? 'true (제출·팩스·상태변경 안 함)' : 'false (실제 실행!)'}`,
     `고객등록전용(registerOnly)=${cfg.registerOnly ? 'ON (동의서 PDF·팩스 생략)' : 'OFF'}`,
-    `제출전확인=${cfg.registerConfirmBeforeSubmit ? '사람 확인 후 Enter (기본)' : '확인 없이 자동 제출'}`,
+    `팩스후자동고객등록=${cfg.autoRegisterAfterFax ? `ON (첫 확인 ${firstCheckLabel} · 최대 ${cfg.autoRegisterMaxWaitMin}분 · 재시도 간격 ${(cfg.autoRegisterBackoffSec ?? [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC]).join('/')}초)` : 'OFF (사람 [KB 승인됨 · 고객등록 진행] 대기)'}`,
+    `제출전확인=${cfg.registerConfirmBeforeSubmit ? '사람 확인 후 Enter (기본)' : '확인 없이 자동 제출'}${cfg.autoRegisterAfterFax ? ' · 팩스후자동고객등록 시도는 사람 확인 없이 제출' : ''}`,
     `PC이름=${cfg.workerName}`,
     `poll=${cfg.pollIntervalMs}ms`,
     `flow=${cfg.flowPath}`,

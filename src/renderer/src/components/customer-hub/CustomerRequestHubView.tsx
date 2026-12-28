@@ -100,6 +100,11 @@ export default function CustomerRequestHubView({ payload, items, error, onOpenIt
           <div className="mt-3 flex flex-wrap gap-1.5">
             <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">로그인 없이 열려요</span>
             <span className="rounded-full bg-[#d1fae5] px-2.5 py-1 text-[11.5px] font-bold text-[#065f46]">비밀번호 안 받아요</span>
+            {payload.name ? (
+              <span data-testid="hub-masked-name" className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[11.5px] font-bold text-[#475569]">
+                이름 가림: {payload.name}
+              </span>
+            ) : null}
           </div>
         </header>
 
@@ -135,6 +140,15 @@ export default function CustomerRequestHubView({ payload, items, error, onOpenIt
           >
             <CheckCircle2 className="mt-0.5 h-[18px] w-[18px] shrink-0" />
             요청하신 일을 모두 마쳤어요. 담당 설계사가 확인하고 이어서 안내드릴게요.
+          </p>
+        ) : prog.done > 0 ? (
+          <p
+            data-testid="hub-continue-banner"
+            className="mb-3 flex items-start gap-2 rounded-2xl border border-[#cfe3ff] bg-[#f8fbff] px-3.5 py-3 text-[12.5px] font-semibold leading-relaxed text-[#1b64da]"
+          >
+            <CheckCircle2 className="mt-0.5 h-[17px] w-[17px] shrink-0" />
+            이미 마친 {prog.done}개는 다시 하지 않아도 돼요. 남은 {prog.todo + prog.received}개만 이어서 하시면 돼요.
+            완료된 항목은 이 링크를 다시 열어도 다시 제출하라고 하지 않아요.
           </p>
         ) : null}
 

@@ -1,0 +1,540 @@
+/**
+ * 엔팩스 OTP 릴레이 — 문자에서 인증번호 뽑기 · 기기 토큰 · 워커의 화면 입력 단위 테스트.
+ * 실행: node --test test/enfaxOtpRelay.test.mjs
+ *
+ * 실제 엔팩스에도, 실제 문자에도 접속하지 않는다(가짜 크롬 페이지 · 가짜 DB 응답만).
+ *
+ * 검증 범위
+ *  1) 공용 규칙 — 엔팩스 문자만 · 인증번호 4~8자리만, 토큰 모양·상수 시간 비교
+ *  2) 워커 도우미 — 입력칸이 없으면 인증번호를 꺼내지 않는다(코드 낭비 방지), 있으면 넣고 확인
+ *     · 릴레이를 쓸 수 없으면 예외 없이 unavailable(사람이 직접 입력하는 예전 동작 유지)
+ *     · 인증번호 값은 로그에 남지 않는다
+ *  3) 설정 — ENFAX_OTP_RELAY 기본 ON·끄기, 확인 간격
+ *  4) sjClient — 1회 소비 RPC 호출 · SQL 미적용(함수 없음) 구분 · DRY_RUN 이면 꺼내지 않음
+ *  5) enfaxSender — 보안로그인 화면에서 실제로 인증번호를 채우고, 릴레이가 없거나 실패하면
+ *     예전처럼 사람 입력을 기다린다
+ */
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { build } from 'esbuild'
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const dir = await mkdtemp(join(tmpdir(), 'sj-enfax-otp-relay-'))
+
+const bundled = await build({
+  stdin: {
+    contents: `
+      export * from './src/shared/insurance/enfaxOtpRelay.ts'
+      export * from './workers/kb-automation/src/enfaxOtpRelay.ts'
+      export * from './workers/kb-automation/src/enfaxSender.ts'
+      export * from './workers/kb-automation/src/config.ts'
+      export * from './workers/kb-automation/src/logger.ts'
+      export * from './workers/kb-automation/src/sjClient.ts'
+    `,
+    resolveDir: root,
+    loader: 'ts'
+  },
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  write: false,
+  logLevel: 'silent',
+  alias: { '@shared': resolve(root, 'src/shared'), '@renderer': resolve(root, 'src/renderer/src') },
+  plugins: [
+    {
+      name: 'fake-playwright',
+      setup(b) {
+        b.onResolve({ filter: /^playwright$/ }, () => ({ path: 'playwright', namespace: 'fake' }))
+        b.onLoad({ filter: /.*/, namespace: 'fake' }, () => ({
+          contents:
+            'export const chromium = { launchPersistentContext: (d, o) => globalThis.__sjFakeChrome(d, o) }; export default {}',
+          loader: 'js'
+        }))
+      }
+    },
+    {
+      name: 'stub-browser-pdffill',
+      setup(b) {
+        b.onResolve({ filter: /files\/pdfFill$/ }, () => ({ path: 'pdfFill-stub', namespace: 'stub' }))
+        b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+          contents: 'export const fillPdf = async () => { throw new Error("stub") }',
+          loader: 'js'
+        }))
+      }
+    }
+  ]
+})
+const modFile = join(dir, 'mod.mjs')
+await writeFile(modFile, bundled.outputFiles[0].text, 'utf8')
+const M = await import(pathToFileURL(modFile).href)
+
+const {
+  extractEnfaxOtp,
+  hasEnfaxMarker,
+  isEnfaxOtpCode,
+  buildEnfaxOtpToken,
+  parseEnfaxOtpToken,
+  constantTimeEquals,
+  randomEnfaxOtpSecret,
+  tryRelayedEnfaxOtp,
+  createLogger,
+  loadConfig,
+  describeConfig,
+  createSjClient,
+  sendEnfaxFax,
+  ENFAX_OTP_INPUT_SELECTORS,
+  ENFAX_OTP_CONFIRM_SELECTORS
+} = M
+
+// ── 1) 공용 규칙 ─────────────────────────────────────────────────────────────
+
+test('문자에서 인증번호만 뽑는다 — 엔팩스 문자만, 4~8자리 숫자만', () => {
+  assert.equal(hasEnfaxMarker('[엔팩스] 인증번호 123456'), true)
+  assert.equal(hasEnfaxMarker('[ENFAX] verification code: 123456'), true)
+  assert.equal(hasEnfaxMarker('[KB손해보험] 인증번호 123456'), false)
+
+  assert.equal(extractEnfaxOtp('[엔팩스] 보안로그인 인증번호는 [123456] 입니다.'), '123456')
+  assert.equal(extractEnfaxOtp('[엔팩스] 인증번호: 4821 (3분 내 입력)'), '4821')
+  assert.equal(extractEnfaxOtp('ENFAX OTP 98765432'), '98765432')
+  assert.equal(extractEnfaxOtp('[엔팩스] 인증 887766'), '887766', '인증번호 표시가 없어도 엔팩스 문자면 숫자를 찾는다')
+  // 엔팩스 문자가 아니면 아무리 인증번호처럼 보여도 가져오지 않는다.
+  assert.equal(extractEnfaxOtp('[삼성화재] 인증번호 123456'), null)
+  assert.equal(extractEnfaxOtp('[엔팩스] 잔여 씨앗 1200개 안내'), null, '엔팩스 문자여도 4~8자리 숫자가 없으면 null')
+  assert.equal(extractEnfaxOtp(''), null)
+
+  // 6자리를 먼저 고른다(날짜·건수 같은 다른 숫자에 흔들리지 않게).
+  assert.equal(extractEnfaxOtp('[엔팩스] 2026-12-28 00:57 인증번호 552211'), '552211')
+  for (const code of ['1234', '12345678', ' 12345 ']) assert.equal(isEnfaxOtpCode(code), true, code)
+  for (const bad of ['123', '123456789', '12a456', '', '1234 5678']) assert.equal(isEnfaxOtpCode(bad), false, bad)
+})
+
+test('기기 토큰 — 직원 ID + 비밀값, 모양이 틀리면 파싱하지 않는다', () => {
+  const secret = randomEnfaxOtpSecret()
+  assert.match(secret, /^[0-9a-f]{64}$/)
+  const staffId = '11111111-1111-4111-8111-111111111111'
+  const token = buildEnfaxOtpToken(staffId, secret)
+  assert.deepEqual(parseEnfaxOtpToken(token), { staffId, secret })
+  assert.deepEqual(parseEnfaxOtpToken(` ${token} `), { staffId, secret })
+
+  for (const bad of ['', 'nope', `${staffId}:`, `:${secret}`, `not-a-uuid:${secret}`, `${staffId}:short`, `${staffId}:${'z'.repeat(64)}`]) {
+    assert.equal(parseEnfaxOtpToken(bad), null, bad)
+  }
+  assert.throws(() => buildEnfaxOtpToken('not-a-uuid', secret), /직원 ID/)
+  assert.throws(() => buildEnfaxOtpToken(staffId, 'abc'), /secret/)
+
+  assert.equal(constantTimeEquals('abc', 'abc'), true)
+  assert.equal(constantTimeEquals('abc', 'abd'), false)
+  assert.equal(constantTimeEquals('abc', 'abcd'), false)
+  assert.equal(constantTimeEquals('', ''), true)
+})
+
+// ── 2) 워커 도우미 ───────────────────────────────────────────────────────────
+
+/** 화면에 있는 셀렉터만 count 1 — 나머지는 0(없는 칸). fill·click·press 를 기록한다. */
+function fakePage({ fields = [], buttons = [], existingValue = '', onFill, onPress } = {}) {
+  const recorder = { fills: [], clicks: [], presses: [] }
+  const make = (sel) => {
+    const present = fields.includes(sel) || buttons.includes(sel)
+    const loc = {
+      first: () => loc,
+      count: async () => (present ? 1 : 0),
+      isVisible: async () => present,
+      inputValue: async () => (fields.includes(sel) ? existingValue : ''),
+      fill: async (value) => {
+        recorder.fills.push({ sel, value })
+        onFill?.(sel, value)
+      },
+      press: async (key) => {
+        recorder.presses.push({ sel, key })
+        onPress?.(sel, key)
+      },
+      click: async () => {
+        recorder.clicks.push(sel)
+      }
+    }
+    return loc
+  }
+  return { page: { locator: (sel) => make(sel) }, recorder }
+}
+
+function quietLogger() {
+  const lines = []
+  const secrets = new Map()
+  return createLogger({ sink: (l) => lines.push(l) })
+}
+
+test('입력칸이 없으면 인증번호를 꺼내지 않는다 (코드 낭비 방지)', async () => {
+  let claims = 0
+  const { page } = fakePage({ fields: [] })
+  const outcome = await tryRelayedEnfaxOtp({
+    page,
+    relay: { claim: async () => (claims += 1, { ok: true, code: '123456', createdAt: null }) },
+    logger: quietLogger()
+  })
+  assert.equal(outcome.kind, 'idle')
+  assert.equal(claims, 0, '인증번호 칸을 못 찾았으면 DB 에서 꺼내지 않는다')
+})
+
+test('입력칸에 이미 값이 있으면 인증번호를 꺼내지 않는다 (사람이 입력한 값을 덮어쓰지 않는다)', async () => {
+  let claims = 0
+  const { page, recorder } = fakePage({ fields: [ENFAX_OTP_INPUT_SELECTORS[0]], existingValue: '999999' })
+  const outcome = await tryRelayedEnfaxOtp({
+    page,
+    relay: { claim: async () => (claims += 1, { ok: true, code: '123456', createdAt: null }) },
+    logger: quietLogger()
+  })
+  assert.equal(outcome.kind, 'idle')
+  assert.equal(claims, 0)
+  assert.equal(recorder.fills.length, 0)
+})
+
+test('입력칸이 있고 인증번호가 왔으면 넣고 확인 버튼을 누른다 — 값은 로그에 남기지 않는다', async () => {
+  const logger = quietLogger()
+  const { page, recorder } = fakePage({
+    fields: [ENFAX_OTP_INPUT_SELECTORS[0]],
+    buttons: [ENFAX_OTP_CONFIRM_SELECTORS[0]]
+  })
+  const outcome = await tryRelayedEnfaxOtp({
+    page,
+    relay: { claim: async () => ({ ok: true, code: '731904', createdAt: new Date().toISOString() }) },
+    logger
+  })
+  assert.deepEqual(outcome, { kind: 'filled', submitted: true })
+  assert.deepEqual(recorder.fills, [{ sel: ENFAX_OTP_INPUT_SELECTORS[0], value: '731904' }])
+  assert.deepEqual(recorder.clicks, [ENFAX_OTP_CONFIRM_SELECTORS[0]])
+  const logged = logger.lines.join('\n')
+  assert.match(logged, /인증번호를 보안로그인 화면\(1번 후보\)에 입력했습니다/)
+  assert.ok(!logged.includes('731904'), '로그에 인증번호 평문 금지')
+  // 이후 다른 로그에 인증번호가 섮여도 가려진다(Logger.secret 등록).
+  logger.info('시험용 줄 731904')
+  assert.ok(!logger.lines.join('\n').includes('731904'))
+  assert.match(logger.lines.join('\n'), /\[엔팩스 인증번호\]/)
+})
+
+test('확인 버튼이 없으면 Enter 로 제출하고, Enter 도 실패하면 사람에게 확인을 부탁한다', async () => {
+  const withEnter = fakePage({ fields: [ENFAX_OTP_INPUT_SELECTORS[1]] })
+  const ok = await tryRelayedEnfaxOtp({
+    page: withEnter.page,
+    relay: { claim: async () => ({ ok: true, code: '112233', createdAt: null }) },
+    logger: quietLogger()
+  })
+  assert.deepEqual(ok, { kind: 'filled', submitted: true })
+  assert.deepEqual(withEnter.recorder.presses, [{ sel: ENFAX_OTP_INPUT_SELECTORS[1], key: 'Enter' }])
+
+  const noEnter = fakePage({
+    fields: [ENFAX_OTP_INPUT_SELECTORS[0]],
+    onPress: () => {
+      throw new Error('not pressable')
+    }
+  })
+  const logger = quietLogger()
+  const partial = await tryRelayedEnfaxOtp({
+    page: noEnter.page,
+    relay: { claim: async () => ({ ok: true, code: '445566', createdAt: null }) },
+    logger
+  })
+  assert.deepEqual(partial, { kind: 'filled', submitted: false })
+  assert.match(logger.lines.join('\n'), /\[확인\]을 눌러 주세요/)
+  assert.ok(!logger.lines.join('\n').includes('445566'))
+})
+
+test('인증번호가 아직 안 왔으면 idle — 다음 차례에 다시 본다', async () => {
+  const { page, recorder } = fakePage({ fields: [ENFAX_OTP_INPUT_SELECTORS[0]] })
+  for (const claim of [
+    async () => ({ ok: true, code: null, createdAt: null }),
+    async () => ({ ok: true, code: '', createdAt: null })
+  ]) {
+    const outcome = await tryRelayedEnfaxOtp({ page, relay: { claim }, logger: quietLogger() })
+    assert.equal(outcome.kind, 'idle')
+  }
+  assert.equal(recorder.fills.length, 0)
+})
+
+test('릴레이를 쓸 수 없거나 값이 이상하면 예외 없이 알려 준다(사람이 직접 입력하는 예전 동작 유지)', async () => {
+  const { page, recorder } = fakePage({ fields: [ENFAX_OTP_INPUT_SELECTORS[0]] })
+
+  const missing = await tryRelayedEnfaxOtp({
+    page,
+    relay: {
+      claim: async () => ({ ok: false, code: null, createdAt: null, unavailable: true, error: 'OTP 릴레이 함수가 아직 없습니다' })
+    },
+    logger: quietLogger()
+  })
+  assert.equal(missing.kind, 'unavailable')
+  assert.match(missing.detail, /함수/)
+
+  const thrown = await tryRelayedEnfaxOtp({
+    page,
+    relay: {
+      claim: async () => {
+        throw new Error('network down')
+      }
+    },
+    logger: quietLogger()
+  })
+  assert.equal(thrown.kind, 'unavailable')
+
+  const logger = quietLogger()
+  const weird = await tryRelayedEnfaxOtp({
+    page,
+    relay: { claim: async () => ({ ok: true, code: 'abc-def', createdAt: null }) },
+    logger
+  })
+  assert.equal(weird.kind, 'failed')
+  assert.equal(recorder.fills.length, 0, '형식이 틀린 값은 화면에 넣지 않는다')
+  assert.ok(!logger.lines.join('\n').includes('abc-def'))
+})
+
+test('입력칸에 값을 넣지 못하면 failed — 코드를 버렸다고 조용히 넘어가지 않는다', async () => {
+  const { page } = fakePage({
+    fields: [ENFAX_OTP_INPUT_SELECTORS[0]],
+    onFill: () => {
+      throw new Error('readonly')
+    }
+  })
+  const outcome = await tryRelayedEnfaxOtp({
+    page,
+    relay: { claim: async () => ({ ok: true, code: '998877', createdAt: null }) },
+    logger: quietLogger()
+  })
+  assert.equal(outcome.kind, 'failed')
+})
+
+// ── 3) 설정 ─────────────────────────────────────────────────────────────────
+
+test('설정 — OTP 릴레이는 기본 ON, ENFAX_OTP_RELAY=false 로 끈다', () => {
+  const baseDir = join(root, 'workers/kb-automation')
+  const on = loadConfig({ KB_FAX_MODE: 'enfax' }, { baseDir })
+  assert.deepEqual(on.enfaxOtpRelay, { enabled: true, pollMs: 2000 })
+  assert.match(describeConfig(on), /엔팩스OTP릴레이=ON/)
+
+  const off = loadConfig({ KB_FAX_MODE: 'enfax', ENFAX_OTP_RELAY: 'false' }, { baseDir })
+  assert.equal(off.enfaxOtpRelay.enabled, false)
+  assert.match(describeConfig(off), /엔팩스OTP릴레이=OFF/)
+
+  const custom = loadConfig({ KB_FAX_MODE: 'enfax', ENFAX_OTP_RELAY_POLL_MS: '3500' }, { baseDir })
+  assert.equal(custom.enfaxOtpRelay.pollMs, 3500)
+  const broken = loadConfig({ ENFAX_OTP_RELAY_POLL_MS: '-5' }, { baseDir })
+  assert.equal(broken.enfaxOtpRelay.pollMs, 2000, '잘못된 간격은 기본값')
+})
+
+// ── 4) sjClient — 1회 소비 RPC ──────────────────────────────────────────────
+
+const STAFF = '11111111-1111-4111-8111-111111111111'
+
+function fakeSj({ rpcResult, rpcError = null, onRpc } = {}) {
+  return createSjClient({
+    client: {
+      from: () => ({ select: () => ({ eq: () => ({ order: () => ({ limit: () => Promise.resolve({ data: [], error: null }) }) }) }) }),
+      storage: { from: () => ({ upload: async () => ({ error: null }) }) },
+      rpc: async (fn, args) => {
+        onRpc?.(fn, args)
+        if (rpcError) return { data: null, error: rpcError }
+        return { data: rpcResult, error: null }
+      }
+    },
+    dryRun: false,
+    staffId: STAFF,
+    functionsUrl: 'https://x/functions/v1',
+    anonKey: 'anon'
+  })
+}
+
+test('sjClient — 인증번호 1건을 꺼내고, 없으면 code null', async () => {
+  const calls = []
+  const found = await fakeSj({ rpcResult: [{ code: '135790', created_at: '2026-12-28T00:00:00Z' }], onRpc: (f, a) => calls.push([f, a]) }).claimLatestEnfaxOtp()
+  assert.deepEqual(found, { ok: true, code: '135790', createdAt: '2026-12-28T00:00:00Z' })
+  assert.deepEqual(calls[0], ['claim_latest_enfax_otp', { p_staff_id: STAFF }])
+
+  const empty = await fakeSj({ rpcResult: [] }).claimLatestEnfaxOtp()
+  assert.deepEqual(empty, { ok: true, code: null, createdAt: null })
+})
+
+test('sjClient — SQL 미적용(함수 없음)·권한 없음은 unavailable, DRY_RUN 이면 꺼내지 않는다', async () => {
+  const missing = await fakeSj({
+    rpcError: { code: 'PGRST202', message: 'Could not find the function public.claim_latest_enfax_otp' }
+  }).claimLatestEnfaxOtp()
+  assert.equal(missing.unavailable, true)
+  assert.match(missing.error, /20261228_enfax_otp_relay\.sql/)
+
+  const denied = await fakeSj({ rpcError: { code: '42501', message: 'permission denied' } }).claimLatestEnfaxOtp()
+  assert.equal(denied.unavailable, true)
+
+  let rpcCalled = 0
+  const dry = createSjClient({
+    client: { from: () => ({}), storage: { from: () => ({}) }, rpc: async () => (rpcCalled += 1, { data: [], error: null }) },
+    dryRun: true,
+    staffId: STAFF,
+    functionsUrl: 'https://x/functions/v1',
+    anonKey: 'anon'
+  })
+  assert.deepEqual(await dry.claimLatestEnfaxOtp(), { ok: true, code: null, createdAt: null })
+  assert.equal(rpcCalled, 0, 'DRY_RUN 에서는 실제 인증번호를 버리지 않는다')
+})
+
+// ── 5) enfaxSender — 로그인 화면에서 실제로 채우는지 ─────────────────────────
+
+const SEND = 'https://www.enfax.com/fax/view/send'
+const LOGIN = 'https://www.enfax.com/common/login'
+globalThis.__sjFakeChrome = async (profileDir) => globalThis.__sjRuns.get(profileDir).context
+
+/** 로그인 화면 + 보안로그인(인증번호) 화면만 흉내내는 가짜 엔팩스 창. */
+function fakeLoginEnfax({ withOtpField = true, onOtpFilled } = {}) {
+  const state = { url: LOGIN, closed: false, filled: [], clicks: [], otpValue: '' }
+  const handlers = {}
+  const present = (sel) => {
+    if (sel === 'body') return true
+    if (['#userId', '#userPwd', '#btnLogin'].includes(sel)) return true
+    if (withOtpField && ENFAX_OTP_INPUT_SELECTORS.includes(sel)) return true
+    return false
+  }
+  const locator = (sel) => {
+    const loc = {
+      first: () => loc,
+      locator: (x) => locator(x),
+      count: async () => (present(sel) ? 1 : 0),
+      isVisible: async () => present(sel),
+      isChecked: async () => true,
+      waitFor: async () => {},
+      inputValue: async () => (ENFAX_OTP_INPUT_SELECTORS.includes(sel) ? state.otpValue : ''),
+      fill: async (value) => {
+        state.filled.push({ sel, value })
+        if (ENFAX_OTP_INPUT_SELECTORS.includes(sel)) {
+          state.otpValue = value
+          onOtpFilled?.(value)
+        }
+      },
+      press: async () => {},
+      click: async () => {
+        state.clicks.push(sel)
+      },
+      setInputFiles: async () => {},
+      innerText: async () => (sel === 'body' ? '휴대폰 본인 인증번호를 입력해 주세요 (보안로그인)' : '')
+    }
+    return loc
+  }
+  const page = {
+    on: (name, fn) => (handlers[name] = fn),
+    url: () => state.url,
+    isClosed: () => state.closed,
+    goto: async () => undefined,
+    setDefaultTimeout() {},
+    locator,
+    screenshot: async () => {}
+  }
+  return {
+    state,
+    context: {
+      pages: () => [page],
+      exposeBinding: async () => undefined,
+      addInitScript: async () => undefined,
+      close: async () => undefined
+    }
+  }
+}
+
+let n = 0
+function loginRun(opts = {}) {
+  const profileDir = join(dir, `p${(n += 1)}`)
+  const fake = fakeLoginEnfax(opts)
+  globalThis.__sjRuns = globalThis.__sjRuns ?? new Map()
+  globalThis.__sjRuns.set(profileDir, fake)
+  return { profileDir, fake }
+}
+
+async function loginSend({ relay, loginTimeoutMs = 2600, ...opts } = {}) {
+  const { profileDir, fake } = loginRun(opts)
+  const logger = quietLogger()
+  const result = await sendEnfaxFax({
+    pdfPath: join(dir, 'a.pdf'),
+    receiverNumber: '0505-000-0000',
+    receiverName: '시험보험',
+    subject: '시험',
+    logDir: dir,
+    loginTimeoutMs,
+    logger,
+    otpRelay: relay,
+    config: { loginId: 'id', loginPassword: 'pw', senderNumber: '', chromeProfileDir: profileDir, confirmBeforeSend: true }
+  })
+  return { result, fake, logger }
+}
+
+await writeFile(join(dir, 'a.pdf'), 'pdf')
+
+test('enfaxSender — 보안로그인 화면에서 문자로 온 인증번호를 자동 입력한다(로그에는 값 없음)', async () => {
+  let claims = 0
+  const { result, fake, logger } = await loginSend({
+    relay: {
+      pollMs: 500,
+      claim: async () => {
+        claims += 1
+        return { ok: true, code: '246810', createdAt: new Date().toISOString() }
+      }
+    }
+  })
+  assert.ok(claims >= 1, '릴레이를 실제로 확인했다')
+  assert.deepEqual(
+    fake.state.filled.filter((f) => ENFAX_OTP_INPUT_SELECTORS.includes(f.sel)),
+    [{ sel: ENFAX_OTP_INPUT_SELECTORS[0], value: '246810' }]
+  )
+  assert.equal(result.ok, false, '가짜 화면은 로그인이 끝나지 않으므로 발송하지 않는다')
+  assert.match(result.detail, /로그인 대기 시간/)
+  const logged = logger.lines.join('\n')
+  assert.match(logged, /엔팩스 인증번호 문자가 오면 워커가 열린 창에 자동으로 입력합니다/)
+  assert.match(logged, /자동으로 넣고 확인했습니다|인증번호를 입력칸에 넣었습니다/)
+  assert.ok(!logged.includes('246810'), '인증번호는 로그에 남기지 않는다')
+  assert.equal(claims, 1, '한 번 입력한 뒤에는 더 꺼내지 않는다')
+})
+
+test('enfaxSender — 릴레이가 없으면 예전처럼 사람이 직접 입력하도록 안내하고 기다린다', async () => {
+  const { result, fake, logger } = await loginSend({ relay: null })
+  assert.equal(fake.state.filled.filter((f) => ENFAX_OTP_INPUT_SELECTORS.includes(f.sel)).length, 0)
+  assert.equal(result.ok, false)
+  assert.match(logger.lines.join('\n'), /직접 입력해 주세요/)
+})
+
+test('enfaxSender — 릴레이가 실패해도 로그인 대기는 계속된다(수동 입력 경로 보존)', async () => {
+  const { result, logger, fake } = await loginSend({
+    relay: {
+      pollMs: 500,
+      claim: async () => ({ ok: false, code: null, createdAt: null, unavailable: true, error: 'OTP 릴레이 함수가 아직 없습니다' })
+    }
+  })
+  assert.equal(result.ok, false)
+  const logged = logger.lines.join('\n')
+  assert.match(logged, /OTP 릴레이를 쓸 수 없습니다/)
+  assert.match(logged, /직접 입력해 주세요/)
+  assert.equal(fake.state.filled.filter((f) => ENFAX_OTP_INPUT_SELECTORS.includes(f.sel)).length, 0)
+})
+
+test('enfaxSender — 인증번호 칸이 아직 없으면 릴레이를 불러도 코드를 버리지 않는다', async () => {
+  let claims = 0
+  const { result } = await loginSend({
+    withOtpField: false,
+    relay: {
+      pollMs: 500,
+      claim: async () => (claims += 1, { ok: true, code: '246810', createdAt: null })
+    }
+  })
+  assert.equal(result.ok, false)
+  assert.equal(claims, 0)
+})
+
+test('소스 불변식 — 엣지·워커 어디에도 인증번호를 로그·응답에 넣지 않는다', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const edge = await readFile(join(root, 'supabase/functions/ingest-enfax-otp/index.ts'), 'utf8')
+  const sender = await readFile(join(root, 'workers/kb-automation/src/enfaxSender.ts'), 'utf8')
+  const helper = await readFile(join(root, 'workers/kb-automation/src/enfaxOtpRelay.ts'), 'utf8')
+  // 응답에 code 를 넣지 않는다(성공 응답은 ok·reason·expiresIn 뿐).
+  assert.ok(!/json\(\{[^}]*code/.test(edge), '엣지 응답에 인증번호 금지')
+  assert.ok(!/console\.(log|warn|error)\([^)]*text/.test(edge), '엣지 로그에 문자 원문 금지')
+  // 인증번호를 비밀값으로 등록한다.
+  assert.match(helper, /logger\.secret\(code/)
+  // 수동 입력 안내가 남아 있다(릴레이가 없거나 실패해도 사람이 입력할 수 있어야 한다).
+  assert.match(sender, /ENFAX_OTP_RELAY_OFF_NOTICE/)
+})

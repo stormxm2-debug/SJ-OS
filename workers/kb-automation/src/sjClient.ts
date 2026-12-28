@@ -18,12 +18,18 @@ import {
   type PreConsent
 } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
+import type { EnfaxOtpClaim } from './enfaxOtpRelay'
 import {
   mapEnfaxQueueRow,
   type EnfaxQueueFinishStatus,
   type EnfaxQueueItem,
   type EnfaxQueueKind
 } from './enfaxQueueWorker'
+import {
+  mapSmsOutboxRow,
+  type SmsOutboxFinishInput,
+  type SmsOutboxItem
+} from './smsOutboxWorker'
 import { workerSlotKey, type WorkerSlotRow } from './workerLease'
 
 /**
@@ -96,11 +102,11 @@ export interface OtpRow {
  *  kb_registered: 같은 요청에 다른 보험사가 섞여 KB 등록만 끝난 요청(다시 등록하지 않는다) · invalid: 쓸 수 없거나 조회 실패 */
 export type PreConsentLookup =
   | { status: 'ok'; consent: PreConsent }
-  | { status: 'register_only' }
-  | { status: 'kb_registered' }
+  | { status: 'register_only'; requestedAt?: string; faxedAt?: string }
+  | { status: 'kb_registered'; faxedAt?: string }
   | { status: 'none' }
   | { status: 'old'; signedOn: string }
-  | { status: 'faxed' }
+  | { status: 'faxed'; faxedAt?: string }
   | { status: 'invalid'; reason: string }
 
 /** 이 조회 결과로 지금 돌릴 세션 — 'consent'(동의서 PDF·팩스) · 'register'(승인 후 고객등록만) · null(보류). */
@@ -322,9 +328,9 @@ export interface SendConsentFaxResult {
   submissionId?: string | null
   fax?: string
   target?: string
-  results?: { insurer: string; ok: boolean; error?: string }[]
+  results?: { insurer: string; ok: boolean; status?: string; code?: string; error?: string }[]
   error?: string
-  /** 보내기는 눌렀지만 완료를 확인하지 못함 — 다시 보내기 전에 발송결과 확인이 필요하다 */
+  /** 보내기는 눌렀지만 완료를 확인하지 못함(결과불명 포함) — 다시 보내기 전에 발송결과 확인이 필요하다 */
   unconfirmed?: boolean
 }
 
@@ -551,11 +557,14 @@ export function createSjClient(deps: SjClientDeps) {
         kb_registered_at?: string | null
       } | null
       if (stateRow?.consent_faxed_at) {
+        const faxedAt = String(stateRow.consent_faxed_at)
         // 같은 요청에 다른 보험사가 섞여 KB 등록만 이미 끝난 요청 — 다시 등록하면 중복 등록이므로 보류한다.
-        if (stateRow.kb_registered_at) return { status: 'kb_registered' }
+        if (stateRow.kb_registered_at) return { status: 'kb_registered', faxedAt }
         // 팩스는 이미 나갔다. KB 승인이 확인돼 [KB 승인됨 · 고객등록 진행] 이 눌렸으면 동의서·팩스 없이 고객등록만 진행한다.
-        if (stateRow.register_requested_at) return { status: 'register_only' }
-        return { status: 'faxed' }
+        if (stateRow.register_requested_at) {
+          return { status: 'register_only', requestedAt: String(stateRow.register_requested_at), faxedAt }
+        }
+        return { status: 'faxed', faxedAt }
       }
       const { data, error } = await client
         .from('registration_pre_consents')
@@ -696,20 +705,30 @@ export function createSjClient(deps: SjClientDeps) {
       }
       const submissionId = String(subRow.id)
 
-      const { error: tgtErr } = await client.from('claim_fax_targets').insert({
+      // idempotency 키 — 이 발송 시도 1건을 식별한다(서버가 대상 점유·중복 차단에 쓴다).
+      const requestId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
+      const baseRow = {
         submission_id: submissionId,
         insurer: target,
         fax: '',
         file_paths: [path],
         status: 'queued'
-      })
+      }
+      let { error: tgtErr } = await client.from('claim_fax_targets').insert({ ...baseRow, request_id: requestId })
+      if (tgtErr && /request_id|column .* does not exist|could not find the '.*' column/i.test(`${tgtErr.message ?? ''} ${tgtErr.code ?? ''}`)) {
+        // 20261226_claim_fax_safety_guards.sql 미적용 — request_id 컬럼 없이 넣는다(서버는 본문 requestId 로 점유).
+        ;({ error: tgtErr } = await client.from('claim_fax_targets').insert(baseRow))
+      }
       if (tgtErr) {
         return { ok: false, submissionId, error: `팩스 대상 저장 실패: ${tgtErr.message ?? '알 수 없는 오류'}` }
       }
 
       // 3) 엣지 함수 호출 — files 는 base64 그대로 패스스루
+      //    confirmFaxLast4: 발송 전 팩스번호 재확인 — 서버가 정한 목적지 번호의 끝 4자리와 맞아야 발송된다
+      //    (목적지 번호 전체는 보내지 않는다 — 서버가 화이트리스트로 정한다).
       const b64 = Buffer.from(input.pdfBytes).toString('base64')
       const token = accessToken ?? anonKey
+      const confirmFaxLast4 = String(fax ?? '').replace(/\D/g, '').slice(-4)
       let res: Response
       try {
         res = await fetchFn(`${functionsUrl.replace(/\/+$/, '')}/send-claim-fax`, {
@@ -717,19 +736,22 @@ export function createSjClient(deps: SjClientDeps) {
           headers: { 'Content-Type': 'application/json', apikey: anonKey, Authorization: `Bearer ${token}` },
           body: JSON.stringify({
             submissionId,
+            requestId,
+            confirmFaxLast4,
             files: [{ path, name: input.fileName, mediaType: 'application/pdf', data: b64 }],
             targets: [{ insurer: target, filePaths: [path] }]
           })
         })
       } catch {
-        return { ok: false, submissionId, error: 'send-claim-fax 서버에 연결할 수 없습니다.' }
+        // 서버에 닿았는지 알 수 없다 — 발송됐을 수도 있으니 '확인 필요(결과불명)'으로 표시한다.
+        return { ok: false, submissionId, unconfirmed: true, error: 'send-claim-fax 서버에 연결할 수 없습니다(발송 결과 불명).' }
       }
       const data = (await res.json().catch(() => null)) as
         | {
             success?: boolean
             code?: string
             error?: string
-            results?: { insurer: string; ok: boolean; error?: string }[]
+            results?: { insurer: string; ok: boolean; status?: string; code?: string; error?: string }[]
           }
         | null
       if (res.status === 503 && data?.code === 'CLAIM_FAX_NOT_CONFIGURED') {
@@ -740,11 +762,15 @@ export function createSjClient(deps: SjClientDeps) {
           .filter((r) => !r.ok)
           .map((r) => `${r.insurer}: ${r.error ?? '실패'}`)
           .join(' / ')
+        const unknown =
+          data?.code === 'RESULT_UNKNOWN' ||
+          (Array.isArray(data?.results) && data.results.some((r) => r.status === 'unknown' || r.code === 'RESULT_UNKNOWN'))
         return {
           ok: false,
           submissionId,
           error: String(data?.error ?? (detail || `팩스 발송 실패 (HTTP ${res.status})`)),
-          results: data?.results
+          results: data?.results,
+          ...(unknown ? { unconfirmed: true } : {})
         }
       }
       return { ok: true, submissionId, fax, target, results: data.results }
@@ -824,6 +850,106 @@ export function createSjClient(deps: SjClientDeps) {
           throw new Error('이 SJ 계정은 엔팩스 대기열 상태를 바꿀 권한이 없습니다(요청한 본인 또는 대표·관리자·총무 계정 필요)')
         }
         throw new Error(`엔팩스 대기열 상태 저장 실패: ${error.message ?? '알 수 없는 오류'}`)
+      }
+      const rows = Array.isArray(data) ? data : data ? [data] : []
+      return rows.length > 0
+    },
+
+    /**
+     * 엔팩스 인증번호 문자 릴레이 — 이 직원 계정 앞으로 온 최신 인증번호 1건을 **1회만** 꺼낸다.
+     * (DB 함수 claim_latest_enfax_otp — 만료 정리 후 최신 pending 1건을 consumed + code NULL로 바꾸고 값을 돌려준다.)
+     *  - DRY_RUN 이면 꺼내지 않는다(연습 중에 실제 인증번호를 버리지 않게).
+     *  - 함수(SQL) 미적용·권한 없음은 unavailable:true 로 돌려 한 번만 경고하고 수동 대기로 돌아간다.
+     *  - 돌려준 값은 로그에 남기지 않는다(호출한 쪽에서 Logger.secret 으로 가린다).
+     */
+    async claimLatestEnfaxOtp(): Promise<EnfaxOtpClaim> {
+      if (dryRun) return { ok: true, code: null, createdAt: null }
+      if (!client || typeof client.rpc !== 'function') {
+        return { ok: false, code: null, createdAt: null, unavailable: true, error: 'Supabase rpc 를 사용할 수 없습니다.' }
+      }
+      if (!staffId) {
+        return {
+          ok: false,
+          code: null,
+          createdAt: null,
+          unavailable: true,
+          error: '로그인한 직원 ID를 확인할 수 없습니다 — SJ-OS 직원 계정으로 로그인해야 합니다.'
+        }
+      }
+      const { data, error } = await client.rpc('claim_latest_enfax_otp', { p_staff_id: staffId })
+      if (error) {
+        const code = String(error.code ?? '')
+        const message = String(error.message ?? '')
+        if (
+          code === '42P01' ||
+          code === '42883' ||
+          code === 'PGRST202' ||
+          /claim_latest_enfax_otp|could not find the function|does not exist/i.test(message)
+        ) {
+          return {
+            ok: false,
+            code: null,
+            createdAt: null,
+            unavailable: true,
+            error: 'OTP 릴레이 함수가 아직 없습니다 — 20261228_enfax_otp_relay.sql 을 먼저 실행해 주세요.'
+          }
+        }
+        if (code === '42501') {
+          return {
+            ok: false,
+            code: null,
+            createdAt: null,
+            unavailable: true,
+            error: '이 SJ 계정으로는 인증번호를 꺼낼 수 없습니다(재직 직원 계정으로 로그인 필요).'
+          }
+        }
+        return { ok: false, code: null, createdAt: null, error: message || '인증번호를 읽지 못했습니다.' }
+      }
+      const row = (Array.isArray(data) ? data[0] : data) as { code?: unknown; created_at?: unknown } | null | undefined
+      if (!row) return { ok: true, code: null, createdAt: null }
+      const value = String(row.code ?? '').trim()
+      return { ok: true, code: value || null, createdAt: row.created_at ? String(row.created_at) : null }
+    },
+
+    // ── PC 워커 문자 릴레이 대기열 (sms_outbox_queue) — 엣지가 넘긴 문자를 대신 보낸다 ──────────
+    /** pending 1건을 원자적으로 sending 선점(DB 함수 claim_next_sms_outbox). 없으면 null. */
+    async claimNextSmsOutbox(workerName: string): Promise<SmsOutboxItem | null> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      if (typeof client.rpc !== 'function') throw new Error('Supabase rpc 를 사용할 수 없습니다.')
+      const { data, error } = await client.rpc('claim_next_sms_outbox', {
+        p_worker: String(workerName ?? '').trim() || 'worker'
+      })
+      if (error) {
+        const code = String(error.code ?? '')
+        if (code === '42501') {
+          throw new Error('이 SJ 계정은 문자 대기열을 가져갈 권한이 없습니다(재직 직원 계정으로 로그인 필요)')
+        }
+        if (code === '42P01' || code === 'PGRST202' || /claim_next_sms_outbox|could not find the function/i.test(String(error.message ?? ''))) {
+          throw new Error('문자 대기열 함수가 없습니다 — 20261227_sms_outbox_queue.sql 을 먼저 실행해 주세요.')
+        }
+        throw new Error(`문자 대기열 선점 실패: ${error.message ?? '알 수 없는 오류'}`)
+      }
+      const row = Array.isArray(data) ? data[0] : data
+      return row ? mapSmsOutboxRow(row as Record<string, unknown>) : null
+    },
+
+    /** sending 행을 sent/failed 로 마감(DB 함수 finish_sms_outbox — 원문 번호 NULL + sent 면 사용량 원장 1행). */
+    async finishSmsOutbox(input: SmsOutboxFinishInput): Promise<boolean> {
+      if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
+      if (typeof client.rpc !== 'function') throw new Error('Supabase rpc 를 사용할 수 없습니다.')
+      const { data, error } = await client.rpc('finish_sms_outbox', {
+        p_id: input.id,
+        p_status: input.status,
+        p_provider_message_id: input.providerMessageId ? String(input.providerMessageId).slice(0, 128) : null,
+        p_error_message: input.errorMessage ? String(input.errorMessage).slice(0, 300) : null,
+        p_sms_unit_cost: input.smsUnitCost ?? 20,
+        p_lms_unit_cost: input.lmsUnitCost ?? 50
+      })
+      if (error) {
+        if (String(error.code ?? '') === '42501') {
+          throw new Error('이 SJ 계정은 문자 대기열 상태를 바꿀 권한이 없습니다.')
+        }
+        throw new Error(`문자 대기열 상태 저장 실패: ${error.message ?? '알 수 없는 오류'}`)
       }
       const rows = Array.isArray(data) ? data : data ? [data] : []
       return rows.length > 0
@@ -969,12 +1095,13 @@ export async function connectSjClient(opts: {
   logger?: Pick<Logger, 'info' | 'warn' | 'error'>
   otpPollMs?: number
   login?: boolean
-}): Promise<{ sj: SjClient; userId: string | null }> {
+}): Promise<{ sj: SjClient; userId: string | null; accessToken: string | null }> {
   const mod: any = await import('@supabase/supabase-js')
   const client = mod.createClient(opts.supabaseUrl, opts.supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   })
   let userId: string | null = null
+  let accessToken: string | null = null
   if (opts.login !== false) {
     const credentials = buildStaffCredentials(opts)
     const { data, error } = await client.auth.signInWithPassword(credentials)
@@ -990,6 +1117,7 @@ export async function connectSjClient(opts: {
       throw new Error(`SJ-OS 로그인 실패: ${error?.message ?? '세션 없음'}${hint}`)
     }
     userId = data.session.user?.id ?? null
+    accessToken = data.session.access_token ?? null
   }
   const functionsUrl = opts.functionsUrl ?? `${opts.supabaseUrl.replace(/\/+$/, '')}/functions/v1`
   const sj = createSjClient({
@@ -1001,5 +1129,5 @@ export async function connectSjClient(opts: {
     otpPollMs: opts.otpPollMs,
     logger: opts.logger
   })
-  return { sj, userId }
+  return { sj, userId, accessToken }
 }

@@ -61,7 +61,11 @@ const blockAfter = (html, testid) => {
 test('상단 3단 요약과 검토 후보 표시 — 가입 가능 확정 표현 없음', () => {
   const html = renderBoard(candidate, today)
   assert.ok(html.includes('data-testid="dm-board"'))
-  assert.ok(html.includes('한 화면 상담판'))
+  // 2026-12-28: 내부 개발용 라벨('C안 · AI 설계매니저 1단계'·'A + B 하이브리드') 제거 — 첫 화면은 '[고객명] 건강 체크'
+  assert.ok(html.includes('건강 체크'))
+  assert.ok(!html.includes('C안 · AI 설계매니저 1단계'))
+  assert.ok(!html.includes('A + B 하이브리드'))
+  assert.ok(!html.includes('한 화면 상담판'))
   assert.ok(html.includes('고지 후보') && html.includes('필수 확인'))
   assert.ok(html.includes('검토 후보'))
   assert.ok(html.includes('건강체·간편(3.x.5) 검토 후보') || html.includes('간편 3.1.5'))
@@ -80,12 +84,11 @@ test('질환별 카드: 날짜·병원·치료·확인된 수술·약·비용 �
   assert.ok(html.includes('본인부담금 120,000원'))
   assert.ok(html.includes('총진료비 350,000원'))
   assert.ok(html.includes('공단부담금 230,000원'))
-  assert.ok(html.includes('비용 항목 자료 없음')) // 비용 항목이 없는 기록
-  assert.ok(html.includes('확인된 수술'))
-  assert.ok(html.includes('자료 없음(원본 미제공)'))
-  // 부상병 · 수술코드 · 검사수치 항목이 '자료 없음'으로 명시된다
-  const missing = blockAfter(html, 'dm-card-missing')
-  assert.ok(missing.includes('부상병') && missing.includes('수술코드') && missing.includes('검사수치'))
+  // 2026-12-28: '자료 없음' 빈 줄 도배 제거 — 원본에 없는 항목은 줄을 만들지 않는다
+  assert.ok(!html.includes('비용 항목 자료 없음'))
+  assert.ok(!html.includes('data-testid="dm-card-missing"'))
+  assert.ok(!html.includes('자료 없음(원본 미제공)'))
+  assert.ok(!html.includes('확인된 수술'), '수술 기록이 없는 카드에는 빈 수술 줄을 만들지 않는다')
 })
 
 test('차단: 초기에는 카톡 요약·확인값 복사가 잠기고, 고지 영향 항목만 체크박스로 노출된다', () => {
@@ -147,7 +150,10 @@ test('C안 히어로: KPI 4칸(총 진료/질환·본인부담 합계·고지 �
   assert.ok(html.includes('건강체·간편(3.x.5) 검토 후보'))
   assert.ok(html.includes('role="progressbar"'))
   assert.ok(html.includes('120,000원')) // mixed 본인부담 합계
-  assert.ok(html.includes('진료 2건'))
+  // 기간 머리줄이 실제 집계와 같은 기간을 말한다 (2026-12-28 기간 표기 모순 수정)
+  const periodLine = blockAfter(html, 'dm-period-summary')
+  assert.ok(periodLine.includes('전체 · 진료'), `기간 머리줄: ${periodLine.slice(0, 60)}`)
+  assert.ok(periodLine.includes('2'))
 })
 
 test('C안 빠른 필터: 전체/3개월/1년/5년 + 입원·수술 + 고지 후보 칩이 한 줄에 있고 기본은 전체', () => {
@@ -162,16 +168,21 @@ test('C안 빠른 필터: 전체/3개월/1년/5년 + 입원·수술 + 고지 후
   assert.ok(html.includes('overflow-x-auto')) // 모바일 가로 스크롤
 })
 
-test('C안 보기 전환: 기본은 질환 카드(추천) — 첫 카드는 방문 타임라인이 펼쳐지고, 전체 진료표는 기본 비표시', () => {
+test('C안 보기 전환: 기본은 질환 카드(추천) — 모든 카드는 접힘(자동 펼침 없음), 전체 진료표는 기본 비표시', () => {
   const html = renderBoard(candidate, today)
   assert.ok(html.includes('질환 카드 (추천)') && html.includes('전체 진료표 (FC용)'))
   const cardTab = html.slice(Math.max(0, html.indexOf('data-testid="dm-view-cards"') - 160), html.indexOf('data-testid="dm-view-cards"') + 60)
   assert.ok(cardTab.includes('aria-selected="true"'), '기본 보기는 질환 카드')
   assert.ok(html.includes('data-testid="dm-cards"'))
   assert.ok(!html.includes('data-testid="dm-table"'))
-  assert.ok(html.includes('data-testid="dm-card-timeline"')) // 첫 카드 펼침
-  assert.ok(html.includes('data-testid="dm-visit"'))
+  // 2026-12-28: '상병 정보음' 카드 자동 펼침 제거 — 기본은 전부 접힘
+  assert.ok(!html.includes('data-testid="dm-card-timeline"'))
   assert.ok(html.includes('dm-card-toggle'))
+  assert.ok(!html.includes('data-testid="dm-visit"'))
+  // 펼치는 길은 남아 있다(테스트·미리보기용 초기 펼침)
+  const opened = renderBoard(candidate, today, { initialExpandedCardIds: ['dm-card-0'] })
+  assert.ok(opened.includes('data-testid="dm-card-timeline"'))
+  assert.ok(opened.includes('data-testid="dm-visit"'))
 })
 
 test('C안 전체 진료표(FC용): 12열 머리글·정렬 버튼·CSV 다운로드·가로 스크롤 컨테이너, 없는 값은 —', () => {
@@ -230,11 +241,13 @@ const payoutNearSurgery = [
   }
 ]
 
-test('실손 대조: 히어로에 [실손 지급내역 자동 대조] 버튼과 실손형 한정 안내가 있고, 대조 전 카드·표는 미대조', () => {
+test('실손 대조: 1번 파란 카드에 [실손 확인 · 가입 열기] 버튼과 실손형 한정 안내가 있고, 대조 전 카드·표는 미대조', () => {
   const html = renderBoard(mixed, today)
   const btn = html.match(/<button[^>]*data-testid="dm-payout-open"[^>]*>/)?.[0] ?? ''
   assert.ok(btn.length > 0)
-  assert.ok(html.includes('실손 지급내역 자동 대조'))
+  assert.ok(html.includes('실손 확인 · 가입 열기'))
+  assert.ok(html.includes('data-testid="dm-card-money"'))
+  assert.ok(html.includes('여기서 얼마 받으셨어요?'))
   assert.ok(html.includes('실손형 보장 지급내역만 대조되며, 수술비·진단비·일당 등 정액형은 별도 확인이 필요합니다.'))
   assert.ok(html.includes('data-testid="dm-card-payout"'))
   assert.ok(html.includes('실손 지급 미대조'))
@@ -254,7 +267,7 @@ test('실손 대조 입력 패널: 비밀번호 type=password·autoComplete=off�
 })
 
 test('실손 대조 결과: 카드 배지 — ✅ 실손 지급 확인·🔍 지급기록 없음·근처 날짜 매칭·정액 별도 확인', () => {
-  const paid = renderBoard(mixed, today, { initialPayoutRecords: payoutForKnee })
+  const paid = renderBoard(mixed, today, { initialPayoutRecords: payoutForKnee, initialExpandedCardIds: ['dm-card-0'] })
   assert.ok(paid.includes('data-testid="dm-payout-summary"'))
   assert.ok(paid.includes('실손 지급 대조 결과'))
   assert.ok(paid.includes('지급 확인 1건'))
@@ -266,12 +279,22 @@ test('실손 대조 결과: 카드 배지 — ✅ 실손 지급 확인·🔍 지
   assert.ok(!paid.includes('실손 지급 미대조'))
 
   // 수술·입원 카드: 근처 날짜 매칭은 확인 필요로 정직하게, 정액형은 별도 확인
-  const near = renderBoard(candidate, today, { initialPayoutRecords: payoutNearSurgery })
+  const near = renderBoard(candidate, today, { initialPayoutRecords: payoutNearSurgery, initialExpandedCardIds: ['dm-card-0'] })
   assert.ok(near.includes('근처 날짜 매칭 — 확인 필요'))
   assert.ok(near.includes('2일 차이'))
   assert.ok(near.includes('data-testid="dm-card-fixed-benefit"'))
   assert.ok(near.includes('정액 별도 확인'))
   assert.ok(near.includes('수술비·진단비·입원일당 등 정액형은 별도 확인이 필요합니다'))
+})
+
+test('실손 대조 안전 고지 — 지급 확정 아님 문구가 결과 요약과 입력 패널 모두에 보인다', () => {
+  const paid = renderBoard(mixed, today, { initialPayoutRecords: payoutForKnee })
+  assert.ok(paid.includes('data-testid="dm-payout-disclaimer"'))
+  assert.ok(paid.includes('지급 여부는 보험사 심사 기준이며 매칭 결과는 지급 확정이 아닙니다'))
+  const drawer = renderBoard(mixed, today, { initialPayoutOpen: true })
+  const panel = blockAfter(drawer, 'dm-payout-drawer')
+  assert.ok(panel.includes('data-testid="dm-payout-disclaimer-drawer"'))
+  assert.ok(panel.includes('지급 여부는 보험사 심사 기준이며 매칭 결과는 지급 확정이 아닙니다'))
 })
 
 test('실손 대조 결과: FC 진료표 실손지급 열과 CSV에 그대로 들어간다', () => {
@@ -371,7 +394,7 @@ test('보안문자 단계: captcha_img(data URL) 를 img 로 그리고 숫자 �
     initialPayoutOpen: true,
     initialRecovery: { action: 'find_id', stage: 'captcha' }
   })
-  assert.ok(noImg.includes('보안문자 이미지를 받지 못했습니다'))
+  assert.ok(noImg.includes('보안문자 이미지를 불러오지 못했습니다. 다시 요청해 주세요.'))
 })
 
 test('인증번호 단계: 인증번호 입력 + 받을 곳(휴대폰 문자/이메일) — 비밀번호 찾기는 아이디·임시비밀번호 안내', () => {

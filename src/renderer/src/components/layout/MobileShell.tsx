@@ -66,7 +66,6 @@ import ClaimFinderPage from '@renderer/pages/ClaimFinderPage'
 import FcOsPage from '@renderer/pages/FcOsPage'
 import FamilyBirthdayGate from '@renderer/components/welfare/FamilyBirthdayGate'
 import PasswordChangeGate from '@renderer/components/security/PasswordChangeGate'
-import NotificationPromptBanner from '@renderer/components/notifications/NotificationPromptBanner'
 import ErrorBoundary from '@renderer/components/system/ErrorBoundary'
 import RegistrationAdminPage from '@renderer/pages/RegistrationAdminPage'
 import BackOfficeDeskPage from '@renderer/pages/BackOfficeDeskPage'
@@ -99,14 +98,16 @@ import { useWakeKey } from '@renderer/services/commercial/wakeResync'
  */
 
 const hubMatch = (key: string, fallback: ViewName[]): ViewName[] => HUB_MENU_ITEMS.find((h) => h.key === key)?.match ?? fallback
+// 홈 탭은 출퇴근 탭과 따로 있다 — 홈 묶음에 들어온 출퇴근은 홈 탭 하이라이트에서 뺀다 (2026-12-27 B안)
+const HOME_TAB_MATCH = hubMatch('hub-home', ['staff-home']).filter((n) => n !== 'attendance')
 
 // 하단 탭 = 자주 쓰는 묶음. 묶음 안 어느 화면에 있어도 그 탭이 켜진다 (2026-12 메뉴 정리 1단계).
 const TABS: { key: string; label: string; icon: typeof Home; view: View; match: ViewName[] }[] = [
-  { key: 'home', label: '홈', icon: Home, view: { name: 'staff-home' }, match: hubMatch('hub-home', ['staff-home']) },
+  { key: 'home', label: '홈', icon: Home, view: { name: 'staff-home' }, match: HOME_TAB_MATCH },
   { key: 'attendance', label: '출퇴근', icon: Clock, view: { name: 'attendance' }, match: ['attendance'] },
   { key: 'customer', label: '고객', icon: UserRound, view: { name: 'customer' }, match: hubMatch('hub-customer', ['customer']) },
   { key: 'schedule', label: '일정', icon: CalendarDays, view: { name: 'schedule' }, match: hubMatch('hub-schedule', ['schedule']) },
-  { key: 'sales', label: '영업', icon: TrendingUp, view: { name: 'performance' }, match: hubMatch('hub-sales', ['performance']) }
+  { key: 'sales', label: '영업', icon: TrendingUp, view: { name: 'performance' }, match: hubMatch('hub-more', ['performance']) }
 ]
 
 
@@ -268,7 +269,6 @@ export default function MobileShell(): JSX.Element {
       {/* Content — wakeKey 리마운트로 복귀 시 모든 화면 재조회 */}
       <main ref={mainRef} className={['flex-1 overflow-y-auto p-3 pb-24', zoomPct > 100 ? 'overflow-x-auto' : 'overflow-x-hidden'].join(' ')}>
         <Fragment key={wakeKey}>
-          <NotificationPromptBanner />
           {/* 메뉴 묶음 탭 — 같은 묶음의 다른 화면으로 바로 이동 */}
           <HubTabs compact canOpen={mobileCanOpen} />
           <SubTabs canOpen={mobileCanOpen} />

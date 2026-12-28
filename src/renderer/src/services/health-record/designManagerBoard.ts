@@ -575,6 +575,8 @@ export interface BoardHeroStats {
   hospitalCount: number
   departmentCount: number
   inpatientCount: number
+  /** 통원 방문 수 (2026-12-28 1→2→3 첫 화면 칩) */
+  outpatientCount: number
   inpatientDays: number
   surgeryCount: number
   medicationCount: number
@@ -602,6 +604,7 @@ export function buildBoardHeroStats(cards: BoardDiseaseCard[]): BoardHeroStats {
     hospitalCount: hospitals.size,
     departmentCount: depts.size,
     inpatientCount: inpatient.length,
+    outpatientCount: visits.filter((v) => v.kind === '통원').length,
     inpatientDays: inpatient.reduce((s, v) => s + (v.admissionDays ?? 0), 0),
     surgeryCount,
     medicationCount: meds.size,
@@ -761,4 +764,238 @@ export function buildVisitTableCsv(rows: BoardTableRow[]): string {
     )
   }
   return '\uFEFF' + lines.join('\r\n') + '\r\n'
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 2026-12-28 — 조회 결과 첫 화면 1→2→3 초심플 카드 + FC 바로 읽기 시트 (순수 함수)
+// ★ 새 숫자·병원·수술종류는 모두 기존 원본(진료기록·고지 리포트·분류기)에서만 만든다.
+// ★ 확정 표현 금지: 카드 2는 '검토', 종수술비는 '참고(확정 아님)', 보험료는 '예시'.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 신규·미가입 고객 회원가입 직행 고정 주소 — QR·링크에 고객 정보를 담지 않는다. */
+export const CREDIT4U_SIGNUP_URL = 'https://www.credit4u.or.kr'
+
+/** 신규·미가입 고객용 초간단 3줄 안내. */
+export const CREDIT4U_SIGNUP_GUIDE: readonly [string, string, string] = [
+  '고객 폰으로 QR을 찍거나 링크를 여세요.',
+  'credit4u.or.kr에서 본인인증 후 회원가입만 하면 돼요.',
+  '가입한 아이디·비밀번호를 알려주시면 실손 지급내역을 바로 대조해 드려요.'
+]
+
+/** FC 바로 읽기 필수 안전 고지(1줄). */
+export const FC_SCRIPT_SAFETY = '참고 예시 (확정 아님 · 약관/설계서 확인)'
+
+export type BoardHospitalBadge = '3개월 안' | '5년 안'
+
+export interface BoardDisclosureHospital {
+  key: string
+  date: string
+  dateLabel: string
+  /** 예: 9월 28일 */
+  shortDate: string
+  hospital: string
+  disease: string
+  badge: BoardHospitalBadge
+  procedures: string[]
+  surgeryNames: string[]
+  surgeryNote: string | null
+}
+
+/** YYYYMMDD → '9월 28일' (달력 날짜가 아니면 '날짜 확인 필요'). */
+export function formatShortDateKo(ymd: string): string {
+  if (!/^\d{8}$/.test(ymd)) return '날짜 확인 필요'
+  const y = Number(ymd.slice(0, 4))
+  const m = Number(ymd.slice(4, 6))
+  const d = Number(ymd.slice(6))
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return '날짜 확인 필요'
+  return `${m}월 ${d}일`
+}
+
+/**
+ * 3번 코랄 카드 — 3개월/5년 고지 대상 병원만 날짜·병원명·배지로.
+ * 같은 날짜·병원은 한 줄로 합치고, 3개월과 5년에 함께 걸리면 '3개월 안'을 쓴다.
+ * 정렬: 3개월 안 먼저 → 최근 날짜 순.
+ */
+export function buildDisclosureHospitals(cards: BoardDiseaseCard[]): BoardDisclosureHospital[] {
+  const map = new Map<string, BoardDisclosureHospital>()
+  for (const c of cards) {
+    for (const v of c.visits) {
+      const has3m = v.disclosureTags.includes('최근 3개월 이내')
+      const has5y = v.disclosureTags.some((t) => t.startsWith('최근 5년'))
+      if (!has3m && !has5y) continue
+      const badge: BoardHospitalBadge = has3m ? '3개월 안' : '5년 안'
+      const key = `${v.date}|${v.hospital}`
+      const existing = map.get(key)
+      if (existing) {
+        if (badge === '3개월 안') existing.badge = '3개월 안'
+        existing.procedures = [...new Set([...existing.procedures, ...v.procedures])]
+        existing.surgeryNames = [...new Set([...existing.surgeryNames, ...v.surgeryNames])]
+        if (!existing.surgeryNote && v.surgeryNote) existing.surgeryNote = v.surgeryNote
+        continue
+      }
+      map.set(key, {
+        key,
+        date: v.date,
+        dateLabel: v.dateLabel,
+        shortDate: formatShortDateKo(v.date),
+        hospital: v.hospital,
+        disease: c.disease,
+        badge,
+        procedures: [...v.procedures],
+        surgeryNames: [...v.surgeryNames],
+        surgeryNote: v.surgeryNote
+      })
+    }
+  }
+  const weight = (b: BoardHospitalBadge): number => (b === '3개월 안' ? 0 : 1)
+  return [...map.values()].sort(
+    (a, b) => weight(a.badge) - weight(b.badge) || (b.date || '').localeCompare(a.date || '') || a.hospital.localeCompare(b.hospital)
+  )
+}
+
+/** 2번 카드 — 기존 건강체·간편 분류 결과를 쉬운 말 한 줄로. */
+export interface SimpleUwCard {
+  tone: 'green' | 'yellow'
+  label: string
+  reason: string
+}
+
+export function buildSimpleUwCard(board: DesignManagerBoardData): SimpleUwCard {
+  const rc = board.summary.reviewCandidate
+  const hits = (id: string): BoardQuestionSummary['hits'] => board.summary.questions.find((q) => q.id === id)?.hits ?? []
+  if (rc.grade === 'standard') {
+    return { tone: 'green', label: '건강체 OK', reason: '3개월·5년 고지 기록 없음' }
+  }
+  if (rc.grade === 'mild' || rc.grade === 'simplified') {
+    const q5 = hits('q5y')
+    const reason = q5.length
+      ? q5.some((h) => /입원|수술/.test(h.reason))
+        ? '5년 안 입원·수술 기록 있음'
+        : '5년 안 고지 기록 있음'
+      : hits('q1y').length
+        ? '1년 안 추가검사 기록 있음'
+        : hits('q5yMajor').length
+          ? '5년 안 중대질환 기록 있음'
+          : '5년 안 고지 기록 있음'
+    return { tone: 'yellow', label: '간편보험 추천해요', reason }
+  }
+  if (rc.grade === 'referral') {
+    let reason = '고지 항목 확인 필요'
+    if (hits('q3m').length) reason = '3개월 안 병원 기록 있음'
+    else if (board.summary.undatedCount > 0) reason = '날짜 미확인 기록 있음'
+    else if (hits('q5yMajor').length) reason = '5년 안 중대질환 기록 있음'
+    else if (hits('q5y').length) reason = '5년 안 입원·수술 기록 있음'
+    else if (hits('q1y').length) reason = '1년 안 추가검사 기록 있음'
+    return { tone: 'yellow', label: '사전심사 확인 필요', reason }
+  }
+  return { tone: 'yellow', label: '진료내역 확인 필요', reason: '진료 기록·고지 항목을 먼저 확인해 주세요' }
+}
+
+export interface FcScriptInput {
+  hospital: string
+  date?: string
+  disease?: string
+  badge?: BoardHospitalBadge
+  procedures?: string[]
+  surgeryNames?: string[]
+  surgeryNote?: string | null
+}
+
+export interface FcScript {
+  /** 증상 추정 한 줄 */
+  symptoms: string
+  /** 그대로 읽는 질문 멘트 (구어체) */
+  question: string
+  /** 이어서 물어볼 것 */
+  followup: string
+  /** 종수술비 참고 종(1~5) — 수술 기록·키워드가 있을 때만, 없으면 null */
+  surgeryTier: number | null
+  /** '종수술비 3종 참고 (확정 아님 …)' — 없으면 null */
+  surgeryRef: string | null
+  /** 추천 설계 기본값 (FC가 시트에서 수정) */
+  defaultPlan: string
+  /** 월 보험료 예시 기본값(원) */
+  defaultPremium: number
+  safety: string
+}
+
+const FC_SYMPTOM_RULES: ReadonlyArray<{ re: RegExp; symptoms: string; question: string }> = [
+  { re: /피부|가려|발진|두드러기|아토피|여드름|습진|트러블|건선|연조직염|봉와직염/, symptoms: '가려움·트러블', question: '혹시 가려움·트러블 때문에 가신 거 아니에요?' },
+  { re: /정형|무릎|관절|허리|디스크|척추|어깨|골절|인대|십자|염좌/, symptoms: '관절·허리 통증', question: '혹시 무릎·허리·어깨가 불편해서 가신 거 아니에요?' },
+  { re: /이비인후|비염|중이염|편도|인후|축농증|코막힘|귀|목감기/, symptoms: '코·목·귀 불편', question: '혹시 코막힘·목 통증·귀 불편 때문에 가신 거 아니에요?' },
+  { re: /안과|눈|시력|결막|백내장|녹내장|라식|다래끼/, symptoms: '눈 불편', question: '혹시 눈이 불편해서 가신 거 아니에요?' },
+  { re: /치과|치아|잇몸|충치|사랑니/, symptoms: '치아 불편', question: '혹시 치아가 불편해서 가신 거 아니에요?' },
+  { re: /산부인|부인과|비뇨|전립선|방광|요로|신장|생리/, symptoms: '배·소변 불편', question: '혹시 배나 소변 쪽이 불편해서 가신 거 아니에요?' },
+  { re: /심장|협심|심근|부정맥|가슴/, symptoms: '가슴 두근거림·답답함', question: '혹시 가슴이 두근거리거나 답답해서 가신 거 아니에요?' },
+  { re: /신경|두통|어지럼|저림|수전증/, symptoms: '두통·어지럼', question: '혹시 두통이나 어지럼 때문에 가신 거 아니에요?' },
+  { re: /정신|우울|불안|공황|불면|수면/, symptoms: '잠·기분 불편', question: '혹시 잠이 안 오거나 기분이 가라앉아서 가신 거 아니에요?' },
+  { re: /내과|위염|위장|소화|복통|설사|장염|간|췌장|감기|기관지|폐|고혈압|당뇨|갑상선/, symptoms: '속 쓰림·소화기 증상', question: '혹시 속 쓰림·복통·감기 같은 증상 때문에 가신 거 아니에요?' }
+]
+
+const NO_DISEASE_RE = /^(?:|상병\s*정보\s*없음|상병\s*연결\s*미확인|상병\s*미확인)$/
+
+/**
+ * 병원 줄 탭 → FC 바로 읽기 시트 내용.
+ * 증상 추정·질문 멘트는 병원명·상병명·처치 키워드 기반 구어체 '예시'다(진단 아님).
+ */
+export function buildFcScript(input: FcScriptInput): FcScript {
+  const disease = (input.disease ?? '').trim()
+  const hospital = (input.hospital ?? '').trim()
+  const procedures = (input.procedures ?? []).filter(Boolean)
+  const surgeryNames = (input.surgeryNames ?? []).filter(Boolean)
+  const text = [disease, hospital, ...procedures, ...surgeryNames, input.surgeryNote ?? ''].join(' ')
+
+  let symptoms = '불편한 곳 확인 필요'
+  let question = '어디가 어떻게 불편해서 가신 거예요?'
+  if (!NO_DISEASE_RE.test(disease)) {
+    symptoms = disease
+    question = `혹시 ${disease} 때문에 가신 거 아니에요?`
+  }
+  for (const rule of FC_SYMPTOM_RULES) {
+    if (rule.re.test(text)) {
+      symptoms = rule.symptoms
+      question = rule.question
+      break
+    }
+  }
+
+  const surgeryHit =
+    surgeryNames.length > 0 ||
+    !!input.surgeryNote ||
+    procedures.some((p) => /수술|절제|제거|봉합|내시경/.test(p))
+  let surgeryTier: number | null = null
+  if (surgeryHit) {
+    if (/개흉|개복|개두|악성|암|종양|심장|뇌|장기이식|대동맥|판막/.test(text)) surgeryTier = 5
+    else if (/척추|추간판|디스크|협착|관절|골절|인대|십자|어깨|무릎|고관절|견봉|수근|터널/.test(text)) surgeryTier = 4
+    else if (/충수|맹장|담낭|담석|탈장|편도|제왕|자궁|전립선|항문|치핵|갑상선|정맥류/.test(text)) surgeryTier = 3
+    else if (/내시경|절제|제거|봉합|천자|배농|성형|레이저|시술/.test(text)) surgeryTier = 2
+    else surgeryTier = 1
+  }
+  const surgeryRef = surgeryTier
+    ? `종수술비 ${surgeryTier}종 참고 (확정 아님 — 보험사 약관·수술분류표 확인)`
+    : null
+
+  return {
+    symptoms,
+    question,
+    followup: '언제부터 그러셨는지, 약 처방이나 추가 검사를 받으셨는지도 여쭤봐 주세요.',
+    surgeryTier,
+    surgeryRef,
+    defaultPlan: surgeryTier ? '실손 + 수술비 + 입원일당' : '실손 + 진단비 + 입원일당',
+    defaultPremium: 80000,
+    safety: FC_SCRIPT_SAFETY
+  }
+}
+
+/** 월 보험료 숫자 → '8만원대' (1만원 미만은 '5,000원대'). */
+export function formatPremiumBand(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) return 'OO원대'
+  if (amount >= 10000) return `${Math.floor(amount / 10000).toLocaleString('ko-KR')}만원대`
+  return `${Math.round(amount).toLocaleString('ko-KR')}원대`
+}
+
+/** FC가 그대로 읽는 문구 — "저라면 이렇게 맞춰서 월 OO원대 플랜 제안드릴게요". */
+export function buildFcQuote(amount: number): string {
+  return `저라면 이렇게 맞춰서 월 ${formatPremiumBand(amount)} 플랜 제안드릴게요`
 }

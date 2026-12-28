@@ -33,6 +33,17 @@ export function classifyHealthError(message: string, code = ''): HealthErrorView
   return { kind: 'general', checkHistoryFirst: false, title: '조회 실패', action: '입력 내용을 확인하고 다시 요청하세요. 반복되면 오류 코드와 함께 담당자에게 문의하세요.' }
 }
 
+/**
+ * 목록 1줄용 짧은 시각 표기 — 예: 12.27 02:06 (브라우저 로컬 시각).
+ * 잘못된 날짜면 빈 문자열.
+ */
+export function shortStamp(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
 export type RowActionTone = 'wait' | 'open' | 'error' | 'muted'
 export interface HistoryRowAction { text: string; tone: RowActionTone; canOpen: boolean }
 

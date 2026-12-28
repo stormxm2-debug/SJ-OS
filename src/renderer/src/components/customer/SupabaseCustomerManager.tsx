@@ -667,7 +667,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
   const bmi = bmiOf(numOr(form.heightCm), numOr(form.weightKg))
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 max-w-full space-y-4">
       {consentQueue[0] ? (
         <KbPreConsentDialog
           key={consentQueue[0].registrationId}
@@ -678,26 +678,26 @@ export default function SupabaseCustomerManager(): JSX.Element {
         />
       ) : null}
       {/* 헤더 */}
-      <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Users className="h-5 w-5 text-indigo-600" />
+      <div className="min-w-0 max-w-full rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Users className="h-5 w-5 shrink-0 text-indigo-600" />
             <h2 className="text-[19px] font-extrabold text-[#0e1e3a]">고객관리</h2>
             <span className="text-[16px] font-extrabold text-[#2272eb]">{scoped.length}명</span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => void load()}
               aria-label="새로고침"
-              className="rounded-lg border border-slate-800 bg-white p-2 text-slate-400 transition hover:text-slate-200"
+              className="shrink-0 rounded-lg border border-slate-800 bg-white p-2 text-slate-400 transition hover:text-slate-200"
             >
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={() => (showForm ? setShowForm(false) : openCreate())}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:brightness-110"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:brightness-110"
             >
               {showForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {showForm ? '닫기' : '고객 등록'}
             </button>
@@ -733,13 +733,13 @@ export default function SupabaseCustomerManager(): JSX.Element {
             </button>
           </div>
         ) : null}
-        <div className="mt-3 flex items-center gap-2 rounded-xl border border-slate-800 bg-white px-3">
+        <div className="mt-3 flex min-w-0 items-center gap-2 rounded-xl border border-slate-800 bg-white px-3">
           <Search className="h-4 w-4 shrink-0 text-slate-500" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="이름 · 연락처 · 주소 검색"
-            className="w-full py-2.5 text-sm text-slate-100 focus:outline-none"
+            className="min-w-0 w-full py-2.5 text-sm text-slate-100 focus:outline-none"
           />
         </div>
       </div>
@@ -1219,7 +1219,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
       ) : null}
 
       {/* 고객 카드 (세대 묶음) */}
-      <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
+      <div className="min-w-0 max-w-full rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
         {loading ? (
           <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" /> 고객을 불러오는 중…
@@ -1268,16 +1268,16 @@ export default function SupabaseCustomerManager(): JSX.Element {
               const info = parseRrn(head.rrn)
               const bmiVal = bmiOf(head.heightCm, head.weightKg)
               return (
-                <div key={head.id} className="rounded-2xl border border-[#e2e8f0] bg-white p-3.5 text-[#0e1e3a]">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div key={head.id} className="min-w-0 max-w-full rounded-2xl border border-[#e2e8f0] bg-white p-3.5 text-[#0e1e3a]">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <input
                       type="checkbox"
                       aria-label={`${head.name} 선택`}
-                      className="h-4 w-4 cursor-pointer accent-rose-600"
+                      className="h-4 w-4 shrink-0 cursor-pointer accent-rose-600"
                       checked={selected.has(head.id)}
                       onChange={() => toggleSelect(head.id)}
                     />
-                    <button type="button" onClick={() => setDetail(head)} className="flex items-center gap-1.5 text-left">
+                    <button type="button" onClick={() => setDetail(head)} className="flex min-w-0 items-center gap-1.5 text-left">
                       <UserRound className="h-4 w-4 text-slate-500" />
                       <span className="text-[17px] font-extrabold text-[#0e1e3a] hover:text-[#2272eb]">{head.name}</span>
                     </button>
@@ -1307,7 +1307,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                         ))}
                       </span>
                     ) : null}
-                    <span className="ml-auto flex items-center gap-1.5">
+                    <span className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
                       {members.length > 0 ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
                           <UsersRound className="h-3.5 w-3.5" /> 가족 {members.length + 1}명
@@ -1378,7 +1378,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                       ))}
                     </div>
                   ) : null}
-                  <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                  <div className="mt-2 flex min-w-0 flex-wrap items-center gap-3 text-[11px] text-slate-500">
                     {head.phone ? <span>{head.phone}</span> : null}
                     {head.address ? (
                       <span className="inline-flex flex-wrap items-center gap-1.5">

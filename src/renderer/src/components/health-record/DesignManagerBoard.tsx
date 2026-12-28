@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import QRCode from 'qrcode'
 import {
   AlertTriangle,
   ArrowRight,
@@ -10,6 +11,7 @@ import {
   ListChecks,
   Loader2,
   Lock,
+  MessageCircle,
   ShieldCheck,
   X
 } from 'lucide-react'
@@ -18,8 +20,14 @@ import type { DisclosureReport } from '@renderer/services/health-record/disclosu
 import type { CareRecord } from '@renderer/services/health-record/careWorkspace'
 import {
   BOARD_PERIOD_OPTIONS,
+  CREDIT4U_SIGNUP_GUIDE,
+  CREDIT4U_SIGNUP_URL,
   DEFAULT_BOARD_FILTER,
   buildBoardHeroStats,
+  buildDisclosureHospitals,
+  buildFcQuote,
+  buildFcScript,
+  buildSimpleUwCard,
   buildDesignManagerBoard,
   buildHandoffPayload,
   buildKakaoSummary,
@@ -31,15 +39,21 @@ import {
   sortVisitTableRows,
   type BoardCheckState,
   type BoardDiseaseCard,
+  type BoardDisclosureHospital,
   type BoardFilterState,
+  type BoardPeriodFilter,
   type BoardTableSortKey,
+  type FcScript,
   type BoardVisit,
   type BoardVisitCost
 } from '@renderer/services/health-record/designManagerBoard'
 import {
   CREDIT4U_FIXED_BENEFIT_NOTE,
+  CREDIT4U_MANUAL_FALLBACK,
   CREDIT4U_ONLY_NOTICE,
+  CREDIT4U_PAYOUT_DISCLAIMER,
   buildCredit4uPayoutMatch,
+  safeCredit4uErrorMessage,
   describeCredit4uSummary,
   type Credit4uCardMatch,
   type Credit4uPayoutRecord,
@@ -54,6 +68,16 @@ import {
   type Credit4uRecoveryResult,
   type Credit4uRecoveryStep
 } from '@renderer/services/health-record/credit4uPayoutService'
+import { fcScriptKey, loadFcScriptPrefs, saveFcScriptPrefs } from '@renderer/services/health-record/fcScriptStore'
+
+/** FC 바로 읽기 시트 상태 — 병원 줄을 누르면 이 병원의 예시 문구·저장값을 연다. */
+interface FcScriptModalState {
+  target: BoardDisclosureHospital
+  script: FcScript
+  saveKey: string
+  plan: string
+  premium: number
+}
 
 /**
  * AI 설계매니저 1단계 — 한 화면 상담판 (C안 = A+B 하이브리드).
@@ -95,6 +119,12 @@ interface Props {
   payoutRecovery?: (input: Credit4uRecoveryRequestInput) => Promise<Credit4uRecoveryResult>
   /** 테스트·미리보기용: 내보험다보여 아이디·비밀번호 찾기 화면을 특정 단계부터 열어 둠 */
   initialRecovery?: Credit4uRecoverySeed
+  /** 테스트·미리보기용 초기 기간 필터(기본 전체) */
+  initialPeriod?: BoardPeriodFilter
+  /** 테스트·미리보기용 실손 확인 시트 첫 탭(기본 기존 아이디 고객) */
+  initialPayoutTab?: 'existing' | 'signup'
+  /** 테스트·미리보기용: 처음부터 펼쳐 둔 질환 카드 id (기본은 모두 접힘) */
+  initialExpandedCardIds?: string[]
 }
 
 const fmtYmd = (ymd: string): string =>
@@ -287,27 +317,41 @@ function VisitBox({ visit: v, payout }: { visit: BoardVisit; payout?: Credit4uVi
               : ''}
         </span>
       </div>
-      <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1">
-        <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">처치</dt>
-        <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
-          {v.procedures.length ? v.procedures.join(' · ') : v.surgeryNote ? v.surgeryNote : '처치 자료 없음'}
-        </dd>
-        <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">처방약</dt>
-        <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
-          {v.medications.length ? medsText(v.medications) : '처방약 자료 없음'}
-        </dd>
-      </dl>
-      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] font-semibold text-[#475569]">
-        <span>
-          총액 <b className="text-[#0e1e3a]">{v.cost.hasAny && v.cost.total !== null ? won(v.cost.total) : '자료 없음'}</b>
-        </span>
-        <span>
-          본인부담 <b className="text-[#1b64da]">{v.cost.hasAny ? won(v.cost.deductible) : '자료 없음'}</b>
-        </span>
-        <span>
-          공단부담 <b className="text-[#0e1e3a]">{v.cost.hasAny && v.cost.publicCharge !== null ? won(v.cost.publicCharge) : '자료 없음'}</b>
-        </span>
-      </p>
+      {v.procedures.length || v.medications.length || v.surgeryNote ? (
+        <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1">
+          {v.procedures.length || v.surgeryNote ? (
+            <>
+              <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">처치</dt>
+              <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
+                {v.procedures.length ? v.procedures.join(' · ') : v.surgeryNote}
+              </dd>
+            </>
+          ) : null}
+          {v.medications.length ? (
+            <>
+              <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">처방약</dt>
+              <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">{medsText(v.medications)}</dd>
+            </>
+          ) : null}
+        </dl>
+      ) : null}
+      {v.cost.hasAny ? (
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px] font-semibold text-[#475569]">
+          {v.cost.total !== null ? (
+            <span>
+              총액 <b className="text-[#0e1e3a]">{won(v.cost.total)}</b>
+            </span>
+          ) : null}
+          <span>
+            본인부담 <b className="text-[#1b64da]">{won(v.cost.deductible)}</b>
+          </span>
+          {v.cost.publicCharge !== null ? (
+            <span>
+              공단부담 <b className="text-[#0e1e3a]">{won(v.cost.publicCharge)}</b>
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       {payout && payout.status !== 'not_checked' ? (
         <p className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5" data-testid="dm-visit-payout">
           <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${payoutTone(payout.status, payout.match)}`}>
@@ -436,38 +480,42 @@ function DiseaseCard({
         {departments.length ? ` · ${departments.join(' · ')}` : ''} · {dateRange}
       </p>
 
-      <dl className="mt-2.5 space-y-1.5 text-[13px] leading-5">
-        <div className="flex min-w-0 items-start gap-2">
-          <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">받은 처치</dt>
-          <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
-            {procedures.length ? procedures.join(' · ') : '처치 자료 없음'}
-          </dd>
-        </div>
-        <div className="flex min-w-0 items-start gap-2">
-          <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">확인된 수술</dt>
-          <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
-            {c.surgeryNames.length ? c.surgeryNames.join(', ') : '자료 없음'}
-          </dd>
-        </div>
-        <div className="flex min-w-0 items-start gap-2">
-          <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">처방약</dt>
-          <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">
-            {c.medications.length ? medsText(c.medications) : '처방약 자료 없음'}
-          </dd>
-        </div>
-      </dl>
+      {procedures.length || c.surgeryNames.length || c.medications.length ? (
+        <dl className="mt-2.5 space-y-1.5 text-[13px] leading-5">
+          {procedures.length ? (
+            <div className="flex min-w-0 items-start gap-2">
+              <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">받은 처치</dt>
+              <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">{procedures.join(' · ')}</dd>
+            </div>
+          ) : null}
+          {c.surgeryNames.length ? (
+            <div className="flex min-w-0 items-start gap-2">
+              <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">확인된 수술</dt>
+              <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">{c.surgeryNames.join(', ')}</dd>
+            </div>
+          ) : null}
+          {c.medications.length ? (
+            <div className="flex min-w-0 items-start gap-2">
+              <dt className="shrink-0 self-start rounded-md bg-[#eef3fa] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">처방약</dt>
+              <dd className="min-w-0 break-words font-semibold text-[#0e1e3a]">{medsText(c.medications)}</dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
 
-      <div className="mt-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-1 border-t border-[#eef2f7] pt-2.5">
-        <p className="min-w-0 break-words text-[11.5px] font-semibold leading-snug text-[#64748b]" data-testid="dm-card-cost">
-          {cardCostText(c.costTotals)}
-        </p>
-        <p className="shrink-0 text-[12px] font-bold text-[#475569]">
-          본인부담 합계{' '}
-          <span className="text-[15px] font-black text-[#1b64da]" data-testid="dm-card-deductible">
-            {c.costTotals.hasAny ? won(c.costTotals.deductible) : '자료 없음'}
-          </span>
-        </p>
-      </div>
+      {c.costTotals.hasAny ? (
+        <div className="mt-2.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-1 border-t border-[#eef2f7] pt-2.5">
+          <p className="min-w-0 break-words text-[11.5px] font-semibold leading-snug text-[#64748b]" data-testid="dm-card-cost">
+            {cardCostText(c.costTotals)}
+          </p>
+          <p className="shrink-0 text-[12px] font-bold text-[#475569]">
+            본인부담 합계{' '}
+            <span className="text-[15px] font-black text-[#1b64da]" data-testid="dm-card-deductible">
+              {won(c.costTotals.deductible)}
+            </span>
+          </p>
+        </div>
+      ) : null}
 
       {expanded ? (
         <div className="mt-3 space-y-2" data-testid="dm-card-timeline">
@@ -486,10 +534,6 @@ function DiseaseCard({
           ) : null}
         </div>
       ) : null}
-
-      <p className="mt-2 text-[11.5px] leading-snug text-[#64748b]" data-testid="dm-card-missing">
-        자료 없음(원본 미제공): {c.missingFields.join(' · ')}
-      </p>
     </article>
   )
 }
@@ -508,16 +552,28 @@ export default function DesignManagerBoard({
   payoutLookup,
   initialPayoutOpen = false,
   payoutRecovery,
-  initialRecovery
+  initialRecovery,
+  initialPeriod = 'all',
+  initialPayoutTab = 'existing',
+  initialExpandedCardIds
 }: Props): JSX.Element {
   const [checks, setChecks] = useState<BoardCheckState>({})
   const [kakaoCopied, setKakaoCopied] = useState(false)
   const [handoffCopied, setHandoffCopied] = useState(false)
   const [copyNote, setCopyNote] = useState('')
   const [view, setView] = useState<'cards' | 'table'>(initialView)
-  const [filter, setFilter] = useState<BoardFilterState>(DEFAULT_BOARD_FILTER)
+  const [filter, setFilter] = useState<BoardFilterState>(() => ({ ...DEFAULT_BOARD_FILTER, period: initialPeriod }))
+  // 실손 확인 · 가입 열기 시트 — 기존 아이디 고객 / 신규·미가입 고객
+  const [payoutTab, setPayoutTab] = useState<'existing' | 'signup'>(initialPayoutTab)
+  const [signupQr, setSignupQr] = useState('')
+  const [signupCopied, setSignupCopied] = useState(false)
+  // 병원 줄 탭 → FC 바로 읽기 시트
+  const [fcScript, setFcScript] = useState<FcScriptModalState | null>(null)
+  const [fcCopied, setFcCopied] = useState(false)
   const [showAllCards, setShowAllCards] = useState(false)
-  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({})
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries((initialExpandedCardIds ?? []).map((id) => [id, true]))
+  )
   const [showAllVisitsByCard, setShowAllVisitsByCard] = useState<Record<string, boolean>>({})
   const [sortKey, setSortKey] = useState<BoardTableSortKey>('date')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
@@ -542,9 +598,14 @@ export default function DesignManagerBoard({
     setHandoffCopied(false)
     setCopyNote('')
     setView(initialView)
-    setFilter(DEFAULT_BOARD_FILTER)
+    setFilter({ ...DEFAULT_BOARD_FILTER, period: initialPeriod })
+    setPayoutTab(initialPayoutTab)
+    setSignupQr('')
+    setSignupCopied(false)
+    setFcScript(null)
+    setFcCopied(false)
     setShowAllCards(false)
-    setExpandedCards({})
+    setExpandedCards(Object.fromEntries((initialExpandedCardIds ?? []).map((id) => [id, true])))
     setShowAllVisitsByCard({})
     setSortKey('date')
     setSortDir('desc')
@@ -575,6 +636,14 @@ export default function DesignManagerBoard({
   const filteredCards = useMemo(() => filterDiseaseCards(board.cards, filter, todayDate), [board.cards, filter, todayDate])
   const hero = useMemo(() => buildBoardHeroStats(filteredCards), [filteredCards])
   const visibleCards = showAllCards ? filteredCards : filteredCards.slice(0, 6)
+  // 2026-12-28 첫 화면 1→2→3 — 기존 분류·고지 리포트에서만 뽑은 쉬운 요약
+  const simpleUw = useMemo(() => buildSimpleUwCard(board), [board])
+  const disclosureHospitals = useMemo(() => buildDisclosureHospitals(filteredCards), [filteredCards])
+  const shownHospitalCount = new Set(disclosureHospitals.map((h) => h.hospital)).size
+  const restHospitalCount = Math.max(0, hero.hospitalCount - shownHospitalCount)
+  const periodSummaryLabel =
+    filter.period === 'all' ? '전체' : `최근 ${BOARD_PERIOD_OPTIONS.find((o) => o.value === filter.period)?.label ?? ''}`
+  const fcQuote = fcScript ? buildFcQuote(fcScript.premium) : ''
   const payoutMatch = useMemo(
     () =>
       buildCredit4uPayoutMatch(
@@ -668,6 +737,96 @@ export default function DesignManagerBoard({
     setRecovery(null)
     setRecoveryError('')
     setRecoveryBusy(false)
+    setPayoutTab(initialPayoutTab)
+    setSignupCopied(false)
+  }
+
+  // 신규·미가입 고객용 가입 QR — 고객 정보 없는 고정 주소(https://www.credit4u.or.kr)만 로컬 생성
+  useEffect(() => {
+    if (!payoutOpen || payoutTab !== 'signup' || signupQr) return
+    let alive = true
+    void QRCode.toDataURL(CREDIT4U_SIGNUP_URL, {
+      width: 220,
+      margin: 1,
+      color: { dark: '#0e1e3a', light: '#ffffff' }
+    })
+      .then((url) => {
+        if (alive) setSignupQr(url)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [payoutOpen, payoutTab, signupQr])
+
+  // Esc 닫기 — 열린 시트만 닫는다(FC 시트 → 실손 시트 순)
+  useEffect(() => {
+    if (!payoutOpen && !fcScript) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      if (fcScript) {
+        setFcScript(null)
+        return
+      }
+      setPayoutOpen(false)
+      setPayoutId(EMPTY_PAYOUT_INPUT.id)
+      setPayoutPw(EMPTY_PAYOUT_INPUT.pw)
+      setPayoutError('')
+      setRecovery(null)
+      setRecoveryError('')
+      setRecoveryBusy(false)
+      setPayoutTab(initialPayoutTab)
+      setSignupCopied(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [payoutOpen, fcScript, initialPayoutTab])
+
+  const copySignupLink = (): void => {
+    void copyText(CREDIT4U_SIGNUP_URL).then((ok) => {
+      if (!ok) return
+      setSignupCopied(true)
+      window.setTimeout(() => setSignupCopied(false), 2000)
+    })
+  }
+
+  const openFcScript = (target: BoardDisclosureHospital): void => {
+    const script = buildFcScript({
+      hospital: target.hospital,
+      date: target.date,
+      disease: target.disease,
+      badge: target.badge,
+      procedures: target.procedures,
+      surgeryNames: target.surgeryNames,
+      surgeryNote: target.surgeryNote
+    })
+    const saveKey = fcScriptKey([customerName ?? '', target.date, target.hospital])
+    const saved = loadFcScriptPrefs(saveKey)
+    setFcScript({
+      target,
+      script,
+      saveKey,
+      plan: saved.plan ?? script.defaultPlan,
+      premium: typeof saved.premium === 'number' ? saved.premium : script.defaultPremium
+    })
+    setFcCopied(false)
+  }
+
+  const patchFcScript = (patch: Partial<Pick<FcScriptModalState, 'plan' | 'premium'>>): void => {
+    if (!fcScript) return
+    const next = { ...fcScript, ...patch }
+    setFcScript(next)
+    saveFcScriptPrefs(next.saveKey, { plan: next.plan, premium: next.premium })
+    setFcCopied(false)
+  }
+
+  const copyFcQuote = (): void => {
+    if (!fcScript) return
+    void copyText(buildFcQuote(fcScript.premium)).then((ok) => {
+      if (!ok) return
+      setFcCopied(true)
+      window.setTimeout(() => setFcCopied(false), 2000)
+    })
   }
 
   const runPayoutLookup = (): void => {
@@ -687,7 +846,8 @@ export default function DesignManagerBoard({
     void lookup({ userId, userPw })
       .then((res) => {
         if (!res.ok) {
-          setPayoutError(res.error || '실손 지급내역을 조회하지 못했습니다.')
+          // 오류 배너에는 계정 정보(아이디·비밀번호)를 남기지 않는다 — 섞여 오면 가리고 200자로 줄인다.
+          setPayoutError(safeCredit4uErrorMessage(res.error || '실손 지급내역을 조회하지 못했습니다.', [userId, userPw]))
           return
         }
         const list = Array.isArray(res.payouts) ? res.payouts : []
@@ -973,65 +1133,196 @@ export default function DesignManagerBoard({
   return (
     <section
       className="mt-2 min-w-0 max-w-full space-y-3 rounded-[22px] text-[#0e1e3a] sm:mt-3"
-      aria-label="AI 설계매니저 1단계 한 화면 상담판"
+      aria-label="고객 건강 체크"
       data-testid="dm-board"
     >
-      {/* ── 헤더 — 390px에서는 배지+제목 한 줄만. 중복 건수는 히어로에 이미 있어 모바일에선 숨긴다 ── */}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="shrink-0 whitespace-nowrap rounded-full bg-[#2272eb] px-2 py-0.5 text-[10.5px] font-black leading-tight text-white sm:px-2.5 sm:py-1 sm:text-[11px]">C안 · AI 설계매니저 1단계</span>
-        <h3 className="whitespace-nowrap text-[17px] font-black leading-tight tracking-[-0.01em] text-[#0e1e3a] sm:text-[19px]">한 화면 상담판</h3>
-        <span className="hidden text-[12.5px] font-semibold text-[#64748b] sm:inline">A + B 하이브리드 · FC·고객 한 화면</span>
-        <span className="hidden min-w-0 truncate text-[12px] font-bold text-[#64748b] sm:ml-auto sm:inline" data-testid="dm-source-count">
-          {customerName ? `${customerName} · ` : ''}진료기록 {board.summary.totalRecords}건
-          {board.summary.undatedCount > 0 ? ` · 날짜 미확인 ${board.summary.undatedCount}건` : ''}
-        </span>
-      </div>
-
-      {/* ── 히어로: 요약 + 빠른 필터 + KPI + 검토 후보 ── */}
-      <div className="min-w-0 rounded-[20px] border border-[#dbe6f5] bg-white p-4 shadow-[0_1px_3px_rgba(15,35,80,0.05)] sm:p-5">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <p className="min-w-0 text-[18px] font-black leading-tight text-[#0e1e3a] sm:text-[20px]">
-            {customerName || '고객'}
-            <span className="ml-1.5 text-[13px] font-bold text-[#64748b]">
-              · 최근 5년 · 진료 {hero.totalVisits}건{filterActive ? ' (필터 적용)' : ''}
-            </span>
-          </p>
-          <button
-            type="button"
-            onClick={() => (payoutOpen ? closePayoutPanel() : setPayoutOpen(true))}
-            aria-expanded={payoutOpen}
-            aria-controls="dm-payout-drawer"
-            data-testid="dm-payout-open"
-            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl bg-[#0e1e3a] px-3.5 text-[12.5px] font-extrabold text-white shadow-[0_2px_10px_rgba(14,30,58,0.18)] hover:bg-[#16294d]"
-          >
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            실손 지급내역 자동 대조
-          </button>
+      {/* ── 헤더 — [고객명] 건강 체크 + 기간 선택(선택 기간과 집계 수치 일치) ── */}
+      <header className="min-w-0">
+        <h3 className="break-words text-[21px] font-black leading-tight tracking-[-0.02em] text-[#0e1e3a] sm:text-[23px]" data-testid="dm-health-title">
+          <span data-testid="dm-customer-name">{customerName || '고객'}</span>
+          <span> 건강 체크</span>
+        </h3>
+        <div
+          className="mt-2.5 flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-0.5"
+          role="group"
+          aria-label="기간 선택"
+          data-testid="dm-quick-filter"
+        >
+          {BOARD_PERIOD_OPTIONS.map((p) => {
+            const on = filter.period === p.value
+            return (
+              <button
+                key={p.value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setFilter((f) => ({ ...f, period: p.value }))}
+                data-testid={`dm-filter-period-${p.value}`}
+                className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] font-bold ${
+                  on ? 'bg-[#2272eb] text-white shadow-sm' : 'bg-[#f1f5f9] text-[#334155] hover:bg-[#e8eef8]'
+                }`}
+              >
+                {p.label}
+              </button>
+            )
+          })}
         </div>
+        <p className="mt-1.5 text-[12px] font-semibold text-[#64748b]" data-testid="dm-period-summary">
+          {periodSummaryLabel} · 진료 <b className="font-extrabold text-[#334155]">{hero.totalVisits}건</b>
+        </p>
+      </header>
 
-        {/* 실손형 보장 지급 자동 대조 — 내보험다보여(Credit4U) 아이디·비밀번호 입력(저장 없음) */}
+      {/* ── 1번 파란 카드: 받을 돈 있나요? ── */}
+      <section
+        className="min-w-0 rounded-[20px] border border-[#cfe3ff] bg-[#eef6ff] p-4 sm:p-5"
+        aria-labelledby="dm-card1-title"
+        data-testid="dm-card-money"
+      >
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2272eb] text-[13px] font-black text-white" aria-hidden="true">1</span>
+          <h4 id="dm-card1-title" className="text-[17px] font-black leading-tight text-[#0e1e3a]">받을 돈 있나요?</h4>
+        </div>
+        <div className="mt-3 grid min-w-0 grid-cols-3 gap-2">
+          <span className="rounded-xl border border-[#cbd9ee] bg-white px-1 py-2.5 text-center text-[13.5px] font-extrabold text-[#0e1e3a]" data-testid="dm-chip-surgery">
+            수술 {hero.surgeryCount}회
+          </span>
+          <span className="rounded-xl border border-[#cbd9ee] bg-white px-1 py-2.5 text-center text-[13.5px] font-extrabold text-[#0e1e3a]" data-testid="dm-chip-inpatient">
+            입원 {hero.inpatientCount}회
+          </span>
+          <span className="rounded-xl border border-[#cbd9ee] bg-white px-1 py-2.5 text-center text-[13.5px] font-extrabold text-[#0e1e3a]" data-testid="dm-chip-outpatient">
+            통원 {hero.outpatientCount}회
+          </span>
+        </div>
+        <p className="mt-4 text-[19px] font-black leading-snug tracking-[-0.01em] text-[#0e1e3a] sm:text-[20px]">
+          여기서 얼마 받으셨어요?
+        </p>
+        <button
+          type="button"
+          onClick={() => setPayoutOpen(true)}
+          aria-expanded={payoutOpen}
+          aria-controls="dm-payout-drawer"
+          data-testid="dm-payout-open"
+          className="mt-3 inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 text-[15px] font-extrabold text-white shadow-[0_2px_10px_rgba(34,114,235,0.24)] hover:brightness-110"
+        >
+          실손 확인 · 가입 열기
+        </button>
+      </section>
+
+        {/* 실손 확인 · 가입 열기 — 1화면 시트(기존 아이디 고객 3탭 / 신규·미가입 고객 QR·링크) */}
         {payoutOpen ? (
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0e1e3a]/45 sm:items-center"
+            data-testid="dm-payout-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="실손 확인 · 가입 열기"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closePayoutPanel()
+            }}
+          >
+            <div className="max-h-[92vh] w-full max-w-[560px] overflow-y-auto rounded-t-[24px] bg-white p-4 shadow-2xl sm:rounded-[24px]">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[16px] font-black text-[#0e1e3a]">실손 확인 · 가입 열기</h3>
+                <button
+                  type="button"
+                  onClick={closePayoutPanel}
+                  data-testid="dm-payout-close"
+                  aria-label="실손 확인 · 가입 열기 닫기"
+                  className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border border-[#cbd5e1] bg-white text-[#475569] hover:bg-[#f1f5f9]"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div
+                className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-[#eef3fa] p-1"
+                role="tablist"
+                aria-label="실손 확인 대상"
+                data-testid="dm-payout-kind-tabs"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={payoutTab === 'existing'}
+                  onClick={() => setPayoutTab('existing')}
+                  data-testid="dm-payout-tab-existing"
+                  className={`min-h-10 rounded-lg px-2 text-[12.5px] font-extrabold ${
+                    payoutTab === 'existing' ? 'bg-white text-[#1957c2] shadow-sm' : 'text-[#475569]'
+                  }`}
+                >
+                  기존 아이디 고객
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={payoutTab === 'signup'}
+                  onClick={() => setPayoutTab('signup')}
+                  data-testid="dm-payout-tab-signup"
+                  className={`min-h-10 rounded-lg px-2 text-[12.5px] font-extrabold ${
+                    payoutTab === 'signup' ? 'bg-white text-[#1957c2] shadow-sm' : 'text-[#475569]'
+                  }`}
+                >
+                  신규·미가입 고객
+                </button>
+              </div>
+              {payoutTab === 'signup' ? (
+                <div className="mt-3 min-w-0 rounded-2xl border border-[#cfe3ff] bg-[#f5f9ff] p-3.5" data-testid="dm-signup-panel">
+                  <p className="text-[13.5px] font-extrabold text-[#0e1e3a]">신규·미가입 고객 — 내보험다보여 회원가입</p>
+                  <div className="mt-3 flex flex-col items-center gap-2.5">
+                    {signupQr ? (
+                      <img
+                        src={signupQr}
+                        alt="내보험다보여 가입 QR"
+                        data-testid="dm-signup-qr"
+                        className="h-44 w-44 rounded-xl border border-[#dbe6f5] bg-white p-2"
+                      />
+                    ) : (
+                      <div
+                        data-testid="dm-signup-qr-placeholder"
+                        className="flex h-44 w-44 items-center justify-center rounded-xl border border-dashed border-[#cbd5e1] bg-white px-2 text-center text-[11.5px] text-[#64748b]"
+                      >
+                        QR 준비 중…
+                      </div>
+                    )}
+                    <a
+                      href={CREDIT4U_SIGNUP_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="dm-signup-link"
+                      className="break-all text-[13px] font-extrabold text-[#1957c2] underline"
+                    >
+                      {CREDIT4U_SIGNUP_URL}
+                    </a>
+                    <button
+                      type="button"
+                      onClick={copySignupLink}
+                      data-testid="dm-signup-copy"
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#2272eb] px-4 text-[13.5px] font-extrabold text-white hover:brightness-110"
+                    >
+                      {signupCopied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+                      {signupCopied ? '복사됨!' : '가입 링크 복사'}
+                    </button>
+                  </div>
+                  <ol className="mt-3 space-y-1.5 rounded-xl bg-white p-3 text-[12.5px] font-semibold leading-snug text-[#334155]" data-testid="dm-signup-guide">
+                    {CREDIT4U_SIGNUP_GUIDE.map((line, i) => (
+                      <li key={i} className="flex items-start gap-1.5">
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#e8f3ff] text-[10.5px] font-black text-[#1957c2]" aria-hidden="true">{i + 1}</span>
+                        <span className="min-w-0 break-words">{line}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="mt-2 text-[11px] leading-snug text-[#64748b]">※ QR·링크에는 고객 정보가 들어가지 않아요. (고정 주소)</p>
+                </div>
+              ) : null}
+              {payoutTab === 'existing' ? (
           <div
             id="dm-payout-drawer"
             data-testid="dm-payout-drawer"
             className="mt-3 min-w-0 rounded-2xl border border-[#cfe3ff] bg-[#f5f9ff] p-3.5"
           >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h4 className="text-[13.5px] font-extrabold text-[#0e1e3a]">실손 지급내역 자동 대조 — 내보험다보여(Credit4U) 조회</h4>
-                <p className="mt-1 text-[11.5px] leading-snug text-[#475569]">
-                  고객의 내보험다보여 아이디·비밀번호로 실손형 보장 지급내역을 조회해 진료일과 대조합니다.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={closePayoutPanel}
-                data-testid="dm-payout-close"
-                aria-label="실손 지급 대조 입력 닫기"
-                className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg border border-[#cbd5e1] bg-white text-[#475569] hover:bg-[#f1f5f9]"
-              >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
+            <div className="min-w-0">
+              <h4 className="text-[13.5px] font-extrabold text-[#0e1e3a]">실손 지급내역 자동 대조 — 내보험다보여(Credit4U) 조회</h4>
+              <p className="mt-1 text-[11.5px] leading-snug text-[#475569]">
+                고객의 내보험다보여 아이디·비밀번호로 실손형 보장 지급내역을 조회해 진료일과 대조합니다.
+              </p>
             </div>
             {/* 탭: 로그인 · 아이디 찾기 · 비밀번호 찾기 (내보험다보여 공식 찾기 — 하이픈 본인인증: 문자 SMS / PASS) */}
             <div
@@ -1329,7 +1620,7 @@ export default function DesignManagerBoard({
                       />
                     ) : (
                       <p className="mt-2 text-[11.5px] font-semibold text-[#92400e]">
-                        보안문자 이미지를 받지 못했습니다. [정보 다시 입력]으로 다시 시도해 주세요.
+                        보안문자 이미지를 불러오지 못했습니다. 다시 요청해 주세요.
                       </p>
                     )}
                     <div className="mt-2 grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
@@ -1587,11 +1878,22 @@ export default function DesignManagerBoard({
             <p data-testid="dm-payout-notice" className="mt-1 text-[11.5px] leading-snug text-[#92400e]">
               {CREDIT4U_ONLY_NOTICE}
             </p>
+            <p data-testid="dm-payout-disclaimer-drawer" className="mt-1 text-[11.5px] font-bold leading-snug text-[#92400e]">
+              {CREDIT4U_PAYOUT_DISCLAIMER}
+            </p>
             {payoutError ? (
-              <p role="alert" data-testid="dm-payout-error" className="mt-1.5 rounded-lg border border-[#fecdd3] bg-[#fff1f2] px-2.5 py-1.5 text-[12px] font-semibold text-[#be123c]">
-                {payoutError}
-              </p>
+              <div className="mt-1.5">
+                <p role="alert" data-testid="dm-payout-error" className="rounded-lg border border-[#fecdd3] bg-[#fff1f2] px-2.5 py-1.5 text-[12px] font-semibold text-[#be123c]">
+                  {payoutError}
+                </p>
+                <p data-testid="dm-payout-fallback" className="mt-1 text-[11.5px] font-bold leading-snug text-[#92400e]">
+                  → {CREDIT4U_MANUAL_FALLBACK}
+                </p>
+              </div>
             ) : null}
+          </div>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -1612,6 +1914,9 @@ export default function DesignManagerBoard({
                 지금은 하이픈 시험 모드(HYPHEN_USE_TESTBED)입니다 — 이 결과는 실제 지급내역이 아닙니다.
               </span>
             ) : null}
+            <span data-testid="dm-payout-disclaimer" className="w-full text-[11.5px] font-bold leading-snug text-[#92400e]">
+              ⚠ {CREDIT4U_PAYOUT_DISCLAIMER}
+            </span>
             {payoutNote ? (
               <span role="status" data-testid="dm-payout-note" className="w-full text-[11.5px] font-semibold text-[#065f46]">
                 {payoutNote}
@@ -1619,6 +1924,96 @@ export default function DesignManagerBoard({
             ) : null}
           </div>
         ) : null}
+
+      {/* ── 2번 카드: 보험 들 수 있나요? (건강체 OK 초록 / 간편보험 추천해요 노랑) ── */}
+      <section
+        className={`min-w-0 rounded-[20px] border p-4 sm:p-5 ${
+          simpleUw.tone === 'green' ? 'border-[#a7f3d0] bg-[#ecfdf5]' : 'border-[#fde68a] bg-[#fffbeb]'
+        }`}
+        aria-labelledby="dm-card2-title"
+        data-testid="dm-card-uw"
+        data-tone={simpleUw.tone}
+      >
+        <div className="flex items-center gap-2">
+          <span
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-black text-white ${
+              simpleUw.tone === 'green' ? 'bg-[#059669]' : 'bg-[#d97706]'
+            }`}
+            aria-hidden="true"
+          >
+            2
+          </span>
+          <h4 id="dm-card2-title" className="text-[17px] font-black leading-tight text-[#0e1e3a]">
+            보험 들 수 있나요?
+          </h4>
+        </div>
+        <p
+          className={`mt-2.5 text-[19px] font-black leading-snug ${simpleUw.tone === 'green' ? 'text-[#065f46]' : 'text-[#b45309]'}`}
+          data-testid="dm-uw-label"
+        >
+          {simpleUw.label}
+        </p>
+        <p className="mt-1 text-[13px] font-semibold leading-snug text-[#475569]" data-testid="dm-uw-reason">
+          {simpleUw.reason}
+        </p>
+        <p className="mt-1 text-[11px] leading-snug text-[#94a3b8]">확정 아님 · 보험사 심사 결과에 따라 달라져요</p>
+      </section>
+
+      {/* ── 3번 코랄 카드: 꼭 말해야 할 병원 (줄을 누르면 💬 FC 바로 읽기) ── */}
+      <section
+        className="min-w-0 rounded-[20px] border border-[#fecdd3] bg-[#fff1f2] p-4 sm:p-5"
+        aria-labelledby="dm-card3-title"
+        data-testid="dm-card-hospitals"
+      >
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#f43f5e] text-[13px] font-black text-white" aria-hidden="true">
+            3
+          </span>
+          <h4 id="dm-card3-title" className="text-[17px] font-black leading-tight text-[#0e1e3a]">
+            꼭 말해야 할 병원
+          </h4>
+        </div>
+        <p className="mt-1 text-[11.5px] font-semibold text-[#9f1239]">병원을 누르면 바로 읽을 말이 나와요</p>
+        {disclosureHospitals.length ? (
+          <ul className="mt-1.5 divide-y divide-[#fecdd3]">
+            {disclosureHospitals.map((h) => (
+              <li key={h.key}>
+                <button
+                  type="button"
+                  onClick={() => openFcScript(h)}
+                  data-testid="dm-hospital-row"
+                  aria-label={`${h.shortDate} ${h.hospital} FC 바로 읽기`}
+                  className="flex min-h-12 w-full items-center justify-between gap-2 py-2.5 text-left hover:opacity-80"
+                >
+                  <span className="min-w-0 break-words text-[14px] font-bold text-[#0e1e3a]">
+                    {h.shortDate} · {h.hospital}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <span className="rounded-full bg-[#ffe4e6] px-2.5 py-1 text-[11.5px] font-extrabold text-[#be123c]">
+                      {h.badge}
+                    </span>
+                    <span className="text-[15px] font-black text-[#fb7185]" aria-hidden="true">
+                      ›
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-[13px] font-semibold text-[#64748b]">선택한 기간에 꼭 말할 병원이 없어요.</p>
+        )}
+      </section>
+
+      {/* ── 맨 아래 접힘: 나머지 병원 N곳 더 보기 — 기존 질환 카드·진료표·확인 질문 원본 상세 보존 ── */}
+      <details className="group min-w-0 rounded-[18px] border border-[#e2e8f0] bg-white p-1" data-testid="dm-more-details">
+        <summary
+          data-testid="dm-more-toggle"
+          className="flex min-h-11 cursor-pointer list-none items-center justify-center gap-1.5 rounded-2xl bg-[#f1f5f9] px-3 text-[13.5px] font-bold text-[#475569] hover:bg-[#e8eef8] [&::-webkit-details-marker]:hidden"
+        >
+          {restHospitalCount > 0 ? `나머지 병원 ${restHospitalCount}곳 더 보기` : '진료 상세 더 보기'}
+          <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+        </summary>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px] font-bold">
           <span className="rounded-full bg-[#f1f5f9] px-2.5 py-1 text-[#334155]">병원 {hero.hospitalCount}곳</span>
@@ -1648,32 +2043,14 @@ export default function DesignManagerBoard({
           ) : null}
         </p>
 
-        {/* 한 줄 빠른 필터 — 모바일에서는 가로 스크롤(페이지 넘침 없음) */}
+        {/* 상세 필터 — 기간은 맨 위 헤더에서 고르고, 여기엔 입원·수술 / 고지 후보만 */}
         <div
-          className="mt-3 flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-1"
+          className="mt-1 flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto pb-1"
           role="group"
-          aria-label="빠른 필터"
-          data-testid="dm-quick-filter"
+          aria-label="상세 필터"
+          data-testid="dm-detail-filter"
         >
-          <span className="shrink-0 text-[11px] font-bold text-[#64748b]">기간</span>
-          {BOARD_PERIOD_OPTIONS.map((p) => {
-            const on = filter.period === p.value
-            return (
-              <button
-                key={p.value}
-                type="button"
-                aria-pressed={on}
-                onClick={() => setFilter((f) => ({ ...f, period: p.value }))}
-                data-testid={`dm-filter-period-${p.value}`}
-                className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-3 text-[12.5px] font-bold ${
-                  on ? 'bg-[#2272eb] text-white shadow-sm' : 'bg-[#f1f5f9] text-[#334155] hover:bg-[#e8eef8]'
-                }`}
-              >
-                {p.label}
-              </button>
-            )
-          })}
-          <span className="mx-0.5 h-4 w-px shrink-0 bg-[#e2e8f0]" aria-hidden="true" />
+          <span className="shrink-0 text-[11px] font-bold text-[#64748b]">필터</span>
           <button
             type="button"
             aria-pressed={filter.admissionSurgery}
@@ -1853,7 +2230,6 @@ export default function DesignManagerBoard({
         <p className="mt-1 text-[11.5px] leading-snug text-[#92400e]" data-testid="dm-payout-only-hint">
           ※ {CREDIT4U_ONLY_NOTICE}
         </p>
-      </div>
 
       {/* ── 보기 전환: 질환 카드(추천) / 전체 진료표(FC용) ── */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
@@ -1925,8 +2301,9 @@ export default function DesignManagerBoard({
           ) : (
             <>
               <div className="columns-1 gap-3 lg:columns-2">
-                {visibleCards.map((c, i) => {
-                  const expanded = expandedCards[c.id] ?? i === 0
+                {visibleCards.map((c) => {
+                  // 2026-12-28: '상병 정보 없음' 자동 펼침·자료 없음 줄 도배 제거 — 모든 카드 기본 접힘
+                  const expanded = expandedCards[c.id] === true
                   return (
                     <div key={c.id} className="mb-3 break-inside-avoid">
                       <DiseaseCard
@@ -2305,9 +2682,128 @@ export default function DesignManagerBoard({
         </div>
       </section>
 
-      <p className="px-1 text-[11.5px] leading-snug text-[#64748b]" data-testid="dm-disclaimer">
-        {board.disclaimer}
-      </p>
+          <p className="px-1 text-[11.5px] leading-snug text-[#64748b]" data-testid="dm-disclaimer">
+            {board.disclaimer}
+          </p>
+      </details>
+
+      {/* ── 💬 FC 바로 읽기 시트 — 병원 줄 탭 → 증상 추정·질문·종수술비 참고·보험료 예시 ── */}
+      {fcScript ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#0e1e3a]/45 sm:items-center"
+          data-testid="dm-fc-script"
+          role="dialog"
+          aria-modal="true"
+          aria-label="FC 바로 읽기"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setFcScript(null)
+          }}
+        >
+          <div className="max-h-[92vh] w-full max-w-[520px] overflow-y-auto rounded-t-[24px] bg-white p-4 shadow-2xl sm:rounded-[24px]">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="flex items-center gap-1.5 text-[16px] font-black text-[#0e1e3a]">
+                  <MessageCircle className="h-4 w-4 text-[#2272eb]" aria-hidden="true" />
+                  FC 바로 읽기
+                </h3>
+                <p className="mt-0.5 break-words text-[12px] font-semibold text-[#64748b]">
+                  {fcScript.target.shortDate} · {fcScript.target.hospital}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <span className="rounded-full bg-[#ffe4e6] px-2.5 py-1 text-[11px] font-extrabold text-[#be123c]">{fcScript.target.badge}</span>
+                <button
+                  type="button"
+                  onClick={() => setFcScript(null)}
+                  data-testid="dm-fc-close"
+                  aria-label="FC 바로 읽기 닫기"
+                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg border border-[#cbd5e1] bg-white text-[#475569] hover:bg-[#f1f5f9]"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-3 rounded-2xl border border-[#dbe6f5] bg-[#f5f9ff] p-3.5">
+              <p className="text-[11.5px] font-bold text-[#64748b]">증상 추정</p>
+              <p className="mt-0.5 text-[13.5px] font-extrabold text-[#0e1e3a]" data-testid="dm-fc-symptoms">
+                {fcScript.script.symptoms}
+              </p>
+              <p
+                className="mt-2 rounded-xl bg-white px-3 py-2.5 text-[14px] font-extrabold leading-snug text-[#0e1e3a]"
+                data-testid="dm-fc-question"
+              >
+                “{fcScript.script.question}”
+              </p>
+              <p className="mt-1.5 text-[11.5px] font-semibold leading-snug text-[#64748b]">{fcScript.script.followup}</p>
+            </div>
+
+            {fcScript.script.surgeryRef ? (
+              <div
+                className="mt-2 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-[#fde68a] bg-[#fffbeb] px-3.5 py-3"
+                data-testid="dm-fc-surgery"
+              >
+                <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[11px] font-black text-[#92400e]">수술 참고</span>
+                <p className="min-w-0 text-[13px] font-extrabold leading-snug text-[#92400e]">{fcScript.script.surgeryRef}</p>
+              </div>
+            ) : null}
+
+            <div className="mt-2 rounded-2xl border border-[#dbe6f5] bg-white p-3.5">
+              <p className="text-[11.5px] font-bold text-[#64748b]">추천 설계 · 보험료 예시</p>
+              <label className="mt-1.5 block text-[11.5px] font-bold text-[#475569]">
+                추천 설계
+                <input
+                  type="text"
+                  value={fcScript.plan}
+                  onChange={(e) => patchFcScript({ plan: e.target.value })}
+                  data-testid="dm-fc-plan"
+                  className="mt-1 block min-h-11 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold text-[#0e1e3a] outline-none focus:border-[#2272eb]"
+                />
+              </label>
+              <label className="mt-2 block text-[11.5px] font-bold text-[#475569]">
+                월 보험료 예시 (원)
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  step={10000}
+                  value={fcScript.premium}
+                  onChange={(e) => patchFcScript({ premium: Math.max(0, Number(e.target.value) || 0) })}
+                  data-testid="dm-fc-premium"
+                  className="mt-1 block min-h-11 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[13px] font-semibold tabular-nums text-[#0e1e3a] outline-none focus:border-[#2272eb]"
+                />
+              </label>
+              <p
+                className="mt-2.5 rounded-xl bg-[#eef6ff] px-3 py-2.5 text-[14px] font-extrabold leading-snug text-[#0e1e3a]"
+                data-testid="dm-fc-quote"
+              >
+                {fcQuote}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={copyFcQuote}
+                  data-testid="dm-fc-copy"
+                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff] px-3.5 text-[12.5px] font-extrabold text-[#1957c2] hover:bg-[#e8f3ff]"
+                >
+                  {fcCopied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+                  {fcCopied ? '복사됨!' : '문구 복사'}
+                </button>
+                <span className="text-[11px] font-semibold text-[#64748b]" data-testid="dm-fc-saved">
+                  이 기기에만 저장돼요
+                </span>
+              </div>
+            </div>
+
+            <p
+              className="mt-2 inline-flex rounded-full bg-[#fff1f2] px-2.5 py-1 text-[10.5px] font-bold text-[#be123c]"
+              data-testid="dm-fc-safety"
+            >
+              {fcScript.script.safety}
+            </p>
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

@@ -89,6 +89,7 @@ export type View =
   | { name: 'sj-marketing' }
   | { name: 'remote-runner' }
   | { name: 'config-status' }
+  | { name: 'sms-usage' }
   | { name: 'otp-relay' }
 
 export type ViewName = View['name']

@@ -28,6 +28,22 @@ import {
 import { closeBrowserSession, isBrowserSessionOpen, runRegistrationSession } from './kbRunner'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 import { sendConsentFaxIfEnabled } from './faxGate'
+import type { EnfaxOtpRelay } from './enfaxOtpRelay'
+import {
+  AUTO_REGISTER_DEFAULT_BACKOFF_SEC,
+  AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN,
+  autoRegisterDoneMemo,
+  autoRegisterExhaustedMemo,
+  autoRegisterOtpRetryMemo,
+  autoRegisterPendingMemo,
+  autoRegisterUnconfirmedMemo,
+  createAutoRegisterTracker,
+  formatHHmm,
+  isConsentPendingFailure,
+  isOtpTimeoutFailure,
+  isSubmitUnconfirmedFailure,
+  type AutoRegisterTracker
+} from './autoRegister'
 import {
   runEnfaxClaimQueueOnce,
   type EnfaxQueueFinishStatus,
@@ -35,6 +51,13 @@ import {
   type EnfaxQueueItem,
   type EnfaxQueueKind
 } from './enfaxQueueWorker'
+import {
+  runSmsOutboxOnce,
+  smsOutboxRelayConfigFromEnv,
+  SMS_OUTBOX_POLL_INTERVAL_MS,
+  type SmsOutboxGateway,
+  type SmsOutboxRelayConfig
+} from './smsOutboxWorker'
 import { createWorkerLease, type WorkerLease } from './workerLease'
 
 /**
@@ -46,6 +69,8 @@ import { createWorkerLease, type WorkerLease } from './workerLease'
  *   → 동의서 PDF 출력 → 그 고객의 동의 항목·서명·서명한 날짜 자동 채움(보험사별 슬롯)
  *   → out/{보험사명}고객등록동의서_{이름}_{ts}.pdf 저장
  *   → (KB_FAX_MODE=solapi·enfax 이고 autoFax: true && DRY_RUN=false 일 때만) 솔라피 또는 엔팩스(PC 크롬)로 팩스 발송 → '승인 대기' 표시
+ *   → (KB_AUTO_REGISTER_AFTER_FAX=true 기본) 팩스 접수 뒤 승인 대기 요청을 즉시(0초) → 승인 대기면 90초 → 2분 → 5분 → 10분 … 백오프로 다시 확인해
+ *     KB 승인이 확인되면 registerOnly 흐름(동의서 PDF·팩스 생략)으로 고객등록 → 완료 처리까지 사람 버튼 없이 이어서 실행(원패스 자동 고객등록)
  *   → 같은 확인 주기 안에 enfax_fax_queue 대기열(보험금 청구 · kind='claim')도 하나씩 꺼내 엔팩스로 발송(KB_FAX_MODE=enfax 일 때만)
  *
  * **회원별 격리** — 워커는 로그인한 직원(본인) 계정의 요청·OTP 만 처리한다. 각 회원이 자기 SJ 계정 +
@@ -61,6 +86,8 @@ import { createWorkerLease, type WorkerLease } from './workerLease'
  *   동의서 PDF·팩스 발송을 생략하고 login → otp → openCustomerRegister → fillCustomer →
  *   (사람 확인 Enter — REGISTER_CONFIRM_BEFORE_SUBMIT=true 기본) → submit 만 실행한다.
  *   SJ 앱에서 [KB 승인됨 · 고객등록 진행] 을 눌러 register_requested_at 이 기록된 요청만 진행한다.
+ *   단, KB_AUTO_REGISTER_AFTER_FAX=true(기본)이고 autoRegister=true 로 넘어온 시도는
+ *   팩스 접수(승인 대기) 요청도 스케줄러가 승인 확인 후 자동으로 고객등록까지 진행한다.
  */
 
 interface CliArgs {
@@ -112,10 +139,18 @@ interface WorkerContext {
   lease: WorkerLease
   /** 엔팩스 팩스 대기열(보험금 청구) — PC 크롬으로 발송 */
   queue: EnfaxQueueGateway
+  /** 엔팩스 OTP 릴레이(보안로그인 인증번호 자동 입력) — KB_FAX_MODE=enfax 이고 기본 ON, 없으면 null */
+  enfaxOtpRelay?: EnfaxOtpRelay | null
+  /** PC 워커 문자 릴레이(솔라피) — .env 에 SOLAPI_API_KEY·SECRET·SENDER_PHONE 이 모두 있을 때만(없으면 null) */
+  smsRelay?: { cfg: SmsOutboxRelayConfig; gateway: SmsOutboxGateway } | null
   /** 이번 실행에서 돌릴 활성 보험사 + 로드한 flow */
   targets: RunnableInsurer[]
   /** 최종 제출 직전 사람 확인 — 기본은 cmd 창에서 Enter 대기. 테스트에서 바꿔 끼운다. */
   confirmSubmit?: () => Promise<boolean>
+  /** 팩스 접수 뒤 자동 고객등록 재시도 스케줄러 (로컬 상태 파일 · buildContext 에서 만든다) */
+  autoRegister?: AutoRegisterTracker
+  /** 테스트용 현재 시각 주입 */
+  now?: () => Date
 }
 
 /** SjClient 의 대기열 함수를 enfaxQueueWorker 가 쓰는 입구로 묶는다. */
@@ -129,6 +164,14 @@ function enfaxQueueGatewayFrom(sj: SjClient): EnfaxQueueGateway {
   }
 }
 
+/** SjClient 의 문자 대기열 함수를 smsOutboxWorker 가 쓰는 입구로 묶는다. */
+function smsOutboxGatewayFrom(sj: SjClient): SmsOutboxGateway {
+  return {
+    claimNext: (workerName: string) => sj.claimNextSmsOutbox(workerName),
+    finish: (input) => sj.finishSmsOutbox(input)
+  }
+}
+
 interface ProcessSummary {
   at: string
   dryRun: boolean
@@ -138,6 +181,12 @@ interface ProcessSummary {
   autoFax: boolean
   /** 팩스 승인 후 고객등록만(registerOnly) 실행이었는지 */
   registerOnly?: boolean
+  /** 팩스 접수 후 자동 고객등록(원패스) 시도였는지 */
+  autoRegister?: boolean
+  /** 자동 고객등록 몇 회차 시도였는지 (1부터) */
+  autoAttempt?: number
+  /** KB 동의 승인이 아직 전이라 재시도 대상으로 돌려보냈는지 */
+  pendingConsent?: boolean
   /** 표시용 FAX (KB 공개 동의서 인쇄값이 아니면 null) */
   faxTarget: string | null
   registrationId: string
@@ -178,8 +227,28 @@ function automationTagFor(insurer: Pick<InsurerRuntimeConfig, 'key' | 'name'>): 
   return registrationInsurerTag(insurer.key) || insurer.name
 }
 
-function compositeKey(insurerKey: string, registrationId: string, phase: 'consent' | 'register' = 'consent'): string {
+function compositeKey(insurerKey: string, registrationId: string, phase: 'consent' | 'register' | 'auto' | 'auto-hold' = 'consent'): string {
   return `${insurerKey}:${registrationId}:${phase}`
+}
+
+/** 한 건 처리 결과 — 자동 고객등록 스케줄러(runOnce)가 다음 상태를 정하는 데 쓴다. */
+export type ProcessOutcome =
+  | { kind: 'done'; rowDone?: boolean }
+  | { kind: 'consent_faxed' }
+  | { kind: 'pending_consent'; message: string }
+  /** 인증번호가 늦어 이번 시도만 못 함 — 자동 고객등록은 백오프로 다시 시도한다 */
+  | { kind: 'otp_timeout'; message: string }
+  /** submitUnconfirmed: 최종 제출은 눌렀지만 완료를 확인하지 못함(이미 등록됐을 수 있음) */
+  | { kind: 'failed'; message: string; submitUnconfirmed?: boolean }
+  | { kind: 'skipped'; reason: string }
+
+export interface ProcessRegistrationOptions {
+  /** 팩스 접수 후 자동 고객등록(원패스) 시도 — 동의서 PDF·팩스를 건너뛰는 registerOnly 로 돌린다 */
+  autoRegister?: boolean
+  /** 몇 회차 자동 시도인지 (1부터 · 로그·요약용) */
+  autoAttempt?: number
+  /** 사용자가 [KB 승인됨 · 고객등록 진행] 으로 요청한 수동 시도인지 */
+  autoManual?: boolean
 }
 
 async function processRegistration(
@@ -187,15 +256,28 @@ async function processRegistration(
   runnable: RunnableInsurer,
   reg: KbRegistration,
   lookup: PreConsentLookup,
-  writeSummary: (s: ProcessSummary) => void
-): Promise<void> {
+  writeSummary: (s: ProcessSummary) => void,
+  opts: ProcessRegistrationOptions = {}
+): Promise<ProcessOutcome> {
   const { cfg, logger, sj } = ctx
   const { insurer, flow, flowFileName } = runnable
   const tag = automationTagFor(insurer)
   const displayFax = displayFaxFor(insurer)
   const slots = insurer.slots ?? []
+  const autoRegister = opts.autoRegister === true
+  const faxedAt =
+    (lookup.status === 'faxed' || lookup.status === 'register_only' || lookup.status === 'kb_registered'
+      ? lookup.faxedAt
+      : undefined) ?? reg.consentFaxedAt
   // register_only → 팩스 승인 뒤 [고객등록 진행] 이 눌린 요청: 동의서 PDF·팩스 발송을 생략하고 고객등록만 실행
-  const registerOnly = lookup.status === 'register_only'
+  // autoRegister → 팩스 접수(승인 대기) 요청을 스케줄러가 다시 확인해 자동 실행 (같은 registerOnly 흐름 — 팩스 재발송 없음)
+  const registerOnly = lookup.status === 'register_only' || autoRegister
+  // ⚠ 안전: 자동 경로는 consent_faxed_at 이 기록된 요청만 — 팩스 기록이 없으면 아무것도 하지 않는다(중복 팩스 금지).
+  if (autoRegister && !faxedAt) {
+    const why = `${insurer.name} 동의서 팩스 접수 기록(consent_faxed_at)이 없어 자동 고객등록을 진행하지 않습니다 — 팩스 재발송 방지.`
+    logger.warn(`[${insurer.name}] ${why} (등록ID ${reg.id})`)
+    return { kind: 'failed', message: why }
+  }
   const consent: PreConsent | null = lookup.status === 'ok' ? lookup.consent : null
   const summary: ProcessSummary = {
     at: new Date().toISOString(),
@@ -205,6 +287,8 @@ async function processRegistration(
     target: insurer.target,
     autoFax: insurer.autoFax,
     registerOnly,
+    autoRegister: autoRegister || undefined,
+    autoAttempt: opts.autoAttempt,
     faxTarget: displayFax || null,
     registrationId: reg.id,
     stepsDone: [],
@@ -217,8 +301,19 @@ async function processRegistration(
   }
 
   logger.info(
-    `[${insurer.name}] ${registerOnly ? '고객등록만(registerOnly) 처리 시작' : '고객등록 처리 시작'} — 등록ID ${reg.id} · 고객 ${maskName(reg.customerName)} · 대상 ${insurer.target} · autoFax ${insurer.autoFax ? 'ON' : 'OFF'} · 팩스모드 ${cfg.faxMode}`
+    `[${insurer.name}] ${
+      autoRegister
+        ? `자동 고객등록(원패스)${opts.autoAttempt ? ` ${opts.autoAttempt}회차` : ''} 처리 시작${opts.autoManual ? ' — 수동 요청 즉시' : ''}`
+        : registerOnly
+          ? '고객등록만(registerOnly) 처리 시작'
+          : '고객등록 처리 시작'
+    } — 등록ID ${reg.id} · 고객 ${maskName(reg.customerName)} · 대상 ${insurer.target} · autoFax ${insurer.autoFax ? 'ON' : 'OFF'} · 팩스모드 ${cfg.faxMode}`
   )
+  if (autoRegister && cfg.registerConfirmBeforeSubmit) {
+    logger.info(
+      `[${insurer.name}] 자동 고객등록(원패스 · 무인) — 동의서 PDF·팩스는 다시 보내지 않고 KB 고객등록만 진행합니다. 최종 제출 직전 사람 확인(Enter)은 생략합니다(사람 확인을 유지하려면 KB_AUTO_REGISTER_AFTER_FAX=false).`
+    )
+  }
 
   const rrnDigits = String(reg.customer?.rrn ?? '').replace(/\D/g, '')
   if (rrnDigits.length === 13) {
@@ -238,7 +333,8 @@ async function processRegistration(
       flowFileName,
       config: cfg,
       registerOnly,
-      confirmSubmit: ctx.confirmSubmit,
+      // 자동 고객등록(원패스 · 무인)은 최종 제출 직전 Enter 확인 게이트 없이 진행한다(사람 확인을 원하면 KB_AUTO_REGISTER_AFTER_FAX=false).
+      confirmSubmit: autoRegister ? async () => true : ctx.confirmSubmit,
       customer: {
         name: reg.customerName || reg.customer?.name || '',
         rrn: reg.customer?.rrn,
@@ -318,7 +414,7 @@ async function processRegistration(
           `생성된 PDF: ${stampedPath ?? '없음'}`
       )
       writeSummary(summary)
-      return
+      return { kind: 'skipped', reason: 'dry_run' }
     }
 
     // ── 팩스 승인 후 고객등록만(registerOnly) 끝 — 제출 성공이면 완료 처리, 아니면 메모만 남기고 상태 유지 ──
@@ -326,16 +422,15 @@ async function processRegistration(
       if (!session.submitted) {
         const why = `${insurer.name} 고객등록 최종 제출이 완료되지 않았습니다 — 상태를 바꾸지 않았습니다.`
         logger.warn(`[${insurer.name}] ${why}`)
-        await sj.markRegistrationNote(reg.id, `[${tag}자동화] ${why}`).catch(() => undefined)
+        if (!autoRegister) await sj.markRegistrationNote(reg.id, `[${tag}자동화] ${why}`).catch(() => undefined)
         writeSummary(summary)
-        return
+        return { kind: 'failed', message: why }
       }
+      const doneMemo = autoRegister
+        ? autoRegisterDoneMemo(insurer.name, tag)
+        : `[${tag}자동화] ${insurer.name} 고객등록 완료 — 동의서 팩스 승인 후 고객등록만 진행(registerOnly)`
       const done = await sj
-        .markRegistrationDone(
-          reg,
-          `[${tag}자동화] ${insurer.name} 고객등록 완료 — 동의서 팩스 승인 후 고객등록만 진행(registerOnly)`,
-          insurer.key
-        )
+        .markRegistrationDone(reg, doneMemo, insurer.key)
         .catch((): MarkResult => ({ ok: false, error: '완료 처리 실패' }))
       summary.rowDone = done.rowDone
       if (!done.ok) {
@@ -348,13 +443,13 @@ async function processRegistration(
         logger.info(`[${insurer.name}] SJ-OS 고객등록 완료 처리 완료 (고객 보험사 반영 + 상태 done)`)
       }
       writeSummary(summary)
-      return
+      return done.ok ? { kind: 'done', rowDone: done.rowDone } : { kind: 'failed', message: done.error ?? '완료 처리 실패' }
     }
 
     if (!session.consentOnly && !session.submitted) {
       logger.warn(`[${insurer.name}] 최종 제출이 완료되지 않아 팩스 발송·완료 처리를 진행하지 않습니다.`)
       writeSummary(summary)
-      return
+      return { kind: 'skipped', reason: 'not_submitted' }
     }
     if (!stampedPath) {
       throw new Error('채워진 동의서 PDF 경로가 없습니다.')
@@ -375,19 +470,20 @@ async function processRegistration(
         await sj
           .markRegistrationNote(reg.id, `[${tag}자동화] ${insurer.name} 고객등록 ${savedNote}`)
           .catch(() => undefined)
-      } else {
-        const done = await sj
-          .markRegistrationDone(
-            reg,
-            `[${tag}자동화] ${insurer.name} 고객등록 완료 · ${savedNote}`,
-            insurer.key
-          )
-          .catch((): MarkResult => ({ ok: false, error: '완료 처리 실패' }))
-        summary.rowDone = done.rowDone
-        if (!done.ok) logger.error(`[${insurer.name}] 완료 처리 실패: ${maskSensitive(done.error ?? '알 수 없는 오류')}`)
+        writeSummary(summary)
+        return { kind: 'skipped', reason: modeOff ? 'mode_none' : 'auto_fax_off' }
       }
+      const done = await sj
+        .markRegistrationDone(
+          reg,
+          `[${tag}자동화] ${insurer.name} 고객등록 완료 · ${savedNote}`,
+          insurer.key
+        )
+        .catch((): MarkResult => ({ ok: false, error: '완료 처리 실패' }))
+      summary.rowDone = done.rowDone
+      if (!done.ok) logger.error(`[${insurer.name}] 완료 처리 실패: ${maskSensitive(done.error ?? '알 수 없는 오류')}`)
       writeSummary(summary)
-      return
+      return done.ok ? { kind: 'done', rowDone: done.rowDone } : { kind: 'failed', message: done.error ?? '완료 처리 실패' }
     }
 
     // 다른 PC 가 이어받았으면 같은 동의서를 두 번 보내지 않는다.
@@ -395,7 +491,7 @@ async function processRegistration(
       summary.faxStatus = 'skipped_other_pc'
       logger.warn(`[${insurer.name}] 이 PC 차례가 아니어서 팩스를 보내지 않았습니다 — 동의서 PDF: ${stampedPath}`)
       writeSummary(summary)
-      return
+      return { kind: 'skipped', reason: 'other_pc' }
     }
 
     // 팩스 발송 — 솔라피(send-claim-fax 엣지함수) 또는 엔팩스(PC 크롬 웹 발송).
@@ -413,6 +509,7 @@ async function processRegistration(
       logDir: cfg.logDir,
       browserChannel: cfg.browserChannel,
       headless: cfg.headless,
+      otpRelay: ctx.enfaxOtpRelay ?? null,
       logger,
       input: {
         pdfBytes,
@@ -437,13 +534,13 @@ async function processRegistration(
         logger.warn(`[${insurer.name}] 팩스 발송을 건너뜀(${gate.skipped ?? '알 수 없음'}) — 동의서 PDF: ${stampedPath}`)
       }
       writeSummary(summary)
-      return
+      return { kind: 'skipped', reason: gate.skipped ?? 'not_attempted' }
     }
     const fax = gate.result
     if (!fax) {
       summary.faxStatus = 'failed'
       writeSummary(summary)
-      return
+      return { kind: 'failed', message: '팩스 발송 결과를 받지 못했습니다.' }
     }
     if (!fax.ok) {
       summary.faxStatus = 'failed'
@@ -463,7 +560,7 @@ async function processRegistration(
         )
         .catch(() => undefined)
       writeSummary(summary)
-      return
+      return { kind: 'failed', message: msg }
     }
     summary.faxStatus = 'sent'
     if (cfg.faxMode === 'enfax') {
@@ -487,7 +584,7 @@ async function processRegistration(
         )
       }
       writeSummary(summary)
-      return
+      return marked.ok ? { kind: 'consent_faxed' } : { kind: 'failed', message: marked.error ?? '팩스 접수 표시 실패' }
     }
 
     const done = await sj.markRegistrationDone(
@@ -506,22 +603,201 @@ async function processRegistration(
       logger.info(`[${insurer.name}] SJ-OS 고객등록 완료 처리 완료 (고객 보험사 반영 + 상태 done)`)
     }
     writeSummary(summary)
+    return done.ok ? { kind: 'done', rowDone: done.rowDone } : { kind: 'failed', message: done.error ?? '완료 처리 실패' }
   } catch (e) {
     const msg = maskSensitive(e instanceof Error ? e.message : String(e))
     summary.error = msg
+    // KB 동의 승인이 아직 전이라는 신호(승인 대기 문구·요소) — 실패로 닫지 않고 '승인 대기'로 돌려 재시도한다.
+    if (registerOnly && isConsentPendingFailure(e)) {
+      summary.pendingConsent = true
+      logger.info(
+        `[${insurer.name}] KB 동의 승인 대기 중 — ${msg}${autoRegister ? ` (자동 시도 ${opts.autoAttempt ?? 0}회차 · 실패 처리 안 함)` : ' · 실패 처리 안 함'}`
+      )
+      if (!autoRegister && !cfg.dryRun) {
+        await sj
+          .markRegistrationNote(reg.id, `[${tag}자동화] 동의 승인 대기 중 — ${insurer.name} 승인이 아직 확인되지 않았습니다.`)
+          .catch(() => undefined)
+      }
+      writeSummary(summary)
+      return { kind: 'pending_consent', message: msg }
+    }
+    if (autoRegister && isOtpTimeoutFailure(e)) {
+      logger.warn(`[${insurer.name}] ${msg} — 고객등록 화면에 들어가기 전이라 자동으로 다시 시도합니다.`)
+      writeSummary(summary)
+      return { kind: 'otp_timeout', message: msg }
+    }
     logger.error(`[${insurer.name}] 처리 실패: ${msg}`)
-    if (!cfg.dryRun) {
+    if (!cfg.dryRun && !autoRegister) {
       await sj
         .markRegistrationNote(reg.id, `[${tag}자동화] 처리 실패 — ${msg}`)
         .catch(() => undefined)
     }
     writeSummary(summary)
+    return { kind: 'failed', message: msg, submitUnconfirmed: isSubmitUnconfirmedFailure(e) }
+  }
+}
+
+type AutoRegisterRowResult = 'ok' | 'lease_lost'
+
+/**
+ * 팩스 접수(승인 대기) 요청 1건 — 원패스 자동 고객등록 스케줄러 처리.
+ *   · decide  : 지금 시도할지 · 다음 확인 시각까지 기다릴지 · 자동 재시도를 종료할지
+ *   · 시도    : processRegistration(autoRegister=true) — registerOnly 흐름만 탄다(동의서 PDF·팩스 발송 없음 → 팩스 재발송 0)
+ *   · 결과    : 완료 → 상태 done · 승인 대기·인증번호 지연 → 백오프로 다음 확인 · 되돌릴 수 없는 오류 → 중단 + 수동 재시도 안내 메모
+ * 사용자가 [KB 승인됨 · 고객등록 진행] 을 누른 수동 요청(register_requested_at)은 백오프를 건너뛰고 바로 시도한다.
+ */
+async function handleAutoRegisterRow(args: {
+  ctx: WorkerContext
+  runnable: RunnableInsurer
+  reg: KbRegistration
+  lookup: PreConsentLookup
+  tracker: AutoRegisterTracker
+  held: Map<string, string>
+  writeSummary: (s: ProcessSummary) => void
+  now: () => Date
+}): Promise<AutoRegisterRowResult> {
+  const { ctx, runnable, reg, lookup, tracker, held, writeSummary, now } = args
+  const { cfg, logger, sj } = ctx
+  const { insurer } = runnable
+  const tag = automationTagFor(insurer)
+  const manual = lookup.status === 'register_only'
+  const consentFaxedAt =
+    (lookup.status === 'faxed' || lookup.status === 'register_only' || lookup.status === 'kb_registered'
+      ? lookup.faxedAt
+      : undefined) ?? reg.consentFaxedAt
+  const registerRequestedAt =
+    lookup.status === 'register_only' ? lookup.requestedAt ?? reg.registerRequestedAt ?? 'requested' : undefined
+  const key = compositeKey(insurer.key, reg.id, 'auto')
+  const holdKey = compositeKey(insurer.key, reg.id, 'auto-hold')
+  const holdOnce = (message: string): void => {
+    const masked = maskSensitive(message)
+    if (held.get(holdKey) !== masked) {
+      logger.info(`${insurer.name} · ${maskName(reg.customerName)} · 등록ID ${reg.id} — ${masked}`)
+    }
+    held.set(holdKey, masked)
+  }
+  const saveNote = async (memo: string): Promise<void> => {
+    const r = await sj.markRegistrationNote(reg.id, memo).catch((): MarkResult => ({ ok: false, error: '메모 저장 실패' }))
+    if (!r.ok) logger.warn(`[${insurer.name}] 메모 저장 실패${r.error ? `: ${maskSensitive(r.error)}` : ''} — ${memo}`)
+  }
+
+  const at = now()
+  const decision = tracker.decide({ key, manual, registerRequestedAt, consentFaxedAt, now: at })
+
+  if (decision.action === 'exhausted') {
+    if (decision.needsMemo) {
+      if (!cfg.dryRun) {
+        tracker.markExhausted(key, { consentFaxedAt, now: at })
+        await saveNote(autoRegisterExhaustedMemo(tag))
+      }
+      logger.warn(
+        `[${insurer.name}] 자동 고객등록 자동 재시도 종료 — 최대 대기(${tracker.maxWaitMin}분)가 지났거나 중단된 요청입니다. [${tag} 승인됨 · 고객등록 진행]으로 수동 재시도할 수 있습니다. (등록ID ${reg.id})`
+      )
+    }
+    holdOnce(autoRegisterExhaustedMemo(tag))
+    return 'ok'
+  }
+
+  if (decision.action === 'wait') {
+    holdOnce(
+      `동의 승인 대기 중 — 재시도 ${decision.attemptsDone}회 · 다음 자동 확인 ${formatHHmm(decision.nextAt)} (${manual ? '수동 요청' : '팩스 접수 후 자동'})`
+    )
+    return 'ok'
+  }
+
+  // ── 지금 시도 ──
+  if (cfg.dryRun) {
+    // DRY_RUN — KB 포털에 접속하지 않고 '예정'만 로그로 남긴다(상태 파일·메모 변경 없음).
+    holdOnce(
+      `[DRY_RUN] 자동 고객등록 예정 — ${manual ? '수동 요청 즉시' : '팩스 접수 후 자동'} · 시도 ${decision.attempt}회차 · KB 포털에 접속하지 않고 상태·메모도 바꾸지 않습니다`
+    )
+    return 'ok'
+  }
+
+  if (!(await ctx.lease.begin())) return 'lease_lost'
+  try {
+    const outcome = await processRegistration(ctx, runnable, reg, lookup, writeSummary, {
+      autoRegister: true,
+      autoAttempt: decision.attempt,
+      autoManual: manual
+    })
+    if (outcome.kind === 'done') {
+      tracker.clear(key)
+      logger.info(`[${insurer.name}] 원패스 자동 고객등록 완료 — 등록ID ${reg.id} · 시도 ${decision.attempt}회차`)
+      return 'ok'
+    }
+    if (outcome.kind === 'pending_consent' || outcome.kind === 'otp_timeout') {
+      const otpLate = outcome.kind === 'otp_timeout'
+      const entry = tracker.record(key, {
+        outcome: 'pending',
+        manual,
+        freshManual: decision.freshManual,
+        registerRequestedAt,
+        consentFaxedAt,
+        now: now()
+      })
+      if (entry?.exhaustedAt) {
+        await saveNote(autoRegisterExhaustedMemo(tag))
+        logger.warn(
+          `[${insurer.name}] ${otpLate ? '인증번호 재시도' : 'KB 동의 승인 대기'} 최대 시간(${tracker.maxWaitMin}분) 만료 — 자동 재시도를 멈춥니다. (등록ID ${reg.id})`
+        )
+      } else if (entry?.nextAttemptAt) {
+        const memoInput = { attempts: entry.attempts, nextAt: entry.nextAttemptAt, tag }
+        const memo = otpLate ? autoRegisterOtpRetryMemo(memoInput) : autoRegisterPendingMemo(memoInput)
+        await saveNote(memo)
+        logger.info(`[${insurer.name}] ${otpLate ? '인증번호 지연' : 'KB 동의 승인 아직 전'} — ${memo} (등록ID ${reg.id})`)
+      }
+      return 'ok'
+    }
+    if (outcome.kind === 'skipped') {
+      // registerOnly 자동 경로에선 보통 나오지 않는 결과 — 상태를 건드리지 않고 다음 확인에서 다시 본다.
+      const entry = tracker.record(key, {
+        outcome: 'pending',
+        manual,
+        freshManual: decision.freshManual,
+        registerRequestedAt,
+        consentFaxedAt,
+        now: now()
+      })
+      logger.warn(
+        `[${insurer.name}] 자동 고객등록 건너뜀(${outcome.reason}) — 상태 유지${entry?.nextAttemptAt ? ` · 다음 확인 ${formatHHmm(entry.nextAttemptAt)}` : ''}`
+      )
+      return 'ok'
+    }
+    // failed(또는 예상 밖의 consent_faxed) — 되돌릴 수 없는 오류: 자동 재시도를 멈추고 수동 재시도 안내 메모를 남긴다(상태는 requested 유지).
+    const failureDetail = outcome.kind === 'failed' ? outcome.message : '예상치 못한 동의서 단계 결과(팩스 재발송 방지 위해 중단)'
+    tracker.record(key, {
+      outcome: 'hard',
+      manual,
+      freshManual: decision.freshManual,
+      registerRequestedAt,
+      consentFaxedAt,
+      now: now()
+    })
+    const unconfirmed = outcome.kind === 'failed' && outcome.submitUnconfirmed === true
+    await saveNote(unconfirmed ? autoRegisterUnconfirmedMemo(tag) : autoRegisterExhaustedMemo(tag))
+    logger.warn(
+      `[${insurer.name}] 자동 고객등록 중단 — ${maskSensitive(failureDetail)} · 자동 재시도를 멈추고 수동 재시도 안내 메모를 남겼습니다. (등록ID ${reg.id})`
+    )
+    return 'ok'
+  } finally {
+    await ctx.lease.end()
   }
 }
 
 async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, string> = new Map()): Promise<number> {
   const { cfg, logger, sj, targets } = ctx
   let hadError = false
+  const nowFn = ctx.now ?? (() => new Date())
+  const autoAfterFax = cfg.autoRegisterAfterFax !== false
+  const tracker =
+    ctx.autoRegister ??
+    createAutoRegisterTracker({
+      statePath: cfg.autoRegisterStatePath ?? null,
+      backoffSec: cfg.autoRegisterBackoffSec,
+      maxWaitMin: cfg.autoRegisterMaxWaitMin,
+      onWarn: (m) => logger.warn(m)
+    })
 
   const writeSummaryFor = (s: ProcessSummary): void => {
     const dir = join(cfg.logDir, 'summaries')
@@ -545,24 +821,41 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       logger.info(`${insurer.name} 고객등록 대기 없음`)
       continue
     }
-    const fresh = regs.filter(
-      (r) => !seen.has(compositeKey(insurer.key, r.id, r.registerRequestedAt ? 'register' : 'consent'))
-    )
-    if (fresh.length === 0) {
-      logger.debug(`[${insurer.name}] 대기 ${regs.length}건은 이번 세션에서 이미 처리(또는 시도)했습니다.`)
-      continue
-    }
     const registerOnlyRun = isRegisterOnlyRun(runnable.flow, cfg.registerOnly)
 
-    for (const reg of fresh) {
-      // 팩스 승인 뒤 [고객등록 진행] 이 눌린 요청(register_requested_at)은 앞서 동의서 단계를 처리했어도 다시 집는다.
-      const ck = compositeKey(insurer.key, reg.id, reg.registerRequestedAt ? 'register' : 'consent')
+    for (const reg of regs) {
       let lookup: PreConsentLookup
       try {
         lookup = await sj.fetchPreConsent(reg, insurer.key)
       } catch (e) {
         lookup = { status: 'invalid', reason: e instanceof Error ? e.message : String(e) }
       }
+
+      // 팩스 접수(승인 대기 · consent_faxed_at) 요청은 자동 고객등록 스케줄러가 맡는다.
+      //   · register_only(수동 [KB 승인됨 · 고객등록 진행]) → 백오프를 건너뛰고 바로 시도
+      //   · faxed → 팩스 접수 직후 즉시(0초) 첫 시도, 승인 대기면 90초부터 백오프로 registerOnly 흐름 재시도(동의서 PDF·팩스 발송 없음)
+      //   · KB_AUTO_REGISTER_AFTER_FAX=false 를 명시하면 이 경로를 끄고 예전처럼 '승인 대기'로 보류한다.
+      if (autoAfterFax && (lookup.status === 'faxed' || lookup.status === 'register_only')) {
+        const r = await handleAutoRegisterRow({
+          ctx,
+          runnable,
+          reg,
+          lookup,
+          tracker,
+          held,
+          writeSummary: writeSummaryFor,
+          now: nowFn
+        })
+        if (r === 'lease_lost') return hadError ? 1 : 0
+        continue
+      }
+
+      // 팩스 승인 뒤 [고객등록 진행] 이 눌린 요청(register_requested_at)은 앞서 동의서 단계를 처리했어도 다시 집는다.
+      // 서명을 새로 받으면(signedAt 이 바뀌면) 워커를 껐다 켜지 않아도 새 서명으로 다시 처리한다. 같은 서명은 한 번만 처리한다.
+      const ck =
+        compositeKey(insurer.key, reg.id, reg.registerRequestedAt ? 'register' : 'consent') +
+        (lookup.status === 'ok' ? `:${lookup.consent.signedAt}` : '')
+      if (seen.has(ck)) continue
       // consent_faxed_at 이 있어도 register_requested_at 이 있으면 'register_only' 로 진행한다.
       // (없으면 'faxed' 로 보류 · registerOnly 실행 중에는 서명만 받은 요청('ok')도 보류)
       const reason = consentHoldReason(lookup, insurer.name, { registerOnly: registerOnlyRun })
@@ -578,7 +871,15 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       if (!(await ctx.lease.begin())) return hadError ? 1 : 0
       seen.add(ck)
       try {
-        await processRegistration(ctx, runnable, reg, lookup, writeSummaryFor)
+        const outcome = await processRegistration(ctx, runnable, reg, lookup, writeSummaryFor)
+        if (outcome.kind === 'consent_faxed' && autoAfterFax) {
+          const firstDelaySec = cfg.autoRegisterBackoffSec?.[0] ?? AUTO_REGISTER_DEFAULT_BACKOFF_SEC[0]
+          const firstAt = new Date(nowFn().getTime() + firstDelaySec * 1000)
+          const firstLabel = firstDelaySec > 0 ? `${firstDelaySec}초 뒤부터` : '팩스 접수 직후 즉시'
+          logger.info(
+            `[${insurer.name}] 동의서 팩스 접수 · 승인 대기 — ${firstLabel} 자동으로 고객등록을 확인합니다(첫 확인 ${formatHHmm(firstAt)} · 최대 ${cfg.autoRegisterMaxWaitMin ?? AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN}분 · 팩스는 다시 보내지 않음). 등록ID ${reg.id}`
+          )
+        }
       } finally {
         await ctx.lease.end()
       }
@@ -589,7 +890,7 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
   // 두 PC 가 동시에 돌아도 DB 함수가 pending 1건을 원자적으로 선점하므로 같은 건을 두 번 보내지 않는다.
   if (cfg.faxMode === 'enfax') {
     try {
-      const q = await runEnfaxClaimQueueOnce({ cfg, gateway: ctx.queue, logger })
+      const q = await runEnfaxClaimQueueOnce({ cfg, gateway: ctx.queue, logger, otpRelay: ctx.enfaxOtpRelay ?? null })
       if (q.error) hadError = true
       if (q.claimed > 0) {
         logger.info(
@@ -599,6 +900,23 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
     } catch (e) {
       hadError = true
       logger.error(`[청구 팩스 대기열] 처리 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
+    }
+  }
+
+  // PC 워커 문자 릴레이 (sms_outbox_queue) — .env 에 솔라피 키 3개가 모두 있을 때만.
+  // 상주 모드에서는 이 함수와 별개로 3초 타이머가 가볍게 대기열을 확인한다.
+  if (ctx.smsRelay) {
+    try {
+      const r = await runSmsOutboxOnce({ cfg: ctx.smsRelay.cfg, gateway: ctx.smsRelay.gateway, logger })
+      if (r.error) hadError = true
+      if (r.claimed > 0) {
+        logger.info(
+          `[문자 릴레이] ${r.claimed}건 처리 — 발송 완료 ${r.sent} · 실패 ${r.failed}${r.retried ? ` · 재시도 ${r.retried}` : ''}`
+        )
+      }
+    } catch (e) {
+      hadError = true
+      logger.error(`[문자 릴레이] 처리 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
     }
   }
   return hadError ? 1 : 0
@@ -637,8 +955,20 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
 
   logger.info('보험사 고객등록 자동화 워커 시작 — ' + describeConfig(cfg))
   if (cfg.dryRun) logger.info('안전 스위치 DRY_RUN=true — 실제 제출·팩스·상태변경은 절대 하지 않습니다.')
+  if (cfg.autoRegisterAfterFax !== false) {
+    const firstSec = cfg.autoRegisterBackoffSec[0] ?? AUTO_REGISTER_DEFAULT_BACKOFF_SEC[0]
+    const firstLabel = firstSec === 0 ? '팩스 접수 직후 즉시' : `첫 확인 ${firstSec}초`
+    logger.info(
+      `팩스 후 자동 고객등록(원패스) ON — 동의서 팩스 접수(승인 대기) 요청을 ${firstLabel} · 최대 ${cfg.autoRegisterMaxWaitMin}분까지 백오프로 다시 확인해 승인되면 고객등록(registerOnly)까지 자동으로 진행합니다(팩스 재발송 없음). 상태 파일: ${cfg.autoRegisterStatePath}`
+    )
+  } else {
+    logger.info('팩스 후 자동 고객등록(원패스) OFF — 예전처럼 [KB 승인됨 · 고객등록 진행]을 누른 요청만 고객등록합니다.')
+  }
   if (args.registerOnlyFlag || cfg.registerOnly) {
-    logger.info('고객등록만(registerOnly) 실행 — 동의서 PDF·팩스 발송을 생략합니다. [KB 승인됨 · 고객등록 진행]이 눌린 요청만 처리합니다.')
+    logger.info(
+      '고객등록만(registerOnly) 실행 — 동의서 PDF·팩스 발송을 생략합니다. [KB 승인됨 · 고객등록 진행]이 눌린 요청' +
+        (cfg.autoRegisterAfterFax !== false ? '과 팩스 접수(승인 대기) 요청을 자동 스케줄로 처리합니다.' : '만 처리합니다.')
+    )
   }
 
   const enabled = enabledInsurers(cfg.insurers)
@@ -722,7 +1052,59 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     logger
   })
   const queue = enfaxQueueGatewayFrom(connected.sj)
-  return { ctx: { cfg, logger, sj: connected.sj, lease, queue, targets }, args, codes: null }
+  // 엔팩스 OTP 릴레이 — 보안로그인 인증번호를 폰 문자(MacroDroid → 엣지)에서 받아 열린 창에 넣는다.
+  //   기본 ON. 함수(SQL)가 없으면 화면에서 한 번만 경고하고 사람이 직접 입력하는 예전 동작으로 돌아간다.
+  let enfaxOtpRelay: EnfaxOtpRelay | null = null
+  if (cfg.faxMode !== 'enfax') {
+    logger.info('[엔팩스 OTP 릴레이] 대기 — KB_FAX_MODE=enfax 일 때만 쓸 수 있습니다.')
+  } else if (!cfg.enfaxOtpRelay.enabled) {
+    logger.info('[엔팩스 OTP 릴레이] OFF (ENFAX_OTP_RELAY=false) — 보안로그인 인증번호는 열린 창에서 직접 입력합니다.')
+  } else {
+    enfaxOtpRelay = {
+      pollMs: cfg.enfaxOtpRelay.pollMs,
+      claim: () => connected.sj.claimLatestEnfaxOtp()
+    }
+    logger.info(
+      `[엔팩스 OTP 릴레이] ON — 보안로그인 화면에서 ${Math.round(cfg.enfaxOtpRelay.pollMs / 1000) || 2}초마다 엔팩스 인증번호 문자를 확인해 자동 입력합니다(3분 만료 · 1회만 꺼냄 · 값은 로그에 남기지 않음).`
+    )
+  }
+  // PC 워커 문자 릴레이 — .env 의 솔라피 키 3개가 모두 있을 때만 ON. 없으면 안내 한 줄만 남기고 건너뛴다.
+  const smsRelayCfg = smsOutboxRelayConfigFromEnv(process.env, cfg.workerName)
+  let smsRelay: WorkerContext['smsRelay'] = null
+  if (smsRelayCfg) {
+    logger.secret(smsRelayCfg.apiKey, '[솔라피 API 키]')
+    logger.secret(smsRelayCfg.apiSecret, '[솔라피 API 시크릿]')
+    smsRelay = { cfg: smsRelayCfg, gateway: smsOutboxGatewayFrom(connected.sj) }
+    logger.info(
+      `[문자 릴레이] ON — ${Math.round(SMS_OUTBOX_POLL_INTERVAL_MS / 1000)}초마다 sms_outbox_queue 를 확인해 이 계정으로 올라온 문자를 솔라피로 보냅니다 (발신번호 설정됨 · 키 설정됨).`
+    )
+  } else {
+    logger.info(
+      '[문자 릴레이] OFF — workers/kb-automation/.env 에 SOLAPI_API_KEY · SOLAPI_API_SECRET · SOLAPI_SENDER_PHONE 이 모두 있어야 동작합니다. 없어도 다른 기능은 그대로 돕니다.'
+    )
+  }
+  // 팩스 접수 뒤 자동 고객등록 재시도 상태 — 로컬 JSON 파일(gitignore)에 저장해 껐다 켜도 이어서 센다.
+  const autoRegister = createAutoRegisterTracker({
+    statePath: cfg.autoRegisterStatePath ?? null,
+    backoffSec: cfg.autoRegisterBackoffSec,
+    maxWaitMin: cfg.autoRegisterMaxWaitMin,
+    onWarn: (m) => logger.warn(m)
+  })
+  return {
+    ctx: {
+      cfg,
+      logger,
+      sj: connected.sj,
+      lease,
+      queue,
+      enfaxOtpRelay,
+      smsRelay,
+      targets,
+      autoRegister
+    },
+    args,
+    codes: null
+  }
 }
 
 async function main(): Promise<void> {
@@ -767,6 +1149,32 @@ async function main(): Promise<void> {
   }
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => onStop(signal))
 
+  // PC 워커 문자 릴레이 — 상주 모드에서 3초마다 가볍게 대기열을 확인한다.
+  // (고객등록 자동화가 브라우저를 몇 분씩 잡고 있어도 문자는 바로 나가도록 별도 타이머로 돈다.)
+  let relayTimer: ReturnType<typeof setInterval> | null = null
+  let relayBusy = false
+  if (args.mode === 'watch' && ctx.smsRelay) {
+    const relay = ctx.smsRelay
+    relayTimer = setInterval(() => {
+      if (stopping || relayBusy) return
+      relayBusy = true
+      void runSmsOutboxOnce({ cfg: relay.cfg, gateway: relay.gateway, logger })
+        .then((r) => {
+          if (r.claimed > 0) {
+            logger.info(
+              `[문자 릴레이] ${r.claimed}건 처리 — 발송 완료 ${r.sent} · 실패 ${r.failed}${r.retried ? ` · 재시도 ${r.retried}` : ''}`
+            )
+          }
+        })
+        .catch((e) => {
+          logger.error(`[문자 릴레이] 처리 실패: ${maskSensitive(e instanceof Error ? e.message : String(e))}`)
+        })
+        .finally(() => {
+          relayBusy = false
+        })
+    }, SMS_OUTBOX_POLL_INTERVAL_MS)
+  }
+
   try {
     if (args.mode === 'once') {
       while (!stopping && !(await lease.myTurn())) {
@@ -788,6 +1196,7 @@ async function main(): Promise<void> {
       await pause(ctx.cfg.pollIntervalMs)
     }
   } finally {
+    if (relayTimer) clearInterval(relayTimer)
     await lease.release()
   }
 }
@@ -799,4 +1208,4 @@ if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.m
   })
 }
 
-export { parseCliArgs, processRegistration, runOnce }
+export { parseCliArgs, processRegistration, runOnce, handleAutoRegisterRow }

@@ -30,13 +30,32 @@ export function webPushSupported(): boolean {
   }
 }
 
+/** 푸시 구독·서버 등록은 브라우저 환경에 따라 끝나지 않을 수 있어 이 시간에서 끊는다. */
+const PUSH_SUBSCRIBE_TIMEOUT_MS = 20000
+
 /**
  * 알림 권한이 허용된 상태에서 이 기기의 푸시 구독을 만들고 서버에 저장한다.
  * 권한이 없거나 지원되지 않으면 아무 일도 하지 않는다(업무 동작에는 영향 없음).
+ * serviceWorker.ready·pushManager.subscribe 가 멈춰도 20초 뒤 timeout 으로 돌려줘
+ * [알림 켜기] 버튼 스피너가 영원히 돌지 않게 한다.
  */
 export async function ensureWebPushSubscription(): Promise<{ ok: boolean; reason?: string }> {
   if (!webPushSupported()) return { ok: false, reason: 'unsupported' }
   if (Notification.permission !== 'granted') return { ok: false, reason: 'permission' }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      subscribeWebPush(),
+      new Promise<{ ok: boolean; reason?: string }>((resolve) => {
+        timer = setTimeout(() => resolve({ ok: false, reason: 'timeout' }), PUSH_SUBSCRIBE_TIMEOUT_MS)
+      })
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+async function subscribeWebPush(): Promise<{ ok: boolean; reason?: string }> {
   try {
     const reg = await navigator.serviceWorker.register('/sw.js')
     await navigator.serviceWorker.ready

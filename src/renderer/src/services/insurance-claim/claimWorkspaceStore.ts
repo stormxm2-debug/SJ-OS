@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { normalizeInsurerName } from '@shared/insurance/insurerName'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
+import { birthDateFromRrnFront } from './claimRrnFront'
 
 /**
  * 보험금 청구서 작업 공용 메모리 저장소 (③ 보험금 청구서 ↔ 청구비서).
@@ -17,21 +18,62 @@ import { parseRrn } from '@renderer/services/commercial/customerValidation'
 
 export type ClaimWorkspaceStep = 1 | 2 | 3 | 4
 
+/** 청구 종류 — 상해 / 질병 (Step 1 맨 위 토글, 2026-12-28 세로형 개편). */
+export type ClaimType = 'injury' | 'disease' | ''
+
+/** 청구서 화면 표기 — 상해 / 질병 / 빈 값. */
+export function claimTypeLabel(t: ClaimType): string {
+  return t === 'injury' ? '상해' : t === 'disease' ? '질병' : ''
+}
+
+/** 수령 계좌 입력 방식 — `company`(당사 자동이체계좌) / `manual`(직접 입력). */
+export type ClaimAccountMode = 'company' | 'manual'
+
 /** Step 1(고객 · 청구 기본 정보) 입력값 중 비민감 항목. rrnBack 은 별도 메모리 전용 필드. */
 export interface ClaimWorkspaceBasicInfo {
   custQuery: string
+  /** 상해 / 질병 — 청구 종류 */
+  claimType: ClaimType
+  /** 계약자 성명 — `policyholderSameAsInsured` 가 true 면 화면·출력은 피보험자 성명을 쓴다. */
+  policyholderName: string
+  /** 계약자 = 피보험자와 동일 (기본 켜짐) */
+  policyholderSameAsInsured: boolean
   insuredName: string
   insuredBirth: string
   insuredPhone: string
+  /** 담당자(FC) 연락처 — 로그인한 직원 profiles.phone 자동 채움, 직접 수정 가능 */
+  fcPhone: string
   accidentDate: string
   hospital: string
   diagnosis: string
   detail: string
+  /** 수령 계좌 입력 방식 — 기본 `company`(당사 자동이체계좌) */
+  accountMode: ClaimAccountMode
   bank: string
   account: string
   accountHolder: string
   policyNo: string
   claimDate: string
+}
+
+/** 계약자 표시값 — `피보험자와 동일` 이면 피보험자 성명, 아니면 직접 적은 계약자 성명. */
+export function effectivePolicyholderName(
+  b: Pick<ClaimWorkspaceBasicInfo, 'insuredName' | 'policyholderName' | 'policyholderSameAsInsured'>
+): string {
+  return b.policyholderSameAsInsured ? b.insuredName : b.policyholderName
+}
+
+/**
+ * 청구서(PDF·출력)에 넣을 수령 계좌 값.
+ * - `company`(당사 자동이체계좌): 보험사에 등록된 자동이체 계좌로 진행하므로 은행·계좌번호·예금주를 비워 둔다
+ *   (입력해 두었던 직접 입력 값은 저장소에 그대로 남아 있다가 `manual` 로 돌리면 다시 나온다).
+ * - `manual`(직접 입력): 기존과 똑같이 입력한 은행·계좌번호·예금주를 그대로 돌려준다(기존 PDF 호환).
+ */
+export function effectiveClaimAccount(
+  b: Pick<ClaimWorkspaceBasicInfo, 'accountMode' | 'bank' | 'account' | 'accountHolder'>
+): { bank: string; account: string; accountHolder: string } {
+  if (b.accountMode === 'company') return { bank: '', account: '', accountHolder: '' }
+  return { bank: b.bank, account: b.account, accountHolder: b.accountHolder }
 }
 
 /** 청구비서 판독한 서류 요약 중 ③ 청구서 자동 채움·팩스 제외 판단에 쓰는 최소 정보. */
@@ -89,13 +131,18 @@ export function createInitialClaimWorkspace(): ClaimWorkspaceState {
   return {
     basicInfo: {
       custQuery: '',
+      claimType: '',
+      policyholderName: '',
+      policyholderSameAsInsured: true,
       insuredName: '',
       insuredBirth: '',
       insuredPhone: '',
+      fcPhone: '',
       accidentDate: '',
       hospital: '',
       diagnosis: '',
       detail: '',
+      accountMode: 'company',
       bank: '',
       account: '',
       accountHolder: '',
@@ -163,21 +210,10 @@ export function patchClaimBasicInfo(patch: Partial<ClaimWorkspaceBasicInfo>): vo
  * 주민번호 앞 6자리(YYMMDD)와 뒷자리(7자리, 첫 글자 = 성별·세기 코드)로 생년월일(YYYY-MM-DD)을 만든다.
  * 뒷자리가 없으면 연도 두 자리로 세기를 추정한다(00~26 → 2000년대, 그 밖 → 1900년대).
  * 달력에 없는 날짜면 빈 문자열.
+ * (세기 규칙은 Step 1 수기 입력 헬퍼 claimRrnFront.birthDateFromRrnFront 한 곳에 둔다 — 2026-12-27)
  */
 export function birthDateFromRrnParts(front6: string, rrnBack?: string | null): string {
-  const six = String(front6 ?? '').replace(/\D/g, '').slice(0, 6)
-  if (six.length !== 6) return ''
-  const yy = Number(six.slice(0, 2))
-  const mm = Number(six.slice(2, 4))
-  const dd = Number(six.slice(4, 6))
-  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return ''
-  const g = String(rrnBack ?? '').replace(/\D/g, '')[0] ?? ''
-  const century = g === '9' || g === '0' ? 1800 : g === '3' || g === '4' || g === '7' || g === '8' ? 2000 : g ? 1900 : yy <= 26 ? 2000 : 1900
-  const year = century + yy
-  const d = new Date(year, mm - 1, dd)
-  if (d.getFullYear() !== year || d.getMonth() !== mm - 1 || d.getDate() !== dd) return ''
-  const p = (n: number): string => String(n).padStart(2, '0')
-  return `${year}-${p(mm)}-${p(dd)}`
+  return birthDateFromRrnFront(front6, rrnBack)
 }
 
 /**
@@ -221,7 +257,9 @@ export function pickClaimCustomer(c: {
       insuredPhone: phone,
       insuredBirth: birthDate,
       accountHolder: name,
-      custQuery: name
+      custQuery: name,
+      // 계약자가 '피보험자와 동일' 이면 함께 맞춘다(직접 따로 적어 둔 계약자는 유지).
+      policyholderName: s.basicInfo.policyholderSameAsInsured ? name : s.basicInfo.policyholderName
     },
     // 고객 레코드에 주민번호가 있으면 뒷자리만 메모리로 가져온다(초안·DB에 새로 저장하지 않는다).
     rrnBack: rrnBackFromCustomer(c)
@@ -337,6 +375,11 @@ export interface ClaimWorkspaceDraft {
   insuredName: string
   insuredBirth: string
   insuredPhone: string
+  claimType?: ClaimType
+  policyholderName?: string
+  policyholderSameAsInsured?: boolean
+  fcPhone?: string
+  accountMode?: ClaimAccountMode
   accidentDate: string
   hospital: string
   diagnosis: string
@@ -350,6 +393,7 @@ export interface ClaimWorkspaceDraft {
 /** 저장소 상태 → localStorage 초안. 민감 항목은 절대 포함하지 않는다. */
 export function claimDraftFromWorkspace(s: ClaimWorkspaceState): ClaimWorkspaceDraft {
   const b = s.basicInfo
+  const acc = effectiveClaimAccount(b)
   return {
     insurer: s.insurer,
     picked: [...s.selectedInsurers],
@@ -357,13 +401,19 @@ export function claimDraftFromWorkspace(s: ClaimWorkspaceState): ClaimWorkspaceD
     insuredName: b.insuredName,
     insuredBirth: b.insuredBirth,
     insuredPhone: b.insuredPhone,
+    claimType: b.claimType,
+    policyholderName: effectivePolicyholderName(b),
+    policyholderSameAsInsured: b.policyholderSameAsInsured,
+    fcPhone: b.fcPhone,
+    accountMode: b.accountMode,
     accidentDate: b.accidentDate,
     hospital: b.hospital,
     diagnosis: b.diagnosis,
     detail: b.detail,
-    bank: b.bank,
-    account: b.account,
-    accountHolder: b.accountHolder,
+    // 당사 자동이체계좌면 계좌 3칸은 청구서(PDF)에도 쓰지 않는다(직접 입력이면 기존 그대로).
+    bank: acc.bank,
+    account: acc.account,
+    accountHolder: acc.accountHolder,
     custQuery: b.custQuery
   }
 }
@@ -377,6 +427,9 @@ export function isClaimWorkspaceDraftEmpty(d: ClaimWorkspaceDraft): boolean {
     !d.insuredName &&
     !d.insuredBirth &&
     !d.insuredPhone &&
+    !d.claimType &&
+    !d.policyholderName &&
+    !d.fcPhone &&
     !d.accidentDate &&
     !d.hospital &&
     !d.diagnosis &&
@@ -390,25 +443,40 @@ export function isClaimWorkspaceDraftEmpty(d: ClaimWorkspaceDraft): boolean {
 /** 저장된 초안 복원 — 비민감 항목만 반영한다(메모리 전용 항목은 건드리지 않는다). */
 export function applyClaimWorkspaceDraft(d: Partial<ClaimWorkspaceDraft> | null | undefined): void {
   if (!d) return
-  setState((s) => ({
-    insurer: d.insurer ?? s.insurer,
-    selectedInsurers: Array.isArray(d.picked) ? [...d.picked] : s.selectedInsurers,
-    basicInfo: {
-      ...s.basicInfo,
-      policyNo: d.policyNo ?? '',
-      insuredName: d.insuredName ?? '',
-      insuredBirth: d.insuredBirth ?? '',
-      insuredPhone: d.insuredPhone ?? '',
-      accidentDate: d.accidentDate ?? '',
-      hospital: d.hospital ?? '',
-      diagnosis: d.diagnosis ?? '',
-      detail: d.detail ?? '',
-      bank: d.bank ?? '',
-      account: d.account ?? '',
-      accountHolder: d.accountHolder ?? '',
-      custQuery: d.custQuery ?? ''
+  setState((s) => {
+    const hasManualAccount = Boolean((d.bank ?? '').trim() || (d.account ?? '').trim() || (d.accountHolder ?? '').trim())
+    const accountMode: ClaimAccountMode =
+      d.accountMode === 'company' || d.accountMode === 'manual'
+        ? d.accountMode
+        : hasManualAccount
+          ? 'manual'
+          : s.basicInfo.accountMode
+    const sameAsInsured = d.policyholderSameAsInsured ?? s.basicInfo.policyholderSameAsInsured
+    return {
+      insurer: d.insurer ?? s.insurer,
+      selectedInsurers: Array.isArray(d.picked) ? [...d.picked] : s.selectedInsurers,
+      basicInfo: {
+        ...s.basicInfo,
+        policyNo: d.policyNo ?? '',
+        insuredName: d.insuredName ?? '',
+        insuredBirth: d.insuredBirth ?? '',
+        insuredPhone: d.insuredPhone ?? '',
+        claimType: d.claimType ?? s.basicInfo.claimType,
+        policyholderName: d.policyholderName ?? '',
+        policyholderSameAsInsured: sameAsInsured,
+        fcPhone: d.fcPhone ?? s.basicInfo.fcPhone,
+        accountMode,
+        accidentDate: d.accidentDate ?? '',
+        hospital: d.hospital ?? '',
+        diagnosis: d.diagnosis ?? '',
+        detail: d.detail ?? '',
+        bank: d.bank ?? '',
+        account: d.account ?? '',
+        accountHolder: d.accountHolder ?? '',
+        custQuery: d.custQuery ?? ''
+      }
     }
-  }))
+  })
 }
 
 /** 팩스로 보내지 않는 보관용 서류(증권·약관)인지 — AI 판독 docType 기준. */

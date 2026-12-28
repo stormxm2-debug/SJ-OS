@@ -9,7 +9,11 @@ const workerRoot = resolve(here, '..')
 const repoRoot = resolve(workerRoot, '..', '..')
 
 const common = {
-  entryPoints: [resolve(workerRoot, 'src/index.ts'), resolve(workerRoot, 'src/record.ts')],
+  entryPoints: [
+    resolve(workerRoot, 'src/index.ts'),
+    resolve(workerRoot, 'src/record.ts'),
+    resolve(workerRoot, 'src/enfaxOtpToken.ts')
+  ],
   outdir: resolve(workerRoot, 'dist'),
   bundle: true,
   platform: 'node',
@@ -39,4 +43,4 @@ const common = {
 }
 
 await build(common)
-console.log('빌드 완료: workers/kb-automation/dist/index.js, dist/record.js')
+console.log('빌드 완료: workers/kb-automation/dist/index.js, dist/record.js, dist/enfaxOtpToken.js')

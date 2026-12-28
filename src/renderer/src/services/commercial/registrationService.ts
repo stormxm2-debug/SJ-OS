@@ -300,6 +300,74 @@ export async function requestRegistrationAfterFax(registrationId: string): Promi
 }
 
 /**
+ * 동의서 팩스를 **직접(수동) 이미 보낸** KB 요청을 'KB 승인 대기'로 표시하고 고객등록(registerOnly)만 진행 요청한다.
+ *  · consent_faxed_at 이 비어 있는 '대기(requested)' 요청 전용 — 팩스는 다시 보내지 않는다.
+ *  · 1순위: 표 UPDATE 한 번으로 consent_faxed_at + register_requested_at 기록
+ *    (대표·관리자·총무는 기존 RLS cust_reg_update_admin · cust_reg_backoffice_update 로 허용).
+ *  · 2순위 폴백: 표 UPDATE 가 0행이면(요청자 본인 계정 등) 기존 SECURITY DEFINER RPC 두 개로 이어 간다
+ *    (registration_worker_mark_faxed → registration_worker_mark_register_requested).
+ *    두 값이 모두 있어야 PC 워커가 registerOnly(동의서 PDF·팩스 생략)로 집는다.
+ */
+export async function requestKbRegisterAfterManualFax(registrationId: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const client = await getClient()
+    if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+    const nowIso = new Date().toISOString()
+    // 1) 한 번의 표 UPDATE — consent_faxed_at 이 비어 있는 대기 요청에만(이미 팩스 접수된 건 건드리지 않는다).
+    const { data, error } = await client
+      .from('customer_registrations')
+      .update({ consent_faxed_at: nowIso, register_requested_at: nowIso })
+      .eq('id', registrationId)
+      .eq('status', 'requested')
+      .is('consent_faxed_at', null)
+      .is('register_requested_at', null)
+      .select('id')
+    if (!error && Array.isArray(data) && data.length > 0) return { ok: true }
+    const code = String(error?.code ?? '')
+    if (code === '42703') {
+      return {
+        ok: false,
+        error:
+          '고객등록 진행 요청을 저장하지 못했습니다 — 운영 DB에 supabase/migrations/20261225_kb_register_requested_at.sql 마이그레이션을 먼저 적용해 주세요.'
+      }
+    }
+    // 2) 폴백 — RLS 로 0행이거나 상태가 막 바뀐 경우, 기존 RPC 로 이어 간다.
+    let faxedViaRpc: boolean | null = null
+    let faxedRpcMissing = false
+    try {
+      const r = await client.rpc('registration_worker_mark_faxed', { p_registration_id: registrationId })
+      const rErr = r?.error
+      if (!rErr) {
+        faxedViaRpc = r?.data === true
+      } else if (String(rErr.code ?? '') === '42501') {
+        return { ok: false, error: '이 계정으로는 고객등록 진행을 요청할 수 없습니다(요청자 본인 또는 대표·관리자·총무만).' }
+      } else if (
+        String(rErr.code ?? '') === 'PGRST202' ||
+        String(rErr.code ?? '') === '42883' ||
+        /could not find the function|does not exist/i.test(String(rErr.message ?? ''))
+      ) {
+        faxedRpcMissing = true
+      }
+    } catch {
+      faxedRpcMissing = true
+    }
+    const res = await requestRegistrationAfterFax(registrationId)
+    if (res.ok) return { ok: true }
+    // 진행 요청 RPC 자체가 없으면(마이그레이션 미적용) 그 안내를 그대로 보여 준다.
+    if (/20261225_kb_register_requested_at\.sql/.test(String(res.error ?? ''))) return res
+    if (faxedViaRpc === false || faxedRpcMissing) {
+      return {
+        ok: false,
+        error: '이 요청은 지금 고객등록을 진행할 수 없습니다 — 대기 중인 KB 요청인지 새로고침 후 확인해 주세요.'
+      }
+    }
+    return { ok: false, error: res.error ?? '고객등록 진행 요청을 저장하지 못했습니다.' }
+  } catch {
+    return { ok: false, error: '고객등록 진행 요청 중 오류가 발생했습니다.' }
+  }
+}
+
+/**
  * 관리자 처리: 완료 시 고객의 registered_insurers에 병합(중복 제거) 후 상태 갱신.
  * 반려 시 상태만. UPDATE 이벤트가 요청 직원에게 실시간 알림으로 전달된다.
  */

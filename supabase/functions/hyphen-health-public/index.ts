@@ -58,6 +58,7 @@ import {
   canSmsConfirmAttempt,
   canSmsStartAttempt,
   canStartAttempt,
+  captchaLogMeta,
   classifyHyphenResult,
   classifyHyphenSms,
   classifyHyphenStart,
@@ -464,6 +465,8 @@ async function handle(req: Request): Promise<Response> {
         const userTrNo = crypto.randomUUID()
         const call = await callHyphen(buildHyphenBody({ ...input, sdate, edate, smsStep: 'captcha' }), userTrNo)
         const cls = classifyHyphenSms(call, 'start')
+        const capMeta = captchaLogMeta(call)
+        if (capMeta.field !== 'none') console.log('[hyphen] sms captcha', capMeta)
         const finishSmsStart = (patch: Record<string, unknown>) =>
           whereUnchanged(
             admin
@@ -574,6 +577,8 @@ async function handle(req: Request): Promise<Response> {
         userTrNo
       )
       const cls = classifyHyphenSms(call, mode === 'sms-refresh' ? 'captcha' : smsPhase)
+      const capMeta = captchaLogMeta(call)
+      if (capMeta.field !== 'none') console.log('[hyphen] sms captcha', capMeta)
       if (cls.kind === 'done') {
         const res = await completeLink(cls.data)
         if (res.status >= 500) await updateSession({})

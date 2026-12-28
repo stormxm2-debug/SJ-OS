@@ -66,17 +66,31 @@ test('고객용 간편인증 링크 형식 — ?hira-auth=1&r=&t= (값은 인코
   assert.notEqual(C.buildHyphenAuthUrl('https://a.test', 'r', 't'), C.buildHyphenAuthUrl('https://a.test', 'r', 't').replace('hira-auth', 'hira-upload'))
 })
 
-test('카톡 안내 문구 — 고객명·브랜드·1번 인증·비용 0원·링크·24시간 1회용 포함', () => {
+test('카톡 안내 문구 — 확정 문구 그대로(삼성화재금융서비스 | SJ INVEST … 보안 페이지 본인 확인) + 링크', () => {
   const url = C.buildHyphenAuthUrl('https://sj-invest.pages.dev', RID, 'tok')
   const text = C.buildHyphenShareText({ customerName: '홍길동', brandName: 'SJ INVEST', url })
-  assert.ok(text.includes('[SJ INVEST] 홍길동님,'))
-  assert.ok(text.includes('1번 인증'))
-  assert.ok(text.includes('비용 0원'))
-  assert.ok(text.includes('상병코드'))
+  assert.equal(
+    text,
+    [
+      '삼성화재금융서비스 | SJ INVEST',
+      '',
+      '원활한 상담을 위해 건강보험심사평가원(심평원)',
+      '진료기록 확인을 요청드립니다.',
+      '',
+      '병원 기록을 바탕으로 누락된 보험금이 있는지',
+      '점검하여 상세히 설명드리겠습니다.',
+      '',
+      '아래 보안 페이지에서 본인 확인을 완료해 주세요.',
+      url
+    ].join('\n')
+  )
   assert.ok(text.includes(url))
-  assert.ok(text.includes('24시간 이내 1회용 링크'))
+  assert.ok(!text.includes('홍길동') && !text.includes('님,'), '확정 문구에는 이름을 넣지 않는다')
+  for (const gone of ['1번 인증', '비용 0원', '상병코드', '24시간 이내 1회용 링크', '카카오톡 [확인]']) {
+    assert.ok(!text.includes(gone), `이전 문구가 남지 않는다: ${gone}`)
+  }
   const anon = C.buildHyphenShareText({ customerName: '', brandName: 'SJ INVEST', url })
-  assert.ok(anon.includes(url) && !anon.includes('님,'))
+  assert.equal(anon, text, '이름이 있든 없든 같은 확정 문구')
 })
 
 test('동의문 — 필수 동의 + 하이픈 제3자 제공 1줄(성명·주민번호·휴대폰) 포함', () => {
@@ -622,6 +636,13 @@ test('고객 화면·라우트·패널 소스 불변식 — 3단계·polling 금
   assert.ok(page.includes('id="hira-auth-captcha"'), '보안문자 입력')
   assert.ok(page.includes('id="hira-auth-smscode"'), '문자 인증번호 입력')
   assert.ok(page.includes('safeCaptchaImage'), '보안문자 이미지는 data URL 만')
+  assert.ok(page.includes('object-contain'), '보안문자 이미지는 비율을 지켜 표시(object-contain)')
+  assert.ok(page.includes('captchaSrc && !captchaBroken'), '이미지를 해석하지 못하면 깨진 아이콘 대신 안내')
+  assert.ok(page.includes('onError={() => setCaptchaBroken(true)}'), '이미지 로드 실패 감지')
+  assert.ok(page.includes('보안문자 이미지를 표시하지 못했어요'), '빈 이미지·오류 응답 안내 문구')
+  assert.ok(page.includes('id="hira-auth-captcha-error"'))
+  assert.ok(page.includes('bg-white p-3') && page.includes('id="hira-auth-captcha-img"'), '보안문자 이미지 흰 배경 상자')
+  assert.ok(page.includes('pb-24'), '모바일 하단 뜨는 스크롤 버튼이 [보안문자 확인]을 가리지 않게 아래 여백')
   assert.ok(page.includes('requestSmsAuth') && page.includes('confirmSms') && page.includes('refreshCaptcha'))
   assert.ok(page.includes('canConfirmHyphenAuth'))
   assert.ok(page.includes('disabled={busyAny || cooldown > 0}'))
@@ -655,13 +676,23 @@ test('고객 화면·라우트·패널 소스 불변식 — 3단계·polling 금
   assert.ok(svc.includes("mode: 'info'") && svc.includes("mode: 'consent'") && svc.includes("mode: 'start'") && svc.includes("mode: 'confirm'"))
 
   const panel = await readFile(join(root, 'src/renderer/src/components/health-record/HealthUploadPanel.tsx'), 'utf8')
-  assert.ok(panel.includes('고객용 간편인증 링크 만들기'))
-  assert.ok(panel.includes('id="hyphen-auth-link-btn"'))
-  assert.ok(panel.includes('createHyphenHealthLink'))
-  assert.ok(panel.includes('buildHyphenShareText'))
-  assert.ok(panel.includes('고객용 10초 업로드 링크 만들기'), '기존 PDF 업로드 링크 버튼 유지')
-  assert.ok(panel.includes('동의 완료 · 간편인증 대기'))
-  assert.ok(panel.includes('간편인증 결과 · 상병코드 포함'))
+  // 맨 위는 1줄 발송 바(HiraQuickSendBar) + [수동 모드](HiraManualModePanel) — 간편인증·0원 PDF 링크는 수동 모드 3종으로 남아 있다
+  assert.ok(panel.includes('<HiraQuickSendBar'))
+  const quickBar = await readFile(join(root, 'src/renderer/src/components/health-record/HiraQuickSendBar.tsx'), 'utf8')
+  assert.ok(quickBar.includes('HiraManualModePanel'))
+  assert.ok(quickBar.includes('createHyphenHealthLink'))
+  assert.ok(quickBar.includes('⚡ 문자로 바로 보내기'))
+  const manual = await readFile(join(root, 'src/renderer/src/components/health-record/HiraManualModePanel.tsx'), 'utf8')
+  assert.ok(manual.includes('id="hyphen-auth-link-btn"'))
+  assert.ok(manual.includes('createHyphenHealthLink'))
+  assert.ok(manual.includes('buildHyphenShareText'))
+  assert.ok(manual.includes('0원 PDF 업로드 링크 만들기 / 복사'), '0원 PDF 업로드 링크 버튼 유지(수동 모드)')
+  assert.ok(manual.includes('createHiraUploadLink'))
+  assert.ok(manual.includes('buildHiraUploadShareText'))
+  assert.ok(panel.includes('uploadRowBadge'), '올린 자료 행은 짧은 배지 하나(결과 있음·대기·분석 전)를 쓴다')
+  assert.ok(!panel.includes('간편인증 결과 · 상병코드 포함'))
+  const uploadRow = await readFile(join(root, 'src/renderer/src/services/health-record/healthUploadRow.ts'), 'utf8')
+  assert.ok(uploadRow.includes("label: '결과 있음'") && uploadRow.includes("label: '대기'") && uploadRow.includes("label: '분석 전'"))
   const up = await readFile(join(root, 'src/renderer/src/services/health-record/healthUploadService.ts'), 'utf8')
   assert.ok(up.includes("'hyphen', 'hyphen-link'"))
   assert.ok(up.includes('pendingAuth'))
@@ -806,7 +837,7 @@ function memoryDb(rows) {
       if (db.fail(this)) return { data: null, error: { code: 'TEST' } }
       if (this.table !== 'health_record_requests') return { data: [], error: null }
       if (this.op === 'insert') {
-        const row = { id: `row-${rows.length + 1}`, ...clone(this.values) }
+        const row = { id: crypto.randomUUID(), ...clone(this.values) }
         rows.push(row)
         return { data: { id: row.id }, error: null }
       }
@@ -1049,6 +1080,57 @@ const DIRECT_OK = {
     prescriptionFormulationInfoList: [{ treatmentStartDate: '20260312', medicineName: '가짜정' }]
   }
 }
+
+test('1줄 발송 — 이름 없이 만든 링크(customer_name "고객")도 invite·동의·완료까지 저장된다', () =>
+  quiet(async () => {
+    // invite(설계사 로그인) 부터 시작 — 고객 이름 없이 '고객' 자리 이름으로 발급
+    const db = memoryDb([])
+    db.client.auth = { getUser: async () => ({ data: { user: { id: STAFF } } }) }
+    globalThis.__edgeDb = db
+    globalThis.fetch = async () => new Response(JSON.stringify(DIRECT_OK), { status: 200, headers: { 'content-type': 'application/json' } })
+    try {
+      const invRes = await edgeHandler(
+        new Request('https://edge.test/', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer staff-jwt' },
+          body: JSON.stringify({ mode: 'invite', customerName: '고객', appOrigin: 'https://sj-invest.pages.dev' })
+        })
+      )
+      const inv = await invRes.json()
+      assert.equal(invRes.status, 200)
+      assert.equal(inv.ok, true)
+      assert.equal(inv.customerName, '고객')
+      assert.ok(inv.url.startsWith('https://sj-invest.pages.dev/?hira-auth=1&r='))
+      const u = new URL(inv.url)
+      const r = u.searchParams.get('r')
+      const t = u.searchParams.get('t')
+      const link = db.rows.find((x) => x.id === r)
+      assert.equal(link.customer_name, '고객')
+      assert.ok(link.link_token_hash && !JSON.stringify(db.rows).includes(t), '토큰은 해시로만 저장')
+
+      const post = async (mode, extra = {}) => {
+        const res = await edgeHandler(
+          new Request('https://edge.test/', {
+            method: 'POST',
+            body: JSON.stringify({ mode, r, t, name: '홍길동', ssn1: '900101', ssn2: '1234567', mobileNo: '01012345678', step: 'kakao', ...extra })
+          })
+        )
+        return { status: res.status, ...(await res.json()) }
+      }
+      assert.equal((await post('info')).customerName, '고객', '고객 화면은 "고객님"으로 자연스럽게 보여 준다')
+      assert.equal((await post('consent')).ok, true)
+      const done = await post('start')
+      assert.equal(done.ok, true)
+      assert.equal(done.done, true)
+      assert.equal(link.status, 'completed')
+      const saved = db.rows.find((x) => x.provider === 'hyphen')
+      assert.ok(saved, '진료내역 결과 행 저장')
+      assert.equal(saved.customer_name, '고객', '결과 행은 링크의 자리 이름을 그대로 쓴다(실명을 새로 저장하지 않는다)')
+      assert.equal(saved.result.resBasicTreatList.length, 2)
+    } finally {
+      delete db.client.auth
+    }
+  }))
 
 test('1차 응답에 진료내역이 바로 오면 — 확인 단계 없이 저장하고 링크를 잠근다', () =>
   quiet(async () => {
@@ -1382,10 +1464,137 @@ test('문자(SMS) 인증 공용 규칙 — 통신사 6개 · 인증 방식 · �
   assert.equal(C.safeCaptchaImage(''), '')
   assert.equal(E.normalizeCaptchaImage('data:image/png;base64,AAAA'), 'data:image/png;base64,AAAA')
   assert.equal(E.normalizeCaptchaImage('data:image/jpg;base64,AAAA'), 'data:image/jpeg;base64,AAAA')
-  assert.equal(E.normalizeCaptchaImage('QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo='), 'data:image/png;base64,QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=')
+  // 매직 바이트를 알아볼 수 없는 짧은 원본 base64 는 이미지로 보지 않는다(잘못 붙이면 깨진 이미지가 된다)
+  assert.equal(E.normalizeCaptchaImage('QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo='), '')
   assert.equal(E.normalizeCaptchaImage('https://evil.test/x.png'), '')
   assert.equal(E.normalizeCaptchaImage('data:image/svg+xml;base64,AAAA'), '', 'svg 금지')
 })
+
+// 보안문자 이미지 정규화 — PR #549(hyphen-credit4u-payout) 와 같은 규칙을 hyphen-health-public · 화면이 같이 쓴다.
+// 합성 더미 바이트(실제 하이픈 캡차·고객 정보 아님)
+const CAPTCHA_PNG_B64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+const CAPTCHA_JPEG_B64 =
+  '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=='
+const CAPTCHA_GIF_B64 = 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+const CAPTCHA_WEBP_B64 = 'UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA'
+const CAPTCHA_BMP_B64 = 'Qk0eAAAAAAAAAA=='
+
+test('보안문자 이미지 정규화 — 매직 바이트(PNG/JPEG/GIF/WebP/BMP)·URL-safe·줄바꿈·이스케이프·잘못된 MIME·패딩·위험 형식 거부', () => {
+  const expectMap = [
+    [CAPTCHA_PNG_B64, `data:image/png;base64,${CAPTCHA_PNG_B64}`],
+    [CAPTCHA_JPEG_B64, `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`],
+    [CAPTCHA_GIF_B64, `data:image/gif;base64,${CAPTCHA_GIF_B64}`],
+    [CAPTCHA_WEBP_B64, `data:image/webp;base64,${CAPTCHA_WEBP_B64}`],
+    [CAPTCHA_BMP_B64, `data:image/bmp;base64,${CAPTCHA_BMP_B64}`]
+  ]
+  for (const [raw, expected] of expectMap) {
+    // 원본 base64 — 매직 바이트로 실제 형식을 골라야 한다(예전처럼 전부 PNG 로 붙이면 깨진다)
+    assert.equal(E.normalizeCaptchaImage(raw), expected)
+    assert.equal(C.safeCaptchaImage(raw), expected, '화면도 같은 규칙으로 정규화')
+  }
+  // 줄바꿈·공백 섞임
+  const withBreaks = `iVBORw0KGgo\n${CAPTCHA_PNG_B64.slice(11, 30)}\r\n${CAPTCHA_PNG_B64.slice(30)}`
+  assert.equal(E.normalizeCaptchaImage(withBreaks), `data:image/png;base64,${CAPTCHA_PNG_B64}`)
+  assert.equal(C.safeCaptchaImage(withBreaks), `data:image/png;base64,${CAPTCHA_PNG_B64}`)
+  // URL-safe base64(-_) 와 빠진 패딩
+  const urlSafe = CAPTCHA_JPEG_B64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  assert.equal(E.normalizeCaptchaImage(urlSafe), `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`)
+  assert.equal(C.safeCaptchaImage(urlSafe), `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`)
+  // 이스케이프된 슬래시(\/)
+  const escaped = CAPTCHA_JPEG_B64.replace(/\//g, '\\/')
+  assert.equal(E.normalizeCaptchaImage(escaped), `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`)
+  // data URI — jpg→jpeg, 줄바꿈 제거, 라벨이 실제 바이트와 다르면 실제 형식으로 고친다
+  assert.equal(E.normalizeCaptchaImage(`data:image/jpg;base64,${CAPTCHA_JPEG_B64}`), `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`)
+  assert.equal(
+    E.normalizeCaptchaImage(`data:image/png;base64,${CAPTCHA_JPEG_B64.slice(0, 20)}\n${CAPTCHA_JPEG_B64.slice(20)}`),
+    `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`
+  )
+  assert.equal(C.safeCaptchaImage(`data:image/png;base64,${CAPTCHA_JPEG_B64}`), `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`)
+  assert.equal(E.normalizeCaptchaImage(`data:image/png;base64,${CAPTCHA_PNG_B64}`), `data:image/png;base64,${CAPTCHA_PNG_B64}`)
+  // 위험 형식·외부 URL·HTML/텍스트 오류는 거부
+  for (const bad of [
+    'http://evil.example/x.png',
+    'https://evil.example/x.png',
+    'javascript:alert(1)',
+    'data:image/svg+xml;base64,PHN2Zy8+',
+    '<svg onload=alert(1)>',
+    'data:text/html;base64,PHNjcmlwdD4=',
+    '<!doctype html><html><body>blocked</body></html>',
+    '<html><body>error</body></html>',
+    '{"common":{"errYn":"Y"}}',
+    '',
+    '   '
+  ]) {
+    assert.equal(E.normalizeCaptchaImage(bad), '', String(bad).slice(0, 40))
+    assert.equal(C.safeCaptchaImage(bad), '', String(bad).slice(0, 40))
+  }
+  // 매직 없는 짧은 원본 base64 는 버리고, 100자 이상이면 PNG 로 본다
+  assert.equal(E.normalizeCaptchaImage('AAAA'), '')
+  assert.equal(C.safeCaptchaImage('AAAA'), '')
+  const longUnknown = 'A'.repeat(104)
+  assert.equal(E.normalizeCaptchaImage(longUnknown), `data:image/png;base64,${longUnknown}`)
+  // 길이 상한 · "BBBB"(QkJCQg==) 는 BM 헤더가 아니므로 BMP 로 잘못 판별하지 않는다
+  assert.equal(E.normalizeCaptchaImage(`data:image/png;base64,QkJCQg==`), 'data:image/png;base64,QkJCQg==')
+  assert.equal(C.safeCaptchaImage(`data:image/png;base64,QkJCQg==`), 'data:image/png;base64,QkJCQg==')
+  assert.equal(E.normalizeCaptchaImage('A'.repeat(E.HYPHEN_CAPTCHA_MAX_LEN + 1)), '')
+})
+
+test('보안문자 필드 이름·안전 진단 — captcha_img 외 이름·중첩 필드도 받고, 로그 메타는 필드·형식·바이트 수만', () => {
+  // 필드 이름 후보 — 문서 필드(captcha_img) → 흔한 다른 이름 → 한 겹 중첩
+  for (const key of ['captcha_img', 'captchaImg', 'captchaImage', 'captcha', 'img', 'image']) {
+    const picked = E.pickCaptchaImageField({ [key]: CAPTCHA_JPEG_B64 })
+    assert.equal(picked.field, key)
+    assert.equal(picked.value, CAPTCHA_JPEG_B64)
+  }
+  assert.deepEqual(E.pickCaptchaImageField({ captcha: { img: CAPTCHA_PNG_B64 } }), { field: 'captcha.img', value: CAPTCHA_PNG_B64 })
+  assert.deepEqual(E.pickCaptchaImageField({ userData: 'UD1' }), { field: 'none', value: '' })
+  assert.deepEqual(E.pickCaptchaImageField(null), { field: 'none', value: '' })
+
+  // 분류기가 다른 필드 이름·중첩 필드의 원본 JPEG 도 제대로 정규화한다
+  for (const data of [
+    { captchaImage: CAPTCHA_JPEG_B64, userData: 'UD1' },
+    { captcha_img: CAPTCHA_JPEG_B64, userData: 'UD1' },
+    { captcha: { image: CAPTCHA_JPEG_B64 }, userData: 'UD1' }
+  ]) {
+    const cls = E.classifyHyphenSms(jsonCall({ common: { errYn: 'N' }, data }), 'start')
+    assert.equal(cls.kind, 'captcha')
+    assert.equal(cls.captchaImage, `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`)
+    assert.equal(cls.userData, 'UD1')
+  }
+
+  // 안전 진단 — 키는 field·format·bytes 만, 값은 형식 이름·숫자뿐(base64 본문·개인정보 없음)
+  const jpeg = E.inspectCaptchaImage(CAPTCHA_JPEG_B64, 'captcha_img')
+  assert.deepEqual(Object.keys(jpeg.meta).sort(), ['bytes', 'field', 'format'])
+  assert.equal(jpeg.meta.field, 'captcha_img')
+  assert.equal(jpeg.meta.format, 'raw:jpeg')
+  assert.equal(jpeg.meta.bytes, Buffer.from(CAPTCHA_JPEG_B64, 'base64').length)
+  const wrongLabel = E.inspectCaptchaImage(`data:image/png;base64,${CAPTCHA_JPEG_B64}`, 'captchaImage')
+  assert.equal(wrongLabel.image, `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`)
+  assert.deepEqual(wrongLabel.meta, { field: 'captchaImage', format: 'data-uri:jpeg(was png)', bytes: Buffer.from(CAPTCHA_JPEG_B64, 'base64').length })
+  assert.deepEqual(E.inspectCaptchaImage('https://evil.test/x.png').meta, { field: 'captcha_img', format: 'rejected-scheme:https', bytes: 'https://evil.test/x.png'.length })
+  assert.deepEqual(E.inspectCaptchaImage('<html>blocked</html>').meta, { field: 'captcha_img', format: 'non-image-text', bytes: '<html>blocked</html>'.length })
+  assert.deepEqual(E.inspectCaptchaImage('').meta, { field: 'captcha_img', format: 'empty', bytes: 0 })
+  assert.equal(E.inspectCaptchaImage('A'.repeat(E.HYPHEN_CAPTCHA_MAX_LEN + 1)).meta.format, 'too_long')
+  assert.equal(E.inspectCaptchaImage('AAAA').meta.format, 'raw:unknown-short')
+  const longUnknownMeta = E.inspectCaptchaImage('A'.repeat(104)).meta
+  assert.equal(longUnknownMeta.format, 'raw:unknown-long')
+  const log = E.captchaLogMeta({
+    ok: true, status: 200, contentType: 'application/json', isJson: true, jsonError: '',
+    payload: { common: { errYn: 'N' }, data: { captcha_img: CAPTCHA_JPEG_B64, userData: 'UD1' } }
+  })
+  assert.deepEqual(Object.keys(log).sort(), ['bytes', 'field', 'format'])
+  assert.equal(log.field, 'captcha_img')
+  assert.equal(log.format, 'raw:jpeg')
+  const text = JSON.stringify(log)
+  assert.ok(!text.includes(CAPTCHA_JPEG_B64.slice(0, 24)), '로그에 base64 본문 금지')
+  assert.ok(!text.includes('UD1'), '로그에 세션값 금지')
+  assert.deepEqual(
+    E.captchaLogMeta({ ok: true, status: 200, contentType: 'application/json', isJson: true, jsonError: '', payload: { data: { userData: 'UD1' } } }),
+    { field: 'none', format: 'none', bytes: 0 }
+  )
+})
+
 
 test('하이픈 문자인증 요청 본문 — loginMethod SMS · mobileCo · step_input/userData 만', () => {
   const ok = E.validateHyphenInput({ name: ' 홍길동 ', ssn1: '900101', ssn2: '1234567', mobileNo: '010-1234-5678', authMethod: 'sms', mobileCo: 'sk' })
@@ -1703,6 +1912,32 @@ test('문자인증 보안문자 새로고침 — captchaRefresh 로 새 이미�
     assert.equal(s.row.two_way.smsConfirmCount, 1)
     assert.equal(s.row.two_way.phase, 'captcha')
   }))
+
+test('문자인증 보안문자 이미지 — 원본 JPEG base64·다른 필드 이름도 올바른 MIME 으로 돌려주고, 로그에는 형식·바이트 수만 남는다', async () => {
+  const saved = { log: console.log, error: console.error }
+  const lines = []
+  console.log = console.error = (...a) => lines.push(JSON.stringify(a))
+  try {
+    const s = await edgeSmsSetup({
+      hyphen: () => ({ common: { errYn: 'N', errCd: '', errMsg: '' }, data: { captchaImage: CAPTCHA_JPEG_B64, userData: 'UD1' } })
+    })
+    const first = await s.send('sms-start')
+    assert.equal(first.ok, true)
+    assert.equal(first.next, 'captcha')
+    assert.equal(first.captchaImage, `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`)
+    assert.equal(JSON.stringify(s.row.two_way).includes(CAPTCHA_JPEG_B64.slice(0, 24)), false, '보안문자 이미지는 세션에 저장하지 않는다')
+  } finally {
+    Object.assign(console, saved)
+  }
+  const text = lines.join('\n')
+  assert.ok(text.includes('sms captcha'))
+  assert.ok(text.includes('captchaImage'))
+  assert.ok(text.includes('raw:jpeg'))
+  assert.ok(text.includes(`"bytes":${Buffer.from(CAPTCHA_JPEG_B64, 'base64').length}`))
+  assert.ok(!text.includes(CAPTCHA_JPEG_B64.slice(0, 24)), '로그에 base64 본문 금지')
+  assert.ok(!text.includes('UD1'), '로그에 세션값 금지')
+  for (const v of ['홍길동', '900101', '1234567', '01012345678']) assert.ok(!text.includes(v))
+})
 
 test('문자인증 동시 요청 — 자리 잡기로 하이픈은 1번만 부르고, 링크당 요청 3회·세션당 확인 5회를 넘지 않는다', () =>
   quiet(async () => {

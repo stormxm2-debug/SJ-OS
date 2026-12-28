@@ -541,19 +541,140 @@ export function classifyHyphenResult(call: Partial<HyphenCallResult> | null | un
 //   identityCheck(인증문자 확인) · step_input(보안문자 또는 SMS인증번호) · userData(직전 응답값)
 //   응답 data: captcha_img · userData · step_data · cookieData + 진료내역 목록.
 // captcha_img 는 이미지 data URL로만 받는다(외부 URL·스크립트 금지).
+//
+// 하이픈 응답의 captcha_img 는 접두어 없는 원본 base64(실측: credit4u 와 같은 JPEG)로 오거나,
+// 선언한 MIME 이 실제 바이트와 다르거나, 줄바꿈·URL-safe(-_)·빠진 패딩·이스케이프된 슬래시(\)가
+// 섞여 올 수 있다. hyphen-credit4u-payout/rules.ts 의 normalizeRecoveryCaptchaImage 와 같은 규칙으로
+// 매직 바이트를 확인해 실제 형식의 data URL 로만 돌려준다.
 
-export function normalizeCaptchaImage(v: unknown): string {
-  const s = String(v ?? '').trim()
-  if (!s || s.length > HYPHEN_CAPTCHA_MAX_LEN) return ''
-  const dataUri = /^data:image\/(png|jpe?g|gif|bmp|webp);base64,([A-Za-z0-9+/=\s]+)$/i.exec(s)
-  if (dataUri) {
-    const mime = dataUri[1].toLowerCase() === 'jpg' ? 'jpeg' : dataUri[1].toLowerCase()
-    return `data:image/${mime};base64,${dataUri[2].replace(/\s+/g, '')}`
+const HYPHEN_CAPTCHA_DATA_URI_RE = /^data:image\/(png|jpe?g|gif|bmp|webp);base64,/i
+/** 하이픈 응답에서 보안문자 이미지를 담는 필드 이름 후보(문서 필드 captcha_img + 흔한 다른 이름). */
+export const HYPHEN_CAPTCHA_FIELD_KEYS = ['captcha_img', 'captchaImg', 'captchaImage', 'captcha', 'img', 'image'] as const
+
+/** base64 정리 — 이스케이프된 슬래시(\/)·줄바꿈·공백 제거, URL-safe(-_)를 표준(+/)로, 빠진 패딩(=) 채움. 형식이 깨졌으면 ''. */
+function normalizeHyphenBase64(raw: string): string {
+  let b = raw.replace(/\\\//g, '/').replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/')
+  if (!b || !/^[A-Za-z0-9+/]+={0,2}$/.test(b)) return ''
+  b = b.replace(/=+$/, '')
+  const mod = b.length % 4
+  if (mod === 1) return ''
+  if (mod) b += '='.repeat(4 - mod)
+  return b
+}
+
+/** base64 가 담은 바이트 수 — 디코딩 없이 계산. */
+function captchaBase64Bytes(b64: string): number {
+  const pad = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0
+  return Math.max(0, Math.floor((b64.length * 3) / 4) - pad)
+}
+
+/** 접두어 없는 base64 의 첫 바이트를 풀어 실제 이미지 형식을 알아낸다(못 알아내면 ''). */
+function detectHyphenImageMime(b64: string): string {
+  let head = ''
+  try {
+    head = atob(b64.slice(0, 16))
+  } catch {
+    return ''
   }
-  if (/^[A-Za-z0-9+/=\s]+$/.test(s) && s.replace(/\s+/g, '').length >= 16) {
-    return `data:image/png;base64,${s.replace(/\s+/g, '')}`
-  }
+  if (head.length >= 8 && head.charCodeAt(0) === 0x89 && head.slice(1, 4) === 'PNG' && head.slice(4, 8) === '\r\n\x1a\n') return 'png'
+  if (head.length >= 3 && head.charCodeAt(0) === 0xff && head.charCodeAt(1) === 0xd8 && head.charCodeAt(2) === 0xff) return 'jpeg'
+  if (head.length >= 6 && /^GIF8[79]a$/.test(head.slice(0, 6))) return 'gif'
+  if (head.length >= 12 && head.slice(0, 4) === 'RIFF' && head.slice(8, 12) === 'WEBP') return 'webp'
+  if (head.length >= 2 && head.slice(0, 2) === 'BM') return 'bmp'
   return ''
+}
+
+export interface CaptchaImageMeta {
+  field: string
+  format: string
+  bytes: number
+}
+
+export interface CaptchaInspected {
+  image: string
+  /** 로그·진단용 — 필드 이름 · 형식 · 바이트 수만(원문·base64·개인정보 없음). */
+  meta: CaptchaImageMeta
+}
+
+function safeCaptchaFieldName(field: unknown): string {
+  const s = String(field ?? '').replace(/[^A-Za-z0-9_.]/g, '')
+  return s.slice(0, 40) || 'unknown'
+}
+
+/** 보안문자 이미지 값 하나를 검사해 data URL 로 정규화하고 안전한 진단 메타를 돌려준다. */
+export function inspectCaptchaImage(v: unknown, field = 'captcha_img'): CaptchaInspected {
+  const f = safeCaptchaFieldName(field)
+  const raw = String(v ?? '').trim()
+  if (!raw) return { image: '', meta: { field: f, format: 'empty', bytes: 0 } }
+  if (raw.length > HYPHEN_CAPTCHA_MAX_LEN) {
+    return { image: '', meta: { field: f, format: 'too_long', bytes: raw.length } }
+  }
+  const uri = HYPHEN_CAPTCHA_DATA_URI_RE.exec(raw)
+  if (uri) {
+    const declared = uri[1].toLowerCase() === 'jpg' ? 'jpeg' : uri[1].toLowerCase()
+    const b64 = normalizeHyphenBase64(raw.slice(uri[0].length))
+    if (!b64) return { image: '', meta: { field: f, format: 'invalid-base64', bytes: raw.length } }
+    const bytes = captchaBase64Bytes(b64)
+    const detected = detectHyphenImageMime(b64)
+    const mime = detected || declared
+    const format = detected && detected !== declared ? `data-uri:${mime}(was ${declared})` : `data-uri:${mime}`
+    return { image: `data:image/${mime};base64,${b64}`, meta: { field: f, format, bytes } }
+  }
+  // data:image/svg+xml · http(s):// · javascript: 처럼 다른 스킴은 전부 거부한다.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) {
+    const scheme = (raw.slice(0, raw.indexOf(':')).toLowerCase().replace(/[^a-z0-9+.-]/g, '') || 'other').slice(0, 20)
+    return { image: '', meta: { field: f, format: `rejected-scheme:${scheme}`, bytes: raw.length } }
+  }
+  // HTML·JSON 오류 본문은 이미지가 아니다 — 그대로 넣으면 깨진 이미지가 된다.
+  if (/^(?:<!doctype|<html|<[a-z][\s\S]*>|\{[\s\S]*\}|\[[\s\S]*\])/i.test(raw)) {
+    return { image: '', meta: { field: f, format: 'non-image-text', bytes: raw.length } }
+  }
+  const b64 = normalizeHyphenBase64(raw)
+  if (!b64) return { image: '', meta: { field: f, format: 'invalid-base64', bytes: raw.length } }
+  const bytes = captchaBase64Bytes(b64)
+  const detected = detectHyphenImageMime(b64)
+  if (detected) return { image: `data:image/${detected};base64,${b64}`, meta: { field: f, format: `raw:${detected}`, bytes } }
+  if (b64.length >= 100) return { image: `data:image/png;base64,${b64}`, meta: { field: f, format: 'raw:unknown-long', bytes } }
+  return { image: '', meta: { field: f, format: 'raw:unknown-short', bytes } }
+}
+
+/**
+ * 보안문자 이미지 — 화면에 바로 싣는 data URL 로만 돌려준다.
+ *  - 외부 URL(http/https) · javascript: · SVG 등은 거부한다.
+ *  - data:image/(png|jpeg|jpg|gif|bmp|webp);base64,... 와 접두어 없는 원본 base64 를 받는다.
+ *  - 원본 base64 는 매직 바이트로 실제 형식을 판별해 알맞은 MIME 을 붙인다(JPEG 를 PNG 로 잘못 붙여 깨지는 것 방지).
+ *    매직을 못 알아본 원본 base64 는 충분히 길 때만(>=100자) PNG 로 본다.
+ */
+export function normalizeCaptchaImage(v: unknown): string {
+  return inspectCaptchaImage(v).image
+}
+
+/** 응답 data 에서 보안문자 이미지가 담긴 필드를 찾는다 — 문서 필드(captcha_img) + 흔한 다른 이름·한 겹 중첩까지. */
+export function pickCaptchaImageField(data: unknown): { field: string; value: unknown } {
+  const d = asRecord(data)
+  const has = (v: unknown): boolean => v !== null && v !== undefined && typeof v !== 'object' && String(v).trim() !== ''
+  for (const k of HYPHEN_CAPTCHA_FIELD_KEYS) {
+    if (has(d[k])) return { field: k, value: d[k] }
+  }
+  for (const k of HYPHEN_CAPTCHA_FIELD_KEYS) {
+    const v = d[k]
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const inner = v as Record<string, unknown>
+      for (const ik of HYPHEN_CAPTCHA_FIELD_KEYS) {
+        if (has(inner[ik])) return { field: `${k}.${ik}`, value: inner[ik] }
+      }
+    }
+  }
+  return { field: 'none', value: '' }
+}
+
+/** console 에 남길 보안문자 진단 — 필드 이름 · 형식 · 바이트 수만(원문·base64·개인정보 없음). */
+export function captchaLogMeta(call: Partial<HyphenCallResult> | null | undefined): CaptchaImageMeta {
+  const c = normalizeHyphenCall(call)
+  const data = asRecord(asRecord(c.payload).data)
+  const picked = pickCaptchaImageField(data)
+  if (picked.field === 'none') return { field: 'none', format: 'none', bytes: 0 }
+  return inspectCaptchaImage(picked.value, picked.field).meta
 }
 
 /** 응답 data 의 세션값(userData) — 문자인증 다음 호출에 그대로 돌려 보낸다. */
@@ -602,7 +723,8 @@ export function classifyHyphenSms(
   const userData = extractUserData(c.payload)
   const list = data.basicMedicalTreatmentInfoList
   if (Array.isArray(list) && !errYn) return { kind: 'done', data }
-  const captchaImage = normalizeCaptchaImage(data.captcha_img)
+  const captchaPick = pickCaptchaImageField(data)
+  const captchaImage = normalizeCaptchaImage(captchaPick.value)
   if (captchaImage) {
     return {
       kind: 'captcha',

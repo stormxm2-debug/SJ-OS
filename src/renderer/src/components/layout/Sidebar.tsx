@@ -80,7 +80,7 @@ import { useAppMode, type AppMode } from '@renderer/navigation/AppModeContext'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { DEMO_USERS, ROLE_LABEL, isAdminRole, canAccessRoute, canSeeAdminMenu } from '@renderer/navigation/roleAccess'
 import { pickHiddenMenuItems, pickVisibleMenuItems } from '@renderer/navigation/menuVisibility'
-import { HUB_MENU_ITEMS, HUB_VIEW_KEYS, menuItemAllowed, menuItemView, hiddenInStaffMode } from '@renderer/navigation/menuHubs'
+import { HUB_MENU_ITEMS, MAIN_HUB_MENU_ITEMS, ADMIN_HUB_MENU_ITEMS, HUB_VIEW_KEYS, menuItemAllowed, menuItemView, hiddenInStaffMode } from '@renderer/navigation/menuHubs'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import { openFamilyBirthdayGate } from '@renderer/services/commercial/familyBirthdayService'
 import { openPasswordGate } from '@renderer/services/commercial/passwordService'
@@ -351,8 +351,12 @@ const STAFF_NAV_MVP: NavItem[] = [
 // 메뉴 표시 목록: 요청한 항목만 한 묶음('메뉴')에 넣는다. 나머지는 숨김(화면 자체는 유지).
 const JARVIS_NAV_LIST: NavItem[] = JARVIS_UI_VISIBLE ? [{ key: 'jarvis', label: '자비스', icon: Bot, action: 'jarvis' }] : []
 const ALL_NAV_ITEMS: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), ...JARVIS_NAV_LIST]
-/** 메뉴 묶음 + (켜져 있으면) 자비스. 모든 사이드바 변형이 같은 묶음을 쓴다. */
-const HUB_NAV: NavItem[] = [...HUB_MENU_ITEMS, ...pickVisibleMenuItems(JARVIS_NAV_LIST)]
+/** 메인 6칸 묶음 + (켜져 있으면) 자비스 — FC·직원 모드의 '메뉴' 칸. (2026-12-27 B안) */
+const MAIN_HUB_NAV: NavItem[] = [...MAIN_HUB_MENU_ITEMS, ...pickVisibleMenuItems(JARVIS_NAV_LIST)]
+/** 대표·관리자·총무 전용 '관리 · 경영' 묶음 — 대표 모드의 별도 칸에만 보인다. */
+const ADMIN_HUB_NAV: NavItem[] = ADMIN_HUB_MENU_ITEMS
+/** 전체 묶음(메인 6 + 관리·경영) — FC·직원 모드 목록에서 역할·모드로 걸러 쓴다. */
+const HUB_NAV: NavItem[] = [...MAIN_HUB_NAV, ...ADMIN_HUB_NAV]
 /**
  * '전체 메뉴' 항목 — 허브 탭으로 이미 닿는 화면은 빼고(중복 제거),
  * 허브 탭에서 뺀 바로가기(한장보험료 비교·가족 간병인 접수)는 여기서 한 번 보이게 남긴다.
@@ -373,8 +377,10 @@ const VISIBLE_NAV_GROUPS: NavGroup[] = [
       { key: 'otp-board', label: '인증번호 전달함', icon: KeyRound, view: { name: 'otp-relay' }, match: ['otp-relay'] }
     ]
   },
-  // 메뉴 = 묶음(허브) 9~11개. 묶음 안 화면은 화면 위 탭 줄로 오간다 (빠른 실행은 '홈' 묶음 안).
-  { label: '메뉴', items: HUB_NAV },
+  // 메뉴 = B안 6칸 묶음(홈·일정·고객·설계·심사·보험금·영업·관리). 묶음 안 화면은 화면 위 탭 줄로 오간다.
+  { label: '메뉴', items: MAIN_HUB_NAV },
+  // 관리·경영 화면은 대표·관리자·총무에게만 — 대표 모드의 별도 '관리 · 경영' 칸 (2026-12-27 B안).
+  { label: '관리 · 경영 (대표·관리자)', collapsible: true, items: ADMIN_HUB_NAV },
   // 나머지 메뉴는 접힌 '전체 메뉴' 칸 안에 (누르면 펼쳐진다)
   { label: '전체 메뉴', collapsible: true, items: hiddenMenuItemsFor(ALL_NAV_ITEMS) }
 ]
@@ -526,7 +532,7 @@ export default function Sidebar(): JSX.Element {
 
 
   return (
-    <aside className={['flex flex-col border-r border-[#e2e8f0] bg-white text-[#0e1e3a] transition-[width] duration-200', editNav ? 'w-80' : 'w-64'].join(' ')}>
+    <aside className={['flex shrink-0 flex-col border-r border-[#e2e8f0] bg-white text-[#0e1e3a] transition-[width] duration-200', editNav ? 'w-80' : 'w-64'].join(' ')}>
       <div className="flex items-center border-b border-slate-800 px-5 py-5">
         <BrandLogo markClassName="h-9" wordmarkClassName="text-lg" showTagline onClick={() => navigate({ name: 'staff-home' })} />
       </div>

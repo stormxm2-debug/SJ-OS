@@ -10,7 +10,10 @@ import { Field, NfcInput, claimInputCls } from '@renderer/components/insurance-c
 import {
   applyClaimWorkspaceDraft,
   claimDraftFromWorkspace,
+  claimTypeLabel,
   consumeClaimFormTabRequest,
+  effectiveClaimAccount,
+  effectivePolicyholderName,
   getClaimWorkspaceState,
   isClaimWorkspaceDraftEmpty,
   patchClaimBasicInfo,
@@ -23,6 +26,7 @@ import {
   useClaimWorkspace,
   type ClaimWorkspaceDraft
 } from '@renderer/services/insurance-claim/claimWorkspaceStore'
+import { fetchMyStaffPhone } from '@renderer/services/insurance-claim/claimStaffPhone'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ChevronDown, FileSignature, Loader2, Upload } from 'lucide-react'
 import type { CustomerRecord } from '@shared/commercial/models'
@@ -82,6 +86,25 @@ export default function ClaimFormPage(): JSX.Element {
     loadForms()
   }, [])
 
+  // 담당자(FC) 연락처 — 로그인한 직원 프로필(profiles.phone)로 자동 채움. 이미 적어 둔 값은 덮지 않고,
+  // 데모·오프라인·번호 미등록이면 빈 값으로 두어 직접 입력할 수 있게 한다(안전 폴백).
+  const fillFcPhone = (): void => {
+    void fetchMyStaffPhone(session.id).then((phone) => {
+      if (!phone) return
+      if (!getClaimWorkspaceState().basicInfo.fcPhone.trim()) patchClaimBasicInfo({ fcPhone: phone })
+    })
+  }
+  useEffect(() => {
+    let alive = true
+    void fetchMyStaffPhone(session.id).then((phone) => {
+      if (!alive || !phone) return
+      if (!getClaimWorkspaceState().basicInfo.fcPhone.trim()) patchClaimBasicInfo({ fcPhone: phone })
+    })
+    return () => {
+      alive = false
+    }
+  }, [session.id])
+
   // 비민감 항목만 기존 localStorage 초안(fc-tools-claim)으로 왕복한다.
   // 주민 뒷자리(rrnBack)·서명(signatureDataUrl)·첨부 서류(attachedFiles)는 메모리 전용이라 초안에 넣지 않는다.
   // 청구비서의 [이 결과로 청구서 만들기 →]·보험금 발굴의 [보험금 청구 →] 로 막 들어온 경우에는
@@ -105,6 +128,8 @@ export default function ClaimFormPage(): JSX.Element {
   const resetClaim = (): void => {
     resetClaimWorkspace()
     setFromDraft(false)
+    // 초기화해도 담당자(FC) 연락처는 다시 채워 둔다.
+    fillFcPhone()
   }
 
   const norm = (n: string): string => n.replace(/\s/g, '')
@@ -126,24 +151,29 @@ export default function ClaimFormPage(): JSX.Element {
   const rrnFull = birth6 && ws.rrnBack.length === 7 ? `${birth6}-${ws.rrnBack}` : birth6
 
   // 공식 양식에 눌러서 넣을 값 (키는 양식 자동 배치 템플릿과 공유)
-  const presets = useMemo(
-    () => [
+  const presets = useMemo(() => {
+    const acc = effectiveClaimAccount(basic)
+    const manualAccount = basic.accountMode === 'manual'
+    return [
       { key: 'insuredName', label: '성명', value: basic.insuredName },
+      { key: 'claimType', label: '상해/질병', value: claimTypeLabel(basic.claimType) },
+      { key: 'policyholderName', label: '계약자', value: effectivePolicyholderName(basic) },
       { key: 'insuredBirth', label: '생년월일', value: basic.insuredBirth.replace(/-/g, '.') },
       { key: 'insuredRrn', label: '주민번호', value: rrnFull },
       { key: 'insuredPhone', label: '연락처', value: basic.insuredPhone },
+      { key: 'fcPhone', label: '담당자 연락처', value: basic.fcPhone },
       { key: 'policyNo', label: '증권번호', value: basic.policyNo },
       { key: 'accidentDate', label: '사고일', value: basic.accidentDate.replace(/-/g, '.') },
       { key: 'hospital', label: '병원명', value: basic.hospital },
       { key: 'diagnosis', label: '진단명', value: basic.diagnosis },
       { key: 'detail', label: '사고경위', value: basic.detail },
-      { key: 'bank', label: '은행', value: basic.bank },
-      { key: 'account', label: '계좌번호', value: basic.account },
-      { key: 'accountHolder', label: '예금주', value: basic.accountHolder || basic.insuredName },
+      // 당사 자동이체계좌면 계좌 3칸은 비운다(직접 입력이면 기존 그대로).
+      { key: 'bank', label: '은행', value: acc.bank },
+      { key: 'account', label: '계좌번호', value: acc.account },
+      { key: 'accountHolder', label: '예금주', value: manualAccount ? acc.accountHolder || basic.insuredName : '' },
       { key: 'claimDate', label: '청구일', value: basic.claimDate.replace(/-/g, '.') }
-    ],
-    [basic, rrnFull]
-  )
+    ]
+  }, [basic, rrnFull])
   // 공식 양식 자동 채움 공통 옵션 — 동의 V체크·서명(메모리 전용, 공용 저장소에서 읽음)
   const claimFillOpts = { consentChecks: ws.consentChecked, signatureDataUrl: ws.signatureDataUrl }
 
@@ -195,14 +225,19 @@ export default function ClaimFormPage(): JSX.Element {
 
   const basicValues: ClaimBasicInfoValues = {
     custQuery: basic.custQuery,
+    claimType: basic.claimType,
+    policyholderName: basic.policyholderName,
+    policyholderSameAsInsured: basic.policyholderSameAsInsured,
     insuredName: basic.insuredName,
     insuredBirth: basic.insuredBirth,
     rrnBack: ws.rrnBack,
     insuredPhone: basic.insuredPhone,
+    fcPhone: basic.fcPhone,
     accidentDate: basic.accidentDate,
     hospital: basic.hospital,
     diagnosis: basic.diagnosis,
     detail: basic.detail,
+    accountMode: basic.accountMode,
     bank: basic.bank,
     account: basic.account,
     accountHolder: basic.accountHolder,
@@ -271,9 +306,6 @@ export default function ClaimFormPage(): JSX.Element {
           <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">③ 보험금 청구</h1>
           <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">정보 → 보험사 → 서류·분석 → 동의·서명·PDF</span>
         </div>
-        <p className="mt-2 text-[13px] leading-relaxed text-[#64748b]">
-          청구비서·보험금 발굴에서 넘어온 고객·보험사·서류·판독결과가 그대로 이어집니다. 4단계에서 공식 양식 자동 채움, 공식 FAX 번호 복사, 보험사별 PDF 일괄 저장, 청구 완료 체크를 한곳에서 합니다.
-        </p>
       </div>
 
       {fromDraft ? <DraftNotice onReset={resetClaim} onClose={() => setFromDraft(false)} /> : null}

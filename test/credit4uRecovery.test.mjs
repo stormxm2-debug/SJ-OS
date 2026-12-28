@@ -36,6 +36,8 @@ const DUMMY_NEW_PW = 'new-Pass-9999!'
 const DUMMY_USER_ID = 'dummycredit4uid'
 const FIXED_TR = 'tr-0000-aaaa-bbbb-cccc'
 const CAPTCHA_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+// 원본 JPEG base64(접두어 없음) — 하이픈 캡차 응답 회귀용 더미
+const RAW_JPEG_B64 = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q=='
 
 const baseId = {
   userName: DUMMY_NAME,
@@ -397,6 +399,124 @@ test('응답 판정: 보안문자 오답처럼 새 문제가 같이 오면 chall
   assert.equal(wrong.challenge.stepData, 'SD-NEW')
   assert.equal(wrong.challenge.proxy, 'PX-NEW')
   assert.equal(wrong.challenge.captchaImage, `data:image/png;base64,${CAPTCHA_B64}`)
+})
+
+test('보안문자 이미지 정규화: 원본 base64 매직 판별(PNG/JPEG/GIF/WebP/BMP), 줄바꿈·URL-safe·jpg→jpeg 정리, 위험 형식 거부', () => {
+  assert.equal(E.normalizeRecoveryCaptchaImage(CAPTCHA_B64), `data:image/png;base64,${CAPTCHA_B64}`)
+  assert.equal(E.normalizeRecoveryCaptchaImage(RAW_JPEG_B64), `data:image/jpeg;base64,${RAW_JPEG_B64}`)
+  const withBreaks = `iVBORw0KGgo\n${CAPTCHA_B64.slice(11, 30)}\r\n${CAPTCHA_B64.slice(30)}`
+  assert.equal(E.normalizeRecoveryCaptchaImage(withBreaks), `data:image/png;base64,${CAPTCHA_B64}`)
+  const urlSafe = RAW_JPEG_B64.replace(/\+/g, '-').replace(/\//g, '_')
+  assert.equal(E.normalizeRecoveryCaptchaImage(urlSafe), `data:image/jpeg;base64,${RAW_JPEG_B64}`)
+  assert.equal(E.normalizeRecoveryCaptchaImage(`data:image/jpg;base64,${RAW_JPEG_B64}`), `data:image/jpeg;base64,${RAW_JPEG_B64}`)
+  assert.equal(
+    E.normalizeRecoveryCaptchaImage(`data:image/png;base64,${CAPTCHA_B64.slice(0, 20)}\n${CAPTCHA_B64.slice(20)}`),
+    `data:image/png;base64,${CAPTCHA_B64}`
+  )
+  assert.equal(
+    E.normalizeRecoveryCaptchaImage('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='),
+    'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+  )
+  assert.equal(
+    E.normalizeRecoveryCaptchaImage('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA'),
+    'data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA'
+  )
+  assert.equal(E.normalizeRecoveryCaptchaImage('Qk0eAAAAAAAAAA=='), 'data:image/bmp;base64,Qk0eAAAAAAAAAA==')
+  // 위험 형식·외부 URL 은 거부한다
+  for (const bad of [
+    'http://evil.example/x.png',
+    'https://evil.example/x.png',
+    'javascript:alert(1)',
+    'data:image/svg+xml;base64,PHN2Zy8+',
+    '<svg onload=alert(1)>',
+    'data:text/html;base64,PHNjcmlwdD4=',
+    '',
+    '   '
+  ]) {
+    assert.equal(E.normalizeRecoveryCaptchaImage(bad), '', bad)
+  }
+  // 매직 없는 짧은 원본 base64 는 버리고, 100자 이상이면 PNG 로 본다
+  assert.equal(E.normalizeRecoveryCaptchaImage('AAAA'), '')
+  const longUnknown = 'A'.repeat(104)
+  assert.equal(E.normalizeRecoveryCaptchaImage(longUnknown), `data:image/png;base64,${longUnknown}`)
+})
+
+test('응답 판정: 실제 운영 시나리오 — errYn:Y + L0002-100 "캡차인증 요청 완료" + 원본 base64 보안문자는 실패가 아닌 성공', () => {
+  const live = E.classifyRecovery(
+    {
+      ok: true,
+      status: 200,
+      contentType: 'application/json',
+      isJson: true,
+      jsonError: '',
+      payload: {
+        common: { errYn: 'Y', errCd: 'L0002-100', errMsg: '캡차인증 요청 완료' },
+        data: { step_data: 'SD-LIVE', proxy: 'PX-LIVE', captcha_img: RAW_JPEG_B64 }
+      }
+    },
+    { action: 'find_id', step: 'init' }
+  )
+  assert.equal(live.kind, 'ok')
+  assert.equal(live.stepData, 'SD-LIVE')
+  assert.equal(live.proxy, 'PX-LIVE')
+  assert.equal(live.captchaImage, `data:image/jpeg;base64,${RAW_JPEG_B64}`)
+  assert.equal(live.errCd, 'L0002-100')
+  assert.equal(live.message, '캡차인증 요청 완료')
+
+  // 원본 PNG base64 + '본인인증 요청 완료' 안내도 성공
+  const pngLive = E.classifyRecovery(
+    {
+      ok: true, status: 200, contentType: 'application/json', isJson: true, jsonError: '',
+      payload: {
+        common: { errYn: 'Y', errCd: 'L0002-100', errMsg: '본인인증 요청 완료' },
+        data: { step_data: 'SD-1', proxy: 'PX-1', captcha_img: CAPTCHA_B64 }
+      }
+    },
+    { action: 'find_id', step: 'init' }
+  )
+  assert.equal(pngLive.kind, 'ok')
+  assert.equal(pngLive.captchaImage, `data:image/png;base64,${CAPTCHA_B64}`)
+
+  // captcha 단계에서 '본인인증 요청 완료 · 인증번호 발송' + 다음 step_data → 성공(captcha → sms)
+  const nextStep = E.classifyRecovery(
+    {
+      ok: true, status: 200, contentType: 'application/json', isJson: true, jsonError: '',
+      payload: {
+        common: { errYn: 'Y', errCd: 'L0002-200', errMsg: '인증번호 발송' },
+        data: { step_data: 'SD-2', proxy: 'PX-2' }
+      }
+    },
+    { action: 'find_id', step: 'captcha' }
+  )
+  assert.equal(nextStep.kind, 'ok')
+  assert.equal(nextStep.stepData, 'SD-2')
+
+  // 데이터 없이 L0002-100 만 오면 성공으로 보지 않는다
+  const noData = E.classifyRecovery(
+    {
+      ok: true, status: 200, contentType: 'application/json', isJson: true, jsonError: '',
+      payload: { common: { errYn: 'Y', errCd: 'L0002-100', errMsg: '캡차인증 요청 완료' }, data: {} }
+    },
+    { action: 'find_id', step: 'init' }
+  )
+  assert.equal(noData.kind, 'error')
+  assert.equal(noData.code, 'HYPHEN_ERROR')
+
+  // 실패 문구가 섞이면 코드가 같아도 오류(보안문자 불일치) + 새 challenge 첨부
+  const mismatch = E.classifyRecovery(
+    {
+      ok: true, status: 200, contentType: 'application/json', isJson: true, jsonError: '',
+      payload: {
+        common: { errYn: 'Y', errCd: 'L0002-100', errMsg: '보안문자 불일치 — 다시 요청 완료' },
+        data: { step_data: 'SD-NEW', proxy: 'PX-NEW', captcha_img: CAPTCHA_B64 }
+      }
+    },
+    { action: 'find_id', step: 'captcha' }
+  )
+  assert.equal(mismatch.kind, 'error')
+  assert.equal(mismatch.code, 'HYPHEN_ERROR')
+  assert.equal(mismatch.challenge.stepData, 'SD-NEW')
+  assert.equal(mismatch.challenge.captchaImage, `data:image/png;base64,${CAPTCHA_B64}`)
 })
 
 test('응답 판정: 최종 단계 — 아이디 찾기 응답에 userId 가 오면 foundId (문서 밖 필드는 버림), 없으면 빈 값', () => {
@@ -763,6 +883,30 @@ test('엣지 실행: WAF HTML 차단 → HYPHEN_HTML_OR_NON_JSON · HTTP 500 →
   const jEmpty = await empty.json()
   assert.equal(empty.status, 502)
   assert.equal(jEmpty.code, 'NO_STEP_DATA')
+})
+
+test('엣지 실행: 실제 운영 응답(L0002-100 캡차인증 요청 완료 + 원본 JPEG base64) → 200 성공, next=captcha, 보안문자·step_data·proxy·userTrNo 반환', async () => {
+  logs.length = 0
+  globalThis.fetch = async () =>
+    hyphenJson({
+      common: { errYn: 'Y', errCd: 'L0002-100', errMsg: '캡차인증 요청 완료' },
+      data: { step_data: 'SD-LIVE', proxy: 'PX-LIVE', captcha_img: RAW_JPEG_B64 }
+    })
+  const res = await edgeHandler(edgeRequest({ action: 'find_id', step: 'init', ...baseId, userTrNo: FIXED_TR }))
+  const body = await res.json()
+  assert.equal(res.status, 200)
+  assert.equal(body.ok, true)
+  assert.equal(body.next, 'captcha')
+  assert.equal(body.stepData, 'SD-LIVE')
+  assert.equal(body.proxy, 'PX-LIVE')
+  assert.equal(body.captchaImage, `data:image/jpeg;base64,${RAW_JPEG_B64}`)
+  assert.equal(body.userTrNo, FIXED_TR)
+  assert.equal(body.error, undefined)
+  // 응답에는 다음 단계 값(step_data·proxy)이 실리지만 로그에는 남지 않는다
+  const logText = logs.join('\n')
+  assert.ok(!logText.includes('SD-LIVE'))
+  assert.ok(!logText.includes('PX-LIVE'))
+  assert.ok(!logText.includes(DUMMY_NAME))
 })
 
 console.error = realConsoleError

@@ -35,13 +35,13 @@ export default function Topbar(): JSX.Element {
   const { title, subtitle } = titleFor(route)
 
   return (
-    <header className="flex items-center justify-between border-b border-slate-800 bg-white px-6 py-4 shadow-sm">
-      <div>
-        <h1 className="text-lg font-semibold text-slate-100">{title}</h1>
-        <p className="text-xs text-slate-500">{subtitle}</p>
+    <header className="flex items-center justify-between gap-3 border-b border-slate-800 bg-white px-6 py-4 shadow-sm">
+      <div className="min-w-0">
+        <h1 className="truncate text-lg font-semibold text-slate-100">{title}</h1>
+        <p className="truncate text-xs text-slate-500">{subtitle}</p>
       </div>
 
-      <div className="flex items-center gap-4">
+      <div className="flex shrink-0 items-center gap-4">
         {BRAND.isDefault ? (
         <a
           href="https://www.ssfirefs.com/login"

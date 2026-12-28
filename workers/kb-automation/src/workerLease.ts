@@ -70,6 +70,8 @@ export interface WorkerLeaseOptions {
   id?: string
   now?: () => number
   beatMs?: number
+  /** 일감이 없어 놀고 있을 때도 살아 있음을 남기는 신호 주기 — 기본 60초. 0 이하면 끈다. */
+  idleBeatMs?: number
   staleMs?: number
   opTimeoutMs?: number
 }
@@ -133,6 +135,7 @@ export function createWorkerLease(opts: WorkerLeaseOptions): WorkerLease {
   if (opts.staffId !== undefined && opts.staffId !== null) workerSlotKey(opts.staffId)
   const now = opts.now ?? (() => Date.now())
   const beatMs = opts.beatMs ?? 15_000
+  const idleBeatMs = opts.idleBeatMs ?? 60_000
   const staleMs = opts.staleMs ?? 120_000
   const opTimeoutMs = opts.opTimeoutMs ?? 10_000
   const me: PcMark = { id: opts.id ?? randomUUID(), name: opts.name, since: new Date(now()).toISOString() }
@@ -142,6 +145,7 @@ export function createWorkerLease(opts: WorkerLeaseOptions): WorkerLease {
   let inCustomer = false
   let stopRequested = false
   let beatTimer: ReturnType<typeof setInterval> | null = null
+  let idleTimer: ReturnType<typeof setInterval> | null = null
   /** 내가 "끝나면 이어받겠다"고 적어 둔 상대 */
   let waitingFor: string | null = null
   let seenSignal = ''
@@ -228,6 +232,7 @@ export function createWorkerLease(opts: WorkerLeaseOptions): WorkerLease {
     if (out.turn) {
       state = 'holding'
       waitingFor = null
+      startIdleBeat()
       notice(
         'info',
         `이 PC('${me.name}')가 일합니다.` +
@@ -288,6 +293,35 @@ export function createWorkerLease(opts: WorkerLeaseOptions): WorkerLease {
   function stopBeat(): void {
     if (beatTimer) clearInterval(beatTimer)
     beatTimer = null
+    if (idleTimer) clearInterval(idleTimer)
+    idleTimer = null
+  }
+
+  /**
+   * 이 PC 차례인데 처리할 고객이 없을 때(놀고 있을 때)도 ~1분마다 신호(beat)를 갱신한다.
+   * 화면의 `PC 워커 상태` 배지가 일감이 0건이어도 '켜짐'으로 보이게 하려는 것 — 기존 키·기존 형식 그대로,
+   * PC 이름·시각·처리 중 여부만 남기고 고객 정보는 넣지 않는다. 잠깐 실패해도 작업은 계속한다.
+   */
+  function startIdleBeat(): void {
+    if (idleTimer || idleBeatMs <= 0) return
+    idleTimer = setInterval(() => {
+      void inOrder(async () => {
+        if (state !== 'holding' || inCustomer) return
+        await idleBeat().catch(() => undefined)
+      })
+    }, idleBeatMs)
+    idleTimer.unref() // 신호 타이머 때문에 프로그램이 안 꺼지는 일이 없게
+  }
+
+  /** 놀고 있을 때 신호 갱신 — 내 차례가 아니게 됐으면 쉰다. */
+  async function idleBeat(): Promise<void> {
+    const out = await change<Outcome>((cur) => {
+      if (cur.holder?.id !== me.id) return { result: { turn: false, restFor: cur.holder ?? cur.next } }
+      // 고객을 처리 중이면 그쪽 신호 타이머(beatTimer)가 갱신한다.
+      if (cur.busy) return { result: { turn: true } }
+      return { slot: { ...cur, beat: stamp() }, result: { turn: true } }
+    })
+    if (!out.turn) rest(out.restFor ?? null)
   }
 
   async function releaseNow(): Promise<void> {
@@ -332,7 +366,10 @@ export function createWorkerLease(opts: WorkerLeaseOptions): WorkerLease {
         stopBeat()
         inCustomer = false
         if (stopRequested) return releaseNow()
-        if (state === 'holding') await renew(false, true).catch(() => undefined)
+        if (state === 'holding') {
+          await renew(false, true).catch(() => undefined)
+          if (state === 'holding') startIdleBeat()
+        }
       }),
     confirm: () =>
       inOrder(async () => {
