@@ -22,6 +22,7 @@ import {
   registrationConsentInsurersFor
 } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import KbPreConsentStatus from '@renderer/components/customer/KbPreConsentStatus'
+import { registerStopKind } from '@shared/insurance/registrationRegisterNote'
 import RegistrationWorkerBadge from '@renderer/components/customer/RegistrationWorkerBadge'
 
 /**
@@ -290,7 +291,7 @@ export default function BackOfficeDeskPage(): JSX.Element {
                       <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-bold text-[#92400e]">{canProcess ? '대기 · 미확인' : '총무 확인 전'}</span>
                     )}
                     <span className="text-sm font-bold text-slate-100">{r.customerName || '(고객)'}</span>
-                    {r.registerRequestedAt ? (
+                    {r.registerRequestedAt && !registerStopKind(r.note, r.registerRequestedAt) ? (
                       <span
                         title={`고객등록 진행 요청 ${fmt(r.registerRequestedAt)}`}
                         className="rounded-full bg-[#ede9fe] px-2 py-0.5 text-[10px] font-bold text-[#5b21b6]"

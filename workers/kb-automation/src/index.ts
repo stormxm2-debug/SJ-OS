@@ -787,13 +787,13 @@ async function handleAutoRegisterRow(args: {
     if (decision.needsMemo) {
       if (!cfg.dryRun) {
         tracker.markExhausted(key, { consentFaxedAt, now: at })
-        await saveNote(autoRegisterExhaustedMemo(tag))
+        await saveNote(autoRegisterExhaustedMemo(tag, registerRequestedAt))
       }
       logger.warn(
         `[${insurer.name}] 자동 고객등록 자동 재시도 종료 — 최대 대기(${tracker.maxWaitMin}분)가 지났거나 중단된 요청입니다. [${tag} 승인됨 · 고객등록 진행]으로 수동 재시도할 수 있습니다. (등록ID ${reg.id})`
       )
     }
-    holdOnce(autoRegisterExhaustedMemo(tag))
+    holdOnce(autoRegisterExhaustedMemo(tag, registerRequestedAt))
     return 'ok'
   }
 
@@ -836,7 +836,7 @@ async function handleAutoRegisterRow(args: {
         now: now()
       })
       if (entry?.exhaustedAt) {
-        await saveNote(autoRegisterExhaustedMemo(tag))
+        await saveNote(autoRegisterExhaustedMemo(tag, registerRequestedAt))
         logger.warn(
           `[${insurer.name}] ${waitingFor} 최대 시간(${tracker.maxWaitMin}분) 만료 — 자동 재시도를 멈춥니다. (등록ID ${reg.id})`
         )
@@ -881,7 +881,7 @@ async function handleAutoRegisterRow(args: {
       const latest = await sj.fetchPreConsent(reg, insurer.key).catch(() => null)
       await saveNote(autoRegisterUnconfirmedMemo(tag, latest?.status === 'register_only' ? latest.requestedAt : registerRequestedAt))
     } else {
-      await saveNote(autoRegisterExhaustedMemo(tag))
+      await saveNote(autoRegisterExhaustedMemo(tag, registerRequestedAt))
     }
     logger.warn(
       `[${insurer.name}] 자동 고객등록 중단 — ${maskSensitive(failureDetail)} · 자동 재시도를 멈추고 수동 재시도 안내 메모를 남겼습니다. (등록ID ${reg.id})`

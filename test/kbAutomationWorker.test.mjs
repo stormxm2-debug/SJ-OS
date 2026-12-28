@@ -2747,7 +2747,7 @@ test('팩스 승인 후 고객등록 UI — [KB 승인됨 · 고객등록 진행
   assert.match(pre, /window\.confirm\(/)
   assert.match(pre, /requestRegistrationAfterFax/)
   assert.match(pre, /allowPostFaxRegister/)
-  assert.match(pre, /status\.registerRequestedAt \? \(/, '이미 요청됐으면 버튼 대신 배지')
+  assert.match(pre, /status\.registerRequestedAt && !registerStop \? \(/, '이미 요청됐으면 버튼 대신 배지 — 워커가 멈췄으면 다시 버튼')
 
   const panel = await readFile(resolve(root, 'src/renderer/src/components/customer/KbRegistrationConsentPanel.tsx'), 'utf8')
   assert.match(panel, /allowPostFaxRegister/)
