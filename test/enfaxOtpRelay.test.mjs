@@ -529,7 +529,7 @@ test('enfaxSender — 인증번호 칸이 아직 없으면 릴레이를 불러�
  * 아이디 화면 → 2차 인증 화면(주소·칸 이름을 모름) → 로그인됨 순서로 바뀌는 가짜 창.
  * screens: 차례로 보이는 화면. 'auth' 단계는 authMs 뒤에 사람이 마친 것으로 친다.
  */
-async function authStepSend({ start = 'login', authText = '휴대폰 인증번호를 입력해 주세요', authMs = 1500, loginTimeoutMs = 9000, alertMessage } = {}) {
+async function authStepSend({ mainText = '팩스 보내기', loggedInBy = 'value', authPath = '/common/secure/login', mainPath = '/main', start = 'login', authText = '휴대폰 인증번호를 입력해 주세요', authMs = 1500, loginTimeoutMs = 9000, alertMessage } = {}) {
   const profileDir = join(dir, `p${(n += 1)}`)
   const state = { screen: start, authAt: 0, gotosDuringAuth: 0, closedDuringAuth: false }
   const handlers = {}
@@ -546,7 +546,7 @@ async function authStepSend({ start = 'login', authText = '휴대폰 인증번�
     tick()
     if (sel === 'body') return true
     if (['#userId', '#userPwd', '#btnLogin'].includes(sel)) return state.screen === 'login'
-    if (sel === '#btnLogout, #btnMainLogout') return state.screen === 'main' || state.screen === 'send'
+    if (sel === '#btnLogout, #btnMainLogout') return loggedInBy === 'button' && (state.screen === 'main' || state.screen === 'send')
     if (sel === '#faxReceiverNumber') return state.screen === 'send'
     return false
   }
@@ -568,11 +568,11 @@ async function authStepSend({ start = 'login', authText = '휴대폰 인증번�
       },
       setInputFiles: async () => {},
       // 수신자 추가까지 가면(=로그인 통과) 목록 0건으로 끝낸다 — 실제 발송은 하지 않는다
-      innerText: async () => (tick(), sel === 'body' ? (state.screen === 'auth' ? authText : '팩스 보내기 보안로그인 설정') : '0')
+      innerText: async () => (tick(), sel === 'body' ? (state.screen === 'auth' ? authText : mainText) : '0')
     }
     return loc
   }
-  const urls = { login: LOGIN, auth: 'https://www.enfax.com/user/step2', main: 'https://www.enfax.com/', send: SEND }
+  const urls = { login: LOGIN, auth: `https://www.enfax.com${authPath}`, main: `https://www.enfax.com${mainPath}`, send: SEND }
   const page = {
     on: (name, fn) => (handlers[name] = fn),
     url: () => (tick(), urls[state.screen]),
@@ -584,6 +584,7 @@ async function authStepSend({ start = 'login', authText = '휴대폰 인증번�
       state.opened = true
     },
     setDefaultTimeout() {},
+    evaluate: async () => (tick(), loggedInBy === 'value' && (state.screen === 'main' || state.screen === 'send')),
     locator,
     screenshot: async () => {}
   }
@@ -620,6 +621,16 @@ test('enfaxSender — 아이디 화면 뒤에 뜬 2차 인증을 마칠 때까�
   assert.match(r.logged, /인증번호를 직접 입력해 주세요/)
 })
 
+test('enfaxSender — 인증을 마친 화면에 보안로그인 글자가 있어도 끝난 것을 알아챈다 (2026-12-29)', async () => {
+  const r = await authStepSend({ mainText: '보안로그인 설정 · 인증번호 안내' })
+  assert.match(r.result.detail, PASSED_LOGIN)
+})
+
+test('enfaxSender — 로그인 값이 없는 화면은 로그아웃 단추로 알아챈다', async () => {
+  const r = await authStepSend({ loggedInBy: 'button', mainText: '보안로그인 설정' })
+  assert.match(r.result.detail, PASSED_LOGIN)
+})
+
 test('enfaxSender — 저장된 로그인으로 들어갔는데 바로 2차 인증이 떠도 기다린다', async () => {
   const r = await authStepSend({ start: 'auth' })
   assert.match(r.result.detail, PASSED_LOGIN)
@@ -627,7 +638,7 @@ test('enfaxSender — 저장된 로그인으로 들어갔는데 바로 2차 인�
 })
 
 test('enfaxSender — 안내 문구를 모르는 화면이어도 창을 닫지 않고 기다린다', async () => {
-  const r = await authStepSend({ authText: '계속하려면 진행해 주세요', authMs: 6500, loginTimeoutMs: 12000 })
+  const r = await authStepSend({ authPath: '/user/step2', authText: '계속하려면 진행해 주세요', authMs: 6500, loginTimeoutMs: 12000 })
   assert.match(r.result.detail, PASSED_LOGIN)
   assert.match(r.logged, /처음 보는 화면이 떠 있습니다\(\/user\/step2\)/)
 })
