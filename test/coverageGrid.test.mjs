@@ -692,8 +692,8 @@ test('질병수술비 20 + 부인과질병수술비 50 — 일반 질병수술�
   let row = 0
   ws.eachRow((r, n) => { if (r.getCell(4).value === '질병 수술비') row = n })
   assert.ok(row > 0)
-  assert.equal(ws.getCell(row, 1).value, '20')
-  assert.equal(ws.getCell(row, 5).value, '30')
+  assert.equal(ws.getCell(row, 1).value, 20)
+  assert.equal(ws.getCell(row, 5).value, 30)
 })
 
 test('이전(기존) 합계는 뇌졸중 → 뇌출혈로 적지 않는다 — 이후 합계는 그대로 롤업 (2026-12-28 오창연 지점장 피드백)', () => {
