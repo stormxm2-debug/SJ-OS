@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { faxSignatureMark } from '../../../src/shared/insurance/registrationFaxNote'
 
 /**
  * 동의서 팩스 접수 → (KB 승인 대기) → 고객등록 원패스 자동화 스케줄러.
@@ -39,7 +40,11 @@ export const KB_CONSENT_PENDING_PATTERNS: RegExp[] = [
   /승인\s*(?:완료|처리)\s*(?:후|뒤|전)/,
   /동의서?\s*(?:가|를|이)?\s*승인/,
   /승인\s*후\s*(?:에\s*)?(?:고객)?\s*등록/,
-  /동의서?\s*(?:접수|처리)\s*(?:대기|중)/
+  /동의서?\s*(?:접수|처리)\s*(?:대기|중)/,
+  // KB 저장 뒤 실제 안내(2026-12-28): "신용정보활용동의서(II)미동의자 입니다. 보험상품에 대한 구매 권유 불가능한 고객입니다."
+  // 팩스로 보낸 동의가 아직 KB 에 반영되지 않은 상태 — 저장되지 않으므로 나중에 다시 해도 된다.
+  /미\s*동의\s*(?:자|고객)/,
+  /구매\s*권유\s*(?:가\s*)?불가/
 ]
 
 /** 문구가 'KB 동의 승인 아직 전'을 뜻하는지. */
@@ -165,9 +170,28 @@ export function portalRetryMemo(input: { attempts: number; nextAt: Date | string
   return `[${tag}자동화] ${tag} 화면이 열리지 않아 다시 시도합니다 (재시도 ${input.attempts}회 · 다음 확인 ${formatHHmm(input.nextAt)})`
 }
 
-/** 제출 결과 미확인 메모 — 이미 등록됐을 수 있어 바로 다시 누르지 않게 안내한다. */
-export function autoRegisterUnconfirmedMemo(tag = 'KB'): string {
-  return `[${tag}자동화] 고객등록 결과 확인 필요 — 이미 등록됐을 수 있으니 ${tag} 화면에서 먼저 확인하고, 등록이 안 됐을 때만 [${tag} 승인됨 · 고객등록 진행]을 눌러 주세요`
+/** 어느 진행 요청으로 저장했는지 구분하는 값 — 자동 시도(요청 없음)는 '0', 수동 요청은 요청 시각을 바꾼 짧은 글자. */
+function registerRequestMark(requestedAt?: string | null): string {
+  return faxSignatureMark(requestedAt) || '0'
+}
+
+/**
+ * 제출 결과 미확인 메모 — 이미 등록됐을 수 있어 바로 다시 누르지 않게 안내한다.
+ * 끝의 확인번호로 다른 PC 도 같은 요청을 다시 저장하지 않는다(blocksRegisterResubmit).
+ */
+export function autoRegisterUnconfirmedMemo(tag = 'KB', requestedAt?: string | null): string {
+  return `[${tag}자동화] 고객등록 결과 확인 필요 — 이미 등록됐을 수 있으니 ${tag} 화면에서 먼저 확인하고, 등록이 안 됐을 때만 [${tag} 승인됨 · 고객등록 진행]을 눌러 주세요 (확인번호 ${registerRequestMark(requestedAt)})`
+}
+
+/**
+ * 이 메모 때문에 고객등록을 다시 저장하면 안 되는지 — 서버 메모를 보므로 재시작·다른 PC 에서도 같다.
+ * 메모가 남은 뒤 사람이 [승인됨 · 고객등록 진행]을 새로 누르면 확인번호가 달라져 풀린다.
+ */
+export function blocksRegisterResubmit(note: string | null | undefined, requestedAt?: string | null): boolean {
+  const raw = String(note ?? '').trim()
+  if (!/^\[[^\]]*자동화\] 고객등록 결과 확인 필요/.test(raw)) return false
+  const mark = /\(확인번호 ([0-9a-z]+)\)/.exec(raw)?.[1]
+  return !mark || mark === registerRequestMark(requestedAt)
 }
 
 /** 자동 재시도 종료 메모 — `[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능` */

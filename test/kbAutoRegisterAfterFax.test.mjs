@@ -35,6 +35,7 @@ const bundled = await build({
       export * from './workers/kb-automation/src/kbFlow.ts'
       export * from './workers/kb-automation/src/kbRunner.ts'
       export * from './workers/kb-automation/src/logger.ts'
+      export { createSjClient } from './workers/kb-automation/src/sjClient.ts'
       export { parseCliArgs, processRegistration, runOnce, handleAutoRegisterRow } from './workers/kb-automation/src/index.ts'
       export { REGISTRATION_CONSENT_SLOTS } from './src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts'
     `,
@@ -91,6 +92,8 @@ const {
   autoRegisterOtpRetryMemo,
   portalRetryMemo,
   autoRegisterUnconfirmedMemo,
+  blocksRegisterResubmit,
+  createSjClient,
   classifySubmitMessage,
   formatHHmm,
   isConsentPendingMessage,
@@ -1203,6 +1206,105 @@ test('저장 확인 질문 뒤에 승인 전 거절이 떠도, 완료 표시(suc
   const withWait = await runWithBoxes(['동의서 승인 후 고객등록이 가능합니다.'], { successWait: '#doneMsg' })
   assert.equal(withWait.calls.markRegistrationDone.length, 0)
   assert.match(withWait.notes[0], /동의 승인 대기 중/)
+})
+
+// 2026-12-28 노트북 기록에 남은 실제 KB 안내 — 완료도 오류도 아닌 '동의가 아직 반영되지 않음'이다.
+const KB_NOT_CONSENTED = '신용정보활용동의서(II)미동의자 입니다. 보험상품에 대한 구매 권유 불가능한 고객입니다.'
+
+test('저장 뒤 "미동의자" 안내가 뜨면 완료·확인 필요가 아니라 승인 대기로 다시 본다 (팩스 재발송 없음)', async () => {
+  assert.equal(classifySubmitMessage(KB_NOT_CONSENTED), 'pending')
+  for (const text of ['동의하셨습니다', '고객정보 활용에 동의한 고객입니다', '등록 완료되었습니다.', '필수 항목을 입력해 주세요']) {
+    assert.equal(isConsentPendingMessage(text), false, text)
+  }
+  const r = await runWithBoxes([KB_NOT_CONSENTED], { runs: 2 })
+  assert.equal(r.calls.markRegistrationDone.length, 0)
+  assert.equal(r.notes.length, 2)
+  assert.match(r.notes[0], /동의 승인 대기 중 \(재시도 1회/)
+  assert.match(r.notes[1], /동의 승인 대기 중 \(재시도 2회/)
+  assert.equal(r.calls.sendConsentFaxSolapi.length, 0)
+})
+
+test('결과 확인 필요인 요청은 다른 PC 에서 켜도 다시 저장하지 않는다 — 사람이 새로 요청하면 한 번 진행한다', async () => {
+  const t0 = todayAt()
+  const db = { note: '', consent_faxed_at: t0.toISOString(), register_requested_at: null, kb_registered_at: null }
+  const client = {
+    from: () => {
+      const q = { select: () => q, eq: () => q, limit: async () => ({ data: [{ ...db }], error: null }) }
+      return q
+    }
+  }
+  const real = createSjClient({ client, dryRun: false, staffId: 'staff-1' })
+  let nowMs = t0.getTime() + 1000
+  let onSave = () => {}
+  const pc = async () => {
+    const w = await freshWorkDir('kb-two-pc-')
+    const fake = installFakeKbChrome({
+      visible: (sel) => sel !== '#submitConfirm',
+      onClick: (sel) => sel === '#submitBtn' && onSave()
+    })
+    const { sj } = createFakeSj({
+      regs: () => [baseReg({ consentFaxedAt: db.consent_faxed_at, registerRequestedAt: db.register_requested_at ?? undefined })],
+      lookup: (reg) => real.fetchPreConsent(reg, 'kb손해')
+    })
+    sj.markRegistrationNote = async (_id, note) => ((db.note = note), { ok: true })
+    const ctx = makeCtx({
+      cfg: kbWorkerCfg({ autoRegisterStatePath: w.statePath, downloadDir: w.downloadDir, outDir: w.outDir, logDir: w.logDir }),
+      sj,
+      targets: makeTargets({ ...KB_FULL_FLOW, submit: { click: '#submitBtn', confirm: '#submitConfirm', timeoutMs: 50 } }),
+      now: () => new Date(nowMs)
+    })
+    const held = new Map()
+    const seen = new Set()
+    return {
+      run: () => runOnce(ctx, seen, held),
+      saves: () => fake.clickLog.filter((s) => s === '#submitBtn').length,
+      launches: () => fake.launches.length
+    }
+  }
+  const notebook = await pc()
+  await notebook.run()
+  assert.equal(notebook.saves(), 1)
+  assert.equal(db.note, autoRegisterUnconfirmedMemo('KB'))
+  const memo = db.note
+
+  const home = await pc()
+  for (let i = 0; i < 3; i += 1) {
+    await home.run()
+    nowMs += 600_000
+  }
+  assert.equal(home.launches(), 0, '다른 PC 는 KB 에 접속하지도 않는다')
+  assert.equal(db.note, memo, '안내 메모를 덮어쓰지 않는다')
+
+  // 사람이 KB 에 없는 것을 보고 [KB 승인됨 · 고객등록 진행] — 저장하는 사이 또 눌러도 그 요청까지 막는다
+  db.register_requested_at = new Date(nowMs).toISOString()
+  const again = await pc()
+  await again.run()
+  assert.equal(again.saves(), 1, '새로 요청하면 진행한다')
+  assert.equal(db.note, autoRegisterUnconfirmedMemo('KB', db.register_requested_at))
+  assert.equal(await (await pc()).run(), 0)
+  assert.equal(blocksRegisterResubmit(db.note, db.register_requested_at), true)
+
+  // 자동 저장이 도는 사이에 진행 요청이 들어온 경우 — 결과를 보고 누른 것이 아니므로 함께 막는다
+  Object.assign(db, { note: '', register_requested_at: null })
+  onSave = () => (db.register_requested_at = new Date(nowMs + 5).toISOString())
+  const racing = await pc()
+  await racing.run()
+  onSave = () => {}
+  assert.equal(racing.saves(), 1)
+  const late = await pc()
+  await late.run()
+  assert.equal(late.saves(), 0)
+})
+
+test('재저장 막기 — 결과 확인 필요 메모만 막고, 다른 메모는 막지 않는다', () => {
+  const at = '2026-12-28T07:38:31.123456+00:00'
+  assert.equal(blocksRegisterResubmit(autoRegisterUnconfirmedMemo('KB', at), at), true)
+  assert.equal(blocksRegisterResubmit(autoRegisterUnconfirmedMemo('KB'), at), false, '메모 뒤에 새로 요청')
+  assert.equal(blocksRegisterResubmit(autoRegisterUnconfirmedMemo('KB'), null), true)
+  assert.equal(blocksRegisterResubmit('[KB자동화] 고객등록 결과 확인 필요 — 예전 메모', at), true, '확인번호 없는 예전 메모는 막는다')
+  for (const note of ['', null, '총무: 고객등록 결과 확인 필요', autoRegisterExhaustedMemo('KB'), autoRegisterPendingMemo({ attempts: 1, nextAt: new Date() })]) {
+    assert.equal(blocksRegisterResubmit(note, null), false, String(note))
+  }
 })
 
 test('완료 안내 문구가 뜨면 완료 표시(successWait) 설정이 없어도 완료로 처리한다', async () => {
