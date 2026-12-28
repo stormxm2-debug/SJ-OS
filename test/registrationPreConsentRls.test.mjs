@@ -69,7 +69,9 @@ test('KB 고객 서명 — 실제 SQL 엔진에서 저장·조회·삭제 권한
     await assert.rejects(() => insert(REG_A, { items: '{}' }), /check constraint/)
     await assert.rejects(() => insert(REG_A, { items: '{1,13}' }), /check constraint/)
     await insert(REG_A2, { items: '{1,2,3,4,5,6,7,8,9,10,11,12}' })
-    await db.query('delete from public.registration_pre_consents where registration_id = $1', [REG_A2])
+    // 담당자는 지울 수 없으므로(정책) 관리자 자리에서 비우고 돌아온다
+    await db.exec(`reset role; delete from public.registration_pre_consents where registration_id = '${REG_A2}'`)
+    await as(FC_A)
     await assert.rejects(() => insert(REG_A, { sig: 'https://example.invalid/x.png' }), /check constraint/)
     await assert.rejects(() => insert(REG_A, { name: '  ' }), /check constraint/)
     await insert(REG_A)
