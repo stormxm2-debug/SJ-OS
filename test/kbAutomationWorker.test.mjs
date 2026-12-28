@@ -2283,10 +2283,10 @@ test('enfaxSender 도우미 — 30자 제목 · 완료/실패 문구 구분 · �
   assert.match(res.detail, /PDF/)
   assert.equal(logger.lines.join('\n').includes('enfax-pw-secret'), false)
 
-  // 소스 불변식 — 확인 게이트(기본)가 켜져 있으면 #btnSendFax 클릭은 자동 모드 블록에만 있다
+  // 소스 불변식 — 확인 게이트(기본)가 켜져 있으면 [팩스발송] 클릭은 자동 모드 블록에만 있다
   const src = await readFile(resolve(root, 'workers/kb-automation/src/enfaxSender.ts'), 'utf8')
   const gateIdx = src.indexOf('if (cfg.confirmBeforeSend)')
-  const clickLocator = src.indexOf("page.locator('#btnSendFax')")
+  const clickLocator = src.indexOf('const sendBtn = page.locator(ENFAX_SEND_BUTTON)')
   const clickCall = src.indexOf('await sendBtn.click()')
   assert.ok(gateIdx >= 0 && clickLocator > gateIdx && clickCall > clickLocator, 'confirmBeforeSend 분기 뒤에만 [팩스보내기] 클릭이 있다')
   assert.match(src, /process\.once\('SIGINT'/, '사람 확인 대기 중 Ctrl+C 로 취소할 수 있다')

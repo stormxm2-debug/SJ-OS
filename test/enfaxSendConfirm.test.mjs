@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-// 엔팩스 '발송 완료' 판정 — [팩스보내기]를 누르지 않았는데 완료로 처리되면 저장된 고객 서명이 지워진다.
+// 엔팩스 '발송 완료' 판정 — [팩스발송]을 누르지 않았는데 완료로 처리되면 저장된 고객 서명이 지워진다.
 // 실제 엔팩스에는 접속하지 않고, 아래 가짜 크롬으로만 확인한다. 고객 정보 없음.
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dir = await mkdtemp(join(tmpdir(), 'sj-enfax-confirm-'))
@@ -46,7 +46,7 @@ const runs = new Map()
 globalThis.__sjFakeChrome = async (profileDir) => runs.get(profileDir).context
 
 /** 가짜 엔팩스 창 — user(창) 이 사람 역할을 한다. */
-function fakeEnfax({ staticText = '', user, onAutoClick }) {
+function fakeEnfax({ staticText = '', user, onAutoClick, onBoxOk }) {
   const on = {}
   const s = { url: SEND, closed: false, text: staticText, attached: false, bind: null }
   const win = {
@@ -58,26 +58,34 @@ function fakeEnfax({ staticText = '', user, onAutoClick }) {
       s.text = text
       on.domcontentloaded(page)
     },
+    box: (text) => (s.box = text),
+    done: () => (s.done = true),
     show: (text) => (s.text += `\n${text}`),
     close: () => (s.closed = true)
   }
   const locator = (sel) => ({
     first: () => locator(sel),
     locator: (x) => locator(x),
-    count: async () => (['#userId', '#subject', '#sendCallerSelectBox'].includes(sel) ? 0 : 1),
+    count: async () => (['#userId', '#subject', '#sendCallerSelectBox'].includes(sel) || (sel === '.faxSendComplete:visible' && !s.done) ? 0 : sel.includes('jconfirm') ? (s.box ? 1 : 0) : 1),
+    nth: () => locator(sel),
+    filter: () => locator(sel),
     isVisible: async () => sel !== '#userId',
     isChecked: async () => true,
     waitFor: async () => {},
     fill: async () => {},
     press: async () => {},
     click: async () => {
-      if (sel === '#btnSendFax') onAutoClick?.(win)
+      if (sel === '#faxSend') onAutoClick?.(win)
+      if (sel.includes('jconfirm')) {
+        s.box = ''
+        onBoxOk?.(win)
+      }
     },
     setInputFiles: async () => {
       s.attached = true
       if (user) setTimeout(() => void user(win), 1200)
     },
-    innerText: async () => (sel === '#receiverCount' ? '1' : sel === '#totalPage' ? (s.attached ? '3' : '0') : s.text)
+    innerText: async () => (sel.includes('jconfirm') ? s.box : sel === '#receiverCount' ? '1' : sel === '#totalPage' ? (s.attached ? '3' : '0') : s.text)
   })
   const page = {
     on: (name, fn) => (on[name] = fn),
@@ -239,6 +247,27 @@ test('눌렀지만 확인하지 못하면 완료도 실패도 아닌 "확인 필
   }
   assert.equal(broke.ok, false)
   assert.equal(broke.unconfirmed, undefined, '알림으로 막힌 뒤 떠났으면 보내지 않은 것')
+})
+
+// 2026-12-29 실제 사례: 숨어 있는 다른 단추를 누르려다 멈춰 팩스가 나가지 않았다. 엔팩스는 확인창을 화면 안에 띄운다.
+test('자동 발송 — 발송 확인창에서만 [확인]을 한 번 누르고, 완료 화면이 나와야 완료', async () => {
+  const ASK = '발송문서 : 3장 사용금액: 120원 씨앗: 0톨 발송 하시겠습니까?'
+  const oks = [0, 0, 0, 0]
+  const auto = { confirmBeforeSend: false }
+  const [done, silent, seed, odd] = await Promise.all([
+    send({ onAutoClick: (w) => w.box(ASK), onBoxOk: (w) => { oks[0] += 1; w.done() } }, auto),
+    send({ onAutoClick: (w) => w.box(ASK), onBoxOk: (w) => { oks[1] += 1; w.box(ASK) } }, auto),
+    send({ onAutoClick: (w) => w.box('씨앗이 부족합니다. 충전 후 이용해 주세요.'), onBoxOk: () => (oks[2] += 1) }, auto),
+    send({ onAutoClick: (w) => w.box('예약발송만 가능합니다. 예약하시겠습니까?'), onBoxOk: () => (oks[3] += 1) }, auto)
+  ])
+  assert.equal(done.ok, true, done.detail)
+  assert.equal(silent.unconfirmed, true, silent.detail)
+  for (const r of [seed, odd]) {
+    assert.equal(r.ok, false)
+    assert.equal(r.unconfirmed, undefined, r.detail)
+    assert.match(r.detail, /보내지 않았습니다/)
+  }
+  assert.deepEqual(oks, [1, 1, 0, 0])
 })
 
 test('faxGate — 확인 필요 표시를 그대로 넘긴다', async () => {

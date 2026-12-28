@@ -128,7 +128,7 @@ test('이 PC 기록 — 재시작해도 남고, 개인정보 없이 ID·확인�
 // ── 가짜 엔팩스·KB 화면 ─────────────────────────────────────────────────────
 
 const SEND = 'https://www.enfax.com/fax/view/send'
-/** onSendClick(win) — [팩스보내기]를 누르면 벌어지는 일. user(win) — 사람이 하는 일(확인 모드). */
+/** onSendClick(win) — [팩스발송]을 누르면 벌어지는 일. user(win) — 사람이 하는 일(확인 모드). */
 function fakeEnfax({ onSendClick, user, log }) {
   const on = {}
   const s = { url: SEND, closed: false, text: '', attached: false, bind: null }
@@ -145,15 +145,15 @@ function fakeEnfax({ onSendClick, user, log }) {
   const locator = (sel) => ({
     first: () => locator(sel),
     locator: (x) => locator(x),
-    count: async () => (['#userId', '#subject', '#sendCallerSelectBox'].includes(sel) ? 0 : 1),
+    count: async () => (['#userId', '#subject', '#sendCallerSelectBox', '.faxSendComplete:visible'].includes(sel) || sel.includes('jconfirm') ? 0 : 1),
     isVisible: async () => sel !== '#userId',
     isChecked: async () => true,
     waitFor: async () => {},
     fill: async () => {},
     press: async () => {},
     click: async () => {
-      if (sel !== '#btnSendFax') return
-      log?.push('팩스보내기')
+      if (sel !== '#faxSend') return
+      log?.push('팩스발송')
       s.bind({}, 'send')
       onSendClick?.(win)
     },
@@ -196,7 +196,7 @@ test('자동 발송 — 누르기 전에 기록하고, 기록을 못 남기면 �
   const log = []
   const ok = await send({ log, onSendClick: (w) => w.alert(DONE) }, { onSending: async () => (log.push('기록'), true) })
   assert.equal(ok.ok, true, ok.detail)
-  assert.deepEqual(log, ['기록', '팩스보내기'], '기록이 먼저 · 한 번만')
+  assert.deepEqual(log, ['기록', '팩스발송'], '기록이 먼저 · 한 번만')
 
   for (const onSending of [async () => false, async () => { throw new Error('끊김') }]) {
     const clicks = []
@@ -520,7 +520,7 @@ test('앱 — 다시 보내기 저장 실패는 성공으로 알리지 않는다
   assert.equal((await m.requestConsentFaxResend({ ...input, signedAt: '' })).ok, false)
 
   assert.equal(m.enfaxStatusDisplay('failed', '로그인 실패').label, '발송 실패')
-  const un = m.enfaxStatusDisplay('failed', '[팩스보내기]를 눌렀지만 발송 완료를 확인하지 못했습니다. 다시 보내기 전에 …')
+  const un = m.enfaxStatusDisplay('failed', '[팩스발송]을 눌렀지만 발송 완료를 확인하지 못했습니다. 다시 보내기 전에 …')
   assert.equal(un.label, '발송 확인 필요')
   assert.doesNotMatch(un.hint, /다시 보내 주세요/)
 
