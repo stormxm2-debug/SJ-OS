@@ -10,9 +10,9 @@ import { listPolicies, policyUrl, type PolicyDoc } from '@renderer/services/comm
  */
 type NoticeGroup = { label: string; chips: string[]; tone: 'amber' | 'sky' | 'rose' }
 const CHIP_TONE: Record<NoticeGroup['tone'], string> = {
-  amber: 'border-amber-200 bg-amber-50 text-[#b0821f]',
-  sky: 'border-sky-200 bg-sky-50 text-sky-700',
-  rose: 'border-rose-200 bg-rose-50 text-rose-700'
+  amber: 'border-transparent bg-[#fef3c7] text-[#92400e]',
+  sky: 'border-transparent bg-[#e0f2fe] text-[#075985]',
+  rose: 'border-transparent bg-[#ffe4e6] text-[#be123c]'
 }
 
 function parseNotice(summary: string): { start?: string; groups: NoticeGroup[] } {
@@ -36,9 +36,9 @@ function parseNotice(summary: string): { start?: string; groups: NoticeGroup[] }
 
 function MetaPill({ label, value }: { label: string; value: string }): JSX.Element {
   return (
-    <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10.5px]">
-      <span className="font-semibold text-slate-500">{label}</span>
-      <span className="font-bold text-slate-100">{value}</span>
+    <span className="inline-flex items-center gap-1 rounded-lg bg-white px-2 py-1 text-[13px]">
+      <span className="text-[#475569]">{label}</span>
+      <span className="font-medium text-[#0e1e3a]">{value}</span>
     </span>
   )
 }
@@ -50,26 +50,26 @@ function PolicyBlock({ p }: { p: PolicyDoc }): JSX.Element {
     if (url) window.open(url, '_blank', 'noopener,noreferrer')
   }
   return (
-    <div className="rounded-xl border border-slate-200 bg-slate-950 p-2.5">
+    <div className="rounded-xl bg-[#f5f8fd] p-3.5">
       <div className="flex items-start gap-2">
-        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600">
+        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center text-[#64748b]">
           <FileText className="h-4 w-4" />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate text-[13px] font-bold text-slate-100">{p.insurer || '증권'}</span>
-            <span className={['rounded-full px-1.5 py-0.5 text-[9.5px] font-bold', p.policyKind === 'ours' ? 'bg-indigo-50 text-indigo-700' : 'bg-[#f1f5f9] text-[#475569]'].join(' ')}>
+            <span className="truncate text-[15px] font-bold text-[#0e1e3a]">{p.insurer || '증권'}</span>
+            <span className={['rounded-full px-2 py-0.5 text-[13px] font-medium', p.policyKind === 'ours' ? 'bg-indigo-50 text-indigo-700' : 'bg-[#e2e8f0] text-[#334155]'].join(' ')}>
               {p.policyKind === 'ours' ? '자사' : '기존'}
             </span>
           </div>
-          {p.product ? <div className="truncate text-[11px] text-slate-500">{p.product}</div> : null}
+          {p.product ? <div className="break-keep text-[13px] text-[#475569]">{p.product}</div> : null}
         </div>
         <button
           type="button"
           onClick={() => void open()}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0e1e3a] px-2.5 py-1.5 text-[11px] font-bold text-white hover:opacity-90"
+          className="inline-flex shrink-0 items-center gap-1 px-3 py-2 text-[13px] rounded-xl bg-[#2272eb] font-bold text-white transition hover:bg-[#1b64da]"
         >
-          <ExternalLink className="h-3 w-3" /> 열기
+          <ExternalLink className="h-3.5 w-3.5" /> 열기
         </button>
       </div>
 
@@ -82,23 +82,23 @@ function PolicyBlock({ p }: { p: PolicyDoc }): JSX.Element {
       </div>
 
       {notice ? (
-        <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2">
-          <div className="mb-1 flex items-center gap-1 text-[10.5px] font-bold text-[#b0821f]">
+        <div className="mt-3 rounded-lg bg-white p-3">
+          <div className="mb-2 flex items-center gap-1 text-[13px] font-bold text-[#0e1e3a]">
             <ShieldCheck className="h-3.5 w-3.5" /> 알릴의무
           </div>
           <div className="space-y-1.5">
             {notice.start ? (
-              <div className="flex items-center gap-1.5 text-[12px]">
-                <span className="w-12 shrink-0 text-[10.5px] font-bold text-slate-500">보장개시</span>
-                <span className="font-semibold text-slate-100">{notice.start}</span>
+              <div className="flex items-center gap-1.5 text-[13px]">
+                <span className="w-14 shrink-0 text-[13px] text-[#475569]">보장개시</span>
+                <span className="font-medium text-[#0e1e3a]">{notice.start}</span>
               </div>
             ) : null}
             {notice.groups.map((g) => (
               <div key={g.label} className="flex items-start gap-1.5">
-                <span className="mt-0.5 w-12 shrink-0 text-[10.5px] font-bold text-slate-500">{g.label}</span>
+                <span className="mt-0.5 w-14 shrink-0 text-[13px] text-[#475569]">{g.label}</span>
                 <div className="flex min-w-0 flex-1 flex-wrap gap-1">
                   {g.chips.map((c, i) => (
-                    <span key={`${g.label}-${i}`} className={['rounded-md border px-1.5 py-0.5 text-[11px] font-medium', CHIP_TONE[g.tone]].join(' ')}>
+                    <span key={`${g.label}-${i}`} className={['rounded-md border px-2 py-0.5 text-[13px] font-medium', CHIP_TONE[g.tone]].join(' ')}>
                       {c}
                     </span>
                   ))}
@@ -127,15 +127,15 @@ export default function CustomerPolicies({ customerId }: { customerId: string })
 
   return (
     <div className="mt-3">
-      <div className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
-        <FolderOpen className="h-3 w-3" /> 증권 {items ? `${items.length}건` : ''}
+      <div className="mb-1.5 flex items-center gap-1 text-[13px] text-[#475569]">
+        <FolderOpen className="h-4 w-4" /> 증권 {items ? `${items.length}건` : ''}
       </div>
       {items === null ? (
-        <div className="flex items-center gap-2 py-2 text-[12px] text-slate-500">
+        <div className="flex items-center gap-2 py-2 text-[15px] text-[#475569]">
           <Loader2 className="h-3.5 w-3.5 animate-spin" /> 불러오는 중…
         </div>
       ) : items.length === 0 ? (
-        <p className="text-[12px] text-slate-500">등록된 증권이 없습니다. (총무가 올리면 여기에 표시됩니다.)</p>
+        <p className="text-[15px] text-[#475569]">등록된 증권이 없습니다. (총무가 올리면 여기에 표시됩니다.)</p>
       ) : (
         <div className="space-y-2">
           {items.map((p) => (

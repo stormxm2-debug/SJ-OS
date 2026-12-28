@@ -681,42 +681,41 @@ export default function SupabaseCustomerManager(): JSX.Element {
       <div className="min-w-0 max-w-full rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <Users className="h-5 w-5 shrink-0 text-indigo-600" />
-            <h2 className="text-[19px] font-extrabold text-[#0e1e3a]">고객관리</h2>
-            <span className="text-[16px] font-extrabold text-[#2272eb]">{scoped.length}명</span>
+                        <h2 className="text-[20px] font-extrabold text-[#0e1e3a]">고객관리</h2>
+            <span className="text-[17px] font-bold text-[#1b64da]">{scoped.length}명</span>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => void load()}
               aria-label="새로고침"
-              className="shrink-0 rounded-lg border border-slate-800 bg-white p-2 text-slate-400 transition hover:text-slate-200"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#e2e8f0] bg-white text-[#475569] transition hover:bg-[#f1f5f9]"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className="h-4 w-4" />
             </button>
             <button
               type="button"
               onClick={() => (showForm ? setShowForm(false) : openCreate())}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:brightness-110"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap h-11 px-4 text-[15px] rounded-xl bg-[#2272eb] font-bold text-white transition hover:bg-[#1b64da]"
             >
-              {showForm ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {showForm ? '닫기' : '고객 등록'}
+              {showForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />} {showForm ? '닫기' : '고객 등록'}
             </button>
           </div>
         </div>
         {error ? (
-          <div className="mt-3 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
+          <div className="mt-3 flex items-start gap-2 rounded-xl bg-[#ffe4e6] px-3 py-2.5 text-[13px] text-[#be123c]">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {error}
           </div>
         ) : null}
         {/* 대표/관리자/팀장: 내 고객 ↔ 직원 고객 분리 (섞이지 않게) */}
         {elevated ? (
-          <div className="mt-3 flex overflow-hidden rounded-xl border border-slate-800">
+          <div className="mt-3 flex gap-1 rounded-xl bg-[#f1f5f9] p-1">
             <button
               type="button"
               onClick={() => setScope('mine')}
               className={[
-                'flex-1 px-3 py-2 text-xs font-bold transition',
-                scope === 'mine' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'
+                'flex-1 rounded-lg px-3 py-2.5 text-[15px] font-bold transition',
+                scope === 'mine' ? 'bg-[#2272eb] text-white' : 'text-[#475569] hover:text-[#0e1e3a]'
               ].join(' ')}
             >
               내 고객 {mineList.length}
@@ -725,21 +724,21 @@ export default function SupabaseCustomerManager(): JSX.Element {
               type="button"
               onClick={() => setScope('staff')}
               className={[
-                'flex-1 px-3 py-2 text-xs font-bold transition',
-                scope === 'staff' ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-white text-slate-500'
+                'flex-1 rounded-lg px-3 py-2.5 text-[15px] font-bold transition',
+                scope === 'staff' ? 'bg-[#2272eb] text-white' : 'text-[#475569] hover:text-[#0e1e3a]'
               ].join(' ')}
             >
               직원 고객 {staffList.length}
             </button>
           </div>
         ) : null}
-        <div className="mt-3 flex min-w-0 items-center gap-2 rounded-xl border border-slate-800 bg-white px-3">
+        <div className="mt-3 flex min-w-0 items-center gap-2 rounded-xl border border-[#cbd5e1] bg-white px-3 focus-within:border-[#2272eb]">
           <Search className="h-4 w-4 shrink-0 text-slate-500" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="이름 · 연락처 · 주소 검색"
-            className="min-w-0 w-full py-2.5 text-sm text-slate-100 focus:outline-none"
+            className="min-w-0 w-full py-3 text-[16px] text-[#0e1e3a] placeholder:text-[#64748b] focus:outline-none"
           />
         </div>
       </div>
@@ -749,19 +748,19 @@ export default function SupabaseCustomerManager(): JSX.Element {
 
       {/* 등록/수정 폼 */}
       {showForm ? (
-        <div ref={formRef} className="scroll-mt-4 rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm">
-          <div className="mb-3 text-sm font-bold text-slate-100">
+        <div ref={formRef} className="scroll-mt-4 break-keep rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] [overflow-wrap:anywhere] sm:p-5">
+          <div className="mb-4 text-[20px] font-extrabold text-[#0e1e3a]">
             {form.editingId ? '고객 정보 수정' : form.joinHouseholdId ? '가족 등록 (기존 세대)' : '새 고객 등록'}
           </div>
 
           {/* 담당 FC 지정 — 총무/관리자/팀장이 특정 FC 고객으로 등록할 때. 비우면 본인 소유. */}
           {elevated && !form.editingId && !form.joinHouseholdId ? (
-            <div className="mb-3 rounded-xl border border-[#c6982f]/40 bg-[#fdf7ea] p-3">
-              <div className="mb-1 text-[12px] font-bold text-[#8a6a1e]">담당 FC 지정</div>
+            <div className="mb-5 rounded-xl bg-[#f5f8fd] p-4">
+              <div className="mb-1.5 text-[15px] font-bold text-[#0e1e3a]">담당 FC 지정</div>
               <select
                 value={form.ownerStaffId ?? ''}
                 onChange={(e) => setForm((f) => ({ ...f, ownerStaffId: e.target.value || undefined }))}
-                className="w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-sm font-semibold text-[#0e1e3a] focus:outline-none"
+                className="w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[16px] text-[#0e1e3a] focus:border-[#2272eb] focus:outline-none"
               >
                 <option value="">나(본인) 고객으로 등록</option>
                 {staffOptions
@@ -772,7 +771,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                     </option>
                   ))}
               </select>
-              <p className="mt-1 text-[11px] text-[#8a6a1e]">
+              <p className="mt-1.5 text-[13px] text-[#475569]">
                 {form.ownerStaffId
                   ? `선택한 FC의 고객으로 들어갑니다 (세대주·가족 모두).`
                   : `비워두면 내 개인 고객으로 등록됩니다. FC를 고르면 그 FC 고객이 됩니다.`}
@@ -788,7 +787,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                   value={form.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                   placeholder="고객 성함"
-                  className="w-full rounded-xl border border-slate-800 bg-white px-3 py-2.5 text-sm text-slate-100 focus:outline-none"
+                  className="w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[16px] text-[#0e1e3a] placeholder:text-[#64748b] focus:border-[#2272eb] focus:outline-none"
                 />
               </Field>
               <Field label="연락처">
@@ -799,11 +798,11 @@ export default function SupabaseCustomerManager(): JSX.Element {
               <div className="flex flex-wrap items-center gap-2">
                 <RrnSegments value={form.rrn} onChange={(v) => setForm((f) => ({ ...f, rrn: v }))} />
                 {rrnInfo ? (
-                  <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-700">
+                  <span className="rounded-full bg-[#d1fae5] px-3 py-1.5 text-[13px] font-medium text-[#065f46]">
                     만 {rrnInfo.age}세 · {rrnInfo.gender} · {rrnInfo.birthDate.replace(/-/g, '.')} 자동계산
                   </span>
                 ) : form.rrn.trim() ? (
-                  <span className="text-[11px] text-slate-500">13자리 입력 시 나이·성별 자동 계산</span>
+                  <span className="text-[13px] text-[#475569]">13자리 입력 시 나이·성별 자동 계산</span>
                 ) : null}
               </div>
             </Field>
@@ -819,8 +818,8 @@ export default function SupabaseCustomerManager(): JSX.Element {
                     type="button"
                     onClick={() => setForm((f) => ({ ...f, source: s }))}
                     className={[
-                      'rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition',
-                      form.source === s ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400' : 'border border-slate-800 bg-white text-slate-400 hover:text-slate-200'
+                      'rounded-full border px-4 py-2 text-[15px] font-medium transition',
+                      form.source === s ? 'border-[#2272eb] bg-[#2272eb] text-white' : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#2272eb]'
                     ].join(' ')}
                   >
                     {s}
@@ -830,7 +829,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                   <select
                     value={form.relation}
                     onChange={(e) => setForm((f) => ({ ...f, relation: e.target.value }))}
-                    className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12px] text-slate-200 focus:outline-none"
+                    className="rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[16px] text-[#0e1e3a] focus:border-[#2272eb] focus:outline-none"
                   >
                     {RELATION_OPTIONS.map((r) => (
                       <option key={r} value={r}>
@@ -854,21 +853,21 @@ export default function SupabaseCustomerManager(): JSX.Element {
           {/* 3) 주소 */}
           <FormSection icon={MapPin} title="주소">
             <div>
-              <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-white px-3">
+              <div className="flex items-center gap-2 rounded-xl border border-[#cbd5e1] bg-white px-3 focus-within:border-[#2272eb]">
                 <MapPin className="h-4 w-4 shrink-0 text-slate-500" />
                 <input
                   value={form.address}
                   onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
                   placeholder="서울 강남구 테헤란로 152, 101동 1001호"
-                  className="w-full py-2.5 text-sm text-slate-100 focus:outline-none"
+                  className="w-full py-2.5 text-[16px] text-[#0e1e3a] placeholder:text-[#64748b] focus:outline-none"
                 />
               </div>
               {form.joinHouseholdId ? (
-                <p className="mt-1 text-[11px] text-slate-500">비우면 세대주 주소가 자동으로 들어갑니다.</p>
+                <p className="mt-1.5 text-[13px] text-[#475569]">비우면 세대주 주소가 자동으로 들어갑니다.</p>
               ) : null}
               {form.address.trim() ? (
                 <div className="mt-1.5">
-                  <MapNavButtons location={form.address.trim()} />
+                  <MapNavButtons location={form.address.trim()} large />
                 </div>
               ) : null}
             </div>
@@ -877,42 +876,42 @@ export default function SupabaseCustomerManager(): JSX.Element {
           {/* 4) 보험 심사 참고 — 직업·키/몸무게·병력 */}
           <FormSection icon={HeartPulse} title="보험 심사 참고">
             <Field label="직업">
-              <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-white px-3">
+              <div className="flex items-center gap-2 rounded-xl border border-[#cbd5e1] bg-white px-3 focus-within:border-[#2272eb]">
                 <Briefcase className="h-4 w-4 shrink-0 text-slate-500" />
                 <input
                   value={form.job}
                   onChange={(e) => setForm((f) => ({ ...f, job: e.target.value }))}
                   placeholder="예: 사무직 / 건설현장 작업 / 택시운전"
-                  className="w-full py-2.5 text-sm text-slate-100 focus:outline-none"
+                  className="w-full py-2.5 text-[16px] text-[#0e1e3a] placeholder:text-[#64748b] focus:outline-none"
                 />
               </div>
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="mt-1.5 text-[13px] text-[#475569]">
                 직업만 적어 주세요. 직업급수(상해위험등급)는 보험사 직업급수표에 맞춰 자동으로 분류됩니다.
               </p>
             </Field>
             <Field label="키 · 몸무게">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-white px-3">
+                <div className="flex items-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-3 focus-within:border-[#2272eb]">
                   <input
                     value={form.heightCm}
                     onChange={(e) => setForm((f) => ({ ...f, heightCm: e.target.value.replace(/[^0-9.]/g, '') }))}
                     inputMode="decimal"
                     placeholder="176"
-                    className="w-14 py-2.5 text-right text-sm tabular-nums text-slate-100 focus:outline-none"
+                    className="w-14 py-2.5 text-right text-[16px] tabular-nums text-[#0e1e3a] placeholder:text-[#64748b] focus:outline-none"
                   />
-                  <span className="text-[11px] text-slate-500">cm</span>
+                  <span className="text-[13px] text-[#475569]">cm</span>
                 </div>
-                <div className="flex items-center gap-1 rounded-xl border border-slate-800 bg-white px-3">
+                <div className="flex items-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-3 focus-within:border-[#2272eb]">
                   <input
                     value={form.weightKg}
                     onChange={(e) => setForm((f) => ({ ...f, weightKg: e.target.value.replace(/[^0-9.]/g, '') }))}
                     inputMode="decimal"
                     placeholder="74"
-                    className="w-14 py-2.5 text-right text-sm tabular-nums text-slate-100 focus:outline-none"
+                    className="w-14 py-2.5 text-right text-[16px] tabular-nums text-[#0e1e3a] placeholder:text-[#64748b] focus:outline-none"
                   />
-                  <span className="text-[11px] text-slate-500">kg</span>
+                  <span className="text-[13px] text-[#475569]">kg</span>
                 </div>
-                {bmi ? <span className="rounded-full bg-slate-950 px-2.5 py-1 text-[11px] font-semibold text-slate-300">BMI {bmi}</span> : null}
+                {bmi ? <span className="rounded-full bg-[#f1f5f9] px-3 py-1.5 text-[13px] font-medium text-[#334155]">BMI {bmi}</span> : null}
               </div>
             </Field>
             <Field label="병력">
@@ -920,7 +919,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                 value={form.medicalHistory}
                 onChange={(e) => setForm((f) => ({ ...f, medicalHistory: e.target.value }))}
                 placeholder="예: 2023 고혈압 약 복용 중 · 2021 맹장 수술 · 흡연 X"
-                className="h-20 w-full rounded-xl border border-slate-800 bg-white px-3 py-2 text-[13px] leading-6 text-slate-100 focus:outline-none"
+                className="h-24 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[16px] leading-6 text-[#0e1e3a] placeholder:text-[#64748b] focus:border-[#2272eb] focus:outline-none"
               />
             </Field>
           </FormSection>
@@ -929,7 +928,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
           <CustomerUnderwritingHint medicalHistory={form.medicalHistory} />
 
           {/* 병력 → 건강체 vs 간편(3.x.5) 자동 분류 (AI 설계매니저 PR 1) */}
-          <div className="mb-3">
+          <div className="mb-5">
             <HealthClassClassifierCard
               variant="compact"
               disclosure={customerDisclosure?.report ?? null}
@@ -943,7 +942,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
           </div>
 
           {/* 첨부 — 클릭 선택 + 파일 드래그&드롭 */}
-          <div className="mb-3">
+          <div className="mb-5">
             <FileDropZone
               accept="image/*,application/pdf,audio/*,.m4a,.mp3,.wav,.aac,.amr,.ogg,.3gp"
               disabled={uploading}
@@ -957,16 +956,16 @@ export default function SupabaseCustomerManager(): JSX.Element {
                   return (
                     <span key={a.path} className="group relative">
                       {a.kind === 'image' && url ? (
-                        <img src={url} alt={a.name} className="h-14 w-14 rounded-lg border border-slate-800 object-cover" />
+                        <img src={url} alt={a.name} className="h-16 w-16 rounded-xl border border-[#e2e8f0] object-cover" />
                       ) : (
                         <a
                           href={url}
                           target="_blank"
                           rel="noreferrer"
-                          className="flex h-14 w-14 flex-col items-center justify-center rounded-lg border border-slate-800 bg-slate-950 text-slate-400"
+                          className="flex h-16 w-16 flex-col items-center justify-center rounded-xl bg-[#f1f5f9] text-[#475569]"
                         >
                           {a.kind === 'pdf' ? <FileText className="h-5 w-5" /> : <ImageIcon className="h-5 w-5" />}
-                          <span className="mt-0.5 max-w-[52px] truncate text-[8px]">{a.name}</span>
+                          <span className="mt-0.5 max-w-[56px] truncate text-[13px]">{a.name}</span>
                         </a>
                       )}
                       <button
@@ -985,7 +984,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                     type="button"
                     onClick={() => fileRef.current?.click()}
                     disabled={uploading}
-                    className="flex h-14 w-14 items-center justify-center rounded-lg border border-dashed border-slate-700 text-slate-500 transition hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50"
+                    className="flex h-16 w-16 items-center justify-center rounded-xl border border-dashed border-[#94a3b8] text-[#475569] transition hover:border-[#2272eb] hover:text-[#1b64da] disabled:opacity-50"
                   >
                     {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                   </button>
@@ -995,10 +994,10 @@ export default function SupabaseCustomerManager(): JSX.Element {
                     <button
                       type="button"
                       onClick={stopRecording}
-                      className="flex h-14 min-w-14 animate-pulse flex-col items-center justify-center gap-0.5 rounded-lg bg-rose-500 px-1.5 text-white"
+                      className="flex h-16 min-w-16 animate-pulse flex-col items-center justify-center gap-0.5 rounded-xl bg-[#be123c] px-1.5 text-white"
                     >
                       <Square className="h-4 w-4 fill-current" />
-                      <span className="text-[9px] font-bold tabular-nums">
+                      <span className="text-[13px] font-bold tabular-nums">
                         {Math.floor(recSec / 60)}:{String(recSec % 60).padStart(2, '0')}
                       </span>
                     </button>
@@ -1008,14 +1007,14 @@ export default function SupabaseCustomerManager(): JSX.Element {
                       onClick={() => void startRecording()}
                       disabled={uploading}
                       aria-label="음성 녹음"
-                      className="flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-slate-700 text-slate-500 transition hover:border-rose-400 hover:text-rose-500 disabled:opacity-50"
+                      className="flex h-16 w-16 flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed border-[#94a3b8] text-[#475569] transition hover:border-rose-400 hover:text-rose-500 disabled:opacity-50"
                     >
                       <Mic className="h-4 w-4" />
-                      <span className="text-[8px] font-semibold">녹음</span>
+                      <span className="text-[13px] font-medium">녹음</span>
                     </button>
                   )
                 ) : null}
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[13px] leading-5 text-[#475569]">
                   증권·신분증·검진결과·통화 녹음 등 (사진/PDF/음성) — 상담 녹취는 추후 민원 방지 증거가 됩니다
                 </span>
               </div>
@@ -1024,13 +1023,13 @@ export default function SupabaseCustomerManager(): JSX.Element {
                   {form.attachments.filter((a) => a.kind === 'audio').map((a) => {
                     const url = attachUrls.get(a.path)
                     return (
-                      <div key={a.path} className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-1.5">
-                        <Mic className="h-4 w-4 shrink-0 text-[#b0821f]" />
+                      <div key={a.path} className="flex items-center gap-2 rounded-xl bg-[#f5f8fd] px-3 py-2">
+                        <Mic className="h-4 w-4 shrink-0 text-[#64748b]" />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-baseline gap-x-2">
-                            <span className="truncate text-[11px] font-semibold text-slate-100">{a.name}</span>
+                            <span className="truncate text-[13px] font-bold text-[#0e1e3a]">{a.name}</span>
                             {a.uploadedAt ? (
-                              <span className="text-[10px] text-slate-500">{new Date(a.uploadedAt).toLocaleString('ko-KR')} 업로드</span>
+                              <span className="text-[13px] text-[#475569]">{new Date(a.uploadedAt).toLocaleString('ko-KR')} 업로드</span>
                             ) : null}
                           </div>
                           {url ? <audio controls preload="none" src={url} className="mt-1 h-8 w-full" /> : null}
@@ -1062,9 +1061,9 @@ export default function SupabaseCustomerManager(): JSX.Element {
 
           {/* 고객등록 (보험사) — 저장된 고객에서만, 추후 추가 요청도 여기서 */}
           {!form.joinHouseholdId ? (
-            <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
-              <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-slate-300">
-                <ShieldCheck className="h-4 w-4 text-indigo-600" /> 고객등록 — 등록할 보험사 체크
+            <div className="mb-5 border-t border-[#e2e8f0] pt-5">
+              <div className="mb-3 flex items-center gap-1.5 text-[15px] font-bold text-[#0e1e3a]">
+                <ShieldCheck className="h-4 w-4 text-[#64748b]" /> 고객등록 — 등록할 보험사 체크
               </div>
               <div className="mb-2 flex flex-wrap gap-1.5">
                 {REGISTRATION_INSURERS.map((ins) => {
@@ -1077,12 +1076,12 @@ export default function SupabaseCustomerManager(): JSX.Element {
                       disabled={done}
                       onClick={() => setRegPick((prev) => (picked ? prev.filter((x) => x !== ins) : [...prev, ins]))}
                       className={[
-                        'rounded-full px-3 py-1.5 text-[11px] font-semibold transition',
+                        'rounded-full border px-3.5 py-2 text-[13px] font-medium transition',
                         done
-                          ? 'cursor-default bg-emerald-50 text-emerald-600'
+                          ? 'cursor-default border-transparent bg-[#d1fae5] text-[#065f46]'
                           : picked
-                            ? 'bg-indigo-50 text-indigo-700 ring-2 ring-indigo-400'
-                            : 'border border-slate-800 bg-white text-slate-400 hover:text-slate-200'
+                            ? 'border-[#2272eb] bg-[#2272eb] text-white'
+                            : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#2272eb]'
                       ].join(' ')}
                     >
                       {done ? `${ins} ✓` : ins}
@@ -1096,11 +1095,11 @@ export default function SupabaseCustomerManager(): JSX.Element {
                   onChange={(e) => setRegOther(e.target.value)}
                   maxLength={30}
                   placeholder="보험사 이름을 입력하세요 (예: ○○손해보험)"
-                  className="mb-2 w-full rounded-lg border border-slate-700 bg-white px-2.5 py-1.5 text-[12px] text-slate-100 outline-none focus:border-indigo-400"
+                  className="mb-2 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[16px] text-[#0e1e3a] outline-none placeholder:text-[#64748b] focus:border-[#2272eb]"
                 />
               ) : null}
               {form.editingId ? null : (
-                <p className="mb-1 text-[11px] text-slate-500">
+                <p className="mb-1 text-[13px] text-[#475569]">
                   체크한 보험사는 고객 저장과 함께 총무에게 등록 요청됩니다{regPick.length > 0 ? ` (${regPick.length}개사)` : ''}.
                 </p>
               )}
@@ -1110,47 +1109,47 @@ export default function SupabaseCustomerManager(): JSX.Element {
                   type="button"
                   onClick={() => void submitRegistration()}
                   disabled={regBusy || regPick.length === 0}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-[12px] font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 text-[15px] rounded-xl bg-[#2272eb] font-bold text-white transition hover:bg-[#1b64da] disabled:opacity-50"
                 >
                   {regBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                   고객등록 요청{regPick.length > 0 ? ` (${regPick.length}개사)` : ''}
                 </button>
-                <span className="text-[11px] text-slate-500">관리자가 처리하면 알림으로 알려드립니다 · ✓ = 이미 등록됨</span>
+                <span className="text-[13px] text-[#475569]">관리자가 처리하면 알림으로 알려드립니다 · ✓ = 이미 등록됨</span>
               </div>
               ) : null}
               {regMsg ? (
-                <p className={['mt-1.5 text-[11px]', regMsg.ok ? 'text-emerald-600' : 'text-rose-600'].join(' ')}>{regMsg.text}</p>
+                <p className={['mt-1.5 text-[13px]', regMsg.ok ? 'text-[#065f46]' : 'text-[#be123c]'].join(' ')}>{regMsg.text}</p>
               ) : null}
             </div>
           ) : null}
 
           {/* 가족 추가 (신규 세대 등록 시) */}
           {!form.editingId && !form.joinHouseholdId ? (
-            <div className="mb-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
+            <div className="mb-5 border-t border-[#e2e8f0] pt-5">
               <div className="mb-2 flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-300">
-                  <UsersRound className="h-4 w-4 text-indigo-600" /> 가족 {form.family.length}명
+                <span className="flex items-center gap-1.5 text-[15px] font-bold text-[#0e1e3a]">
+                  <UsersRound className="h-4 w-4 text-[#64748b]" /> 가족 {form.family.length}명
                 </span>
                 <button
                   type="button"
                   onClick={() =>
                     setForm((f) => ({ ...f, family: [...f.family, { relation: '배우자', name: '', rrn: '', phone: '', address: '', job: '' }] }))
                   }
-                  className="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-white px-3 py-1.5 text-[11px] font-bold text-indigo-600 transition hover:bg-indigo-50"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#e8f3ff] px-3.5 py-2 text-[13px] font-bold text-[#1b64da] transition hover:bg-[#d6e9ff]"
                 >
-                  <Plus className="h-3 w-3" /> 가족 추가
+                  <Plus className="h-4 w-4" /> 가족 추가
                 </button>
               </div>
               {form.family.length === 0 ? (
-                <p className="text-[11px] text-slate-500">가족을 추가하면 각각 고객으로 저장되고, 카드에서 가족으로 묶여 보입니다. 주소를 비우면 위 주소를 따라갑니다.</p>
+                <p className="text-[13px] text-[#475569]">가족을 추가하면 각각 고객으로 저장되고, 카드에서 가족으로 묶여 보입니다. 주소를 비우면 위 주소를 따라갑니다.</p>
               ) : (
                 <div className="space-y-2">
                   {form.family.map((fam, i) => (
-                    <div key={i} className="grid grid-cols-1 gap-1.5 rounded-lg border border-slate-800 bg-white p-2 sm:grid-cols-[90px_1fr_1fr_1fr]">
+                    <div key={i} className="grid grid-cols-1 gap-2 rounded-xl bg-[#f5f8fd] p-3 sm:grid-cols-[90px_1fr_1fr_1fr]">
                       <select
                         value={fam.relation}
                         onChange={(e) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, relation: e.target.value } : x)) }))}
-                        className="rounded-lg border border-slate-800 bg-white px-1.5 py-1.5 text-[12px] text-slate-200 focus:outline-none"
+                        className="rounded-xl border border-[#cbd5e1] bg-white px-2 py-2 text-[16px] text-[#0e1e3a] focus:border-[#2272eb] focus:outline-none"
                       >
                         {RELATION_OPTIONS.map((r) => (
                           <option key={r} value={r}>
@@ -1162,7 +1161,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                         value={fam.name}
                         onChange={(e) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) }))}
                         placeholder="이름 *"
-                        className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12px] text-slate-100 focus:outline-none"
+                        className="min-w-0 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[16px] text-[#0e1e3a] placeholder:text-[#64748b] focus:border-[#2272eb] focus:outline-none"
                       />
                       <RrnSegments compact value={fam.rrn} onChange={(v) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, rrn: v } : x)) }))} />
                       <input
@@ -1170,25 +1169,25 @@ export default function SupabaseCustomerManager(): JSX.Element {
                         onChange={(e) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)) }))}
                         placeholder="연락처"
                         inputMode="tel"
-                        className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12px] text-slate-100 focus:outline-none"
+                        className="min-w-0 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[16px] text-[#0e1e3a] placeholder:text-[#64748b] focus:border-[#2272eb] focus:outline-none"
                       />
                       <input
                         value={fam.job}
                         onChange={(e) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, job: e.target.value } : x)) }))}
                         placeholder="직업 (예: 주부, 학생, 사무직)"
-                        className="sm:col-span-2 rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12px] text-slate-100 focus:outline-none"
+                        className="sm:col-span-2 min-w-0 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[16px] text-[#0e1e3a] placeholder:text-[#64748b] focus:border-[#2272eb] focus:outline-none"
                       />
                       <input
                         value={fam.address}
                         onChange={(e) => setForm((f) => ({ ...f, family: f.family.map((x, j) => (j === i ? { ...x, address: e.target.value } : x)) }))}
                         placeholder="주소 (비우면 위 주소)"
-                        className="rounded-lg border border-slate-800 bg-white px-2 py-1.5 text-[12px] text-slate-100 focus:outline-none"
+                        className="min-w-0 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[16px] text-[#0e1e3a] placeholder:text-[#64748b] focus:border-[#2272eb] focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => setForm((f) => ({ ...f, family: f.family.filter((_, j) => j !== i) }))}
                         aria-label="가족 삭제"
-                        className="justify-self-end rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                        className="flex h-10 w-10 items-center justify-center justify-self-end rounded-xl text-[#475569] transition hover:bg-[#ffe4e6] hover:text-[#be123c]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -1200,7 +1199,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
           ) : null}
 
           {formErrors.length > 0 ? (
-            <ul className="mb-2 space-y-0.5 text-[12px] text-rose-600">
+            <ul className="mb-3 space-y-0.5 text-[15px] text-[#be123c]">
               {formErrors.map((e) => (
                 <li key={e}>• {e}</li>
               ))}
@@ -1210,7 +1209,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
             type="button"
             onClick={() => void submit()}
             disabled={saving || uploading}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:brightness-110 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 px-6 py-3.5 text-[17px] sm:w-auto rounded-xl bg-[#2272eb] font-bold text-white transition hover:bg-[#1b64da] disabled:opacity-60"
           >
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             {form.editingId ? '수정 저장' : form.family.length > 0 ? `본인 + 가족 ${form.family.length}명 등록` : '고객 등록'}
@@ -1219,22 +1218,22 @@ export default function SupabaseCustomerManager(): JSX.Element {
       ) : null}
 
       {/* 고객 카드 (세대 묶음) */}
-      <div className="min-w-0 max-w-full rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5">
+      <div className="min-w-0 max-w-full break-keep rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] [overflow-wrap:anywhere] sm:p-5">
         {loading ? (
-          <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
+          <div className="flex items-center gap-2 py-8 text-[15px] text-[#475569]">
             <Loader2 className="h-4 w-4 animate-spin" /> 고객을 불러오는 중…
           </div>
         ) : households.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-700 py-8 text-center text-[12px] text-slate-500">
+          <div className="rounded-xl border border-dashed border-[#cbd5e1] py-8 text-center text-[15px] text-[#475569]">
             {query ? '검색 결과가 없습니다.' : '등록된 고객이 없습니다. 첫 고객을 등록해보세요.'}
           </div>
         ) : (
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2 rounded-xl bg-slate-950 px-3 py-2">
-              <label className="inline-flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-slate-300">
+          <div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pb-4">
+              <label className="inline-flex cursor-pointer items-center gap-2.5 text-[15px] font-bold text-[#0e1e3a]">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-rose-600"
+                  className="h-5 w-5 accent-[#2272eb]"
                   checked={allSelected}
                   onChange={() => setSelected(allSelected ? new Set() : new Set(visibleIds))}
                 />
@@ -1242,11 +1241,12 @@ export default function SupabaseCustomerManager(): JSX.Element {
               </label>
               {selectedVisible.length > 0 ? (
                 <>
-                  <span className="text-[12px] font-bold text-rose-600">{selectedVisible.length}명 선택됨</span>
+                  <span className="text-[15px] font-bold text-[#1b64da]">{selectedVisible.length}명 선택됨</span>
+                  <span aria-hidden className="h-0 basis-full sm:hidden" />
                   <button
                     type="button"
                     onClick={() => setSelected(new Set())}
-                    className="rounded-lg border border-slate-800 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-400 hover:text-slate-200"
+                    className="rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] font-medium text-[#334155] hover:bg-[#f1f5f9]"
                   >
                     선택 해제
                   </button>
@@ -1254,54 +1254,55 @@ export default function SupabaseCustomerManager(): JSX.Element {
                     type="button"
                     disabled={bulkBusy}
                     onClick={() => void removeSelected(selectedVisible)}
-                    className="ml-auto inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-[12px] font-bold text-white transition hover:bg-rose-700 disabled:opacity-60"
+                    className="ml-auto inline-flex items-center gap-1 rounded-xl bg-[#be123c] px-3.5 py-2 text-[13px] font-bold text-white transition hover:bg-[#9f1239] disabled:opacity-60"
                   >
                     {bulkBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                     선택 {selectedVisible.length}명 삭제
                   </button>
                 </>
               ) : (
-                <span className="text-[11px] text-slate-500">체크한 고객을 한 번에 삭제할 수 있어요</span>
+                <span className="text-[13px] text-[#475569]">체크한 고객을 한 번에 삭제할 수 있어요</span>
               )}
             </div>
             {shownHouseholds.map(({ head, members }) => {
               const info = parseRrn(head.rrn)
               const bmiVal = bmiOf(head.heightCm, head.weightKg)
               return (
-                <div key={head.id} className="min-w-0 max-w-full rounded-2xl border border-[#e2e8f0] bg-white p-3.5 text-[#0e1e3a]">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <div key={head.id} className="min-w-0 max-w-full border-t border-[#e2e8f0] py-4 text-[#0e1e3a] sm:py-3">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:gap-y-2">
                     <input
                       type="checkbox"
                       aria-label={`${head.name} 선택`}
-                      className="h-4 w-4 shrink-0 cursor-pointer accent-rose-600"
+                      className="h-5 w-5 shrink-0 cursor-pointer accent-[#2272eb]"
                       checked={selected.has(head.id)}
                       onChange={() => toggleSelect(head.id)}
                     />
                     <button type="button" onClick={() => setDetail(head)} className="flex min-w-0 items-center gap-1.5 text-left">
-                      <UserRound className="h-4 w-4 text-slate-500" />
-                      <span className="text-[17px] font-extrabold text-[#0e1e3a] hover:text-[#2272eb]">{head.name}</span>
+                      <span className="py-1 text-[17px] font-bold text-[#0e1e3a] hover:text-[#1b64da]">{head.name}</span>
                     </button>
                     {elevated && scope === 'staff' ? (
-                      <span className="rounded-full bg-[#0e1e3a] px-2 py-0.5 text-[10px] font-bold text-[#e6c877]">
+                      <span className="rounded-full bg-[#e8f3ff] px-2.5 py-0.5 text-[13px] font-medium text-[#1b64da]">
                         담당 {head.ownerStaffName || '미확인'}
                       </span>
                     ) : null}
                     {info ? (
-                      <span className="text-[13px] font-semibold text-[#475569]">
+                      <span className="text-[13px] text-[#475569]">
                         만 {info.age}세 · {info.gender}
                         {bmiVal ? ` · BMI ${bmiVal}` : ''}
                       </span>
                     ) : bmiVal ? (
-                      <span className="text-[13px] font-semibold text-[#475569]">BMI {bmiVal}</span>
+                      <span className="text-[13px] text-[#475569]">BMI {bmiVal}</span>
                     ) : null}
+                    {/* 폰: 유입경로·버튼은 항상 둘째 줄에서 시작해 고객마다 자리가 같다 */}
+                    <span aria-hidden className="h-0 basis-full sm:hidden" />
                     {head.source ? (
-                      <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">{head.source}</span>
+                      <span className="rounded-full bg-[#f1f5f9] px-2 py-1 text-[13px] font-medium text-[#475569]">{head.source}</span>
                     ) : null}
                     {normalizeDesignPlans(head.requestedPlans ?? []).length > 0 ? (
                       <span className="inline-flex flex-wrap items-center gap-1" data-testid={`customer-plans-${head.id}`}>
-                        <ClipboardList className="h-3 w-3 text-[#1d6fe2]" />
+                        <ClipboardList className="h-3.5 w-3.5 text-[#64748b]" />
                         {normalizeDesignPlans(head.requestedPlans ?? []).map((code) => (
-                          <span key={code} className="rounded-full bg-[#e8f3ff] px-2 py-0.5 text-[10px] font-bold text-[#1b64da]">
+                          <span key={code} className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[13px] font-medium text-[#1b64da]">
                             {designPlanLabel(code)}
                           </span>
                         ))}
@@ -1309,7 +1310,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                     ) : null}
                     <span className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
                       {members.length > 0 ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+                        <span className="inline-flex items-center gap-1 text-[13px] text-[#475569]">
                           <UsersRound className="h-3.5 w-3.5" /> 가족 {members.length + 1}명
                         </span>
                       ) : null}
@@ -1319,14 +1320,14 @@ export default function SupabaseCustomerManager(): JSX.Element {
                           setUnderwritingPrefill(head)
                           navigate({ name: 'pre-underwriting' })
                         }}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#c6982f]/40 bg-[#c6982f]/5 px-2.5 py-1 text-[10px] font-bold text-[#b0821f] transition hover:bg-[#c6982f]/15"
+                        className="inline-flex items-center gap-1 h-9 whitespace-nowrap rounded-xl border border-[#cbd5e1] bg-white px-2.5 text-[13px] sm:px-3 font-medium text-[#334155] transition hover:border-[#2272eb] hover:text-[#1b64da]"
                       >
-                        <ShieldQuestion className="h-3 w-3" /> AI 심사
+                        <ShieldQuestion className="h-3.5 w-3.5" /> AI 심사
                       </button>
                       <button
                         type="button"
                         onClick={() => openAddFamily(head)}
-                        className="rounded-full border border-indigo-200 bg-white px-2.5 py-1 text-[10px] font-bold text-indigo-600 transition hover:bg-indigo-50"
+                        className="h-9 whitespace-nowrap rounded-xl border border-[#cbd5e1] bg-white px-2.5 text-[13px] sm:px-3 font-medium text-[#334155] transition hover:border-[#2272eb] hover:text-[#1b64da]"
                       >
                         + 가족
                       </button>
@@ -1334,35 +1335,35 @@ export default function SupabaseCustomerManager(): JSX.Element {
                         type="button"
                         onClick={() => openEdit(head)}
                         aria-label="수정"
-                        className="rounded-lg border border-slate-800 bg-white p-1.5 text-slate-400 transition hover:border-indigo-300 hover:text-indigo-600"
+                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#cbd5e1] bg-white text-[#475569] transition hover:border-[#2272eb] hover:text-[#1b64da]"
                       >
-                        <Pencil className="h-3 w-3" />
+                        <Pencil className="h-4 w-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => void removeCustomer(head)}
                         aria-label="고객 삭제"
-                        className="rounded-lg border border-slate-800 bg-white p-1.5 text-slate-400 transition hover:border-rose-300 hover:text-rose-600"
+                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#cbd5e1] bg-white text-[#475569] transition hover:border-[#be123c] hover:text-[#be123c]"
                       >
-                        <Trash2 className="h-3 w-3" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     </span>
                   </div>
                   {members.length > 0 ? (
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {members.map((m) => (
-                        <span key={m.id} className="inline-flex items-center overflow-hidden rounded-full bg-slate-950">
+                        <span key={m.id} className="inline-flex items-center overflow-hidden rounded-full bg-[#f1f5f9]">
                           <input
                             type="checkbox"
                             aria-label={`${m.name} 선택`}
-                            className="ml-2 h-3.5 w-3.5 cursor-pointer accent-rose-600"
+                            className="ml-3 h-4 w-4 cursor-pointer accent-[#2272eb]"
                             checked={selected.has(m.id)}
                             onChange={() => toggleSelect(m.id)}
                           />
                           <button
                             type="button"
                             onClick={() => setDetail(m)}
-                            className="px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:bg-indigo-50 hover:text-indigo-700"
+                            className="px-2.5 py-2 text-[13px] font-medium text-[#334155] transition hover:text-[#1b64da]"
                           >
                             {m.name} ({m.relation ?? '가족'})
                           </button>
@@ -1370,7 +1371,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                             type="button"
                             onClick={() => void removeCustomer(m)}
                             aria-label={`${m.name} 삭제`}
-                            className="px-1.5 py-1 text-slate-400 transition hover:text-rose-600"
+                            className="px-2 py-2 text-[#475569] transition hover:text-[#be123c]"
                           >
                             <X className="h-3 w-3" />
                           </button>
@@ -1378,31 +1379,31 @@ export default function SupabaseCustomerManager(): JSX.Element {
                       ))}
                     </div>
                   ) : null}
-                  <div className="mt-2 flex min-w-0 flex-wrap items-center gap-3 text-[11px] text-slate-500">
-                    {head.phone ? <span>{head.phone}</span> : null}
+                  <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-[#475569]">
+                    {head.phone ? <span className="text-[15px] font-medium tabular-nums text-[#0e1e3a]">{head.phone}</span> : null}
                     {head.address ? (
-                      <span className="inline-flex flex-wrap items-center gap-1.5">
-                        <span className="inline-flex items-center gap-0.5">
-                          <MapPin className="h-3 w-3" /> {head.address}
+                      <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <span className="inline-flex items-center gap-1 text-[15px] text-[#334155]">
+                          <MapPin className="h-4 w-4 shrink-0 text-[#64748b]" /> {head.address}
                         </span>
-                        <MapNavButtons location={head.address} />
+                        <MapNavButtons location={head.address} large />
                       </span>
                     ) : null}
                     {head.medicalHistory ? (
-                      <span className="inline-flex items-center gap-0.5 text-amber-700">
-                        <HeartPulse className="h-3 w-3" /> 병력 있음
+                      <span className="inline-flex items-center gap-1 font-medium text-[#92400e]">
+                        <HeartPulse className="h-4 w-4" /> 병력 있음
                       </span>
                     ) : null}
                     {head.attachments.length > 0 ? (
                       <span className="inline-flex items-center gap-0.5">
-                        <Paperclip className="h-3 w-3" /> 첨부 {head.attachments.length}
+                        <Paperclip className="h-4 w-4" /> 첨부 {head.attachments.length}
                       </span>
                     ) : null}
                     {head.registeredInsurers.length > 0 ? (
-                      <span className="inline-flex flex-wrap items-center gap-1 font-semibold text-emerald-600">
-                        <ShieldCheck className="h-3 w-3" /> 등록
+                      <span className="inline-flex flex-wrap items-center gap-1.5 font-medium text-[#065f46]">
+                        <ShieldCheck className="h-4 w-4" /> 등록
                         {head.registeredInsurers.map((ins) => (
-                          <span key={ins} className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          <span key={ins} className="rounded-full bg-[#d1fae5] px-2.5 py-0.5 text-[13px] font-medium text-[#065f46]">
                             {ins}
                           </span>
                         ))}
@@ -1413,11 +1414,11 @@ export default function SupabaseCustomerManager(): JSX.Element {
               )
             })}
             {hiddenCount > 0 ? (
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-center gap-2 border-t border-[#e2e8f0] pt-5">
                 <button
                   type="button"
                   onClick={() => setShownCount((n) => n + CUSTOMER_PAGE)}
-                  className="rounded-xl bg-[#2272eb] px-5 py-2.5 text-[14px] font-bold text-white hover:bg-[#1b64da]"
+                  className="rounded-xl bg-[#2272eb] px-5 py-2.5 text-[15px] font-bold text-white hover:bg-[#1b64da]"
                 >
                   더 보기 ({Math.min(CUSTOMER_PAGE, hiddenCount)}세대 더 · 남은 {hiddenCount}세대)
                 </button>
@@ -1428,7 +1429,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                 >
                   모두 보기
                 </button>
-                <span className="w-full text-center text-[12px] text-[#64748b]">이름·전화·주소로 검색하면 바로 찾을 수 있어요.</span>
+                <span className="w-full text-center text-[13px] text-[#475569]">이름·전화·주소로 검색하면 바로 찾을 수 있어요.</span>
               </div>
             ) : null}
           </div>
@@ -1453,7 +1454,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
 function Field({ label, children }: { label: string; children: React.ReactNode }): JSX.Element {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[11px] font-medium text-slate-500">{label}</span>
+      <span className="mb-1.5 block text-[13px] font-medium text-[#475569]">{label}</span>
       {children}
     </label>
   )
@@ -1470,14 +1471,12 @@ function FormSection({
   children: React.ReactNode
 }): JSX.Element {
   return (
-    <section className="mb-3 rounded-2xl border border-slate-800 bg-slate-950 p-3">
-      <div className="mb-2.5 flex items-center gap-1.5">
-        <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-          <Icon className="h-3.5 w-3.5" />
-        </span>
-        <h3 className="text-[12px] font-bold text-slate-200">{title}</h3>
+    <section className="mb-5 border-b border-[#e2e8f0] pb-5">
+      <div className="mb-3 flex items-center gap-1.5">
+        <Icon className="h-4 w-4 text-[#64748b]" />
+        <h3 className="text-[15px] font-bold text-[#0e1e3a]">{title}</h3>
       </div>
-      <div className="space-y-3">{children}</div>
+      <div className="space-y-4">{children}</div>
     </section>
   )
 }

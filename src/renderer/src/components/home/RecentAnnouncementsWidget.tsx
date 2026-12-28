@@ -41,12 +41,12 @@ export default function RecentAnnouncementsWidget(): JSX.Element {
 
   return (
     <div className="h-full rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
-      <div className="mb-1.5 flex items-center gap-1.5 text-[13px] font-bold text-[#64748b]">
-        <Megaphone className="h-4 w-4 text-[#2272eb]" /> 최근 공지
-        {unread > 0 ? <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">{unread}</span> : null}
+      <div className="mb-1.5 flex items-center gap-1.5 text-[13px] font-bold text-[#475569]">
+        <Megaphone className="h-4 w-4 text-[#64748b]" /> 최근 공지
+        {unread > 0 ? <span className="rounded-full bg-[#be123c] px-2 text-[13px] leading-5 font-bold text-white">{unread}</span> : null}
       </div>
       {items.length === 0 ? (
-        <p className="py-2 text-[14px] font-semibold text-[#64748b]">확인할 공지가 없습니다.</p>
+        <p className="py-2 text-[15px] font-medium text-[#475569]">확인할 공지가 없습니다.</p>
       ) : (
         <div className="space-y-1">
           {items.map((a) => (
@@ -60,7 +60,7 @@ export default function RecentAnnouncementsWidget(): JSX.Element {
           ))}
         </div>
       )}
-      <button type="button" onClick={() => navigate({ name: 'notice' })} className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-xl bg-[#f1f5f9] py-2.5 text-[13px] font-bold text-[#2272eb] transition hover:bg-[#e8f3ff]">
+      <button type="button" onClick={() => navigate({ name: 'notice' })} className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-xl bg-[#f1f5f9] py-2.5 text-[13px] font-bold text-[#1b64da] transition hover:bg-[#e8f3ff]">
         공지사항 보기 <ChevronRight className="h-3.5 w-3.5" />
       </button>
     </div>

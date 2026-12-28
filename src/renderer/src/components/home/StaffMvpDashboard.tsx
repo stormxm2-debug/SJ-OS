@@ -118,9 +118,9 @@ export default function StaffMvpDashboard({ showAssistant = true }: { showAssist
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-4">
         <section className="h-full rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a] lg:col-span-2">
           <div className="mb-2.5 flex items-center justify-between gap-2">
-            <span className="text-[13px] font-bold text-[#64748b]">{admin ? '오늘 회사 현황' : role === 'team-leader' ? '오늘 팀 현황' : '내 현황'}</span>
+            <span className="text-[13px] font-bold text-[#475569]">{admin ? '오늘 회사 현황' : role === 'team-leader' ? '오늘 팀 현황' : '내 현황'}</span>
             {admin ? (
-              <button type="button" onClick={() => go({ name: 'staff-overview' })} className="inline-flex items-center gap-0.5 text-[13px] font-bold text-[#2272eb]">
+              <button type="button" onClick={() => go({ name: 'staff-overview' })} className="inline-flex items-center gap-0.5 text-[13px] font-bold text-[#1b64da]">
                 직원별 상세 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             ) : null}
@@ -201,7 +201,7 @@ function Stat({
         : tone === 'amber'
           ? 'bg-amber-50 text-amber-600'
           : tone === 'gold'
-            ? 'bg-[#f4ecd6] text-[#b0821f]'
+            ? 'bg-[#e8f3ff] text-[#1b64da]'
             : 'bg-slate-950 text-slate-300'
   const val =
     tone === 'emerald'
@@ -221,7 +221,7 @@ function Stat({
     >
       <span className={['flex h-9 w-9 shrink-0 items-center justify-center rounded-xl [&>svg]:h-4 [&>svg]:w-4', tile].join(' ')}>{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-bold text-[#64748b]">{label}</span>
+        <span className="block truncate text-[13px] font-bold text-[#475569]">{label}</span>
         <span className={['block text-[20px] font-extrabold tabular-nums leading-tight', val].join(' ')}>{value}</span>
       </span>
     </button>

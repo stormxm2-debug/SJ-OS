@@ -2,7 +2,6 @@ import { BRAND } from '@renderer/brand/brand'
 import { designPlanLabel, normalizeDesignPlans } from '@shared/insurance/designPlans'
 import { useEffect, useRef, useState } from 'react'
 import {
-  UserRound,
   X,
   Phone,
   Pencil,
@@ -127,19 +126,19 @@ export default function CustomerDetailModal({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <div
-        className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-slate-800 bg-white p-4 shadow-xl sm:rounded-2xl sm:p-5"
+        className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] shadow-xl sm:rounded-[22px] sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 헤더 */}
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-100">
-            <UserRound className="h-4 w-4 text-[#b0821f]" /> 고객 상세
+          <h3 className="flex items-center gap-1.5 text-[17px] font-bold text-[#0e1e3a]">
+            고객 상세
           </h3>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => void copyAll()}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1 text-[12px] font-bold text-slate-300 hover:bg-slate-950"
+              className="inline-flex items-center gap-1 h-9 rounded-xl border border-[#cbd5e1] px-3 text-[13px] font-medium text-[#334155] hover:bg-[#f1f5f9]"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />} {copied ? '복사됨' : '전체 복사'}
             </button>
@@ -147,42 +146,42 @@ export default function CustomerDetailModal({
               <button
                 type="button"
                 onClick={onEdit}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 py-1 text-[12px] font-bold text-[#b0821f] hover:bg-slate-950"
+                className="inline-flex items-center gap-1 h-9 rounded-xl border border-[#cbd5e1] px-3 text-[13px] font-medium text-[#334155] hover:bg-[#f1f5f9]"
               >
                 <Pencil className="h-3.5 w-3.5" /> 수정
               </button>
             ) : null}
-            <button type="button" onClick={onClose} aria-label="닫기" className="rounded-lg p-1 text-slate-400 hover:text-slate-100">
+            <button type="button" onClick={onClose} aria-label="닫기" className="flex h-9 w-9 items-center justify-center rounded-xl text-[#475569] hover:bg-[#f1f5f9]">
               <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
         {/* 이름 배너 + 전화 */}
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#0e1e3a] px-4 py-3">
+        <div className="flex flex-col gap-3 rounded-xl bg-[#f5f8fd] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <div className="truncate text-base font-extrabold text-white">{customer.name}</div>
-            <div className="mt-0.5 text-[12px] font-medium text-white/85">
+            <div className="truncate text-[20px] font-extrabold text-[#0e1e3a]">{customer.name}</div>
+            <div className="mt-1 break-keep text-[15px] text-[#334155]">
               {customer.phone || '전화 없음'}
               {rrn ? (
-                <span className="ml-2">
+                <span className="ml-1.5 whitespace-nowrap">
                   · 만 {rrn.age}세 · {rrn.gender}
                 </span>
               ) : null}
             </div>
           </div>
           {customer.phone ? (
-            <div className="flex shrink-0 flex-col gap-1.5">
+            <div className="grid shrink-0 grid-cols-2 gap-2">
               <a
                 href={`tel:${customer.phone}`}
-                className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#c6982f] px-3 py-1.5 text-[12px] font-bold text-[#201603]"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-[15px] rounded-xl bg-[#2272eb] font-bold text-white transition hover:bg-[#1b64da]"
               >
                 <Phone className="h-3.5 w-3.5" /> 전화
               </a>
               <button
                 type="button"
                 onClick={() => setMmsOpen((v) => !v)}
-                className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#c6982f]/50 bg-white/10 px-3 py-1.5 text-[12px] font-bold text-[#e6c877]"
+                className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#cbd5e1] bg-white px-4 py-2.5 text-[15px] font-medium text-[#334155] transition hover:border-[#2272eb]"
               >
                 <MessageSquare className="h-3.5 w-3.5" /> 사진 문자
               </button>
@@ -194,19 +193,19 @@ export default function CustomerDetailModal({
         {mmsOpen && customer.phone ? <MmsCompose customer={customer} onClose={() => setMmsOpen(false)} /> : null}
 
         {/* 탭: 기본정보 · 상담 · 증권 · 건강기록 */}
-        <div className="mt-3 flex gap-1 rounded-xl border border-slate-800 bg-slate-950 p-1">
+        <div className="mt-4 flex gap-1 rounded-xl bg-[#f1f5f9] p-1">
           {tabs.map((t) => (
             <button
               key={t.key}
               type="button"
               onClick={() => setTab(t.key)}
               className={[
-                'flex-1 rounded-lg px-2 py-1.5 text-[12px] font-bold transition',
-                tab === t.key ? 'bg-[#0e1e3a] text-white shadow-sm' : 'text-slate-400 hover:text-slate-100'
+                'flex-1 whitespace-nowrap rounded-lg px-1.5 py-2.5 text-[15px] font-medium transition',
+                tab === t.key ? 'bg-[#2272eb] font-bold text-white' : 'text-[#475569] hover:text-[#0e1e3a]'
               ].join(' ')}
             >
               {t.label}
-              {t.count ? <span className={tab === t.key ? 'ml-1 text-[#e6c877]' : 'ml-1 text-[#b0821f]'}>{t.count}</span> : null}
+              {t.count ? <span className={tab === t.key ? 'ml-1 text-white' : 'ml-1 font-bold text-[#1b64da]'}>{t.count}</span> : null}
             </button>
           ))}
         </div>
@@ -241,7 +240,7 @@ export default function CustomerDetailModal({
             <button
               type="button"
               onClick={() => go({ name: 'policy-vault' })}
-              className="mt-2 w-full rounded-xl border border-slate-800 px-3 py-2 text-[12px] font-bold text-[#b0821f] hover:bg-slate-950"
+              className="mt-2 w-full rounded-xl bg-[#e8f3ff] px-3 py-3 text-[15px] font-bold text-[#1b64da] transition hover:bg-[#d6e9ff]"
             >
               증권 보관함으로 →
             </button>
@@ -254,7 +253,7 @@ export default function CustomerDetailModal({
         {tab === 'info' ? (
           <>
             {/* 정보 그리드 */}
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-x-4">
               <Field label="주민번호" value={customer.rrn} />
               <Field label="생년월일" value={rrn?.birthDate ?? customer.birthDate} />
               <Field label="유입경로" value={customer.source} />
@@ -268,11 +267,11 @@ export default function CustomerDetailModal({
             <Field label="메모" value={customer.memo} wide />
 
             {normalizeDesignPlans(customer.requestedPlans ?? []).length > 0 ? (
-              <div className="mt-2">
-                <div className="mb-1 text-[11px] font-semibold text-slate-500">설계 플랜 (AI 설계매니저)</div>
+              <div className="mt-4">
+                <div className="mb-1.5 text-[13px] text-[#475569]">설계 플랜 (AI 설계매니저)</div>
                 <div className="flex flex-wrap gap-1.5">
                   {normalizeDesignPlans(customer.requestedPlans ?? []).map((code) => (
-                    <span key={code} className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11px] font-bold text-[#1b64da]">
+                    <span key={code} className="rounded-full bg-[#e8f3ff] px-3 py-1 text-[13px] font-medium text-[#1b64da]">
                       {designPlanLabel(code)}
                     </span>
                   ))}
@@ -281,11 +280,11 @@ export default function CustomerDetailModal({
             ) : null}
 
             {customer.registeredInsurers.length > 0 ? (
-              <div className="mt-2">
-                <div className="mb-1 text-[11px] font-semibold text-slate-500">등록 보험사</div>
+              <div className="mt-4">
+                <div className="mb-1.5 text-[13px] text-[#475569]">등록 보험사</div>
                 <div className="flex flex-wrap gap-1.5">
                   {customer.registeredInsurers.map((n) => (
-                    <span key={n} className="rounded-full border border-slate-800 bg-slate-950 px-2.5 py-1 text-[11px] font-medium text-slate-300">
+                    <span key={n} className="rounded-full bg-[#d1fae5] px-3 py-1 text-[13px] font-medium text-[#065f46]">
                       {n}
                     </span>
                   ))}
@@ -294,12 +293,12 @@ export default function CustomerDetailModal({
             ) : null}
 
             {/* 첨부 서류 · 음성 */}
-            <div className="mt-3">
-              <div className="mb-1.5 flex items-center gap-1 text-[11px] font-semibold text-slate-500">
-                <Paperclip className="h-3 w-3" /> 첨부 {customer.attachments.length}건
+            <div className="mt-4">
+              <div className="mb-1.5 flex items-center gap-1 text-[13px] text-[#475569]">
+                <Paperclip className="h-4 w-4" /> 첨부 {customer.attachments.length}건
               </div>
               {customer.attachments.length === 0 ? (
-                <p className="text-[12px] text-slate-500">첨부된 서류가 없습니다.</p>
+                <p className="text-[15px] text-[#334155]">첨부된 서류가 없습니다.</p>
               ) : (
                 <div className="grid grid-cols-3 gap-2">
                   {customer.attachments
@@ -313,8 +312,8 @@ export default function CustomerDetailModal({
                           target="_blank"
                           rel="noreferrer"
                           className={[
-                            'group relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border border-slate-800 bg-slate-950 text-center',
-                            url ? 'cursor-pointer hover:border-[#c6982f]' : 'cursor-not-allowed opacity-60'
+                            'group relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border border-[#e2e8f0] bg-[#f5f8fd] text-center',
+                            url ? 'cursor-pointer hover:border-[#2272eb]' : 'cursor-not-allowed opacity-60'
                           ].join(' ')}
                         >
                           {a.kind === 'image' && url ? (
@@ -324,8 +323,8 @@ export default function CustomerDetailModal({
                           ) : (
                             <FileText className="h-6 w-6 text-slate-400" />
                           )}
-                          <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 truncate bg-black/60 px-1 py-0.5 text-[9px] text-white">
-                            {url ? <ExternalLink className="h-2.5 w-2.5" /> : null}
+                          <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 truncate bg-black/70 px-1 py-1 text-[13px] text-white">
+                            {url ? <ExternalLink className="h-3.5 w-3.5 shrink-0" /> : null}
                             {a.kind === 'pdf' ? 'PDF' : truncate(a.name, 8)}
                           </span>
                         </a>
@@ -341,17 +340,17 @@ export default function CustomerDetailModal({
                     .map((a) => {
                       const url = urls.get(a.path)
                       return (
-                        <div key={a.path} className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+                        <div key={a.path} className="rounded-xl bg-[#f5f8fd] px-3 py-2.5">
                           <div className="flex flex-wrap items-baseline gap-x-2">
-                            <span className="inline-flex items-center gap-1 truncate text-[11px] font-semibold text-slate-100">
-                              <Mic className="h-3 w-3 shrink-0 text-[#b0821f]" /> {a.name}
+                            <span className="inline-flex items-center gap-1 truncate text-[13px] font-bold text-[#0e1e3a]">
+                              <Mic className="h-4 w-4 shrink-0 text-[#64748b]" /> {a.name}
                             </span>
-                            {a.uploadedAt ? <span className="text-[10px] text-slate-500">{new Date(a.uploadedAt).toLocaleString('ko-KR')} 업로드</span> : null}
+                            {a.uploadedAt ? <span className="text-[13px] text-[#475569]">{new Date(a.uploadedAt).toLocaleString('ko-KR')} 업로드</span> : null}
                           </div>
                           {url ? (
                             <audio controls preload="none" src={url} className="mt-1.5 h-8 w-full" />
                           ) : (
-                            <p className="mt-1 text-[11px] text-slate-500">재생 URL을 불러오는 중…</p>
+                            <p className="mt-1 text-[13px] text-[#475569]">재생 URL을 불러오는 중…</p>
                           )}
                         </div>
                       )
@@ -368,7 +367,7 @@ export default function CustomerDetailModal({
 
 function TabLoading(): JSX.Element {
   return (
-    <div className="flex items-center justify-center gap-1.5 py-6 text-[12px] text-slate-500">
+    <div className="flex items-center justify-center gap-1.5 py-6 text-[15px] text-[#475569]">
       <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
     </div>
   )
@@ -376,9 +375,9 @@ function TabLoading(): JSX.Element {
 
 function Field({ label, value, wide }: { label: string; value?: string; wide?: boolean }): JSX.Element {
   return (
-    <div className={['rounded-xl border border-slate-800 bg-slate-950 px-3 py-2', wide ? 'col-span-2 mt-2' : ''].join(' ')}>
-      <div className="text-[10px] font-semibold text-slate-500">{label}</div>
-      <div className="mt-0.5 whitespace-pre-wrap text-[12px] font-medium text-slate-100">{value?.trim() ? value : '-'}</div>
+    <div className={['min-w-0 border-b border-[#e2e8f0] py-2.5', wide ? 'col-span-2' : ''].join(' ')}>
+      <div className="text-[13px] text-[#475569]">{label}</div>
+      <div className={['mt-0.5 whitespace-pre-wrap break-words break-keep text-[15px] font-medium text-[#0e1e3a]', wide ? '' : '[text-wrap:balance]'].join(' ')}>{value?.trim() ? value : '-'}</div>
     </div>
   )
 }
@@ -484,9 +483,9 @@ function MmsCompose({ customer, onClose }: { customer: CustomerRecord; onClose: 
   }
 
   return (
-    <div className="mt-2 rounded-xl border border-[#c6982f]/40 bg-white p-3">
-      <div className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold text-slate-100">
-        <MessageSquare className="h-3.5 w-3.5 text-[#b0821f]" /> 사진 문자 보내기 <span className="font-normal text-slate-500">→ {customer.phone}</span>
+    <div className="mt-3 rounded-xl border border-[#cbd5e1] bg-white p-4">
+      <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[15px] font-bold text-[#0e1e3a]">
+        <MessageSquare className="h-4 w-4 text-[#64748b]" /> 사진 문자 보내기 <span className="font-normal text-[#475569]">→ {customer.phone}</span>
       </div>
 
       {/* 사진 선택/미리보기 */}
@@ -507,7 +506,7 @@ function MmsCompose({ customer, onClose }: { customer: CustomerRecord; onClose: 
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-700 bg-slate-950 py-4 text-[12px] font-semibold text-slate-400"
+          className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#94a3b8] bg-white py-4 text-[15px] font-medium text-[#334155]"
         >
           <ImagePlus className="h-4 w-4" /> 사진 선택 / 촬영
         </button>
@@ -518,18 +517,18 @@ function MmsCompose({ customer, onClose }: { customer: CustomerRecord; onClose: 
         onChange={(e) => setText(e.target.value)}
         rows={3}
         placeholder="보낼 메시지를 입력하세요"
-        className="w-full rounded-lg border border-slate-800 bg-slate-950 p-2.5 text-[13px] leading-5 text-slate-100 outline-none placeholder:text-slate-500 focus:border-[#c6982f]"
+        className="w-full rounded-xl border border-[#cbd5e1] bg-white p-3 text-[16px] leading-6 text-[#0e1e3a] outline-none placeholder:text-[#64748b] focus:border-[#2272eb]"
       />
 
-      <label className="mt-2 flex items-start gap-2 text-[11px] leading-4 text-slate-500">
-        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-[#c6982f]" />
+      <label className="mt-2.5 flex items-start gap-2.5 break-keep text-[13px] leading-5 text-[#334155]">
+        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0 h-5 w-5 shrink-0 accent-[#2272eb]" />
         고객이 문자 수신에 동의했으며, 발송 내용에 문제가 없음을 확인합니다. (MMS는 건당 유료·사진은 자동 압축되어 발송됩니다)
       </label>
 
-      {msg ? <div className={['mt-2 text-[12px] font-medium', msg.ok ? 'text-emerald-600' : 'text-rose-600'].join(' ')}>{msg.text}</div> : null}
+      {msg ? <div className={['mt-2 text-[13px] font-medium', msg.ok ? 'text-[#065f46]' : 'text-[#be123c]'].join(' ')}>{msg.text}</div> : null}
 
-      <div className="mt-2 flex items-center justify-end gap-2">
-        <button type="button" onClick={onClose} className="rounded-lg px-3 py-1.5 text-[12px] font-semibold text-slate-500 hover:text-slate-100">
+      <div className="mt-3 flex items-center justify-end gap-2">
+        <button type="button" onClick={onClose} className="rounded-xl px-4 py-2.5 text-[15px] font-medium text-[#475569] hover:bg-[#f1f5f9]">
           닫기
         </button>
         <button
@@ -537,10 +536,10 @@ function MmsCompose({ customer, onClose }: { customer: CustomerRecord; onClose: 
           onClick={() => void send()}
           disabled={sending || !file || !text.trim() || !consent}
           className={[
-            'inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-[12px] font-extrabold',
+            'inline-flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-[15px] font-bold transition',
             sending || !file || !text.trim() || !consent
-              ? 'cursor-not-allowed bg-[#e2e8f0] text-[#94a3b8]'
-              : 'bg-gradient-to-r from-[#0e1e3a] to-[#1b3a6b] text-[#e6c877]'
+              ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
+              : 'bg-[#2272eb] text-white hover:bg-[#1b64da]'
           ].join(' ')}
         >
           {sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} 사진 문자 보내기
