@@ -131,14 +131,14 @@ export default function CustomerDetailModal({
       >
         {/* 헤더 */}
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="flex items-center gap-1.5 text-[17px] font-bold text-[#0e1e3a]">
+          <h3 className="flex items-center gap-1.5 whitespace-nowrap text-[17px] font-bold text-[#0e1e3a]">
             고객 상세
           </h3>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => void copyAll()}
-              className="inline-flex items-center gap-1 h-9 rounded-xl border border-[#cbd5e1] px-3 text-[13px] font-medium text-[#334155] hover:bg-[#f1f5f9]"
+              className="inline-flex items-center gap-1 h-9 whitespace-nowrap rounded-xl border border-[#cbd5e1] px-2 text-[13px] font-medium min-[360px]:px-3 text-[#334155] hover:bg-[#f1f5f9]"
             >
               {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />} {copied ? '복사됨' : '전체 복사'}
             </button>
@@ -146,7 +146,7 @@ export default function CustomerDetailModal({
               <button
                 type="button"
                 onClick={onEdit}
-                className="inline-flex items-center gap-1 h-9 rounded-xl border border-[#cbd5e1] px-3 text-[13px] font-medium text-[#334155] hover:bg-[#f1f5f9]"
+                className="inline-flex items-center gap-1 h-9 whitespace-nowrap rounded-xl border border-[#cbd5e1] px-2 text-[13px] font-medium min-[360px]:px-3 text-[#334155] hover:bg-[#f1f5f9]"
               >
                 <Pencil className="h-3.5 w-3.5" /> 수정
               </button>
@@ -158,11 +158,11 @@ export default function CustomerDetailModal({
         </div>
 
         {/* 이름 배너 + 전화 */}
-        <div className="flex flex-col gap-3 rounded-xl bg-[#f5f8fd] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-xl bg-[#f5f8fd] p-4">
           <div className="min-w-0">
             <div className="truncate text-[20px] font-extrabold text-[#0e1e3a]">{customer.name}</div>
             <div className="mt-1 break-keep text-[15px] text-[#334155]">
-              {customer.phone || '전화 없음'}
+              <span className="whitespace-nowrap">{customer.phone || '전화 없음'}</span>
               {rrn ? (
                 <span className="ml-1.5 whitespace-nowrap">
                   · 만 {rrn.age}세 · {rrn.gender}
@@ -253,7 +253,7 @@ export default function CustomerDetailModal({
         {tab === 'info' ? (
           <>
             {/* 정보 그리드 */}
-            <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-x-4">
+            <div className="mt-3 grid grid-cols-2 gap-x-4 min-[360px]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
               <Field label="주민번호" value={customer.rrn} />
               <Field label="생년월일" value={rrn?.birthDate ?? customer.birthDate} />
               <Field label="유입경로" value={customer.source} />
