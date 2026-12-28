@@ -71,6 +71,7 @@ import AnnouncementAdminPage from '@renderer/pages/AnnouncementAdminPage'
 import RegistrationAdminPage from '@renderer/pages/RegistrationAdminPage'
 import ConfigStatusPage from '@renderer/pages/ConfigStatusPage'
 import SmsUsagePage from '@renderer/pages/SmsUsagePage'
+import CardCheckLeadsPage from '@renderer/pages/CardCheckLeadsPage'
 import OtpRelayPage from '@renderer/pages/OtpRelayPage'
 import BackOfficeDeskPage from '@renderer/pages/BackOfficeDeskPage'
 import StaffOverviewPage from '@renderer/pages/StaffOverviewPage'
@@ -271,6 +272,8 @@ export default function Router(): JSX.Element {
       return <ConfigStatusPage />
     case 'sms-usage':
       return <SmsUsagePage />
+    case 'card-check-leads':
+      return <CardCheckLeadsPage />
     case 'otp-relay':
       return <OtpRelayPage />
     case 'backoffice-desk':

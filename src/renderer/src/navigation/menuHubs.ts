@@ -148,6 +148,8 @@ export const MENU_HUBS: MenuHub[] = [
       v('performance', '매출현황'),
       g('leads', 'DB 배정', 'DB 배정'),
       s('lead-sheets', 'DB 업체별 시트', 'leads'),
+      // 2026-12-28: 지점장 명함 QR '1분 무료체크' 신청을 구글 시트에서 자동 수신한 리드 화면.
+      v('card-check-leads', '명함 리드'),
       g('referral-board', '소개', '소개 보드'),
       s('referrals', '소개 영업', 'referral-board'),
       v('files', '자료실'),

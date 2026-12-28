@@ -69,7 +69,7 @@ test('6번째 묶음(영업·관리): 영업·자료·설정이 한 묶음에, �
   const more = m.findHub('hub-more')
   const fc = m.hubMembersFor(more, 'fc').map((x) => x.key)
   assert.deepEqual(fc, [
-    'performance', 'leads', 'referral-board', 'files', 'knowledge', 'wiki', 'contacts',
+    'performance', 'leads', 'card-check-leads', 'referral-board', 'files', 'knowledge', 'wiki', 'contacts',
     'notification-settings', 'app-install', 'my-birthday', 'my-password',
     'objection-rp', 'ai-call', 'policy-cover', 'plan-request', 'sales-recruiting', 'a4-print', 'content-studio'
   ])
@@ -183,7 +183,7 @@ test('전체 메뉴 중복 제거용 HUB_VIEW_KEYS에 허브 화면이 모두 �
     // 보험금
     'claim-finder', 'claim-assistant', 'claim-form',
     // 영업·관리
-    'performance', 'leads', 'lead-sheets', 'referral-board', 'referrals', 'files', 'knowledge', 'training-studio', 'wiki',
+    'performance', 'leads', 'lead-sheets', 'card-check-leads', 'referral-board', 'referrals', 'files', 'knowledge', 'training-studio', 'wiki',
     'contacts', 'manager-contacts', 'notification-settings', 'memo', 'app-install', 'objection-rp', 'ai-call', 'policy-cover',
     'plan-request', 'sales-recruiting', 'a4-print', 'content-studio',
     // 관리·경영
