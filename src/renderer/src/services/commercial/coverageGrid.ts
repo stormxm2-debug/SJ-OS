@@ -246,10 +246,10 @@ export const GRID_TEMPLATE: TplRow[] = [
   { id: 'brain', group: '뇌 진단비', label: '뇌혈관 진단', from: ['뇌혈관질환 진단'] },
   // 넓은 담보는 좁은 병도 보장한다 — 뇌혈관 ⊃ 뇌졸중 ⊃ 뇌출혈, 허혈성 ⊃ 급성심근경색.
   // 그래서 좁은 줄에는 넓은 담보 금액까지 더해 "그 병에 걸리면 받는 돈"을 보여 준다.
-  // 단 기존 보험(이전 합계)의 뇌졸중 → 뇌출혈 롤업은 하지 않는다 — 뇌졸중 2,000만이면 뇌졸중 칸에만 적는다.
-  // (2026-12-28 오창연 지점장 피드백: 이전 합계 뇌졸중 2,000이 뇌출혈 칸에도 적히던 것. 이후 합계는 그대로 롤업)
-  { id: 'stroke', group: '뇌 진단비', label: '뇌졸중 진단', from: ['뇌졸중 진단', '뇌혈관질환 진단'] },
-  { id: 'bleed', group: '뇌 진단비', label: '뇌출혈진단비', from: ['뇌출혈 진단', '뇌졸중 진단', '뇌혈관질환 진단'], notBefore: ['뇌졸중 진단'] },
+  // 단 기존 보험(이전 합계)에서는 넓은 담보 → 좁은 병 롤업을 하지 않는다 — 그 담보를 실제로 가입한 줄에만 적는다.
+  // (2026-12-28 오창연 지점장 피드백: 이전 합계 뇌졸중 2,000이 뇌출혈 칸에도, 뇌혈관 1,000이 뇌졸중·뇌출혈 칸에도 적히던 것. 이후 합계·유지는 그대로 롤업)
+  { id: 'stroke', group: '뇌 진단비', label: '뇌졸중 진단', from: ['뇌졸중 진단', '뇌혈관질환 진단'], notBefore: ['뇌혈관질환 진단'] },
+  { id: 'bleed', group: '뇌 진단비', label: '뇌출혈진단비', from: ['뇌출혈 진단', '뇌졸중 진단', '뇌혈관질환 진단'], notBefore: ['뇌졸중 진단', '뇌혈관질환 진단'] },
   { id: 'heart', group: '심장', label: '허혈성 진단', from: ['허혈성심장질환 진단'] },
   { id: 'ami', group: '심장', label: '급성심근경색', from: ['급성심근경색 진단', '허혈성심장질환 진단'] },
   { id: 'arrhythmia', group: '심장', label: '부정맥 진단', from: ['부정맥 진단'], optional: true },
@@ -438,11 +438,17 @@ export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
     return k in e.cells ? e.cells[k] : v
   }
   // '유지'로 이후 보험에 그대로 넘어온 기존 증권은 이후 쪽 규칙을 따른다 —
-  // 이전 합계에서 뺀 롤업(notBefore: 뇌졸중 → 뇌출혈 등)을 유지 칸에서는 그대로 더한다.
+  // 이전 합계에서 뺀 롤업(notBefore: 뇌졸중·뇌혈관 → 뇌출혈 등)을 유지 칸에서는 그대로 더한다.
+  // notBefore 값은 줄 이름이 아니라 담보 이름이다 — 그 담보를 받는 대표 줄(넓은 줄)을 먼저 찾는다.
   const rollupRows = (key: string): GridRow[] => {
     const t = GRID_TEMPLATE.find((x) => x.id === key)
     if (!t?.notBefore) return []
-    return t.notBefore.map((n) => rows.find((x) => x.label === n)).filter((x): x is GridRow => !!x)
+    return t.notBefore
+      .map((n) => {
+        const tpl = GRID_TEMPLATE.find((x) => x.from.includes(n))
+        return tpl ? rows.find((x) => x.key === tpl.id) : rows.find((x) => x.label === n)
+      })
+      .filter((x): x is GridRow => !!x)
   }
   return {
     ...grid,

@@ -345,6 +345,36 @@ KB 화면이 승인 전 상태를 따로 보여 주면 `kb-flow.json` 에 적어
 
 ---
 
+## KB 보장분석 자동 받기 (`flows/kb-analysis.flow.json`)
+
+전체 계획은 [`AUTOMATION_DESIGN.md`](./AUTOMATION_DESIGN.md)에 있습니다.
+
+- KB 고객등록이 끝나거나 `보장분석표` 화면에서 **[KB에서 자동으로 받기]** 를 누르면 작업(`coverage_analysis_jobs`)이 1건 생깁니다.
+- 워커가 KB에 로그인해 화면의 이름이 그 고객인지 확인한 뒤 PDF를 받고, 증권별로 읽어 `보장분석표`의 저장된 분석에 넣습니다.
+- **`flows/kb-analysis.flow.json` 이 없으면 꺼져 있습니다**(시작 로그에 `[보장분석] 꺼짐`). 단추도 보이지 않고 고객등록은 그대로 돕니다.
+- `DRY_RUN=true` 면 KB에 접속하지 않고 할 일만 로그에 적습니다.
+
+켜는 순서: `record-screen.bat` 더블클릭 → 1번(KB 보장분석) → 가린 글을 클로드 코드에 붙여 넣어 아래 모양의 파일을 만듭니다. 셀렉터는 추측하지 않고 기록한 것만 적습니다.
+
+```json
+{
+  "version": 1,
+  "insurerKey": "kb손해",
+  "frameUrlIncludes": "nsales.kbinsure.co.kr",
+  "steps": [
+    { "click": "#보장분석-메뉴" },
+    { "fill": "rrnFront", "into": "#주민번호-앞칸" },
+    { "click": "#조회-버튼" },
+    { "verifyCustomer": "#고객이름이-보이는-자리" }
+  ],
+  "pdf": { "click": "#출력-버튼", "manualSave": true }
+}
+```
+
+- `steps` 한 줄에는 `click` · `fill`+`into` · `waitFor` · `verifyCustomer` 중 하나만 적습니다. 가끔만 뜨는 안내 닫기는 `"optional": true` 를 붙입니다.
+- `verifyCustomer` 는 반드시 1개 이상 있어야 합니다. 다른 고객의 보장분석을 붙이는 것을 막는 확인입니다.
+- `pdf` 에는 동의서와 같은 설정(`manualSave` · `closeClicks` · `fileNameContains` · `timeoutMs`)을 쓸 수 있습니다.
+
 ## 클로드 코드 복붙용 1줄 프롬프트 (윈도우 PC 세팅)
 
 > `sj-os 저장소의 workers/kb-automation/README.md 를 읽고, 이 윈도우 PC에서 KB손보 자동화 워커를 세팅해줘. workers/kb-automation 에서 npm install·npm run build 하고, .env 를 채운 뒤(내가 값을 알려주면) npm run record 로 kb-flow.json 만들기까지 도와줘. DRY_RUN 은 true 로 유지하고 npm run dry 로 시험 실행까지 해줘.`
@@ -448,7 +478,11 @@ workers/kb-automation/
   src/kbClick.ts         보험사 화면 로딩이 끝날 때까지 기다렸다가 누르기
   src/kbFlow.ts          kb-flow.json 로딩·검증
   src/kbRunner.ts        Playwright 실행기 (login→otp→열기→입력→다운로드→제출)
-  src/record.ts          npm run record (playwright codegen 1회 기록)
+  src/record.ts          npm run record (playwright codegen 1회 기록) · --menu 는 record-screen.bat 용
+  src/recordMask.ts      화면 기록에서 이름·입력값·긴 숫자 가리기
+  src/analysisFlow.ts    KB 보장분석 화면 순서(flows/kb-analysis.flow.json) 읽기·검증
+  src/coverageAnalysis.ts KB 보장분석 자동 받기 — 작업 고르기 · PDF 받기 · 담보 읽기 · 저장
+  src/coverageAnalysisStore.ts 보장분석 작업표 · 판독 서버 · 저장된 분석과 주고받기
   src/faxGate.ts         팩스 발송 가드 (KB_FAX_MODE none/solapi/enfax · autoFax · DRY_RUN)
   src/enfaxSender.ts     엔팩스(www.enfax.com) 웹 발송 — Playwright 로그인·폼 입력·사람 확인 게이트
   src/faxAttempts.ts     동의서 팩스 '보내는 중' 기록(이 PC) — 중복 발송 방지
@@ -458,6 +492,7 @@ workers/kb-automation/
   kb-flow.example.json   kb-flow.json 구조 예시
   start-kb-worker.ps1    윈도우 더블클릭 실행 스크립트
   start-kb-worker.bat    원클릭 시작 — git pull·필요 시 install/build·중복 실행 방지·worker.log·10초 자동 재시작(설정 오류면 이유를 보여 주고 멈춤)
+  record-screen.bat      더블클릭 화면 기록 — 번호로 화면 선택, 가린 글이 메모장으로 열림
   install-autostart.bat  한 번 더블클릭 — 시작 폴더 바로가기(최소화) 설치 + 바로 시작
   README-AUTOSTART.md    자동 시작 설치·확인(worker.log)·끄기 3줄 안내
 ```

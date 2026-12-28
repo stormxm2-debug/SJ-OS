@@ -35,6 +35,7 @@ import {
   type SmsOutboxFinishInput,
   type SmsOutboxItem
 } from './smsOutboxWorker'
+import { createCoverageAnalysisStore, type CoverageAnalysisStore } from './coverageAnalysisStore'
 import { workerSlotKey, type WorkerSlotRow } from './workerLease'
 import { blocksRegisterResubmit } from './autoRegister'
 
@@ -1132,7 +1133,7 @@ export async function connectSjClient(opts: {
   logger?: Pick<Logger, 'info' | 'warn' | 'error'>
   otpPollMs?: number
   login?: boolean
-}): Promise<{ sj: SjClient; userId: string | null; accessToken: string | null }> {
+}): Promise<{ sj: SjClient; userId: string | null; accessToken: string | null; coverage: CoverageAnalysisStore | null }> {
   const mod: any = await import('@supabase/supabase-js')
   const client = mod.createClient(opts.supabaseUrl, opts.supabaseAnonKey, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
@@ -1166,5 +1167,8 @@ export async function connectSjClient(opts: {
     otpPollMs: opts.otpPollMs,
     logger: opts.logger
   })
-  return { sj, userId, accessToken }
+  const coverage = userId
+    ? createCoverageAnalysisStore({ client: client as SupabaseLike, staffId: userId, functionsUrl, anonKey: opts.supabaseAnonKey })
+    : null
+  return { sj, userId, accessToken, coverage }
 }
