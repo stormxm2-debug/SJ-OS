@@ -131,10 +131,10 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#e2e8f0] px-4 py-3">
-          <div className="flex items-center gap-1.5 text-[14px] font-extrabold text-[#0e1e3a]">
+          <div className="flex items-center gap-1.5 text-[15px] font-extrabold text-[#0e1e3a]">
             <Search className="h-4 w-4 shrink-0 text-[#2272eb]" /> 주소 검색
           </div>
-          <button type="button" onClick={onClose} aria-label="닫기" className="rounded-lg p-1 text-[#64748b] hover:bg-[#f1f5f9]">
+          <button type="button" onClick={onClose} aria-label="닫기" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f1f5f9]">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -150,18 +150,18 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
               }}
               autoFocus
               placeholder="도로명·동·건물명 등 (예: 목포시 수문로 20번길)"
-              className="min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
+              className="min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[16px] text-[#0e1e3a] outline-none placeholder:text-[#64748b] focus:border-[#2272eb]"
             />
             <button
               type="button"
               onClick={() => void search()}
               disabled={!query.trim() || status === 'loading'}
-              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#2272eb] px-3.5 py-2 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#2272eb] px-3.5 py-2 text-[15px] font-extrabold text-white hover:bg-[#1b64da] disabled:opacity-50"
             >
               {status === 'loading' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} 검색
             </button>
           </div>
-          <div className="mt-1.5 text-[11px] font-semibold text-[#94a3b8]">통화하며 주소를 입력해 찾으세요. (OpenStreetMap 기반)</div>
+          <div className="mt-1.5 text-[13px] font-semibold text-[#64748b]">통화하며 주소를 입력해 찾으세요. (OpenStreetMap 기반)</div>
         </div>
 
         {/* 고른 주소 — 크게 + 복사/쓰기 */}
@@ -171,14 +171,14 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#2272eb]" />
               <div className="min-w-0 flex-1">
                 <div className="break-words text-[15px] font-extrabold leading-6 text-[#0e1e3a]">{formatPickedAddress(picked)}</div>
-                {picked.zonecode ? <div className="mt-0.5 text-[12px] font-semibold text-[#64748b]">우편번호 · {picked.zonecode}</div> : null}
+                {picked.zonecode ? <div className="mt-0.5 text-[13px] font-semibold text-[#64748b]">우편번호 · {picked.zonecode}</div> : null}
               </div>
             </div>
             <div className="mt-2.5 flex gap-2">
               <button
                 type="button"
                 onClick={() => void copy(formatPickedAddress(picked))}
-                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#cbd5e1] py-2 text-[13px] font-bold text-[#334155] hover:bg-[#eef2f8]"
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#cbd5e1] py-2.5 text-[13px] font-bold text-[#334155] hover:bg-[#eef2f8]"
               >
                 {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />} {copied ? '복사됨' : '주소 복사'}
               </button>
@@ -189,7 +189,7 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
                     onPick(picked)
                     onClose()
                   }}
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2 text-[13px] font-extrabold text-white hover:brightness-110"
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2.5 text-[13px] font-extrabold text-white hover:bg-[#1b64da]"
                 >
                   이 주소 쓰기
                 </button>
@@ -201,7 +201,7 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
         {/* 결과 목록 */}
         <div className="min-h-[200px] flex-1 overflow-y-auto px-3 py-2">
           {status === 'idle' ? (
-            <div className="flex h-full items-center justify-center px-6 text-center text-[13px] font-semibold text-[#94a3b8]">
+            <div className="flex h-full items-center justify-center px-6 text-center text-[13px] font-semibold text-[#64748b]">
               찾을 주소를 입력하고 [검색]을 누르세요.
             </div>
           ) : null}
@@ -213,13 +213,13 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
           {status === 'error' ? (
             <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
               <div className="text-[13px] font-bold text-[#0e1e3a]">주소 검색에 실패했습니다.</div>
-              <div className="text-[12px] font-semibold text-[#64748b]">인터넷 연결을 확인하고 다시 시도해 주세요.</div>
+              <div className="text-[13px] font-semibold text-[#64748b]">인터넷 연결을 확인하고 다시 시도해 주세요.</div>
             </div>
           ) : null}
           {status === 'done' && results.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center">
               <div className="text-[13px] font-bold text-[#0e1e3a]">검색 결과가 없습니다.</div>
-              <div className="text-[12px] font-semibold text-[#64748b]">도로명·동 이름 등으로 더 간단히 입력해 보세요.</div>
+              <div className="text-[13px] font-semibold text-[#64748b]">도로명·동 이름 등으로 더 간단히 입력해 보세요.</div>
             </div>
           ) : null}
           {status === 'done' && results.length > 0 ? (
@@ -236,10 +236,10 @@ export default function AddressSearchModal({ onClose, onPick }: Props): JSX.Elem
                       }}
                       className="flex w-full items-start gap-2 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-left hover:border-[#2272eb]/50 hover:bg-[#e8f3ff]"
                     >
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#94a3b8]" />
+                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#64748b]" />
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words text-[14px] font-bold leading-5 text-[#0e1e3a]">{formatPickedAddress(pk)}</span>
-                        <span className="mt-0.5 block break-words text-[11px] font-medium leading-4 text-[#94a3b8]">{r.display_name}</span>
+                        <span className="block break-words text-[15px] font-bold leading-5 text-[#0e1e3a]">{formatPickedAddress(pk)}</span>
+                        <span className="mt-0.5 block break-words text-[13px] font-medium leading-4 text-[#64748b]">{r.display_name}</span>
                       </span>
                     </button>
                   </li>

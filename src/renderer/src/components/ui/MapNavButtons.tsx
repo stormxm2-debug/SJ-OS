@@ -10,14 +10,16 @@ import { Navigation } from 'lucide-react'
  *
  * large: 고객관리용 큰 버튼 — 색은 같고 글씨 13px, 화살표 없이 폰 한 줄에 네 개가 들어간다.
  *
+ * fill: 카드 폭에 맞춰 네 개를 한 줄로 꽉 채운다 (large와 함께 쓴다).
+ *
  * 일정 카드·고객정보·DB배정이 공유하는 컴포넌트 — 지도 추가/변경은 여기 한 곳만 수정.
  */
-export default function MapNavButtons({ location, large = false }: { location: string; large?: boolean }): JSX.Element {
+export default function MapNavButtons({ location, large = false, fill = false }: { location: string; large?: boolean; fill?: boolean }): JSX.Element {
   const enc = encodeURIComponent(location)
-  const size = large ? 'h-9 whitespace-nowrap rounded-lg px-2.5 text-[13px]' : 'rounded-full px-2.5 py-1 text-[10px]'
+  const size = large ? `h-9 whitespace-nowrap rounded-lg text-[13px] ${fill ? 'flex-auto justify-center px-1' : 'px-2.5'}` : 'rounded-full px-2.5 py-1 text-[10px]'
   const icon = large ? null : <Navigation className="h-3 w-3" />
   return (
-    <span className={`inline-flex flex-wrap items-center ${large ? 'gap-1.5' : 'gap-1'}`}>
+    <span className={`${fill ? 'flex w-full' : 'inline-flex flex-wrap'} items-center ${large && !fill ? 'gap-1.5' : 'gap-1'}`}>
       <a
         href={`https://map.kakao.com/link/search/${enc}`}
         target="_blank"
