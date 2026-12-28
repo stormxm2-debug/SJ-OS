@@ -3,7 +3,7 @@ import { basename, join } from 'node:path'
 import { chromium, type BrowserContext, type Page } from 'playwright'
 import { DEFAULT_ENFAX_SENDER_NUMBER, type EnfaxConfig } from './config'
 import { maskSensitive, type Logger } from './logger'
-import { ENFAX_OTP_MAX_ATTEMPTS, tryRelayedEnfaxOtp, type EnfaxOtpRelay } from './enfaxOtpRelay'
+import { ENFAX_OTP_INPUT_SELECTORS, ENFAX_OTP_MAX_ATTEMPTS, tryRelayedEnfaxOtp, type EnfaxOtpRelay } from './enfaxOtpRelay'
 import { ENFAX_OTP_RELAY_OFF_NOTICE, ENFAX_OTP_RELAY_ON_NOTICE } from '../../../src/shared/insurance/enfaxOtpRelay'
 
 /**
@@ -162,7 +162,12 @@ export function isEnfaxNotSentMessage(text: unknown): boolean {
 /** 로그인 화면에서 휴대폰 인증(보안로그인)을 요구하는 문구가 보이는지. */
 export function isSecurityLoginPrompt(text: unknown): boolean {
   const s = String(text ?? '').replace(/\s+/g, ' ')
-  return /인증\s*번호|휴대폰\s*본인\s*인증|보안\s*로그인|간편\s*인증/.test(s)
+  return /인증\s*번호|휴대폰\s*본인\s*인증|보안\s*로그인|간편\s*인증|2차\s*(인증|비밀번호)|추가\s*인증/.test(s)
+}
+
+/** 인증번호를 잘못 넣었다는 알림 — 로그인 실패가 아니라 다시 입력하면 되는 것이다. */
+export function isEnfaxAuthRetryMessage(text: unknown): boolean {
+  return /인증\s*번호|휴대폰\s*번호|재인증|인증에\s*실패|제한\s*시간/.test(String(text ?? ''))
 }
 
 export interface EnfaxSendArgs {
@@ -401,6 +406,25 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       .catch(() => false)
   }
 
+  const isOnScreen = async (selector: string): Promise<boolean> =>
+    !!page && !page.isClosed() && (await page.locator(selector).first().isVisible().catch(() => false))
+
+  /**
+   * 로그인이 어디까지 됐는지. 아이디 화면이 사라졌다고 로그인이 끝난 것은 아니다 —
+   * 그 뒤에 2차 인증(보안로그인) 화면이 따로 뜬다. (2026-12-29: 끝난 줄 알고 넘어가 창을 닫던 문제)
+   *   in: 로그인됨 · login: 아이디 화면 · auth: 2차 인증 화면 · unknown: 처음 보는 화면
+   */
+  const loginState = async (): Promise<'in' | 'login' | 'auth' | 'unknown'> => {
+    if (!page || page.isClosed()) return 'unknown'
+    if (await isLoginScreen()) return 'login'
+    if (isExactSendPage(page.url()) && (await isOnScreen('#faxReceiverNumber'))) return 'in'
+    for (const selector of ENFAX_OTP_INPUT_SELECTORS) if (await isOnScreen(selector)) return 'auth'
+    // 로그아웃 단추는 로그인한 화면에만 있다.
+    if ((await page.locator('#btnLogout, #btnMainLogout').count().catch(() => 0)) > 0) return 'in'
+    if (isSecurityLoginPrompt(await bodyText())) return 'auth'
+    return pathOf(page.url()) === '/' ? 'in' : 'unknown'
+  }
+
   const bodyText = async (): Promise<string> =>
     page && !page.isClosed()
       ? page
@@ -482,8 +506,91 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     await page.goto(ENFAX_ORIGIN + ENFAX_SEND_PATH, { waitUntil: 'domcontentloaded', timeout: 60000 })
     await sleep(800)
 
-    // ── 1) 로그인 (저장된 세션이 없을 때만) ────────────────────────────────
-    if (await isLoginScreen()) {
+    // ── 1) 로그인 (저장된 세션이 없을 때만) · 2차 인증 기다리기 ─────────────
+    const dialogMark = dialogs.length
+    const deadline = Date.now() + loginTimeoutMs
+    let securityNoticeShown = false
+    let unknownNoticeShown = false
+    let unknownSince = 0
+    // OTP 릴레이 — 로그인 화면에 있는 동안 2초(기본)마다 한 번씩 본다.
+    //   · attempts: 자동 입력 성공 횟수 상한(ENFAX_OTP_MAX_ATTEMPTS) — 오작동·반복 문자로 코드를 다 써 버리지 않게
+    //   · disabled: 함수 없음·입력 실패 등 → 이번 로그인에서는 수동 입력으로 돌아간다
+    //   · 입력칸에 이미 값이 있으면(사람이 입력·앞선 코드) 꺼내지 않는다(헬퍼가 막는다)
+    const otpRelay = args.otpRelay ?? null
+    const relayPollMs = Math.max(500, Number(otpRelay?.pollMs) || 2000)
+    const relayState = { attempts: 0, disabled: false, lastPollAt: 0, submitted: false }
+    const waitLogin = async (): Promise<{ ok: boolean; detail?: string }> => {
+      while (Date.now() < deadline) {
+        if (!page || page.isClosed()) return { ok: false, detail: '로그인 중 엔팩스 창이 닫혀 발송하지 않았습니다.' }
+        const failMsg = dialogs.slice(dialogMark).find((m) => isEnfaxFailureMessage(m) && !isEnfaxAuthRetryMessage(m))
+        if (failMsg) return { ok: false, detail: `엔팩스 로그인 실패: ${failMsg}` }
+        const state = await loginState()
+        if (state === 'in') return { ok: true }
+        unknownSince = state === 'unknown' ? unknownSince || Date.now() : 0
+        if (unknownSince && !unknownNoticeShown && Date.now() - unknownSince >= 5000) {
+          unknownNoticeShown = true
+          say(
+            'warn',
+            `엔팩스에 처음 보는 화면이 떠 있습니다(${pathOf(page.url())}) — 열린 엔팩스 크롬 창에서 인증이나 안내를 마쳐 주세요. ` +
+              `마치면 워커가 이어서 진행합니다(최대 ${Math.round(loginTimeoutMs / 60000)}분 대기).`
+          )
+        }
+        if (!securityNoticeShown) {
+          if (state === 'auth' || isSecurityLoginPrompt(await bodyText())) {
+            securityNoticeShown = true
+            say(
+              'warn',
+              otpRelay
+                ? `${ENFAX_OTP_RELAY_ON_NOTICE} 문자가 오지 않거나 입력에 실패하면 열린 엔팩스 크롬 창에서 직접 입력해 주세요` +
+                  `(최대 ${Math.round(loginTimeoutMs / 60000)}분 대기). 인증번호 값은 로그에 남기지 않습니다.`
+                : `${ENFAX_OTP_RELAY_OFF_NOTICE} ` +
+                  `입력하시면 워커가 이어서 진행합니다(최대 ${Math.round(loginTimeoutMs / 60000)}분 대기). 인증번호는 워커에 입력하지 않습니다.`
+            )
+          }
+        }
+        if (otpRelay && !relayState.disabled && relayState.attempts < ENFAX_OTP_MAX_ATTEMPTS) {
+          if (Date.now() - relayState.lastPollAt >= relayPollMs) {
+            relayState.lastPollAt = Date.now()
+            const outcome = await tryRelayedEnfaxOtp({ page, relay: otpRelay, logger: relayLogger })
+            if (outcome.kind === 'filled') {
+              relayState.attempts += 1
+              relayState.submitted = relayState.submitted || outcome.submitted
+              say(
+                'info',
+                outcome.submitted
+                  ? '인증번호를 자동으로 넣고 확인했습니다 — 로그인 결과를 기다립니다.'
+                  : '인증번호를 입력칸에 넣었습니다 — 열린 창에서 [확인]을 눌러 주세요.'
+              )
+            } else if (outcome.kind === 'failed') {
+              relayState.disabled = true
+              say('warn', '인증번호 자동 입력을 진행하지 못했습니다 — 열린 엔팩스 창에서 직접 입력해 주세요.')
+            } else if (outcome.kind === 'unavailable') {
+              relayState.disabled = true
+              say(
+                'warn',
+                'OTP 릴레이를 쓸 수 없습니다' +
+                  (outcome.detail ? ` (${outcome.detail})` : '') +
+                  ' — 이번에는 열린 엔팩스 창에서 인증번호를 직접 입력해 주세요.'
+              )
+            }
+          }
+        }
+        await sleep(1000)
+      }
+      return {
+        ok: false,
+        detail:
+          `엔팩스 로그인 대기 시간(${Math.round(loginTimeoutMs / 60000)}분)이 지났습니다. 2차 인증(휴대폰 인증번호)을 마치지 못해 팩스를 보내지 않았습니다. 인증번호를 넣을 수 있을 때 PC 워커를 다시 켜 주세요.` +
+          (relayState.attempts > 0 && !relayState.submitted ? ' (인증번호는 입력했지만 제출하지 못했습니다 — [확인]을 눌러 주세요)' : '')
+      }
+    }
+    const gotoEnfaxSend = async (): Promise<void> => {
+      await page!.goto(ENFAX_ORIGIN + ENFAX_SEND_PATH, { waitUntil: 'domcontentloaded', timeout: 60000 })
+      await sleep(800)
+    }
+
+    const firstState = await loginState()
+    if (firstState === 'login') {
       if (!cfg.loginId || !cfg.loginPassword) {
         return await captureFailure(
           '엔팩스에 저장된 로그인 세션이 없고 ENFAX_LOGIN_ID / ENFAX_LOGIN_PASSWORD 도 비어 있습니다. .env 에 엔팩스 계정을 적어 주세요.'
@@ -500,90 +607,16 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       const loginBtn = page.locator('#btnLogin').first()
       if ((await loginBtn.count()) > 0) await loginBtn.click().catch(() => undefined)
       else await pwInput.press('Enter').catch(() => undefined)
-
-      const dialogMark = dialogs.length
-      const deadline = Date.now() + loginTimeoutMs
-      let securityNoticeShown = false
-      // OTP 릴레이 — 로그인 화면에 있는 동안 2초(기본)마다 한 번씩 본다.
-      //   · attempts: 자동 입력 성공 횟수 상한(ENFAX_OTP_MAX_ATTEMPTS) — 오작동·반복 문자로 코드를 다 써 버리지 않게
-      //   · disabled: 함수 없음·입력 실패 등 → 이번 로그인에서는 수동 입력으로 돌아간다
-      //   · 입력칸에 이미 값이 있으면(사람이 입력·앞선 코드) 꺼내지 않는다(헬퍼가 막는다)
-      const otpRelay = args.otpRelay ?? null
-      const relayPollMs = Math.max(500, Number(otpRelay?.pollMs) || 2000)
-      const relayState = { attempts: 0, disabled: false, lastPollAt: 0, submitted: false }
-      const waitLogin = async (): Promise<{ ok: boolean; detail?: string }> => {
-        while (Date.now() < deadline) {
-          if (!page || page.isClosed()) return { ok: false, detail: '로그인 중 엔팩스 창이 닫혀 발송하지 않았습니다.' }
-          const failMsg = dialogs.slice(dialogMark).find((m) => isEnfaxFailureMessage(m))
-          if (failMsg) return { ok: false, detail: `엔팩스 로그인 실패: ${failMsg}` }
-          if (!(await isLoginScreen())) return { ok: true }
-          if (!securityNoticeShown) {
-            const bodyText = await page
-              .locator('body')
-              .innerText({ timeout: 2000 })
-              .catch(() => '')
-            if (isSecurityLoginPrompt(bodyText)) {
-              securityNoticeShown = true
-              say(
-                'warn',
-                otpRelay
-                  ? `${ENFAX_OTP_RELAY_ON_NOTICE} 문자가 오지 않거나 입력에 실패하면 열린 엔팩스 크롬 창에서 직접 입력해 주세요` +
-                    `(최대 ${Math.round(loginTimeoutMs / 60000)}분 대기). 인증번호 값은 로그에 남기지 않습니다.`
-                  : `${ENFAX_OTP_RELAY_OFF_NOTICE} ` +
-                    `입력하시면 워커가 이어서 진행합니다(최대 ${Math.round(loginTimeoutMs / 60000)}분 대기). 인증번호는 워커에 입력하지 않습니다.`
-              )
-            }
-          }
-          if (otpRelay && !relayState.disabled && relayState.attempts < ENFAX_OTP_MAX_ATTEMPTS) {
-            if (Date.now() - relayState.lastPollAt >= relayPollMs) {
-              relayState.lastPollAt = Date.now()
-              const outcome = await tryRelayedEnfaxOtp({ page, relay: otpRelay, logger: relayLogger })
-              if (outcome.kind === 'filled') {
-                relayState.attempts += 1
-                relayState.submitted = relayState.submitted || outcome.submitted
-                say(
-                  'info',
-                  outcome.submitted
-                    ? '인증번호를 자동으로 넣고 확인했습니다 — 로그인 결과를 기다립니다.'
-                    : '인증번호를 입력칸에 넣었습니다 — 열린 창에서 [확인]을 눌러 주세요.'
-                )
-              } else if (outcome.kind === 'failed') {
-                relayState.disabled = true
-                say('warn', '인증번호 자동 입력을 진행하지 못했습니다 — 열린 엔팩스 창에서 직접 입력해 주세요.')
-              } else if (outcome.kind === 'unavailable') {
-                relayState.disabled = true
-                say(
-                  'warn',
-                  'OTP 릴레이를 쓸 수 없습니다' +
-                    (outcome.detail ? ` (${outcome.detail})` : '') +
-                    ' — 이번에는 열린 엔팩스 창에서 인증번호를 직접 입력해 주세요.'
-                )
-              }
-            }
-          }
-          await sleep(1000)
-        }
-        return {
-          ok: false,
-          detail:
-            `엔팩스 로그인 대기 시간(${Math.round(loginTimeoutMs / 60000)}분)이 지났습니다. 보안로그인 인증번호 입력을 마친 뒤 다시 실행해 주세요.` +
-            (relayState.attempts > 0 && !relayState.submitted ? ' (인증번호는 입력했지만 제출하지 못했습니다 — [확인]을 눌러 주세요)' : '')
-        }
-      }
-      const gotoEnfaxSend = async (): Promise<void> => {
-        await page!.goto(ENFAX_ORIGIN + ENFAX_SEND_PATH, { waitUntil: 'domcontentloaded', timeout: 60000 })
-        await sleep(800)
-      }
-
-      let loginWait = await waitLogin()
-      if (!loginWait.ok) return await captureFailure(loginWait.detail ?? '엔팩스 로그인에 실패했습니다.')
-      await gotoEnfaxSend()
-      // 로그인 뒤 추가 인증 단계를 거쳐 다시 로그인 화면이 열리는 경우 — 남은 시간 동안 한 번 더 기다린다.
-      if (await isLoginScreen()) {
-        loginWait = await waitLogin()
+    }
+    if (firstState === 'login' || firstState === 'auth') {
+      // 2차 인증을 마친 뒤 다시 인증·로그인 화면이 열리는 경우가 있어 남은 시간 동안 한 번 더 기다린다.
+      for (let round = 0; round < 2; round += 1) {
+        const loginWait = await waitLogin()
         if (!loginWait.ok) return await captureFailure(loginWait.detail ?? '엔팩스 로그인에 실패했습니다.')
-        await gotoEnfaxSend()
-        if (await isLoginScreen()) {
+        if (!(isExactSendPage(page.url()) && (await isOnScreen('#faxReceiverNumber')))) await gotoEnfaxSend()
+        const state = await loginState()
+        if (state !== 'login' && state !== 'auth') break
+        if (round === 1) {
           return await captureFailure('로그인했지만 엔팩스 팩스 보내기 화면으로 들어가지 못했습니다(세션이 유지되지 않음).')
         }
       }
@@ -591,16 +624,26 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     }
 
     // ── 2) 팩스 보내기 화면 ────────────────────────────────────────────────
-    if (!isEnfaxSendUrl(page.url())) {
-      await page.goto(ENFAX_ORIGIN + ENFAX_SEND_PATH, { waitUntil: 'domcontentloaded', timeout: 60000 })
-      await sleep(800)
-    }
+    if (!isEnfaxSendUrl(page.url())) await gotoEnfaxSend()
     if (await isLoginScreen()) {
       return await captureFailure('엔팩스 세션이 만료되어 발송 화면 대신 로그인 화면이 열렸습니다. 다시 실행해 주세요.')
     }
-    try {
-      await page.locator('#faxReceiverNumber').first().waitFor({ state: 'visible', timeout: 20000 })
-    } catch {
+    const sendFormOpened = (): Promise<boolean> =>
+      page!
+        .locator('#faxReceiverNumber')
+        .first()
+        .waitFor({ state: 'visible', timeout: 20000 })
+        .then(() => true)
+        .catch(() => false)
+    let formOpened = await sendFormOpened()
+    if (!formOpened && !page.isClosed()) {
+      // 인증·안내 화면이 대신 떠 있을 수 있다 — 바로 창을 닫지 않고 사람이 마칠 때까지 기다린다.
+      const waited = await waitLogin()
+      if (!waited.ok) return await captureFailure(waited.detail ?? '엔팩스 팩스 보내기 화면을 열지 못했습니다.')
+      if (!(await isOnScreen('#faxReceiverNumber'))) await gotoEnfaxSend()
+      formOpened = await sendFormOpened()
+    }
+    if (!formOpened) {
       return await captureFailure('엔팩스 팩스 보내기 화면(#faxReceiverNumber)을 찾지 못했습니다. 사이트가 바뀌었을 수 있습니다.')
     }
 
