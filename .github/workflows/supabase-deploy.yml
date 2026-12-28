@@ -16,8 +16,10 @@
 #  - 저장소에서 지운 함수는 운영에서 지우지 않는다(--prune 을 쓰지 않는다).
 #  - src/shared 만 고친 push 로는 돌지 않는다. 그 파일을 쓰는 함수(send-claim-fax)는 손으로 배포한다.
 #  - DB 마이그레이션은 supabase db push 가 아니라 Management API(database/query)로
-#    '이번 배포에서 바뀐 파일'만 실행한다. (운영 schema_migrations 이력은 14자리 129건,
+#    '새로 추가된 파일'만 실행한다. (운영 schema_migrations 이력은 14자리 129건,
 #    저장소 파일은 8자리 이름이라 db push 를 쓰면 옛 SQL 69개를 전부 다시 돌리려 한다.)
+#  - 이미 있던 SQL 파일은 고치거나 이름을 바꿔도 다시 실행하지 않고 경고만 남긴다.
+#    운영 DB 를 더 바꾸려면 새 SQL 파일을 추가한다.
 
 name: Supabase 배포
 
@@ -120,7 +122,13 @@ jobs:
             else
               picked=$(comm -12 <(echo "$changed") <(sort <<< "$all"))
             fi
-            migrations=$(git diff --name-only --diff-filter=d "$base" HEAD -- supabase/migrations | xargs -r -n1 basename)
+            # 새로 추가된 SQL 만 실행한다. 이미 있던 파일은 운영에 적용된 옛 SQL 이라,
+            # 고치거나(M) 이름을 바꿔도(R, -M 으로 감지) 다시 실행하지 않는다.
+            migrations=$(git diff -M --name-only --diff-filter=A "$base" HEAD -- supabase/migrations | xargs -r -n1 basename)
+            touched=$(git diff -M --name-only --diff-filter=MR "$base" HEAD -- supabase/migrations | xargs -r -n1 basename)
+            if [ -n "$touched" ]; then
+              echo "::warning title=기존 SQL 변경 — 실행하지 않음::운영 DB 에도 반영해야 하면 새 SQL 파일로 추가하세요: ${touched//$'\n'/ }"
+            fi
           fi
 
           echo "배포할 함수: ${picked//$'\n'/ }"
@@ -143,12 +151,12 @@ jobs:
         run: |
           # 새로 들어온 마이그레이션 파일만 Supabase Management API(database/query)로 실행한다.
           #  - 이미 엣지 함수 배포에 쓰는 SUPABASE_ACCESS_TOKEN 만 있으면 된다(DB 비밀번호 불필요).
-          #  - 실행 대상은 '직전 성공 배포 이후 바뀐 파일'(pick 단계)뿐 — 옛 파일은 다시 돌지 않는다.
+          #  - 실행 대상은 '직전 성공 배포 이후 새로 추가된 파일'(pick 단계)뿐 — 옛 파일은 다시 돌지 않는다.
           #  - 한 파일이라도 실패하면 이 실행을 실패로 끝낸다. 기준 커밋이 전진하지 않아
           #    다음 배포에서 그 파일을 다시 시도한다. (마이그레이션 실패 시 함수는 올리지 않는다.)
           if [ -z "$CHANGED" ]; then
-            echo "::notice title=마이그레이션 없음::이번 배포에 바뀐 SQL 파일이 없습니다"
-            printf '### DB 마이그레이션: 바뀐 파일 없음\n\n' >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=마이그레이션 없음::이번 배포에 새로 추가된 SQL 파일이 없습니다"
+            printf '### DB 마이그레이션: 새로 추가된 파일 없음\n\n' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
