@@ -151,6 +151,16 @@ export function buildCustomerValues(customer: KbCustomerSource): Partial<Record<
   return out
 }
 
+/** 화면의 생년월일 한 칸이 이 주민번호의 생년월일과 같은지(YYMMDD · YYYYMMDD, 구분 글자는 무시). 가려져 있으면 다르다고 본다. */
+export function birthShown(cell: string | null | undefined, rrn: unknown): boolean {
+  const id = splitRrn(rrn)
+  const text = String(cell ?? '').trim()
+  if (!id || !/^[\d\s.\-/년월일]+$/.test(text)) return false
+  const century = '1256'.includes(id.back[0]) ? '19' : '3478'.includes(id.back[0]) ? '20' : '18'
+  const shown = digitsOnly(text)
+  return shown === id.front || shown === century + id.front
+}
+
 const escapeForRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**

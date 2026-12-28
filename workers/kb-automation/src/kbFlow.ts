@@ -61,7 +61,7 @@ export interface KbFillCustomerStep extends KbStepBase {
 }
 
 /**
- * 화면 동작 한 줄(보장분석처럼 화면마다 순서가 다른 흐름용). click · fill+into · waitFor · verifyCustomer 중 하나만 적는다.
+ * 화면 동작 한 줄(보장분석처럼 화면마다 순서가 다른 흐름용). click · fill+into · waitFor · verifyCustomer · pickCustomer · check · uncheck 중 하나만 적는다.
  * verifyCustomer 는 그 자리에 보이는 이름이 이 고객인지 확인한다 — 다르면 거기서 멈춘다.
  */
 export interface KbScreenStep extends KbStepBase {
@@ -71,6 +71,18 @@ export interface KbScreenStep extends KbStepBase {
   into?: Selector
   waitFor?: Selector
   verifyCustomer?: Selector
+  /**
+   * 조회 결과의 줄(tr). 이름과 생년월일이 모두 이 고객과 같은 줄이 딱 하나일 때만 고른다 — 동명이인을 고르지 않는다.
+   */
+  pickCustomer?: Selector
+  /** pickCustomer 로 찾은 줄 안에서 누를 자리(없으면 줄을 누른다) */
+  choose?: string
+  /** 체크칸을 켠다(이미 켜져 있으면 그대로 둔다) */
+  check?: Selector
+  /** 체크칸을 끈다(이미 꺼져 있으면 그대로 둔다) */
+  uncheck?: Selector
+  /** fill 뒤에 Enter 를 누른다(조회) */
+  pressEnter?: boolean
   /** true 면 안 보일 때 건너뛴다(예: 가끔 뜨는 안내 닫기) */
   optional?: boolean
 }
@@ -96,6 +108,8 @@ export interface KbDownloadConsentPdfStep extends KbStepBase {
   /** 동의서를 받은 뒤 보이면 차례로 눌러 닫을 요소(선택). */
   closeClicks?: Selector[]
   click: Selector
+  /** click 뒤에 뜬 확인창(confirm) 중 [확인]을 눌러도 되는 문구(정규식). 없으면 모두 [취소]한다. */
+  acceptConfirm?: string
   /** 내려받는 파일 이름에 포함돼야 하는 문자열(기본 '.pdf'). */
   fileNameContains?: string
 }
