@@ -43,7 +43,7 @@ test('② 5대골절 vs 골절진단비 — 양자택일(+모름) 3버튼과 선
   for (const label of ['5대골절', '골절진단비', '모름']) {
     assert.ok(html.includes(`label: '${label}'`), `버튼 라벨 누락: ${label}`)
   }
-  assert.ok(html.includes('⚠️ 주의: 받기 훨씬 어렵습니다!'), '5대골절 경고 카드')
+  assert.ok(html.includes("head: '주의: 받기 훨씬 어렵습니다'"), '5대골절 경고 카드')
   assert.ok(html.includes('손목·발목·갈비뼈·손가락'), '5대골절 제외 부위 안내')
   assert.ok(html.includes('0원'), '일상 골절 0원 안내')
   assert.ok(html.includes('치아파절 포함 여부까지 확인하면 빈틈이 없습니다'), '골절진단비 포인트')
@@ -56,7 +56,7 @@ test('⑤ 상해후유장해 — 80% 이상 vs 3% 이상 3버튼과 선택지별
   for (const label of ['80% 이상', '3% 이상']) {
     assert.ok(html.includes(`label: '${label}'`), `버튼 라벨 누락: ${label}`)
   }
-  assert.ok(html.includes('⚠️ 주의: 현실적으로 받기 극히 어렵습니다!'), '80% 이상 경고 카드')
+  assert.ok(html.includes("head: '주의: 현실적으로 받기 극히 어렵습니다'"), '80% 이상 경고 카드')
   assert.ok(html.includes('두 팔·두 다리'), '80% 이상 중증 장애 예시')
   assert.ok(html.includes('가입금액·지급률(장해율 × 가입금액)과 질병후유장해 포함 여부까지 확인하면 완벽합니다'), '3% 이상 포인트')
   assert.ok(html.includes("cols: ['80% 이상', '3% 이상']"), '모름 선택 시 80% vs 3% 비교표')
@@ -107,4 +107,12 @@ test('외부 CDN·원격 요청 없음 — self-contained 정적 페이지', () 
   assert.equal(/<img[^>]+src=["']https?:/i.test(html), false)
   assert.equal(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|new WebSocket/.test(html), false, '서버로 보내는 코드가 없다')
   assert.equal(/localStorage|sessionStorage|document\.cookie/.test(html), false, '입력값을 브라우저에 저장하지 않는다')
+})
+
+test('아이콘은 이모지가 아니라 페이지 안의 선 아이콘을 쓴다', () => {
+  assert.equal(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F]/u.test(html), false, '이모지가 남으면 안 된다')
+  const defined = new Set([...html.matchAll(/<symbol id="i-([a-z]+)"/g)].map((m) => m[1]))
+  const used = [...html.matchAll(/href="#i-([a-z]+)"/g)].map((m) => m[1])
+  // 자바스크립트로 그리는 아이콘: 선택지 카드의 tone(warn·good)과 복사 버튼(copy·check)
+  for (const name of [...used, 'warn', 'good', 'copy', 'check']) assert.ok(defined.has(name), `정의되지 않은 아이콘: ${name}`)
 })
