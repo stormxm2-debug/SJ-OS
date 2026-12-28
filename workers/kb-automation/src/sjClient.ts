@@ -10,6 +10,11 @@ import {
   registrationInsurerFromTarget,
   registrationInsurerTag
 } from '../../../src/shared/insurance/registrationInsurerRegistry'
+import {
+  blocksFaxResend,
+  faxSignatureMark,
+  parseRegistrationFaxResendNote
+} from '../../../src/shared/insurance/registrationFaxNote'
 import { normalizeKoreanPhoneNumber } from '../../../src/shared/phone'
 import {
   checkPreConsentRow,
@@ -99,9 +104,13 @@ export interface OtpRow {
 
 /** 고객 서명 조회 결과 — none: 아직 안 받음 · old: 오늘 받은 서명이 아님 · faxed: 팩스 접수 후 KB 승인 대기 ·
  *  register_only: KB 승인이 확인돼 [고객등록 진행] 이 눌린 요청(동의서 PDF·팩스 생략, 고객등록만) ·
- *  kb_registered: 같은 요청에 다른 보험사가 섞여 KB 등록만 끝난 요청(다시 등록하지 않는다) · invalid: 쓸 수 없거나 조회 실패 */
+ *  kb_registered: 같은 요청에 다른 보험사가 섞여 KB 등록만 끝난 요청(다시 등록하지 않는다) ·
+ *  fax_unconfirmed: 이 서명으로 [팩스보내기]를 눌렀는데 완료를 확인하지 못한 요청(사람이 확인할 때까지 다시 보내지 않는다) ·
+ *  invalid: 쓸 수 없거나 조회 실패 */
 export type PreConsentLookup =
-  | { status: 'ok'; consent: PreConsent }
+  /** note: 지금 요청 메모 · resendToken: 사람이 '안 나갔음'을 확인하고 다시 보내기를 누른 요청 번호 */
+  | { status: 'ok'; consent: PreConsent; note?: string; resendToken?: string }
+  | { status: 'fax_unconfirmed' }
   | { status: 'register_only'; requestedAt?: string; faxedAt?: string }
   | { status: 'kb_registered'; faxedAt?: string }
   | { status: 'none' }
@@ -134,6 +143,12 @@ export function consentHoldReason(
       return `고객등록만(registerOnly) 실행 중입니다 — 동의서 팩스·승인이 끝나고 [KB 승인됨 · 고객등록 진행] 이 눌린 요청만 진행합니다.`
     }
     return null
+  }
+  if (lookup.status === 'fax_unconfirmed') {
+    return (
+      `${insurerName} 동의서 팩스가 이미 나갔을 수 있어 다시 보내지 않습니다(중복 발송 방지). ` +
+      '엔팩스 발송결과를 확인한 뒤 SJ 앱 고객등록 관리에서 [나갔음 · 접수로 표시] 또는 [안 나갔음 · 다시 보내기]를 눌러 주세요.'
+    )
   }
   if (lookup.status === 'faxed') return `동의서 팩스 접수 완료 — ${insurerName} 승인을 기다리는 중입니다.`
   if (lookup.status === 'none') return '고객 서명 대기 — SJ 앱에서 서명을 받으면 바로 진행합니다.'
@@ -545,16 +560,17 @@ export function createSjClient(deps: SjClientDeps) {
       }
       const readState = (cols: string): Promise<{ data?: unknown[] | null; error?: { code?: string; message?: string } | null }> =>
         client.from('customer_registrations').select(cols).eq('id', reg.id).limit(1)
-      let state = await readState('consent_faxed_at, register_requested_at, kb_registered_at')
+      let state = await readState('consent_faxed_at, register_requested_at, kb_registered_at, note')
       if (state.error && isMissingColumn(state.error)) {
-        state = await readState('consent_faxed_at, register_requested_at')
-        if (state.error && isMissingColumn(state.error)) state = await readState('consent_faxed_at')
+        state = await readState('consent_faxed_at, register_requested_at, note')
+        if (state.error && isMissingColumn(state.error)) state = await readState('consent_faxed_at, note')
       }
       if (state.error) return failed(state.error)
       const stateRow = (state.data?.[0] ?? null) as {
         consent_faxed_at?: string | null
         register_requested_at?: string | null
         kb_registered_at?: string | null
+        note?: string | null
       } | null
       if (stateRow?.consent_faxed_at) {
         const faxedAt = String(stateRow.consent_faxed_at)
@@ -577,7 +593,17 @@ export function createSjClient(deps: SjClientDeps) {
       const checked = checkPreConsentRow(row, reg.customerName)
       if (!checked.ok) return { status: 'invalid', reason: checked.reason }
       const { consent } = checked
-      return isSignedToday(consent.signedAt, now()) ? { status: 'ok', consent } : { status: 'old', signedOn: signedDayLabel(consent.signedAt) }
+      const note = String(stateRow?.note ?? '').trim()
+      // 이 서명으로 이미 보냈을 수 있으면 사람이 확인할 때까지 멈춘다 — 재시작·다른 PC 에서도 같은 메모를 본다.
+      if (blocksFaxResend(note, consent.signedAt)) return { status: 'fax_unconfirmed' }
+      if (!isSignedToday(consent.signedAt, now())) return { status: 'old', signedOn: signedDayLabel(consent.signedAt) }
+      const resend = parseRegistrationFaxResendNote(note)
+      return {
+        status: 'ok',
+        consent,
+        ...(note ? { note } : {}),
+        ...(resend && resend.signatureMark === faxSignatureMark(consent.signedAt) ? { resendToken: resend.token } : {})
+      }
     },
 
     /**

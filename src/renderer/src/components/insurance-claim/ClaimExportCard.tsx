@@ -737,7 +737,7 @@ export default function ClaimExportCard({
             // 엔팩스 발송 가능 여부는 ‘공식 등록·검증된 FAX 번호’가 있을 때만 참 — 미확인은 버튼 비활성
             const enfaxOk = Boolean(fx) && isVerifiedEnfaxFax(fx?.fax)
             const enfaxReq = enfaxRequests[name]
-            const enfaxDisp = enfaxReq ? enfaxStatusDisplay(enfaxReq.status) : null
+            const enfaxDisp = enfaxReq ? enfaxStatusDisplay(enfaxReq.status, enfaxReq.resultNote) : null
             const enfaxBusyThis = enfaxBusy === name
             const enfaxErr = enfaxErrors[name]
             return (

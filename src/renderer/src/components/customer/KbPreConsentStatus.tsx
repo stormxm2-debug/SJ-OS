@@ -154,7 +154,11 @@ export default function KbPreConsentStatus({
             ✓ {isBatch ? `일괄 동의서 서명 받음 (${labels.length}곳)` : `${labels[0]} 고객 서명 받음`} · {fmt(status.signedAt)}
           </span>
           {faxFailure ? (
-            <span className="font-semibold text-[#b45309]">⚠ 동의서 팩스 미발송 — PC 워커를 다시 실행해야 합니다.</span>
+            <span className="font-semibold text-[#b45309]">
+              {faxFailure.kind === 'unconfirmed'
+                ? '⚠ 동의서 팩스 발송 확인 필요 — 대표·총무가 엔팩스 발송결과를 확인해야 합니다.'
+                : '⚠ 동의서 팩스 미발송 — PC 워커를 다시 실행해야 합니다.'}
+            </span>
           ) : null}
         </>
       ) : !reg.customerName.trim() ? (

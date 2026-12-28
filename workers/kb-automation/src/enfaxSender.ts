@@ -132,6 +132,22 @@ export function isEnfaxFailureMessage(text: unknown): boolean {
   return ENFAX_FAILURE_RE.test(s)
 }
 
+/**
+ * [팩스보내기]를 누른 **뒤에** 뜬 알림이 '확실히 보내지 않았다'는 뜻인지.
+ * "발송결과를 확인해 주세요"·"처리 중 오류"·"시간 초과"는 이미 나갔을 수도 있어 여기에 넣지 않는다 —
+ * 미발송으로 보면 다음 실행 때 같은 팩스를 또 보내게 된다. 모르면 '발송 확인 필요'로 끝난다.
+ */
+export function isEnfaxNotSentMessage(text: unknown): boolean {
+  if (!isEnfaxFailureMessage(text)) return false
+  const s = String(text ?? '').replace(/\s+/g, ' ')
+  if (
+    /(발송|전송|접수|신청|변환)\s*(에|이|가|을|를)?\s*실패|부족|입력해|첨부해|선택해|잘못|맞지\s*않|일치하지|계정\s*정보|잠겼/.test(s)
+  ) {
+    return true
+  }
+  return !/오류|실패|시간|다시\s*시도|결과|내역|접수|요청|신청|되었|됐/.test(s)
+}
+
 /** 로그인 화면에서 휴대폰 인증(보안로그인)을 요구하는 문구가 보이는지. */
 export function isSecurityLoginPrompt(text: unknown): boolean {
   const s = String(text ?? '').replace(/\s+/g, ' ')
@@ -161,6 +177,11 @@ export interface EnfaxSendArgs {
    * 없으면 예전과 같이 사람이 직접 입력할 때까지 기다리기만 한다.
    */
   otpRelay?: EnfaxOtpRelay | null
+  /**
+   * [팩스보내기]를 누르기 직전(자동) 또는 사람이 누른 순간(확인 모드)에 한 번 부른다 — '보내는 중' 기록용.
+   * 자동 모드에서 false 를 돌려주거나 실패하면 누르지 않는다(기록 없이 보내면 재시작 때 또 보낼 수 있다).
+   */
+  onSending?: () => Promise<boolean>
   /** 테스트·조정용 대기 시간 */
   conversionTimeoutMs?: number
   loginTimeoutMs?: number
@@ -260,12 +281,20 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     formGone: false,
     alerts: [] as Array<{ index: number; message: string }>
   }
+  /** '보내는 중' 기록 — 한 번만 남기고, 끝나기 전에 다 저장됐는지 기다린다. */
+  let sendingRecord: Promise<boolean> | null = null
+  const recordSending = (): Promise<boolean> => {
+    if (!args.onSending) return Promise.resolve(true)
+    sendingRecord ??= args.onSending().catch(() => false)
+    return sendingRecord
+  }
   const noteClick = (kind: string): void => {
     if (!sending.tracking) return
     sending.lastClick = { kind, at: Date.now() }
     if (kind !== 'send' || sending.formGone) return
     sending.clicked = true
     sending.dialogMark = dialogs.length
+    void recordSending()
   }
   const noteNavigation = (url: string): void => {
     if (!sending.tracking || sending.formGone) return
@@ -370,7 +399,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       if (dialog.type() === 'alert') {
         sending.alerts.push({ index: dialogs.length, message: msg })
         // 누른 뒤 "씨앗이 부족합니다" 같은 알림이 뜨면 아직 보내지 않은 것이다 — 다시 누를 때까지 기다린다.
-        if (sending.clicked && isEnfaxFailureMessage(msg)) sending.clicked = false
+        if (sending.clicked && isEnfaxNotSentMessage(msg)) sending.clicked = false
       }
       dialogs.push(msg)
       say('info', `알림창(${dialog.type()}): ${msg}`)
@@ -686,10 +715,18 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     if ((await sendBtn.count()) === 0) {
       return await captureFailure('엔팩스 [팩스보내기] 버튼(#btnSendFax)을 찾지 못했습니다. 사이트가 바뀌었을 수 있습니다.')
     }
+    if (!(await recordSending())) {
+      return await captureFailure(
+        "'보내는 중' 기록을 저장하지 못해 [팩스보내기]를 누르지 않았습니다(중복 발송 방지). 인터넷 연결을 확인한 뒤 다시 실행해 주세요."
+      )
+    }
     const dialogBeforeSend = dialogs.length
+    /** 누른 뒤 뜬 알림 중 '확실히 안 나감' — 확인을 누르고 이어지는 발송 확인창(confirm)은 보지 않는다. */
+    const notSentAlert = (): string | undefined =>
+      sending.alerts.find((a) => a.index >= dialogBeforeSend && isEnfaxNotSentMessage(a.message))?.message
     await sendBtn.click()
     // 화면 쪽 신호가 늦어도 워커가 누른 것은 확실하다.
-    if (!sending.clicked && !dialogs.slice(dialogBeforeSend).some((m) => isEnfaxFailureMessage(m))) {
+    if (!sending.clicked && !notSentAlert()) {
       noteClick('send')
       sending.dialogMark = dialogBeforeSend
     }
@@ -702,7 +739,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
         const closed = notConfirmed('엔팩스 창이 닫힘', '발송 직후 엔팩스 창이 닫혀 발송 결과를 확인하지 못했습니다.')
         return await captureFailure(closed.detail, closed.unconfirmed)
       }
-      const failMsg = dialogs.slice(dialogBeforeSend).find((m) => isEnfaxFailureMessage(m))
+      const failMsg = notSentAlert()
       if (failMsg) return await captureFailure(`엔팩스 발송 실패: ${failMsg}`)
       autoComplete = await detectComplete(screenBefore)
       if (autoComplete) break
@@ -722,6 +759,8 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     const failed = notConfirmed(msg, msg)
     return await captureFailure(failed.detail, failed.unconfirmed)
   } finally {
+    // 뒤이어 쓰는 결과 메모가 '보내는 중' 기록에 덮이지 않게, 기록 저장을 먼저 마친다.
+    await sendingRecord
     await context?.close().catch(() => undefined)
   }
 }

@@ -1,4 +1,5 @@
 import { getSupabaseClient, initSupabaseClient } from '@renderer/services/commercial/supabaseClient'
+import { isEnfaxUnconfirmedDetail } from '@shared/insurance/registrationFaxNote'
 
 /**
  * 보험금 청구 — 엔팩스(PC 워커) 발송 대기열 클라이언트 (③ 보험금 청구 Step 4 · 2택).
@@ -69,7 +70,14 @@ export interface EnfaxStatusDisplay {
 }
 
 /** 대기열 상태 → 화면 배지 문구. (`대기 중` → `PC 발송 중` → `발송 완료` / `발송 실패`) */
-export function enfaxStatusDisplay(status: EnfaxQueueStatus | null | undefined): EnfaxStatusDisplay {
+export function enfaxStatusDisplay(
+  status: EnfaxQueueStatus | null | undefined,
+  resultNote?: string | null
+): EnfaxStatusDisplay {
+  // [팩스보내기]는 눌렀는데 완료를 확인하지 못한 건 — 실패로 알고 다시 보내면 중복 발송이 된다.
+  if (status === 'failed' && isEnfaxUnconfirmedDetail(resultNote)) {
+    return { label: '발송 확인 필요', tone: 'fail', hint: '이미 나갔을 수 있으니 엔팩스 발송결과를 먼저 확인해 주세요.' }
+  }
   switch (status) {
     case 'pending':
       return { label: '대기 중', tone: 'wait', hint: 'PC 엔팩스 워커가 가져가면 발송합니다.' }
