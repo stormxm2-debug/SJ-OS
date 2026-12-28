@@ -660,6 +660,91 @@ test('enfaxSender — 끝내 인증하지 않으면 보내지 않고 이유를 �
   assert.match(r.result.detail, /2차 인증\(휴대폰 인증번호\)을 마치지 못해 팩스를 보내지 않았습니다/)
 })
 
+// ── 6) 폰 SJ OTP 앱 문자(otp_codes)로 [인증번호 받기]부터 자동 ──────────────
+
+const T = (sec) => new Date(Date.UTC(2026, 11, 28, 16, 0, sec)).toISOString()
+const noInbox = async () => ({ ok: false, code: null, createdAt: null, unavailable: true })
+
+test('createEnfaxSmsRelay — 요청 전에 와 있던 번호는 쓰지 않고, 새 번호만 한 번 준다', async () => {
+  let latest = { code: '11111', createdAt: T(1) }
+  const relay = M.createEnfaxSmsRelay({ latestSms: async () => latest, claimInbox: noInbox })
+  assert.equal(await relay.prepare(), true)
+  assert.equal((await relay.claim()).code, null)
+  latest = { code: '22222', createdAt: T(30) }
+  assert.equal((await relay.claim()).code, '22222')
+  assert.equal((await relay.claim()).code, null)
+})
+
+test('createEnfaxSmsRelay — 문자를 조회할 수 없으면 준비되지 않은 것으로 알린다', async () => {
+  const relay = M.createEnfaxSmsRelay({
+    latestSms: async () => {
+      throw new Error('x')
+    },
+    claimInbox: noInbox
+  })
+  assert.equal(await relay.prepare(), false)
+  assert.equal((await relay.claim()).unavailable, true)
+})
+
+test('latestEnfaxOtpSms — 내 엔팩스 문자만 읽는다(KB·남의 번호 제외)', async () => {
+  const rows = [
+    { staff_id: 'me', code: '999999', created_at: T(50), raw: '[KB손해보험] 인증번호 [999999]' },
+    { staff_id: 'other', code: '88888', created_at: T(45), raw: '[엔팩스] 보안로그인 인증번호[88888]' },
+    { staff_id: 'me', code: '777777', created_at: T(42), raw: null },
+    { staff_id: 'me', code: '12345', created_at: T(40), raw: '[Web발신]\n[엔팩스] 보안로그인 인증번호[12345]\n본인 아닐 경우 1599-0000로 즉시 신고요망' }
+  ]
+  const q = { select: () => q, eq: () => q, order: () => q, limit: async () => ({ data: rows, error: null }) }
+  const sj = M.createSjClient({ client: { from: () => q, storage: {} }, dryRun: false, staffId: 'me' })
+  assert.deepEqual(await sj.latestEnfaxOtpSms(), { code: '12345', createdAt: T(40) })
+})
+
+/** 셀렉터 묶음별로 보이는 개수·동작만 정해 두는 가짜 화면 */
+function fakeAuthPage({ url = 'https://www.enfax.com/common/secure/login', on = {} } = {}) {
+  const clicks = []
+  const locator = (sel) => {
+    const key = sel.includes('인증번호 받기') ? 'request' : sel.includes('jconfirm-content') ? 'alert' : sel.includes('jconfirm-buttons') ? 'ok' : sel
+    const loc = {
+      first: () => loc,
+      count: async () => (key === 'alert' ? (on.alert ? 1 : 0) : (on[key] ?? 0)),
+      isVisible: async () => true,
+      innerText: async () => on.alert ?? '',
+      click: async () => void clicks.push(key),
+      fill: async () => {},
+      press: async () => {}
+    }
+    return loc
+  }
+  return { page: { url: () => url, locator }, clicks }
+}
+
+test('requestEnfaxOtp — 보안로그인 화면에서 단추가 하나일 때만 누른다', async () => {
+  for (const [opts, want] of [
+    [{ on: { request: 1 } }, true],
+    [{ on: { request: 2 } }, false],
+    [{ on: {} }, false],
+    [{ on: { request: 1 }, url: 'https://www.enfax.com/fax/view/send' }, false]
+  ]) {
+    const f = fakeAuthPage(opts)
+    assert.equal(await M.requestEnfaxOtp(f.page), want)
+    assert.equal(f.clicks.length, want ? 1 : 0)
+  }
+})
+
+test('closeEnfaxOtpAlert — 아는 안내만 닫고 모르는 안내는 사람에게 남긴다', async () => {
+  for (const [alert, ok, want, clicked] of [
+    [undefined, 0, 'none', 0],
+    ['인증번호가 발송되었습니다.', 1, 'sent', 1],
+    ['인증번호는 1분에 1회만 요청할 수 있습니다.', 1, 'wait', 1],
+    ['인증번호가 일치하지 않습니다.', 1, 'wrong', 1],
+    ['회원정보를 변경해 주세요.', 1, 'unknown', 0],
+    ['인증번호가 발송되었습니다. 계속할까요?', 2, 'unknown', 0]
+  ]) {
+    const f = fakeAuthPage({ on: { alert, ok } })
+    assert.equal(await M.closeEnfaxOtpAlert(f.page), want, String(alert))
+    assert.equal(f.clicks.length, clicked)
+  }
+})
+
 test('소스 불변식 — 엣지·워커 어디에도 인증번호를 로그·응답에 넣지 않는다', async () => {
   const { readFile } = await import('node:fs/promises')
   const edge = await readFile(join(root, 'supabase/functions/ingest-enfax-otp/index.ts'), 'utf8')

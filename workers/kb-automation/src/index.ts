@@ -36,7 +36,7 @@ import { closeBrowserSession, isBrowserSessionOpen, runRegistrationSession, type
 import { findSavedConsentPdf } from './savedConsent'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 import { sendConsentFaxIfEnabled } from './faxGate'
-import type { EnfaxOtpRelay } from './enfaxOtpRelay'
+import { createEnfaxSmsRelay, type EnfaxOtpRelay } from './enfaxOtpRelay'
 import { createFaxAttemptStore, type FaxAttemptStore } from './faxAttempts'
 import {
   AUTO_REGISTER_DEFAULT_BACKOFF_SEC,
@@ -1321,12 +1321,13 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
   } else if (!cfg.enfaxOtpRelay.enabled) {
     logger.info('[엔팩스 OTP 릴레이] OFF (ENFAX_OTP_RELAY=false) — 보안로그인 인증번호는 열린 창에서 직접 입력합니다.')
   } else {
-    enfaxOtpRelay = {
+    enfaxOtpRelay = createEnfaxSmsRelay({
       pollMs: cfg.enfaxOtpRelay.pollMs,
-      claim: () => connected.sj.claimLatestEnfaxOtp()
-    }
+      latestSms: () => connected.sj.latestEnfaxOtpSms(),
+      claimInbox: () => connected.sj.claimLatestEnfaxOtp()
+    })
     logger.info(
-      `[엔팩스 OTP 릴레이] ON — 보안로그인 화면에서 ${Math.round(cfg.enfaxOtpRelay.pollMs / 1000) || 2}초마다 엔팩스 인증번호 문자를 확인해 자동 입력합니다(3분 만료 · 1회만 꺼냄 · 값은 로그에 남기지 않음).`
+      `[엔팩스 OTP 릴레이] ON — 보안로그인 화면에서 ${Math.round(cfg.enfaxOtpRelay.pollMs / 1000) || 2}초마다 엔팩스 인증번호 문자를 확인해 자동 입력합니다([인증번호 받기]도 자동 · 3분 만료 · 1회만 꺼냄 · 값은 로그에 남기지 않음).`
     )
   }
   // PC 워커 문자 릴레이 — .env 의 솔라피 키 3개가 모두 있을 때만 ON. 없으면 안내 한 줄만 남기고 건너뛴다.
