@@ -195,6 +195,31 @@ test('로그인 → 인증 → 고객동의 — 로딩이 길어도 단추를 �
   assert.equal(lines.filter((l) => /로딩 중입니다/.test(l)).length, 1)
 })
 
+test('화면은 열렸는데 로그인도 인증도 안 보이면 이미 로그인됨으로 보지 않는다', async () => {
+  const loc = { count: async () => 0, isVisible: async () => false, evaluate: async () => '', innerText: async () => '' }
+  loc.first = () => loc
+  const frame = { name: () => '', url: () => 'https://kb.example.invalid/', locator: () => loc }
+  const context = { pages: () => [page], on() {}, close: async () => {} }
+  const page = { setDefaultTimeout() {}, goto: async () => {}, waitForTimeout: async () => {}, context: () => context, frames: () => [frame] }
+  globalThis.__chrome = async () => context
+  await assert.rejects(
+    m.runRegistrationSession({
+      insurer: { key: 'kb손해', slug: 'kb', name: 'KB손해보험', loginId: 'i', loginPassword: 'p', portalUrl: '', flowPath: 'kb-flow.json' },
+      flow: {
+        version: 1, portalUrl: 'https://kb.example.invalid/',
+        login: { id: '#id', password: '#pw', submit: '#login', timeoutMs: 50 },
+        otp: { beforeClicks: ['#phone'], requestButton: '#req', input: '#otp', submit: '#ok', timeoutMs: 50 },
+        openCustomerRegister: { click: '#open' }, fillCustomer: { fields: { name: '#n' } }, submit: { click: '#save' }
+      },
+      config: { dryRun: true, downloadDir: join(work, 'd2'), profileDir: join(work, 'p2'), otpTimeoutMs: 100 },
+      customer: { name: '홍길동' },
+      otpProvider: async () => '123456',
+      logger: { info() {}, warn() {}, error() {}, debug() {}, secret() {} }
+    }),
+    (e) => e.name === 'PortalNotOpenedError' && /모두 보이지 않습니다/.test(e.message)
+  )
+})
+
 test('워커 — 실패 메모에 짧은 문구를 쓴다', async () => {
   const src = await readFile(join(root, 'workers/kb-automation/src/index.ts'), 'utf8')
   assert.ok(src.includes('처리 실패 — ${briefScreenError(msg)}'))

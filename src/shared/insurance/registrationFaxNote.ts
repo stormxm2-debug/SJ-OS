@@ -4,7 +4,7 @@
  *
  *  · not_sent    — 발송되지 않은 것이 확실한 실패(사람 확인 대기 10분 초과 · 로그인 실패 · 첨부 실패 등).
  *                  저장된 고객 서명이 그대로 남아 있으므로 PC 워커를 다시 실행하면 다시 보낼 수 있다.
- *  · unconfirmed — [팩스보내기]는 눌렀지만 완료를 확인하지 못함. 이미 나갔을 수 있어
+ *  · unconfirmed — 눌렀거나 발송 화면이 바뀌었는데 완료를 확인하지 못함. 이미 나갔을 수 있어
  *                  엔팩스 발송결과를 먼저 확인한 뒤에만 다시 보내야 한다(중복 발송 금지).
  *
  * 중복 발송 방지: 워커는 [팩스보내기]를 누르기 **직전에** unconfirmed 메모를 먼저 남긴다. 창이 꺼지거나 다른 PC 가
@@ -52,7 +52,8 @@ export function humanRegistrationMemo(note: string | null | undefined): string {
   return at < 0 ? '' : raw.slice(at + PREVIOUS_MEMO_LABEL.length).trim().slice(0, 500)
 }
 
-function withPreviousMemo(note: string, memo: string | null | undefined): string {
+/** 워커 메모 뒤에 사람이 쓴 메모(humanRegistrationMemo)를 이어 붙인다. */
+export function withPreviousMemo(note: string, memo: string | null | undefined): string {
   const text = String(memo ?? '').trim()
   return text ? `${note}${PREVIOUS_MEMO_LABEL}${text}` : note
 }

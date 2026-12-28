@@ -89,6 +89,7 @@ const {
   autoRegisterPendingMemo,
   autoRegisterExhaustedMemo,
   autoRegisterOtpRetryMemo,
+  portalRetryMemo,
   autoRegisterUnconfirmedMemo,
   classifySubmitMessage,
   formatHHmm,
@@ -239,7 +240,7 @@ function installFakeKbChrome(opts = {}) {
   }
   const page = {
     setDefaultTimeout: () => {},
-    goto: async () => {},
+    goto: async () => opts.goto?.(),
     waitForTimeout: async () => {},
     bringToFront: async () => {},
     context: () => context,
@@ -1309,6 +1310,99 @@ test('인증번호가 계속 안 오면 최대 대기에서 멈춘다 (무한 �
   assert.ok(fake.launches.length <= 9, `시도 ${fake.launches.length}회`)
   assert.equal(calls.markRegistrationNote.at(-1).note, autoRegisterExhaustedMemo('KB'))
   assert.equal(calls.markRegistrationDone.length, 0)
+})
+
+// 2026-12-28 실제 사례: KB 화면이 60초 안에 안 열리자 '이미 로그인됨'으로 보고 진행하다 영영 멈췄다.
+const portalDown = () => {
+  const state = { down: true, tries: 0 }
+  const chrome = {
+    visible: () => !state.down,
+    goto: () => {
+      state.tries += 1
+      if (state.down) throw new Error('page.goto: Timeout 60000ms exceeded.')
+    }
+  }
+  return { state, chrome }
+}
+
+test('KB 화면이 열리지 않으면 다시 접속하고, 그래도 안 되면 멈추지 않고 잠시 뒤 다시 시도해 완료한다', async () => {
+  const w = await freshWorkDir('kb-portal-')
+  const t0 = todayAt()
+  const { state, chrome } = portalDown()
+  const fake = installFakeKbChrome(chrome)
+  const reg = baseReg({ consentFaxedAt: t0.toISOString() })
+  const { sj, calls } = createFakeSj({
+    regs: () => (calls.markRegistrationDone.length ? [] : [reg]),
+    lookup: { status: 'faxed', faxedAt: t0.toISOString() }
+  })
+  let nowMs = t0.getTime() + 1000
+  const targets = makeTargets()
+  targets[0].flow = { ...targets[0].flow, login: { ...targets[0].flow.login, timeoutMs: 50 } }
+  const ctx = makeCtx({
+    cfg: kbWorkerCfg({ autoRegisterStatePath: w.statePath, downloadDir: w.downloadDir, outDir: w.outDir, logDir: w.logDir }),
+    sj,
+    targets,
+    now: () => new Date(nowMs)
+  })
+  const seen = new Set()
+  const held = new Map()
+  await runOnce(ctx, seen, held)
+  assert.equal(state.tries, 3, '한 번에 세 번까지 접속')
+  assert.deepEqual(fake.clickLog, [], '화면이 없으면 아무것도 누르지 않는다')
+  assert.deepEqual(
+    calls.markRegistrationNote.map((n) => n.note),
+    [portalRetryMemo({ attempts: 1, nextAt: new Date(nowMs + 90_000), tag: 'KB' })]
+  )
+  await runOnce(ctx, seen, held)
+  assert.equal(fake.launches.length, 1, '정한 시각 전에는 다시 접속하지 않는다')
+
+  state.down = false
+  nowMs += 91_000
+  await runOnce(ctx, seen, held)
+  assert.equal(calls.markRegistrationDone.length, 1)
+  assert.equal(calls.sendConsentFaxSolapi.length, 0)
+})
+
+test('동의서 단계에서 KB 화면이 안 열려도 워커를 껐다 켜지 않고 다시 한다 — 계속 안 되면 멈추고 알린다', async () => {
+  const w = await freshWorkDir('kb-portal-consent-')
+  const { state, chrome } = portalDown()
+  const fake = installFakeKbChrome(chrome)
+  const consent = freshConsent()
+  const { sj, calls } = createFakeSj({ regs: () => [baseReg()], lookup: () => ({ status: 'ok', consent, note: '총무: 급함' }) })
+  let nowMs = Date.now()
+  const targets = makeTargets()
+  targets[0].flow = { ...targets[0].flow, login: { ...targets[0].flow.login, timeoutMs: 50 } }
+  const ctx = makeCtx({
+    cfg: kbWorkerCfg({ autoRegisterAfterFax: false, downloadDir: w.downloadDir, outDir: w.outDir, logDir: w.logDir }),
+    sj,
+    targets,
+    now: () => new Date(nowMs)
+  })
+  const seen = new Set()
+  await runOnce(ctx, seen)
+  assert.match(calls.markRegistrationNote[0].note, /KB 화면이 열리지 않아 다시 시도합니다 \(재시도 1회 .*이전 메모: 총무: 급함$/)
+  await runOnce(ctx, seen)
+  assert.equal(fake.launches.length, 1)
+
+  state.down = false
+  await writeRawConsentPdf(w.downloadDir)
+  nowMs += 91_000
+  await runOnce(ctx, seen)
+  assert.equal(calls.sendConsentFaxSolapi.length, 1, '화면이 열리면 이어서 끝낸다')
+  await runOnce(ctx, seen)
+  assert.equal(calls.sendConsentFaxSolapi.length, 1)
+
+  // 계속 안 열리는 날
+  state.down = true
+  const stuck = createFakeSj({ regs: () => [baseReg()], lookup: () => ({ status: 'ok', consent }) })
+  const ctx2 = { ...ctx, sj: stuck.sj, portalRetries: undefined }
+  const seen2 = new Set()
+  for (let i = 0; i < 12; i += 1) {
+    await runOnce(ctx2, seen2)
+    nowMs += 3_600_000
+  }
+  assert.equal(stuck.calls.markRegistrationNote.length, 6)
+  assert.match(stuck.calls.markRegistrationNote.at(-1).note, /처리 실패 — .*PC 워커를 다시 켜면/)
 })
 
 test('팩스가 안 나간 뒤 다시 서명받으면 워커를 껐다 켜지 않아도 새 서명으로 다시 처리한다 (같은 서명은 한 번만)', async () => {
