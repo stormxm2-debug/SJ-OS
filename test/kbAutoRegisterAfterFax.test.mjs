@@ -1507,7 +1507,10 @@ test('동의서 단계에서 KB 화면이 안 열려도 워커를 껐다 켜지 
   // 계속 안 열리는 날
   state.down = true
   const stuck = createFakeSj({ regs: () => [baseReg()], lookup: () => ({ status: 'ok', consent }) })
-  const ctx2 = { ...ctx, sj: stuck.sj, portalRetries: undefined }
+  // 앞에서 만든 동의서가 없는 상태로 — 있으면 KB 를 열지 않고 팩스만 보낸다
+  const w2 = await freshWorkDir('kb-portal-stuck-')
+  const cfg2 = { ...ctx.cfg, downloadDir: w2.downloadDir, outDir: w2.outDir, logDir: w2.logDir }
+  const ctx2 = { ...ctx, cfg: cfg2, sj: stuck.sj, portalRetries: undefined }
   const seen2 = new Set()
   for (let i = 0; i < 12; i += 1) {
     await runOnce(ctx2, seen2)
@@ -1548,3 +1551,70 @@ test('팩스가 안 나간 뒤 다시 서명받으면 워커를 껐다 켜지 �
   assert.equal(calls.sendConsentFaxSolapi.length, 2, '새 서명으로 한 번 더 처리한다')
   assert.equal(fake.launches.length, 2)
 })
+
+// ═══════════════════════════════════════════════════════════════════
+// 저장된 동의서로 팩스만 — 팩스에서 멈춘 요청은 KB 를 다시 거치지 않는다 (2026-12-29)
+// ═══════════════════════════════════════════════════════════════════
+
+/** 1차: 동의서는 만들었지만 팩스 실패 → 2차(워커 재시작)에서 무엇을 하는지 본다. */
+async function faxRetryAfterRestart({ between } = {}) {
+  const work = await freshWorkDir('kb-saved-')
+  await writeRawConsentPdf(work.downloadDir)
+  const cfg = kbWorkerCfg({ downloadDir: work.downloadDir, outDir: work.outDir, logDir: work.logDir, autoRegisterAfterFax: false })
+  const consent = freshConsent()
+  const reg = baseReg()
+  const run = async (faxResult) => {
+    const chrome = installFakeKbChrome()
+    const { sj, calls } = createFakeSj({ regs: () => [reg], lookup: () => ({ status: 'ok', consent }), faxResult })
+    await runOnce(makeCtx({ cfg, sj, targets: makeTargets(), confirmSubmit: async () => true }), new Set())
+    return { launches: chrome.launches.length, calls }
+  }
+  // 요약의 처리 시작 시각이 서명 시각보다 뒤가 되게
+  consent.signedAt = new Date(Date.now() - 1000).toISOString()
+  const first = await run({ ok: false, error: '시험 실패' })
+  await writeRawConsentPdf(work.downloadDir)
+  await between?.({ work, consent, reg })
+  const second = await run({ ok: true, submissionId: 's', fax: '0505-136-4943', target: 'x' })
+  return { first, second }
+}
+const editSummaries = async (work, edit) => {
+  const { readdir, readFile } = await import('node:fs/promises')
+  const dir = join(work.logDir, 'summaries')
+  for (const n of await readdir(dir)) {
+    const s = JSON.parse(await readFile(join(dir, n), 'utf8'))
+    edit(s)
+    await writeFile(join(dir, n), JSON.stringify(s))
+  }
+}
+
+test('저장된 동의서 — 팩스만 실패한 요청은 KB 에 들어가지 않고 같은 파일을 보낸다', async () => {
+  const { first, second } = await faxRetryAfterRestart()
+  assert.equal(first.launches, 1)
+  assert.equal(second.launches, 0, 'KB 를 다시 열지 않는다')
+  const [a] = first.calls.sendConsentFaxSolapi
+  const [b] = second.calls.sendConsentFaxSolapi
+  assert.equal(b.fileName, a.fileName)
+  assert.deepEqual(b.pdfBytes, a.pdfBytes)
+  assert.equal(second.calls.markConsentFaxed.length, 1)
+})
+
+test('저장된 동의서 — 확인번호가 없던 예전 요약도 서명 뒤에 만든 파일이면 쓴다', async () => {
+  const { second } = await faxRetryAfterRestart({ between: ({ work }) => editSummaries(work, (s) => delete s.consentMark) })
+  assert.equal(second.launches, 0)
+})
+
+for (const [name, between] of [
+  ['다시 서명받았으면', ({ consent }) => void (consent.signedAt = new Date().toISOString())],
+  ['예전 요약이 지금 서명보다 먼저면', ({ work }) => editSummaries(work, (s) => (delete s.consentMark, (s.at = new Date(Date.now() - 3600e3).toISOString())))],
+  ['고객 이름이 바뀌었으면', ({ reg }) => void (reg.customerName = '김시험')],
+  ['다른 요청의 요약이면', ({ work }) => editSummaries(work, (s) => (s.registrationId = 'reg-other'))],
+  ['서명이 빠진 파일이면', ({ work }) => editSummaries(work, (s) => (s.stamp.signatureIncluded = false))],
+  ['시험 실행 파일이면', ({ work }) => editSummaries(work, (s) => (s.dryRun = true))],
+  ['쪽수가 다르면', ({ work }) => editSummaries(work, (s) => (s.stamp.pageCount = 2))],
+  ['파일이 지워졌으면', async ({ work }) => (await import('node:fs/promises')).rm(work.outDir, { recursive: true }).then(() => mkdir(work.outDir))]
+]) {
+  test(`저장된 동의서 — ${name} 쓰지 않고 새로 만든다`, async () => {
+    const { second } = await faxRetryAfterRestart({ between })
+    assert.equal(second.launches, 1)
+  })
+}
