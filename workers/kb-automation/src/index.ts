@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName'
+import { COVERAGE_ANALYSIS_FEATURE } from '../../../src/shared/insurance/coverageAnalysisJob'
 import { registrationInsurerTag } from '../../../src/shared/insurance/registrationInsurerRegistry'
 import { registrationConsentFaxForInsurer } from '../../../src/shared/insurance/registrationConsentFax'
 import {
@@ -68,6 +69,9 @@ import {
   type SmsOutboxRelayConfig
 } from './smsOutboxWorker'
 import { createWorkerLease, type WorkerLease } from './workerLease'
+import { analysisFlowFileName, loadAnalysisFlow, type AnalysisFlow } from './analysisFlow'
+import { createCoverageAnalysis, type CoverageAnalysis } from './coverageAnalysis'
+import type { CoverageAnalysisStore } from './coverageAnalysisStore'
 
 /**
  * 멀티 보험사 고객등록 자동화 워커 — 메인 루프.
@@ -162,6 +166,8 @@ interface WorkerContext {
   faxAttempts?: FaxAttemptStore
   /** 보험사 화면이 열리지 않아 잠시 뒤 다시 할 동의서 단계 요청 */
   portalRetries?: Map<string, { attempts: number; nextAtMs: number }>
+  /** KB 보장분석 자동 받기 — 화면 순서 파일(flows/kb-analysis.flow.json)이 있을 때만(없으면 null) */
+  coverage?: CoverageAnalysis | null
   /** 테스트용 현재 시각 주입 */
   now?: () => Date
 }
@@ -822,6 +828,7 @@ async function handleAutoRegisterRow(args: {
     })
     if (outcome.kind === 'done') {
       tracker.clear(key)
+      await ctx.coverage?.requestAfterRegistration(reg, insurer.key)
       logger.info(`[${insurer.name}] 원패스 자동 고객등록 완료 — 등록ID ${reg.id} · 시도 ${decision.attempt}회차`)
       return 'ok'
     }
@@ -1013,6 +1020,7 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       seen.add(ck)
       try {
         const outcome = await processRegistration(ctx, runnable, reg, lookup, writeSummaryFor)
+        if (outcome.kind === 'done') await ctx.coverage?.requestAfterRegistration(reg, insurer.key)
         if (outcome.kind === 'portal_not_opened') {
           // 아무것도 누르기 전이므로 워커를 껐다 켜지 않아도 잠시 뒤 처음부터 다시 한다.
           const attempts = (portalRetry?.attempts ?? 0) + 1
@@ -1046,6 +1054,11 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
         await ctx.lease.end()
       }
     }
+  }
+
+  // KB 보장분석 자동 받기 — 고객등록을 모두 본 뒤 한 주기에 1건만 한다(고객등록이 먼저).
+  if (ctx.coverage && !cfg.registerOnly) {
+    if ((await ctx.coverage.runOnce()) === 'lease_lost') return hadError ? 1 : 0
   }
 
   // 보험금 청구 엔팩스 대기열 (enfax_fax_queue · kind='claim') — KB_FAX_MODE=enfax 일 때만.
@@ -1181,7 +1194,7 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     return { ctx: null, args, codes: 2 }
   }
 
-  let connected: { sj: SjClient; userId: string | null }
+  let connected: { sj: SjClient; userId: string | null; coverage: CoverageAnalysisStore | null }
   try {
     connected = await connectSjClient({
       supabaseUrl: cfg.supabaseUrl,
@@ -1199,7 +1212,7 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
   }
   if (!connected.userId) {
     logger.error(
-      'SJ-OS 로그인은 됐지만 직원 ID(staff_id)를 확인하지 못했습니다 — 본인 요청만 처리할 수 없어 임춥니다.'
+      'SJ-OS 로그인은 됐지만 직원 ID(staff_id)를 확인하지 못했습니다 — 본인 요청만 처리할 수 없어 멈춥니다.'
     )
     return { ctx: null, args, codes: 3 }
   }
@@ -1207,13 +1220,46 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
   logger.info('회원별 격리 — 이 계정으로 올라온 고객등록 요청과 이 계정 폰으로 받은 OTP 만 처리합니다.')
   logger.info(`처리 대상 보험사 ${targets.length}곳: ${targets.map((t) => t.insurer.name).join(', ')}`)
 
+  // KB 보장분석 자동 받기 — 화면 순서 파일이 없거나 잘못돼도 고객등록은 그대로 돈다.
+  const kbTarget = targets.find((t) => t.insurer.key === 'kb손해')
+  const analysisFileName = analysisFlowFileName(cfg.analysisFlowPath)
+  const analysis = loadAnalysisFlow(cfg.analysisFlowPath)
+  let analysisFlow: AnalysisFlow | null = null
+  if (analysis.status === 'missing') {
+    logger.info(`[보장분석] 꺼짐 — ${analysisFileName} 이 없습니다. record-screen.bat 으로 KB 보장분석 화면을 한 번 기록하면 켤 수 있습니다.`)
+  } else if (analysis.status === 'invalid') {
+    logger.warn(`[보장분석] 꺼짐 — ${analysisFileName} 형식이 올바르지 않습니다: ${analysis.errors.join(' / ')} (고객등록은 그대로 진행합니다)`)
+  } else if (!kbTarget || !connected.coverage) {
+    logger.info('[보장분석] 꺼짐 — KB손해보험이 처리 대상이 아닙니다.')
+  } else {
+    analysisFlow = analysis.flow
+    logger.info('[보장분석] 켜짐 — KB 고객등록이 끝나거나 보장분석표에서 단추를 누르면 KB 보장분석을 받아 보장분석표에 넣습니다.')
+  }
+
   const lease = createWorkerLease({
     store: connected.sj,
     name: cfg.workerName,
     staffId: connected.userId,
     dryRun: cfg.dryRun,
+    features: analysisFlow && !cfg.dryRun ? [COVERAGE_ANALYSIS_FEATURE] : [],
     logger
   })
+  const coverage =
+    analysisFlow && kbTarget && connected.coverage
+      ? createCoverageAnalysis({
+          cfg,
+          logger,
+          lease,
+          store: connected.coverage,
+          insurer: kbTarget.insurer,
+          registrationFlow: kbTarget.flow,
+          flow: analysisFlow,
+          flowFileName: analysisFileName,
+          waitForOtp: async (sinceIso) =>
+            (await connected.sj.waitForFreshOtp({ sinceIso, timeoutMs: cfg.otpTimeoutMs, insurer: kbTarget.insurer.name }))?.code ?? null,
+          fileNameFor: (name) => `KB보장분석_${sanitizeFilenamePart(name)}_${timestampForFile()}.pdf`
+        })
+      : null
   const queue = enfaxQueueGatewayFrom(connected.sj)
   // 엔팩스 OTP 릴레이 — 보안로그인 인증번호를 폰 문자(MacroDroid → 엣지)에서 받아 열린 창에 넣는다.
   //   기본 ON. 함수(SQL)가 없으면 화면에서 한 번만 경고하고 사람이 직접 입력하는 예전 동작으로 돌아간다.
@@ -1263,7 +1309,8 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
       enfaxOtpRelay,
       smsRelay,
       targets,
-      autoRegister
+      autoRegister,
+      coverage
     },
     args,
     codes: null

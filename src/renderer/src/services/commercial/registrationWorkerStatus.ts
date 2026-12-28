@@ -3,7 +3,7 @@
  *
  * `workers/kb-automation/src/workerLease.ts` 가 app_settings 의 회원별 한 줄
  * `registration_worker_slot:<staff_id>` 에 남기는 표시를 읽어 배지로 바꾼다.
- *   값 형식(JSON): { v:1, holder:{id,name,since}|null, busy:boolean, beat:ISO시각, next:...|null }
+ *   값 형식(JSON): { v:1, holder:{id,name,since}|null, busy:boolean, beat:ISO시각, next:...|null, feat?:추가 기능[] }
  *   · holder 있음 + busy      → 지금 고객 1건을 처리 중
  *   · holder 있음 + !busy     → 켜져서 대기 중 (일감 0건이어도 ~1분마다 beat 갱신)
  *   · holder 없음 / 신호 오래됨 → 꺼짐(정상 종료는 holder 를 지우고 beat 만 남긴다)
@@ -51,6 +51,17 @@ export function parseRegistrationWorkerSlot(raw: string | null | undefined): Reg
     return { holder, busy: parsed.busy === true, beat }
   } catch {
     return null
+  }
+}
+
+/** 이 계정의 PC 워커가 추가 기능을 할 수 있다고 적어 두었는지(꺼져 있어도 마지막 표시를 본다). */
+export function registrationWorkerSupports(raw: string | null | undefined, feature: string): boolean {
+  if (!raw || typeof raw !== 'string') return false
+  try {
+    const feat = (JSON.parse(raw) as { feat?: unknown } | null)?.feat
+    return Array.isArray(feat) && feat.includes(feature)
+  } catch {
+    return false
   }
 }
 

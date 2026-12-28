@@ -107,6 +107,14 @@ export class PortalNotOpenedError extends Error {
   }
 }
 
+/** 화면에 보이는 고객이 이 고객이 아님(또는 확인할 수 없음) — 다시 해도 같으므로 사람이 봐야 한다. */
+export class WrongCustomerError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'WrongCustomerError'
+  }
+}
+
 export function isPortalNotOpenedFailure(err: unknown): boolean {
   return hasErrorName(err, 'PortalNotOpenedError')
 }

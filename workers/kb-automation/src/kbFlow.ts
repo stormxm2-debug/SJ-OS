@@ -60,7 +60,26 @@ export interface KbFillCustomerStep extends KbStepBase {
   fields: Partial<Record<KbFieldKey, Selector>>
 }
 
+/**
+ * 화면 동작 한 줄(보장분석처럼 화면마다 순서가 다른 흐름용). click · fill+into · waitFor · verifyCustomer 중 하나만 적는다.
+ * verifyCustomer 는 그 자리에 보이는 이름이 이 고객인지 확인한다 — 다르면 거기서 멈춘다.
+ */
+export interface KbScreenStep extends KbStepBase {
+  click?: Selector
+  /** 넣을 고객 칸 종류. 넣을 자리는 into 에 적는다. */
+  fill?: KbFieldKey
+  into?: Selector
+  waitFor?: Selector
+  verifyCustomer?: Selector
+  /** true 면 안 보일 때 건너뛴다(예: 가끔 뜨는 안내 닫기) */
+  optional?: boolean
+}
+
 export interface KbDownloadConsentPdfStep extends KbStepBase {
+  /** 출력 화면까지 가는 동작을 순서대로 적는다(선택 — beforeClicks·fields 보다 먼저 한다). */
+  steps?: KbScreenStep[]
+  /** 동의서가 아닌 문서를 받을 때의 이름표(선택 — 안내 문구·파일 이름에만 쓴다). */
+  document?: { name: string; fileTag: string; flowLabel: string }
   /** true 면 동의서 출력·채움·팩스까지만 하고 끝낸다(고객등록은 보험사가 팩스를 승인한 뒤). */
   beforeRegister?: boolean
   /** 출력 화면까지 가려고 차례로 누를 요소(선택). */
@@ -172,7 +191,7 @@ export class KbFlowInvalidError extends Error {
   }
 }
 
-function hasSelector(v: unknown): boolean {
+export function hasSelector(v: unknown): boolean {
   if (typeof v === 'string') return v.trim().length > 0
   if (Array.isArray(v)) return v.length > 0 && v.every((s) => typeof s === 'string' && s.trim().length > 0)
   return false

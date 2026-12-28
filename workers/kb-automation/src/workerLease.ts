@@ -57,6 +57,8 @@ export interface WorkerSlot {
   beat: string
   /** 처리가 끝나기를 기다리는, 나중에 켠 PC */
   next: PcMark | null
+  /** 지금 일하는 PC 가 할 수 있는 추가 기능(예: 'coverage-analysis') — 없으면 적지 않는다 */
+  feat?: string[]
 }
 
 export interface WorkerLeaseOptions {
@@ -68,6 +70,8 @@ export interface WorkerLeaseOptions {
   dryRun: boolean
   logger: Pick<Logger, 'info' | 'warn' | 'error'>
   id?: string
+  /** 이 PC 가 할 수 있는 추가 기능 — 앱이 이 표시를 보고 단추를 보여 준다 */
+  features?: string[]
   now?: () => number
   beatMs?: number
   /** 일감이 없어 놀고 있을 때도 살아 있음을 남기는 신호 주기 — 기본 60초. 0 이하면 끈다. */
@@ -103,6 +107,11 @@ function parseMark(raw: unknown): PcMark | null {
   return { id: m.id, name: String(m.name ?? '') || '이름 없는 PC', since: String(m.since ?? '') }
 }
 
+function parseFeatures(raw: unknown): { feat?: string[] } {
+  const feat = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && x !== '') : []
+  return feat.length > 0 ? { feat } : {}
+}
+
 /** 서버 값 → 표시. 비었거나 깨진 값은 "아무도 일하지 않음"으로 본다. */
 export function parseWorkerSlot(value: string | null | undefined): WorkerSlot {
   if (!value) return EMPTY_SLOT
@@ -114,7 +123,8 @@ export function parseWorkerSlot(value: string | null | undefined): WorkerSlot {
       holder: parseMark(raw.holder),
       busy: raw.busy === true,
       beat: String(raw.beat ?? ''),
-      next: parseMark(raw.next)
+      next: parseMark(raw.next),
+      ...parseFeatures(raw.feat)
     }
   } catch {
     return EMPTY_SLOT
@@ -138,6 +148,7 @@ export function createWorkerLease(opts: WorkerLeaseOptions): WorkerLease {
   const idleBeatMs = opts.idleBeatMs ?? 60_000
   const staleMs = opts.staleMs ?? 120_000
   const opTimeoutMs = opts.opTimeoutMs ?? 10_000
+  const mineFeatures = parseFeatures(opts.features)
   const me: PcMark = { id: opts.id ?? randomUUID(), name: opts.name, since: new Date(now()).toISOString() }
 
   // waiting: 아직 차례를 받지 못함 · holding: 이 PC 차례 · resting: 다른 PC 에 넘김 · stopped: 끄는 중
@@ -206,7 +217,7 @@ export function createWorkerLease(opts: WorkerLeaseOptions): WorkerLease {
   /** 아직 차례가 아닐 때 — 비어 있거나 놀고 있거나 꺼졌으면 이어받고, 처리 중이면 기다린다고 적는다. */
   async function claim(busy: boolean): Promise<boolean> {
     const out = await change<Outcome>((cur) => {
-      const mine: WorkerSlot = { v: 1, holder: me, busy, beat: stamp(), next: null }
+      const mine: WorkerSlot = { v: 1, holder: me, busy, beat: stamp(), next: null, ...mineFeatures }
       // 저장은 됐는데 응답만 못 받은 경우
       if (cur.holder?.id === me.id) return { slot: { ...mine, next: cur.next }, result: { turn: true } }
       // 기다리는 사이 나보다 늦게 켠 PC 가 왔으면 물러난다.

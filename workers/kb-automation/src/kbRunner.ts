@@ -6,6 +6,7 @@ import type { WorkerConfig } from './config'
 import type { InsurerRuntimeConfig } from './insurerConfig'
 import {
   buildCustomerValues,
+  customerNameShown,
   KB_FIELD_LABEL,
   type KbCustomerSource,
   type KbFieldKey
@@ -17,6 +18,7 @@ import {
   KB_PORTAL_URL,
   shouldClickSubmit,
   type KbFlow,
+  type KbScreenStep,
   type RegistrationFlow,
   type Selector
 } from './kbFlow'
@@ -28,7 +30,8 @@ import {
   KbConsentPendingError,
   KbOtpTimeoutError,
   KbSubmitUnconfirmedError,
-  PortalNotOpenedError
+  PortalNotOpenedError,
+  WrongCustomerError
 } from './autoRegister'
 import type { Logger } from './logger'
 import { startOzAutoSave } from './ozAutoSave'
@@ -213,6 +216,78 @@ async function clickSequence(
     }
     if (opts.optional) await found.locator.click({ timeout: 3000 }).catch(() => undefined)
     else await clickWhenLoaded(found.locator, { onWaiting: opts.onWaiting })
+  }
+}
+
+/** 화면 동작 한 줄이 찾는 자리 */
+export function screenStepTarget(step: KbScreenStep | undefined): Selector | undefined {
+  return step?.click ?? step?.into ?? step?.waitFor ?? step?.verifyCustomer
+}
+
+/** 화면 동작을 적힌 순서대로 한다. 고객 값은 화면에만 넣고 로그에는 칸 이름만 남긴다. */
+async function runScreenSteps(
+  page: Page,
+  steps: readonly KbScreenStep[],
+  opts: {
+    values: Partial<Record<KbFieldKey, string>>
+    customerName: string
+    frameUrlIncludes?: string
+    flowFileName: string
+    logger: Logger
+    onWaiting?: () => void
+  }
+): Promise<void> {
+  const { values, customerName, flowFileName, logger, onWaiting } = opts
+  for (const [i, step] of steps.entries()) {
+    const where = `${flowFileName} 의 steps ${i + 1}번째`
+    const find = {
+      frameUrlIncludes: step.frameUrlIncludes ?? opts.frameUrlIncludes,
+      timeoutMs: step.timeoutMs ?? (step.optional ? 2000 : 15000),
+      waitLoading: !step.optional
+    }
+    if (step.verifyCustomer) {
+      // 조회 결과는 늦게 바뀔 수 있어 시간 안에 이 고객 이름이 보일 때까지 다시 읽는다.
+      const deadline = Date.now() + find.timeoutMs
+      let seen = false
+      let ok = false
+      do {
+        const found = await findVisible(page, step.verifyCustomer, { ...find, timeoutMs: seen ? 0 : find.timeoutMs })
+        if (found) {
+          seen = true
+          const text = await found.locator
+            .evaluate((el) => (el as HTMLInputElement).value || (el as HTMLElement).innerText || el.textContent || '')
+            .catch(() => '')
+          ok = customerNameShown(String(text), customerName)
+        }
+        if (!ok) await sleep(300)
+      } while (!ok && Date.now() < deadline)
+      if (!ok) {
+        throw new WrongCustomerError(
+          seen
+            ? '화면에 보이는 이름이 이 고객과 달라 받지 않았습니다.'
+            : `화면에서 고객 이름을 확인하지 못해 받지 않았습니다 — ${where}를 확인해 주세요.`
+        )
+      }
+      logger.info('화면의 이름이 이 고객과 같은지 확인했습니다.')
+      if (step.waitAfterMs) await page.waitForTimeout(step.waitAfterMs)
+      continue
+    }
+    const value = step.fill ? values[step.fill] : ''
+    if (step.fill && !value) throw new Error(`필요한 고객 정보가 SJ-OS 에 없습니다: ${KB_FIELD_LABEL[step.fill] ?? step.fill}`)
+    const found = await findVisible(page, screenStepTarget(step), find)
+    if (!found) {
+      if (step.optional) continue
+      throw new Error(`화면에서 누르거나 입력할 자리를 찾지 못했습니다 — ${where}를 확인해 주세요.`)
+    }
+    if (step.fill) {
+      const label = KB_FIELD_LABEL[step.fill] ?? step.fill
+      if (!(await typeAndVerify(found.locator, value as string))) throw new Error(`${label} 칸에 값이 제대로 들어가지 않았습니다 — ${where}`)
+      logger.info(`${label} 입력 완료`)
+    } else if (step.click) {
+      if (step.optional) await found.locator.click({ timeout: 3000 }).catch(() => undefined)
+      else await clickWhenLoaded(found.locator, { onWaiting })
+    }
+    if (step.waitAfterMs) await page.waitForTimeout(step.waitAfterMs)
   }
 }
 
@@ -658,7 +733,13 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       if (!flow.downloadConsentPdf) throw new Error(`${flowFileName} 에 downloadConsentPdf 단계가 없습니다.`)
       const dlStep = flow.downloadConsentPdf
       const frameUrlIncludes = dlStep.frameUrlIncludes
-      await clickSequence(page, dlStep.beforeClicks, 'downloadConsentPdf.beforeClicks', {
+      // 기본은 동의서 — 보장분석표를 받을 때만 이름표를 바꿔 쓴다.
+      const docName = dlStep.document?.name ?? '동의서'
+      const flowLabel = dlStep.document?.flowLabel ?? 'downloadConsentPdf'
+      if (dlStep.steps?.length) {
+        await runScreenSteps(page, dlStep.steps, { values, customerName: customer.name, frameUrlIncludes, flowFileName, logger, onWaiting })
+      }
+      await clickSequence(page, dlStep.beforeClicks, `${flowLabel}.beforeClicks`, {
         frameUrlIncludes,
         timeoutMs: timeoutFor(dlStep),
         flowFileName,
@@ -673,20 +754,20 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
             if (!rrnField || !values.name) return
             const search = await findNameField(rrnField)
             if (!search.id) {
-              logger.warn(`동의서 출력 화면에서 이름 칸을 찾지 못했습니다 — 보이는 칸: ${hideName(search.seen.join(', ')) || '없음'}. ${askName}`)
+              logger.warn(`${docName} 출력 화면에서 이름 칸을 찾지 못했습니다 — 보이는 칸: ${hideName(search.seen.join(', ')) || '없음'}. ${askName}`)
               return
             }
             sel = `[id=${JSON.stringify(search.id)}]`
           }
           if (!values.name) throw new Error('SJ-OS 에 고객 이름이 없습니다')
           const found = await findVisible(page, sel, { frameUrlIncludes, timeoutMs: 5000 })
-          if (!found) throw new Error(`${flowFileName} 의 downloadConsentPdf.fields.name 을 확인해 주세요`)
+          if (!found) throw new Error(`${flowFileName} 의 ${flowLabel}.fields.name 을 확인해 주세요`)
           const result = await fillNameIfEmpty(found.locator, values.name)
-          if (result === 'kept') logger.info('동의서 출력 화면에 이름이 이미 들어 있어 그대로 둡니다.')
-          else if (result === 'typed') logger.info('동의서 출력 화면에 이름이 비어 있어 입력했습니다.')
-          else logger.warn(`동의서 출력 화면에 이름을 넣지 못했습니다${result === 'locked' ? '(입력할 수 없는 칸)' : ''}. ${askName}`)
+          if (result === 'kept') logger.info(`${docName} 출력 화면에 이름이 이미 들어 있어 그대로 둡니다.`)
+          else if (result === 'typed') logger.info(`${docName} 출력 화면에 이름이 비어 있어 입력했습니다.`)
+          else logger.warn(`${docName} 출력 화면에 이름을 넣지 못했습니다${result === 'locked' ? '(입력할 수 없는 칸)' : ''}. ${askName}`)
         } catch (e) {
-          logger.warn(`동의서 출력 화면에 이름을 넣지 못했습니다 — ${hideName(e instanceof Error ? e.message : String(e)).split('\n')[0]}. ${askName}`)
+          logger.warn(`${docName} 출력 화면에 이름을 넣지 못했습니다 — ${hideName(e instanceof Error ? e.message : String(e)).split('\n')[0]}. ${askName}`)
         }
       }
       const fillConsentFields = async (): Promise<void> => {
@@ -695,11 +776,11 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           if (key === 'name') continue
           const label = KB_FIELD_LABEL[key] ?? key
           const value = values[key]
-          if (!value) throw new Error(`동의서 출력에 필요한 고객 정보가 SJ-OS 에 없습니다: ${label}`)
+          if (!value) throw new Error(`${docName} 출력에 필요한 고객 정보가 SJ-OS 에 없습니다: ${label}`)
           const found = await findVisible(page, sel, { frameUrlIncludes, timeoutMs: timeoutFor(dlStep), waitLoading: true })
-          if (!found) throw new Error(`동의서 출력 화면의 입력칸을 찾지 못했습니다 — ${flowFileName} 의 downloadConsentPdf.fields.${key} 를 확인해 주세요.`)
-          if (await typeAndVerify(found.locator, value)) logger.info(`동의서 출력 화면에 ${label} 입력 완료`)
-          else logger.warn(`동의서 출력 화면에 ${label}가 제대로 들어가지 않은 것 같습니다 — KB 화면을 확인해 주세요.`)
+          if (!found) throw new Error(`${docName} 출력 화면의 입력칸을 찾지 못했습니다 — ${flowFileName} 의 ${flowLabel}.fields.${key} 를 확인해 주세요.`)
+          if (await typeAndVerify(found.locator, value)) logger.info(`${docName} 출력 화면에 ${label} 입력 완료`)
+          else logger.warn(`${docName} 출력 화면에 ${label}가 제대로 들어가지 않은 것 같습니다 — KB 화면을 확인해 주세요.`)
           if (key.startsWith('rrn')) rrnField = found.locator
         }
         await fillConsentName(rrnField)
@@ -708,7 +789,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
 
       const dlTimeout = timeoutFor(dlStep, 30000)
       const fileNameContains = dlStep.fileNameContains || '.pdf'
-      const rawPdfPath = join(config.downloadDir, `${insurer.slug}-consent-raw-${timestampForFile()}.pdf`)
+      const rawPdfPath = join(config.downloadDir, `${insurer.slug}-${dlStep.document?.fileTag ?? 'consent'}-raw-${timestampForFile()}.pdf`)
       const manualWaitMs = dlStep.manualSaveTimeoutMs ?? 300000
       // [출력]을 누르기 전에 켜야 이번에 새로 뜬 동의서 창만 골라낼 수 있다.
       const autoSave =
@@ -720,13 +801,13 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         ? Promise.resolve(null)
         : page.waitForEvent('download', { timeout: dlTimeout }).catch(() => null as Download | null)
       const dlBtn = await findVisible(page, dlStep.click, { frameUrlIncludes, timeoutMs: timeoutFor(dlStep), waitLoading: true })
-      if (!dlBtn) throw new Error(`동의서 다운로드 버튼을 찾지 못했습니다 — ${flowFileName} 의 downloadConsentPdf.click 을 확인해 주세요.`)
+      if (!dlBtn) throw new Error(`${docName} 다운로드 버튼을 찾지 못했습니다 — ${flowFileName} 의 ${flowLabel}.click 을 확인해 주세요.`)
       await clickWhenLoaded(dlBtn.locator, { onWaiting })
       if (dlStep.manualSave) {
-        const askManualSave = `동의서가 별도 프로그램에서 열리면 PDF 로 저장해 주세요 → 저장 폴더: ${config.downloadDir} (최대 ${Math.round(manualWaitMs / 1000)}초 대기)`
+        const askManualSave = `${docName}가 별도 프로그램에서 열리면 PDF 로 저장해 주세요 → 저장 폴더: ${config.downloadDir} (최대 ${Math.round(manualWaitMs / 1000)}초 대기)`
         logger.info(
           autoSave
-            ? '▶ 동의서 창이 열리면 자동으로 저장합니다 — 창이 닫힐 때까지 마우스·키보드를 잠시 쓰지 말아 주세요.'
+            ? `▶ ${docName} 창이 열리면 자동으로 저장합니다 — 창이 닫힐 때까지 마우스·키보드를 잠시 쓰지 말아 주세요.`
             : `▶ ${askManualSave}`
         )
         let autoSaving = autoSave !== null
@@ -767,30 +848,30 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           }
         } while (Date.now() < deadline)
         const viewerClosed = await autoSave?.finish()
-        if (saved && autoSaving && viewerClosed === false) logger.warn('동의서 창이 남아 있으면 닫아 주세요.')
-        if (!saved) throw new Error(`시간 안에 동의서 PDF 가 저장되지 않았습니다. 저장 폴더를 확인해 주세요: ${config.downloadDir}`)
+        if (saved && autoSaving && viewerClosed === false) logger.warn(`${docName} 창이 남아 있으면 닫아 주세요.`)
+        if (!saved) throw new Error(`시간 안에 ${docName} PDF 가 저장되지 않았습니다. 저장 폴더를 확인해 주세요: ${config.downloadDir}`)
         resolvedPdfPath = saved
-        logger.info('저장된 동의서 PDF 를 찾았습니다.')
+        logger.info(`저장된 ${docName} PDF 를 찾았습니다.`)
       } else {
         const download = await downloadPromise
         if (download) {
           await download.saveAs(rawPdfPath)
           resolvedPdfPath = rawPdfPath
-          logger.info(`동의서 PDF 다운로드 완료 (${download.suggestedFilename?.() ?? 'file.pdf'})`)
+          logger.info(`${docName} PDF 다운로드 완료 (${hideName(download.suggestedFilename?.() ?? 'file.pdf')})`)
         } else {
           // 화면이 브라우저 다운로드 대신 폴더에 바로 저장하는 경우 — 감시 폴더에서 새 PDF 를 찾는다.
           const found = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, 5000)
           if (!found) {
             throw new Error(
-              `동의서 PDF 다운로드를 받지 못했습니다. ${insurerName} 화면에서 PDF 가 열리는 방식이면 Chrome 설정 또는 ${flowFileName} 을 조정해 주세요.`
+              `${docName} PDF 다운로드를 받지 못했습니다. ${insurerName} 화면에서 PDF 가 열리는 방식이면 Chrome 설정 또는 ${flowFileName} 을 조정해 주세요.`
             )
           }
           resolvedPdfPath = found
-          logger.info('감시 폴더에서 새 동의서 PDF 를 찾았습니다.')
+          logger.info(`감시 폴더에서 새 ${docName} PDF 를 찾았습니다.`)
         }
       }
       stepsDone.push('downloadConsentPdf')
-      await clickSequence(page, dlStep.closeClicks, 'downloadConsentPdf.closeClicks', {
+      await clickSequence(page, dlStep.closeClicks, `${flowLabel}.closeClicks`, {
         frameUrlIncludes,
         timeoutMs: 2000,
         optional: true,
@@ -806,12 +887,17 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       : consentBeforeRegister
         ? flow.downloadConsentPdf!
         : flow.openCustomerRegister
+    const firstScreenStep = consentBeforeRegister ? flow.downloadConsentPdf!.steps?.find((x) => !x.optional) : undefined
     const firstTarget = registerOnlyRun
       ? flow.openCustomerRegister.click
       : consentBeforeRegister
-        ? (flow.downloadConsentPdf!.beforeClicks?.[0] ?? flow.downloadConsentPdf!.click)
+        ? (screenStepTarget(firstScreenStep) ?? flow.downloadConsentPdf!.beforeClicks?.[0] ?? flow.downloadConsentPdf!.click)
         : flow.openCustomerRegister.click
-    await findVisible(page, firstTarget, { frameUrlIncludes: firstStep.frameUrlIncludes, timeoutMs: 60000, waitLoading: true })
+    await findVisible(page, firstTarget, {
+      frameUrlIncludes: firstScreenStep?.frameUrlIncludes ?? firstStep.frameUrlIncludes,
+      timeoutMs: 60000,
+      waitLoading: true
+    })
     authPhase = false
     if (consentBeforeRegister) {
       await collectConsentPdf()
