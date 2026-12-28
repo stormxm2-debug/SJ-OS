@@ -84,6 +84,20 @@ Key areas:
 4. 비어 있을 수 있는 값은 폴백을 둔다 — 예: `{name || '이름 미상'}`.
 5. **색을 바꾼 뒤에는 빌드된 CSS(`out/renderer/assets/index-*.css`)로 실제로 렌더링해 보고 확인한 다음 보고한다.**
 
+## 디자인 스킬 (Hallmark · Unslop)
+
+`.claude/skills/`에 들어 있어 이 저장소를 여는 모든 Claude Code 세션에서 바로 쓸 수 있다.
+
+| 스킬 | 쓰는 때 | 부르는 법 | 출처 (고정 커밋) | 라이선스 |
+|---|---|---|---|---|
+| Hallmark | 새 페이지 만들기 | `/hallmark <만들 것>` · 점검만 `/hallmark audit <경로>` | [nutlope/hallmark](https://github.com/nutlope/hallmark) `04977e1` | MIT |
+| Unslop | 이미 있는 화면 다듬기 | `/unslop <화면>` | [heydamir/unslop](https://github.com/heydamir/unslop) `86c7e48` | CC BY 4.0 (Damir Sokolovsky) |
+
+1. **위의 "UI 색상·글자 대비 규칙"이 두 스킬의 색 규칙보다 먼저다.** 부딪히면 위 규칙을 따른다
+   (예: Hallmark 점검은 고정 hex(48번)와 순백 `#fff`(7a번)를 FAIL로 잡지만, 여기서는 둘 다 정상이다).
+2. 스킬 파일은 원본 그대로 둔다. 업데이트할 때는 출처에서 폴더째 다시 받아 바꾸고 위 표의 커밋을 고친다.
+3. Unslop의 제작자 표시와 `LICENSE`는 지우지 않는다(라이선스 조건).
+
 ## Commands
 
 ```bash
