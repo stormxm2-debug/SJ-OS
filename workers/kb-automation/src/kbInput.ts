@@ -1,4 +1,5 @@
 import type { Locator } from 'playwright'
+import { clickWhenLoaded } from './kbClick'
 
 type TypeTarget = Pick<Locator, 'click' | 'fill' | 'pressSequentially' | 'press' | 'inputValue'>
 
@@ -10,7 +11,7 @@ type TypeTarget = Pick<Locator, 'click' | 'fill' | 'pressSequentially' | 'press'
 export async function typeAndVerify(target: TypeTarget, value: string, settleMs = 400): Promise<boolean> {
   const plain = (s: string): string => s.replace(/[^0-9A-Za-z가-힣]/g, '')
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    await target.click()
+    await clickWhenLoaded(target)
     await target.fill('')
     await target.pressSequentially(value, { delay: 40 })
     await target.press('Tab')

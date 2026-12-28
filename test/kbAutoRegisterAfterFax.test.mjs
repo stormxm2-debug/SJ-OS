@@ -202,7 +202,8 @@ function installFakeKbChrome(opts = {}) {
   const dialogEvents = []
   const dialogHandlers = []
   const launches = []
-  const visible = opts.visible ?? (() => true)
+  // 로딩 막은 떠 있지 않은 화면으로 본다(떠 있으면 워커가 끝날 때까지 기다린다 — kbScreenLoading.test.mjs)
+  const visible = (selector) => !/oadingBoxDim/.test(selector) && (opts.visible?.(selector) ?? true)
   const emitDialog = (d) => {
     dialogEvents.push(d.message)
     for (const h of dialogHandlers) {

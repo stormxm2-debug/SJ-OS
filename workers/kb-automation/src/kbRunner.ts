@@ -20,6 +20,7 @@ import {
   type RegistrationFlow,
   type Selector
 } from './kbFlow'
+import { clickWhenLoaded, LOADING_OVERLAY_SELECTORS, LOADING_WAIT_MS } from './kbClick'
 import { fillNameIfEmpty, findNameField, typeAndVerify } from './kbInput'
 import {
   classifySubmitMessage,
@@ -128,14 +129,31 @@ function candidateFrames(page: Page, frameUrlIncludes?: string): Frame[] {
   })
 }
 
+/** 보험사 화면이 로딩 막으로 덮여 있는지 */
+async function isScreenLoading(page: Page): Promise<boolean> {
+  for (const frame of candidateFrames(page)) {
+    for (const s of LOADING_OVERLAY_SELECTORS) {
+      try {
+        const loc = frame.locator(s).first()
+        if ((await loc.count()) > 0 && (await loc.isVisible())) return true
+      } catch {
+        /* 프레임이 사라졌을 수 있음 — 다음 후보 */
+      }
+    }
+  }
+  return false
+}
+
+/** waitLoading 이면 화면이 로딩 중인 동안은 timeoutMs 가 지나도 더 기다린다(처음부터 최대 LOADING_WAIT_MS). */
 async function findVisible(
   page: Page,
   sel: Selector | undefined,
-  opts: { frameUrlIncludes?: string; timeoutMs?: number } = {}
+  opts: { frameUrlIncludes?: string; timeoutMs?: number; waitLoading?: boolean } = {}
 ): Promise<{ locator: Locator; frameUrl: string } | null> {
   const selectors = selectorList(sel)
   if (selectors.length === 0) return null
-  const deadline = Date.now() + (opts.timeoutMs ?? 10000)
+  const startedAt = Date.now()
+  let deadline = startedAt + (opts.timeoutMs ?? 10000)
   do {
     for (const frame of candidateFrames(page, opts.frameUrlIncludes)) {
       for (const s of selectors) {
@@ -149,12 +167,20 @@ async function findVisible(
         }
       }
     }
+    // 로딩이 막 끝난 직후에도 화면이 그려질 시간을 5초 준다.
+    if (opts.waitLoading && (await isScreenLoading(page))) {
+      deadline = Math.max(deadline, Math.min(Date.now() + 5000, startedAt + LOADING_WAIT_MS))
+    }
     await sleep(250)
   } while (Date.now() < deadline)
   return null
 }
 
-async function waitForAnySelector(page: Page, sel: Selector | undefined, opts: { frameUrlIncludes?: string; timeoutMs?: number } = {}): Promise<boolean> {
+async function waitForAnySelector(
+  page: Page,
+  sel: Selector | undefined,
+  opts: { frameUrlIncludes?: string; timeoutMs?: number; waitLoading?: boolean } = {}
+): Promise<boolean> {
   if (selectorList(sel).length === 0) return true
   const found = await findVisible(page, sel, opts)
   return Boolean(found)
@@ -165,17 +191,23 @@ async function clickSequence(
   page: Page,
   sequence: Selector[] | undefined,
   label: string,
-  opts: { frameUrlIncludes?: string; timeoutMs?: number; optional?: boolean; flowFileName?: string } = {}
+  opts: {
+    frameUrlIncludes?: string
+    timeoutMs?: number
+    optional?: boolean
+    flowFileName?: string
+    onWaiting?: () => void
+  } = {}
 ): Promise<void> {
   const flowFileName = opts.flowFileName ?? 'kb-flow.json'
   for (const [i, sel] of (sequence ?? []).entries()) {
-    const found = await findVisible(page, sel, opts)
+    const found = await findVisible(page, sel, { ...opts, waitLoading: !opts.optional })
     if (!found) {
       if (opts.optional) continue
       throw new Error(`${i + 1}번째 클릭 대상을 찾지 못했습니다 — ${flowFileName} 의 ${label} 을 확인해 주세요.`)
     }
     if (opts.optional) await found.locator.click({ timeout: 3000 }).catch(() => undefined)
-    else await found.locator.click()
+    else await clickWhenLoaded(found.locator, { onWaiting: opts.onWaiting })
   }
 }
 
@@ -404,6 +436,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
   try {
     const page = context.pages()[0] ?? (await context.newPage())
     page.setDefaultTimeout(15000)
+    const onWaiting = (): void => logger.info(`${insurerName} 화면이 로딩 중입니다 — 끝날 때까지 기다립니다.`)
 
     // 보험사 포털은 인증 단계에서 알림창(alert/confirm)을 띄운다. 인증이 끝난 뒤의 확인창은
     // 저장·제출일 수 있으므로 '확인'을 누르지 않는다.
@@ -515,7 +548,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         }
         await birthFound.locator.fill(insurer.loginBirth)
       }
-      await submitFound.locator.click()
+      await clickWhenLoaded(submitFound.locator, { onWaiting })
       logger.info(`${insurerName} 로그인 정보 입력·제출 완료`)
       if (flow.login.waitAfterMs) await page.waitForTimeout(flow.login.waitAfterMs)
       if (flow.login.successWait) {
@@ -536,7 +569,8 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     await clickSequence(page, flow.otp.beforeClicks, 'otp.beforeClicks', {
       frameUrlIncludes: flow.otp.frameUrlIncludes,
       timeoutMs: timeoutFor(flow.otp),
-      flowFileName
+      flowFileName,
+      onWaiting
     })
     if (flow.otp.requestButton) {
       const reqFound = await findVisible(page, flow.otp.requestButton, {
@@ -544,7 +578,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         timeoutMs: 8000
       })
       if (reqFound) {
-        await reqFound.locator.click()
+        await clickWhenLoaded(reqFound.locator, { onWaiting })
         logger.info('인증번호(OTP) 요청 버튼 클릭')
       } else {
         logger.warn('otp.requestButton 셀렉터를 찾지 못했습니다 — 이미 요청된 인증번호를 기다립니다.')
@@ -562,7 +596,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       timeoutMs: 8000
     })
     if (!otpSubmit) throw new Error(`OTP 확인 버튼을 찾지 못했습니다 — ${flowFileName} 의 otp.submit 을 확인해 주세요.`)
-    await otpSubmit.locator.click()
+    await clickWhenLoaded(otpSubmit.locator, { onWaiting })
     logger.info('OTP 입력·확인 완료')
     if (flow.otp.waitAfterMs) await page.waitForTimeout(flow.otp.waitAfterMs)
     if (flow.otp.successWait) {
@@ -594,7 +628,8 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       await clickSequence(page, dlStep.beforeClicks, 'downloadConsentPdf.beforeClicks', {
         frameUrlIncludes,
         timeoutMs: timeoutFor(dlStep),
-        flowFileName
+        flowFileName,
+        onWaiting
       })
       // 이름은 주민번호를 넣어도 비어 있을 때만(보험사에 처음인 고객) 채운다. 못 채워도 사람이 이어서 넣을 수 있게 계속한다.
       const fillConsentName = async (rrnField: Locator | null): Promise<void> => {
@@ -628,7 +663,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           const label = KB_FIELD_LABEL[key] ?? key
           const value = values[key]
           if (!value) throw new Error(`동의서 출력에 필요한 고객 정보가 SJ-OS 에 없습니다: ${label}`)
-          const found = await findVisible(page, sel, { frameUrlIncludes, timeoutMs: timeoutFor(dlStep) })
+          const found = await findVisible(page, sel, { frameUrlIncludes, timeoutMs: timeoutFor(dlStep), waitLoading: true })
           if (!found) throw new Error(`동의서 출력 화면의 입력칸을 찾지 못했습니다 — ${flowFileName} 의 downloadConsentPdf.fields.${key} 를 확인해 주세요.`)
           if (await typeAndVerify(found.locator, value)) logger.info(`동의서 출력 화면에 ${label} 입력 완료`)
           else logger.warn(`동의서 출력 화면에 ${label}가 제대로 들어가지 않은 것 같습니다 — KB 화면을 확인해 주세요.`)
@@ -651,9 +686,9 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       const downloadPromise = dlStep.manualSave
         ? Promise.resolve(null)
         : page.waitForEvent('download', { timeout: dlTimeout }).catch(() => null as Download | null)
-      const dlBtn = await findVisible(page, dlStep.click, { frameUrlIncludes, timeoutMs: timeoutFor(dlStep) })
+      const dlBtn = await findVisible(page, dlStep.click, { frameUrlIncludes, timeoutMs: timeoutFor(dlStep), waitLoading: true })
       if (!dlBtn) throw new Error(`동의서 다운로드 버튼을 찾지 못했습니다 — ${flowFileName} 의 downloadConsentPdf.click 을 확인해 주세요.`)
-      await dlBtn.locator.click()
+      await clickWhenLoaded(dlBtn.locator, { onWaiting })
       if (dlStep.manualSave) {
         const askManualSave = `동의서가 별도 프로그램에서 열리면 PDF 로 저장해 주세요 → 저장 폴더: ${config.downloadDir} (최대 ${Math.round(manualWaitMs / 1000)}초 대기)`
         logger.info(
@@ -688,10 +723,10 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           if (!/주민\s*(등록)?\s*번호|고객\s*명|성\s*명|이름/.test(message.text)) continue
           if (!retried) {
             retried = true
-            await message.confirm.click().catch(() => undefined)
+            await clickWhenLoaded(message.confirm).catch(() => undefined)
             logger.info('주민등록번호와 이름을 다시 확인하고 [출력]을 한 번 더 누릅니다.')
             await fillConsentFields()
-            await dlBtn.locator.click()
+            await clickWhenLoaded(dlBtn.locator, { onWaiting })
             // 같은 안내가 다시 뜨면 이번에는 사람에게 알린다.
             lastMessage = ''
           } else {
@@ -743,7 +778,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       : consentBeforeRegister
         ? (flow.downloadConsentPdf!.beforeClicks?.[0] ?? flow.downloadConsentPdf!.click)
         : flow.openCustomerRegister.click
-    await findVisible(page, firstTarget, { frameUrlIncludes: firstStep.frameUrlIncludes, timeoutMs: 60000 })
+    await findVisible(page, firstTarget, { frameUrlIncludes: firstStep.frameUrlIncludes, timeoutMs: 60000, waitLoading: true })
     authPhase = false
     if (consentBeforeRegister) {
       await collectConsentPdf()
@@ -764,17 +799,19 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     // ── 3) openCustomerRegister ─────────────────────────────────────────────
     const menu = await findVisible(page, flow.openCustomerRegister.click, {
       frameUrlIncludes: flow.openCustomerRegister.frameUrlIncludes,
-      timeoutMs: timeoutFor(flow.openCustomerRegister)
+      timeoutMs: timeoutFor(flow.openCustomerRegister),
+      waitLoading: true
     })
     if (!menu) {
       await checkPendingConsent()
       throw new Error(`고객등록 메뉴를 찾지 못했습니다 — ${flowFileName} 의 openCustomerRegister.click 을 확인해 주세요.`)
     }
-    await menu.locator.click()
+    await clickWhenLoaded(menu.locator, { onWaiting })
     if (flow.openCustomerRegister.waitFor) {
       const ok = await waitForAnySelector(page, flow.openCustomerRegister.waitFor, {
         frameUrlIncludes: flow.openCustomerRegister.frameUrlIncludes,
-        timeoutMs: timeoutFor(flow.openCustomerRegister, 20000)
+        timeoutMs: timeoutFor(flow.openCustomerRegister, 20000),
+        waitLoading: true
       })
       if (!ok) logger.warn('고객등록 화면 표시 요소(openCustomerRegister.waitFor)가 보이지 않습니다.')
     }
@@ -785,7 +822,8 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     await clickSequence(page, flow.fillCustomer.beforeClicks, 'fillCustomer.beforeClicks', {
       frameUrlIncludes: flow.fillCustomer.frameUrlIncludes,
       timeoutMs: timeoutFor(flow.fillCustomer),
-      flowFileName
+      flowFileName,
+      onWaiting
     })
     const filledFields: KbFieldKey[] = []
     const missingValueFields: KbFieldKey[] = []
@@ -926,7 +964,8 @@ async function finishSubmit(args: {
     }
     const submitBtn = await findVisible(page, flow.submit.click, {
       frameUrlIncludes: flow.submit.frameUrlIncludes,
-      timeoutMs: flow.submit.timeoutMs ?? 10000
+      timeoutMs: flow.submit.timeoutMs ?? 10000,
+      waitLoading: true
     })
     if (!submitBtn) {
       await checkPending?.()
@@ -937,7 +976,7 @@ async function finishSubmit(args: {
     let lastMessage = ''
     let boxClicked = false
     const shown = new Set<string>()
-    await submitBtn.locator.click()
+    await clickWhenLoaded(submitBtn.locator, { onWaiting: () => logger.info(`${insurerName} 화면이 로딩 중입니다 — 끝날 때까지 기다립니다.`) })
     if (flow.submit.confirm) {
       const c = await findVisible(page, flow.submit.confirm, {
         frameUrlIncludes: flow.submit.frameUrlIncludes,
@@ -954,7 +993,7 @@ async function finishSubmit(args: {
           if (classifySubmitMessage(first.text) === 'success') completed = lastMessage
         }
         // 이미 제출한 뒤라 상자를 못 닫아도 오류로 끝내지 않는다 — 완료 여부는 아래에서 따로 확인한다.
-        await c.locator.click().catch(() => undefined)
+        await clickWhenLoaded(c.locator).catch(() => undefined)
         boxClicked = true
       }
     }
@@ -987,7 +1026,7 @@ async function finishSubmit(args: {
         // 화면이 느려 확인 상자가 늦게 뜬 경우 — 한 번만 누른다(그다음 상자는 읽기만 한다).
         if (!completed && box && !boxClicked) {
           boxClicked = true
-          await box.confirm.click().catch(() => undefined)
+          await clickWhenLoaded(box.confirm).catch(() => undefined)
         }
         if (completed || Date.now() >= deadline) break
         await new Promise((r) => setTimeout(r, 500))
