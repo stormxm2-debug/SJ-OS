@@ -113,7 +113,7 @@ powershell -ExecutionPolicy Bypass -File start-kb-worker.ps1
 
 - **15초마다**(`POLL_INTERVAL_MS`) SJ-OS의 KB손해보험 고객등록 대기를 확인합니다. 멈추려면 `Ctrl+C`.
 - 같은 세션에서 이미 처리(또는 실패)한 등록 건은 다시 건드리지 않습니다 — 재시도가 필요하면 워커를 다시 시작하세요.
-- 윈도우 시작 시 자동 실행(원클릭): **`install-autostart.bat` 을 한 번 더블클릭** → 시작 폴더에 바로가기 생성·최소화 창 자동 실행. 로그는 `worker.log`, 끄기는 `shell:startup` 에서 `SJ-OS-KB-Worker.lnk` 삭제. 자세한 내용은 [README-AUTOSTART.md](README-AUTOSTART.md).
+- 윈도우 시작 시 자동 실행(원클릭): **`install-autostart.bat` 을 한 번 더블클릭** → 시작 폴더에 바로가기 생성·최소화 창 자동 실행. 로그는 `worker.log`, 끄기는 `shell:startup` 에서 `SJ-OS-KB-Worker.lnk` 삭제. 설정 오류(종료 코드 2)면 다시 켜지 않고 창에 이유를 보여 주며 멈춥니다. 자세한 내용은 [README-AUTOSTART.md](README-AUTOSTART.md).
 
 ---
 
@@ -348,7 +348,7 @@ KB 화면이 승인 전 상태를 따로 보여 주면 `kb-flow.json` 에 적어
 `beforeClicks`·`closeClicks` 는 **차례로 누를 셀렉터 목록**입니다(배열 한 칸 = 클릭 한 번).
 
 > 🔒 **`"dryRunOnly": true`** 이면 `DRY_RUN=false` 실행을 거부합니다. 고객 서명이 들어간 시험 PDF(`out/`)를 눈으로 확인한 뒤,
-> 실제 팩스를 보내기로 결정했을 때만 `false` 로 바꾸세요.
+> 실제 팩스를 보내기로 결정했을 때만 `false` 로 바꾸세요. 거부하면 워커는 설정 오류(종료 코드 2)로 끝나고, `start-kb-worker.bat` 은 이유를 보여 주며 멈춥니다.
 
 | 단계 | 필수 키 | 설명 |
 |---|---|---|
@@ -403,6 +403,7 @@ KB [출력]을 누르면 동의서가 크롬이 아니라 **오즈 리포트 뷰
 
 | 증상 | 해결 |
 |---|---|
+| 창 제목이 `설정 오류로 멈춤` (종료 코드 2) | 창의 `[멈춘 이유]` 대로 `.env`·`kb-flow.json`·`insurers.config.json` 을 고친 뒤 `start-kb-worker.bat` 을 다시 더블클릭 |
 | `kb-flow.json 이 아직 없습니다` | 3단계 `npm run record` → 클로드 코드로 `kb-flow.json` 변환 |
 | 로그인 화면 셀렉터를 못 찾음 | `.env` 의 `KB_LOGIN_ID`·`KB_LOGIN_PASSWORD` 확인, 또는 `kb-flow.json` 의 `login.*` 셀렉터 재기록 |
 | OTP 가 수신되지 않음 | 폰 OTP 포워더 앱 상태 확인(3분 만료). `OTP_TIMEOUT_MS` 안에 못 받으면 실패로 기록 |
@@ -440,7 +441,7 @@ workers/kb-automation/
   src/autoRegister.ts    팩스 접수 뒤 원패스 자동 고객등록 스케줄러(백오프·최대 대기·승인 대기 판별·상태 파일)
   kb-flow.example.json   kb-flow.json 구조 예시
   start-kb-worker.ps1    윈도우 더블클릭 실행 스크립트
-  start-kb-worker.bat    원클릭 시작 — git pull·필요 시 install/build·중복 실행 방지·worker.log·10초 자동 재시작
+  start-kb-worker.bat    원클릭 시작 — git pull·필요 시 install/build·중복 실행 방지·worker.log·10초 자동 재시작(설정 오류면 이유를 보여 주고 멈춤)
   install-autostart.bat  한 번 더블클릭 — 시작 폴더 바로가기(최소화) 설치 + 바로 시작
   README-AUTOSTART.md    자동 시작 설치·확인(worker.log)·끄기 3줄 안내
 ```

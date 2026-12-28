@@ -2908,3 +2908,25 @@ test('부분 완료 SQL — kb_registered_at 컬럼 · 부분 완료 RPC · 상�
   const panel = await readFile(resolve(root, 'src/renderer/src/components/customer/KbPreConsentStatus.tsx'), 'utf8')
   assert.match(panel, /kbRegisteredAt/)
 })
+
+test('start-kb-worker.bat — 설정 오류(코드 2)는 다시 켜지 않고, 로거가 가린 ERROR 줄만 보여 준다', async () => {
+  const bat = await readFile(join(root, 'workers/kb-automation/start-kb-worker.bat'), 'utf8')
+  assert.equal(bat.replace(/\r\n/g, '').includes('\n'), false, 'cmd 라벨 검색 때문에 CRLF 를 지킨다')
+
+  const stopAt = bat.indexOf('if "%RC%"=="2" goto :config_error')
+  assert.ok(stopAt > bat.indexOf('--watch >> "%LOG_FILE%"'))
+  assert.ok(stopAt < bat.indexOf('goto :run_loop'), '재시작보다 먼저 확인한다')
+  const pauseBlock = bat.slice(bat.indexOf('\r\n:config_error\r\n'))
+  assert.equal(pauseBlock.includes('goto :run_loop'), false)
+  assert.ok(pauseBlock.includes('pause >nul'))
+
+  // 배치가 고르는 줄 모양이 실제 로거 출력과 맞아야 이유가 보인다.
+  const mask = new RegExp(bat.match(/\$mask='([^']+)'/)[1])
+  const lines = []
+  const logger = createLogger({ prefix: 'KB', sink: (l) => lines.push(l) })
+  logger.error('설정 오류: 예시')
+  logger.info('안내')
+  assert.equal(lines[0].replace(mask, ''), '설정 오류: 예시')
+  assert.equal(mask.test(lines[1]), false)
+  assert.equal(mask.test('[KB] 로거를 거치지 않은 줄'), false)
+})
