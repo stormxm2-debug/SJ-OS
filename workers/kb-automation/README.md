@@ -416,6 +416,8 @@ KB [출력]을 누르면 동의서가 크롬이 아니라 **오즈 리포트 뷰
 | OTP 가 수신되지 않음 | 폰 OTP 포워더 앱 상태 확인(3분 만료). `OTP_TIMEOUT_MS` 안에 못 받으면 실패로 기록 |
 | 동의서 PDF 다운로드 실패 | KB 화면이 PDF 를 새 창에서 여는 방식이면 다운로드로 저장되게 설정하거나 `downloadConsentPdf.fileNameContains` 확인 |
 | MiAgent·등록PC 확인 실패 | KB스마트비서는 **등록된 PC**에서만 됩니다. `KB_BROWSER_CHANNEL=chrome`, `KB_HEADLESS=false` 유지 |
+| `보험사 화면 로딩이 90초 안에 끝나지 않았습니다` 메모 | 보험사 화면의 '로딩 중' 표시가 걷히지 않아 버튼을 **누르기 전에** 멈춘 것입니다. 15초가 넘는 로딩은 최대 90초까지 스스로 기다립니다. 보험사 사이트가 정상인지 보고 워커를 다시 켜면 처음부터 다시 시도합니다 |
+| `보험사 화면이 …초 안에 반응하지 않았습니다 (대상: … · 가린 것: …)` 메모 | 로딩이 아닌 안내창 등이 버튼을 가렸거나 버튼이 눌리지 않는 상태입니다. `가린 것` 에 적힌 창을 KB 크롬 창에서 확인하세요. 자세한 기록은 `worker.log` 에 있습니다 |
 | `KB손해보험 안내 — … 주민번호·고객명을 확인…` | (`kb-flow.json` 에 `submit.confirm` 을 적어 둔 경우에만 안내 문구를 읽습니다) 한 번은 자동으로 다시 입력합니다. 그래도 뜨면 KB 크롬 창에서 직접 입력하고 [출력] → PDF 저장(이어서 진행). SJ 앱의 이름·주민번호가 맞는지도 확인 |
 | `동의서 출력 화면에서 이름 칸을 찾지 못했습니다 — 보이는 칸: …` | KB 크롬 창에서 이름을 직접 입력하고 [출력] → 이어서 진행. `보이는 칸` 목록에서 고객명 칸의 id 끝부분을 골라 `kb-flow.json` 의 `downloadConsentPdf.fields.name` 에 `[id*="POPUP_CU01_0109P"][id$="_끝부분"]` 으로 적으면 다음부터 자동 입력 |
 | `이 PC('…')는 쉽니다` | 다른 PC 에서 워커를 켠 것입니다. 이 PC 에서 다시 쓰려면 `Ctrl+C` 로 끄고 다시 켜기 |
@@ -438,6 +440,7 @@ workers/kb-automation/
   src/workerLease.ts     겹침 방지 — 두 대가 켜져도 나중에 켠 한 대만 일함
   src/customerValues.ts  고객 정보 → 화면 입력 필드 분해 (주민번호 앞/뒤 등)
   src/pdfStamp.ts        13슬롯 동의서 PDF 채움 (pdf-lib, 앱 실측 좌표 재사용)
+  src/kbClick.ts         보험사 화면 로딩이 끝날 때까지 기다렸다가 누르기
   src/kbFlow.ts          kb-flow.json 로딩·검증
   src/kbRunner.ts        Playwright 실행기 (login→otp→열기→입력→다운로드→제출)
   src/record.ts          npm run record (playwright codegen 1회 기록)

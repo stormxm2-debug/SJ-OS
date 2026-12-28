@@ -29,6 +29,7 @@ import {
   loadRegistrationFlow,
   type RegistrationFlow
 } from './kbFlow'
+import { briefScreenError } from './kbClick'
 import { closeBrowserSession, isBrowserSessionOpen, runRegistrationSession } from './kbRunner'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 import { sendConsentFaxIfEnabled } from './faxGate'
@@ -685,7 +686,7 @@ async function processRegistration(
     logger.error(`[${insurer.name}] 처리 실패: ${msg}`)
     if (!cfg.dryRun && !autoRegister) {
       await sj
-        .markRegistrationNote(reg.id, `[${tag}자동화] 처리 실패 — ${msg}`)
+        .markRegistrationNote(reg.id, `[${tag}자동화] 처리 실패 — ${briefScreenError(msg)}`)
         .catch(() => undefined)
     }
     writeSummary(summary)

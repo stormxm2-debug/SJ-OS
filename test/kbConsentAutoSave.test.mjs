@@ -145,7 +145,7 @@ test('자동 저장 도구 파일 — 영문만 쓰고(윈도우 글자 깨짐 �
 test('자동 저장 연결 — [출력]을 누르기 전에 켜고, KB_AUTO_SAVE_PDF=false 로 끌 수 있다', async () => {
   const src = await readFile(join(worker, 'src/kbRunner.ts'), 'utf8')
   const started = src.indexOf('await startOzAutoSave(')
-  assert.ok(started > 0 && started < src.indexOf('await dlBtn.locator.click()'))
+  assert.ok(started > 0 && started < src.indexOf('await clickWhenLoaded(dlBtn.locator'))
   assert.match(src, /dlStep\.manualSave && config\.autoSavePdf/)
 
   const on = loadConfig({}, { baseDir: worker })
