@@ -7,33 +7,80 @@ import { resolve } from 'node:path'
 const file = resolve('src/renderer/public/check.html')
 const html = readFileSync(file, 'utf8')
 
-test('1분 무료 점검 페이지 — 명함 v10의 12문항이 번호·문구 그대로 들어 있다', () => {
+test('1분 무료 점검 페이지 — 13문항이 번호·문구 그대로 들어 있다', () => {
   const questions = [
     ['①', '암 진단비, 얼마 나오시는지 아시나요?'],
     ['②', '5대골절 vs 골절진단비, 뭐가 더 좋나요?'],
     ['③', '숨은 보험금 찾기, 해 보셨나요?'],
     ['④', '월 20만원×20년 = 4,800만원, 아시나요?'],
-    ['⑤', '기장비·조정료, 얼마나 내고 계신가요?'],
-    ['⑥', '이월액 체크, 해 보셨나요?'],
-    ['⑦', '경정청구 체크, 하셨나요?'],
-    ['⑧', '경조사 혜택, 얼마나 받으시나요?'],
-    ['⑨', '네이버·당근·인스타, 어디 하셨나요?'],
-    ['⑩', '매달 광고비, 얼마나 지출하시나요?'],
-    ['⑪', '매출 대비 효과, 보고 계신가요?'],
-    ['⑫', 'AI시대 광고, AI 노출 시켜 놓으셨나요?']
+    ['⑤', '상해후유장해, 80% 이상 vs 3% 이상 어느 쪽인가요?'],
+    ['⑥', '기장비·조정료, 얼마나 내고 계신가요?'],
+    ['⑦', '이월액 체크, 해 보셨나요?'],
+    ['⑧', '경정청구 체크, 하셨나요?'],
+    ['⑨', '경조사 혜택, 얼마나 받으시나요?'],
+    ['⑩', '네이버·당근·인스타, 어디 하셨나요?'],
+    ['⑪', '매달 광고비, 얼마나 지출하시나요?'],
+    ['⑫', '매출 대비 효과, 보고 계신가요?'],
+    ['⑬', 'AI시대 광고, AI 노출 시켜 놓으셨나요?']
   ]
   for (const [num, text] of questions) {
     assert.ok(html.includes(`num: '${num}'`), `번호 누락: ${num}`)
     assert.ok(html.includes(`text: '${text}'`), `문항 누락: ${text}`)
   }
-  assert.equal((html.match(/\bwhy:/g) || []).length, 12, '12문항 모두 미니 포트폴리오 문구가 있어야 한다')
-  assert.equal((html.match(/\bhelp:/g) || []).length, 12)
+  assert.equal(questions.length, 13)
+  // 13문항 중 ②·⑤는 선택지별(3개) 카드 → trap/example/check 는 11 + 3 + 3 = 17개
+  assert.equal((html.match(/\btrap:/g) || []).length, 17, '모든 문항·선택지에 현실 함정이 있어야 한다')
+  assert.equal((html.match(/\bexample:/g) || []).length, 17, '모든 문항·선택지에 비교·예시가 있어야 한다')
+  assert.equal((html.match(/\bcheck:/g) || []).length, 17, '모든 문항·선택지에 SJ INVEST 무료 점검이 있어야 한다')
+  assert.equal((html.match(/why:/g) || []).length, 0, '기존 뻔한 1줄 일반론은 제거한다')
+  assert.equal((html.match(/help:/g) || []).length, 0, '기존 뻔한 1줄 일반론은 제거한다')
+  for (const tag of ['현실 함정', '비교 · 예시', 'SJ INVEST 무료 점검']) {
+    assert.ok(html.includes(`>${tag}<`), `3단 라벨 누락: ${tag}`)
+  }
 })
 
-test('금액·내용 입력칸은 5개 항목(①·⑤·⑧·⑨·⑩)에만 있다', () => {
+test('② 5대골절 vs 골절진단비 — 양자택일(+모름) 3버튼과 선택지별 카드', () => {
+  for (const label of ['5대골절', '골절진단비', '모름']) {
+    assert.ok(html.includes(`label: '${label}'`), `버튼 라벨 누락: ${label}`)
+  }
+  assert.ok(html.includes('⚠️ 주의: 받기 훨씬 어렵습니다!'), '5대골절 경고 카드')
+  assert.ok(html.includes('손목·발목·갈비뼈·손가락'), '5대골절 제외 부위 안내')
+  assert.ok(html.includes('0원'), '일상 골절 0원 안내')
+  assert.ok(html.includes('치아파절 포함 여부까지 확인하면 빈틈이 없습니다'), '골절진단비 포인트')
+  assert.ok(html.includes("cols: ['5대골절', '골절진단비']"), '모름 선택 시 핵심 차이 비교표')
+  assert.equal((html.match(/key: 'major'/g) || []).length, 1)
+  assert.equal((html.match(/key: 'fracture'/g) || []).length, 1)
+})
+
+test('⑤ 상해후유장해 — 80% 이상 vs 3% 이상 3버튼과 선택지별 카드', () => {
+  for (const label of ['80% 이상', '3% 이상']) {
+    assert.ok(html.includes(`label: '${label}'`), `버튼 라벨 누락: ${label}`)
+  }
+  assert.ok(html.includes('⚠️ 주의: 현실적으로 받기 극히 어렵습니다!'), '80% 이상 경고 카드')
+  assert.ok(html.includes('두 팔·두 다리'), '80% 이상 중증 장애 예시')
+  assert.ok(html.includes('가입금액·지급률(장해율 × 가입금액)과 질병후유장해 포함 여부까지 확인하면 완벽합니다'), '3% 이상 포인트')
+  assert.ok(html.includes("cols: ['80% 이상', '3% 이상']"), '모름 선택 시 80% vs 3% 비교표')
+  assert.equal((html.match(/key: 'p80'/g) || []).length, 1)
+  assert.equal((html.match(/key: 'p3'/g) || []).length, 1)
+  // 3% 이상 카드의 예시 — 반복 청구 가능 안내
+  assert.ok(html.includes('다시 청구할 수 있습니다'))
+})
+
+test('진행률·요약·문자 링크가 13문항 기준으로 갱신되어 있다', () => {
+  assert.ok(html.includes('0 / 13 확인'))
+  assert.ok(html.includes('aria-valuemax="13"'))
+  assert.ok(html.includes('id="summaryCount">0 / 13<'))
+  assert.ok(html.includes('var TOTAL = QUESTIONS.length'))
+  assert.equal(/12문항|12\s*확인|\/ 12/.test(html), false, '12문항 기준 문구가 남으면 안 된다')
+  assert.ok(html.includes("lines.push(q.num + ' ' + q.short + ': ' + label + (value ? ' (' + value + ')' : ''));"), '문자 요약은 선택 라벨(5대골절 / 3% 이상 등)을 그대로 넣는다')
+})
+
+test('금액·내용 입력칸은 5개 항목(①·⑥·⑨·⑩·⑪)에만 있다', () => {
   const placeholders = ['예: 5,000만원', '예: 월 15만원 / 조정료 50만원', '예: 금액/내용 입력', '예: 네이버, 인스타', '예: 월 100만원']
   for (const p of placeholders) assert.ok(html.includes(`placeholder: '${p}'`), `입력 예시 누락: ${p}`)
   assert.equal((html.match(/\binput: \{/g) || []).length, 5, '입력칸은 5개 항목만')
+  // 예 선택 시 입력칸이 열리는 동작 유지
+  assert.ok(html.includes("var openInput = !!a && a.choice === 'yes';"))
 })
 
 test('상단 문구·마무리 문구·신청 액션', () => {
