@@ -646,3 +646,98 @@ test('납입완료 보험은 기존 월 보험료 합계에서 빠지고, 화면
   for (const ws of wb.worksheets) ws.eachRow((row) => row.eachCell((cl) => texts.push(String(cl.value ?? ''))))
   assert.ok(texts.includes('납입완료'))
 })
+
+test('질병수술비 20 + 부인과질병수술비 50 — 일반 질병수술비 칸에는 20만, 세부 특약은 따로 보존 (2026-12-28 오창연 지점장 피드백)', async () => {
+  const c = {
+    ...cmp,
+    rows: [
+      {
+        category: '수술비',
+        before: [
+          cell('질병수술비(매회지급)(갱신형)', 20, 'KB'),
+          cell('부인과질병수술비', 50, 'KB'),
+          cell('여성특정질병수술비', 10, 'KB'),
+          cell('특정질병수술비', 5, 'KB'),
+          cell('질병종수술비(1~5종)', 30, 'KB'),
+          cell('116대질병수술비Ⅲ(감액없음)(맞춤고지)(갱신형)', 500, 'KB')
+        ],
+        plans: [[cell('질병수술비(갱신형)', 30, 'DB'), cell('부인과질병수술비', 50, 'DB')]]
+      }
+    ]
+  }
+  const grid = g.buildGrid(c)
+  const sick = byLabel(grid, '질병 수술비')
+  assert.equal(sick.before, 20, '일반 질병수술비 20만만 — 부인과 50·여성특정 10·특정 5·질병종수술 30·116대 500 이 섞이지 않는다')
+  assert.deepEqual(sick.plans, [30, null], '이후 합계에도 일반 질병수술비만')
+  assert.equal(g.afterValue(sick), 30)
+
+  // 세부 특약은 사라지지 않고 기타 담보로 자기 이름·금액 그대로 남는다
+  const extra = Object.fromEntries(grid.rows.filter((r) => r.extra).map((r) => [r.label, r]))
+  assert.equal(extra['부인과질병수술비'].before, 50)
+  assert.deepEqual(extra['부인과질병수술비'].plans, [50, null])
+  assert.equal(extra['여성특정질병수술비'].before, 10)
+  assert.equal(extra['특정질병수술비'].before, 5)
+  assert.equal(extra['질병수술(1~5종)'].before, 30)
+  // N대 질병수술비는 원래대로 N대수술 줄 (일반 질병수술비와 섞이지 않는다)
+  assert.equal(byLabel(grid, 'N대수술').before, 500)
+
+  // 한눈에 보기(기본 표)에도 일반 질병수술비 20 → 30
+  const simple = g.buildSimpleRows(grid).find((r) => r.label === '질병 수술비')
+  assert.equal(simple.before, 20)
+  assert.equal(simple.after, 30)
+
+  // 엑셀 보장분석표: 질병 수술비 줄 '기존 합계' 칸이 20 (기존 보험 증권이 없으면 1열이 기존 합계·4열이 담보내용)
+  const wb = await g.buildGridWorkbook(grid, { customerName: '홍길동', date: '2026-12-28' })
+  const ws = wb.getWorksheet('보장분석표')
+  let row = 0
+  ws.eachRow((r, n) => { if (r.getCell(4).value === '질병 수술비') row = n })
+  assert.ok(row > 0)
+  assert.equal(ws.getCell(row, 1).value, '20')
+  assert.equal(ws.getCell(row, 5).value, '30')
+})
+
+test('이전(기존) 합계는 뇌졸중 → 뇌출혈로 적지 않는다 — 이후 합계는 그대로 롤업 (2026-12-28 오창연 지점장 피드백)', () => {
+  // 기존 보험은 뇌졸중 2,000만만 — 뇌졸중 칸에만 2,000, 뇌출혈 칸은 비어 있다
+  const c = {
+    ...cmp,
+    rows: [{ category: '뇌혈관진단', before: [cell('뇌졸중진단비', 2000)], plans: [[cell('뇌졸중진단비', 2000)]] }]
+  }
+  const grid = g.buildGrid(c)
+  assert.equal(byLabel(grid, '뇌졸중 진단').before, 2000)
+  assert.equal(byLabel(grid, '뇌출혈진단비').before, null, '이전 합계의 뇌출혈 칸에는 뇌졸중을 적지 않는다')
+  // 이후 합계는 기존 로직 그대로 — 뇌졸중 2,000이 뇌출혈 칸에도 2,000
+  assert.equal(byLabel(grid, '뇌졸중 진단').plans[0], 2000)
+  assert.equal(byLabel(grid, '뇌출혈진단비').plans[0], 2000)
+  assert.equal(g.afterValue(byLabel(grid, '뇌출혈진단비')), 2000)
+  // 실제 뇌출혈 담보는 이전 합계에도 그대로
+  const c2 = { ...cmp, rows: [{ category: '뇌혈관진단', before: [cell('뇌졸중진단비', 2000), cell('뇌출혈진단비', 500)], plans: [[], []] }] }
+  const g2 = g.buildGrid(c2)
+  assert.equal(byLabel(g2, '뇌졸중 진단').before, 2000)
+  assert.equal(byLabel(g2, '뇌출혈진단비').before, 500, '이전 합계 뇌출혈 = 실제 뇌출혈 가입금액만')
+  // 뇌혈관질환 → 뇌졸중·뇌출혈 롤업은 이번 범위 밖 — 기존대로 (보고용 확인)
+  const c3 = { ...cmp, rows: [{ category: '뇌혈관진단', before: [cell('뇌혈관질환진단비', 1000)], plans: [[], []] }] }
+  const g3 = g.buildGrid(c3)
+  assert.equal(byLabel(g3, '뇌졸중 진단').before, 1000)
+  assert.equal(byLabel(g3, '뇌출혈진단비').before, 1000)
+
+  // 기존 보험을 증권별로 나눈 경우 — 증권 칸(beforeBy)에서도 뇌졸중을 뇌출혈 칸에 안 적는다
+  const d = (label, amt, docId) => ({ ...cell(label, amt), docId })
+  const c4 = {
+    ...cmp,
+    beforePremium: 150000,
+    beforeDocs: [
+      { id: 'b1', label: '삼성생명', insurer: '삼성생명', product: null, premium: 100000 },
+      { id: 'b2', label: '현대해상', insurer: '현대해상', product: null, premium: 50000 }
+    ],
+    rows: [{ category: '뇌혈관진단', before: [d('뇌졸중진단비', 2000, 'b1'), d('뇌출혈진단비', 1000, 'b2')], plans: [[cell('뇌졸중진단비', 3000)], []] }]
+  }
+  const g4 = g.buildGrid(c4)
+  assert.deepEqual(byLabel(g4, '뇌졸중 진단').beforeBy, [2000, null])
+  assert.deepEqual(byLabel(g4, '뇌출혈진단비').beforeBy, [null, 1000])
+  assert.equal(byLabel(g4, '뇌출혈진단비').before, 1000)
+  // '유지'로 이후 보험에 들어온 기존 증권은 이후 쪽 규칙대로 뇌졸중을 뇌출혈 칸에 더한다
+  const out = g.applyEdits(g4, { ...g.EMPTY_EDITS, beforeStatus: { b1: 'keep' } })
+  assert.deepEqual(byLabel(out, '뇌출혈진단비').beforeBy, [null, 1000], '이전 칸은 그대로')
+  assert.equal(byLabel(out, '뇌출혈진단비').plans[2], 2000, '유지 칸(이후 쪽)은 뇌졸중 2,000을 뇌출혈에도 적는다')
+  assert.equal(g.afterValue(byLabel(out, '뇌출혈진단비')), 3000 + 2000)
+})

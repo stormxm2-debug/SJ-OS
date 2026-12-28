@@ -150,6 +150,15 @@ const RULES: Rule[] = [
 const HOSPITAL_ONLY = ['간병인사용 일당(상해)', '간병인사용 일당(질병)', '간병인사용 일당', '통합간호간병(질병)', '통합간호간병(상해)', '통합간호간병', '상해입원 일당', '질병입원 일당']
 
 /**
+ * 일반 '질병수술비' 칸에 합치면 안 되는 세부·특정·제한형 표기.
+ * 부인과질병수술비 · 여성특정질병수술비 · 특정질병수술비 · 질병종수술비 · 갑상선/유방 등 부위 한정 수술비.
+ * 이런 담보는 더하지 않고 담보명 그대로 따로 한 줄로 보인다.
+ * (2026-12-28 오창연 지점장 피드백: 질병수술비 20만 + 부인과질병수술비 50이 70만으로 합산되던 문제.
+ *  N대 질병수술비는 위 RULES 에서 'N대수술' 줄로, 1~5종 수술비는 위 종수술 갈래로 먼저 간다.)
+ */
+const SICK_SURGERY_QUALIFIED = /부인과|여성|남성|특정|갑상선|유방|자궁|난소|전립선|생식기|비뇨|치핵|항문|종수술/
+
+/**
  * 담보 하나를 표준 이름으로. null 이면 표에서 숨긴다(깨진 판독·입원비 기타 등).
  */
 export function canonCoverage(category: CoverageCategory, label: string): Canon | null {
@@ -210,10 +219,15 @@ export function canonCoverage(category: CoverageCategory, label: string): Canon 
       return { name, category: cat, order: rank >= 0 ? rank : 100 + i }
     }
   }
-  // 입원비 분야에서 양식에 없는 담보는 숨기지 않고 제 이름으로 따로 보인다
+  // 양식에 없는 수술비 담보는 숨기지 않고 제 이름으로 따로 보인다.
+  // 단 보장 대상을 좁힌 질병수술비(부인과·여성특정·특정·질병종수술비 등)는 일반 '질병수술비' 칸에 더하지 않는다.
   if (category === '수술비') {
     if (/상해.*수술/.test(s)) return { name: '상해 수술', category, order: 300 }
-    if (/질병.*수술|^수술/.test(s)) return { name: '질병 수술', category, order: 90 }
+    // '(특정질병제외)'처럼 빼는 말이 붙은 것은 괄호를 떼고 본다
+    const sq = s.replace(/[(][^)]*제외[^)]*[)]/g, '')
+    if (/질병.*수술/.test(s)) {
+      if (!SICK_SURGERY_QUALIFIED.test(sq)) return { name: '질병 수술', category, order: 90 }
+    } else if (/^수술/.test(s)) return { name: '질병 수술', category, order: 90 }
   }
   return { name: cleaned, category, order: 1000 }
 }
