@@ -408,12 +408,12 @@ test('엑셀 — 기존 보험(이전)과 이후 보험을 한 시트에 좌우 
   let row = 0
   ws.eachRow((r, n) => { if (r.getCell(8).value === '일반암') row = n })
   assert.ok(row > 0)
-  // 왼쪽 기존 보험 1·2 → 기존 합계 | 이후 합계 → 오른쪽 이후 보험 1
-  assert.deepEqual([1, 3, 5, 9, 11].map((k) => ws.getCell(row, k).value), ['3,000', '2,000', '5,000', '5,000', '5,000'])
+  // 왼쪽 기존 보험 1·2 → 기존 합계 | 이후 합계 → 오른쪽 이후 보험 1 (순수 숫자는 진짜 숫자 셀 — 초록 세모 없음)
+  assert.deepEqual([1, 3, 5, 9, 11].map((k) => ws.getCell(row, k).value), [3000, 2000, 5000, 5000, 5000])
   // 보험료 줄에도 기존·이후 증권별 보험료
   let prem = 0
   ws.eachRow((r, n) => { if (r.getCell(8).value === '보험료 합계') prem = n })
-  assert.deepEqual([1, 3, 5, 9, 11].map((k) => ws.getCell(prem, k).value), ['100,000', '50,000', '150,000', '96,200', '71,200'])
+  assert.deepEqual([1, 3, 5, 9, 11].map((k) => ws.getCell(prem, k).value), [100000, 50000, 150000, 96200, 71200])
 })
 
 test('이전 보험 / 이후 보험 증권별 표 — 그 쪽에 값이 있는 줄만, 증권 순서대로', () => {

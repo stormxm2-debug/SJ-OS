@@ -1,5 +1,5 @@
 import { categoryAmount } from './silsonTerms'
-import * as XLSX from 'xlsx'
+import { writeBeforeAfterXlsx, writeComparisonXlsx } from './coverageXlsx'
 import { CHUNK_OVER_PAGES, CHUNK_PARALLEL, chunkRanges, mergeDocs, mergePolicyChunks, rangeLabel } from './coverageChunks'
 import { protectedPdfMessage } from '@renderer/services/files/pdfProtection'
 import { getFunctionsBaseUrl, getSupabaseAnonKey, getSupabaseClient, initSupabaseClient } from './supabaseClient'
@@ -481,28 +481,9 @@ export async function comparePlans(docs: AnalysisDoc[]): Promise<{ ok: boolean; 
   }
 }
 
-/** 회사별 비교표를 엑셀로 — 열: 카테고리 | 이전 | 안1 | 안2 … (칸마다 합계 + 담보 목록). */
+/** 회사별 비교표를 엑셀로 — `회사별 비교`(시각용) + `숫자 요약`(SUMIFS 수식) + `담보 상세`(숫자). */
 export function exportComparisonXlsx(cmp: Comparison, customerName: string): void {
-  const cellText = (cells: CellItem[], category?: string): string => {
-    if (cells.length === 0) return ''
-    const lines = cells.map((c) => `${c.label} ${cellAmountLabel(c)}`)
-    const sum = cellsSum(cells, category)
-    // 실손은 한도를 더하지 않으므로 '합계' 줄을 넣지 않는다
-    return cells.length > 1 && sum > 0 && category !== '실손의료비' ? [`합계 ${fmtManwon(sum)}`, ...lines].join('\n') : lines.join('\n')
-  }
-  const aoa: (string | number)[][] = []
-  aoa.push([`${customerName || '고객'} 보장분석 (회사별 비교)`])
-  aoa.push([])
-  aoa.push(['구분', ...(cmp.hasBefore ? ['이전(기존)'] : []), ...cmp.plans.map((p) => p.label)])
-  aoa.push(['월 보험료', ...(cmp.hasBefore ? [fmtWon(cmp.beforePremium)] : []), ...cmp.plans.map((p) => (p.premium ? fmtWon(p.premium) : '—'))])
-  aoa.push(['상품', ...(cmp.hasBefore ? [cmp.beforeInsurers.join(', ')] : []), ...cmp.plans.map((p) => p.product ?? '')])
-  for (const row of cmp.rows) aoa.push([row.category, ...(cmp.hasBefore ? [cellText(row.before, row.category)] : []), ...row.plans.map((c) => cellText(c, row.category))])
-  const ws = XLSX.utils.aoa_to_sheet(aoa)
-  ws['!cols'] = [{ wch: 12 }, ...(cmp.hasBefore ? [{ wch: 34 }] : []), ...cmp.plans.map(() => ({ wch: 34 }))]
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, ws, '회사별 비교')
-  const day = new Date().toISOString().slice(0, 10)
-  XLSX.writeFile(wb, `보장분석_회사비교_${(customerName || '고객').replace(/[\\/?*[\]:]/g, ' ')}_${day}.xlsx`)
+  writeComparisonXlsx(cmp, customerName)
 }
 
 // ── 고객에 저장 · 이력 (coverage_ba_analyses) ────────────────────────────────
@@ -605,22 +586,7 @@ export async function deleteBAAnalysis(id: string): Promise<{ ok: boolean; error
   }
 }
 
-/** 이전이후 비교표를 엑셀(.xlsx)로 내려받기. 카테고리별로 이전/이후 담보를 나열한다. */
+/** 이전이후 비교표를 엑셀(.xlsx)로 내려받기 — `요약`(SUMIFS·SUM·차액 수식) + `담보 상세`(숫자 가입금액). */
 export function exportBeforeAfterXlsx(ba: BeforeAfter, customerName: string): void {
-  const diff = ba.afterPremium - ba.beforePremium
-  const aoa: (string | number)[][] = []
-  aoa.push([`${customerName || '고객'} 보장분석 (이전 → 이후)`])
-  aoa.push([`이전 월보험료 합계: ${fmtWon(ba.beforePremium)}`, `이후 월보험료 합계: ${fmtWon(ba.afterPremium)}`, `차액: ${diff > 0 ? '+' : ''}${fmtWon(Math.abs(diff))}${diff <= 0 ? ' 절감' : ' 증가'}`])
-  aoa.push([])
-  aoa.push(['카테고리', '구분', '담보', '가입금액', '가입금액(원문)', '보험사'])
-  for (const row of ba.rows) {
-    for (const c of row.before) aoa.push([row.category, '이전', c.label, cellAmountLabel(c), c.amountText, c.insurer ?? ''])
-    for (const c of row.after) aoa.push([row.category, '이후', c.label, cellAmountLabel(c), c.amountText, c.insurer ?? ''])
-  }
-  const ws = XLSX.utils.aoa_to_sheet(aoa)
-  ws['!cols'] = [{ wch: 12 }, { wch: 6 }, { wch: 32 }, { wch: 14 }, { wch: 14 }, { wch: 14 }]
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, ws, '보장분석')
-  const day = new Date().toISOString().slice(0, 10)
-  XLSX.writeFile(wb, `보장분석_${(customerName || '고객').replace(/[\\/?*[\]:]/g, ' ')}_${day}.xlsx`)
+  writeBeforeAfterXlsx(ba, customerName)
 }
