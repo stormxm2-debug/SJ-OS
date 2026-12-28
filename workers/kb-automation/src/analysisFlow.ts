@@ -14,7 +14,7 @@ import { hasSelector, type KbDownloadConsentPdfStep, type KbScreenStep, type Reg
 
 type AnalysisPdfStep = Pick<
   KbDownloadConsentPdfStep,
-  'click' | 'acceptConfirm' | 'manualSave' | 'manualSaveTimeoutMs' | 'closeClicks' | 'fileNameContains' | 'frameUrlIncludes' | 'timeoutMs'
+  'click' | 'acceptConfirm' | 'manualSave' | 'saveDialogOnly' | 'manualSaveTimeoutMs' | 'closeClicks' | 'fileNameContains' | 'frameUrlIncludes' | 'timeoutMs'
 >
 
 export interface AnalysisFlow {

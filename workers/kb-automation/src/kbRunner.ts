@@ -879,7 +879,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       // [출력]을 누르기 전에 켜야 이번에 새로 뜬 동의서 창만 골라낼 수 있다.
       const autoSave =
         dlStep.manualSave && config.autoSavePdf
-          ? await startOzAutoSave({ targetPath: rawPdfPath, waitMs: manualWaitMs, logger })
+          ? await startOzAutoSave({ targetPath: rawPdfPath, waitMs: manualWaitMs, logger, dialogOnly: dlStep.saveDialogOnly === true, docName })
           : null
       const dlStartMs = Date.now()
       const downloadPromise = dlStep.manualSave
@@ -921,6 +921,8 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           if (message.text === lastMessage) continue
           lastMessage = message.text
           logger.warn(`${insurerName} 안내 — ${hideName(message.text) || '(문구를 읽지 못했습니다)'}`)
+          // 고객 칸이 없는 화면(보장분석)은 다시 누르지 않는다.
+          if (!dlStep.fields) continue
           if (!/주민\s*(등록)?\s*번호|고객\s*명|성\s*명|이름/.test(message.text)) continue
           if (!retried) {
             retried = true

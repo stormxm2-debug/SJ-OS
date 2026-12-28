@@ -44,6 +44,10 @@ export interface OzAutoSaveOptions {
   targetPath: string
   waitMs: number
   logger: Logger
+  /** true 면 뷰어 없이 [저장] 창이 바로 뜨는 화면(보장분석) — 그 창만 기다린다. */
+  dialogOnly?: boolean
+  /** 안내에 쓰는 문서 이름(기본 동의서) */
+  docName?: string
   platform?: NodeJS.Platform
   scriptPath?: string
   /** 시험용 — 실제 PowerShell 대신 실행할 프로그램. */
@@ -55,6 +59,7 @@ export interface OzAutoSaveOptions {
 /** 도구를 켜고 준비될 때까지 기다린다. 윈도우가 아니거나 켜지 못하면 null(직접 저장). */
 export async function startOzAutoSave(opts: OzAutoSaveOptions): Promise<OzAutoSave | null> {
   const { logger } = opts
+  const describe = (code: string): string => describeOzFailure(code).split('동의서').join(opts.docName ?? '동의서')
   if ((opts.platform ?? process.platform) !== 'win32') return null
   let command = opts.command
   if (!command) {
@@ -79,12 +84,13 @@ export async function startOzAutoSave(opts: OzAutoSaveOptions): Promise<OzAutoSa
         SJ_OZ_BROWSE: OZ_TEXT.browse,
         SJ_OZ_OK: OZ_TEXT.ok,
         SJ_OZ_PATH: opts.targetPath,
+        SJ_OZ_DIRECT: opts.dialogOnly ? '1' : '',
         SJ_OZ_WAIT_MS: String(opts.waitMs),
         SJ_OZ_PARENT: String(process.pid)
       }
     })
   } catch {
-    logger.warn(`${describeOzFailure('compile')} — 직접 저장으로 진행합니다.`)
+    logger.warn(`${describe('compile')} — 직접 저장으로 진행합니다.`)
     return null
   }
 
@@ -144,12 +150,12 @@ export async function startOzAutoSave(opts: OzAutoSaveOptions): Promise<OzAutoSa
   await until(() => ready || failCode !== null, opts.readyTimeoutMs ?? 20000)
   if (!ready || failCode !== null) {
     kill()
-    logger.warn(`${describeOzFailure(failCode ?? 'compile')} — 직접 저장으로 진행합니다.`)
+    logger.warn(`${describe(failCode ?? 'compile')} — 직접 저장으로 진행합니다.`)
     return null
   }
 
   return {
-    failure: () => (failCode === null || saved ? null : describeOzFailure(failCode)),
+    failure: () => (failCode === null || saved ? null : describe(failCode)),
     finish: async () => {
       // 사람이 직접 저장했으면 도구가 할 일이 없다 — 바로 끝낸다.
       if (!failCode) await until(() => saved || failCode !== null || ended, opts.closeTimeoutMs ?? 8000)

@@ -18,6 +18,8 @@
   "pdf": {
     "click": "role=button[name=/PDF저장/]",
     "acceptConfirm": "^(?!.*(발송|전송|삭제|등록)).*(PDF|저장|다운로드)",
+    "manualSave": true,
+    "saveDialogOnly": true,
     "timeoutMs": 120000
   }
 }
