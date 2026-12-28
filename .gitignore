@@ -21,3 +21,6 @@ release/
 
 # SJ CLAIM FINDER E2E 하네스 빌드 산출물
 test/e2e/dist/
+
+# Hallmark 디자인 스킬이 작업 중에 만드는 기록 (로컬 전용)
+.hallmark/
