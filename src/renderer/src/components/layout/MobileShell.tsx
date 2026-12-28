@@ -73,6 +73,7 @@ import StaffManagePage from '@renderer/pages/StaffManagePage'
 import Dashboard from '@renderer/components/dashboard/Dashboard'
 import CommandCenterPage from '@renderer/pages/CommandCenterPage'
 import AiRoomPage from '@renderer/pages/AiRoomPage'
+import CompanyBoardPage from '@renderer/pages/CompanyBoardPage'
 import AnnouncementAdminPage from '@renderer/pages/AnnouncementAdminPage'
 import ApprovalCenterPage from '@renderer/pages/ApprovalCenterPage'
 import SjMarketingPage from '@renderer/pages/SjMarketingPage'
@@ -373,7 +374,9 @@ const MOBILE_ADMIN_ROUTES: ViewName[] = [
   'approvals',
   'sj-marketing',
   // AI 협업방 — 대표가 폰에서도 명령을 넣을 수 있게 연다(대표 전용은 canAccessRoute 가 지킨다).
-  'ai-room'
+  'ai-room',
+  // 회사 상황판 — 폰에서도 명령·결재를 할 수 있게 연다.
+  'company-board'
 ]
 
 /** 폰에서 열 수 있는 화면인지 (관리자 화면은 MOBILE_ADMIN_ROUTES 만) — 묶음 탭 줄 필터. */
@@ -501,6 +504,8 @@ function MobileContent({ routeName, role }: { routeName: ViewName; role: UserRol
       return <CommandCenterPage />
     case 'ai-room':
       return <AiRoomPage />
+    case 'company-board':
+      return <CompanyBoardPage />
     case 'announcements':
       return <AnnouncementAdminPage />
     case 'approvals':

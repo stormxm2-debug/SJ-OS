@@ -11,6 +11,7 @@ import CommandCenterPage from '@renderer/pages/CommandCenterPage'
 import BoardMeetingPage from '@renderer/pages/BoardMeetingPage'
 import TodayFocus from '@renderer/components/home/TodayFocus'
 import AiRoomPage from '@renderer/pages/AiRoomPage'
+import CompanyBoardPage from '@renderer/pages/CompanyBoardPage'
 import DevRequestsPage from '@renderer/pages/DevRequestsPage'
 import StaffHomePage from '@renderer/pages/StaffHomePage'
 import QuickActionsPage from '@renderer/pages/QuickActionsPage'
@@ -111,6 +112,8 @@ export default function Router(): JSX.Element {
       return <BoardMeetingPage />
     case 'ai-room':
       return <AiRoomPage />
+    case 'company-board':
+      return <CompanyBoardPage />
     case 'dev-requests':
       return <DevRequestsPage />
     case 'staff-home':

@@ -13,6 +13,8 @@ function titleFor(route: View): { title: string; subtitle: string } {
       return { title: '경영 비서', subtitle: '한 번의 지시로 회사가 알아서 실행합니다.' }
     case 'dashboard':
       return { title: 'CEO 대시보드', subtitle: '지시 하나면, 회사 전체가 실행합니다.' }
+    case 'company-board':
+      return { title: '회사 상황판', subtitle: '명령부터 완료까지, 회사가 지금 어떻게 움직이는지 봅니다.' }
     case 'workers':
       return { title: 'AI 워커', subtitle: 'AI 엔지니어링 팀입니다.' }
     case 'worker': {

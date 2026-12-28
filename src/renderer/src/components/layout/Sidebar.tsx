@@ -190,6 +190,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: 'AI 업무지원',
     items: [
+      { key: 'company-board', label: '회사 상황판', icon: LayoutDashboard, view: { name: 'company-board' }, match: ['company-board'] },
       { key: 'assistant', label: '경영 비서', icon: Sparkles, view: { name: 'assistant' }, match: ['assistant'] },
       { key: 'board-meeting', label: '경영 회의실', icon: UsersRound, view: { name: 'board-meeting' }, match: ['board-meeting'] },
       { key: 'ai-room', label: 'AI 협업방', icon: Sparkles, view: { name: 'ai-room' }, match: ['ai-room'] },

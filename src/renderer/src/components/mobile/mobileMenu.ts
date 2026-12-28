@@ -161,6 +161,7 @@ export const MOBILE_MENU: MobileMenuCategory[] = [
       { key: 'perf-coaching', label: '실적 미달 관리', icon: BarChart3, view: { name: 'perf-coaching' }, adminOnly: true },
       { key: 'lead-sheets', label: 'DB 업체별 시트', icon: FileSpreadsheet, view: { name: 'lead-sheets' }, adminOnly: true },
       // 폰 대표 모드 (2026-07-20 대표 지정 4종)
+      { key: 'company-board', label: '회사 상황판', icon: LayoutDashboard, view: { name: 'company-board' }, adminOnly: true },
       { key: 'dashboard', label: 'CEO 대시보드', icon: LayoutDashboard, view: { name: 'dashboard' }, adminOnly: true },
       { key: 'assistant', label: '경영 비서', icon: Sparkles, view: { name: 'assistant' }, adminOnly: true },
       { key: 'board-meeting', label: '경영 회의실', icon: UsersRound, view: { name: 'board-meeting' }, adminOnly: true },

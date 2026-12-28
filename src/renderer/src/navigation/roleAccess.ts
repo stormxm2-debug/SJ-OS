@@ -101,6 +101,8 @@ export const TEAM_ROUTES: ViewName[] = []
 export const BACKOFFICE_DENY_ROUTES: ViewName[] = [
   // SJ마케팅(가상 회사 만들기): 대표·관리자 전용 (RLS도 owner/admin만).
   'sj-marketing',
+  // 회사 상황판(명령·결재·전 직원 흐름): 대표·관리자 전용 (RLS도 owner/admin만).
+  'company-board',
   // 실적 미달자 관리(코칭): 대표·관리자 전용.
   'perf-coaching',
   // DB 업체별 시트: 전체 DB는 대표·관리자만 조회된다(RLS).

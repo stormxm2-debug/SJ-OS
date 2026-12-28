@@ -30,7 +30,7 @@ export const VISIBLE_MENU_KEYS: string[] = [
  */
 export const OTHER_BRAND_HIDDEN_MENU_KEYS: string[] = [
   'bojang114', // 한장보험료 비교 (SJ 제휴처 주소)
-  'remote-runner', 'release', 'devops', 'devos', 'devprompt', 'app-builder', 'autopilot', 'backlog', 'cto', 'pm', 'qa', 'projects', 'workers', 'ai-team-guide', 'dev-requests', 'sj-marketing'
+  'remote-runner', 'release', 'devops', 'devos', 'devprompt', 'app-builder', 'autopilot', 'backlog', 'cto', 'pm', 'qa', 'projects', 'workers', 'ai-team-guide', 'dev-requests', 'sj-marketing', 'company-board'
 ]
 
 export const REMOVED_MENU_KEYS: string[] = [

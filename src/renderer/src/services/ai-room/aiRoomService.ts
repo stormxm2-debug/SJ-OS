@@ -118,7 +118,8 @@ interface CallResult {
   error?: string
 }
 
-async function callAiRoom(body: Record<string, unknown>): Promise<CallResult> {
+/** ai-room 엣지 함수 한 번 부르기 (AI 협업방 · 회사 상황판 공용) */
+export async function postAiRoom(body: Record<string, unknown>): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; error: string }> {
   const base = getFunctionsBaseUrl()
   const anon = getSupabaseAnonKey()
   const c = await db()
@@ -137,22 +138,29 @@ async function callAiRoom(body: Record<string, unknown>): Promise<CallResult> {
     })
     const data = (await res.json().catch(() => null)) as Record<string, unknown> | null
     if (!res.ok || !data?.success) return { ok: false, error: String(data?.error ?? `AI 팀 호출 실패 (HTTP ${res.status})`) }
-    return {
-      ok: true,
-      text: String(data.text ?? ''),
-      steps: Array.isArray(data.steps) ? (data.steps as { agent: AgentKey; instruction: string }[]) : [],
-      title: typeof data.title === 'string' ? data.title : undefined,
-      searched: Boolean(data.searched),
-      provider: typeof data.provider === 'string' ? data.provider : undefined,
-      fallback: typeof data.fallback === 'string' ? data.fallback : undefined,
-      team: data.team && typeof data.team === 'object' ? (data.team as Record<string, string>) : undefined,
-      specStatus: data.specStatus === 'ready' ? 'ready' : data.specStatus === 'ask' ? 'ask' : undefined
-    }
+    return { ok: true, data }
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'
     return { ok: false, error: aborted ? '응답 시간이 초과되었습니다. 다시 시도해 주세요.' : '서버에 연결할 수 없습니다.' }
   } finally {
     window.clearTimeout(timer)
+  }
+}
+
+async function callAiRoom(body: Record<string, unknown>): Promise<CallResult> {
+  const r = await postAiRoom(body)
+  if (!r.ok) return r
+  const data = r.data
+  return {
+    ok: true,
+    text: String(data.text ?? ''),
+    steps: Array.isArray(data.steps) ? (data.steps as { agent: AgentKey; instruction: string }[]) : [],
+    title: typeof data.title === 'string' ? data.title : undefined,
+    searched: Boolean(data.searched),
+    provider: typeof data.provider === 'string' ? data.provider : undefined,
+    fallback: typeof data.fallback === 'string' ? data.fallback : undefined,
+    team: data.team && typeof data.team === 'object' ? (data.team as Record<string, string>) : undefined,
+    specStatus: data.specStatus === 'ready' ? 'ready' : data.specStatus === 'ask' ? 'ask' : undefined
   }
 }
 

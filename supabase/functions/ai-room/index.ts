@@ -13,10 +13,14 @@
 // 대표·관리자만 호출 가능(profiles.role). 하루 호출 한도 있음. 시크릿: ANTHROPIC_API_KEY.
 //  mode 'spec'  : 기획서 모드 — 팀장이 빠진 것을 한 번에 묻거나(specStatus 'ask') 개발용 기획서를 쓴다('ready').
 //  mode 'team'  : 지금 각 팀원을 어떤 AI 가 맡는지 돌려준다(AI 호출 없음).
+//  mode 'job-*' : 회사 상황판 — 명령 접수·역질문 답·결재·멈춤·다시·설정(jobs.ts). 일은 서버가 뒤에서 이어서 한다.
+//  x-cron-secret: 예약 작업이 1분마다(할 일이 있을 때만) 불러 상황판 일을 이어서 진행한다.
 // 팀원별 AI: 조사=퍼플렉시티(PERPLEXITY_API_KEY), 분석=제미나이(GEMINI_API_KEY), 검토=GPT(OPENAI_API_KEY).
 // 키가 없거나 호출이 실패하면 Claude 가 맡는다. 모델은 PERPLEXITY_MODEL / GEMINI_MODEL / OPENAI_MODEL 로 바꿀 수 있다.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import webpush from 'npm:web-push@3.6.7'
+import { claudeCostUsd, handleJobAction, parseJson, processJobs, type AiResult, type JobDeps } from './jobs.ts'
 
 const CORS: Record<string, string> = {
   'Access-Control-Allow-Origin': '*',
@@ -68,14 +72,24 @@ function teamFacts(): string {
   ].join('\n')
 }
 
-function common(): string {
+/** 회사 상황판에서 일할 때의 사실 정보 */
+function boardFacts(): string {
+  return [
+    '— 지금 일하는 곳 —',
+    '· SJ OS 앱의 "회사 상황판"입니다. 대표가 명령을 넣으면 역질문 → 계획서 → 대표 결재를 거친 뒤에만 일을 진행합니다.',
+    '· 할 수 있는 것: 조사, 비교·분석, 안내문·문자·스크립트·기획서·공지 초안, 검토. 모두 글로 끝나는 일입니다.',
+    '· 할 수 없는 것: 앱 화면·코드 수정(개발 요청함에 등록까지만), 문자·팩스·메일 발송, 결제·예약, 고객 개인 자료 조회. 했다고 말하지 않습니다.'
+  ].join('\n')
+}
+
+function common(facts: string = teamFacts()): string {
   return [
     '당신은 SJ INVEST(보험 대리점)의 대표를 돕는 AI 팀의 일원입니다. 대표는 보험 영업·조직 운영을 하며, 사내 앱(SJ OS)을 직접 기획합니다.',
     '모든 답은 한국어로, 바로 쓸 수 있게 구체적으로 씁니다. 모르는 것·확인하지 못한 것은 지어내지 말고 "확인 필요"라고 적습니다.',
     '보험 약관·지급 여부·법규처럼 틀리면 손해가 나는 내용은 단정하지 말고 근거와 확인할 곳을 함께 적습니다.',
     '인사말·맺음말 없이 본론만 씁니다. 자기소개는 대표가 물었을 때만 합니다.',
     '',
-    teamFacts()
+    facts
   ].join('\n')
 }
 
@@ -103,20 +117,9 @@ const AGENTS: Record<string, { name: string; system: string; search?: boolean }>
   }
 }
 
-function parseJson(text: string): Record<string, unknown> | null {
-  const start = text.indexOf('{')
-  if (start < 0) return null
-  const end = text.lastIndexOf('}')
-  try {
-    return JSON.parse(text.slice(start, end > start ? end + 1 : undefined)) as Record<string, unknown>
-  } catch {
-    return null
-  }
-}
-
-async function callClaude(apiKey: string, system: string, user: string, opts: { search?: boolean; maxTokens?: number }): Promise<{ ok: boolean; text?: string; error?: string }> {
+async function callClaude(apiKey: string, system: string, user: string, opts: { search?: boolean; maxTokens?: number; timeoutMs?: number }): Promise<AiResult> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 120000)
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 120000)
   try {
     const body: Record<string, unknown> = {
       model: MODEL,
@@ -136,10 +139,12 @@ async function callClaude(apiKey: string, system: string, user: string, opts: { 
     if (!r.ok) return { ok: false, error: (data as { error?: { message?: string } })?.error?.message || `AI 오류 (HTTP ${r.status})` }
     const blocks = (data as { content?: { type: string; text?: string }[] }).content ?? []
     const text = blocks.filter((b) => b.type === 'text').map((b) => b.text ?? '').join('').trim()
-    return text ? { ok: true, text } : { ok: false, error: 'AI 가 빈 답을 돌려줬습니다.' }
+    const cost = claudeCostUsd(MODEL, (data as { usage?: unknown }).usage)
+    return text ? { ok: true, text, ...cost } : { ok: false, error: 'AI 가 빈 답을 돌려줬습니다.', ...cost }
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'
-    return { ok: false, error: aborted ? '응답 시간이 초과되었습니다.' : 'AI 호출 중 오류가 발생했습니다.' }
+    // 시간이 넘어 끊어도 요금은 나올 수 있어 어림값을 남긴다.
+    return { ok: false, error: aborted ? '응답 시간이 초과되었습니다.' : 'AI 호출 중 오류가 발생했습니다.', ...(aborted ? { costUsd: 0.05, estimated: true } : {}) }
   } finally {
     clearTimeout(timer)
   }
@@ -207,9 +212,110 @@ async function callExternal(id: ProviderId, system: string, user: string): Promi
   }
 }
 
+/** 외부 AI 한 번 부른 값(달러) — 금액을 돌려주지 않아 넉넉하게 어림잡은 값이다. */
+const EXTERNAL_COST: Record<string, number> = { perplexity: 0.06, openai: 0.1, gemini: 0.03 }
+
+/** 팀원 한 명에게 일을 맡긴다. 외부 AI 가 배정된 팀원이면 먼저 그 AI 로, 실패하면 Claude 가 대신한다. */
+async function runAgent(apiKey: string, agentKey: string, system: string, user: string, opts: { maxTokens?: number; timeLeft?: () => number } = {}): Promise<AiResult & { searched?: boolean; fallback?: string }> {
+  const agent = AGENTS[agentKey]
+  const claudeOpts = (): { maxTokens?: number; timeoutMs?: number } => ({ maxTokens: opts.maxTokens, timeoutMs: opts.timeLeft?.() })
+  const pid = providerOf(agentKey)
+  let fallback = ''
+  let spent = 0
+  let estimated = false
+  if (pid !== 'claude') {
+    const ext = await callExternal(pid, system, user)
+    spent = EXTERNAL_COST[pid] ?? 0
+    estimated = true
+    if (ext.ok) return { ok: true, text: ext.text, searched: pid === 'perplexity', provider: PROVIDER_LABEL[pid], costUsd: spent, estimated }
+    fallback = `${PROVIDER_LABEL[pid]} 호출 실패(${ext.error}) — 이번 차례는 Claude 가 대신 답했습니다.`
+  }
+  let searched = false
+  let res = await callClaude(apiKey, system, user, agent.search ? { ...claudeOpts(), search: true } : claudeOpts())
+  spent += res.costUsd ?? 0
+  estimated = estimated || res.estimated === true
+  if (agent.search && res.ok) searched = true
+  // 웹 검색 도구를 쓸 수 없는 환경이면 검색 없이 한 번 더
+  if (agent.search && !res.ok) {
+    res = await callClaude(apiKey, `${system}\n(지금은 웹 검색을 쓸 수 없습니다. 알고 있는 범위에서 답하고, 최신 여부를 확인하지 못했다고 밝히세요.)`, user, claudeOpts())
+    spent += res.costUsd ?? 0
+    estimated = estimated || res.estimated === true
+  }
+  return { ok: res.ok, text: res.text, error: res.error, searched, provider: 'Claude', costUsd: spent, estimated, ...(fallback ? { fallback } : {}) }
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+/** 대표·관리자의 휴대폰·PC 로 알림. 실패해도 일은 계속된다. */
+async function pushAdmins(admin: any, title: string, body: string, tag: string): Promise<void> {
+  try {
+    const pub = Deno.env.get('VAPID_PUBLIC_KEY')
+    const priv = Deno.env.get('VAPID_PRIVATE_KEY')
+    if (!pub || !priv) return
+    const { data: people } = await admin.from('profiles').select('id').in('role', ['owner', 'admin']).eq('status', 'active')
+    const ids = (people ?? []).map((p: { id: string }) => p.id)
+    if (!ids.length) return
+    const { data: subs } = await admin.from('push_subscriptions').select('id, endpoint, p256dh, auth').in('user_id', ids)
+    webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT') ?? 'https://sj-invest.pages.dev', pub, priv)
+    const payload = JSON.stringify({ title, body: body.slice(0, 120), url: '/?view=company-board', tag })
+    const gone: string[] = []
+    await Promise.all((subs ?? []).map(async (s: { id: string; endpoint: string; p256dh: string; auth: string }) => {
+      try {
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload, { TTL: 3600, timeout: 8000 })
+      } catch (e) {
+        const code = (e as { statusCode?: number })?.statusCode
+        if (code === 404 || code === 410) gone.push(s.id)
+      }
+    }))
+    if (gone.length) await admin.from('push_subscriptions').delete().in('id', gone)
+  } catch {
+    /* 알림은 덤 — 본 작업을 막지 않는다 */
+  }
+}
+
+/** 회사 상황판 진행에 필요한 것들. timeLeft: 서버 실행 시간 제한(150초) 안에서 AI 를 기다릴 수 있는 시간 */
+function jobDeps(admin: any, apiKey: string): JobDeps {
+  const started = Date.now()
+  const timeLeft = (): number => Math.max(20_000, Math.min(110_000, started + 140_000 - Date.now()))
+  return {
+    admin,
+    agents: AGENTS,
+    common: () => common(boardFacts()),
+    askClaude: async (system, user, opts) => ({ ...(await callClaude(apiKey, system, user, { maxTokens: opts.maxTokens, timeoutMs: timeLeft() })), provider: 'Claude' }),
+    askAgent: (agentKey, system, user) => runAgent(apiKey, agentKey, system, user, { maxTokens: 6000, timeLeft }),
+    push: (title, body, tag) => pushAdmins(admin, title, body, tag)
+  }
+}
+
+/** 응답을 먼저 돌려주고 뒤에서 계속 일한다(화면을 닫아도 계속된다). */
+async function inBackground(work: Promise<unknown>): Promise<void> {
+  const safe = work.catch((e) => console.error('company-board job', e instanceof Error ? e.message : 'error'))
+  const runtime = (globalThis as any).EdgeRuntime
+  if (runtime?.waitUntil) runtime.waitUntil(safe)
+  else await safe
+}
+
+function serviceClient(): any {
+  return createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', { auth: { persistSession: false } })
+}
+
+/** 예약 작업(1분마다, 할 일이 있을 때만)이 부르는 입구 — Vault 의 비밀값으로만 통과한다. */
+async function jobTick(secret: string): Promise<Response> {
+  const admin = serviceClient()
+  const { data: okAuth } = await admin.rpc('check_cron_secret', { s: secret })
+  if (okAuth !== true) return json({ success: false, error: 'unauthorized' }, 401)
+  const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
+  if (!apiKey) return json({ success: false, code: 'ANTHROPIC_API_KEY_MISSING' }, 503)
+  await inBackground(processJobs(jobDeps(admin, apiKey)))
+  return json({ success: true })
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ success: false, error: 'POST only' }, 405)
+
+  const cronSecret = req.headers.get('x-cron-secret')
+  if (cronSecret) return jobTick(cronSecret)
 
   // 대표·관리자만
   const su = Deno.env.get('SUPABASE_URL') ?? ''
@@ -231,6 +337,15 @@ Deno.serve(async (req) => {
   const mode = String(body.mode ?? '')
   // 팀 구성 조회 — 지금 각 팀원을 어떤 AI 가 맡는지(AI 호출 없음)
   if (mode === 'team') return json({ success: true, team: Object.fromEntries(Object.keys(AGENT_NAMES).map((k) => [k, PROVIDER_LABEL[providerOf(k)]])) })
+  // 회사 상황판 — 저장은 서버가 하고, AI 일은 응답을 돌려준 뒤 뒤에서 계속한다.
+  if (mode.startsWith('job-')) {
+    const key = Deno.env.get('ANTHROPIC_API_KEY')
+    if (!key) return json({ success: false, code: 'ANTHROPIC_API_KEY_MISSING', error: 'ANTHROPIC_API_KEY 시크릿이 설정되지 않았습니다.' }, 503)
+    const deps = jobDeps(serviceClient(), key)
+    const reply = await handleJobAction(deps, mode, body as Record<string, unknown>, uid)
+    if (reply.kick) await inBackground(processJobs(deps))
+    return json(reply.body, reply.status)
+  }
   const command = String(body.command ?? '').trim().slice(0, 6000)
   if (!command) return json({ success: false, error: '명령이 비어 있습니다.' }, 400)
 
@@ -295,21 +410,9 @@ Deno.serve(async (req) => {
     if (!agent || !instruction) return json({ success: false, error: '팀원 또는 지시가 올바르지 않습니다.' }, 400)
     const system = [common(), agent.system, '', '지금은 "작업" 단계입니다. 팀장이 맡긴 일만 수행해 결과를 씁니다. 다른 팀원의 일을 대신하지 않습니다. 마크다운 제목·목록을 써도 됩니다.'].join('\n')
     const user = `대표의 명령:\n${command}\n\n팀장이 나에게 맡긴 일:\n${instruction}${context}`
-    // 외부 AI 가 배정된 팀원이면 먼저 그 AI 로. 실패하면 아래 Claude 경로로 대신하고 사유를 알린다.
-    const pid = providerOf(agentKey)
-    let fallback = ''
-    if (pid !== 'claude') {
-      const ext = await callExternal(pid, system, user)
-      if (ext.ok) return json({ success: true, text: ext.text, searched: pid === 'perplexity', provider: PROVIDER_LABEL[pid] })
-      fallback = `${PROVIDER_LABEL[pid]} 호출 실패(${ext.error}) — 이번 차례는 Claude 가 대신 답했습니다.`
-    }
-    let searched = false
-    let res = agent.search ? await callClaude(apiKey, system, user, { search: true }) : await callClaude(apiKey, system, user, {})
-    if (agent.search && res.ok) searched = true
-    // 웹 검색 도구를 쓸 수 없는 환경이면 검색 없이 한 번 더
-    if (agent.search && !res.ok) res = await callClaude(apiKey, `${system}\n(지금은 웹 검색을 쓸 수 없습니다. 알고 있는 범위에서 답하고, 최신 여부를 확인하지 못했다고 밝히세요.)`, user, {})
+    const res = await runAgent(apiKey, agentKey, system, user)
     if (!res.ok) return json({ success: false, error: res.error }, 502)
-    return json({ success: true, text: res.text, searched, provider: 'Claude', ...(fallback ? { fallback } : {}) })
+    return json({ success: true, text: res.text, searched: res.searched === true, provider: res.provider, ...(res.fallback ? { fallback: res.fallback } : {}) })
   }
 
   if (mode === 'spec') {

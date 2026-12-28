@@ -5,6 +5,7 @@ export type View =
   | { name: 'assistant' }
   | { name: 'board-meeting' }
   | { name: 'ai-room' }
+  | { name: 'company-board' }
   | { name: 'dev-requests' }
   | { name: 'staff-home' }
   | { name: 'attendance' }

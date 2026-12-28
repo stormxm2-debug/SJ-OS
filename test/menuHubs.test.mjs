@@ -188,7 +188,7 @@ test('전체 메뉴 중복 제거용 HUB_VIEW_KEYS에 허브 화면이 모두 �
     'plan-request', 'sales-recruiting', 'a4-print', 'content-studio',
     // 관리·경영
     'staff-table', 'staff-overview', 'staff-manage', 'staff-team', 'registration-admin', 'sms-usage', 'announcements',
-    'perf-coaching', 'approvals', 'family-birthdays', 'config-status', 'dashboard', 'assistant', 'board-meeting', 'ai-room',
+    'perf-coaching', 'approvals', 'family-birthdays', 'config-status', 'company-board', 'dashboard', 'assistant', 'board-meeting', 'ai-room',
     'content-board', 'dev-requests', 'sj-marketing'
   ]
   for (const k of all) assert.ok(m.HUB_VIEW_KEYS.has(k), k)

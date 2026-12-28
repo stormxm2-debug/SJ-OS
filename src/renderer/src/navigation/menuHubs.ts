@@ -199,7 +199,7 @@ export const MENU_HUBS: MenuHub[] = [
     label: '경영',
     icon: LayoutDashboard,
     adminOnly: true,
-    members: [v('dashboard', 'CEO 대시보드'), v('assistant', '경영 비서'), v('board-meeting', '경영 회의실'), v('ai-room', 'AI 협업방'), v('content-board', '콘텐츠 보드'), v('dev-requests', '개발 요청함'), v('sj-marketing', 'SJ마케팅')]
+    members: [v('company-board', '회사 상황판'), v('dashboard', 'CEO 대시보드'), v('assistant', '경영 비서'), v('board-meeting', '경영 회의실'), v('ai-room', 'AI 협업방'), v('content-board', '콘텐츠 보드'), v('dev-requests', '개발 요청함'), v('sj-marketing', 'SJ마케팅')]
   }
 ]
 
