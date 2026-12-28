@@ -27,7 +27,8 @@ import { maskSensitive, type Logger } from './logger'
  *  - 왜: 솔라피 SMS API 키는 발신 IP 화이트리스트를 요구한다. Supabase Edge Function egress IP 가
  *    바뀌면 "허용되지 않은 IP" 로 거절되는데, 이 PC(이미 화이트리스트에 등록된 IP)가 대신 보낸다.
  *  - 선점은 DB 함수 `claim_next_sms_outbox` 가 FOR UPDATE SKIP LOCKED 로 원자적으로 처리한다 —
- *    두 워커가 동시에 돌아도 같은 문자를 두 번 보내지 않는다. 로그인한 직원 계정의 행만 가져온다.
+ *    두 워커가 동시에 돌아도 같은 문자를 두 번 보내지 않는다. 로그인한 직원 계정의 행만
+ *    가져오고, 대표(owner) 계정이면 전 직원의 행을 가져온다(20261228_sms_outbox_owner_relay.sql).
  *  - 발송 성공: finish_sms_outbox(id, 'sent', providerMessageId) — 서버가 recipient_to 를 NULL 로 지우고
  *    staff_sms_usage_logs 에 정확히 1행을 남긴다(워커는 표를 직접 쓰지 않는다 · 같은 트랜잭션 = 중복 집계 없음).
  *  - 발송 실패: finish_sms_outbox(id, 'failed', null, 안전한 오류 문구) — recipient_to NULL.

@@ -1077,7 +1077,7 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     logger.secret(smsRelayCfg.apiSecret, '[솔라피 API 시크릿]')
     smsRelay = { cfg: smsRelayCfg, gateway: smsOutboxGatewayFrom(connected.sj) }
     logger.info(
-      `[문자 릴레이] ON — ${Math.round(SMS_OUTBOX_POLL_INTERVAL_MS / 1000)}초마다 sms_outbox_queue 를 확인해 이 계정으로 올라온 문자를 솔라피로 보냅니다 (발신번호 설정됨 · 키 설정됨).`
+      `[문자 릴레이] ON — ${Math.round(SMS_OUTBOX_POLL_INTERVAL_MS / 1000)}초마다 sms_outbox_queue 를 확인해 이 계정으로 올라온 문자(대표 계정이면 전 직원 문자)를 솔라피로 보냅니다 (발신번호 설정됨 · 키 설정됨).`
     )
   } else {
     logger.info(

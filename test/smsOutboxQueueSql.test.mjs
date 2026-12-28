@@ -9,6 +9,7 @@
 //  4) claim_next_sms_outbox — FOR UPDATE SKIP LOCKED 원자 선점(두 번 가져가지 않음) · 10분 만료 자동 정리(원문 삭제)
 //  5) finish_sms_outbox — sent/failed 마감 시 recipient_to NULL 보장 · 두 번 마감 금지
 //     · sent 면 staff_sms_usage_logs 에 정확히 1행(중복 집계 없음) · 사용량 표 미적용이어도 마감은 성공
+//  6) 대표 계정 워커 — 전 직원 행을 대신 선점·마감(20261228_sms_outbox_owner_relay.sql) · 다른 역할은 자기 행만
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -32,6 +33,7 @@ const OWNER = id(4)
 const INACTIVE = id(5)
 
 const OUTBOX_SQL = new URL('../supabase/migrations/20261227_sms_outbox_queue.sql', import.meta.url)
+const OWNER_RELAY_SQL = new URL('../supabase/migrations/20261228_sms_outbox_owner_relay.sql', import.meta.url)
 const USAGE_SQL = new URL('../supabase/migrations/20261227_staff_sms_usage_logs.sql', import.meta.url)
 
 const LINK_ID = id(9)
@@ -90,6 +92,9 @@ async function baseSetup({ withUsage = true } = {}) {
   const outbox = await readFile(OUTBOX_SQL, 'utf8')
   await db.exec(outbox)
   await db.exec(outbox) // 두 번 적용해도 깨지지 않는다(멱등)
+  const ownerRelay = await readFile(OWNER_RELAY_SQL, 'utf8')
+  await db.exec(ownerRelay)
+  await db.exec(ownerRelay)
   return db
 }
 
@@ -303,9 +308,9 @@ test('claim_next_sms_outbox — 원자 선점(FOR UPDATE SKIP LOCKED): 같은 �
     await as(db, null)
     await assert.rejects(() => claim(db, '익명PC'), /재직 직원 계정|42501/)
 
-    // 대표(authenticated)는 자기 계정 행만 가져간다 — B 행은 대표 계정 것이 아니라 안 집힌다
-    await as(db, OWNER)
-    assert.equal((await claim(db, 'OWNER-PC')).length, 0)
+    // 총무는 자기 계정 행만 — 전 직원 행을 볼 수는 있어도 대신 보내지는 못한다
+    await as(db, OFFICE)
+    assert.equal((await claim(db, '총무-PC')).length, 0)
 
     // service_role(서버)은 모든 행 — 남아 있는 B 행을 가져간다
     await asService(db)
@@ -466,6 +471,70 @@ test('finish_sms_outbox — staff_sms_usage_logs 표가 없어도(미적용 SQL)
     assert.equal(done[0].status, 'sent')
     assert.equal(done[0].recipient_to, null)
     assert.ok(done[0].completed_at)
+  } finally {
+    await db.close()
+  }
+})
+
+test('대표 계정 워커 — 다른 직원 문자를 대신 보내고, 사용량은 요청한 직원 앞으로 1행 남긴다', { skip }, async () => {
+  const db = await baseSetup()
+  try {
+    await asService(db)
+    const b = (await enqueue(db, { staff: FC_B, phone: '01033334444', masked: '010-****-4444' })).rows[0]
+    const own = (await enqueue(db, { staff: OWNER, phone: '01055556666', masked: '010-****-6666' })).rows[0]
+    const old = (
+      await enqueue(db, { staff: FC_A, phone: '01011112222', masked: '010-****-2222', expiresAt: '2000-01-01T00:00:00Z' })
+    ).rows[0]
+    await db.query(`update public.sms_outbox_queue set created_at = now() - interval '2 minutes' where id=$1`, [b.id])
+
+    await as(db, OWNER)
+    const first = (await claim(db, '대표-PC'))[0]
+    assert.equal(first.id, b.id, '오래된 순서대로 — 다른 직원 문자도 가져간다')
+    assert.equal(first.recipient_to, '01033334444')
+    // 요청한 직원의 워커가 함께 돌아도 이미 선점한 문자는 다시 나가지 않는다
+    await as(db, FC_B)
+    assert.equal((await claim(db, 'B-PC')).length, 0)
+
+    await as(db, OWNER)
+    const done = await finish(db, b.id, 'sent', 'msg-b-1')
+    assert.equal(done.length, 1)
+    assert.equal(done[0].recipient_to, null)
+    assert.equal((await finish(db, b.id, 'sent', 'msg-b-1')).length, 0, '두 번 마감 금지')
+    assert.equal((await claim(db, '대표-PC'))[0].id, own.id, '대표 본인 문자도 그대로 나간다')
+
+    await asService(db)
+    const usage = (await db.query('select staff_id, masked_phone from public.staff_sms_usage_logs')).rows
+    assert.deepEqual(usage, [{ staff_id: FC_B, masked_phone: '010-****-4444' }])
+    // 만료된 다른 직원 문자는 보내지 않고 원문 번호를 지운다
+    const ex = (await db.query('select status, recipient_to from public.sms_outbox_queue where id=$1', [old.id])).rows[0]
+    assert.deepEqual(ex, { status: 'expired', recipient_to: null })
+  } finally {
+    await db.close()
+  }
+})
+
+test('대표 계정이라도 재직 중이 아니면 거부 · 관리자·총무는 다른 직원 문자를 선점·마감하지 못한다', { skip }, async () => {
+  const db = await baseSetup()
+  try {
+    await asService(db)
+    const a = (await enqueue(db, { staff: FC_A })).rows[0]
+    await db.exec(`reset role; update public.profiles set role='admin' where id='${FC_B}'`)
+    for (const who of [FC_B, OFFICE]) {
+      await as(db, who)
+      assert.equal((await claim(db, 'PC')).length, 0)
+    }
+    await as(db, FC_A)
+    assert.equal((await claim(db, 'A-PC'))[0].id, a.id)
+    for (const who of [FC_B, OFFICE]) {
+      await as(db, who)
+      assert.equal((await finish(db, a.id, 'failed', null, 'x')).length, 0)
+    }
+    await db.exec(`reset role; update public.profiles set status='inactive' where id='${OWNER}'`)
+    await as(db, OWNER)
+    await assert.rejects(() => claim(db, '대표-PC'), /재직 직원 계정|42501/)
+    await assert.rejects(() => finish(db, a.id, 'sent', 'm'), /재직 직원 계정|42501/)
+    await as(db, null, 'anon')
+    await assert.rejects(() => claim(db, '익명'), /permission denied/i)
   } finally {
     await db.close()
   }
