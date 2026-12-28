@@ -227,6 +227,8 @@ interface TplRow {
   mode?: 'cost' | 'brainHeart' | 'carer'
   /** 질병|상해 두 칸 (수술비 1~5종) */
   pair?: [string[], string[]]
+  /** 기존 보험(이전) 합계에서는 빼는 담보 이름 — 넓은 담보가 좁은 병을 덮는 롤업은 이후(제안) 쪽에만 넣는다 */
+  notBefore?: string[]
 }
 const SURGERY_TIERS: TplRow[] = [1, 2, 3, 4, 5].map((n) => ({ id: `surg${n}`, group: '수술비', label: `${n}종 수술비`, from: [], pair: [[`질병수술 ${n}종`, `수술 ${n}종`], [`상해수술 ${n}종`]] }))
 export const GRID_TEMPLATE: TplRow[] = [
@@ -243,8 +245,10 @@ export const GRID_TEMPLATE: TplRow[] = [
   { id: 'brain', group: '뇌 진단비', label: '뇌혈관 진단', from: ['뇌혈관질환 진단'] },
   // 넓은 담보는 좁은 병도 보장한다 — 뇌혈관 ⊃ 뇌졸중 ⊃ 뇌출혈, 허혈성 ⊃ 급성심근경색.
   // 그래서 좁은 줄에는 넓은 담보 금액까지 더해 "그 병에 걸리면 받는 돈"을 보여 준다.
+  // 단 기존 보험(이전 합계)의 뇌졸중 → 뇌출혈 롤업은 하지 않는다 — 뇌졸중 2,000만이면 뇌졸중 칸에만 적는다.
+  // (2026-12-28 오창연 지점장 피드백: 이전 합계 뇌졸중 2,000이 뇌출혈 칸에도 적히던 것. 이후 합계는 그대로 롤업)
   { id: 'stroke', group: '뇌 진단비', label: '뇌졸중 진단', from: ['뇌졸중 진단', '뇌혈관질환 진단'] },
-  { id: 'bleed', group: '뇌 진단비', label: '뇌출혈진단비', from: ['뇌출혈 진단', '뇌졸중 진단', '뇌혈관질환 진단'] },
+  { id: 'bleed', group: '뇌 진단비', label: '뇌출혈진단비', from: ['뇌출혈 진단', '뇌졸중 진단', '뇌혈관질환 진단'], notBefore: ['뇌졸중 진단'] },
   { id: 'heart', group: '심장', label: '허혈성 진단', from: ['허혈성심장질환 진단'] },
   { id: 'ami', group: '심장', label: '급성심근경색', from: ['급성심근경색 진단', '허혈성심장질환 진단'] },
   { id: 'arrhythmia', group: '심장', label: '부정맥 진단', from: ['부정맥 진단'], optional: true },
@@ -259,7 +263,9 @@ export const GRID_TEMPLATE: TplRow[] = [
   { id: 'hospIcu', group: '입원비', label: '중환자실 입원비', from: ['중환자실 입원일당'], optional: true },
   { id: 'hospGeneral', group: '입원비', label: '종합병원 입원비', from: ['종합병원 입원일당'], optional: true },
   ...SURGERY_TIERS,
-  { id: 'surgSick', group: '화재사', label: '질병 수술비', from: ['질병 수술', '질병수술(1~5종)', '수술(1~5종)'] },
+  // 일반 질병수술비 칸에는 일반 '질병수술비'만 — 질병 1~5종(종수술비) 금액은 섞지 않는다(기타 담보로 따로 보임).
+  // (2026-12-28 오창연 지점장 피드백: 질병수술비 20만 + 부인과질병수술비 50이 70만으로 합산되던 것)
+  { id: 'surgSick', group: '화재사', label: '질병 수술비', from: ['질병 수술'] },
   { id: 'surgInj', group: '화재사', label: '상해 수술비', from: ['상해 수술', '상해수술(1~5종)'] },
   { id: 'surgBH', group: '화재사', label: '뇌+심질병수술비', from: ['뇌혈관질환 수술', '심장질환 수술'], mode: 'brainHeart' },
   { id: 'cancerSurg', group: '암 수술비', label: '암 수술비', from: ['암 수술'] },
@@ -335,14 +341,18 @@ export function buildGrid(cmp: Comparison): CoverageGrid {
   const used = new Set<string>()
   const P = cmp.plans.length
   const B = cmp.beforeDocs?.length ?? 0
-  const pick = (names: string[]): { before: GridValue[]; by: GridValue[][]; plans: GridValue[][]; names: string[] } => {
+  // beforeNames — 기존 보험(이전 합계)에 넣을 담보 이름. 생략하면 names 와 같다.
+  // (notBefore 로 뺀 담보는 이후 합계에만 들어간다)
+  const pick = (names: string[], beforeNames: string[] = names): { before: GridValue[]; by: GridValue[][]; plans: GridValue[][]; names: string[]; beforeNames: string[] } => {
     const rows = names.map((n) => byName.get(n)).filter((r): r is GridRow => !!r)
     rows.forEach((r) => used.add(r.label))
+    const bRows = beforeNames.map((n) => byName.get(n)).filter((r): r is GridRow => !!r)
     return {
-      before: rows.map((r) => r.before),
-      by: Array.from({ length: B }, (_, i) => rows.map((r) => r.beforeBy?.[i] ?? null)),
+      before: bRows.map((r) => r.before),
+      by: Array.from({ length: B }, (_, i) => bRows.map((r) => r.beforeBy?.[i] ?? null)),
       plans: Array.from({ length: P }, (_, i) => rows.map((r) => r.plans[i])),
-      names: rows.map((r) => r.label)
+      names: rows.map((r) => r.label),
+      beforeNames: bRows.map((r) => r.label)
     }
   }
   // 기존 보험을 증권별로 나눴으면 '기존 합계'는 그 칸들의 합 — 표에서 칸을 더한 값과 합계가 항상 맞는다.
@@ -359,8 +369,9 @@ export function buildGrid(cmp: Comparison): CoverageGrid {
       rows.push(...made)
       continue
     }
-    const x = pick(t.from)
-    const row: GridRow = withBy({ key: t.id, category: t.id === 'silson' ? '실손의료비' : '기타', group: t.group, label: t.label, before: combine(x.before, t.mode, x.names), plans: x.plans.map((v) => combine(v, t.mode, x.names)) }, x.by.map((v) => combine(v, t.mode, x.names)))
+    // 이전 합계는 notBefore 로 뺀 담보(예: 뇌출혈 줄의 뇌졸중)를 빼고, 이후 합계는 그대로 롤업한다
+    const x = pick(t.from, t.notBefore ? t.from.filter((n) => !t.notBefore!.includes(n)) : t.from)
+    const row: GridRow = withBy({ key: t.id, category: t.id === 'silson' ? '실손의료비' : '기타', group: t.group, label: t.label, before: combine(x.before, t.mode, x.beforeNames), plans: x.plans.map((v) => combine(v, t.mode, x.names)) }, x.by.map((v) => combine(v, t.mode, x.beforeNames)))
     if (t.optional && !isSet(row.before) && !row.plans.some(isSet)) continue
     rows.push(row)
   }
@@ -425,6 +436,13 @@ export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
     const k = `${rowKey}|${planId}`
     return k in e.cells ? e.cells[k] : v
   }
+  // '유지'로 이후 보험에 그대로 넘어온 기존 증권은 이후 쪽 규칙을 따른다 —
+  // 이전 합계에서 뺀 롤업(notBefore: 뇌졸중 → 뇌출혈 등)을 유지 칸에서는 그대로 더한다.
+  const rollupRows = (key: string): GridRow[] => {
+    const t = GRID_TEMPLATE.find((x) => x.id === key)
+    if (!t?.notBefore) return []
+    return t.notBefore.map((n) => rows.find((x) => x.label === n)).filter((x): x is GridRow => !!x)
+  }
   return {
     ...grid,
     plans: [...plans, ...keptPlans],
@@ -436,7 +454,7 @@ export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
       const legacy = BN === 0 ? r.before : null
       const by = beforePlans.map((p, i) => cell(r.key, p.id, r.beforeBy?.[i] ?? null))
       out.beforeBy = by
-      out.plans = [...out.plans, ...keptIdx.map((i) => by[i])]
+      out.plans = [...out.plans, ...keptIdx.map((i) => sumValues([by[i], ...rollupRows(r.key).map((rr) => cell(rr.key, beforePlans[i].id, rr.beforeBy?.[i] ?? null))]))]
       out.before = sumValues(legacy != null ? [legacy, ...by] : by)
       return out
     })
