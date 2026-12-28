@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRightLeft, UploadCloud, Loader2, FileText, X, Download, Sparkles, CheckCircle2, AlertTriangle, TrendingDown, TrendingUp, PlusCircle, MinusCircle, ChevronDown, ChevronUp, Save, UserRound, FolderOpen, Trash2, RotateCcw, FileSignature, FileSpreadsheet } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import CoverageNextSteps, { HubCustomerChip, ProposalWorkspaceLoader } from '@renderer/components/coverage/CoverageNextSteps'
+import KbCoverageFetch from '@renderer/components/coverage/KbCoverageFetch'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { addProposalFiles } from '@renderer/services/commercial/proposalWorkspaceStore'
 import { setPlanRequestPrefill } from '@renderer/services/commercial/planRequestPrefill'
@@ -212,6 +213,16 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
     setCurrentId(s.id)
     setSaveMsg(undefined)
     setNote(undefined)
+  }
+
+  /** PC 워커가 KB 에서 받아 넣은 분석 열기 */
+  const openFetched = async (analysisId: string): Promise<boolean> => {
+    const l = await listBAAnalyses(customerId)
+    const found = l.ok ? l.items.find((s) => s.id === analysisId) : undefined
+    if (!found) return false
+    setSaved((prev) => [found, ...prev.filter((s) => s.id !== found.id)])
+    loadSaved(found)
+    return true
   }
 
   const removeSaved = async (id: string): Promise<void> => {
@@ -1300,6 +1311,18 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
               기존 보험 = <b className="text-[#475569]">이전</b> · 새로 가입시킬 제안서 = <b className="text-[#1b64da]">이후</b> 로 지정하세요. 이후를 여러 회사 올리면 <b className="text-[#1b64da]">회사별로 따로</b> 비교합니다.
             </span>
           </div>
+
+          {customerId ? (
+            <KbCoverageFetch
+              staffId={draftSession.id}
+              customerId={customerId}
+              onOpen={openFetched}
+              // 다른 자료를 보고 있으면 화면을 바꾸지 않고 [보장분석표 열기]로 둔다
+              onArrived={(id) => {
+                if (items.length === 0) void openFetched(id)
+              }}
+            />
+          ) : null}
 
           <ProposalWorkspaceLoader onLoad={loadWorkspaceFiles} />
 

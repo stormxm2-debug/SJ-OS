@@ -1,6 +1,7 @@
 import { categoryAmount } from './silsonTerms'
 import { writeBeforeAfterXlsx, writeComparisonXlsx } from './coverageXlsx'
 import { CHUNK_OVER_PAGES, CHUNK_PARALLEL, chunkRanges, mergeDocs, mergePolicyChunks, rangeLabel } from './coverageChunks'
+import { COVERAGE_CATEGORIES, toExtractedDoc, type CoverageCategory, type CoverageItem, type ExtractedDoc } from '../../../../shared/insurance/coverageExtract'
 import { protectedPdfMessage } from '@renderer/services/files/pdfProtection'
 import { getFunctionsBaseUrl, getSupabaseAnonKey, getSupabaseClient, initSupabaseClient } from './supabaseClient'
 
@@ -10,46 +11,10 @@ import { getFunctionsBaseUrl, getSupabaseAnonKey, getSupabaseClient, initSupabas
  * 개인정보(이름·파일명)는 요약·로깅하지 않는다.
  */
 
-export const COVERAGE_CATEGORIES = [
-  '사망',
-  '후유장해',
-  '암진단',
-  '유사암',
-  '항암치료',
-  '뇌혈관진단',
-  '심장진단',
-  '입원비',
-  '수술비',
-  '암수술입원',
-  '상해골절',
-  '실손의료비',
-  '배상책임',
-  '운전자',
-  '치아',
-  '적립연금',
-  '기타'
-] as const
-export type CoverageCategory = (typeof COVERAGE_CATEGORIES)[number]
+export { COVERAGE_CATEGORIES, type CoverageCategory, type CoverageItem, type ExtractedDoc }
 
-export interface CoverageItem {
-  category: CoverageCategory
-  label: string
-  amountText: string
-  amountManwon: number | null
-  premium: number | null
-}
 /** 지금 매달 내는 보험료 — 납입완료(완납)면 0. */
 export const payingPremium = (d: { monthlyPremium: number | null; paidUp?: boolean }): number => (d.paidUp ? 0 : d.monthlyPremium ?? 0)
-export interface ExtractedDoc {
-  insurer: string | null
-  product: string | null
-  monthlyPremium: number | null
-  /** 납입완료(완납)·납입면제 상태 — 더 낼 보험료가 없어 월 보험료 합계에서 뺀다 */
-  paidUp?: boolean
-  /** 계약일(가입일) 'YYYY-MM-DD' 또는 'YYYY-MM' — 실손 세대 판단용, 모르면 없음 */
-  contractDate?: string | null
-  items: CoverageItem[]
-}
 /** 화면에서 다루는 문서(추출 결과 + 이전/이후 구분). */
 export interface AnalysisDoc extends ExtractedDoc {
   id: string
@@ -113,18 +78,6 @@ export function rowSums(row: CategoryRow): { before: number; after: number } {
 }
 
 const MAX_MB = 15
-
-function cat(v: unknown): CoverageCategory {
-  return (COVERAGE_CATEGORIES as readonly string[]).includes(String(v)) ? (String(v) as CoverageCategory) : '기타'
-}
-function num(v: unknown): number | null {
-  if (typeof v === 'number' && Number.isFinite(v)) return Math.round(v)
-  if (typeof v === 'string') {
-    const n = Number(v.replace(/[^0-9.]/g, ''))
-    return Number.isFinite(n) && n > 0 ? Math.round(n) : null
-  }
-  return null
-}
 
 async function blobToBase64(blob: Blob): Promise<string> {
   return await new Promise<string>((resolve, reject) => {
@@ -278,25 +231,9 @@ async function extractOne(file: File, cancel?: AbortSignal, chunk = false, split
       const disabled = payload?.code === 'ANTHROPIC_API_KEY_MISSING' || res.status === 404
       return { ok: false, error: String(payload?.error ?? `담보 추출 실패 (HTTP ${res.status})`), disabled }
     }
-    const toDoc = (raw: Record<string, unknown>): ExtractedDoc => ({
-      insurer: raw.insurer ? String(raw.insurer).trim().slice(0, 40) : null,
-      product: raw.product ? String(raw.product).trim().slice(0, 80) : null,
-      monthlyPremium: num(raw.monthlyPremium),
-      paidUp: raw.paidUp === true,
-      contractDate: typeof raw.contractDate === 'string' && /^\d{4}(-\d{2})?(-\d{2})?$/.test(raw.contractDate.trim()) ? raw.contractDate.trim() : null,
-      items: (Array.isArray(raw.items) ? (raw.items as Record<string, unknown>[]) : [])
-        .map((it) => ({
-          category: cat(it.category),
-          label: String(it.label ?? '').trim().slice(0, 60),
-          amountText: String(it.amountText ?? '').trim().slice(0, 40),
-          amountManwon: num(it.amountManwon),
-          premium: num(it.premium)
-        }))
-        .filter((it) => it.label)
-    })
-    const doc = toDoc((payload.result ?? {}) as Record<string, unknown>)
+    const doc = toExtractedDoc((payload.result ?? {}) as Record<string, unknown>)
     // 증권별 모드 — 서버가 policies 를 주면 그대로, 예전 서버(policies 없음)면 한 증권으로 본다
-    const docs = split && Array.isArray(payload.policies) ? (payload.policies as Record<string, unknown>[]).map(toDoc) : split ? [doc] : undefined
+    const docs = split && Array.isArray(payload.policies) ? (payload.policies as Record<string, unknown>[]).map(toExtractedDoc) : split ? [doc] : undefined
     return { ok: true, doc, docs }
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'

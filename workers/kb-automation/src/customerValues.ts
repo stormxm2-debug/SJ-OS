@@ -150,3 +150,19 @@ export function buildCustomerValues(customer: KbCustomerSource): Partial<Record<
   }
   return out
 }
+
+const escapeForRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * 화면 글에 이 고객의 이름이 보이는지. 보험사가 가운데를 가린 이름(홍*동)도 같은 이름으로 본다.
+ * '김철' 을 찾을 때 '김철수' 를 같은 사람으로 보지 않도록 앞뒤 글자를 함께 본다(뒤에 붙는 '님·고객님·씨'는 허용).
+ */
+export function customerNameShown(text: string | null | undefined, name: string | null | undefined): boolean {
+  const chars = [...String(name ?? '').replace(/\s+/g, '')]
+  if (chars.length < 2) return false
+  const [first, ...rest] = chars
+  // 성(첫 글자)은 반드시 보여야 한다 — 전부 가려진 글을 아무 고객과 같다고 보지 않는다.
+  const body = escapeForRegExp(first) + rest.map((c) => `\\s?(?:${escapeForRegExp(c)}|[*＊○●])`).join('')
+  const letter = '가-힣A-Za-z*＊○●'
+  return new RegExp(`(?<![${letter}])${body}(?=(?:고객|씨)?님?(?:$|[^${letter}]))`, 'u').test(String(text ?? ''))
+}

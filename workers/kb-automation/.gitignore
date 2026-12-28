@@ -15,6 +15,8 @@ insurers.config.json
 # flows/ 는 로컬 녹화(flow.json)만 무시하고, 실측 좌표 slots.json 은 커밋한다(개인정보 없음)
 flows/*
 !flows/*.slots.json
+# 보장분석 화면 순서(셀렉터만, 고객·로그인 값 없음)는 두 PC 가 git pull 로 같이 받도록 커밋한다
+!flows/*-analysis.flow.json
 
 # ⚠ 개인정보 산출물(실명 PDF·원본 동의서·서명 이미지) — 절대 커밋 금지
 downloads/

@@ -103,6 +103,8 @@ export interface WorkerConfig {
   outDir: string
   logDir: string
   flowPath: string
+  /** KB 보장분석 화면 순서 파일 (KB_ANALYSIS_FLOW_PATH, 기본 ./flows/kb-analysis.flow.json) — 없으면 보장분석 자동 받기가 꺼진다 */
+  analysisFlowPath: string
   profileDir: string
   /** 별도 프로그램(오즈 리포트 뷰어)에 뜬 동의서를 자동으로 PDF 저장할지 (KB_AUTO_SAVE_PDF, 기본 true) */
   autoSavePdf: boolean
@@ -246,6 +248,7 @@ export function loadConfig(
     outDir: resolveFrom(baseDir, env.KB_OUT_DIR ?? '', './out'),
     logDir: resolveFrom(baseDir, env.KB_LOG_DIR ?? '', './logs'),
     flowPath: resolveFrom(baseDir, env.KB_FLOW_PATH ?? '', './kb-flow.json'),
+    analysisFlowPath: resolveFrom(baseDir, env.KB_ANALYSIS_FLOW_PATH ?? '', './flows/kb-analysis.flow.json'),
     profileDir: resolveFrom(baseDir, env.KB_CHROME_PROFILE_DIR ?? '', './.chrome-profile'),
     autoSavePdf: parseBool(env.KB_AUTO_SAVE_PDF, true),
     browserChannel: String(env.KB_BROWSER_CHANNEL ?? '').trim() || 'chrome',
