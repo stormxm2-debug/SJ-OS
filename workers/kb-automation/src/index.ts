@@ -530,7 +530,7 @@ async function processRegistration(
 
     // 동의서를 만드는 사이에 사람이 앱에서 접수로 표시했거나 다른 PC 가 보냈으면 다시 보내지 않는다.
     const latest = await sj.fetchPreConsent(reg, insurer.key).catch(() => null)
-    if (latest && ['faxed', 'register_only', 'kb_registered', 'fax_unconfirmed'].includes(latest.status)) {
+    if (latest && ['faxed', 'register_only', 'kb_registered', 'register_unconfirmed', 'fax_unconfirmed'].includes(latest.status)) {
       summary.faxStatus = 'skipped_already_sent'
       logger.warn(`[${insurer.name}] 이미 보냈거나 보냈을 수 있는 요청이라 팩스를 보내지 않았습니다 — 등록ID ${reg.id}`)
       writeSummary(summary)
@@ -567,7 +567,7 @@ async function processRegistration(
     const decidedInApp = async (): Promise<'faxed' | 'resend' | null> => {
       if (decision || !session.consentOnly) return decision
       const current = await sj.fetchPreConsent(reg, insurer.key).catch(() => null)
-      if (current && ['faxed', 'register_only', 'kb_registered'].includes(current.status)) decision = 'faxed'
+      if (current && ['faxed', 'register_only', 'kb_registered', 'register_unconfirmed'].includes(current.status)) decision = 'faxed'
       else if (current?.status === 'ok' && current.resendToken && current.resendToken !== resendTokenBefore) decision = 'resend'
       return decision
     }
@@ -723,7 +723,12 @@ async function processRegistration(
     logger.error(`[${insurer.name}] 처리 실패: ${msg}`)
     if (!cfg.dryRun && !autoRegister) {
       await sj
-        .markRegistrationNote(reg.id, `[${tag}자동화] 처리 실패 — ${briefScreenError(msg)}`)
+        .markRegistrationNote(
+          reg.id,
+          registerOnly && isSubmitUnconfirmedFailure(e)
+            ? autoRegisterUnconfirmedMemo(tag, lookup.status === 'register_only' ? lookup.requestedAt : undefined)
+            : `[${tag}자동화] 처리 실패 — ${briefScreenError(msg)}`
+        )
         .catch(() => undefined)
     }
     writeSummary(summary)
@@ -771,7 +776,7 @@ async function handleAutoRegisterRow(args: {
     held.set(holdKey, masked)
   }
   const saveNote = async (memo: string): Promise<void> => {
-    const r = await sj.markRegistrationNote(reg.id, memo).catch((): MarkResult => ({ ok: false, error: '메모 저장 실패' }))
+    const r = await saveMark(() => sj.markRegistrationNote(reg.id, memo))
     if (!r.ok) logger.warn(`[${insurer.name}] 메모 저장 실패${r.error ? `: ${maskSensitive(r.error)}` : ''} — ${memo}`)
   }
 
@@ -871,7 +876,13 @@ async function handleAutoRegisterRow(args: {
       now: now()
     })
     const unconfirmed = outcome.kind === 'failed' && outcome.submitUnconfirmed === true
-    await saveNote(unconfirmed ? autoRegisterUnconfirmedMemo(tag) : autoRegisterExhaustedMemo(tag))
+    if (unconfirmed) {
+      // 저장하는 사이 [진행]이 눌렸어도 결과를 보고 누른 것이 아니므로, 그 요청까지 함께 막는다.
+      const latest = await sj.fetchPreConsent(reg, insurer.key).catch(() => null)
+      await saveNote(autoRegisterUnconfirmedMemo(tag, latest?.status === 'register_only' ? latest.requestedAt : registerRequestedAt))
+    } else {
+      await saveNote(autoRegisterExhaustedMemo(tag))
+    }
     logger.warn(
       `[${insurer.name}] 자동 고객등록 중단 — ${maskSensitive(failureDetail)} · 자동 재시도를 멈추고 수동 재시도 안내 메모를 남겼습니다. (등록ID ${reg.id})`
     )

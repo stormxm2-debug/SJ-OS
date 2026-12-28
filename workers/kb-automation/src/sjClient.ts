@@ -36,6 +36,7 @@ import {
   type SmsOutboxItem
 } from './smsOutboxWorker'
 import { workerSlotKey, type WorkerSlotRow } from './workerLease'
+import { blocksRegisterResubmit } from './autoRegister'
 
 /**
  * SJ-OS Supabase 클라이언트 (워커용).
@@ -105,6 +106,7 @@ export interface OtpRow {
 /** 고객 서명 조회 결과 — none: 아직 안 받음 · old: 오늘 받은 서명이 아님 · faxed: 팩스 접수 후 KB 승인 대기 ·
  *  register_only: KB 승인이 확인돼 [고객등록 진행] 이 눌린 요청(동의서 PDF·팩스 생략, 고객등록만) ·
  *  kb_registered: 같은 요청에 다른 보험사가 섞여 KB 등록만 끝난 요청(다시 등록하지 않는다) ·
+ *  register_unconfirmed: 고객등록 [저장]은 눌렀는데 완료를 확인하지 못한 요청(사람이 확인하고 새로 요청할 때까지 다시 저장하지 않는다) ·
  *  fax_unconfirmed: 이 서명으로 [팩스보내기]를 눌렀는데 완료를 확인하지 못한 요청(사람이 확인할 때까지 다시 보내지 않는다) ·
  *  invalid: 쓸 수 없거나 조회 실패 */
 export type PreConsentLookup =
@@ -113,6 +115,7 @@ export type PreConsentLookup =
   | { status: 'fax_unconfirmed' }
   | { status: 'register_only'; requestedAt?: string; faxedAt?: string }
   | { status: 'kb_registered'; faxedAt?: string }
+  | { status: 'register_unconfirmed'; faxedAt?: string }
   | { status: 'none' }
   | { status: 'old'; signedOn: string }
   | { status: 'faxed'; faxedAt?: string }
@@ -143,6 +146,12 @@ export function consentHoldReason(
       return `고객등록만(registerOnly) 실행 중입니다 — 동의서 팩스·승인이 끝나고 [KB 승인됨 · 고객등록 진행] 이 눌린 요청만 진행합니다.`
     }
     return null
+  }
+  if (lookup.status === 'register_unconfirmed') {
+    return (
+      `${insurerName} 고객등록이 이미 저장됐을 수 있어 다시 저장하지 않습니다. ` +
+      `${insurerName} 화면에서 먼저 확인한 뒤, 등록돼 있으면 SJ 앱에서 [완료]를, 안 돼 있으면 [KB 승인됨 · 고객등록 진행]을 눌러 주세요.`
+    )
   }
   if (lookup.status === 'fax_unconfirmed') {
     return (
@@ -576,6 +585,8 @@ export function createSjClient(deps: SjClientDeps) {
         const faxedAt = String(stateRow.consent_faxed_at)
         // 같은 요청에 다른 보험사가 섞여 KB 등록만 이미 끝난 요청 — 다시 등록하면 중복 등록이므로 보류한다.
         if (stateRow.kb_registered_at) return { status: 'kb_registered', faxedAt }
+        // 어느 PC 에서든 [저장]을 누르고 완료를 확인하지 못한 요청 — 다른 PC 에는 그 기록이 없으므로 서버 메모로 막는다.
+        if (blocksRegisterResubmit(stateRow.note, stateRow.register_requested_at)) return { status: 'register_unconfirmed', faxedAt }
         // 팩스는 이미 나갔다. KB 승인이 확인돼 [KB 승인됨 · 고객등록 진행] 이 눌렸으면 동의서·팩스 없이 고객등록만 진행한다.
         if (stateRow.register_requested_at) {
           return { status: 'register_only', requestedAt: String(stateRow.register_requested_at), faxedAt }
