@@ -69,7 +69,13 @@ test('KB 고객 서명 — 실제 SQL 엔진에서 저장·조회·삭제 권한
     await assert.rejects(() => insert(REG_A, { items: '{}' }), /check constraint/)
     await assert.rejects(() => insert(REG_A, { items: '{1,13}' }), /check constraint/)
     await insert(REG_A2, { items: '{1,2,3,4,5,6,7,8,9,10,11,12}' })
+    // 담당자의 삭제는 오류 없이 0건으로 끝난다(RLS) — 남아 있음을 확인하고, 치우는 것은 총무가 한다
     await db.query('delete from public.registration_pre_consents where registration_id = $1', [REG_A2])
+    assert.deepEqual((await raw()).map((r) => r.registration_id), [REG_A2], '담당자는 지울 수 없다')
+    await as(OFFICE)
+    const cleared = await db.query('delete from public.registration_pre_consents where registration_id = $1 returning registration_id', [REG_A2])
+    assert.equal(cleared.rows.length, 1)
+    await as(FC_A)
     await assert.rejects(() => insert(REG_A, { sig: 'https://example.invalid/x.png' }), /check constraint/)
     await assert.rejects(() => insert(REG_A, { name: '  ' }), /check constraint/)
     await insert(REG_A)
