@@ -792,3 +792,24 @@ test('이전 합계 뇌혈관 1,000 + 뇌졸중 1,000 → 뇌혈관 1,000 / 뇌�
   assert.equal(g.afterValue(byLabel(out, '뇌졸중 진단')), 2000 + 2000)
   assert.equal(g.afterValue(byLabel(out, '뇌출혈진단비')), 2000 + 2000)
 })
+
+test('KB 보장분석 — 묶음 이름과 세부 담보를 두 번 더하지 않고, 상해사망후유장해는 양쪽에 한 번씩', () => {
+  const doc = (docId, label, amountManwon) => ({ label, amountText: '', amountManwon, insurer: '현대해상', docId })
+  const col = (id) => ({ id, label: id, insurer: '현대해상', product: null, premium: 0 })
+  const make = (rows) => g.buildGrid({ hasBefore: true, beforePremium: 0, beforeInsurers: [], plans: [], beforeDocs: [col('a'), col('b')], rows: rows.map(([category, before]) => ({ category, before, plans: [] })) })
+  const grid = make([
+    ['사망', [doc('a', '기본계약(상해사망후유장해)', 10000), doc('b', '상해사망', 10000), doc('b', '기본계약(상해사망후유장해)담보 상해사망', 10000)]],
+    ['후유장해', [doc('a', '기본계약(상해사망후유장해)', 10000), doc('b', '상해80%미만후유장해', 10000), doc('b', '기본계약(상해사망후유장해)담보 상해후유장해', 10000)]],
+    ['수술비', [doc('b', '질병수술비', 40), doc('b', '질병수술담보', 20), doc('b', '질병수술(경증질병제외)담보', 10), doc('b', '질병수술(백내장제외)담보', 10)]]
+  ])
+  assert.deepEqual(byLabel(grid, '일반/재해').beforeBy, [10000, 10000])
+  assert.deepEqual(byLabel(grid, '상해3%후유장해').beforeBy, [10000, 10000])
+  assert.equal(byLabel(grid, '질병 수술비').before, 40)
+  // 금액이 합과 다르거나 회사 담보명이 아니면 실제로 따로 가입한 담보 — 그대로 더한다
+  assert.equal(byLabel(make([['수술비', [doc('a', '질병수술비', 50), doc('a', '질병수술담보', 20)]]]), '질병 수술비').before, 70)
+  assert.equal(byLabel(make([['사망', [doc('a', '상해사망', 10000), doc('a', '일반상해사망(기본)', 10000)]]]), '일반/재해').before, 20000)
+  // 한쪽 분야로만 읽혔어도 사망·후유장해 둘 다 보인다
+  const one = make([['사망', [doc('a', '기본계약(상해사망후유장해)', 10000)]]])
+  assert.equal(byLabel(one, '일반/재해').before, 10000)
+  assert.equal(byLabel(one, '상해3%후유장해').before, 10000)
+})

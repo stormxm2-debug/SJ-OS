@@ -91,7 +91,7 @@ const RULES: Rule[] = [
   [/골절/, '골절 진단비', '상해골절'],
   [/\d+대.*수술|N대.*수술/i, 'N대수술', '수술비'],
   // 수술 (진단보다 먼저 — '뇌혈관질환수술비' 등)
-  [/암.*수술/, '암 수술', '암수술입원', /유사암|소액암/],
+  [/암.*수술/, '암 수술', '암수술입원', /유사암|소액암|수술후.*(약물|호르몬|치료)/],
   [/(유사암|소액암).*수술/, '유사암 수술', '암수술입원'],
   [/뇌.*수술/, '뇌혈관질환 수술', '수술비'],
   [/(심장|심혈관).*수술/, '심장질환 수술', '수술비'],
@@ -112,7 +112,8 @@ const RULES: Rule[] = [
   [/뇌졸중/, '뇌졸중 진단', '뇌혈관진단'],
   [/뇌혈관/, '뇌혈관질환 진단', '뇌혈관진단'],
   [/급성심근경색/, '급성심근경색 진단', '심장진단'],
-  [/허혈성/, '허혈성심장질환 진단', '심장진단'],
+  // 현대해상은 '허혈심장질환'으로 쓴다
+  [/허혈/, '허혈성심장질환 진단', '심장진단'],
   [/부정맥|I49/i, '부정맥 진단', '심장진단'],
   [/(심혈관|심장)/, '심혈관질환 진단', '심장진단'],
   // 입원 (대표 요청: 넷만)
@@ -134,6 +135,8 @@ const RULES: Rule[] = [
   [/상해.*입원|입원.*상해/, '상해입원 일당', '입원비', /수술/],
   [/질병.*입원|입원.*질병/, '질병입원 일당', '입원비', /수술/],
   // 운전자
+  // 주택화재 벌금은 운전자 벌금이 아니다
+  [/화재.*벌금/, '화재벌금', '기타'],
   [/벌금.*대물|대물.*벌금/, '벌금(대물)', '운전자'],
   [/벌금/, '벌금(대인)', '운전자'],
   [/교통사고처리|형사합의/, '교통사고처리지원금', '운전자'],
@@ -156,7 +159,42 @@ const HOSPITAL_ONLY = ['간병인사용 일당(상해)', '간병인사용 일당
  * (2026-12-28 오창연 지점장 피드백: 질병수술비 20만 + 부인과질병수술비 50이 70만으로 합산되던 문제.
  *  N대 질병수술비는 위 RULES 에서 'N대수술' 줄로, 1~5종 수술비는 위 종수술 갈래로 먼저 간다.)
  */
-const SICK_SURGERY_QUALIFIED = /부인과|여성|남성|특정|갑상선|유방|자궁|난소|전립선|생식기|비뇨|치핵|항문|종수술/
+const SICK_SURGERY_QUALIFIED = /부인과|여성|남성|특정|갑상선|유방|자궁|난소|전립선|생식기|비뇨|치핵|항문|종수술|다발성/
+
+/** 이름을 그대로 보여 줄 담보용 — 고지 구분·병원 조건 같은 설명과 40자에서 잘린 괄호를 뗀다. */
+function ownName(cleaned: string): string {
+  // 잘린 괄호 안이라도 대상이 유사암 쪽이면 구분을 남긴다 (일반암 주요치료비와 합쳐지지 않게)
+  const minor = /^(?!유사암|소액암).*\((?:[^()]*)(기타피부암|갑상선암)(?![^()]*(제외|외))/.test(cleaned)
+  let s = cleaned
+    .replace(/\[[^\]]*고지[^\]]*\]|\([^()]*고지[^()]*\)/g, '')
+    .replace(/\((?:상급)?종합병원(?:\([^()]*\))?[^()]*\)/g, '')
+    .replace(/\([^()]*(제외|연간\d회한?|진단후|치료당)[^()]*\)/g, '')
+  // 닫히지 않은 괄호부터 끝까지는 판독이 잘린 부분
+  for (;;) {
+    const stack: number[] = []
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '(' || s[i] === '[') stack.push(i)
+      else if (s[i] === ')' || s[i] === ']') stack.pop()
+    }
+    if (!stack.length) break
+    s = s.slice(0, stack[0])
+  }
+  s = s.replace(/\([^()]*(기타피부암|갑상선암)[^()]*\)/g, '').replace(/담보$/, '').replace(/\s+/g, ' ').trim() || cleaned
+  return minor ? `${s}(기타피부암·갑상선암)` : s
+}
+
+/**
+ * '상해사망후유장해' — 사망과 후유장해를 한 이름에 같이 적은 담보.
+ * 뒤에 '… 담보 상해사망'처럼 어느 쪽인지 따로 적혀 있으면 그쪽, 없으면 both.
+ */
+export function deathDisability(label: string): 'death' | 'disability' | 'both' | null {
+  const s = label.replace(/\s+/g, '')
+  if (!/사망.*후유|후유.*사망/.test(s)) return null
+  const tail = s.match(/담보([^()[\]]+)$/)?.[1] ?? ''
+  const d = /사망/.test(tail)
+  const h = /후유/.test(tail)
+  return d === h ? 'both' : d ? 'death' : 'disability'
+}
 
 /**
  * 담보 하나를 표준 이름으로. null 이면 표에서 숨긴다(깨진 판독·입원비 기타 등).
@@ -177,9 +215,17 @@ export function canonCoverage(category: CoverageCategory, label: string): Canon 
   }
 
   // '(유사암제외)' 같은 설명은 분류에 쓰지 않는다
-  const sm = s.replace(/\(?(유사암|소액암)[^)]*제외\)?/g, '')
+  let sm = s.replace(/\(?(유사암|소액암)[^)]*제외\)?/g, '')
+  // 사망과 후유장해가 한 이름에 있으면 해당하는 쪽 말만 남긴다 — 안 그러면 사망 금액도 후유장해로 더해진다
+  // (2026-12-29 KB 보장분석: 현대해상 '기본계약(상해사망후유장해)' 1억이 후유장해 칸에 두 번 들어감)
+  const dd = deathDisability(label)
+  if (dd === 'death' || (dd === 'both' && category === '사망')) sm = sm.replace(/\d+%(이상|미만|이하)?|후유장해|후유|장해/g, '')
+  else if (dd) sm = sm.replace(/사망/g, '')
   // 자동차사고부상은 급수별(11급·14급 등)
   if (/(자동차|교통).*(부상|상해)/.test(sm) && !/후유|사망|입원|처리|벌금|변호|합의/.test(sm)) {
+    // '1-7급'처럼 14급이 들어가지 않는 범위는 14급 칸에 더하지 않는다
+    const span = sm.match(/(\d{1,2})[~\-](\d{1,2})급/)
+    if (span && Number(span[2]) < 14) return { name: `자동차사고부상 ${Number(span[1])}~${Number(span[2])}급`, category: '운전자', order: 500 + Number(span[2]) }
     const t = sm.replace(/\d+\s*[~\-]\s*\d+급/g, '').match(/(\d{1,2})급/)
     return { name: t ? `자동차사고부상 ${Number(t[1])}급` : '자동차사고부상', category: '운전자', order: 500 + (t ? Number(t[1]) : 0) }
   }
@@ -211,6 +257,12 @@ export function canonCoverage(category: CoverageCategory, label: string): Canon 
   }
   // 납입면제·보험료 납입지원은 맨 아래 '납입면제'로
   if (/납입면제|납면|납입지원/.test(sm)) return { name: cleaned.replace(/^보험료/, '').trim() || cleaned, category: '기타', order: 0, group: '납입면제', bottom: true }
+  // 주요치료비는 수술·중환자실 같은 치료를 받을 때마다 나오는 돈 — 진단비·수술비·입원비에 더하지 않고 제 이름으로 따로 보인다
+  if (/주요치료비|하이클래스/.test(sm)) return { name: ownName(cleaned), category, order: 900 }
+  // 전이암 진단비는 전이됐을 때만 나온다 — 일반암에 더하지 않는다 ('(전이암포함)' 설명은 일반암 그대로)
+  if (/전이암/.test(sm.replace(/\([^()]*(포함|제외)[^()]*\)/g, '')) && !/치료|수술|입원/.test(sm)) return { name: ownName(cleaned), category: '암진단', order: 900 }
+  // '심혈관질환(특정,I49제외)'는 부정맥(I49)을 뺀 담보다
+  sm = sm.replace(/,?I49제외/gi, '')
   for (let i = 0; i < RULES.length; i++) {
     const [re, name, cat, not] = RULES[i]
     if (re.test(sm) && !(not && not.test(sm))) {
@@ -229,6 +281,8 @@ export function canonCoverage(category: CoverageCategory, label: string): Canon 
       if (!SICK_SURGERY_QUALIFIED.test(sq)) return { name: '질병 수술', category, order: 90 }
     } else if (/^수술/.test(s)) return { name: '질병 수술', category, order: 90 }
   }
+  // KB 는 실손 세부 항목을 '질병(전체질병을 의미)'·'비급여 MRI 검사'처럼 실손이라는 말 없이 적는다
+  if (category === '실손의료비') return { name: '실손의료비', category, order: 0 }
   return { name: cleaned, category, order: 1000 }
 }
 

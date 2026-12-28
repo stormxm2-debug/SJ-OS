@@ -1,5 +1,5 @@
 import { COVERAGE_CATEGORIES, type CellItem, type Comparison, type CoverageCategory } from './beforeAfterCoverageService'
-import { canonCoverage, type Canon } from './coverageCanon'
+import { canonCoverage, deathDisability, type Canon } from './coverageCanon'
 import { toExcelCellValue } from './excelCell'
 
 /**
@@ -174,6 +174,22 @@ function cellsValue(cells: CellItem[]): GridValue {
   return (cells[0].amountText || '가입').slice(0, 10)
 }
 
+/** KB 보장분석표가 담보 묶음 이름으로 쓰는 말 (회사 담보명은 '…담보'로 끝난다). */
+const KB_GROUP_NAME = /^(상해사망|질병사망|(상해|질병)80%미만후유장해|(상해|질병)수술비|화재벌금)$/
+
+/**
+ * KB 보장분석은 묶음 이름 줄(질병수술비 40만)과 그 안의 회사 담보(…담보 20만·10만·10만)를 같이 적어 둘 다 읽히면 두 배가 된다.
+ * 같은 증권에서 묶음 이름의 금액이 회사 담보('담보'라고 적힌 것)들의 합과 똑같을 때만 묶음 이름 줄을 뺀다.
+ */
+function dropGroupTotals(cells: CellItem[]): CellItem[] {
+  return cells.filter((c) => {
+    if (!c.docId || !c.amountManwon || !KB_GROUP_NAME.test(c.label.replace(/\s+/g, ''))) return true
+    const parts = cells.filter((x) => x !== c && x.docId === c.docId)
+    if (!parts.length || !parts.every((x) => /담보/.test(x.label))) return true
+    return parts.reduce((n, x) => n + (x.amountManwon ?? 0), 0) !== c.amountManwon
+  })
+}
+
 /** 표준 이름별로 묶은 줄 (양식에 넣기 전 단계). */
 export function buildCanonRows(cmp: Comparison): GridRow[] {
   const order = COVERAGE_CATEGORIES as readonly string[]
@@ -187,9 +203,22 @@ export function buildCanonRows(cmp: Comparison): GridRow[] {
     if (side < 0) b.before.push(c)
     else b.plans[side].push(c)
   }
+  // '상해사망후유장해'가 사망·후유장해 중 한쪽으로만 읽혔으면 다른 쪽에도 넣는다 (둘 다 보장하는 담보)
+  const cellsOf = (category: CoverageCategory, side: number): CellItem[] =>
+    cmp.rows.filter((r) => r.category === category).flatMap((r) => (side < 0 ? r.before : (r.plans[side] ?? [])))
+  const putBoth = (category: CoverageCategory, c: CellItem, side: number): void => {
+    put(category, c, side)
+    if ((category !== '사망' && category !== '후유장해') || deathDisability(c.label) !== 'both') return
+    const other = category === '사망' ? '후유장해' : '사망'
+    if (!cellsOf(other, side).some((x) => x.docId === c.docId && x.insurer === c.insurer && deathDisability(x.label))) put(other, c, side)
+  }
   for (const r of cmp.rows) {
-    r.before.forEach((c) => put(r.category, c, -1))
-    r.plans.forEach((cells, i) => cells.forEach((c) => put(r.category, c, i)))
+    r.before.forEach((c) => putBoth(r.category, c, -1))
+    r.plans.forEach((cells, i) => cells.forEach((c) => putBoth(r.category, c, i)))
+  }
+  for (const b of bucket.values()) {
+    b.before = dropGroupTotals(b.before)
+    b.plans = b.plans.map(dropGroupTotals)
   }
   const rows: GridRow[] = [...bucket.entries()]
     .sort(
