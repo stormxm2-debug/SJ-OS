@@ -23,7 +23,8 @@ import {
   type PreConsent
 } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
-import type { EnfaxOtpClaim } from './enfaxOtpRelay'
+import type { EnfaxOtpClaim, EnfaxOtpSms } from './enfaxOtpRelay'
+import { extractEnfaxOtp } from '../../../src/shared/insurance/enfaxOtpRelay'
 import {
   mapEnfaxQueueRow,
   type EnfaxQueueFinishStatus,
@@ -900,6 +901,24 @@ export function createSjClient(deps: SjClientDeps) {
      *  - 함수(SQL) 미적용·권한 없음은 unavailable:true 로 돌려 한 번만 경고하고 수동 대기로 돌아간다.
      *  - 돌려준 값은 로그에 남기지 않는다(호출한 쪽에서 Logger.secret 으로 가린다).
      */
+    async latestEnfaxOtpSms(): Promise<EnfaxOtpSms | null> {
+      if (dryRun || !client || !staffId) return null
+      const { data, error } = await client
+        .from('otp_codes')
+        .select('staff_id, code, created_at, raw')
+        .eq('staff_id', staffId)
+        .order('created_at', { ascending: false })
+        .limit(10)
+      if (error) throw new Error(error.message ?? 'OTP 조회 실패')
+      for (const row of (data ?? []) as { staff_id?: unknown; created_at?: unknown; raw?: unknown }[]) {
+        if (String(row.staff_id ?? '') !== staffId) continue
+        // 문자에 '엔팩스'가 있고 인증번호가 읽히는 것만 — KB 등 다른 번호를 넣지 않는다.
+        const code = extractEnfaxOtp(row.raw)
+        if (code && row.created_at) return { code, createdAt: String(row.created_at) }
+      }
+      return null
+    },
+
     async claimLatestEnfaxOtp(): Promise<EnfaxOtpClaim> {
       if (dryRun) return { ok: true, code: null, createdAt: null }
       if (!client || typeof client.rpc !== 'function') {
