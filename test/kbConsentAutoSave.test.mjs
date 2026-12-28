@@ -80,6 +80,20 @@ test('자동 저장 — 준비 신호 뒤에만 시작하고, 저장 경로·창
   assert.deepEqual(JSON.parse(await readFile(targetPath, 'utf8')), ['오즈 리포트 뷰어', '저장', '찾기', '확인', String(process.pid)])
 })
 
+test('자동 저장 — 보장분석처럼 저장 창만 바로 뜨는 화면은 그 방식으로 켜고, 안내에 문서 이름을 쓴다', async () => {
+  const script = `require('fs').writeFileSync(process.env.SJ_OZ_PATH, process.env.SJ_OZ_DIRECT); console.log('READY 0'); setTimeout(() => console.log('FAIL no-window'), 100)`
+  const direct = await start(script, { dialogOnly: true, docName: '보장분석표' })
+  await later(600)
+  assert.equal(await readFile(direct.targetPath, 'utf8'), '1')
+  assert.match(direct.auto.failure(), /보장분석표 창이 뜨지 않았습니다/)
+  await direct.auto.finish()
+  const consent = await start(script)
+  await later(600)
+  assert.equal(await readFile(consent.targetPath, 'utf8'), '')
+  assert.match(consent.auto.failure(), /동의서 창이 뜨지 않았습니다/)
+  await consent.auto.finish()
+})
+
 test('자동 저장 — 도중에 실패하면 이유를 알려 주고(직접 저장 안내용), 저장됐지만 창이 남으면 구분한다', async () => {
   const failed = await start(`console.log('READY 1'); setTimeout(() => console.log('FAIL no-dialog'), 100)`)
   await later(600)

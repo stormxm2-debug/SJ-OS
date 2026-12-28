@@ -3,6 +3,7 @@
 # PowerShell 5.1 reads files without BOM as ANSI, so Korean window titles arrive through SJ_OZ_* variables.
 # Output (one ASCII line each): READY <old windows> | SAVED closed | SAVED open | FAIL <reason> [lists]
 # [lists] = what the save dialog offers as file formats, non-ASCII written as \uXXXX. Never the path or the form.
+# SJ_OZ_DIRECT=1: the save dialog opens by itself without a viewer window. Only a dialog opened after READY is used.
 # Rules: only a viewer window opened after READY is used, keys are sent only while that window is
 # in front, and on any failure everything is left open so that a person can finish the save.
 $ErrorActionPreference = 'Stop'
@@ -251,6 +252,38 @@ public static class SjOzSaver
         }
     }
 
+    // Save dialogs of the report program: title, path box, browse and ok buttons must all be there.
+    static List<IntPtr> SaveDialogs(string title, string browse, string ok)
+    {
+        List<IntPtr> found = new List<IntPtr>();
+        foreach (IntPtr h in TopWindows())
+            if (Title(h) == title && Children(h, "Edit").Count > 0 && Button(h, browse) != IntPtr.Zero && Button(h, ok) != IntPtr.Zero) found.Add(h);
+        return found;
+    }
+
+    static string SaveDirect(HashSet<IntPtr> before, string viewerTitle, string dialogTitle, string browse, string ok, string path, int waitMs)
+    {
+        Stopwatch clock = Stopwatch.StartNew();
+        IntPtr dialog = IntPtr.Zero;
+        while (dialog == IntPtr.Zero)
+        {
+            if (clock.ElapsedMilliseconds > waitMs) return "FAIL no-window";
+            Rest(300);
+            List<IntPtr> found = new List<IntPtr>();
+            foreach (IntPtr h in SaveDialogs(dialogTitle, browse, ok)) if (!before.Contains(h)) found.Add(h);
+            if (found.Count > 1) return "FAIL layout";
+            if (found.Count == 1) dialog = found[0];
+        }
+        uint pid = Pid(dialog);
+        Rest(500);
+        string result = Fill(dialog, browse, ok, path);
+        if (result != "") return result;
+        // Acknowledge a "saved" message, then close a report window that belongs to this save.
+        for (int i = 0; i < 8; i++) { Acknowledge(dialog, pid); Rest(250); }
+        foreach (IntPtr h in Viewers(viewerTitle)) if (!before.Contains(h) && Pid(h) == pid) return Close(h, pid);
+        return IsWindow(dialog) && IsWindowVisible(dialog) ? "SAVED open" : "SAVED closed";
+    }
+
     static string Save(HashSet<IntPtr> before, string viewerTitle, string dialogTitle, string browse, string ok, string path, int waitMs)
     {
         Stopwatch clock = Stopwatch.StartNew();
@@ -285,7 +318,14 @@ public static class SjOzSaver
         }
         if (dialog == IntPtr.Zero) return focused ? "FAIL no-dialog" : "FAIL no-focus";
         Rest(300);
+        string result = Fill(dialog, browse, ok, path);
+        return result != "" ? result : Close(viewer, pid);
+    }
 
+    // Puts the path into the save dialog and presses ok. Empty = a complete PDF was written.
+    static string Fill(IntPtr dialog, string browse, string ok, string path)
+    {
+        Stopwatch clock;
         if (!PickPdf(dialog)) return IsWindow(dialog) ? "FAIL not-pdf " + Lists(dialog) : "FAIL layout";
 
         IntPtr box = PathBox(dialog, browse), okButton = Button(dialog, ok), res;
@@ -305,7 +345,7 @@ public static class SjOzSaver
             while (clock.ElapsedMilliseconds < (IsWindow(dialog) && IsWindowVisible(dialog) && IsWindowEnabled(dialog) ? 5000 : 30000))
             {
                 Rest(250);
-                if (Written(path)) return IsPdfFile(path) ? Close(viewer, pid) : "FAIL not-pdf-file";
+                if (Written(path)) return IsPdfFile(path) ? "" : "FAIL not-pdf-file";
             }
         }
         return "FAIL no-file";
@@ -334,8 +374,11 @@ public static class SjOzSaver
         try
         {
             HashSet<IntPtr> before = new HashSet<IntPtr>(Viewers(viewerTitle));
+            bool direct = Env("SJ_OZ_DIRECT") == "1";
+            if (direct) before.UnionWith(SaveDialogs(Env("SJ_OZ_DIALOG"), Env("SJ_OZ_BROWSE"), Env("SJ_OZ_OK")));
             Say("READY " + before.Count);
-            Say(Save(before, viewerTitle, Env("SJ_OZ_DIALOG"), Env("SJ_OZ_BROWSE"), Env("SJ_OZ_OK"), path, waitMs));
+            if (direct) Say(SaveDirect(before, viewerTitle, Env("SJ_OZ_DIALOG"), Env("SJ_OZ_BROWSE"), Env("SJ_OZ_OK"), path, waitMs));
+            else Say(Save(before, viewerTitle, Env("SJ_OZ_DIALOG"), Env("SJ_OZ_BROWSE"), Env("SJ_OZ_OK"), path, waitMs));
         }
         catch (Exception e) { Say("FAIL " + e.GetType().Name); }
     }

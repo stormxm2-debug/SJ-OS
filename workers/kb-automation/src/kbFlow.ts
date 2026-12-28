@@ -103,6 +103,8 @@ export interface KbDownloadConsentPdfStep extends KbStepBase {
    * 사람이 그 프로그램에서 PDF 로 다운로드 폴더에 저장할 때까지 기다린다.
    */
   manualSave?: boolean
+  /** manualSave 에서 뷰어 없이 [저장] 창이 바로 뜨면 true. */
+  saveDialogOnly?: boolean
   /** manualSave 대기 시간(기본 5분). */
   manualSaveTimeoutMs?: number
   /** 동의서를 받은 뒤 보이면 차례로 눌러 닫을 요소(선택). */
