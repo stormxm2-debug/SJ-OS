@@ -1,0 +1,1201 @@
+<!doctype html>
+<html lang="ko" translate="no">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="google" content="notranslate" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e1e3a" />
+    <meta name="description" content="같은 보장, 같은 매출인데 남들보다 매달 더 내고 있다면 그건 그냥 손해입니다. 보험·세무·광고·AI 12문항, 1분 무료 점검." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="SJ INVEST · 지금 새고 있는 돈, 1분 무료 점검" />
+    <meta property="og:description" content="12문항, 예·아니요로 1분이면 끝. 로그인 없음, 개인정보 수집 없음." />
+    <meta property="og:url" content="https://sj-invest.pages.dev/check.html" />
+    <link rel="icon" type="image/png" href="/sj-icon-512.png" />
+    <title>SJ INVEST · 지금 새고 있는 돈, 1분 무료 점검</title>
+    <style>
+      :root {
+        --navy: #0e1e3a;
+        --navy-2: #16294d;
+        --ink: #0f1c33;
+        --body: #33415c;
+        --muted: #6b7a92;
+        --line: #e1e7f0;
+        --bg: #f4f6fa;
+        --white: #ffffff;
+        --tint: #f3f6fb;
+        --tint-2: #e9f0fa;
+        --gold: #a8844d;
+        --gold-soft: #e4c58f;
+        --radius: 18px;
+        --font: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", "맑은 고딕", "Segoe UI", Roboto, sans-serif;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        -webkit-text-size-adjust: 100%;
+        scroll-behavior: smooth;
+      }
+
+      body {
+        margin: 0;
+        font-family: var(--font);
+        background: #e8ecf2;
+        color: var(--body);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+      }
+
+      button,
+      input {
+        font-family: inherit;
+      }
+
+      .app {
+        max-width: 480px;
+        margin: 0 auto;
+        background: var(--bg);
+        min-height: 100vh;
+        box-shadow: 0 0 0 1px rgba(14, 30, 58, 0.06), 0 30px 80px -40px rgba(14, 30, 58, 0.35);
+      }
+
+      /* ── 상단 고정 헤더 + 진행 바 ───────────────────────────── */
+      .top {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .top-inner {
+        max-width: 480px;
+        margin: 0 auto;
+        padding: 10px 18px 12px;
+      }
+
+      .brand-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        letter-spacing: 0.02em;
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      .brand-row .sep {
+        width: 1px;
+        height: 11px;
+        background: #c3ccda;
+      }
+
+      .brand-row .sj {
+        color: var(--navy);
+        font-weight: 800;
+        letter-spacing: 0.08em;
+      }
+
+      .progress-row {
+        margin-top: 9px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .progress-text {
+        font-size: 12.5px;
+        font-weight: 800;
+        color: var(--navy);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .progress-track {
+        flex: 1;
+        height: 7px;
+        border-radius: 99px;
+        background: #e3e8f0;
+        overflow: hidden;
+      }
+
+      .progress-fill {
+        height: 100%;
+        width: 0%;
+        border-radius: 99px;
+        background: linear-gradient(90deg, #16294d, #2f5596);
+        transition: width 0.35s cubic-bezier(0.22, 0.8, 0.3, 1);
+      }
+
+      .progress-hint {
+        font-size: 11.5px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      /* ── 히어로 ─────────────────────────────────────────────── */
+      .hero {
+        position: relative;
+        overflow: hidden;
+        background: radial-gradient(120% 90% at 100% 0%, #234170 0%, #13284d 44%, #0e1e3a 100%);
+        color: #fff;
+        padding: 24px 20px 24px;
+      }
+
+      .hero::after {
+        content: "";
+        position: absolute;
+        right: -70px;
+        top: -70px;
+        width: 220px;
+        height: 220px;
+        border-radius: 50%;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        pointer-events: none;
+      }
+
+      .hero > * {
+        position: relative;
+        z-index: 1;
+      }
+
+      .hero-eyebrow {
+        display: inline-block;
+        margin: 0;
+        padding: 5px 11px;
+        border-radius: 99px;
+        border: 1px solid rgba(228, 197, 143, 0.45);
+        color: var(--gold-soft);
+        font-size: 11.5px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+      }
+
+      .hero-hook {
+        margin: 16px 0 0;
+        font-size: 16px;
+        line-height: 1.62;
+        color: #d9e3f4;
+        font-weight: 500;
+        letter-spacing: -0.005em;
+      }
+
+      .hero-hook b {
+        color: #fff;
+        font-weight: 800;
+        box-shadow: inset 0 -0.42em 0 rgba(196, 158, 96, 0.34);
+      }
+
+      .hero-rule {
+        height: 1px;
+        margin: 18px 0 16px;
+        background: linear-gradient(90deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0));
+      }
+
+      .hero-title {
+        margin: 0;
+        font-size: 26px;
+        line-height: 1.32;
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        color: #fff;
+      }
+
+      .hero-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 16px;
+      }
+
+      .hero-meta span {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #e6ecf7;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 5px 11px;
+        border-radius: 99px;
+      }
+
+      /* ── 본문 ──────────────────────────────────────────────── */
+      main {
+        max-width: 480px;
+        margin: 0 auto;
+        padding: 6px 16px 8px;
+      }
+
+      .group {
+        margin-top: 22px;
+      }
+
+      .group:first-child {
+        margin-top: 14px;
+      }
+
+      .group-head {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin: 0 2px 11px;
+      }
+
+      .group-index {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: var(--gold);
+      }
+
+      .group-head h2 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 800;
+        color: var(--navy);
+        letter-spacing: -0.01em;
+      }
+
+      .group-line {
+        flex: 1;
+        height: 1px;
+        background: linear-gradient(90deg, var(--line), rgba(225, 231, 240, 0));
+      }
+
+      .group-count {
+        font-size: 11.5px;
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      .q {
+        background: var(--white);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 15px 15px 15px;
+        box-shadow: 0 1px 2px rgba(15, 28, 51, 0.04), 0 6px 18px -12px rgba(15, 28, 51, 0.16);
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      .q + .q {
+        margin-top: 10px;
+      }
+
+      .q.answered {
+        border-color: #c3d0e3;
+        box-shadow: 0 1px 2px rgba(15, 28, 51, 0.04), 0 8px 22px -14px rgba(14, 30, 58, 0.3);
+      }
+
+      .q-top {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+      }
+
+      .q-num {
+        flex: none;
+        width: 28px;
+        height: 28px;
+        border-radius: 9px;
+        background: var(--tint);
+        color: var(--navy);
+        font-size: 15px;
+        font-weight: 800;
+        display: grid;
+        place-items: center;
+        line-height: 1;
+      }
+
+      .q-text {
+        margin: 1px 0 0;
+        font-size: 16.5px;
+        line-height: 1.42;
+        font-weight: 700;
+        color: var(--ink);
+        letter-spacing: -0.012em;
+      }
+
+      .q-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 13px;
+      }
+
+      .choice {
+        height: 46px;
+        border-radius: 13px;
+        border: 1.5px solid var(--line);
+        background: #fff;
+        color: var(--body);
+        font-size: 15.5px;
+        font-weight: 700;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.08s ease;
+      }
+
+      .choice:hover {
+        border-color: #b9c6da;
+      }
+
+      .choice:active {
+        transform: scale(0.98);
+      }
+
+      .choice[aria-pressed="true"] {
+        background: var(--navy);
+        border-color: var(--navy);
+        color: #fff;
+        box-shadow: 0 8px 16px -10px rgba(14, 30, 58, 0.65);
+      }
+
+      .choice:focus-visible,
+      .cta:focus-visible,
+      .q-input:focus-visible {
+        outline: 2.5px solid #3b6fc4;
+        outline-offset: 2px;
+      }
+
+      /* 부드럽게 열리는 영역 */
+      .reveal {
+        display: grid;
+        grid-template-rows: 0fr;
+        transition: grid-template-rows 0.32s cubic-bezier(0.22, 0.8, 0.3, 1);
+      }
+
+      .reveal > .reveal-inner {
+        overflow: hidden;
+        min-height: 0;
+        opacity: 0;
+        transform: translateY(-4px);
+        transition: opacity 0.26s ease, transform 0.26s ease;
+      }
+
+      .reveal.open {
+        grid-template-rows: 1fr;
+      }
+
+      .reveal.open > .reveal-inner {
+        opacity: 1;
+        transform: none;
+      }
+
+      .input-box {
+        padding-top: 12px;
+      }
+
+      .input-label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--muted);
+        margin: 0 2px 6px;
+      }
+
+      .q-input {
+        width: 100%;
+        height: 48px;
+        border-radius: 12px;
+        border: 1.5px solid var(--line);
+        background: var(--tint);
+        color: var(--ink);
+        font-size: 16px;
+        font-weight: 600;
+        padding: 0 14px;
+        transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+      }
+
+      .q-input::placeholder {
+        color: #97a3b6;
+        font-weight: 500;
+      }
+
+      .q-input:focus {
+        outline: none;
+        border-color: var(--navy);
+        background: #fff;
+        box-shadow: 0 0 0 4px rgba(14, 30, 58, 0.08);
+      }
+
+      /* SJ INVEST 미니 포트폴리오 카드 */
+      .portfolio {
+        margin-top: 12px;
+        padding: 13px 14px 14px;
+        border-radius: 14px;
+        border: 1px solid #d9e3f1;
+        border-left: 3px solid var(--gold);
+        background: linear-gradient(180deg, #f5f8fd 0%, #edf2fa 100%);
+      }
+
+      .port-eyebrow {
+        margin: 0 0 8px;
+        font-size: 10.5px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        color: var(--gold);
+      }
+
+      .port-line {
+        margin: 0;
+        font-size: 13.8px;
+        line-height: 1.58;
+        color: var(--body);
+        letter-spacing: -0.005em;
+      }
+
+      .port-line + .port-line {
+        margin-top: 9px;
+        padding-top: 9px;
+        border-top: 1px dashed #d3deee;
+      }
+
+      .p-tag {
+        display: block;
+        margin-bottom: 2px;
+        font-size: 11.5px;
+        font-weight: 800;
+        color: var(--navy);
+        letter-spacing: 0.01em;
+      }
+
+      /* ── 요약 + 신청 ───────────────────────────────────────── */
+      .summary {
+        margin-top: 30px;
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        padding: 18px 16px 16px;
+        box-shadow: 0 14px 34px -22px rgba(14, 30, 58, 0.35);
+        scroll-margin-top: 84px;
+      }
+
+      .summary-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 12px;
+      }
+
+      .summary-head h2 {
+        margin: 0;
+        font-size: 16.5px;
+        font-weight: 800;
+        color: var(--navy);
+        letter-spacing: -0.015em;
+      }
+
+      .summary-pill {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--navy);
+        background: var(--tint-2);
+        padding: 4px 10px;
+        border-radius: 99px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .sum-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .sum-empty {
+        margin: 0;
+        padding: 18px 12px;
+        text-align: center;
+        font-size: 13px;
+        color: var(--muted);
+        background: var(--tint);
+        border: 1px dashed #cfd9e8;
+        border-radius: 13px;
+      }
+
+      .sum-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        background: var(--tint);
+        border-radius: 12px;
+      }
+
+      .sum-num {
+        flex: none;
+        width: 20px;
+        color: var(--navy);
+        font-weight: 800;
+        font-size: 14px;
+        line-height: 1.2;
+      }
+
+      .sum-main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .sum-label {
+        font-size: 13.5px;
+        font-weight: 700;
+        color: var(--ink);
+        line-height: 1.35;
+      }
+
+      .sum-value {
+        margin-top: 2px;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #2a4a86;
+        line-height: 1.35;
+        overflow-wrap: anywhere;
+      }
+
+      .sum-answer {
+        flex: none;
+        font-size: 12px;
+        font-weight: 800;
+        padding: 4px 9px;
+        border-radius: 99px;
+        white-space: nowrap;
+        line-height: 1.2;
+      }
+
+      .sum-answer.yes {
+        background: var(--navy);
+        color: #fff;
+      }
+
+      .sum-answer.no {
+        background: #fff;
+        color: var(--navy);
+        border: 1px solid #c6d2e4;
+      }
+
+      .cta-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 16px;
+      }
+
+      .cta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        width: 100%;
+        min-height: 52px;
+        padding: 0 12px;
+        border-radius: 16px;
+        border: 0;
+        text-decoration: none;
+        font-weight: 800;
+        font-size: 15.5px;
+        letter-spacing: -0.01em;
+        color: var(--navy);
+        background: #fff;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        transition: transform 0.08s ease, box-shadow 0.18s ease;
+      }
+
+      .cta:active {
+        transform: scale(0.985);
+      }
+
+      .cta.primary {
+        min-height: 56px;
+        font-size: 16.5px;
+        color: #fff;
+        background: linear-gradient(180deg, #1b3259 0%, #0e1e3a 100%);
+        box-shadow: 0 14px 26px -14px rgba(14, 30, 58, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      }
+
+      .cta.ghost {
+        border: 1.5px solid var(--line);
+        background: #fff;
+        font-size: 14px;
+        min-height: 50px;
+        padding: 0 8px;
+      }
+
+      .cta-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      .cta-row .cta {
+        min-height: 56px;
+      }
+
+      .cta.call {
+        flex-direction: column;
+        gap: 2px;
+        line-height: 1.2;
+      }
+
+      .cta.call small {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--muted);
+        letter-spacing: 0.01em;
+      }
+
+      .cta.copied {
+        border-color: var(--navy);
+        background: var(--tint-2);
+      }
+
+      .phone-note {
+        margin: 2px 0 0;
+        text-align: center;
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .privacy {
+        margin: 2px 0 0;
+        text-align: center;
+        font-size: 12px;
+        line-height: 1.55;
+        color: var(--muted);
+      }
+
+      /* ── 푸터 ──────────────────────────────────────────────── */
+      footer {
+        max-width: 480px;
+        margin: 0 auto;
+        padding: 26px 20px 34px;
+        text-align: center;
+      }
+
+      .footer-line {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 800;
+        color: var(--navy);
+        letter-spacing: -0.02em;
+      }
+
+      .footer-brand {
+        margin: 12px 0 0;
+        font-size: 11.5px;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+        font-weight: 600;
+      }
+
+      .noscript {
+        margin: 16px;
+        padding: 14px;
+        border-radius: 12px;
+        background: #fff;
+        border: 1px solid var(--line);
+        font-size: 13.5px;
+        color: var(--ink);
+        text-align: center;
+      }
+
+      @media (max-width: 360px) {
+        .hero-title {
+          font-size: 23px;
+        }
+        .q-text {
+          font-size: 15.5px;
+        }
+        .cta-row {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+        }
+        html {
+          scroll-behavior: auto;
+        }
+      }
+    </style>
+  </head>
+  <body class="notranslate">
+    <div class="app">
+      <header class="top">
+        <div class="top-inner">
+          <div class="brand-row">
+            <span>삼성화재금융서비스</span>
+            <span class="sep" aria-hidden="true"></span>
+            <span class="sj">SJ INVEST</span>
+          </div>
+          <div class="progress-row">
+            <span class="progress-text" id="progressText">0 / 12 확인</span>
+            <div class="progress-track" id="progressTrack" role="progressbar" aria-label="점검 진행률" aria-valuemin="0" aria-valuemax="12" aria-valuenow="0">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <span class="progress-hint" id="progressHint">1분이면 끝</span>
+          </div>
+        </div>
+      </header>
+
+      <section class="hero">
+        <p class="hero-eyebrow">내 돈 점검 · 1분 무료</p>
+        <p class="hero-hook">
+          같은 보장, 같은 매출인데<br />
+          남들보다 매달 더 내고 있다면<br />
+          <b>그건 그냥 손해입니다.</b>
+        </p>
+        <div class="hero-rule" aria-hidden="true"></div>
+        <h1 class="hero-title">지금 새고 있는 돈,<br />하나씩만 체크해 보세요.</h1>
+        <div class="hero-meta">
+          <span>1분 비교</span>
+          <span>무료입니다</span>
+          <span>로그인 없음</span>
+        </div>
+      </section>
+
+      <main>
+        <noscript>
+          <p class="noscript">이 점검은 자바스크립트가 필요합니다. 문자로 <b>010-9945-8675</b>에 연락 주세요.</p>
+        </noscript>
+
+        <div id="groups"></div>
+
+        <section class="summary" id="summary" aria-labelledby="summaryTitle">
+          <div class="summary-head">
+            <h2 id="summaryTitle">지금까지 체크한 내용</h2>
+            <span class="summary-pill" id="summaryCount">0 / 12</span>
+          </div>
+          <div class="sum-list" id="summaryList" aria-live="polite"></div>
+
+          <div class="cta-stack">
+            <a class="cta primary" id="smsBtn" href="sms:01099458675?body=">📩 이 결과로 무료 점검 신청 (문자)</a>
+            <div class="cta-row">
+              <button class="cta ghost" id="copyBtn" type="button">📋 내용 복사하기</button>
+              <a class="cta ghost call" href="tel:01099458675"><span>📞 바로 전화하기</span><small>010-9945-8675</small></a>
+            </div>
+            <p class="phone-note">김세종 · SJ INVEST 대표</p>
+            <p class="privacy">🔒 개인정보 수집 없음 — 입력한 내용은 서버로 전송되지 않으며, 문자는 본인 휴대폰에서 직접 발송됩니다.</p>
+          </div>
+        </section>
+      </main>
+
+      <footer>
+        <p class="footer-line">지금이 더 낫다면, 그대로 두시면 됩니다.</p>
+        <p class="footer-brand">삼성화재금융서비스 | SJ INVEST · 보험 · 세무사 연계 · 광고 · AI</p>
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        var PHONE = '01099458675';
+        var PHONE_PRETTY = '010-9945-8675';
+
+        var QUESTIONS = [
+          {
+            id: 1,
+            num: '①',
+            group: '보험',
+            text: '암 진단비, 얼마 나오시는지 아시나요?',
+            short: '암 진단비',
+            input: { label: '지금 받으시는 암 진단비', placeholder: '예: 5,000만원' },
+            why: '암 진단비는 이름이 같아도 가입 시기와 상품마다 금액이 달라, 내가 얼마를 받는지 모르면 부족한지도 알 수 없습니다.',
+            help: '보험 증권만 있으면 지금 받는 암 진단비와 갱신일까지 무료로 정리해 드립니다.'
+          },
+          {
+            id: 2,
+            num: '②',
+            group: '보험',
+            text: '5대골절 vs 골절진단비, 뭐가 더 좋나요?',
+            short: '5대골절 vs 골절진단비',
+            input: null,
+            why: '이름이 비슷해도 지급 기준이 달라, 내가 가입한 담보가 어느 쪽인지에 따라 실제 받는 금액이 달라집니다.',
+            help: '가입하신 담보가 어느 방식인지, 약관 기준으로 무료 비교해 드립니다.'
+          },
+          {
+            id: 3,
+            num: '③',
+            group: '보험',
+            text: '숨은 보험금 찾기, 해 보셨나요?',
+            short: '숨은 보험금 찾기',
+            input: null,
+            why: '잊고 있던 보험이나 중간에 해지한 보험에도 찾아가지 않은 보험금이 남아 있는 경우가 있습니다.',
+            help: '내 명의로 조회할 수 있는 보험금과 청구 절차를 무료로 안내해 드립니다.'
+          },
+          {
+            id: 4,
+            num: '④',
+            group: '보험',
+            text: '월 20만원×20년 = 4,800만원, 아시나요?',
+            short: '월 20만원×20년 = 4,800만원',
+            input: null,
+            why: '매달 20만원이 20년이면 4,800만원. 총액으로 보면 같은 보장도 판단이 달라집니다.',
+            help: '보장은 유지하면서 불필요한 특약만 덜어낼 수 있는지 무료로 점검해 드립니다.'
+          },
+          {
+            id: 5,
+            num: '⑤',
+            group: '세무',
+            text: '기장비·조정료, 얼마나 내고 계신가요?',
+            short: '기장비·조정료',
+            input: { label: '지금 내고 계신 금액', placeholder: '예: 월 15만원 / 조정료 50만원' },
+            why: '기장비·조정료는 매달 나가는 고정비인데, 금액과 처리 범위를 다른 곳과 비교해 볼 기회가 거의 없습니다.',
+            help: '현재 비용과 업무 범위를 확인해, 세무사 연계로 줄일 수 있는 부분이 있는지 무료로 점검해 드립니다.'
+          },
+          {
+            id: 6,
+            num: '⑥',
+            group: '세무',
+            text: '이월액 체크, 해 보셨나요?',
+            short: '이월액 체크',
+            input: null,
+            why: '그 해에 다 쓰지 못한 공제·결손금은 다음 해로 넘어가지만, 챙기지 않으면 그냥 사라집니다.',
+            help: '이월액이 남아 있는지, 어떻게 써야 하는지 세무사 연계로 무료 확인해 드립니다.'
+          },
+          {
+            id: 7,
+            num: '⑦',
+            group: '세무',
+            text: '경정청구 체크, 하셨나요?',
+            short: '경정청구 체크',
+            input: null,
+            why: '지난 5년 안에 과다 납부한 세금은 돌려받을 수 있지만, 직접 신청하지 않으면 자동으로 환급되지 않습니다.',
+            help: '경정청구 대상이 될 수 있는지 세무사 연계로 무료 확인해 드립니다.'
+          },
+          {
+            id: 8,
+            num: '⑧',
+            group: '세무',
+            text: '경조사 혜택, 얼마나 받으시나요?',
+            short: '경조사 혜택',
+            input: { label: '지금 받고 계신 혜택', placeholder: '예: 금액/내용 입력' },
+            why: '경조사비는 증빙과 요건을 갖추면 비용으로 인정받을 수 있어, 챙기느냐에 따라 세금이 달라집니다.',
+            help: '사업장에서 받을 수 있는 경조사 지원·비용 인정 항목을 무료로 정리해 드립니다.'
+          },
+          {
+            id: 9,
+            num: '⑨',
+            group: '광고 · AI',
+            text: '네이버·당근·인스타, 어디 하셨나요?',
+            short: '광고 채널',
+            input: { label: '해 보신 채널', placeholder: '예: 네이버, 인스타' },
+            why: '채널마다 손님이 찾아오는 방식이 달라, 우리 업종과 동네에 맞는 곳부터 해야 돈이 아깝지 않습니다.',
+            help: '업종·지역 기준으로 어디부터 시작하면 좋을지 무료로 정리해 드립니다.'
+          },
+          {
+            id: 10,
+            num: '⑩',
+            group: '광고 · AI',
+            text: '매달 광고비, 얼마나 지출하시나요?',
+            short: '월 광고비',
+            input: { label: '매달 지출하시는 광고비', placeholder: '예: 월 100만원' },
+            why: '매달 나가는 광고비는 얼마를 써서 무엇이 남았는지부터 봐야 줄일 것과 키울 것이 보입니다.',
+            help: '현재 광고비 구조를 진단하고, 줄일 것과 키울 것을 무료로 정리해 드립니다.'
+          },
+          {
+            id: 11,
+            num: '⑪',
+            group: '광고 · AI',
+            text: '매출 대비 효과, 보고 계신가요?',
+            short: '매출 대비 효과',
+            input: null,
+            why: '광고는 보이는 숫자보다 문의가 얼마나 왔는지가 실제 매출을 가릅니다.',
+            help: '광고가 문의와 매출로 이어졌는지 확인하는 기준을 무료로 잡아 드립니다.'
+          },
+          {
+            id: 12,
+            num: '⑫',
+            group: '광고 · AI',
+            text: 'AI시대 광고, AI 노출 시켜 놓으셨나요?',
+            short: 'AI 광고 노출',
+            input: null,
+            why: '요즘 고객은 검색창보다 AI에게 먼저 묻습니다. AI가 답할 때 내 가게가 나오는지가 새로운 검색 순위입니다.',
+            help: 'AI 검색에서 우리 가게·사업이 노출되고 있는지 무료로 점검해 드립니다.'
+          }
+        ];
+
+        var GROUPS = [
+          { index: '01', title: '보험', ids: [1, 2, 3, 4] },
+          { index: '02', title: '세무', ids: [5, 6, 7, 8] },
+          { index: '03', title: '광고 · AI', ids: [9, 10, 11, 12] }
+        ];
+
+        var answers = {};
+        var smsBody = '';
+
+        function esc(s) {
+          return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function byId(id) {
+          for (var i = 0; i < QUESTIONS.length; i++) if (QUESTIONS[i].id === id) return QUESTIONS[i];
+          return null;
+        }
+
+        function renderQuestions() {
+          var html = '';
+          for (var g = 0; g < GROUPS.length; g++) {
+            var group = GROUPS[g];
+            html += '<section class="group" aria-labelledby="group-' + group.index + '">';
+            html += '<div class="group-head"><span class="group-index">' + group.index + '</span><h2 id="group-' + group.index + '">' + esc(group.title) + '</h2><span class="group-line"></span><span class="group-count">' + group.ids.length + '문항</span></div>';
+            for (var i = 0; i < group.ids.length; i++) {
+              var q = byId(group.ids[i]);
+              html += '<article class="q" data-id="' + q.id + '">';
+              html += '<div class="q-top"><span class="q-num" aria-hidden="true">' + q.num + '</span><h3 class="q-text">' + esc(q.text) + '</h3></div>';
+              html += '<div class="q-actions" role="group" aria-label="' + esc(q.num + ' ' + q.short + ' 예 또는 아니요') + '">';
+              html += '<button type="button" class="choice" data-choice="yes" aria-pressed="false">예</button>';
+              html += '<button type="button" class="choice" data-choice="no" aria-pressed="false">아니요</button>';
+              html += '</div>';
+              if (q.input) {
+                html += '<div class="reveal" data-reveal="input"><div class="reveal-inner"><div class="input-box">';
+                html += '<label class="input-label" for="f-' + q.id + '">' + esc(q.input.label) + '</label>';
+                html += '<input id="f-' + q.id + '" class="q-input" type="text" maxlength="40" placeholder="' + esc(q.input.placeholder) + '" autocomplete="off" enterkeyhint="done" />';
+                html += '</div></div></div>';
+              }
+              html += '<div class="reveal" data-reveal="portfolio"><div class="reveal-inner"><div class="portfolio">';
+              html += '<p class="port-eyebrow">SJ INVEST 미니 포트폴리오</p>';
+              html += '<p class="port-line"><span class="p-tag">왜 챙겨야 할까요</span>' + esc(q.why) + '</p>';
+              html += '<p class="port-line"><span class="p-tag">무료로 확인해 드려요</span>' + esc(q.help) + '</p>';
+              html += '</div></div></div>';
+              html += '</article>';
+            }
+            html += '</section>';
+          }
+          document.getElementById('groups').innerHTML = html;
+        }
+
+        function renderCard(card, id) {
+          var a = answers[id];
+          var buttons = card.querySelectorAll('.choice');
+          for (var i = 0; i < buttons.length; i++) {
+            var on = !!a && a.choice === buttons[i].getAttribute('data-choice');
+            buttons[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+          }
+          card.classList.toggle('answered', !!a);
+
+          var inputReveal = card.querySelector('[data-reveal="input"]');
+          var portReveal = card.querySelector('[data-reveal="portfolio"]');
+          if (inputReveal) {
+            var openInput = !!a && a.choice === 'yes';
+            inputReveal.classList.toggle('open', openInput);
+            if (openInput) {
+              var field = card.querySelector('.q-input');
+              if (field) {
+                try {
+                  field.focus({ preventScroll: true });
+                } catch (err) {
+                  field.focus();
+                }
+              }
+            }
+          }
+          portReveal.classList.toggle('open', !!a && a.choice === 'no');
+        }
+
+        function answeredList() {
+          var list = [];
+          for (var i = 0; i < QUESTIONS.length; i++) {
+            var a = answers[QUESTIONS[i].id];
+            if (a && a.choice) list.push({ q: QUESTIONS[i], a: a });
+          }
+          return list;
+        }
+
+        function buildBody() {
+          var list = answeredList();
+          var lines = ['[SJ INVEST · 1분 무료 점검]'];
+          if (!list.length) {
+            lines.push('무료 점검 신청합니다.');
+          } else {
+            for (var i = 0; i < list.length; i++) {
+              var q = list[i].q;
+              var a = list[i].a;
+              var value = (a.value || '').trim();
+              if (a.choice === 'yes') {
+                lines.push(q.num + ' ' + q.short + ': 예' + (value ? ' (' + value + ')' : ''));
+              } else {
+                lines.push(q.num + ' ' + q.short + ': 아니요');
+              }
+            }
+            var skipped = QUESTIONS.length - list.length;
+            if (skipped > 0) lines.push('(미응답 ' + skipped + '개)');
+            lines.push('—');
+            lines.push('이 결과로 무료 점검 부탁드립니다. (' + PHONE_PRETTY + ')');
+          }
+          return lines.join('\n');
+        }
+
+        function updateProgress() {
+          var count = answeredList().length;
+          document.getElementById('progressText').textContent = count + ' / 12 확인';
+          document.getElementById('progressFill').style.width = (count / 12) * 100 + '%';
+          document.getElementById('progressTrack').setAttribute('aria-valuenow', String(count));
+          document.getElementById('progressHint').textContent = count === 0 ? '1분이면 끝' : count >= 12 ? '확인 완료!' : (12 - count) + '개 남음';
+          document.getElementById('summaryCount').textContent = count + ' / 12';
+        }
+
+        function updateSummary() {
+          var list = answeredList();
+          var listEl = document.getElementById('summaryList');
+          listEl.innerHTML = '';
+          if (!list.length) {
+            var empty = document.createElement('p');
+            empty.className = 'sum-empty';
+            empty.textContent = '아직 고른 항목이 없어요. 위에서 예 · 아니요를 눌러 주세요.';
+            listEl.appendChild(empty);
+            return;
+          }
+          for (var i = 0; i < list.length; i++) {
+            var q = list[i].q;
+            var a = list[i].a;
+            var row = document.createElement('div');
+            row.className = 'sum-item';
+
+            var num = document.createElement('span');
+            num.className = 'sum-num';
+            num.textContent = q.num;
+
+            var main = document.createElement('div');
+            main.className = 'sum-main';
+            var label = document.createElement('span');
+            label.className = 'sum-label';
+            label.textContent = q.short;
+            main.appendChild(label);
+
+            var value = (a.value || '').trim();
+            if (a.choice === 'yes' && value) {
+              var val = document.createElement('span');
+              val.className = 'sum-value';
+              val.textContent = value;
+              main.appendChild(val);
+            }
+
+            var badge = document.createElement('span');
+            badge.className = 'sum-answer ' + (a.choice === 'yes' ? 'yes' : 'no');
+            badge.textContent = a.choice === 'yes' ? '예' : '아니요';
+
+            row.appendChild(num);
+            row.appendChild(main);
+            row.appendChild(badge);
+            listEl.appendChild(row);
+          }
+        }
+
+        function updateSms() {
+          smsBody = buildBody();
+          var btn = document.getElementById('smsBtn');
+          var ua = navigator.userAgent || '';
+          var isIOS = /iPhone|iPad|iPod/i.test(ua);
+          btn.setAttribute('href', 'sms:' + PHONE + (isIOS ? '&body=' : '?body=') + encodeURIComponent(smsBody));
+        }
+
+        function updateAll() {
+          updateProgress();
+          updateSummary();
+          updateSms();
+        }
+
+        function init() {
+          renderQuestions();
+          updateAll();
+
+          var groupsEl = document.getElementById('groups');
+
+          groupsEl.addEventListener('click', function (e) {
+            var btn = e.target.closest ? e.target.closest('.choice') : null;
+            if (!btn) return;
+            var card = btn.closest('.q');
+            if (!card) return;
+            var id = Number(card.getAttribute('data-id'));
+            var choice = btn.getAttribute('data-choice');
+            var prev = answers[id];
+            if (prev && prev.choice === choice) {
+              delete answers[id];
+            } else {
+              answers[id] = { choice: choice, value: prev ? prev.value : '' };
+            }
+            renderCard(card, id);
+            updateAll();
+          });
+
+          groupsEl.addEventListener('input', function (e) {
+            var target = e.target;
+            if (!target || !target.classList || !target.classList.contains('q-input')) return;
+            var card = target.closest('.q');
+            if (!card) return;
+            var id = Number(card.getAttribute('data-id'));
+            if (!answers[id]) return;
+            answers[id].value = target.value;
+            updateSummary();
+            updateSms();
+          });
+
+          var smsBtn = document.getElementById('smsBtn');
+          smsBtn.addEventListener('click', function () {
+            updateSms();
+          });
+
+          var copyBtn = document.getElementById('copyBtn');
+          var copyTimer = null;
+          copyBtn.addEventListener('click', function () {
+            var text = buildBody();
+            var done = function () {
+              copyBtn.textContent = '✓ 복사됐어요';
+              copyBtn.classList.add('copied');
+              if (copyTimer) clearTimeout(copyTimer);
+              copyTimer = setTimeout(function () {
+                copyBtn.textContent = '📋 내용 복사하기';
+                copyBtn.classList.remove('copied');
+              }, 1800);
+            };
+            var fallback = function () {
+              var ta = document.createElement('textarea');
+              ta.value = text;
+              ta.setAttribute('readonly', '');
+              ta.style.position = 'fixed';
+              ta.style.top = '-1000px';
+              document.body.appendChild(ta);
+              ta.select();
+              try {
+                document.execCommand('copy');
+                done();
+              } catch (err) {
+                window.prompt('아래 내용을 복사해 주세요.', text);
+              }
+              document.body.removeChild(ta);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(done, fallback);
+            } else {
+              fallback();
+            }
+          });
+        }
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', init);
+        } else {
+          init();
+        }
+      })();
+    </script>
+  </body>
+</html>
