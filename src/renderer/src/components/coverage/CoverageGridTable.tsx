@@ -22,6 +22,7 @@ import {
   parseWon,
   buildSimpleRows,
   buildSideTable,
+  explainCompaniesFor,
   simpleCounts,
   fmtWonWords,
   SIMPLE_GROUPS,
@@ -612,10 +613,8 @@ function SimpleView({ g, customerName, onCompany, onDownload, busy, err, onStatu
     const after = afterValue(row)
     const bPlans = g.beforePlans ?? []
     const show = (v: GridValue): string => (isVal(v) ? (typeof v === 'number' ? fmtWonWords(v) : String(v)) : '')
-    const companies: ExplainCompany[] = [
-      ...bPlans.map((p, i) => ({ name: p.label || `기존 ${i + 1}`, value: show(row.beforeBy?.[i] ?? null), side: 'before' as const })),
-      ...g.plans.map((p, i) => ({ name: p.label || `이후 ${i + 1}`, value: show(row.plans[i] ?? null), side: 'after' as const }))
-    ].filter((c) => c.value)
+    // 그 금액을 이루는 원본 특약 — 원문 이름 그대로 + 개별 금액 (합산·제외 규칙은 그대로 둔다)
+    const companies: ExplainCompany[] = explainCompaniesFor(row, bPlans, g.plans)
     const label = (buildSimpleRows(g).find((x) => x.key === row.key)?.label ?? row.label) + (row.pairId ? (row.side ? ' (상해)' : ' (질병)') : '')
     if (row.key === 'silson') {
       const fromVals = [...(row.beforeBy ?? []), before]
