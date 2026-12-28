@@ -8,7 +8,7 @@ rem   1) git pull --ff-only origin main   (best effort; offline = keep going)
 rem   2) npm install / npm run build      (only when needed)
 rem   3) already running? -> exit         (never start a second copy)
 rem   4) node dist\index.js --watch       (output appended to worker.log,
-rem                                         auto-restart 10s after exit)
+rem                                         restart 10s; stop if code 2)
 rem   Stop : create "worker.stop" in this folder, or just close the window.
 rem ============================================================================
 
@@ -79,6 +79,8 @@ if errorlevel 1 (
   call :log "git pull OK"
 )
 popd
+rem  NOTE: git pull can replace this very file while it runs, and cmd continues at the
+rem        same byte offset. Never change the byte length of anything above this line.
 :after_pull
 cd /d "%WORKER_DIR%"
 
@@ -144,6 +146,7 @@ call :log "워커 시작: node dist\index.js --watch"
 node "%WORKER_DIR%\dist\index.js" --watch >> "%LOG_FILE%" 2>&1
 set "RC=%ERRORLEVEL%"
 call :log "워커가 종료되었습니다 (exit code %RC%)."
+if "%RC%"=="2" goto :config_error
 if exist "%STOP_FILE%" (
   call :log "worker.stop 파일이 있어 다시 시작하지 않습니다."
   goto :cleanup
@@ -152,8 +155,23 @@ call :log "10초 뒤 자동으로 다시 시작합니다 (지금 멈추려면 �
 ping -n 11 127.0.0.1 >nul
 goto :run_loop
 
+rem --- 8) exit code 2 = settings error - restarting cannot fix it, so stop here
+rem      Shows only this run's [ERROR] lines, which the worker logger already masked.
+:config_error
+title SJ-OS KB Worker - 설정 오류로 멈춤
+call :log "설정 오류라서 다시 켜지 않고 멈춥니다. 아래 이유를 고친 뒤 start-kb-worker.bat 을 다시 더블클릭하세요."
+echo.
+echo  [멈춘 이유]
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$run=@(); Get-Content -LiteralPath $env:LOG_FILE -Tail 300 -Encoding UTF8 | ForEach-Object { if ($_.Contains('node dist\index.js --watch')) { $run=@() } else { $run+=$_ } }; $mask='^\[[0-9T:.-]+Z\] \[ERROR\] \[KB\] '; $err=@($run | Where-Object { $_ -match $mask }); if ($err.Count -eq 0) { exit 1 }; $err | ForEach-Object { Write-Host ('  - ' + ($_ -replace $mask,'')) }; exit 0"
+if errorlevel 1 echo   - 이유를 찾지 못했습니다. worker.log 끝부분을 확인하세요.
+echo.
+
 :cleanup
 if exist "%LOCK_DIR%" rmdir /s /q "%LOCK_DIR%" >nul 2>&1
+if "%RC%"=="2" (
+  echo 아무 키나 누르면 끝냅니다.
+  pause >nul
+)
 endlocal & exit /b %RC%
 
 rem --- logger: console + worker.log with local date/time ----------------------

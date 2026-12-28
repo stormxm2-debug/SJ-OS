@@ -931,7 +931,8 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
     cfg = loadConfig(process.env, { baseDir, forceDryRun: args.dryRunFlag, registerOnly: args.registerOnlyFlag })
   } catch (e) {
     const msg = e instanceof InsurersConfigInvalidError || e instanceof Error ? e.message : String(e)
-    console.error(`[KB] 설정 오류: ${msg}`)
+    // 로거 형식·마스킹으로 남긴다 — start-kb-worker.bat 은 이 형식의 ERROR 줄만 창에 보여 준다.
+    createLogger({ prefix: 'KB', sink: (line) => console.error(line) }).error(`설정 오류: ${msg}`)
     return { ctx: null, args, codes: 2 }
   }
 
