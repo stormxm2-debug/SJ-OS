@@ -79,15 +79,19 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return json({ success: false, error: 'POST only' }, 405)
 
-  const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
-  if (!apiKey) return json({ success: false, code: 'ANTHROPIC_API_KEY_MISSING', error: 'ANTHROPIC_API_KEY 시크릿이 설정되지 않았습니다.' }, 503)
-
+  // 본문(req.json())을 먼저 끝까지 읽은 뒤에 시크릿을 본다.
+  // 큰 본문을 읽지 않은 채 503을 먼저 돌려주면 Supabase Edge Function 게이트웨이가
+  // 본문을 소비하지 못해 응답이 끊기고 150초 뒤 504(빈 본문)가 된다.
   let body: { before?: unknown; plans?: unknown }
   try {
     body = await req.json()
   } catch {
     return json({ success: false, error: '잘못된 요청입니다.' }, 400)
   }
+
+  const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
+  if (!apiKey) return json({ success: false, code: 'ANTHROPIC_API_KEY_MISSING', error: 'ANTHROPIC_API_KEY 시크릿이 설정되지 않았습니다.' }, 503)
+
   const rawPlans = Array.isArray(body.plans) ? (body.plans as Record<string, unknown>[]).slice(0, MAX_PLANS) : []
   if (rawPlans.length === 0) return json({ success: false, error: '비교할 설계안이 없습니다.' }, 400)
 

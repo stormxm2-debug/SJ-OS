@@ -160,6 +160,8 @@ type ExtractResult = {
   error?: string
   disabled?: boolean
   cancelled?: boolean
+  /** false 면 묶음 자동 재시도(한 번 더 읽기)를 하지 않는다 — 504(빈 본문)·타임아웃처럼 다시 걸어도 같은 결과일 때 */
+  retryable?: boolean
 }
 
 /**
@@ -208,15 +210,15 @@ export async function extractCoverage(
       const i = next
       next += 1
       let r = await extractOne(parts[i].file, cancel, true, split)
-      // 한 묶음이 잠깐 실패하면 한 번만 다시 읽는다
-      if (!r.ok && !r.cancelled && !r.disabled) r = await extractOne(parts[i].file, cancel, true, split)
+      // 한 묶음이 잠깐 실패하면 한 번만 다시 읽는다 (504·타임아웃처럼 재시도해도 같은 실패는 건너뛴다)
+      if (!r.ok && !r.cancelled && !r.disabled && r.retryable !== false) r = await extractOne(parts[i].file, cancel, true, split)
       if (r.cancelled || r.disabled) {
         stop = r
         return
       }
       if (!r.ok) {
         // 일부만 읽은 결과는 보장이 빠진 것처럼 보여 위험하므로 전체를 실패로 알린다
-        stop = { ok: false, error: `${parts[i].label}을 읽지 못했습니다 — ${r.error ?? '다시 시도해 주세요.'}` }
+        stop = { ok: false, retryable: r.retryable, error: `${parts[i].label}을 읽지 못했습니다 — ${r.error ?? '다시 시도해 주세요.'}` }
         return
       }
       results[i] = r
@@ -269,6 +271,10 @@ async function extractOne(file: File, cancel?: AbortSignal, chunk = false, split
     })
     const payload = (await res.json().catch(() => null)) as Record<string, unknown> | null
     if (!res.ok || !payload?.success) {
+      // 504는 게이트웨이 시간 초과(빈 본문) — 같은 묶음을 다시 보내도 160초를 또 기다리게 된다
+      if (res.status === 504) {
+        return { ok: false, retryable: false, error: '판독 서버가 응답하지 않았습니다(시간 초과). 잠시 후 다시 시도해 주세요.' }
+      }
       const disabled = payload?.code === 'ANTHROPIC_API_KEY_MISSING' || res.status === 404
       return { ok: false, error: String(payload?.error ?? `담보 추출 실패 (HTTP ${res.status})`), disabled }
     }
@@ -295,7 +301,8 @@ async function extractOne(file: File, cancel?: AbortSignal, chunk = false, split
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'
     if (aborted && cancel?.aborted) return { ok: false, cancelled: true, error: '취소했습니다.' }
-    return { ok: false, error: aborted ? '추출 시간이 초과되었습니다. 다시 시도해 주세요.' : '판독이 중간에 끊겼습니다. 문서가 길면 담보표가 있는 쪽만 따로 저장해서(또는 사진으로) 올려 주세요.' }
+    if (aborted) return { ok: false, retryable: false, error: '추출 시간이 초과되었습니다. 다시 시도해 주세요.' }
+    return { ok: false, error: '판독이 중간에 끊겼습니다. 문서가 길면 담보표가 있는 쪽만 따로 저장해서(또는 사진으로) 올려 주세요.' }
   } finally {
     cancel?.removeEventListener('abort', onCancel)
     window.clearTimeout(timer)
