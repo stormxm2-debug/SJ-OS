@@ -5,6 +5,7 @@ import { chromium, type BrowserContext, type Dialog, type Download, type Frame, 
 import type { WorkerConfig } from './config'
 import type { InsurerRuntimeConfig } from './insurerConfig'
 import {
+  birthShown,
   buildCustomerValues,
   customerNameShown,
   KB_FIELD_LABEL,
@@ -221,7 +222,74 @@ async function clickSequence(
 
 /** 화면 동작 한 줄이 찾는 자리 */
 export function screenStepTarget(step: KbScreenStep | undefined): Selector | undefined {
-  return step?.click ?? step?.into ?? step?.waitFor ?? step?.verifyCustomer
+  return step?.click ?? step?.into ?? step?.waitFor ?? step?.verifyCustomer ?? step?.pickCustomer ?? step?.check ?? step?.uncheck
+}
+
+/** 조회 결과에서 이름과 생년월일이 모두 같은 줄 하나를 골라 누른다. */
+async function pickCustomerRow(
+  page: Page,
+  step: KbScreenStep,
+  find: { frameUrlIncludes?: string; timeoutMs: number },
+  customer: { name: string; rrn: string },
+  where: string
+): Promise<void> {
+  const deadline = Date.now() + find.timeoutMs
+  let matched: Locator[] = []
+  let rows = 0
+  do {
+    matched = []
+    rows = 0
+    for (const frame of candidateFrames(page, find.frameUrlIncludes)) {
+      for (const s of selectorList(step.pickCustomer)) {
+        try {
+          for (const row of await frame.locator(s).all()) {
+            if (!(await row.isVisible())) continue
+            const cells = await row.evaluate((el) =>
+              Array.from((el as HTMLTableRowElement).cells ?? []).map((c) => (c.innerText || c.textContent || '').trim())
+            )
+            rows += 1
+            if (cells.some((c) => customerNameShown(c, customer.name)) && cells.some((c) => birthShown(c, customer.rrn))) matched.push(row)
+          }
+        } catch {
+          /* 조회 중에 표가 다시 그려질 수 있음 — 다시 읽는다 */
+        }
+        if (matched.length > 0) break
+      }
+      if (matched.length > 0) break
+    }
+    if (matched.length > 0) break
+    await sleep(300)
+  } while (Date.now() < deadline)
+  if (matched.length !== 1) {
+    throw new WrongCustomerError(
+      matched.length > 1
+        ? '이름과 생년월일이 같은 고객이 둘 이상이라 고르지 않았습니다.'
+        : rows > 0
+          ? '조회 결과에 이름과 생년월일이 모두 같은 고객이 없어 받지 않았습니다.'
+          : `조회 결과에서 고객을 찾지 못했습니다 — 보험사에 등록된 고객인지, ${where}가 맞는지 확인해 주세요.`
+    )
+  }
+  const row = matched[0]
+  await clickWhenLoaded(step.choose ? row.locator(step.choose).first() : row)
+  const radio = row.locator('input[type="radio"]').first()
+  if ((await radio.count()) > 0 && !(await radio.isChecked())) {
+    await radio.check({ force: true, timeout: 3000 }).catch(() => undefined)
+    if (!(await radio.isChecked())) throw new Error(`조회한 고객을 선택하지 못했습니다 — ${where}를 확인해 주세요.`)
+  }
+}
+
+/** 체크칸을 원하는 상태로 맞춘다. 켜짐·꺼짐을 읽지 못하면 누르지 않고 멈춘다(반대로 바꾸지 않기 위해서다). */
+async function setChecked(target: Locator, want: boolean, where: string): Promise<void> {
+  const box = target.locator('xpath=descendant-or-self::input[@type="checkbox"]').first()
+  if ((await box.count()) === 0) throw new Error(`체크칸이 켜져 있는지 읽지 못했습니다 — ${where}를 확인해 주세요.`)
+  if ((await box.isChecked()) === want) return
+  const label = target.locator('label').first()
+  await clickWhenLoaded((await label.count()) > 0 && (await label.isVisible()) ? label : target)
+  for (let i = 0; i < 10; i += 1) {
+    if ((await box.isChecked()) === want) return
+    await sleep(200)
+  }
+  throw new Error(`체크칸을 ${want ? '켜지' : '끄지'} 못했습니다 — ${where}를 확인해 주세요.`)
 }
 
 /** 화면 동작을 적힌 순서대로 한다. 고객 값은 화면에만 넣고 로그에는 칸 이름만 남긴다. */
@@ -233,6 +301,8 @@ async function runScreenSteps(
     customerName: string
     frameUrlIncludes?: string
     flowFileName: string
+    /** 막혔을 때 화면에 떠 있는 보험사 안내 문구 */
+    screenMessage?: () => Promise<string>
     logger: Logger
     onWaiting?: () => void
   }
@@ -272,17 +342,26 @@ async function runScreenSteps(
       if (step.waitAfterMs) await page.waitForTimeout(step.waitAfterMs)
       continue
     }
+    if (step.pickCustomer) {
+      await pickCustomerRow(page, step, find, { name: customerName, rrn: values.rrnFull ?? '' }, where)
+      logger.info('조회 결과에서 이름과 생년월일이 같은 고객을 골랐습니다.')
+      if (step.waitAfterMs) await page.waitForTimeout(step.waitAfterMs)
+      continue
+    }
     const value = step.fill ? values[step.fill] : ''
     if (step.fill && !value) throw new Error(`필요한 고객 정보가 SJ-OS 에 없습니다: ${KB_FIELD_LABEL[step.fill] ?? step.fill}`)
     const found = await findVisible(page, screenStepTarget(step), find)
     if (!found) {
       if (step.optional) continue
-      throw new Error(`화면에서 누르거나 입력할 자리를 찾지 못했습니다 — ${where}를 확인해 주세요.`)
+      throw new Error(`화면에서 누르거나 입력할 자리를 찾지 못했습니다 — ${where}를 확인해 주세요.${(await opts.screenMessage?.()) ?? ''}`)
     }
     if (step.fill) {
       const label = KB_FIELD_LABEL[step.fill] ?? step.fill
       if (!(await typeAndVerify(found.locator, value as string))) throw new Error(`${label} 칸에 값이 제대로 들어가지 않았습니다 — ${where}`)
       logger.info(`${label} 입력 완료`)
+      if (step.pressEnter) await found.locator.press('Enter')
+    } else if (step.check || step.uncheck) {
+      await setChecked(found.locator, Boolean(step.check), where)
     } else if (step.click) {
       if (step.optional) await found.locator.click({ timeout: 3000 }).catch(() => undefined)
       else await clickWhenLoaded(found.locator, { onWaiting })
@@ -525,10 +604,12 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     const hideName = (s: string): string => (customer.name ? s.split(customer.name).join('[고객]') : s)
     // 알림창 문구를 모아 둔다 — registerOnly 실행에서 '동의 승인 대기' 문구가 뜨면 제출 실패가 아니라 승인 대기로 돌린다.
     const dialogs: string[] = []
+    /** PDF 저장을 누른 뒤에만 켠다 — 흐름 파일에 적힌 문구의 확인창만 [확인]한다. */
+    let acceptConfirm: RegExp | null = null
     context.on('dialog', (dialog: Dialog) => {
       const msg = hideName(dialog.message())
       dialogs.push(String(msg ?? ''))
-      const accept = dialog.type() === 'alert' || dialog.type() === 'beforeunload' || authPhase
+      const accept = dialog.type() === 'alert' || dialog.type() === 'beforeunload' || authPhase || (dialog.type() === 'confirm' && acceptConfirm?.test(msg) === true)
       logger.info(`${insurerName} 알림창(${dialog.type()}) ${accept ? '확인' : '취소'} — ${msg}`)
       void (accept ? dialog.accept() : dialog.dismiss()).catch(() => undefined)
     })
@@ -736,8 +817,12 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       // 기본은 동의서 — 보장분석표를 받을 때만 이름표를 바꿔 쓴다.
       const docName = dlStep.document?.name ?? '동의서'
       const flowLabel = dlStep.document?.flowLabel ?? 'downloadConsentPdf'
+      const screenMessage = async (): Promise<string> => {
+        const box = await readKbMessage(page, flow.submit?.confirm, frameUrlIncludes)
+        return box?.text ? ` ${insurerName} 안내: ${hideName(box.text)}` : ''
+      }
       if (dlStep.steps?.length) {
-        await runScreenSteps(page, dlStep.steps, { values, customerName: customer.name, frameUrlIncludes, flowFileName, logger, onWaiting })
+        await runScreenSteps(page, dlStep.steps, { values, customerName: customer.name, frameUrlIncludes, flowFileName, logger, onWaiting, screenMessage })
       }
       await clickSequence(page, dlStep.beforeClicks, `${flowLabel}.beforeClicks`, {
         frameUrlIncludes,
@@ -802,6 +887,8 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         : page.waitForEvent('download', { timeout: dlTimeout }).catch(() => null as Download | null)
       const dlBtn = await findVisible(page, dlStep.click, { frameUrlIncludes, timeoutMs: timeoutFor(dlStep), waitLoading: true })
       if (!dlBtn) throw new Error(`${docName} 다운로드 버튼을 찾지 못했습니다 — ${flowFileName} 의 ${flowLabel}.click 을 확인해 주세요.`)
+      const dialogsBefore = dialogs.length
+      if (dlStep.acceptConfirm) acceptConfirm = new RegExp(dlStep.acceptConfirm)
       await clickWhenLoaded(dlBtn.locator, { onWaiting })
       if (dlStep.manualSave) {
         const askManualSave = `${docName}가 별도 프로그램에서 열리면 PDF 로 저장해 주세요 → 저장 폴더: ${config.downloadDir} (최대 ${Math.round(manualWaitMs / 1000)}초 대기)`
@@ -862,8 +949,9 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           // 화면이 브라우저 다운로드 대신 폴더에 바로 저장하는 경우 — 감시 폴더에서 새 PDF 를 찾는다.
           const found = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, 5000)
           if (!found) {
+            const said = dialogs.slice(dialogsBefore).filter(Boolean).slice(-2).join(' / ')
             throw new Error(
-              `${docName} PDF 다운로드를 받지 못했습니다. ${insurerName} 화면에서 PDF 가 열리는 방식이면 Chrome 설정 또는 ${flowFileName} 을 조정해 주세요.`
+              `${docName} PDF 다운로드를 받지 못했습니다. ${insurerName} 화면에서 PDF 가 열리는 방식이면 Chrome 설정 또는 ${flowFileName} 을 조정해 주세요.${said ? ` 알림창: ${said}` : ''}${await screenMessage()}`
             )
           }
           resolvedPdfPath = found

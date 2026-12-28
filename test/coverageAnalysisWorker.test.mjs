@@ -21,7 +21,7 @@ const built = await build({
       export * from './workers/kb-automation/src/coverageAnalysis.ts'
       export * from './workers/kb-automation/src/coverageAnalysisStore.ts'
       export * from './workers/kb-automation/src/recordMask.ts'
-      export { customerNameShown } from './workers/kb-automation/src/customerValues.ts'
+      export { birthShown, customerNameShown } from './workers/kb-automation/src/customerValues.ts'
       export { createWorkerLease, parseWorkerSlot } from './workers/kb-automation/src/workerLease.ts'
       export { createLogger } from './workers/kb-automation/src/logger.ts'
       export { KbOtpTimeoutError, PortalNotOpenedError, WrongCustomerError } from './workers/kb-automation/src/autoRegister.ts'
@@ -146,6 +146,25 @@ test('화면 순서 파일 — 이름 확인 단계가 없으면 받지 않고, 
   assert.equal(m.loadAnalysisFlow(join(d, 'bad.json')).status, 'invalid')
   await writeFile(join(d, 'ok.json'), JSON.stringify(FLOW))
   assert.equal(m.loadAnalysisFlow(join(d, 'ok.json')).status, 'ok')
+})
+
+test('생년월일 확인 — 여섯 자리·여덟 자리만 같다고 보고, 다른 세기·나이·가린 값은 다르다', () => {
+  for (const ok of ['800101', '1980-01-01', '1980.01.01', '80/01/01']) assert.equal(m.birthShown(ok, '800101-1234567'), true, ok)
+  for (const no of ['', '46', '2080-01-01', '1980-01-02', '1980-**-**', '홍길동 800101']) assert.equal(m.birthShown(no, '800101-1234567'), false, no)
+  assert.equal(m.birthShown('2005-03-02', '050302-3234567'), true)
+  assert.equal(m.birthShown('800101', ''), false)
+})
+
+test('저장소의 KB 보장분석 순서 파일 — 형식이 맞고, 바뀌는 칸 번호나 개인정보가 없다', async () => {
+  const path = join(root, 'workers/kb-automation/flows/kb-analysis.flow.json')
+  const loaded = m.loadAnalysisFlow(path)
+  assert.equal(loaded.status, 'ok', JSON.stringify(loaded))
+  assert.doesNotMatch((await readFile(path, 'utf8')).replace(/"timeoutMs": \d+/g, ''), /1kauj|wq_uuid|MAIN_\d+|\d{6,}/)
+  const confirm = new RegExp(loaded.flow.pdf.acceptConfirm)
+  assert.ok(confirm.test('PDF로 저장하시겠습니까?'))
+  for (const no of ['고객에게 발송하시겠습니까?', '저장 후 전송하시겠습니까?', '계속하시겠습니까?']) assert.equal(confirm.test(no), false, no)
+  assert.match(m.validateAnalysisFlow({ ...FLOW, steps: [{ pickCustomer: 'tr', optional: true }] }).join(), /건너뛸 수 없습니다/)
+  assert.match(m.validateAnalysisFlow({ ...FLOW, pdf: { click: '#a', acceptConfirm: '(' } }).join(), /acceptConfirm/)
 })
 
 test('보장분석 흐름은 로그인만 빌려 쓰고 등록·저장 단계로 가지 않는다', () => {

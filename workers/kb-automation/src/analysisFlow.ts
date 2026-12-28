@@ -14,7 +14,7 @@ import { hasSelector, type KbDownloadConsentPdfStep, type KbScreenStep, type Reg
 
 type AnalysisPdfStep = Pick<
   KbDownloadConsentPdfStep,
-  'click' | 'manualSave' | 'manualSaveTimeoutMs' | 'closeClicks' | 'fileNameContains' | 'frameUrlIncludes' | 'timeoutMs'
+  'click' | 'acceptConfirm' | 'manualSave' | 'manualSaveTimeoutMs' | 'closeClicks' | 'fileNameContains' | 'frameUrlIncludes' | 'timeoutMs'
 >
 
 export interface AnalysisFlow {
@@ -25,7 +25,7 @@ export interface AnalysisFlow {
   pdf: AnalysisPdfStep
 }
 
-const ACTIONS = ['click', 'fill', 'waitFor', 'verifyCustomer'] as const
+const ACTIONS = ['click', 'fill', 'waitFor', 'verifyCustomer', 'pickCustomer', 'check', 'uncheck'] as const
 
 /** 형식 확인. errors 가 비어 있으면 통과. */
 export function validateAnalysisFlow(raw: unknown): string[] {
@@ -40,7 +40,7 @@ export function validateAnalysisFlow(raw: unknown): string[] {
     const at = `steps ${i + 1}번째`
     const actions = ACTIONS.filter((k) => step?.[k] !== undefined)
     if (actions.length !== 1) {
-      errors.push(`${at}: click · fill · waitFor · verifyCustomer 중 하나만 적어 주세요.`)
+      errors.push(`${at}: click · fill · waitFor · verifyCustomer · pickCustomer · check · uncheck 중 하나만 적어 주세요.`)
       return
     }
     if (actions[0] === 'fill') {
@@ -49,11 +49,19 @@ export function validateAnalysisFlow(raw: unknown): string[] {
     } else if (!hasSelector(step[actions[0]])) {
       errors.push(`${at}: ${actions[0]} 셀렉터가 비어 있습니다.`)
     }
-    if (actions[0] === 'verifyCustomer' && step.optional) errors.push(`${at}: 고객 확인은 건너뛸 수 없습니다(optional 을 지워 주세요).`)
+    if ((actions[0] === 'verifyCustomer' || actions[0] === 'pickCustomer') && step.optional) errors.push(`${at}: 고객 확인은 건너뛸 수 없습니다(optional 을 지워 주세요).`)
   })
   // 다른 고객의 보장분석을 붙이는 사고를 막는 유일한 확인이라 반드시 있어야 한다.
-  if (!steps.some((s) => s?.verifyCustomer !== undefined)) errors.push('steps 에 고객 이름을 확인하는 verifyCustomer 가 1개 이상 필요합니다.')
+  if (!steps.some((s) => s?.verifyCustomer !== undefined || s?.pickCustomer !== undefined)) errors.push('steps 에 고객을 확인하는 verifyCustomer 또는 pickCustomer 가 1개 이상 필요합니다.')
   if (!hasSelector(flow.pdf?.click)) errors.push('pdf.click 셀렉터가 필요합니다.')
+  if (flow.pdf?.acceptConfirm !== undefined) {
+    try {
+      if (typeof flow.pdf.acceptConfirm !== 'string' || !flow.pdf.acceptConfirm.trim()) throw new Error()
+      new RegExp(flow.pdf.acceptConfirm)
+    } catch {
+      errors.push('pdf.acceptConfirm 이 올바른 정규식이 아닙니다.')
+    }
+  }
   if (flow.pdf?.closeClicks !== undefined && !(Array.isArray(flow.pdf.closeClicks) && flow.pdf.closeClicks.every(hasSelector))) {
     errors.push('pdf.closeClicks 는 셀렉터 목록이어야 합니다.')
   }
