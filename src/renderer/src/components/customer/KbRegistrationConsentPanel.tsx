@@ -53,8 +53,17 @@ import {
   signedDayLabel,
   type PreConsent
 } from '@renderer/services/insurance-claim/registrationPreConsent'
-import { deletePreConsent, loadPreConsent, markConsentFaxed } from '@renderer/services/commercial/registrationPreConsentService'
-import { parseRegistrationFaxFailureNote } from '@shared/insurance/registrationFaxNote'
+import {
+  deletePreConsent,
+  loadPreConsent,
+  markConsentFaxed,
+  requestConsentFaxResend
+} from '@renderer/services/commercial/registrationPreConsentService'
+import {
+  faxSignatureMark,
+  parseRegistrationFaxFailureNote,
+  parseRegistrationFaxResendNote
+} from '@shared/insurance/registrationFaxNote'
 import type { CustomerRegistration } from '@renderer/services/commercial/registrationService'
 import KbPreConsentStatus from '@renderer/components/customer/KbPreConsentStatus'
 
@@ -84,7 +93,7 @@ import KbPreConsentStatus from '@renderer/components/customer/KbPreConsentStatus
  *    단, 팩스로 보낸 완성 PDF(서명 포함)는 createAndSendFax 가 claim-fax 보관함에 접수 기록으로 남긴다.
  */
 
-type BusyKind = 'fax' | 'save' | null
+type BusyKind = 'fax' | 'save' | 'fax-check' | null
 type PanelMessage = { tone: 'ok' | 'error' | 'info'; text: string } | null
 
 function buildFilenameTag(insurer: RegistrationConsentInsurer): string {
@@ -123,6 +132,10 @@ export default function KbRegistrationConsentPanel({
   const [unknownHold, setUnknownHold] = useState(false)
   const [receiptBusy, setReceiptBusy] = useState(false)
   const [receiptNote, setReceiptNote] = useState<string | null>(null)
+  // '발송 확인 필요'에 답한 직후 — 목록이 새로 내려올 때까지 같은 안내를 다시 띄우지 않는다.
+  const [faxDecision, setFaxDecision] = useState<{ note: string; text: string } | null>(null)
+  // 메모가 바뀌면 답을 비운다 — 다시 보낸 팩스가 또 '확인 필요'가 되면 안내가 다시 떠야 한다.
+  useEffect(() => setFaxDecision(null), [reg.note])
 
   const checkCount = current?.checkCount ?? 0
   const insurerCount = insurers.length
@@ -197,8 +210,43 @@ export default function KbRegistrationConsentPanel({
   const usingPreConsent = Boolean(preConsent) && !signatureDataUrl
   const effectiveSignature = usingPreConsent ? preConsent!.signatureDataUrl : signatureDataUrl
   // 워커가 남긴 팩스 실패 메모 — 팩스 접수 전이면 화면에 '아직 안 나감 / 확인 필요' 상태와 재시도 안내를 띄운다.
-  const faxFailure =
+  const faxFailureNote =
     reg.status === 'requested' && !reg.consentFaxedAt ? parseRegistrationFaxFailureNote(reg.note) : null
+  const currentMark = faxSignatureMark(preConsent?.signedAt)
+  // 새로 서명받았으면 예전 서명의 '확인 필요'는 더 이상 이 요청을 막지 않는다.
+  const staleFailure = Boolean(currentMark && faxFailureNote?.signatureMark && faxFailureNote.signatureMark !== currentMark)
+  const faxFailure = staleFailure || faxDecision?.note === (reg.note ?? '') ? null : faxFailureNote
+  const resendRequested =
+    reg.status === 'requested' &&
+    !reg.consentFaxedAt &&
+    Boolean(currentMark) &&
+    parseRegistrationFaxResendNote(reg.note)?.signatureMark === currentMark
+
+  /** '발송 확인 필요' — 사람이 엔팩스 발송결과를 본 뒤 나갔음/안 나갔음을 알려 준다. */
+  const decideUnconfirmedFax = async (sent: boolean): Promise<void> => {
+    if (busy) return
+    const ask = sent
+      ? '엔팩스 발송결과에서 이 팩스가 나간 것을 확인하셨나요?\n\n팩스는 다시 보내지 않고 접수(승인 대기)로 표시합니다. 저장된 고객 서명은 지워집니다.'
+      : '엔팩스 발송결과에서 이 팩스가 나가지 않은 것을 확인하셨나요?\n\n확인하지 않고 누르면 같은 팩스가 두 번 나갈 수 있습니다. PC 워커가 켜져 있으면 바로 다시 보냅니다.'
+    if (!window.confirm(ask)) return
+    setBusy('fax-check')
+    setMessage(null)
+    const res = sent
+      ? { ...(await markConsentFaxed(registrationId)), error: '접수 표시를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' }
+      : await requestConsentFaxResend({ registrationId, signedAt: preConsent?.signedAt ?? '', note: reg.note })
+    setBusy(null)
+    if (!res.ok) {
+      setMessage({ tone: 'error', text: res.error ?? '저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' })
+      return
+    }
+    setFaxDecision({
+      note: reg.note ?? '',
+      text: sent
+        ? '팩스 접수(승인 대기)로 표시했습니다. 같은 팩스는 다시 보내지 않습니다.'
+        : '다시 보내기를 요청했습니다. PC 워커가 켜져 있으면 곧 다시 보냅니다.'
+    })
+    await reloadPreConsent()
+  }
 
   // 받아 둔 서명이 있으면 고객이 고른 항목·서명·서명한 날짜를 쓴다.
   const consentDate = preConsent ? new Date(preConsent.signedAt) : new Date()
@@ -448,13 +496,41 @@ export default function KbRegistrationConsentPanel({
           <p className="mt-0.5 break-words">{faxFailure.detail}</p>
           <p className="mt-1">
             {faxFailure.kind === 'unconfirmed'
-              ? '이미 나갔을 수 있으니 엔팩스 발송결과에서 접수 여부를 먼저 확인하고, 안 나갔을 때만 PC 워커를 다시 실행해 주세요(중복 발송 주의).'
+              ? '이미 나갔을 수 있어 자동으로 다시 보내지 않습니다. 엔팩스 발송결과에서 나갔는지 확인한 뒤 아래에서 골라 주세요.'
               : '저장된 서명은 그대로 남아 있습니다. PC 워커를 다시 실행하면(켜져 있으면 Ctrl+C로 끄고 다시 시작, 또는 node dist\\index.js --once) 이 서명으로 다시 보내 드립니다.'}
             {preConsent && !isSignedToday(preConsent.signedAt)
-              ? ' 서명한 날이 오늘이 아니어서 먼저 [서명 지우고 다시 받기]로 오늘 다시 서명받아야 합니다.'
+              ? ' 다시 보내려면 서명한 날이 오늘이 아니어서 먼저 [서명 지우고 다시 받기]로 오늘 다시 서명받아야 합니다.'
               : ''}
           </p>
+          {faxFailure.kind === 'unconfirmed' ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => void decideUnconfirmedFax(true)}
+                disabled={Boolean(busy)}
+                className="min-h-[40px] rounded-lg bg-[#1b64da] px-3 py-2 text-[12.5px] font-bold text-white hover:bg-[#1557c0] disabled:opacity-60"
+              >
+                나갔음 · 접수로 표시
+              </button>
+              {preConsent && isSignedToday(preConsent.signedAt) ? (
+                <button
+                  type="button"
+                  onClick={() => void decideUnconfirmedFax(false)}
+                  disabled={Boolean(busy)}
+                  className="min-h-[40px] rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-[12.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-60"
+                >
+                  안 나갔음 · 다시 보내기
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
+      ) : null}
+
+      {!faxFailure && (faxDecision || resendRequested) ? (
+        <p role="status" className="mt-2 rounded-lg bg-[#e0f2fe] px-2.5 py-2 text-[12px] font-semibold text-[#075985]">
+          {faxDecision?.text ?? '동의서 팩스 다시 보내기를 요청했습니다. PC 워커가 켜져 있으면 곧 다시 보냅니다.'}
+        </p>
       ) : null}
 
       {/* 일괄 보험사 동의서 서명 — 한 번 받은 서명을 이 요청의 모든 손해보험사 동의서가 함께 쓴다 */}

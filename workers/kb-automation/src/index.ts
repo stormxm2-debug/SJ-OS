@@ -3,7 +3,11 @@ import { basename, join, resolve } from 'node:path'
 import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName'
 import { registrationInsurerTag } from '../../../src/shared/insurance/registrationInsurerRegistry'
 import { registrationConsentFaxForInsurer } from '../../../src/shared/insurance/registrationConsentFax'
-import { buildRegistrationFaxFailureNote } from '../../../src/shared/insurance/registrationFaxNote'
+import {
+  buildRegistrationFaxFailureNote,
+  faxSignatureMark,
+  humanRegistrationMemo
+} from '../../../src/shared/insurance/registrationFaxNote'
 import { isSignedToday, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import { describeConfig, loadConfig, loadDotEnvFile, type WorkerConfig } from './config'
 import { describeInsurer, enabledInsurers, InsurersConfigInvalidError, type InsurerRuntimeConfig } from './insurerConfig'
@@ -29,6 +33,7 @@ import { closeBrowserSession, isBrowserSessionOpen, runRegistrationSession } fro
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 import { sendConsentFaxIfEnabled } from './faxGate'
 import type { EnfaxOtpRelay } from './enfaxOtpRelay'
+import { createFaxAttemptStore, type FaxAttemptStore } from './faxAttempts'
 import {
   AUTO_REGISTER_DEFAULT_BACKOFF_SEC,
   AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN,
@@ -149,6 +154,8 @@ interface WorkerContext {
   confirmSubmit?: () => Promise<boolean>
   /** 팩스 접수 뒤 자동 고객등록 재시도 스케줄러 (로컬 상태 파일 · buildContext 에서 만든다) */
   autoRegister?: AutoRegisterTracker
+  /** 이 PC 의 동의서 팩스 '보내는 중' 기록 — 재시작 뒤 같은 팩스를 또 보내지 않는다 */
+  faxAttempts?: FaxAttemptStore
   /** 테스트용 현재 시각 주입 */
   now?: () => Date
 }
@@ -211,6 +218,7 @@ interface ProcessSummary {
     | 'skipped_mode_none'
     | 'skipped_no_fax_target'
     | 'skipped_other_pc'
+    | 'skipped_already_sent'
     | 'sent'
     | 'failed'
     | 'not_attempted'
@@ -249,6 +257,17 @@ export interface ProcessRegistrationOptions {
   autoAttempt?: number
   /** 사용자가 [KB 승인됨 · 고객등록 진행] 으로 요청한 수동 시도인지 */
   autoManual?: boolean
+}
+
+/** 저장이 잠깐 실패해도 바로 포기하지 않는다(최대 3번) — 팩스 결과 표시가 빠지면 중복 발송으로 이어진다. */
+async function saveMark(run: () => Promise<MarkResult>): Promise<MarkResult> {
+  let last: MarkResult = { ok: false, error: '저장하지 못했습니다.' }
+  for (const waitMs of [0, 500, 1500]) {
+    if (waitMs) await sleep(waitMs)
+    last = await run().catch((e): MarkResult => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
+    if (last.ok) return last
+  }
+  return last
 }
 
 async function processRegistration(
@@ -497,6 +516,40 @@ async function processRegistration(
     // 팩스 발송 — 솔라피(send-claim-fax 엣지함수) 또는 엔팩스(PC 크롬 웹 발송).
     // 목적지 FAX 는 솔라피는 서버가, 엔팩스는 보험사 공식 접수 FAX 표시값으로 정한다.
     const faxSenderLabel = cfg.faxMode === 'enfax' ? '엔팩스' : '솔라피'
+
+    // 동의서를 만드는 사이에 사람이 앱에서 접수로 표시했거나 다른 PC 가 보냈으면 다시 보내지 않는다.
+    const latest = await sj.fetchPreConsent(reg, insurer.key).catch(() => null)
+    if (latest && ['faxed', 'register_only', 'kb_registered', 'fax_unconfirmed'].includes(latest.status)) {
+      summary.faxStatus = 'skipped_already_sent'
+      logger.warn(`[${insurer.name}] 이미 보냈거나 보냈을 수 있는 요청이라 팩스를 보내지 않았습니다 — 등록ID ${reg.id}`)
+      writeSummary(summary)
+      return { kind: 'skipped', reason: 'already_sent' }
+    }
+
+    // 중복 발송 방지 — [팩스보내기]를 누르기 직전에 '보내는 중' 기록을 이 PC 와 서버 메모에 남긴다.
+    const signatureMark = faxSignatureMark(consent?.signedAt)
+    const previousMemo = humanRegistrationMemo(latest?.status === 'ok' ? latest.note : lookup.status === 'ok' ? lookup.note : '')
+    const faxNote = (detail: string, unconfirmed: boolean): string =>
+      buildRegistrationFaxFailureNote({
+        tag: `${tag}자동화`,
+        prefix: session.consentOnly ? '' : `${insurer.name} 고객등록은 완료됐지만 `,
+        senderLabel: faxSenderLabel,
+        fax: displayFax,
+        detail,
+        unconfirmed,
+        signatureMark,
+        previousMemo
+      })
+    const onSending = async (): Promise<boolean> => {
+      ctx.faxAttempts?.set(reg.id, signatureMark)
+      const saved = await saveMark(() =>
+        sj.markRegistrationNote(reg.id, faxNote('팩스를 보내기 시작했습니다. 보내는 중이면 잠시 뒤 이 안내가 바뀝니다. 계속 남아 있으면 발송결과를 확인해 주세요.', true))
+      )
+      if (!saved.ok) {
+        logger.error(`[${insurer.name}] '보내는 중' 기록을 서버에 저장하지 못했습니다: ${maskSensitive(saved.error ?? '알 수 없는 오류')}`)
+      }
+      return saved.ok
+    }
     const pdfBytes = new Uint8Array(readFileSync(stampedPath))
     const gate = await sendConsentFaxIfEnabled({
       sj,
@@ -510,6 +563,7 @@ async function processRegistration(
       browserChannel: cfg.browserChannel,
       headless: cfg.headless,
       otpRelay: ctx.enfaxOtpRelay ?? null,
+      onSending,
       logger,
       input: {
         pdfBytes,
@@ -546,19 +600,9 @@ async function processRegistration(
       summary.faxStatus = 'failed'
       const msg = maskSensitive(fax.error ?? '알 수 없는 오류')
       logger.error(`[${insurer.name}] ${faxSenderLabel} 팩스 ${fax.unconfirmed ? '발송 확인 필요' : '발송 실패'}: ${msg}`)
-      await sj
-        .markRegistrationNote(
-          reg.id,
-          buildRegistrationFaxFailureNote({
-            tag: `${tag}자동화`,
-            prefix: session.consentOnly ? '' : `${insurer.name} 고객등록은 완료됐지만 `,
-            senderLabel: faxSenderLabel,
-            fax: displayFax,
-            detail: msg,
-            unconfirmed: fax.unconfirmed === true
-          })
-        )
-        .catch(() => undefined)
+      const noted = await saveMark(() => sj.markRegistrationNote(reg.id, faxNote(msg, fax.unconfirmed === true)))
+      // 확실히 안 나갔고 그 사실이 저장됐을 때만 '보내는 중' 기록을 지운다.
+      if (!fax.unconfirmed && noted.ok) ctx.faxAttempts?.clear(reg.id)
       writeSummary(summary)
       return { kind: 'failed', message: msg }
     }
@@ -571,11 +615,23 @@ async function processRegistration(
       )
     }
 
-    const marked = await sj.markConsentFaxed(reg.id, insurer.key).catch(() => ({ ok: false, error: '팩스 접수 표시 실패' }))
+    const marked = await saveMark(() => sj.markConsentFaxed(reg.id, insurer.key))
     if (!marked.ok) {
+      ctx.faxAttempts?.set(reg.id, signatureMark)
       logger.error(
-        `${maskSensitive(marked.error ?? '팩스 접수 표시 실패')} — 팩스는 이미 접수됐습니다. 워커를 다시 켜기 전에 SJ 앱에서 이 요청의 서명을 지워 주세요(중복 발송 방지).`
+        `${maskSensitive(marked.error ?? '팩스 접수 표시 실패')} — 팩스는 이미 접수됐습니다. 다시 보내지 않도록 보류했으니 SJ 앱 고객등록 관리에서 [나갔음 · 접수로 표시]를 눌러 주세요.`
       )
+      await saveMark(() =>
+        sj.markRegistrationNote(reg.id, faxNote('팩스는 나갔지만 접수 표시를 저장하지 못했습니다. [나갔음 · 접수로 표시]를 눌러 주세요.', true))
+      )
+    } else {
+      ctx.faxAttempts?.clear(reg.id)
+      // '보내는 중' 메모를 치운다 — 사람이 써 둔 메모가 있었으면 그대로 돌려놓는다.
+      if (cfg.faxMode === 'enfax' && session.consentOnly) {
+        await saveMark(() =>
+          sj.markRegistrationNote(reg.id, previousMemo || `[${tag}자동화] 동의서 팩스 발송 완료(엔팩스) — ${insurer.name} 승인 대기`)
+        )
+      }
     }
     if (session.consentOnly) {
       if (marked.ok) {
@@ -799,6 +855,11 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       onWarn: (m) => logger.warn(m)
     })
 
+  const faxAttempts = (ctx.faxAttempts ??= createFaxAttemptStore({
+    statePath: cfg.faxAttemptStatePath ?? null,
+    onWarn: (m) => logger.warn(m)
+  }))
+
   const writeSummaryFor = (s: ProcessSummary): void => {
     const dir = join(cfg.logDir, 'summaries')
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
@@ -831,6 +892,32 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
         lookup = { status: 'invalid', reason: e instanceof Error ? e.message : String(e) }
       }
 
+      if (lookup.status === 'ok') {
+        const mark = faxSignatureMark(lookup.consent.signedAt)
+        if (lookup.resendToken) {
+          // 사람이 엔팩스 발송결과에서 '안 나갔음'을 확인하고 다시 보내기를 눌렀다.
+          if (!cfg.dryRun) faxAttempts.clear(reg.id)
+        } else if (mark && faxAttempts.get(reg.id) === mark) {
+          // 서버 메모가 지워졌어도 이 PC 는 이 서명으로 [팩스보내기]를 누른 적이 있다 — 메모를 되살리고 보류한다.
+          if (!cfg.dryRun) {
+            await sj
+              .markRegistrationNote(
+                reg.id,
+                buildRegistrationFaxFailureNote({
+                  tag: `${automationTagFor(insurer)}자동화`,
+                  senderLabel: '엔팩스',
+                  detail: '이 서명으로 팩스를 보낸 기록이 PC에 남아 있습니다.',
+                  unconfirmed: true,
+                  signatureMark: mark,
+                  previousMemo: humanRegistrationMemo(lookup.note)
+                })
+              )
+              .catch(() => undefined)
+          }
+          lookup = { status: 'fax_unconfirmed' }
+        }
+      }
+
       // 팩스 접수(승인 대기 · consent_faxed_at) 요청은 자동 고객등록 스케줄러가 맡는다.
       //   · register_only(수동 [KB 승인됨 · 고객등록 진행]) → 백오프를 건너뛰고 바로 시도
       //   · faxed → 팩스 접수 직후 즉시(0초) 첫 시도, 승인 대기면 90초부터 백오프로 registerOnly 흐름 재시도(동의서 PDF·팩스 발송 없음)
@@ -854,7 +941,7 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       // 서명을 새로 받으면(signedAt 이 바뀌면) 워커를 껐다 켜지 않아도 새 서명으로 다시 처리한다. 같은 서명은 한 번만 처리한다.
       const ck =
         compositeKey(insurer.key, reg.id, reg.registerRequestedAt ? 'register' : 'consent') +
-        (lookup.status === 'ok' ? `:${lookup.consent.signedAt}` : '')
+        (lookup.status === 'ok' ? `:${lookup.consent.signedAt}${lookup.resendToken ? `:${lookup.resendToken}` : ''}` : '')
       if (seen.has(ck)) continue
       // consent_faxed_at 이 있어도 register_requested_at 이 있으면 'register_only' 로 진행한다.
       // (없으면 'faxed' 로 보류 · registerOnly 실행 중에는 서명만 받은 요청('ok')도 보류)

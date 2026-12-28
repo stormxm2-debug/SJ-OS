@@ -33,6 +33,10 @@ signatures/
 .kb-auto-register-state.json
 .kb-auto-register-state.json.tmp
 
+# 동의서 팩스 '보내는 중' 기록(로컬 PC 전용 — 요청 ID·확인번호·시각만) — 커밋 금지
+.kb-fax-attempts.json
+.kb-fax-attempts.json.tmp
+
 # 원클릭 시작 스크립트가 만드는 로컬 파일
 worker.log
 .worker.lock/

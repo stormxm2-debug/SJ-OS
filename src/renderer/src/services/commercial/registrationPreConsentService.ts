@@ -1,4 +1,9 @@
 import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
+import {
+  buildRegistrationFaxResendNote,
+  faxSignatureMark,
+  humanRegistrationMemo
+} from '@shared/insurance/registrationFaxNote'
 import { checkPreConsentRow, type PreConsentCheck } from '@renderer/services/insurance-claim/registrationPreConsent'
 
 /**
@@ -110,6 +115,37 @@ export async function markConsentFaxed(registrationId: string): Promise<{ ok: bo
     return { ok: !error && Boolean(data?.length) }
   } catch {
     return { ok: false }
+  }
+}
+
+/**
+ * 엔팩스 발송결과에서 '안 나갔음'을 확인한 뒤 다시 보내기 요청 — PC 워커가 이 서명으로 한 번 더 보낸다.
+ * 요청 메모만 바꾼다(DB 함수가 요청자 본인·대표·관리자·총무만 허용).
+ */
+export async function requestConsentFaxResend(input: {
+  registrationId: string
+  signedAt: string
+  note?: string | null
+}): Promise<{ ok: boolean; error?: string }> {
+  const failed = { ok: false, error: '다시 보내기 요청을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' }
+  const signatureMark = faxSignatureMark(input.signedAt)
+  if (!signatureMark) return failed
+  try {
+    const client = await getClient()
+    if (!client) return { ok: false, error: OFFLINE }
+    const { data, error } = await client.rpc('registration_worker_mark_note', {
+      p_registration_id: input.registrationId,
+      p_note: buildRegistrationFaxResendNote({
+        tag: 'KB자동화',
+        senderLabel: '엔팩스',
+        signatureMark,
+        requestedAtMs: Date.now(),
+        previousMemo: humanRegistrationMemo(input.note)
+      })
+    })
+    return error || data !== true ? failed : { ok: true }
+  } catch {
+    return failed
   }
 }
 

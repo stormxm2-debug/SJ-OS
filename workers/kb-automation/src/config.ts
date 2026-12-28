@@ -12,6 +12,7 @@ import {
   AUTO_REGISTER_STATE_FILE,
   parseAutoRegisterBackoffSec
 } from './autoRegister'
+import { FAX_ATTEMPT_STATE_FILE } from './faxAttempts'
 import {
   ENFAX_OTP_DEFAULT_POLL_MS,
   ENFAX_OTP_POLL_MS_ENV_KEY,
@@ -86,6 +87,8 @@ export interface WorkerConfig {
   autoRegisterBackoffSec: number[]
   /** 자동 고객등록 재시도 상태 파일 경로 (KB_AUTO_REGISTER_STATE_PATH, 기본 ./.kb-auto-register-state.json · gitignore) */
   autoRegisterStatePath: string
+  /** 동의서 팩스 '보내는 중' 기록 파일 — 재시작 뒤 같은 팩스를 또 보내지 않기 위한 기록 (기본 ./.kb-fax-attempts.json · gitignore) */
+  faxAttemptStatePath: string
   /**
    * 최종 [등록/제출] 직전에 사람 확인 게이트를 거칠지 (REGISTER_CONFIRM_BEFORE_SUBMIT, 기본 true).
    * true 면 고객정보를 다 채운 뒤 '확인 후 Enter (취소: Ctrl+C)' 를 보여 주고 Enter 를 눌렀을 때만 제출한다.
@@ -232,6 +235,7 @@ export function loadConfig(
     autoRegisterMaxWaitMin: parsePositiveInt(env.KB_AUTO_REGISTER_MAX_WAIT_MIN, AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN),
     autoRegisterBackoffSec: parseAutoRegisterBackoffSec(env.KB_AUTO_REGISTER_BACKOFF_SEC),
     autoRegisterStatePath: resolveFrom(baseDir, env.KB_AUTO_REGISTER_STATE_PATH ?? '', `./${AUTO_REGISTER_STATE_FILE}`),
+    faxAttemptStatePath: resolveFrom(baseDir, '', `./${FAX_ATTEMPT_STATE_FILE}`),
     // 기본 true — 제출 직전에 사람이 KB 화면을 보고 Enter 로 확인한다.
     registerConfirmBeforeSubmit: parseBool(env.REGISTER_CONFIRM_BEFORE_SUBMIT, true),
     workerName: parseWorkerName(env.WORKER_NAME, hostname()),
