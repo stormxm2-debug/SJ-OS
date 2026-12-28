@@ -60,6 +60,8 @@ export const STAFF_ROUTES: ViewName[] = [
   'disease-exceptions',
   'contacts',
   'leads',
+  // 지점장 명함 QR 1분 무료체크 리드 — 영업·관리 허브의 '명함 리드' 탭 (재직 직원 공용).
+  'card-check-leads',
   'referrals',
   'today-contacts',
   'otp-relay',
