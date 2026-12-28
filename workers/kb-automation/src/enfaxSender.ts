@@ -56,6 +56,9 @@ export function isEnfaxSendUrl(url: string): boolean {
   return String(url ?? '').includes(ENFAX_SEND_PATH)
 }
 
+/** 2차 인증(휴대폰 인증번호) 화면 주소 — /common/secure/login */
+const ENFAX_SECURE_LOGIN_PATH = '/common/secure'
+
 /** 팩스 보내기 화면 '바로 그 주소'인지 — /fax/view/sendResult 같은 결과 화면과 구분한다. */
 function isExactSendPage(url: string): boolean {
   try {
@@ -418,8 +421,11 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     if (!page || page.isClosed()) return 'unknown'
     if (await isLoginScreen()) return 'login'
     if (isExactSendPage(page.url()) && (await isOnScreen('#faxReceiverNumber'))) return 'in'
+    if (pathOf(page.url()).startsWith(ENFAX_SECURE_LOGIN_PATH)) return 'auth'
     for (const selector of ENFAX_OTP_INPUT_SELECTORS) if (await isOnScreen(selector)) return 'auth'
-    // 로그아웃 단추는 로그인한 화면에만 있다.
+    // 로그인 여부는 엔팩스가 화면마다 넣어 두는 값으로 본다. 로그인한 뒤의 화면에도 '보안로그인' 글자가 있어
+    // 글자만 보면 인증이 끝난 것을 알아채지 못한다. (2026-12-29: 인증했는데도 5분을 다 기다리고 멈추던 문제)
+    if (await page.evaluate("typeof IS_AUTHENTICATED !== 'undefined' && String(IS_AUTHENTICATED) === 'true'").catch(() => false)) return 'in'
     if ((await page.locator('#btnLogout, #btnMainLogout').count().catch(() => 0)) > 0) return 'in'
     if (isSecurityLoginPrompt(await bodyText())) return 'auth'
     return pathOf(page.url()) === '/' ? 'in' : 'unknown'
