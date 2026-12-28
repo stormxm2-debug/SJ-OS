@@ -1,4 +1,5 @@
 import { BRAND } from '@renderer/brand/brand'
+import PublicPage from '@renderer/components/public-page/PublicPage'
 import { useEffect, useRef, useState } from 'react'
 import { ShieldCheck, Loader2, Eye, EyeOff, CheckCircle2, AlertTriangle, Smartphone } from 'lucide-react'
 import { publicHrInfo, publicHrStart, publicHrConfirm } from '@renderer/services/commercial/healthRecordService'
@@ -134,56 +135,46 @@ export default function HealthInputPage(): JSX.Element {
   }
 
   return (
-    <div className="min-h-screen bg-[#f1f5f9] px-4 py-8" style={{ colorScheme: 'light' }}>
-      <div className="mx-auto max-w-md">
-        {/* 헤더 */}
-        <div className="mb-4 flex items-center gap-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0e1e3a] text-white"><ShieldCheck className="h-5 w-5 text-[#e6c877]" /></span>
-          <div>
-            <div className="text-[15px] font-extrabold text-[#0e1e3a]">건강보험 조회 본인확인</div>
-            <div className="text-[11px] text-[#64748b]">{BRAND.name} · 담당 설계사 요청</div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border border-[#e6eaf2] bg-white p-5 shadow-sm">
+    <PublicPage title="건강보험 조회 본인확인" lead="담당 설계사 요청">
+        <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4">
           {phase === 'loading' ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-[#64748b]"><Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…</div>
+            <div className="flex items-center justify-center gap-2 py-10 text-[15px] text-[#475569]"><Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…</div>
           ) : phase === 'invalid' ? (
             <div className="py-8 text-center">
-              <AlertTriangle className="mx-auto mb-2 h-8 w-8 text-amber-500" />
-              <div className="text-[14px] font-bold text-[#0f172a]">링크가 유효하지 않거나 만료되었습니다</div>
-              <div className="mt-1 text-[12px] text-[#64748b]">{error ?? '담당 설계사에게 새 링크를 요청해 주세요. (링크는 30분 1회용)'}</div>
+              <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-[#b45309]" />
+              <div className="text-[17px] font-bold text-[#0e1e3a]">링크가 유효하지 않거나 만료되었습니다</div>
+              <div className="mt-2 text-[15px] leading-relaxed text-[#334155]">{error ?? '담당 설계사에게 새 링크를 요청해 주세요. (링크는 30분 1회용)'}</div>
             </div>
           ) : phase === 'done' ? (
             <div className="py-8 text-center">
-              <CheckCircle2 className="mx-auto mb-2 h-10 w-10 text-emerald-500" />
-              <div className="text-[15px] font-bold text-[#0f172a]">조회가 완료되었습니다</div>
-              <div className="mt-1 text-[12px] leading-relaxed text-[#64748b]">결과는 담당 설계사에게 안전하게 전달되었습니다. 이 창은 닫으셔도 됩니다.</div>
+              <CheckCircle2 className="mx-auto mb-3 h-8 w-8 text-[#059669]" />
+              <div className="text-[17px] font-bold text-[#0e1e3a]">조회가 완료되었습니다</div>
+              <div className="mt-2 text-[15px] leading-relaxed text-[#334155]">결과는 담당 설계사에게 안전하게 전달되었습니다. 이 창은 닫으셔도 됩니다.</div>
             </div>
           ) : phase === 'awaiting' ? (
             <div className="py-8 text-center">
-              <Smartphone className="mx-auto mb-2 h-9 w-9 animate-pulse text-[#0e1e3a]" />
-              <div className="text-[14px] font-bold text-[#0f172a]">휴대폰에서 간편인증을 승인해 주세요</div>
-              <div className="mt-1 text-[12px] leading-relaxed text-[#64748b]">{AUTH_PROVIDERS.find((p) => p.v === provider)?.label} 앱에서 인증을 완료하면 자동으로 진행됩니다.</div>
-              <div className="mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#0e1e3a]"><Loader2 className="h-4 w-4 animate-spin" /> 승인 대기 중…</div>
+              <Smartphone className="mx-auto mb-3 h-8 w-8 text-[#2272eb]" />
+              <div className="text-[17px] font-bold text-[#0e1e3a]">휴대폰에서 간편인증을 승인해 주세요</div>
+              <div className="mt-2 text-[15px] leading-relaxed text-[#334155]">{AUTH_PROVIDERS.find((p) => p.v === provider)?.label} 앱에서 인증을 완료하면 자동으로 진행됩니다.</div>
+              <div className="mt-4 inline-flex items-center gap-2 text-[15px] font-medium text-[#0e1e3a]"><Loader2 className="h-4 w-4 animate-spin" /> 승인 대기 중…</div>
             </div>
           ) : phase === 'failed' ? (
             <div className="py-8 text-center">
-              <AlertTriangle className="mx-auto mb-2 h-8 w-8 text-rose-500" />
-              <div className="text-[14px] font-bold text-[#0f172a]">조회에 실패했습니다</div>
-              <div role="alert" aria-live="polite" className="mt-1 text-[12px] text-[#64748b]">{error}</div>
-              <button type="button" onClick={() => { setPhase('form'); setError(null) }} className="mt-3 rounded-lg bg-[#0e1e3a] px-4 py-2 text-[12px] font-bold text-white">다시 시도</button>
+              <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-[#be123c]" />
+              <div className="text-[17px] font-bold text-[#0e1e3a]">조회에 실패했습니다</div>
+              <div role="alert" aria-live="polite" className="mt-2 text-[15px] leading-relaxed text-[#334155]">{error}</div>
+              <button type="button" onClick={() => { setPhase('form'); setError(null) }} className="mt-4 min-h-[48px] rounded-[10px] bg-[#2272eb] px-6 text-[15px] font-bold text-white transition-colors hover:bg-[#1b64da] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b64da]">다시 시도</button>
             </div>
           ) : (
             <>
-              <div className="text-[13px] font-bold text-[#0f172a]">{customerName ? `${customerName}님, ` : ''}본인확인을 진행해 주세요</div>
-              <p className="mt-1 text-[11px] leading-relaxed text-[#64748b]">
+              <div className="text-[17px] font-bold text-[#0e1e3a]">{customerName ? `${customerName}님, ` : ''}본인확인을 진행해 주세요</div>
+              <p className="mt-1 text-[15px] leading-relaxed text-[#334155]">
                 아래 {idField === 'birth' ? '생년월일' : '주민등록번호'}을(를) 입력하고 간편인증을 승인하면, 건강보험 진료내역이 담당 설계사에게 전달됩니다.
               </p>
 
-              <div className="mt-3">
-                <label htmlFor="hr-rrn" className="text-[11px] font-semibold text-[#334155]">{idField === 'birth' ? '생년월일 (YYYYMMDD · 8자리)' : '주민등록번호 (13자리)'}</label>
-                <div className="relative mt-1">
+              <div className="mt-4">
+                <label htmlFor="hr-rrn" className="text-[15px] font-medium text-[#0e1e3a]">{idField === 'birth' ? '생년월일 (YYYYMMDD · 8자리)' : '주민등록번호 (13자리)'}</label>
+                <div className="relative mt-2">
                   <input
                     id="hr-rrn"
                     value={rrn}
@@ -193,31 +184,31 @@ export default function HealthInputPage(): JSX.Element {
                     maxLength={idField === 'birth' ? 8 : 14}
                     placeholder={idField === 'birth' ? '19900101' : '앞 6자리 + 뒤 7자리'}
                     autoComplete="off"
-                    className="w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 pr-10 text-[14px] tracking-wider text-[#0f172a] placeholder:text-[#94a3b8] focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="min-h-[48px] w-full rounded-[10px] border border-[#cbd5e1] bg-white px-3 pr-12 text-[16px] tracking-wider text-[#0e1e3a] placeholder:tracking-normal placeholder:text-[#64748b] focus:border-[#2272eb] focus:outline-none"
                   />
-                  <button type="button" onClick={() => setShowRrn((v) => !v)} tabIndex={-1} aria-label={showRrn ? '입력값 숨기기' : '입력값 보기'} className="absolute inset-y-0 right-0 flex items-center px-3 text-[#94a3b8]">
-                    {showRrn ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  <button type="button" onClick={() => setShowRrn((v) => !v)} tabIndex={-1} aria-label={showRrn ? '입력값 숨기기' : '입력값 보기'} className="absolute inset-y-0 right-0 flex items-center px-3 text-[#475569]">
+                    {showRrn ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                   </button>
                 </div>
               </div>
 
-              <div className="mt-3">
-                <label htmlFor="hr-provider" className="text-[11px] font-semibold text-[#334155]">간편인증 수단</label>
-                <select id="hr-provider" value={provider} onChange={(e) => setProvider(e.target.value)} className="mt-1 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] font-semibold text-[#0f172a] focus:border-indigo-400 focus:outline-none">
+              <div className="mt-4">
+                <label htmlFor="hr-provider" className="text-[15px] font-medium text-[#0e1e3a]">간편인증 수단</label>
+                <select id="hr-provider" value={provider} onChange={(e) => setProvider(e.target.value)} className="mt-2 min-h-[48px] w-full rounded-[10px] border border-[#cbd5e1] bg-white px-3 text-[16px] text-[#0e1e3a] focus:border-[#2272eb] focus:outline-none">
                   {AUTH_PROVIDERS.map((p) => <option key={p.v} value={p.v}>{p.label}</option>)}
                 </select>
               </div>
               {needTelecom ? (
-                <div className="mt-3">
-                  <label htmlFor="hr-telecom" className="text-[11px] font-semibold text-[#334155]">통신사</label>
-                  <select id="hr-telecom" value={telecom} onChange={(e) => setTelecom(e.target.value)} className="mt-1 w-full rounded-xl border border-[#e2e8f0] bg-white px-3 py-2.5 text-[13px] font-semibold text-[#0f172a] focus:border-indigo-400 focus:outline-none">
+                <div className="mt-4">
+                  <label htmlFor="hr-telecom" className="text-[15px] font-medium text-[#0e1e3a]">통신사</label>
+                  <select id="hr-telecom" value={telecom} onChange={(e) => setTelecom(e.target.value)} className="mt-2 min-h-[48px] w-full rounded-[10px] border border-[#cbd5e1] bg-white px-3 text-[16px] text-[#0e1e3a] focus:border-[#2272eb] focus:outline-none">
                     {TELECOMS.map((p) => <option key={p.v} value={p.v}>{p.label}</option>)}
                   </select>
                 </div>
               ) : null}
 
               {/* 필수 동의 — 체크 전에는 조회 요청 버튼 비활성화 */}
-              <div className="mt-4 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3">
+              <div className="mt-6 border-t border-[#e2e8f0] pt-4">
                 <label htmlFor="hr-consent" className="flex cursor-pointer items-start gap-2">
                   <input
                     id="hr-consent"
@@ -226,13 +217,13 @@ export default function HealthInputPage(): JSX.Element {
                     checked={consent}
                     onChange={(e) => setConsent(e.target.checked)}
                     aria-describedby="hr-consent-detail"
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#0e1e3a]"
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[#2272eb]"
                   />
-                  <span className="text-[12px] font-bold leading-snug text-[#0f172a]">
+                  <span className="text-[15px] font-bold leading-snug text-[#0e1e3a]">
                     [필수] 개인정보(민감정보) 수집·이용 및 처리위탁에 동의합니다
                   </span>
                 </label>
-                <div id="hr-consent-detail" className="mt-2 space-y-1 border-t border-[#e2e8f0] pt-2 text-[10.5px] leading-relaxed text-[#475569]">
+                <div id="hr-consent-detail" className="mt-3 space-y-1.5 text-[13px] leading-relaxed text-[#475569]">
                   <p>· <b>수집·이용 목적</b>: 본인확인 및 건강보험(건강보험공단·심평원) 진료내역 조회, 담당 설계사에게 조회 결과 전달</p>
                   <p>· <b>수집 항목</b>: 성명, 주민등록번호(또는 생년월일), 휴대폰 간편인증 정보, 건강보험 진료내역(민감정보)</p>
                   <p>· <b>보유·이용 기간</b>: 수집·이용 목적 달성(상담 종료) 시까지 보유하며, 목적 달성 또는 동의 철회 시 지체 없이 파기합니다.</p>
@@ -242,21 +233,18 @@ export default function HealthInputPage(): JSX.Element {
                 </div>
               </div>
 
-              {error ? <div role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] font-medium text-rose-700">{error}</div> : null}
+              {error ? <div role="alert" className="mt-4 rounded-[10px] border border-[#fecdd3] bg-[#fff1f2] px-4 py-3 text-[15px] font-medium leading-relaxed text-[#be123c]">{error}</div> : null}
 
-              <button type="button" onClick={() => void start()} disabled={busy || !consent} className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#0e1e3a] to-[#1d2f57] px-4 py-3 text-[14px] font-bold text-white disabled:opacity-60">
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4 text-[#e6c877]" />} 본인확인 · 조회 시작
+              <button type="button" onClick={() => void start()} disabled={busy || !consent} className="mt-4 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[10px] bg-[#2272eb] px-4 py-3 text-[17px] font-bold text-white transition-colors hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#e2e8f0] disabled:text-[#475569] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b64da]">
+                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5" />} 본인확인 · 조회 시작
               </button>
 
-              <p className="mt-3 text-[10px] leading-relaxed text-[#94a3b8]">
+              <p className="mt-4 text-[13px] leading-relaxed text-[#475569]">
                 입력하신 번호는 본인확인(간편인증)에만 보안 연결로 사용되며, 서버·설계사 화면에 저장되지 않습니다. 본 조회는 위 필수 동의에 체크하신 경우에만 진행됩니다.
               </p>
             </>
           )}
         </div>
-
-        <div className="mt-3 text-center text-[10px] text-[#94a3b8]">문의: 담당 설계사 · {BRAND.name}</div>
-      </div>
-    </div>
+    </PublicPage>
   )
 }

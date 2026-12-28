@@ -1,6 +1,7 @@
 import { BRAND } from '@renderer/brand/brand'
+import PublicPage from '@renderer/components/public-page/PublicPage'
 import { useMemo, useState } from 'react'
-import { ShieldCheck, Check, PhoneCall, Sparkles } from 'lucide-react'
+import { ShieldCheck, CheckCircle2, PhoneCall } from 'lucide-react'
 import { getFunctionsBaseUrl, getSupabaseAnonKey } from '@renderer/services/commercial/supabaseClient'
 
 /**
@@ -65,52 +66,46 @@ export default function PublicApplyPage(): JSX.Element {
   }
 
   const input =
-    'w-full rounded-xl border border-slate-800 bg-white px-3.5 py-3 text-[15px] text-slate-100 placeholder:text-slate-500 focus:border-[#c6982f] focus:outline-none'
+    'min-h-[48px] w-full rounded-[10px] border border-[#cbd5e1] bg-white px-3 text-[16px] text-[#0e1e3a] placeholder:text-[#64748b] focus:border-[#2272eb] focus:outline-none'
 
   return (
-    <div className="min-h-screen w-full" style={{ background: 'linear-gradient(160deg, #0e1e3a 0%, #16294b 55%, #1d2f57 100%)' }}>
-      <div className="mx-auto flex min-h-screen max-w-md flex-col px-5 py-8">
-        {/* 브랜드 헤더 */}
-        <div className="text-center text-white">
-          <p className="text-[11px] font-bold tracking-[0.3em] text-[#e6c877]">{BRAND.name}</p>
-          <h1 className="mt-2 text-2xl font-black leading-snug">
-            무료 보험 보장분석
-            <br />
-            신청하기
-          </h1>
-          <p className="mt-2 text-[13px] text-white/60">
-            가입 권유 없이, 지금 보험이 잘 되어 있는지
-            <br />
-            전문가가 무료로 꼼꼼히 점검해 드립니다.
-          </p>
-          {fcName ? (
-            <span className="mt-3 inline-block rounded-full bg-[#c6982f] px-3 py-1 text-[12px] font-bold text-[#201603]">
-              담당 설계사 · {fcName}
-            </span>
-          ) : null}
-        </div>
-
-        {/* 카드 */}
-        <div className="mt-6 rounded-2xl bg-white p-5 shadow-2xl">
+    <PublicPage
+      largeTitle
+      title={
+        <>
+          무료 보험 보장분석
+          <br />
+          신청하기
+        </>
+      }
+      lead={
+        <>
+          가입 권유 없이, 지금 보험이 잘 되어 있는지
+          <br />
+          전문가가 무료로 꼼꼼히 점검해 드립니다.
+        </>
+      }
+      facts={fcName ? [<b key="fc" className="font-bold text-[#1b64da]">담당 설계사 · {fcName}</b>] : []}
+      footer={`${BRAND.name} — 고객의 보장을 먼저 생각합니다.`}
+    >
+        <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4">
           {state === 'done' ? (
             <div className="py-8 text-center">
-              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 ring-1 ring-emerald-200">
-                <Check className="h-7 w-7 text-emerald-600" />
-              </div>
-              <p className="text-base font-bold text-slate-100">신청 완료!</p>
-              <p className="mt-2 text-[13px] leading-relaxed text-slate-500">{doneMessage}</p>
-              <p className="mt-4 inline-flex items-center gap-1.5 text-[12px] text-slate-500">
-                <PhoneCall className="h-3.5 w-3.5" /> 영업일 기준 1일 내 연락드립니다.
+              <CheckCircle2 className="mx-auto mb-3 h-8 w-8 text-[#059669]" />
+              <p className="text-[17px] font-bold text-[#0e1e3a]">신청 완료!</p>
+              <p className="mt-2 text-[15px] leading-relaxed text-[#334155]">{doneMessage}</p>
+              <p className="mt-4 inline-flex items-center gap-1.5 text-[13px] text-[#475569]">
+                <PhoneCall className="h-4 w-4 shrink-0" /> 영업일 기준 1일 내 연락드립니다.
               </p>
             </div>
           ) : (
-            <div className="space-y-3.5">
+            <div className="space-y-4">
               <div>
-                <label htmlFor="apply-name" className="mb-1 block text-[12px] font-bold text-slate-300">성함 *</label>
+                <label htmlFor="apply-name" className="mb-2 block text-[15px] font-medium text-[#0e1e3a]">성함 *</label>
                 <input id="apply-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="홍길동" autoComplete="name" className={input} />
               </div>
               <div>
-                <label htmlFor="apply-phone" className="mb-1 block text-[12px] font-bold text-slate-300">휴대폰 번호 *</label>
+                <label htmlFor="apply-phone" className="mb-2 block text-[15px] font-medium text-[#0e1e3a]">휴대폰 번호 *</label>
                 <input
                   id="apply-phone"
                   value={phone}
@@ -121,11 +116,11 @@ export default function PublicApplyPage(): JSX.Element {
                   aria-describedby="apply-phone-hint"
                   className={input}
                 />
-                {phone.trim() && !phoneOk ? <p id="apply-phone-hint" className="mt-1 text-[11px] text-rose-500">010으로 시작하는 휴대폰 번호를 입력해 주세요.</p> : null}
+                {phone.trim() && !phoneOk ? <p id="apply-phone-hint" className="mt-2 text-[13px] text-[#be123c]">010으로 시작하는 휴대폰 번호를 입력해 주세요.</p> : null}
               </div>
               <div>
-                <span id="apply-interest-label" className="mb-1 block text-[12px] font-bold text-slate-300">무엇이 궁금하세요?</span>
-                <div role="group" aria-labelledby="apply-interest-label" className="flex flex-wrap gap-1.5">
+                <span id="apply-interest-label" className="mb-2 block text-[15px] font-medium text-[#0e1e3a]">무엇이 궁금하세요?</span>
+                <div role="group" aria-labelledby="apply-interest-label" className="grid grid-cols-2 gap-2">
                   {INTERESTS.map((it) => (
                     <button
                       key={it}
@@ -133,8 +128,8 @@ export default function PublicApplyPage(): JSX.Element {
                       onClick={() => setInterest(it)}
                       aria-pressed={interest === it}
                       className={[
-                        'rounded-full px-3 py-1.5 text-[12px] font-bold transition',
-                        interest === it ? 'bg-[#0e1e3a] text-[#e6c877]' : 'bg-slate-950 text-slate-400 ring-1 ring-slate-800'
+                        'min-h-[48px] rounded-[10px] border px-2 text-[15px] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b64da]',
+                        interest === it ? 'border-[#2272eb] bg-[#2272eb] font-bold text-white' : 'border-[#cbd5e1] bg-white font-medium text-[#0e1e3a] hover:bg-[#e8f3ff]'
                       ].join(' ')}
                     >
                       {it}
@@ -143,7 +138,7 @@ export default function PublicApplyPage(): JSX.Element {
                 </div>
               </div>
               <div>
-                <label htmlFor="apply-memo" className="mb-1 block text-[12px] font-bold text-slate-300">남기실 말씀 (선택)</label>
+                <label htmlFor="apply-memo" className="mb-2 block text-[15px] font-medium text-[#0e1e3a]">남기실 말씀 (선택)</label>
                 <input id="apply-memo" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="예: 저녁에 연락 부탁드려요" className={input} />
               </div>
 
@@ -153,7 +148,7 @@ export default function PublicApplyPage(): JSX.Element {
               </div>
 
               {/* 필수 동의 — 체크 전에는 신청 버튼 비활성화 */}
-              <div className="rounded-xl bg-slate-950 px-3 py-2.5">
+              <div className="border-t border-[#e2e8f0] pt-4">
                 <label htmlFor="apply-consent" className="flex cursor-pointer items-start gap-2">
                   <input
                     id="apply-consent"
@@ -162,13 +157,13 @@ export default function PublicApplyPage(): JSX.Element {
                     checked={consent}
                     onChange={(e) => setConsent(e.target.checked)}
                     aria-describedby="apply-consent-detail"
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#c6982f]"
+                    className="mt-0.5 h-5 w-5 shrink-0 accent-[#2272eb]"
                   />
-                  <span className="text-[11px] leading-relaxed text-slate-400">
-                    <b className="text-slate-200">[필수] 개인정보 수집·이용에 동의합니다</b>
+                  <span className="text-[15px] leading-snug">
+                    <b className="text-[#0e1e3a]">[필수] 개인정보 수집·이용에 동의합니다</b>
                   </span>
                 </label>
-                <div id="apply-consent-detail" className="mt-2 space-y-1 border-t border-slate-800 pt-2 text-[10.5px] leading-relaxed text-slate-400">
+                <div id="apply-consent-detail" className="mt-3 space-y-1.5 text-[13px] leading-relaxed text-[#475569]">
                   <p>· <b>수집·이용 목적</b>: 무료 보험 보장분석 상담 및 상담 연락</p>
                   <p>· <b>수집 항목</b>: 성함, 휴대폰 번호, 관심 분야, 남기실 말씀(선택)</p>
                   <p>· <b>보유·이용 기간</b>: 상담 목적 달성 시까지 보유하며, 상담 종료 또는 동의 철회 시 지체 없이 파기합니다.</p>
@@ -177,28 +172,23 @@ export default function PublicApplyPage(): JSX.Element {
                 </div>
               </div>
 
-              {error ? <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-center text-[12px] font-bold text-rose-600">{error}</p> : null}
+              {error ? <p role="alert" className="rounded-[10px] border border-[#fecdd3] bg-[#fff1f2] px-4 py-3 text-center text-[15px] font-medium leading-relaxed text-[#be123c]">{error}</p> : null}
 
               <button
                 type="button"
                 onClick={() => void submit()}
                 disabled={!canSubmit}
-                className="w-full rounded-xl bg-[#c6982f] px-4 py-3.5 text-[15px] font-black text-[#201603] transition hover:brightness-105 disabled:opacity-40"
+                className="min-h-[56px] w-full rounded-[10px] bg-[#2272eb] px-4 py-3 text-[17px] font-bold text-white transition-colors hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#e2e8f0] disabled:text-[#475569] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b64da]"
               >
                 {state === 'submitting' ? '접수 중…' : '무료 보장분석 신청하기'}
               </button>
 
-              <p className="flex items-center justify-center gap-1 text-center text-[11px] text-slate-500">
-                <ShieldCheck className="h-3.5 w-3.5" /> 신청 즉시 담당 설계사에게만 전달됩니다.
+              <p className="flex items-center justify-center gap-1.5 text-center text-[13px] text-[#475569]">
+                <ShieldCheck className="h-4 w-4 shrink-0" /> 신청 즉시 담당 설계사에게만 전달됩니다.
               </p>
             </div>
           )}
         </div>
-
-        <p className="mt-6 flex items-center justify-center gap-1 text-center text-[11px] text-white/40">
-          <Sparkles className="h-3 w-3" /> {BRAND.name} — 고객의 보장을 먼저 생각합니다.
-        </p>
-      </div>
-    </div>
+    </PublicPage>
   )
 }
