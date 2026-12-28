@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="google" content="notranslate" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0e1e3a" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="description" content="같은 보장, 같은 매출인데 남들보다 매달 더 내고 있다면 그건 그냥 손해입니다. 보험·세무·광고·AI 13문항, 1분 무료 점검." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="SJ INVEST · 지금 새고 있는 돈, 1분 무료 점검" />
@@ -14,18 +14,20 @@
     <title>SJ INVEST · 지금 새고 있는 돈, 1분 무료 점검</title>
     <style>
       :root {
+        /* 다른 고객 화면(components/public-page)과 같은 색. 채우는 파랑은 --blue, 글자로 쓰는 파랑은 더 진한 --blue-text */
+        --blue: #2272eb;
+        --blue-text: #1b64da;
         --navy: #0e1e3a;
-        --ink: #0f1c33;
-        --body: #33415c;
-        --muted: #56657f;
-        --line: #dfe5ee;
-        --line-strong: #b9c6da;
-        --bg: #f4f6fa;
+        --ink: #0e1e3a;
+        --body: #334155;
+        --muted: #475569;
+        --line: #e2e8f0;
+        --line-strong: #cbd5e1;
+        --bg: #f5f8fd;
         --white: #ffffff;
-        --tint: #f3f6fb;
+        --tint: #e8f3ff;
         --warn: #b42318;
         --warn-tint: #fdf4ee;
-        --gold-soft: #e4c58f;
         --r-card: 16px;
         --r-control: 10px;
         --ease: cubic-bezier(0.22, 0.8, 0.3, 1);
@@ -119,7 +121,7 @@
       }
 
       .brand-row .sj {
-        color: var(--navy);
+        color: var(--blue-text);
         font-weight: 700;
       }
 
@@ -135,7 +137,7 @@
 
       .progress-text {
         font-weight: 700;
-        color: var(--navy);
+        color: var(--blue-text);
         white-space: nowrap;
       }
 
@@ -149,7 +151,7 @@
 
       .progress-fill {
         height: 100%;
-        background: var(--navy);
+        background: var(--blue);
         transform: scaleX(0);
         transform-origin: left;
         transition: transform 0.32s var(--ease);
@@ -162,8 +164,9 @@
 
       /* ── 히어로 ─────────────────────────────────────────────── */
       .hero {
-        background: var(--navy);
-        color: #fff;
+        background: var(--white);
+        color: var(--navy);
+        border-bottom: 1px solid var(--line);
         padding: 32px 20px;
       }
 
@@ -171,11 +174,11 @@
         margin: 0;
         font-size: 17px;
         line-height: 1.6;
-        color: #d9e3f4;
+        color: var(--body);
       }
 
       .hero-hook b {
-        color: var(--gold-soft);
+        color: var(--blue-text);
         font-weight: 700;
       }
 
@@ -194,13 +197,13 @@
         margin-top: 16px;
         font-size: 15px;
         line-height: 20px;
-        color: #d9e3f4;
+        color: var(--muted);
       }
 
       .hero-meta span + span {
         margin-left: 12px;
         padding-left: 12px;
-        border-left: 1px solid rgba(255, 255, 255, 0.28);
+        border-left: 1px solid var(--line-strong);
       }
 
       /* ── 본문 ──────────────────────────────────────────────── */
@@ -273,9 +276,8 @@
         transition: color 0.16s var(--ease);
       }
 
-      .q.answered .q-num,
-      .sum-num {
-        color: var(--navy);
+      .q.answered .q-num {
+        color: var(--blue-text);
       }
 
       .q-text {
@@ -321,8 +323,8 @@
       }
 
       .choice[aria-pressed="true"] {
-        background: var(--navy);
-        border-color: var(--navy);
+        background: var(--blue);
+        border-color: var(--blue);
         color: #fff;
         font-weight: 700;
       }
@@ -330,7 +332,7 @@
       .choice:focus-visible,
       .cta:focus-visible,
       .q-input:focus-visible {
-        outline: 2px solid #3b6fc4;
+        outline: 2px solid var(--blue-text);
         outline-offset: 2px;
       }
 
@@ -386,7 +388,7 @@
       }
 
       .q-input::placeholder {
-        color: #66758f;
+        color: #64748b;
         font-weight: 400;
       }
 
@@ -395,7 +397,7 @@
         margin-top: 12px;
         padding: 16px;
         border-radius: var(--r-control);
-        background: var(--tint);
+        background: var(--bg);
       }
 
       .portfolio.fb-warn {
@@ -418,7 +420,7 @@
         font-size: 17px;
         line-height: 24px;
         font-weight: 700;
-        color: var(--navy);
+        color: var(--blue-text);
       }
 
       .fb-head .icon {
@@ -491,7 +493,7 @@
       }
 
       .cmp-head .cmp-b {
-        color: var(--navy);
+        color: var(--blue-text);
       }
 
       /* ── 요약 + 신청 ───────────────────────────────────────── */
@@ -552,7 +554,7 @@
       .sum-answer {
         flex: none;
         font-weight: 700;
-        color: var(--navy);
+        color: var(--blue-text);
         white-space: nowrap;
       }
 
@@ -601,12 +603,12 @@
         font-size: 17px;
         font-weight: 700;
         color: #fff;
-        background: var(--navy);
-        border-color: var(--navy);
+        background: var(--blue);
+        border-color: var(--blue);
       }
 
       .cta.primary:hover {
-        background: #16294d;
+        background: var(--blue-text);
       }
 
       .cta-row {
@@ -635,7 +637,7 @@
       }
 
       .cta.copied {
-        border-color: var(--navy);
+        border-color: var(--blue);
         background: var(--tint);
       }
 
