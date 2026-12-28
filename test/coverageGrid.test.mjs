@@ -813,3 +813,83 @@ test('KB 보장분석 — 묶음 이름과 세부 담보를 두 번 더하지 �
   assert.equal(byLabel(one, '일반/재해').before, 10000)
   assert.equal(byLabel(one, '상해3%후유장해').before, 10000)
 })
+
+test('상세 팝업 회사별 — 칸 값에 합쳐진 원본 특약 이름·개별 금액을 원문 그대로 보존한다', () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt, '현대해상'), docId })
+  const c = {
+    ...cmp,
+    beforePremium: 150000,
+    beforeDocs: [
+      { id: 'b1', label: '현대해상', insurer: '현대해상', product: null, premium: 100000 },
+      { id: 'b2', label: '현대해상', insurer: '현대해상', product: null, premium: 50000 }
+    ],
+    rows: [
+      { category: '뇌혈관진단', before: [d('뇌혈관질환진단담보', 2000, 'b1'), d('(갱신)뇌혈관질환진단비', 4000, 'b2')], plans: [[cell('뇌혈관질환진단비', 5000)], []] }
+    ]
+  }
+  const grid = g.applyEdits(g.buildGrid(c), g.EMPTY_EDITS)
+  const row = byLabel(grid, '뇌혈관 진단')
+  assert.deepEqual(row.beforeBy, [2000, 4000])
+  assert.deepEqual(row.beforeItems[0].map((i) => [i.label, i.amountManwon]), [['뇌혈관질환진단담보', 2000]])
+  assert.deepEqual(row.beforeItems[1].map((i) => [i.label, i.amountManwon]), [['(갱신)뇌혈관질환진단비', 4000]])
+  assert.deepEqual(row.planItems[0].map((i) => [i.label, i.amountManwon]), [['뇌혈관질환진단비', 5000]])
+  // 팝업 '회사별' 줄 — 합산 금액 + 원문 특약 이름·개별 금액
+  const companies = g.explainCompaniesFor(row, grid.beforePlans, grid.plans)
+  assert.deepEqual(companies.map((x) => [x.name, x.side, x.value]), [
+    ['현대해상', 'before', '2,000만원'],
+    ['현대해상', 'before', '4,000만원'],
+    ['DB손해보험', 'after', '5,000만원']
+  ])
+  assert.deepEqual(companies[0].items, [{ label: '뇌혈관질환진단담보', amount: '2,000만원' }])
+  assert.deepEqual(companies[1].items, [{ label: '(갱신)뇌혈관질환진단비', amount: '4,000만원' }])
+  assert.deepEqual(companies[2].items, [{ label: '뇌혈관질환진단비', amount: '5,000만원' }])
+})
+
+test('한 칸에 같은 줄로 묶인 특약이 2개 이상이면 전부 원문 그대로 — 합산 금액은 그대로', () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt, '삼성생명'), docId })
+  const c = {
+    ...cmp,
+    beforeDocs: [{ id: 'b1', label: '삼성생명', insurer: '삼성생명', product: null, premium: 100000 }],
+    rows: [
+      {
+        category: '암진단',
+        before: [d('일반암 진단비', 1000, 'b1'), d('일반암진단비', 2000, 'b1')],
+        plans: [[cell('일반암진단비(유사암제외)', 3000), cell('일반암진단비(갱신형)', 2000)], []]
+      }
+    ]
+  }
+  const grid = g.applyEdits(g.buildGrid(c), g.EMPTY_EDITS)
+  const row = byLabel(grid, '일반암')
+  assert.equal(row.beforeBy[0], 3000, '합산 규칙은 그대로')
+  assert.equal(row.plans[0], 5000, '합산 규칙은 그대로')
+  assert.deepEqual(row.beforeItems[0].map((i) => [i.label, i.amountManwon]), [['일반암 진단비', 1000], ['일반암진단비', 2000]])
+  assert.deepEqual(row.planItems[0].map((i) => [i.label, i.amountManwon]), [['일반암진단비(유사암제외)', 3000], ['일반암진단비(갱신형)', 2000]])
+  const [company] = g.explainCompaniesFor({ ...row, beforeBy: [null, null], plans: [5000, null] }, [{ id: 'b1', label: '삼성생명', kind: '생명', product: '', premium: 100000 }], [{ id: 'p1', label: 'DB손해보험', kind: '손해', product: '', premium: 0 }])
+  assert.deepEqual(company.items, [
+    { label: '일반암진단비(유사암제외)', amount: '3,000만원' },
+    { label: '일반암진단비(갱신형)', amount: '2,000만원' }
+  ])
+})
+
+test('고친 칸은 원본 특약 목록을 비우고, 유지 칸은 기존 증권 원본 특약(롤업 포함)을 그대로 가져온다', () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt, docId === 'b1' ? '삼성생명' : '현대해상'), docId })
+  const c = {
+    ...cmp,
+    beforePremium: 150000,
+    beforeDocs: [
+      { id: 'b1', label: '삼성생명', insurer: '삼성생명', product: null, premium: 100000 },
+      { id: 'b2', label: '현대해상', insurer: '현대해상', product: null, premium: 50000 }
+    ],
+    rows: [{ category: '뇌혈관진단', before: [d('뇌혈관질환진단비', 1000, 'b1'), d('뇌졸중진단비', 1000, 'b2')], plans: [[cell('뇌혈관질환진단비', 1000), cell('뇌졸중진단비', 1000)], []] }]
+  }
+  const grid = g.buildGrid(c)
+  const out = g.applyEdits(grid, { ...g.EMPTY_EDITS, beforeStatus: { b1: 'keep', b2: 'keep' } })
+  const bleed = byLabel(out, '뇌출혈진단비')
+  assert.deepEqual(bleed.planItems.slice(2).map((l) => l.map((i) => i.label)), [['뇌혈관질환진단비'], ['뇌졸중진단비']], '유지 칸: 이후 규칙 롤업 원본까지 그대로')
+  const out2 = g.applyEdits(grid, { ...g.EMPTY_EDITS, cells: { 'brain|b1': 1500 }, extraPlans: [{ id: 'x1', label: '메리츠', kind: '손해' }] })
+  const brain = byLabel(out2, '뇌혈관 진단')
+  assert.deepEqual(brain.beforeItems[0], [], '손으로 고친 칸')
+  assert.deepEqual(brain.beforeItems[1], [])
+  assert.deepEqual(byLabel(out2, '뇌졸중 진단').beforeItems[1].map((i) => i.label), ['뇌졸중진단비'])
+  assert.deepEqual(brain.planItems[2], [], '직접 넣은 증권 칸은 원본 특약 없음')
+})
