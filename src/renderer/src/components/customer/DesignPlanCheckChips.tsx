@@ -29,21 +29,21 @@ export default function DesignPlanCheckChips({
               data-testid={`${testIdPrefix}-chip-${p.code}`}
               onClick={() => onChange(toggleDesignPlan(value, p.code))}
               className={[
-                'inline-flex items-center gap-1 rounded-full border px-3.5 py-1.5 text-[12.5px] font-bold transition',
+                'inline-flex items-center gap-1 rounded-full border px-4 py-2 text-[15px] font-medium transition',
                 on
-                  ? 'border-[#1d6fe2] bg-[#1d6fe2] text-white shadow-[0_2px_8px_rgba(29,111,226,0.25)]'
-                  : 'border-[#cbd5e1] bg-white text-[#475569] hover:border-[#93c5fd] hover:bg-[#f8fbff]'
+                  ? 'border-[#2272eb] bg-[#2272eb] text-white'
+                  : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#2272eb]'
               ].join(' ')}
             >
               {on ? <Check className="h-3.5 w-3.5" /> : null}
               {p.label}
-              {on ? <span className="ml-0.5 rounded bg-white/20 px-1 text-[10px] font-semibold">{p.code}</span> : null}
+              {on ? <span className="ml-0.5 text-[13px] font-medium">{p.code}</span> : null}
             </button>
           )
         })}
       </div>
-      <p className="mt-1.5 flex items-start gap-1 text-[11.5px] leading-4 text-[#64748b]">
-        <ClipboardList className="mt-0.5 h-3 w-3 shrink-0 text-[#1d6fe2]" />
+      <p className="mt-2.5 flex items-start gap-1.5 text-[13px] leading-5 text-[#475569]">
+        <ClipboardList className="mt-0.5 h-4 w-4 shrink-0 text-[#64748b]" />
         <span>
           체크한 플랜만 AI 설계매니저가 설계합니다{value.length > 0 ? ` (${value.map(designPlanLabel).join(' · ')})` : ''}. 나중에
           수정에서 바꿀 수 있어요.

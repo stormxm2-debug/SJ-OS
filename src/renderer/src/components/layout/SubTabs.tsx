@@ -26,7 +26,7 @@ export default function SubTabs({ canOpen }: { canOpen?: (name: ViewName) => boo
               aria-current={active ? 'page' : undefined}
               className={[
                 '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-[13px] font-bold transition',
-                active ? 'border-[#c6982f] text-[#0e1e3a]' : 'border-transparent text-[#64748b] hover:text-[#0e1e3a]'
+                active ? 'border-[#2272eb] text-[#0e1e3a]' : 'border-transparent text-[#475569] hover:text-[#0e1e3a]'
               ].join(' ')}
             >
               {m.label}

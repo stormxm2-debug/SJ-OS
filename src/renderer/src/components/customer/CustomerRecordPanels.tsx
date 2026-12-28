@@ -20,7 +20,7 @@ function fmtDate(iso?: string | null): string {
 }
 
 function Empty({ text }: { text: string }): JSX.Element {
-  return <p className="rounded-xl border border-dashed border-slate-800 bg-slate-950 px-3 py-6 text-center text-[12px] text-slate-500">{text}</p>
+  return <p className="rounded-xl bg-[#f5f8fd] px-3 py-6 text-center text-[15px] text-[#475569]">{text}</p>
 }
 
 function GoButton({ label, onClick }: { label: string; onClick: () => void }): JSX.Element {
@@ -28,7 +28,7 @@ function GoButton({ label, onClick }: { label: string; onClick: () => void }): J
     <button
       type="button"
       onClick={onClick}
-      className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl border border-slate-800 px-3 py-2 text-[12px] font-bold text-[#b0821f] hover:bg-slate-950"
+      className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-xl bg-[#e8f3ff] px-3 py-3 text-[15px] font-bold text-[#1b64da] transition hover:bg-[#d6e9ff]"
     >
       {label} <ExternalLink className="h-3.5 w-3.5" />
     </button>
@@ -42,17 +42,17 @@ export function ConsultationPanel({ items, onGo }: { items: ConsultationWithCust
         <Empty text="상담기록이 없습니다." />
       ) : (
         items.map((c) => (
-          <div key={c.id} className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <MessageSquareText className="h-3.5 w-3.5 text-[#b0821f]" />
-              <span className="font-bold text-slate-100">{CONSULTATION_TYPE_LABEL[c.consultationType] ?? c.consultationType}</span>
-              {c.channel ? <span className="text-slate-500">· {CONSULTATION_CHANNEL_LABEL[c.channel]}</span> : null}
-              <span className="text-slate-500">· {CONSULTATION_STATUS_LABEL[c.status] ?? c.status}</span>
-              <span className="ml-auto text-slate-500">{fmtDate(c.scheduledAt ?? c.completedAt ?? c.createdAt)}</span>
+          <div key={c.id} className="rounded-xl bg-[#f5f8fd] px-3.5 py-3">
+            <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
+              <MessageSquareText className="h-3.5 w-3.5 text-[#64748b]" />
+              <span className="font-bold text-[#0e1e3a]">{CONSULTATION_TYPE_LABEL[c.consultationType] ?? c.consultationType}</span>
+              {c.channel ? <span className="text-[#475569]">· {CONSULTATION_CHANNEL_LABEL[c.channel]}</span> : null}
+              <span className="text-[#475569]">· {CONSULTATION_STATUS_LABEL[c.status] ?? c.status}</span>
+              <span className="ml-auto text-[#475569]">{fmtDate(c.scheduledAt ?? c.completedAt ?? c.createdAt)}</span>
             </div>
-            {c.summary ? <p className="mt-1 whitespace-pre-wrap text-[12px] leading-5 text-slate-300">{c.summary}</p> : null}
-            {c.nextAction ? <p className="mt-1 text-[11px] font-semibold text-[#b0821f]">다음: {c.nextAction}</p> : null}
-            {c.staffName ? <p className="mt-0.5 text-[10px] text-slate-500">{c.staffName}</p> : null}
+            {c.summary ? <p className="mt-1.5 whitespace-pre-wrap text-[15px] leading-6 text-[#334155]">{c.summary}</p> : null}
+            {c.nextAction ? <p className="mt-1 text-[13px] font-bold text-[#92400e]">다음: {c.nextAction}</p> : null}
+            {c.staffName ? <p className="mt-0.5 text-[13px] text-[#475569]">{c.staffName}</p> : null}
           </div>
         ))
       )}
@@ -75,13 +75,13 @@ export function HealthPanel({ items, onGo }: { items: CustomerHealthItem[]; onGo
         <Empty text="건강기록 조회·올린 자료가 없습니다." />
       ) : (
         items.map((h) => (
-          <div key={h.id} className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2.5">
-            <div className="flex items-center gap-1.5 text-[12px]">
-              <HeartPulse className="h-3.5 w-3.5 shrink-0 text-[#b0821f]" />
-              <span className="min-w-0 flex-1 truncate font-bold text-slate-100">{h.title}</span>
-              <span className="shrink-0 text-[11px] text-slate-500">{fmtDate(h.createdAt)}</span>
+          <div key={h.id} className="rounded-xl bg-[#f5f8fd] px-3.5 py-3">
+            <div className="flex items-center gap-1.5 text-[15px]">
+              <HeartPulse className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
+              <span className="min-w-0 flex-1 truncate font-bold text-[#0e1e3a]">{h.title}</span>
+              <span className="shrink-0 text-[13px] text-[#475569]">{fmtDate(h.createdAt)}</span>
             </div>
-            <div className="mt-0.5 text-[11px] text-slate-500">
+            <div className="mt-0.5 text-[13px] text-[#475569]">
               {h.status}
               {h.memo ? ` · ${h.memo}` : ''}
             </div>
@@ -89,7 +89,7 @@ export function HealthPanel({ items, onGo }: { items: CustomerHealthItem[]; onGo
               <button
                 type="button"
                 onClick={() => void openFiles(h)}
-                className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:bg-white"
+                className="mt-1.5 inline-flex items-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[13px] font-medium text-[#334155]"
               >
                 <FileText className="h-3.5 w-3.5" /> 파일 {h.files.length}개 열기
               </button>

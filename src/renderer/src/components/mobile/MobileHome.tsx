@@ -49,9 +49,9 @@ export default function MobileHome(): JSX.Element {
 
       {/* 즐겨찾기 — 전체 메뉴에서 ⭐한 항목이 여기 나타난다 */}
       {favItems.length > 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-white p-3">
-          <div className="mb-2 flex items-center gap-1 text-[11px] font-bold text-slate-500">
-            <Star className="h-3.5 w-3.5 fill-[#e6c877] text-[#c6982f]" /> 즐겨찾기
+        <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-4 text-[#0e1e3a]">
+          <div className="mb-2.5 flex items-center gap-1.5 px-1 text-[13px] font-bold text-[#475569]">
+            <Star className="h-4 w-4 fill-[#e6c877] text-[#c6982f]" /> 즐겨찾기
           </div>
           <div className="grid grid-cols-4 gap-2">
             {favItems.map((item) => {
@@ -70,17 +70,17 @@ export default function MobileHome(): JSX.Element {
                       if (target) navigate(target)
                     }
                   }}
-                  className="flex flex-col items-center gap-1 rounded-2xl border border-slate-800 bg-slate-950 py-3 text-slate-300 transition active:bg-white"
+                  className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl bg-[#f5f8fd] px-1 py-3 text-[#334155] transition active:bg-[#e8f3ff]"
                 >
-                  <Icon className="h-5 w-5 text-indigo-500" />
-                  <span className="w-full truncate px-1 text-center text-[10px] font-medium">{item.label}</span>
+                  <Icon className="h-5 w-5 shrink-0 text-[#2272eb]" />
+                  <span className="line-clamp-3 w-full break-keep text-center text-[13px] font-medium leading-[1.35]">{item.label}</span>
                 </button>
               )
             })}
           </div>
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-slate-700 bg-white/50 px-3 py-2.5 text-center text-[11px] text-slate-500">
+        <div className="break-keep rounded-[22px] border border-dashed border-[#cbd5e1] px-4 py-3 text-center text-[13px] text-[#475569]">
           더보기(전체 메뉴)에서 <Star className="inline h-3 w-3 fill-[#e6c877] text-[#c6982f]" />를 누르면 즐겨찾기가 여기에 생겨요
         </div>
       )}

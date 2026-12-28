@@ -89,7 +89,7 @@ function SegmentedDigits({
     <span className="inline-flex items-center gap-1" role="group" aria-label={ariaLabel}>
       {specs.map((s, i) => (
         <span key={i} className="inline-flex items-center gap-1">
-          {i > 0 ? <span className="text-slate-500">-</span> : null}
+          {i > 0 ? <span className="text-[#475569]">-</span> : null}
           <input
             ref={(el) => {
               refs.current[i] = el
@@ -105,8 +105,8 @@ function SegmentedDigits({
             aria-label={`${ariaLabel} ${i + 1}번째 칸`}
             className={[
               s.widthClass,
-              'rounded-xl border border-slate-800 bg-white text-center tracking-wider text-slate-100 focus:border-indigo-400 focus:outline-none',
-              compact ? 'px-1 py-1.5 text-[12px]' : 'px-1 py-2.5 text-sm'
+              'rounded-xl border border-[#cbd5e1] bg-white text-center text-[16px] tabular-nums tracking-wide text-[#0e1e3a] placeholder:text-[#64748b] focus:border-[#2272eb] focus:outline-none',
+              compact ? 'px-1 py-2' : 'px-1 py-2.5'
             ].join(' ')}
           />
         </span>

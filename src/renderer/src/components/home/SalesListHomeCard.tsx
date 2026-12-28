@@ -51,12 +51,12 @@ export default function SalesListHomeCard(): JSX.Element | null {
       onClick={() => navigate({ name: 'sales-recruiting' })}
       className="flex w-full items-center gap-3 rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-left text-[#0e1e3a] transition hover:border-[#2272eb] active:scale-[.99]"
     >
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0e1e3a] text-[#e6c877]">
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#e8f3ff] text-[#2272eb]">
         <ListChecks className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-bold text-[#0e1e3a]">영업·리쿠르팅 리스트</span>
-        <span className="block truncate text-[13px] text-[#64748b]">{sub}</span>
+        <span className="block truncate text-[13px] text-[#475569]">{sub}</span>
       </span>
       <ChevronRight className="h-5 w-5 shrink-0 text-[#94a3b8]" />
     </button>

@@ -57,18 +57,18 @@ export default function CustomerUnderwritingHint({ medicalHistory }: { medicalHi
   if (matched.length === 0 && exceptionTerms.length === 0) return null
 
   return (
-    <div className="mb-3 rounded-xl border border-[#e6c877] bg-[#fdf7ea] p-3">
+    <div className="mb-5 rounded-xl bg-[#f5f8fd] p-4 text-[#0e1e3a]">
       {matched.length > 0 ? (
         <>
           <div className="flex flex-wrap items-center gap-1.5">
-            <Stethoscope className="h-4 w-4 shrink-0 text-[#c6982f]" />
-            <span className="text-[12px] font-bold text-slate-100">인수 가이드 매칭</span>
+            <Stethoscope className="h-4 w-4 shrink-0 text-[#64748b]" />
+            <span className="text-[15px] font-bold text-[#0e1e3a]">인수 가이드 매칭</span>
             {matched.map((d) => (
               <button
                 key={d.id}
                 type="button"
                 onClick={() => navigate({ name: 'underwriting', q: d.name })}
-                className="inline-flex items-center gap-0.5 rounded-full border border-[#c6982f] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#8a6a1f]"
+                className="inline-flex items-center gap-0.5 rounded-full border border-[#cbd5e1] bg-white px-3 py-1 text-[13px] font-medium text-[#334155]"
               >
                 {d.name}
                 <ChevronRight className="h-3 w-3" />
@@ -80,16 +80,16 @@ export default function CustomerUnderwritingHint({ medicalHistory }: { medicalHi
             {UNDERWRITING_INSURERS.map((insurer) => {
               const s = summary[insurer]?.status ?? 'unknown'
               return (
-                <div key={insurer} className="flex items-center justify-between gap-1 rounded-lg border border-slate-800 bg-white px-2 py-1.5">
-                  <span className="truncate text-[10px] font-medium text-slate-300">{insurer}</span>
-                  <span className={['shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold', CHIP[s]].join(' ')}>
+                <div key={insurer} className="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-white px-2.5 py-2">
+                  <span className="text-[13px] text-[#334155]">{insurer}</span>
+                  <span className={['shrink-0 rounded-full px-2 py-0.5 text-[13px] font-medium', CHIP[s]].join(' ')}>
                     {UNDERWRITING_STATUS_LABEL[s]}
                   </span>
                 </div>
               )
             })}
           </div>
-          <p className="mt-1.5 text-[10px] leading-4 text-slate-500">
+          <p className="mt-2 text-[13px] leading-5 text-[#475569]">
             매칭된 병력 중 가장 제한적인 기준으로 요약했습니다 · 질병 칩을 누르면 상세 기준으로 이동합니다
           </p>
         </>
@@ -97,18 +97,18 @@ export default function CustomerUnderwritingHint({ medicalHistory }: { medicalHi
 
       {/* 유병자 예외질환 매칭 → 간편심사 가능 상품 검색으로 연결 */}
       {exceptionTerms.length > 0 ? (
-        <div className={['flex flex-wrap items-center gap-1.5', matched.length > 0 ? 'mt-2 border-t border-[#e6c877]/50 pt-2' : ''].join(' ')}>
-          <HeartPulse className="h-4 w-4 shrink-0 text-[#c6982f]" />
-          <span className="text-[12px] font-bold text-slate-100">유병자 예외질환 매칭</span>
+        <div className={['flex flex-wrap items-center gap-1.5', matched.length > 0 ? 'mt-3 border-t border-[#e2e8f0] pt-2' : ''].join(' ')}>
+          <HeartPulse className="h-4 w-4 shrink-0 text-[#64748b]" />
+          <span className="text-[15px] font-bold text-[#0e1e3a]">유병자 예외질환 매칭</span>
           {exceptionTerms.map((t) => (
-            <span key={t} className="rounded-full border border-[#c6982f] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#8a6a1f]">
+            <span key={t} className="rounded-full border border-[#cbd5e1] bg-white px-3 py-1 text-[13px] font-medium text-[#334155]">
               {t}
             </span>
           ))}
           <button
             type="button"
             onClick={() => navigate({ name: 'disease-exceptions', q: exceptionTerms.join('&') })}
-            className="inline-flex items-center gap-0.5 rounded-full bg-[#c6982f] px-2.5 py-0.5 text-[10px] font-bold text-white transition hover:brightness-110"
+            className="inline-flex items-center gap-0.5 px-3.5 py-2 text-[13px] rounded-xl bg-[#2272eb] font-bold text-white transition hover:bg-[#1b64da]"
           >
             가능 상품 보기
             <ChevronRight className="h-3 w-3" />

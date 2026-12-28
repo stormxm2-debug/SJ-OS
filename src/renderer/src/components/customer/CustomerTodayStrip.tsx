@@ -19,29 +19,29 @@ export default function CustomerTodayStrip({
   const soon = useMemo(() => upcomingBirthdays(toBirthdays(customers), 7), [customers])
 
   return (
-    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-2xl border border-[#e8dcc0] bg-[#fdf9f0] px-3 py-2.5">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-3 text-[#0e1e3a] sm:px-5">
       <div className="flex min-w-0 flex-1 basis-[220px] flex-wrap items-center gap-1.5">
-        <span className="inline-flex items-center gap-1 text-[12px] font-extrabold text-[#8a6a1e]">
-          <Cake className="h-3.5 w-3.5" /> 7일 안 생일 {soon.length}명
+        <span className="inline-flex items-center mr-1 gap-1.5 text-[15px] font-bold text-[#0e1e3a]">
+          <Cake className="h-4 w-4 text-[#64748b]" /> 7일 안 생일 {soon.length}명
         </span>
         {soon.slice(0, 8).map((b) => (
           <button
             key={b.customer.id}
             type="button"
             onClick={() => onOpen(b.customer)}
-            className="max-w-full truncate rounded-full border border-[#e8dcc0] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0e1e3a] hover:border-[#c6982f]"
+            className="max-w-full truncate rounded-full bg-[#f1f5f9] px-3 py-1.5 text-[13px] font-medium text-[#0e1e3a] hover:bg-[#e8f3ff]"
           >
-            {b.customer.name} <span className="text-[#b0821f]">{b.dDay === 0 ? '오늘' : `D-${b.dDay}`}</span>
+            {b.customer.name} <span className="font-bold text-[#1b64da]">{b.dDay === 0 ? '오늘' : `D-${b.dDay}`}</span>
           </button>
         ))}
-        {soon.length > 8 ? <span className="text-[11px] text-[#8a6a1e]">외 {soon.length - 8}명</span> : null}
+        {soon.length > 8 ? <span className="text-[13px] text-[#475569]">외 {soon.length - 8}명</span> : null}
       </div>
       <button
         type="button"
         onClick={() => navigate({ name: 'today-contacts' })}
-        className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#0e1e3a] px-3 py-1.5 text-[12px] font-bold text-white hover:brightness-125"
+        className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap w-full justify-center rounded-xl bg-[#e8f3ff] px-4 py-2.5 text-[15px] font-bold text-[#1b64da] transition hover:bg-[#d6e9ff] sm:w-auto"
       >
-        <PhoneCall className="h-3.5 w-3.5" /> 오늘 연락할 고객 <ChevronRight className="h-3.5 w-3.5" />
+        <PhoneCall className="h-4 w-4" /> 오늘 연락할 고객 <ChevronRight className="h-4 w-4" />
       </button>
     </div>
   )
