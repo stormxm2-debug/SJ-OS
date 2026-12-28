@@ -1,4 +1,5 @@
 import { BRAND } from '@renderer/brand/brand'
+import PublicPage from '@renderer/components/public-page/PublicPage'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle,
@@ -8,7 +9,6 @@ import {
   Loader2,
   MessageCircle,
   RefreshCw,
-  ShieldCheck,
   Smartphone
 } from 'lucide-react'
 import {
@@ -517,46 +517,25 @@ export default function HiraAuthPage(): JSX.Element {
   const captchaSrc = safeCaptchaImage(captchaImage)
 
   return (
-    <div className="min-h-screen bg-[#f5f8fd] px-4 pt-6 pb-24 text-[#0e1e3a]" style={{ colorScheme: 'light' }}>
-      <div className="mx-auto max-w-md">
-        {/* 헤더 */}
-        <header className="mb-3 rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-4 text-[#0e1e3a]">
-          <div className="flex items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#e8f3ff]">
-              <ShieldCheck className="h-6 w-6 text-[#2272eb]" />
-            </span>
-            <div className="min-w-0">
-              <h1 className="text-[18px] font-extrabold leading-tight text-[#0e1e3a]">심평원 진료내역 1번 인증</h1>
-              <p className="mt-0.5 text-[12px] text-[#64748b]">{BRAND.name} · 담당 설계사에게 안전하게 전달됩니다</p>
-            </div>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">비용 0원</span>
-            <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">30초</span>
-            <span className="rounded-full bg-[#d1fae5] px-2.5 py-1 text-[11.5px] font-bold text-[#065f46]">담당 설계사만 열람</span>
-          </div>
-        </header>
-
+    <PublicPage title="심평원 진료내역 1번 인증" lead="담당 설계사에게 안전하게 전달됩니다" facts={['비용 0원', '30초', '담당 설계사만 열람']} mainClassName="pb-24">
         {phase === 'loading' ? (
-          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-8 text-center">
-            <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#2272eb]" />
-            <p className="mt-2 text-[13px] text-[#64748b]">링크를 확인하고 있습니다…</p>
+          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-8 text-center">
+            <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#0e1e3a]" />
+            <p className="mt-2 text-[15px] text-[#475569]">링크를 확인하고 있습니다…</p>
           </div>
         ) : null}
 
         {phase === 'invalid' ? (
-          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-6 text-center">
-            <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#fef3c7]">
-              <AlertTriangle className="h-7 w-7 text-[#b45309]" />
-            </span>
-            <h2 className="text-[16px] font-extrabold text-[#0e1e3a]">링크가 유효하지 않거나 만료되었습니다</h2>
-            <p role="alert" className="mt-1.5 text-[12.5px] leading-relaxed text-[#64748b]">
+          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-6 text-center">
+            <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-[#b45309]" />
+            <h2 className="text-[17px] font-bold text-[#0e1e3a]">링크가 유효하지 않거나 만료되었습니다</h2>
+            <p role="alert" className="mt-1.5 text-[15px] leading-relaxed text-[#475569]">
               {loadError ?? '담당 설계사에게 새 링크를 요청해 주세요.'}
             </p>
             <button
               type="button"
               onClick={() => void load()}
-              className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#cfe3ff] bg-white px-5 text-[13px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
+              className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-[10px] border border-[#cbd5e1] bg-white px-5 text-[15px] font-bold text-[#0e1e3a] hover:bg-[#e8f3ff]"
             >
               다시 확인
             </button>
@@ -564,24 +543,20 @@ export default function HiraAuthPage(): JSX.Element {
         ) : null}
 
         {phase === 'used' ? (
-          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-6 text-center">
-            <span className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[#d1fae5]">
-              <CheckCircle2 className="h-8 w-8 text-[#059669]" />
-            </span>
-            <h2 className="text-[17px] font-extrabold text-[#0e1e3a]">이미 진료내역을 가져왔습니다</h2>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-[#64748b]">
+          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-6 text-center">
+            <CheckCircle2 className="mx-auto mb-3 h-8 w-8 text-[#059669]" />
+            <h2 className="text-[17px] font-bold text-[#0e1e3a]">이미 진료내역을 가져왔습니다</h2>
+            <p className="mt-1.5 text-[15px] leading-relaxed text-[#475569]">
               {customerName ? `${customerName}님, ` : ''}이 링크로 진료내역이 이미 담당 설계사에게 전달되었습니다. 다시 필요하시면 담당 설계사에게 새 링크를 요청해 주세요.
             </p>
           </div>
         ) : null}
 
         {phase === 'done' ? (
-          <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-6 text-center">
-            <span className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-[#d1fae5]">
-              <CheckCircle2 className="h-9 w-9 text-[#059669]" />
-            </span>
-            <h2 className="text-[18px] font-extrabold text-[#0e1e3a]">진료내역을 담당 설계사에게 전달했습니다</h2>
-            <p className="mt-2 text-[13px] leading-relaxed text-[#475569]">
+          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-6 text-center">
+            <CheckCircle2 className="mx-auto mb-3 h-8 w-8 text-[#059669]" />
+            <h2 className="text-[20px] font-bold text-[#0e1e3a]">진료내역을 담당 설계사에게 전달했습니다</h2>
+            <p className="mt-2 text-[15px] leading-relaxed text-[#475569]">
               {customerName ? `${customerName}님, ` : ''}
               {result && result.count > 0 ? (
                 <>
@@ -605,28 +580,28 @@ export default function HiraAuthPage(): JSX.Element {
 
         {phase === 'form' ? (
           <div className="space-y-3">
-            <p className="rounded-2xl border border-[#cfe3ff] bg-[#e8f3ff] px-3.5 py-2.5 text-[13px] font-semibold leading-relaxed text-[#0e1e3a]">
+            <p className="px-1 text-[15px] leading-relaxed">
               {customerName ? <b>{customerName}님, </b> : null}심평원 진료내역을 <b>1번 인증</b>으로 가져옵니다.{' '}
-              <span className="font-normal text-[#475569]">비용 0원 · 30초 · {periodText}</span>
+              <span className="inline-block text-[#475569]">비용 0원 · 30초 · {periodText}</span>
             </p>
 
             {!configured ? (
-              <p role="status" className="rounded-2xl border border-[#fde68a] bg-[#fffbeb] px-3.5 py-2.5 text-[12.5px] font-semibold leading-relaxed text-[#92400e]">
+              <p role="status" className="rounded-[10px] border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[15px] font-medium leading-relaxed text-[#92400e]">
                 지금은 간편인증 자동 조회가 준비 중이에요. 아래 <b>[대신 심평원 PDF로 올리기]</b>를 이용해 주세요.
               </p>
             ) : null}
 
             {/* STEP 1 — 필수 동의 */}
-            <section aria-labelledby="hira-auth-step1" className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
+            <section aria-labelledby="hira-auth-step1" className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
               <div className="flex items-center gap-2">
                 <StepBadge n={1} done={consent} />
-                <h2 id="hira-auth-step1" className="text-[15px] font-extrabold text-[#0e1e3a]">
+                <h2 id="hira-auth-step1" className="text-[17px] font-bold text-[#0e1e3a]">
                   민감정보 동의 (필수)
                 </h2>
               </div>
               <label
                 htmlFor="hira-auth-consent"
-                className={`mt-3 flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition ${
+                className={`mt-3 flex cursor-pointer items-start gap-2.5 rounded-[10px] border p-3 transition-colors ${
                   consent ? 'border-[#2272eb] bg-[#e8f3ff]' : 'border-[#cbd5e1] bg-[#f8fafc]'
                 }`}
               >
@@ -647,9 +622,9 @@ export default function HiraAuthPage(): JSX.Element {
                   aria-describedby="hira-auth-consent-detail"
                   className="mt-0.5 h-5 w-5 shrink-0 accent-[#2272eb]"
                 />
-                <span className="text-[13px] font-extrabold leading-snug text-[#0f172a]">{HYPHEN_CONSENT.title}</span>
+                <span className="text-[15px] font-bold leading-snug text-[#0e1e3a]">{HYPHEN_CONSENT.title}</span>
               </label>
-              <div id="hira-auth-consent-detail" className="mt-2 space-y-1 rounded-xl bg-[#f8fafc] p-3 text-[11.5px] leading-relaxed text-[#475569]">
+              <div id="hira-auth-consent-detail" className="mt-3 space-y-1.5 text-[13px] leading-relaxed text-[#475569]">
                 {HYPHEN_CONSENT.details.map(([label, body]) => (
                   <p key={label}>
                     · <b>{label}</b>: {body}
@@ -662,16 +637,16 @@ export default function HiraAuthPage(): JSX.Element {
             </section>
 
             {/* STEP 2 — 정보 입력 + 인증 방식(간편인증 / 문자 SMS) 선택 */}
-            <section aria-labelledby="hira-auth-step2" className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
+            <section aria-labelledby="hira-auth-step2" className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
               <div className="flex items-center gap-2">
                 <StepBadge n={2} done={inConfirmStep || smsPhase === 'sms'} />
-                <h2 id="hira-auth-step2" className="text-[15px] font-extrabold text-[#0e1e3a]">
+                <h2 id="hira-auth-step2" className="text-[17px] font-bold text-[#0e1e3a]">
                   {isSms ? '정보 입력 · 문자(SMS) 인증' : '정보 입력 · 간편인증 요청'}
                 </h2>
               </div>
 
               {/* 인증 방식 — 간편인증(카톡 등) / 문자(SMS) */}
-              <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-2xl bg-[#f1f5f9] p-1" role="tablist" aria-label="인증 방식">
+              <div className="mt-3 grid grid-cols-2 gap-1 rounded-xl bg-[#f1f5f9] p-1" role="tablist" aria-label="인증 방식">
                 <button
                   id="hira-auth-method-easy"
                   type="button"
@@ -680,8 +655,8 @@ export default function HiraAuthPage(): JSX.Element {
                   onClick={() => setAuthMethod('easy')}
                   disabled={isLocked}
                   className={[
-                    'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-[13.5px] font-extrabold transition',
-                    authMethod === 'easy' ? 'bg-[#2272eb] text-white shadow-sm' : 'bg-transparent text-[#334155] hover:bg-white',
+                    'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 text-[15px] font-bold transition-colors',
+                    authMethod === 'easy' ? 'bg-[#2272eb] text-white' : 'bg-transparent text-[#334155] hover:bg-white',
                     isLocked ? 'opacity-60' : ''
                   ].join(' ')}
                 >
@@ -695,8 +670,8 @@ export default function HiraAuthPage(): JSX.Element {
                   onClick={() => setAuthMethod('sms')}
                   disabled={isLocked}
                   className={[
-                    'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-[13.5px] font-extrabold transition',
-                    authMethod === 'sms' ? 'bg-[#2272eb] text-white shadow-sm' : 'bg-transparent text-[#334155] hover:bg-white',
+                    'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-2 text-[15px] font-bold transition-colors',
+                    authMethod === 'sms' ? 'bg-[#2272eb] text-white' : 'bg-transparent text-[#334155] hover:bg-white',
                     isLocked ? 'opacity-60' : ''
                   ].join(' ')}
                 >
@@ -706,7 +681,7 @@ export default function HiraAuthPage(): JSX.Element {
 
               <div className="mt-3 space-y-3">
                 <div>
-                  <label htmlFor="hira-auth-name" className="text-[12.5px] font-bold text-[#334155]">
+                  <label htmlFor="hira-auth-name" className="text-[15px] font-medium text-[#0e1e3a]">
                     성명
                   </label>
                   <input
@@ -716,13 +691,13 @@ export default function HiraAuthPage(): JSX.Element {
                     disabled={!consent || isLocked}
                     autoComplete="off"
                     placeholder="홍길동"
-                    className="mt-1 min-h-[48px] w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[16px] text-[#0f172a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb] disabled:bg-[#f1f5f9] disabled:text-[#64748b]"
+                    className="mt-1 min-h-[48px] w-full rounded-[10px] border border-[#cbd5e1] bg-white px-3 text-[16px] text-[#0e1e3a] outline-none placeholder:text-[#64748b] focus:border-[#2272eb] disabled:bg-[#f1f5f9] disabled:text-[#64748b]"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="hira-auth-ssn1" className="text-[12.5px] font-bold text-[#334155]">
-                    주민등록번호 <span className="font-normal text-[#64748b]">(앞 6자리 · 뒤 7자리)</span>
+                  <label htmlFor="hira-auth-ssn1" className="text-[15px] font-medium text-[#0e1e3a]">
+                    주민등록번호 <span className="font-normal text-[#475569]">(앞 6자리 · 뒤 7자리)</span>
                   </label>
                   <div className="mt-1 flex items-center gap-1.5">
                     <input
@@ -736,9 +711,9 @@ export default function HiraAuthPage(): JSX.Element {
                       maxLength={6}
                       aria-invalid={ssn1.length > 0 && ssn1Problem(ssn1) !== null}
                       placeholder="앞 6자리"
-                      className="min-h-[48px] min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3 text-[16px] tracking-widest text-[#0f172a] outline-none placeholder:tracking-normal placeholder:text-[#94a3b8] focus:border-[#2272eb] disabled:bg-[#f1f5f9]"
+                      className="min-h-[48px] min-w-0 flex-1 rounded-[10px] border border-[#cbd5e1] bg-white px-3 text-[16px] tracking-widest text-[#0e1e3a] outline-none placeholder:tracking-normal placeholder:text-[#64748b] focus:border-[#2272eb] disabled:bg-[#f1f5f9]"
                     />
-                    <span className="text-[16px] font-bold text-[#64748b]">-</span>
+                    <span className="text-[17px] font-bold text-[#475569]">-</span>
                     <input
                       id="hira-auth-ssn2"
                       value={ssn2}
@@ -750,18 +725,18 @@ export default function HiraAuthPage(): JSX.Element {
                       maxLength={7}
                       aria-invalid={ssn2.length > 0 && ssn2Problem(ssn2) !== null}
                       placeholder="뒤 7자리"
-                      className="min-h-[48px] min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3 text-[16px] tracking-widest text-[#0f172a] outline-none placeholder:tracking-normal placeholder:text-[#94a3b8] focus:border-[#2272eb] disabled:bg-[#f1f5f9]"
+                      className="min-h-[48px] min-w-0 flex-1 rounded-[10px] border border-[#cbd5e1] bg-white px-3 text-[16px] tracking-widest text-[#0e1e3a] outline-none placeholder:tracking-normal placeholder:text-[#64748b] focus:border-[#2272eb] disabled:bg-[#f1f5f9]"
                     />
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-[#64748b]">
+                  <p className="mt-1 text-[13px] leading-relaxed text-[#475569]">
                     입력한 주민등록번호는 본인확인 요청에만 쓰고, 서버 데이터베이스에 저장하지 않습니다.
                   </p>
                 </div>
 
                 <div>
-                  <label htmlFor="hira-auth-mobile" className="text-[12.5px] font-bold text-[#334155]">
+                  <label htmlFor="hira-auth-mobile" className="text-[15px] font-medium text-[#0e1e3a]">
                     휴대폰번호{' '}
-                    <span className="font-normal text-[#64748b]">
+                    <span className="font-normal text-[#475569]">
                       {isSms ? '(문자 인증번호를 받는 번호)' : '(간편인증 알림을 받는 번호)'}
                     </span>
                   </label>
@@ -774,16 +749,16 @@ export default function HiraAuthPage(): JSX.Element {
                     autoComplete="off"
                     maxLength={11}
                     placeholder="01012345678"
-                    className="mt-1 min-h-[48px] w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-[16px] tracking-wide text-[#0f172a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb] disabled:bg-[#f1f5f9] disabled:text-[#64748b]"
+                    className="mt-1 min-h-[48px] w-full rounded-[10px] border border-[#cbd5e1] bg-white px-3 text-[16px] tracking-wide text-[#0e1e3a] outline-none placeholder:text-[#64748b] focus:border-[#2272eb] disabled:bg-[#f1f5f9] disabled:text-[#64748b]"
                   />
                 </div>
 
                 {isSms ? (
                   <div>
-                    <div className="text-[12.5px] font-bold text-[#334155]">
-                      통신사 <span className="font-normal text-[#64748b]">(휴대폰번호의 통신사)</span>
+                    <div className="text-[15px] font-medium text-[#0e1e3a]">
+                      통신사 <span className="font-normal text-[#475569]">(휴대폰번호의 통신사)</span>
                     </div>
-                    <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="group" aria-label="통신사">
+                    <div className="mt-1.5 grid grid-cols-3 gap-2" role="group" aria-label="통신사">
                       {HYPHEN_CARRIERS.map((c) => (
                         <button
                           key={c.v}
@@ -793,10 +768,10 @@ export default function HiraAuthPage(): JSX.Element {
                           disabled={isLocked}
                           aria-pressed={carrierCode === c.v}
                           className={[
-                            'min-h-[44px] rounded-xl border px-2 py-2 text-[12.5px] font-extrabold transition',
+                            'min-h-[48px] rounded-[10px] border px-0.5 py-2 text-[15px] leading-snug transition-colors',
                             carrierCode === c.v
-                              ? 'border-[#0e1e3a] bg-[#2272eb] text-white'
-                              : 'border-[#cbd5e1] bg-white text-[#0e1e3a] hover:bg-[#f1f5f9]',
+                              ? 'border-[#2272eb] bg-[#2272eb] font-bold text-white'
+                              : 'border-[#cbd5e1] bg-white font-medium text-[#0e1e3a] hover:bg-[#e8f3ff]',
                             isLocked ? 'opacity-60' : ''
                           ].join(' ')}
                         >
@@ -805,19 +780,19 @@ export default function HiraAuthPage(): JSX.Element {
                       ))}
                     </div>
                     {carrier ? (
-                      <p className="mt-1 text-[11px] leading-relaxed text-[#64748b]">
+                      <p className="mt-1 text-[13px] leading-relaxed text-[#475569]">
                         선택한 통신사: <b>{carrierLabelOf(carrierCode)}</b>
                       </p>
                     ) : (
-                      <p className="mt-1 text-[11px] leading-relaxed text-[#64748b]">
+                      <p className="mt-1 text-[13px] leading-relaxed text-[#475569]">
                         알뜰폰(MVNO)은 쓰시는 통신망의 알뜰폰 항목을 골라 주세요.
                       </p>
                     )}
                   </div>
                 ) : (
                   <div>
-                    <div className="text-[12.5px] font-bold text-[#334155]">간편인증 수단</div>
-                    <div className="mt-1.5 grid grid-cols-3 gap-1.5" role="group" aria-label="간편인증 수단">
+                    <div className="text-[15px] font-medium text-[#0e1e3a]">간편인증 수단</div>
+                    <div className="mt-1.5 grid grid-cols-3 gap-2" role="group" aria-label="간편인증 수단">
                       {primarySteps.map((s) => (
                         <button
                           key={s.v}
@@ -827,10 +802,10 @@ export default function HiraAuthPage(): JSX.Element {
                           disabled={isLocked}
                           aria-pressed={step === s.v}
                           className={[
-                            'min-h-[44px] rounded-xl border px-2 py-2 text-[13px] font-extrabold transition',
+                            'min-h-[48px] rounded-[10px] border px-0.5 py-2 text-[15px] leading-snug transition-colors',
                             step === s.v
-                              ? 'border-[#0e1e3a] bg-[#2272eb] text-white'
-                              : 'border-[#cbd5e1] bg-white text-[#0e1e3a] hover:bg-[#f1f5f9]',
+                              ? 'border-[#2272eb] bg-[#2272eb] font-bold text-white'
+                              : 'border-[#cbd5e1] bg-white font-medium text-[#0e1e3a] hover:bg-[#e8f3ff]',
                             isLocked ? 'opacity-60' : ''
                           ].join(' ')}
                         >
@@ -842,12 +817,12 @@ export default function HiraAuthPage(): JSX.Element {
                       type="button"
                       onClick={() => setShowMoreSteps((v) => !v)}
                       aria-expanded={showMoreSteps}
-                      className="mt-1.5 min-h-[36px] text-[12px] font-semibold text-[#1b64da] underline underline-offset-2"
+                      className="mt-1 min-h-[44px] text-[15px] font-medium text-[#1b64da] underline underline-offset-2"
                     >
                       {showMoreSteps ? '다른 인증수단 접기' : '다른 인증수단 보기'}
                     </button>
                     {showMoreSteps ? (
-                      <div className="mt-1 grid grid-cols-3 gap-1.5">
+                      <div className="mt-1 grid grid-cols-3 gap-2">
                         {moreSteps.map((s) => (
                           <button
                             key={s.v}
@@ -857,10 +832,10 @@ export default function HiraAuthPage(): JSX.Element {
                             disabled={isLocked}
                             aria-pressed={step === s.v}
                             className={[
-                              'min-h-[44px] rounded-xl border px-2 py-2 text-[13px] font-extrabold transition',
+                              'min-h-[48px] rounded-[10px] border px-0.5 py-2 text-[15px] leading-snug transition-colors',
                               step === s.v
-                                ? 'border-[#0e1e3a] bg-[#2272eb] text-white'
-                                : 'border-[#cbd5e1] bg-white text-[#0e1e3a] hover:bg-[#f1f5f9]',
+                                ? 'border-[#2272eb] bg-[#2272eb] font-bold text-white'
+                                : 'border-[#cbd5e1] bg-white font-medium text-[#0e1e3a] hover:bg-[#e8f3ff]',
                               isLocked ? 'opacity-60' : ''
                             ].join(' ')}
                           >
@@ -880,7 +855,7 @@ export default function HiraAuthPage(): JSX.Element {
                     type="button"
                     onClick={() => void (isSms ? requestSmsAuth() : requestAuth())}
                     disabled={!canPressStart || (isSms && !carrierCode)}
-                    className="mt-4 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#334155]"
+                    className="mt-4 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[10px] bg-[#2272eb] px-4 py-3.5 text-[17px] font-bold text-white transition-colors hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#e2e8f0] disabled:text-[#475569] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b64da]"
                   >
                     {busy === 'start' ? (
                       <Loader2 className="h-5 w-5 animate-spin" />
@@ -898,29 +873,29 @@ export default function HiraAuthPage(): JSX.Element {
                         : `${chosenLabel}으로 인증 요청`}
                   </button>
                   {!consent ? (
-                    <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">STEP 1 동의에 체크하면 버튼이 켜집니다.</p>
+                    <p className="mt-1.5 text-center text-[13px] text-[#475569]">STEP 1 동의에 체크하면 버튼이 켜집니다.</p>
                   ) : isSms && !carrierCode ? (
-                    <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">통신사를 고르면 버튼이 켜집니다.</p>
+                    <p className="mt-1.5 text-center text-[13px] text-[#475569]">통신사를 고르면 버튼이 켜집니다.</p>
                   ) : busy === 'start' && !isSms ? (
-                    <div role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-3 text-center" style={{ wordBreak: 'keep-all' }}>
-                      <p className="text-[15px] font-extrabold leading-snug text-[#0e1e3a]">
-                        📱 {chosenLabel} 알림이 오면 <span className="text-[#1b64da]">인증</span>해 주세요
+                    <div role="status" className="mt-2 rounded-[10px] bg-[#e8f3ff] px-3.5 py-3 text-center">
+                      <p className="text-[15px] font-bold leading-snug text-[#0e1e3a]">
+                        <PhoneIcon /> {chosenLabel} 알림이 오면 <span className="text-[#1b64da]">인증</span>해 주세요
                       </p>
-                      <p className="mt-1.5 text-[12.5px] leading-relaxed text-[#475569]">
+                      <p className="mt-1.5 text-[15px] leading-relaxed text-[#475569]">
                         인증을 마치고 이 화면으로 돌아오면 진료내역을 자동으로 가져와요. 보통 1분 안에 끝나요.
                         <br />이 화면을 닫거나 새로고침하지 말아 주세요.
                       </p>
                     </div>
                   ) : notice && !error ? (
-                    <p role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-2.5 text-center text-[12.5px] font-semibold leading-relaxed text-[#1b64da]">
+                    <p role="status" className="mt-2 rounded-[10px] bg-[#e8f3ff] px-4 py-3 text-center text-[15px] font-medium leading-relaxed text-[#1b64da]">
                       {notice}
                     </p>
                   ) : isSms ? (
-                    <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">
+                    <p className="mt-1.5 text-center text-[13px] text-[#475569]">
                       누르면 통신사 확인 후 보안문자 또는 문자 인증번호를 입력하게 돼요.
                     </p>
                   ) : (
-                    <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">누르면 {chosenLabel} 알림이 가요. 인증까지 보통 1분 안에 끝나요.</p>
+                    <p className="mt-1.5 text-center text-[13px] text-[#475569]">누르면 {chosenLabel} 알림이 가요. 인증까지 보통 1분 안에 끝나요.</p>
                   )}
                 </>
               ) : null}
@@ -931,19 +906,19 @@ export default function HiraAuthPage(): JSX.Element {
               <section
                 id="hira-auth-sms-captcha"
                 aria-labelledby="hira-auth-sms-captcha-title"
-                className="rounded-[22px] border border-[#bfdbfe] bg-white p-4 text-[#0e1e3a]"
+                className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]"
               >
                 <div className="flex items-center gap-2">
                   <StepBadge n={3} done={false} />
-                  <h2 id="hira-auth-sms-captcha-title" className="text-[15px] font-extrabold text-[#0e1e3a]">
+                  <h2 id="hira-auth-sms-captcha-title" className="text-[17px] font-bold text-[#0e1e3a]">
                     보안문자 입력
                   </h2>
                 </div>
-                <p className="mt-2 text-[12.5px] leading-relaxed text-[#475569]">
+                <p className="mt-2 text-[15px] leading-relaxed text-[#475569]">
                   {carrierLabelOf(carrierCode) ? `${carrierLabelOf(carrierCode)} · ` : ''}아래 보안문자를 입력하고 [보안문자 확인]을 눌러 주세요.
                 </p>
                 {captchaSrc && !captchaBroken ? (
-                  <div className="mt-3 flex justify-center rounded-xl border border-[#e2e8f0] bg-white p-3">
+                  <div className="mt-3 flex justify-center rounded-[10px] border border-[#e2e8f0] bg-white p-3">
                     <img
                       id="hira-auth-captcha-img"
                       src={captchaSrc}
@@ -957,7 +932,7 @@ export default function HiraAuthPage(): JSX.Element {
                   <p
                     id="hira-auth-captcha-error"
                     role="status"
-                    className="mt-3 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3.5 py-2.5 text-center text-[12.5px] font-semibold leading-relaxed text-[#92400e]"
+                    className="mt-3 rounded-[10px] border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-center text-[15px] font-medium leading-relaxed text-[#92400e]"
                   >
                     보안문자 이미지를 표시하지 못했어요. [새로고침]을 눌러 다시 받아 주세요.
                   </p>
@@ -974,14 +949,14 @@ export default function HiraAuthPage(): JSX.Element {
                     maxLength={12}
                     placeholder="보안문자 입력"
                     aria-label="보안문자"
-                    className="min-h-[48px] min-w-0 flex-1 rounded-xl border border-[#cbd5e1] bg-white px-3 text-[16px] tracking-widest text-[#0f172a] outline-none placeholder:tracking-normal placeholder:text-[#94a3b8] focus:border-[#2272eb] disabled:bg-[#f1f5f9]"
+                    className="min-h-[48px] min-w-0 flex-1 rounded-[10px] border border-[#cbd5e1] bg-white px-3 text-[16px] tracking-widest text-[#0e1e3a] outline-none placeholder:tracking-normal placeholder:text-[#64748b] focus:border-[#2272eb] disabled:bg-[#f1f5f9]"
                   />
                   <button
                     id="hira-auth-captcha-refresh"
                     type="button"
                     onClick={() => void refreshCaptcha()}
                     disabled={busyAny}
-                    className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1 rounded-xl border border-[#cbd5e1] bg-white px-3 text-[12.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-60"
+                    className="inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1 rounded-[10px] border border-[#cbd5e1] bg-white px-3 text-[15px] font-medium text-[#0e1e3a] hover:bg-[#e8f3ff] disabled:opacity-60"
                   >
                     {busy === 'refresh' ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                     새로고침
@@ -989,12 +964,12 @@ export default function HiraAuthPage(): JSX.Element {
                 </div>
 
                 {error ? (
-                  <p role="alert" className="mt-2 rounded-xl border border-[#fecdd3] bg-[#fff1f2] px-3.5 py-2.5 text-[12.5px] font-semibold leading-relaxed text-[#be123c]">
+                  <p role="alert" className="mt-2 rounded-[10px] border border-[#fecdd3] bg-[#fff1f2] px-4 py-3 text-[15px] font-medium leading-relaxed text-[#be123c]">
                     {error}
                   </p>
                 ) : null}
                 {notice && !error ? (
-                  <p role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#1b64da]">
+                  <p role="status" className="mt-2 rounded-[10px] bg-[#e8f3ff] px-4 py-3 text-[15px] font-medium text-[#1b64da]">
                     {notice}
                   </p>
                 ) : null}
@@ -1004,12 +979,12 @@ export default function HiraAuthPage(): JSX.Element {
                   type="button"
                   onClick={() => void confirmSms()}
                   disabled={busyAny || cooldown > 0 || smsExhausted}
-                  className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#334155]"
+                  className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[10px] bg-[#2272eb] px-4 py-3.5 text-[17px] font-bold text-white transition-colors hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#e2e8f0] disabled:text-[#475569] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b64da]"
                 >
                   {busy === 'confirm' ? <Loader2 className="h-5 w-5 animate-spin" /> : <CheckCircle2 className="h-5 w-5" />}
                   {busy === 'confirm' ? '확인 중…' : cooldown > 0 ? `${cooldown}초 후 다시 시도` : '보안문자 확인'}
                 </button>
-                <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">
+                <p className="mt-1.5 text-center text-[13px] text-[#475569]">
                   확인은 최대 {MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS}번까지 시도할 수 있어요. ({Math.min(smsAttempts, MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS)}/{MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS})
                 </p>
 
@@ -1017,7 +992,7 @@ export default function HiraAuthPage(): JSX.Element {
                   <button
                     type="button"
                     onClick={retryFromStart}
-                    className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#cfe3ff] bg-white px-4 text-[13px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
+                    className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] border border-[#cbd5e1] bg-white px-4 text-[15px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
                   >
                     문자 인증 요청부터 다시 하기
                   </button>
@@ -1030,21 +1005,21 @@ export default function HiraAuthPage(): JSX.Element {
               <section
                 id="hira-auth-sms-code"
                 aria-labelledby="hira-auth-sms-code-title"
-                className="rounded-[22px] border border-[#bfdbfe] bg-white p-4 text-[#0e1e3a]"
+                className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]"
               >
                 <div className="flex items-center gap-2">
                   <StepBadge n={4} done={false} />
-                  <h2 id="hira-auth-sms-code-title" className="text-[15px] font-extrabold text-[#0e1e3a]">
+                  <h2 id="hira-auth-sms-code-title" className="text-[17px] font-bold text-[#0e1e3a]">
                     문자 인증번호 입력
                   </h2>
                 </div>
-                <div className="mt-3 rounded-xl bg-[#e8f3ff] px-3.5 py-3 text-center">
-                  <p className="text-[15px] font-extrabold leading-snug text-[#0e1e3a]" style={{ wordBreak: 'keep-all' }}>
-                    📱 {carrierLabelOf(carrierCode) ? `${carrierLabelOf(carrierCode)} · ` : ''}휴대폰으로 온
+                <div className="mt-3 rounded-[10px] bg-[#e8f3ff] px-3.5 py-3 text-center">
+                  <p className="text-[15px] font-bold leading-snug text-[#0e1e3a]">
+                    <PhoneIcon /> {carrierLabelOf(carrierCode) ? `${carrierLabelOf(carrierCode)} · ` : ''}휴대폰으로 온
                     <br />
                     <span className="text-[#1b64da]">문자 인증번호</span>를 입력해 주세요
                   </p>
-                  <p className="mt-1.5 text-[12px] leading-relaxed text-[#475569]">
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-[#475569]">
                     인증번호가 오지 않으면 스팸함을 확인하시거나, [인증 요청부터 다시 하기]로 새로 요청해 주세요.
                   </p>
                 </div>
@@ -1058,16 +1033,16 @@ export default function HiraAuthPage(): JSX.Element {
                   maxLength={8}
                   placeholder="문자 인증번호"
                   aria-label="문자 인증번호"
-                  className="mt-3 min-h-[48px] w-full rounded-xl border border-[#cbd5e1] bg-white px-3 text-center text-[18px] tracking-[0.3em] text-[#0f172a] outline-none placeholder:text-[13px] placeholder:tracking-normal placeholder:text-[#94a3b8] focus:border-[#2272eb] disabled:bg-[#f1f5f9]"
+                  className="mt-3 min-h-[48px] w-full rounded-[10px] border border-[#cbd5e1] bg-white px-3 text-center text-[20px] tracking-[0.3em] text-[#0e1e3a] outline-none placeholder:text-[13px] placeholder:tracking-normal placeholder:text-[#64748b] focus:border-[#2272eb] disabled:bg-[#f1f5f9]"
                 />
 
                 {error ? (
-                  <p role="alert" className="mt-2 rounded-xl border border-[#fecdd3] bg-[#fff1f2] px-3.5 py-2.5 text-[12.5px] font-semibold leading-relaxed text-[#be123c]">
+                  <p role="alert" className="mt-2 rounded-[10px] border border-[#fecdd3] bg-[#fff1f2] px-4 py-3 text-[15px] font-medium leading-relaxed text-[#be123c]">
                     {error}
                   </p>
                 ) : null}
                 {notice && !error ? (
-                  <p role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#1b64da]">
+                  <p role="status" className="mt-2 rounded-[10px] bg-[#e8f3ff] px-4 py-3 text-[15px] font-medium text-[#1b64da]">
                     {notice}
                   </p>
                 ) : null}
@@ -1077,50 +1052,50 @@ export default function HiraAuthPage(): JSX.Element {
                   type="button"
                   onClick={() => void confirmSms()}
                   disabled={busyAny || cooldown > 0 || smsExhausted}
-                  className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#334155]"
+                  className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[10px] bg-[#2272eb] px-4 py-3.5 text-[17px] font-bold text-white transition-colors hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#e2e8f0] disabled:text-[#475569] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b64da]"
                 >
                   {busy === 'confirm' ? <Loader2 className="h-5 w-5 animate-spin" /> : <CheckCircle2 className="h-5 w-5" />}
                   {busy === 'confirm' ? '확인 중…' : cooldown > 0 ? `${cooldown}초 후 다시 시도` : '인증번호 확인'}
                 </button>
-                <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">
+                <p className="mt-1.5 text-center text-[13px] text-[#475569]">
                   확인은 최대 {MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS}번까지 시도할 수 있어요. ({Math.min(smsAttempts, MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS)}/{MAX_HYPHEN_SMS_CONFIRM_ATTEMPTS})
                 </p>
 
                 <button
                   type="button"
                   onClick={retryFromStart}
-                  className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#cfe3ff] bg-white px-4 text-[13px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
+                  className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] border border-[#cbd5e1] bg-white px-4 text-[15px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
                 >
                   인증 요청부터 다시 하기
                 </button>
               </section>
             ) : null}
             {inConfirmStep ? (
-              <section aria-labelledby="hira-auth-step3" className="rounded-[22px] border border-[#bfdbfe] bg-white p-4 text-[#0e1e3a]">
+              <section aria-labelledby="hira-auth-step3" className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
                 <div className="flex items-center gap-2">
                   <StepBadge n={3} done={false} />
-                  <h2 id="hira-auth-step3" className="text-[15px] font-extrabold text-[#0e1e3a]">
+                  <h2 id="hira-auth-step3" className="text-[17px] font-bold text-[#0e1e3a]">
                     {chosenLabel}에서 확인하기
                   </h2>
                 </div>
-                <div className="mt-3 rounded-xl bg-[#e8f3ff] px-3.5 py-3 text-center">
-                  <p className="text-[15px] font-extrabold leading-snug text-[#0e1e3a]" style={{ wordBreak: 'keep-all' }}>
-                    📱 {chosenLabel}에 온 알림에서
+                <div className="mt-3 rounded-[10px] bg-[#e8f3ff] px-3.5 py-3 text-center">
+                  <p className="text-[15px] font-bold leading-snug text-[#0e1e3a]">
+                    <PhoneIcon /> {chosenLabel}에 온 알림에서
                     <br />
                     <span className="text-[#1b64da]">[확인]</span>을 눌러 주세요
                   </p>
-                  <p className="mt-1.5 text-[12px] leading-relaxed text-[#475569]">
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-[#475569]">
                     {chosenLabel} 확인 후 아래 버튼을 한 번 눌러 주세요. 진료내역({periodText})을 자동으로 가져옵니다.
                   </p>
                 </div>
 
                 {error ? (
-                  <p role="alert" className="mt-2 rounded-xl border border-[#fecdd3] bg-[#fff1f2] px-3.5 py-2.5 text-[12.5px] font-semibold leading-relaxed text-[#be123c]">
+                  <p role="alert" className="mt-2 rounded-[10px] border border-[#fecdd3] bg-[#fff1f2] px-4 py-3 text-[15px] font-medium leading-relaxed text-[#be123c]">
                     {error}
                   </p>
                 ) : null}
                 {notice && !error ? (
-                  <p role="status" className="mt-2 rounded-xl bg-[#e8f3ff] px-3.5 py-2.5 text-[12.5px] font-semibold text-[#1b64da]">
+                  <p role="status" className="mt-2 rounded-[10px] bg-[#e8f3ff] px-4 py-3 text-[15px] font-medium text-[#1b64da]">
                     {notice}
                   </p>
                 ) : null}
@@ -1130,7 +1105,7 @@ export default function HiraAuthPage(): JSX.Element {
                   type="button"
                   onClick={() => void confirmAuth()}
                   disabled={busyAny || cooldown > 0}
-                  className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2272eb] px-4 py-3.5 text-[16px] font-black text-white transition hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#cbd5e1] disabled:text-[#334155]"
+                  className="mt-3 inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-[10px] bg-[#2272eb] px-4 py-3.5 text-[17px] font-bold text-white transition-colors hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:bg-[#e2e8f0] disabled:text-[#475569] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b64da]"
                 >
                   {busy === 'confirm' ? <Loader2 className="h-5 w-5 animate-spin" /> : <CheckCircle2 className="h-5 w-5" />}
                   {busy === 'confirm'
@@ -1139,7 +1114,7 @@ export default function HiraAuthPage(): JSX.Element {
                       ? `${cooldown}초 후 다시 시도`
                       : `${chosenLabel}에서 확인했어요`}
                 </button>
-                <p className="mt-1.5 text-center text-[11.5px] text-[#64748b]">
+                <p className="mt-1.5 text-center text-[13px] text-[#475569]">
                   확인은 최대 {MAX_HYPHEN_CONFIRM_ATTEMPTS}번까지 시도할 수 있어요. ({Math.min(confirmAttempts, MAX_HYPHEN_CONFIRM_ATTEMPTS)}/{MAX_HYPHEN_CONFIRM_ATTEMPTS})
                 </p>
 
@@ -1147,7 +1122,7 @@ export default function HiraAuthPage(): JSX.Element {
                   <button
                     type="button"
                     onClick={retryFromStart}
-                    className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[#cfe3ff] bg-white px-4 text-[13px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
+                    className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-[10px] border border-[#cbd5e1] bg-white px-4 text-[15px] font-bold text-[#1b64da] hover:bg-[#e8f3ff]"
                   >
                     인증 요청부터 다시 하기
                   </button>
@@ -1156,20 +1131,20 @@ export default function HiraAuthPage(): JSX.Element {
             ) : null}
 
             {/* 폴백 — 대신 심평원 PDF로 올리기 */}
-            <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
+            <section className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
               <button
                 id="hira-auth-fallback"
                 type="button"
                 onClick={() => setFallbackOpen((v) => !v)}
                 aria-expanded={fallbackOpen}
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#cbd5e1] bg-[#f8fafc] px-4 text-[13.5px] font-extrabold text-[#334155] hover:bg-[#f1f5f9]"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] border border-[#cbd5e1] bg-white px-4 text-[15px] font-medium text-[#0e1e3a] hover:bg-[#e8f3ff]"
               >
                 <FileUp className="h-4 w-4" />
                 대신 심평원 PDF로 올리기
               </button>
               {fallbackOpen ? (
-                <div className="mt-3 rounded-xl bg-[#f8fafc] p-3 text-[12.5px] leading-relaxed text-[#334155]">
-                  <p className="font-extrabold text-[#0e1e3a]">간편인증이 안 되면 이렇게 하세요</p>
+                <div className="mt-4 text-[15px] leading-relaxed text-[#334155]">
+                  <p className="font-bold text-[#0e1e3a]">간편인증이 안 되면 이렇게 하세요</p>
                   <ol className="mt-1.5 space-y-1">
                     <li>
                       1. 담당 설계사에게 카톡으로 <b>PDF 업로드 링크</b>를 요청하세요.
@@ -1182,11 +1157,11 @@ export default function HiraAuthPage(): JSX.Element {
                     href={HIRA_OPEN_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#e0f2fe] px-3 text-[12.5px] font-extrabold text-[#075985] hover:brightness-95"
+                    className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-[10px] border border-[#cbd5e1] bg-white px-3 py-2 text-[15px] font-medium text-[#0e1e3a] hover:bg-[#e8f3ff]"
                   >
                     <ExternalLink className="h-4 w-4" /> 건강보험심사평가원 열기 (PDF 받는 곳)
                   </a>
-                  <p className="mt-1.5 text-[11px] text-[#64748b]">
+                  <p className="mt-1.5 text-[13px] text-[#475569]">
                     심평원 로그인(간편인증) → 「상병항목 표시」 체크 → 「전체 다운로드」 → PDF 저장
                   </p>
                 </div>
@@ -1194,31 +1169,31 @@ export default function HiraAuthPage(): JSX.Element {
             </section>
 
             {error && !inConfirmStep && !smsActive ? (
-              <p role="alert" className="rounded-xl border border-[#fecdd3] bg-[#fff1f2] px-3.5 py-2.5 text-[12.5px] font-semibold leading-relaxed text-[#be123c]">
+              <p role="alert" className="rounded-[10px] border border-[#fecdd3] bg-[#fff1f2] px-4 py-3 text-[15px] font-medium leading-relaxed text-[#be123c]">
                 {error}
               </p>
             ) : null}
 
-            <p className="px-1 text-[11px] leading-relaxed text-[#64748b]">
+            <p className="px-1 text-[13px] leading-relaxed text-[#475569]">
               · 진료내역은 담당 설계사와 대표·관리자만 열람할 수 있고, 보관 기간(30일)이 지나면 파기됩니다.
               <br />· 이 링크는 {BRAND.name}에서 발급한 24시간 1회용 링크입니다.
             </p>
           </div>
         ) : null}
-
-        <footer className="mt-4 text-center text-[11px] text-[#64748b]">문의: 담당 설계사 · {BRAND.name}</footer>
-      </div>
-    </div>
+    </PublicPage>
   )
 }
 
 /** 단계 표시 — 끝난 단계는 초록 체크 */
 function StepBadge({ n, done }: { n: number; done: boolean }): JSX.Element {
-  return done ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#d1fae5] px-2.5 py-0.5 text-[11.5px] font-black text-[#065f46]">
-      <CheckCircle2 className="h-3.5 w-3.5" /> STEP {n}
+  return (
+    <span className={`inline-flex shrink-0 items-center gap-1 text-[15px] font-bold ${done ? 'text-[#065f46]' : 'text-[#1b64da]'}`}>
+      {done ? <CheckCircle2 className="h-4 w-4" /> : null}STEP {n}
     </span>
-  ) : (
-    <span className="rounded-full bg-[#e8f3ff] px-2.5 py-0.5 text-[11.5px] font-black tracking-wide text-[#1b64da]">STEP {n}</span>
   )
+}
+
+/** 휴대폰을 보라는 안내 앞의 작은 아이콘 */
+function PhoneIcon(): JSX.Element {
+  return <Smartphone aria-hidden="true" className="-mt-0.5 mr-0.5 inline h-[18px] w-[18px]" />
 }

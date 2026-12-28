@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import PublicPage from '@renderer/components/public-page/PublicPage'
 import CustomerRequestHubView from '@renderer/components/customer-hub/CustomerRequestHubView'
 import { probeHubItemDone } from '@renderer/services/customer-hub/customerHubProbe'
 import {
@@ -95,12 +96,12 @@ export default function CustomerRequestHubPublicPage(): JSX.Element {
   // token 링크 첫 로딩 — 빈 오류 화면이 깜빡이지 않게.
   if (token && serverState === null) {
     return (
-      <div className="min-h-screen bg-[#f5f8fd] px-4 py-8 text-[#0e1e3a]" style={{ colorScheme: 'light' }} data-testid="hub-loading">
-        <div className="mx-auto max-w-md rounded-[22px] border border-[#e2e8f0] bg-white p-6 text-center">
-          <p className="text-[15px] font-extrabold text-[#0e1e3a]">요청서를 불러오는 중…</p>
-          <p className="mt-1.5 text-[12.5px] text-[#64748b]">잠시만 기다려 주세요.</p>
+      <PublicPage title="내 요청 한 장" testId="hub-loading">
+        <div className="rounded-2xl border border-[#e2e8f0] bg-white p-6 text-center">
+          <p className="text-[17px] font-bold text-[#0e1e3a]">요청서를 불러오는 중…</p>
+          <p className="mt-2 text-[15px] text-[#334155]">잠시만 기다려 주세요.</p>
         </div>
-      </div>
+      </PublicPage>
     )
   }
 
