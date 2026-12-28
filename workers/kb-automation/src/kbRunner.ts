@@ -27,7 +27,8 @@ import {
   isConsentPendingMessage,
   KbConsentPendingError,
   KbOtpTimeoutError,
-  KbSubmitUnconfirmedError
+  KbSubmitUnconfirmedError,
+  PortalNotOpenedError
 } from './autoRegister'
 import type { Logger } from './logger'
 import { startOzAutoSave } from './ozAutoSave'
@@ -111,6 +112,10 @@ function selectorList(sel: Selector | undefined | null): string[] {
   if (!sel) return []
   return Array.isArray(sel) ? sel.filter((s) => typeof s === 'string' && s.trim()) : [sel]
 }
+
+/** 보험사 첫 화면 접속 — 한 번에 기다리는 시간과 다시 접속하는 횟수 */
+const PORTAL_OPEN_TIMEOUT_MS = 60_000
+const PORTAL_OPEN_ATTEMPTS = 3
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms))
@@ -503,17 +508,32 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       )
     }
     logger.info(`${insurerName} 포털 접속: ${portalUrl}`)
-    await page.goto(portalUrl, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {
-      logger.warn('포털 첫 로드에서 경고가 있었지만 계속 진행합니다(로그인 리다이렉트 등).')
-    })
-    await page.waitForTimeout(1500)
+    // 접속이 끝까지 되지 않아도 로그인 칸이나 인증 화면이 보이면 진행한다(로그인 리다이렉트 등).
+    // 둘 다 없으면 빈 화면이다 — '이미 로그인됨'으로 보지 않고 다시 접속한다.
+    let idFound: Awaited<ReturnType<typeof findVisible>> = null
+    for (let attempt = 1; ; attempt += 1) {
+      const opened = await page.goto(portalUrl, { waitUntil: 'domcontentloaded', timeout: PORTAL_OPEN_TIMEOUT_MS }).then(
+        () => true,
+        () => false
+      )
+      if (!opened) logger.warn('포털 접속이 끝나지 않았습니다 — 화면이 떴는지 확인합니다.')
+      await page.waitForTimeout(1500)
+      idFound = await findVisible(page, flow.login.id, {
+        frameUrlIncludes: flow.login.frameUrlIncludes,
+        timeoutMs: flow.login.timeoutMs ?? 6000
+      })
+      if (idFound || opened) break
+      const authScreen = [flow.otp.beforeClicks?.[0], flow.otp.requestButton, flow.otp.input].flatMap(selectorList)
+      if (await findVisible(page, authScreen, { frameUrlIncludes: flow.otp.frameUrlIncludes, timeoutMs: 0 })) break
+      if (attempt >= PORTAL_OPEN_ATTEMPTS) {
+        throw new PortalNotOpenedError(
+          `${insurerName} 화면이 열리지 않습니다(${PORTAL_OPEN_ATTEMPTS}번 접속). 인터넷과 ${insurerName} 사이트가 열리는지 확인해 주세요.`
+        )
+      }
+      logger.warn(`${insurerName} 화면이 열리지 않아 다시 접속합니다(${attempt + 1}/${PORTAL_OPEN_ATTEMPTS}).`)
+    }
 
     // ── 1) login ────────────────────────────────────────────────────────────
-    const loginTimeout = flow.login.timeoutMs ?? 6000
-    const idFound = await findVisible(page, flow.login.id, {
-      frameUrlIncludes: flow.login.frameUrlIncludes,
-      timeoutMs: loginTimeout
-    })
     if (idFound) {
       if (!insurer.loginId || !insurer.loginPassword) {
         throw new Error(
@@ -564,6 +584,19 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     stepsDone.push('login')
 
     // ── 2) otp ──────────────────────────────────────────────────────────────
+    // 로그인 칸도 인증 화면도 없으면 이미 로그인된 것이 아니라 화면이 덜 열린 것이다.
+    if (!idFound && flow.otp.beforeClicks?.length) {
+      const authReady = await findVisible(page, flow.otp.beforeClicks[0], {
+        frameUrlIncludes: flow.otp.frameUrlIncludes,
+        timeoutMs: timeoutFor(flow.otp),
+        waitLoading: true
+      })
+      if (!authReady) {
+        throw new PortalNotOpenedError(
+          `${insurerName} 로그인 화면과 인증 화면이 모두 보이지 않습니다. 계속되면 ${flowFileName} 의 login.id · otp.beforeClicks 를 확인해 주세요.`
+        )
+      }
+    }
     // OTP 는 3분 만료 — 요청 직전 시각 이후 수신분만 받는다(2초 여유).
     const sinceIso = new Date(Date.now() - 2000).toISOString()
     await clickSequence(page, flow.otp.beforeClicks, 'otp.beforeClicks', {

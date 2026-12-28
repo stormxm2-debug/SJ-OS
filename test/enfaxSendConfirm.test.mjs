@@ -86,7 +86,8 @@ function fakeEnfax({ staticText = '', user, onAutoClick }) {
     goto: async () => on.domcontentloaded(page),
     setDefaultTimeout() {},
     locator,
-    screenshot: async () => {}
+    screenshot: async () => {},
+    evaluate: async () => {}
   }
   return {
     pages: () => [page],
@@ -100,6 +101,7 @@ let n = 0
 function send(scene, extra = {}) {
   const chromeProfileDir = join(dir, `p${(n += 1)}`)
   runs.set(chromeProfileDir, { context: fakeEnfax(scene) })
+  const { args = {}, ...config } = extra
   const quiet = () => {}
   return sendEnfaxFax({
     pdfPath: join(dir, 'a.pdf'),
@@ -110,7 +112,8 @@ function send(scene, extra = {}) {
     manualTimeoutMs: 4000,
     sendTimeoutMs: 3000,
     logger: { info: quiet, warn: quiet, error: quiet, debug: quiet, secret: quiet },
-    config: { loginId: '', loginPassword: '', senderNumber: '', chromeProfileDir, confirmBeforeSend: true, ...extra }
+    config: { loginId: '', loginPassword: '', senderNumber: '', chromeProfileDir, confirmBeforeSend: true, ...config },
+    ...args
   })
 }
 
@@ -142,12 +145,9 @@ test('완료 문구 — 이미 끝난 일만 완료로 보고, 안내·질문·�
   assert.match(findNewEnfaxCompleteText(before, '팩스 발송이 완료되었습니다.') ?? '', /완료되었습니다/)
 })
 
-test('누르지 않았으면 어떤 경우에도 발송 완료가 아니다', async () => {
+test('누르지도 화면이 바뀌지도 않았으면 보내지 않은 것', async () => {
   const results = await Promise.all([
     send({ staticText: '발송 완료 시 문자 알림\n지난 발송이 완료되었습니다' }),
-    send({ user: (w) => { w.click('other'); w.go('https://www.enfax.com/box/list', '발송이 완료되었습니다') } }),
-    send({ user: (w) => w.go(SEND) }),
-    send({ user: (w) => w.alert('발송이 완료되었습니다') }),
     send({ user: (w) => w.close() })
   ])
   for (const r of results) {
@@ -155,6 +155,59 @@ test('누르지 않았으면 어떤 경우에도 발송 완료가 아니다', as
     assert.equal(r.unconfirmed, undefined, r.detail)
     assert.match(r.detail, /발송하지 않았습니다/)
   }
+})
+
+// 2026-12-28 실제 사례: 사람이 보냈는데 누른 기록 없이 화면만 바뀌어 '보내지 않음'으로 처리됐다.
+test('누른 기록 없이 화면이 바뀌거나 완료 안내가 뜨면 "확인 필요" — 오래 기다리지 않고 끝낸다', async () => {
+  const scenes = [
+    (w) => { w.click('other'); w.go('https://www.enfax.com/box/list', '발송이 완료되었습니다') },
+    (w) => w.go(SEND),
+    (w) => w.alert('발송이 완료되었습니다'),
+    (w) => w.alert('팩스를 발송하시겠습니까?', 'confirm'),
+    async (w) => { w.go('https://www.enfax.com/box/list'); await nap(300); w.close() }
+  ]
+  await Promise.all(
+    scenes.map(async (user, i) => {
+      let recorded = 0
+      const started = Date.now()
+      const r = await send({ user }, { args: { manualTimeoutMs: 30000, afterSendIdleMs: 500, onSending: async () => ((recorded += 1), true) } })
+      assert.equal(r.ok, false, `${i} ${r.detail}`)
+      assert.equal(r.unconfirmed, true, `${i} ${r.detail}`)
+      assert.match(r.detail, /발송 완료를 확인하지 못했습니다\. 다시 보내기 전에/)
+      assert.equal(recorded, 1, `${i} — 다시 보내지 않도록 기록을 남긴다`)
+      assert.ok(Date.now() - started < 15000, `${i} — 끝까지 기다리지 않는다`)
+    })
+  )
+})
+
+test('누른 기록이 없어도 확실히 막힌 알림(씨앗 부족)이면 보내지 않은 것', async () => {
+  const r = await send({ user: (w) => { w.alert('팩스를 발송하시겠습니까?', 'confirm'); w.alert('팩스 씨앗이 부족합니다'); w.close() } })
+  assert.equal(r.unconfirmed, undefined, r.detail)
+})
+
+test('SJ 앱에서 결과를 정하면 창을 닫고 바로 끝낸다', async () => {
+  let settled = false
+  const started = Date.now()
+  const r = await send(
+    { user: (w) => { w.go('https://www.enfax.com/box/list'); settled = true } },
+    { args: { manualTimeoutMs: 30000, settledPollMs: 100, isSettled: async () => settled } }
+  )
+  assert.equal(r.unconfirmed, true)
+  assert.ok(Date.now() - started < 10000)
+})
+
+test('기록 — 누른 버튼과 화면 주소만 남기고, 주소의 ? 뒤나 다른 글자는 남기지 않는다', async () => {
+  const lines = []
+  const log = (s) => lines.push(s)
+  await send(
+    { user: (w) => { w.click({ kind: 'confirm', name: '전송', id: 'btnX' }); w.click('other'); w.go('https://www.enfax.com/box/list?name=SECRET'); w.close() } },
+    { args: { logger: { info: log, warn: log, error: log, debug: log, secret() {} } } }
+  )
+  const text = lines.join('\n')
+  assert.match(text, /누름: \[전송\] \(#btnX\)/)
+  assert.match(text, /누름: 다른 곳/)
+  assert.match(text, /화면 이동: \/box\/list/)
+  assert.doesNotMatch(text, /SECRET/)
 })
 
 test('누른 뒤 완료 알림·결과 화면·새 완료 문구가 나오면 발송 완료', async () => {

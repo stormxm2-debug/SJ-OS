@@ -6,7 +6,8 @@ import { registrationConsentFaxForInsurer } from '../../../src/shared/insurance/
 import {
   buildRegistrationFaxFailureNote,
   faxSignatureMark,
-  humanRegistrationMemo
+  humanRegistrationMemo,
+  withPreviousMemo
 } from '../../../src/shared/insurance/registrationFaxNote'
 import { isSignedToday, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import { describeConfig, loadConfig, loadDotEnvFile, type WorkerConfig } from './config'
@@ -47,7 +48,9 @@ import {
   formatHHmm,
   isConsentPendingFailure,
   isOtpTimeoutFailure,
+  isPortalNotOpenedFailure,
   isSubmitUnconfirmedFailure,
+  portalRetryMemo,
   type AutoRegisterTracker
 } from './autoRegister'
 import {
@@ -157,9 +160,14 @@ interface WorkerContext {
   autoRegister?: AutoRegisterTracker
   /** 이 PC 의 동의서 팩스 '보내는 중' 기록 — 재시작 뒤 같은 팩스를 또 보내지 않는다 */
   faxAttempts?: FaxAttemptStore
+  /** 보험사 화면이 열리지 않아 잠시 뒤 다시 할 동의서 단계 요청 */
+  portalRetries?: Map<string, { attempts: number; nextAtMs: number }>
   /** 테스트용 현재 시각 주입 */
   now?: () => Date
 }
+
+/** 보험사 화면이 열리지 않을 때 동의서 단계를 다시 하는 간격(초) — 다 쓰면 멈추고 메모로 알린다. */
+const PORTAL_RETRY_DELAYS_SEC = [90, 180, 300, 600, 1200]
 
 /** SjClient 의 대기열 함수를 enfaxQueueWorker 가 쓰는 입구로 묶는다. */
 function enfaxQueueGatewayFrom(sj: SjClient): EnfaxQueueGateway {
@@ -247,6 +255,8 @@ export type ProcessOutcome =
   | { kind: 'pending_consent'; message: string }
   /** 인증번호가 늦어 이번 시도만 못 함 — 자동 고객등록은 백오프로 다시 시도한다 */
   | { kind: 'otp_timeout'; message: string }
+  /** 보험사 화면이 열리지 않아 아무것도 하지 못함 — 잠시 뒤 처음부터 다시 한다 */
+  | { kind: 'portal_not_opened'; message: string }
   /** submitUnconfirmed: 최종 제출은 눌렀지만 완료를 확인하지 못함(이미 등록됐을 수 있음) */
   | { kind: 'failed'; message: string; submitUnconfirmed?: boolean }
   | { kind: 'skipped'; reason: string }
@@ -551,6 +561,16 @@ async function processRegistration(
       }
       return saved.ok
     }
+    // 엔팩스 창이 열려 있는 동안 사람이 앱에서 [나갔음] 또는 [안 나갔음 · 다시 보내기]를 눌렀는지.
+    const resendTokenBefore = latest?.status === 'ok' ? latest.resendToken : undefined
+    let decision: 'faxed' | 'resend' | null = null
+    const decidedInApp = async (): Promise<'faxed' | 'resend' | null> => {
+      if (decision || !session.consentOnly) return decision
+      const current = await sj.fetchPreConsent(reg, insurer.key).catch(() => null)
+      if (current && ['faxed', 'register_only', 'kb_registered'].includes(current.status)) decision = 'faxed'
+      else if (current?.status === 'ok' && current.resendToken && current.resendToken !== resendTokenBefore) decision = 'resend'
+      return decision
+    }
     const pdfBytes = new Uint8Array(readFileSync(stampedPath))
     const gate = await sendConsentFaxIfEnabled({
       sj,
@@ -565,6 +585,7 @@ async function processRegistration(
       headless: cfg.headless,
       otpRelay: ctx.enfaxOtpRelay ?? null,
       onSending,
+      isSettled: async () => (await decidedInApp()) !== null,
       logger,
       input: {
         pdfBytes,
@@ -598,6 +619,17 @@ async function processRegistration(
       return { kind: 'failed', message: '팩스 발송 결과를 받지 못했습니다.' }
     }
     if (!fax.ok) {
+      const decided = cfg.faxMode === 'enfax' ? await decidedInApp() : null
+      if (decided) {
+        // 사람이 이미 결과를 정했다 — '미발송·확인 필요' 메모로 덮어쓰지 않는다.
+        ctx.faxAttempts?.clear(reg.id)
+        summary.faxStatus = decided === 'faxed' ? 'sent' : 'failed'
+        logger.info(
+          `[${insurer.name}] SJ 앱에서 ${decided === 'faxed' ? '팩스 접수로 표시했습니다 — 고객등록으로 이어갑니다.' : '다시 보내기를 요청했습니다 — 처음부터 다시 진행합니다.'} 등록ID ${reg.id}`
+        )
+        writeSummary(summary)
+        return decided === 'faxed' ? { kind: 'consent_faxed' } : { kind: 'skipped', reason: 'resend_requested' }
+      }
       summary.faxStatus = 'failed'
       const msg = maskSensitive(fax.error ?? '알 수 없는 오류')
       logger.error(`[${insurer.name}] ${faxSenderLabel} 팩스 ${fax.unconfirmed ? '발송 확인 필요' : '발송 실패'}: ${msg}`)
@@ -682,6 +714,11 @@ async function processRegistration(
       logger.warn(`[${insurer.name}] ${msg} — 고객등록 화면에 들어가기 전이라 자동으로 다시 시도합니다.`)
       writeSummary(summary)
       return { kind: 'otp_timeout', message: msg }
+    }
+    if (isPortalNotOpenedFailure(e)) {
+      logger.warn(`[${insurer.name}] ${msg}`)
+      writeSummary(summary)
+      return { kind: 'portal_not_opened', message: msg }
     }
     logger.error(`[${insurer.name}] 처리 실패: ${msg}`)
     if (!cfg.dryRun && !autoRegister) {
@@ -783,8 +820,8 @@ async function handleAutoRegisterRow(args: {
       logger.info(`[${insurer.name}] 원패스 자동 고객등록 완료 — 등록ID ${reg.id} · 시도 ${decision.attempt}회차`)
       return 'ok'
     }
-    if (outcome.kind === 'pending_consent' || outcome.kind === 'otp_timeout') {
-      const otpLate = outcome.kind === 'otp_timeout'
+    if (outcome.kind === 'pending_consent' || outcome.kind === 'otp_timeout' || outcome.kind === 'portal_not_opened') {
+      const waitingFor = { pending_consent: 'KB 동의 승인 대기', otp_timeout: '인증번호 재시도', portal_not_opened: 'KB 화면 접속' }[outcome.kind]
       const entry = tracker.record(key, {
         outcome: 'pending',
         manual,
@@ -796,13 +833,15 @@ async function handleAutoRegisterRow(args: {
       if (entry?.exhaustedAt) {
         await saveNote(autoRegisterExhaustedMemo(tag))
         logger.warn(
-          `[${insurer.name}] ${otpLate ? '인증번호 재시도' : 'KB 동의 승인 대기'} 최대 시간(${tracker.maxWaitMin}분) 만료 — 자동 재시도를 멈춥니다. (등록ID ${reg.id})`
+          `[${insurer.name}] ${waitingFor} 최대 시간(${tracker.maxWaitMin}분) 만료 — 자동 재시도를 멈춥니다. (등록ID ${reg.id})`
         )
       } else if (entry?.nextAttemptAt) {
         const memoInput = { attempts: entry.attempts, nextAt: entry.nextAttemptAt, tag }
-        const memo = otpLate ? autoRegisterOtpRetryMemo(memoInput) : autoRegisterPendingMemo(memoInput)
+        const memo = { pending_consent: autoRegisterPendingMemo, otp_timeout: autoRegisterOtpRetryMemo, portal_not_opened: portalRetryMemo }[
+          outcome.kind
+        ](memoInput)
         await saveNote(memo)
-        logger.info(`[${insurer.name}] ${otpLate ? '인증번호 지연' : 'KB 동의 승인 아직 전'} — ${memo} (등록ID ${reg.id})`)
+        logger.info(`[${insurer.name}] ${{ pending_consent: 'KB 동의 승인 아직 전', otp_timeout: '인증번호 지연', portal_not_opened: 'KB 화면이 열리지 않음' }[outcome.kind]} — ${memo} (등록ID ${reg.id})`)
       }
       return 'ok'
     }
@@ -856,6 +895,7 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       onWarn: (m) => logger.warn(m)
     })
 
+  const portalRetries = (ctx.portalRetries ??= new Map())
   const faxAttempts = (ctx.faxAttempts ??= createFaxAttemptStore({
     statePath: cfg.faxAttemptStatePath ?? null,
     onWarn: (m) => logger.warn(m)
@@ -944,6 +984,8 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
         compositeKey(insurer.key, reg.id, reg.registerRequestedAt ? 'register' : 'consent') +
         (lookup.status === 'ok' ? `:${lookup.consent.signedAt}${lookup.resendToken ? `:${lookup.resendToken}` : ''}` : '')
       if (seen.has(ck)) continue
+      const portalRetry = portalRetries.get(ck)
+      if (portalRetry && nowFn().getTime() < portalRetry.nextAtMs) continue
       // consent_faxed_at 이 있어도 register_requested_at 이 있으면 'register_only' 로 진행한다.
       // (없으면 'faxed' 로 보류 · registerOnly 실행 중에는 서명만 받은 요청('ok')도 보류)
       const reason = consentHoldReason(lookup, insurer.name, { registerOnly: registerOnlyRun })
@@ -960,6 +1002,27 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
       seen.add(ck)
       try {
         const outcome = await processRegistration(ctx, runnable, reg, lookup, writeSummaryFor)
+        if (outcome.kind === 'portal_not_opened') {
+          // 아무것도 누르기 전이므로 워커를 껐다 켜지 않아도 잠시 뒤 처음부터 다시 한다.
+          const attempts = (portalRetry?.attempts ?? 0) + 1
+          const delaySec = PORTAL_RETRY_DELAYS_SEC[attempts - 1]
+          const tag = automationTagFor(insurer)
+          let memo = `[${tag}자동화] 처리 실패 — ${outcome.message} 화면이 정상으로 돌아온 뒤 PC 워커를 다시 켜면 처음부터 다시 시도합니다.`
+          if (delaySec !== undefined) {
+            const nextAt = new Date(nowFn().getTime() + delaySec * 1000)
+            memo = portalRetryMemo({ attempts, nextAt, tag })
+            portalRetries.set(ck, { attempts, nextAtMs: nextAt.getTime() })
+            seen.delete(ck)
+          }
+          logger.warn(`${memo} (등록ID ${reg.id})`)
+          // 다시 보내기 요청 메모는 지우면 요청이 사라지므로, 다시 할 예정이면 그대로 둔다.
+          if (!cfg.dryRun && !(delaySec !== undefined && lookup.status === 'ok' && lookup.resendToken)) {
+            const previous = humanRegistrationMemo(lookup.status === 'ok' ? lookup.note : '')
+            await sj.markRegistrationNote(reg.id, withPreviousMemo(memo, previous)).catch(() => undefined)
+          }
+        } else {
+          portalRetries.delete(ck)
+        }
         if (outcome.kind === 'consent_faxed' && autoAfterFax) {
           const firstDelaySec = cfg.autoRegisterBackoffSec?.[0] ?? AUTO_REGISTER_DEFAULT_BACKOFF_SEC[0]
           const firstAt = new Date(nowFn().getTime() + firstDelaySec * 1000)

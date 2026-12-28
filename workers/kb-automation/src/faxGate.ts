@@ -41,6 +41,8 @@ export interface ConsentFaxGateInput {
   otpRelay?: EnfaxOtpRelay | null
   /** [팩스보내기] 직전에 '보내는 중' 기록을 남긴다(엔팩스) — 중복 발송 방지 */
   onSending?: () => Promise<boolean>
+  /** 사람이 앱에서 발송 결과를 이미 정했는지(엔팩스) — 그러면 창을 닫고 바로 이어간다 */
+  isSettled?: () => Promise<boolean>
   /** 엔팩스 발송 함수 주입 (테스트용). 기본은 sendEnfaxFax */
   sendEnfax?: (args: Parameters<typeof sendEnfaxFax>[0]) => Promise<EnfaxSendResult>
 }
@@ -101,6 +103,7 @@ export async function sendConsentFaxIfEnabled(args: ConsentFaxGateInput): Promis
     headless: args.headless,
     otpRelay: args.otpRelay ?? null,
     ...(args.onSending ? { onSending: args.onSending } : {}),
+    ...(args.isSettled ? { isSettled: args.isSettled } : {}),
     logger: args.logger
   })
   const result: SendConsentFaxResult = enfaxResult.ok

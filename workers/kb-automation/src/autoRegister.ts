@@ -95,6 +95,18 @@ function hasErrorName(err: unknown, name: string): boolean {
   return Boolean(err) && typeof err === 'object' && String((err as { name?: unknown }).name ?? '') === name
 }
 
+/** 보험사 화면이 열리지 않아 로그인도 하지 못했다 — 아무것도 누르기 전이므로 나중에 처음부터 다시 해도 된다. */
+export class PortalNotOpenedError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'PortalNotOpenedError'
+  }
+}
+
+export function isPortalNotOpenedFailure(err: unknown): boolean {
+  return hasErrorName(err, 'PortalNotOpenedError')
+}
+
 export function isOtpTimeoutFailure(err: unknown): boolean {
   return hasErrorName(err, 'KbOtpTimeoutError')
 }
@@ -145,6 +157,12 @@ export function autoRegisterPendingMemo(input: { attempts: number; nextAt: Date 
 export function autoRegisterOtpRetryMemo(input: { attempts: number; nextAt: Date | string; tag?: string }): string {
   const tag = input.tag ?? 'KB'
   return `[${tag}자동화] 인증번호를 받지 못해 다시 시도합니다 (재시도 ${input.attempts}회 · 다음 확인 ${formatHHmm(input.nextAt)})`
+}
+
+/** 보험사 화면이 열리지 않은 메모 — `[KB자동화] KB 화면이 열리지 않아 다시 시도합니다 (재시도 N회 · 다음 확인 HH:mm)` */
+export function portalRetryMemo(input: { attempts: number; nextAt: Date | string; tag?: string }): string {
+  const tag = input.tag ?? 'KB'
+  return `[${tag}자동화] ${tag} 화면이 열리지 않아 다시 시도합니다 (재시도 ${input.attempts}회 · 다음 확인 ${formatHHmm(input.nextAt)})`
 }
 
 /** 제출 결과 미확인 메모 — 이미 등록됐을 수 있어 바로 다시 누르지 않게 안내한다. */

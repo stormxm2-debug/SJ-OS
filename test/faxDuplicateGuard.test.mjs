@@ -136,6 +136,10 @@ function fakeEnfax({ onSendClick, user, log }) {
     click: (kind) => s.bind({}, kind),
     alert: (message, type = 'alert') =>
       on.dialog({ type: () => type, message: () => message, accept: async () => {}, dismiss: async () => {} }),
+    go: (url) => {
+      s.url = url
+      on.domcontentloaded(page)
+    },
     close: () => (s.closed = true)
   }
   const locator = (sel) => ({
@@ -166,7 +170,8 @@ function fakeEnfax({ onSendClick, user, log }) {
     goto: async () => on.domcontentloaded(page),
     setDefaultTimeout() {},
     locator,
-    screenshot: async () => {}
+    screenshot: async () => {},
+    evaluate: async () => {}
   }
   return { pages: () => [page], exposeBinding: async (_n, fn) => (s.bind = fn), addInitScript: async () => {}, close: async () => {} }
 }
@@ -448,6 +453,60 @@ test('워커 — 동의서를 만드는 사이 앱에서 접수로 표시했으�
   const r = await startPc(server, { name: 'race', enfax: complete })
   assert.equal(r.clicks, 0)
   assert.match(r.lines.join('\n'), /이미 보냈거나 보냈을 수 있는 요청이라 팩스를 보내지 않았습니다/)
+})
+
+// 2026-12-28 실제 사례: 누른 기록 없이 화면이 바뀌어 '미발송'으로 남고, 워커는 10분을 기다렸다.
+test('워커 — 누른 기록 없이 화면이 바뀌면 확인 필요로 남기고, 앱에서 [나갔음]을 누르면 덮어쓰지 않고 바로 이어간다', async () => {
+  const server = makeServer({ note: '총무: 급함' })
+  let during = ''
+  const started = Date.now()
+  const r = await startPc(server, {
+    name: 'moved', confirm: true,
+    enfax: {
+      user: (w) => {
+        w.go('https://www.enfax.com/fax/view/list')
+        setTimeout(() => {
+          during = server.db.note
+          server.db.consent_faxed_at = new Date().toISOString()
+          server.db.signed_at = null
+          server.db.note = '총무: 급함'
+        }, 500)
+      }
+    }
+  })
+  assert.equal(m.blocksFaxResend(during, SIGNED), true, during)
+  assert.equal(server.db.note, '총무: 급함', '사람이 정한 결과를 덮어쓰지 않는다')
+  assert.match(r.lines.join('\n'), /팩스 접수로 표시했습니다/)
+  assert.ok(Date.now() - started < 30000)
+})
+
+test('워커 — 화면이 바뀐 뒤 앱에서 [안 나갔음 · 다시 보내기]를 누르면 재시작 없이 한 번 더 보낸다', async () => {
+  const server = makeServer()
+  let turn = 0
+  const pc = await startPc(server, {
+    name: 'moved-resend', confirm: true,
+    enfax: {
+      user: (w) => {
+        turn += 1
+        if (turn > 1) return void (w.click('send'), w.alert(DONE))
+        w.go('https://www.enfax.com/fax/view/list')
+        setTimeout(() => {
+          globalThis.__appClient = server.client
+          void m.requestConsentFaxResend({ registrationId: 'reg-1', signedAt: SIGNED, note: server.db.note })
+        }, 500)
+      }
+    }
+  })
+  assert.ok(m.parseRegistrationFaxResendNote(server.db.note), `요청이 그대로 남는다: ${server.db.note}`)
+  assert.equal(server.db.consent_faxed_at, null)
+  const doc = await PDFDocument.create()
+  for (let i = 0; i < 3; i += 1) doc.addPage([595, 842])
+  await writeFile(join(work, 'moved-resend', 'downloads', 'raw2.pdf'), await doc.save())
+  await pc.run()
+  assert.equal(turn, 2, pc.lines.join('\n'))
+  assert.ok(server.db.consent_faxed_at)
+  await pc.run()
+  assert.equal(turn, 2, '한 번만')
 })
 
 // ── 5) 앱 ──────────────────────────────────────────────────────────────────
