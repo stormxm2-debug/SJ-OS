@@ -32,7 +32,8 @@ import {
   type RegistrationFlow
 } from './kbFlow'
 import { briefScreenError } from './kbClick'
-import { closeBrowserSession, isBrowserSessionOpen, runRegistrationSession } from './kbRunner'
+import { closeBrowserSession, isBrowserSessionOpen, runRegistrationSession, type KbSessionResult } from './kbRunner'
+import { findSavedConsentPdf } from './savedConsent'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 import { sendConsentFaxIfEnabled } from './faxGate'
 import type { EnfaxOtpRelay } from './enfaxOtpRelay'
@@ -217,6 +218,10 @@ interface ProcessSummary {
   missingValueFields: string[]
   notFoundSelectors: string[]
   pdfPath?: string
+  /** 동의서를 만든 서명의 확인번호(faxSignatureMark) — 저장된 파일을 다시 쓸 때 같은 서명인지 확인한다 */
+  consentMark?: string
+  /** 새로 만들지 않고 저장된 동의서로 팩스만 진행했는지 */
+  reusedPdf?: boolean
   stamp?: {
     outputPath: string
     pageCount: number
@@ -363,7 +368,39 @@ async function processRegistration(
     if (!registerOnly && slots.length === 0) {
       throw new Error(`${insurer.name} 양식 슬롯이 없습니다. insurers.config.json 의 slots 또는 slotsPath 를 지정해 주세요.`)
     }
-    const session = await runRegistrationSession({
+    const consentPrefix = `${insurer.name}고객등록동의서_${sanitizeFilenamePart(reg.customerName)}_`
+    // 동의서까지 만들고 팩스에서만 멈췄던 요청 — KB 에 다시 들어가지 않고 저장된 파일로 팩스만 보낸다.
+    const saved =
+      consent &&
+      !registerOnly &&
+      !cfg.dryRun &&
+      flow.downloadConsentPdf?.beforeRegister === true &&
+      flow.registerOnly !== true &&
+      cfg.faxMode !== 'none' &&
+      insurer.autoFax === true &&
+      isSignedToday(consent.signedAt)
+        ? await findSavedConsentPdf<NonNullable<ProcessSummary['stamp']>>({
+            logDir: cfg.logDir,
+            outDir: cfg.outDir,
+            insurerKey: insurer.key,
+            registrationId: reg.id,
+            filePrefix: consentPrefix,
+            signedAt: consent.signedAt,
+            mark: faxSignatureMark(consent.signedAt)
+          })
+        : null
+    if (saved && consent) {
+      stampedPath = saved.path
+      summary.pdfPath = saved.path
+      summary.stamp = saved.stamp
+      summary.consentMark = faxSignatureMark(consent.signedAt)
+      summary.reusedPdf = true
+      logger.info(
+        `[${insurer.name}] 이 서명으로 만든 동의서가 이미 있어 KB 화면을 건너뛰고 팩스만 보냅니다 — ${saved.path} ` +
+          `(새로 만들려면 SJ 앱에서 [서명 지우고 다시 받기])`
+      )
+    }
+    const runSession = (): Promise<KbSessionResult> => runRegistrationSession({
       insurer,
       flow,
       flowFileName,
@@ -395,7 +432,7 @@ async function processRegistration(
               throw new Error('처리하는 동안 날짜가 바뀌었습니다. SJ 앱에서 [서명 지우고 다시 받기]로 다시 서명받은 뒤 워커를 다시 켜 주세요.')
             }
             // 최종 제출 전에 보험사 슬롯을 채운 동의서 PDF 를 먼저 만들어 검증한다.
-            const outName = `${insurer.name}고객등록동의서_${sanitizeFilenamePart(reg.customerName)}_${timestampForFile()}${cfg.dryRun ? '_DRYRUN' : ''}.pdf`
+            const outName = `${consentPrefix}${timestampForFile()}${cfg.dryRun ? '_DRYRUN' : ''}.pdf`
             stampedPath = join(cfg.outDir, outName)
             const stamp = await stampConsentPdfFile(rawPdfPath, stampedPath, {
               slots,
@@ -415,6 +452,7 @@ async function processRegistration(
               fontPath: cfg.fontPath
             })
             summary.pdfPath = stampedPath
+            summary.consentMark = faxSignatureMark(consent.signedAt)
             summary.stamp = {
               outputPath: stampedPath,
               pageCount: stamp.pageCount,
@@ -435,6 +473,20 @@ async function processRegistration(
             return true
           }
     })
+    const session: KbSessionResult = saved
+      ? {
+          consentOnly: true,
+          registerOnly: false,
+          rawPdfPath: '',
+          submitted: false,
+          submitSkipped: false,
+          filledFields: [],
+          missingValueFields: [],
+          notFoundSelectors: [],
+          otpReceived: false,
+          stepsDone: ['savedConsentPdf']
+        }
+      : await runSession()
 
     summary.stepsDone = session.stepsDone
     summary.filledFields = session.filledFields
