@@ -1,5 +1,6 @@
 import type { Workbook, Worksheet, CellValue } from 'exceljs'
 import type { Category, Side, SummaryRow, PaybackNote } from './hospitalCoverage'
+import { toExcelCellValue } from './excelCell'
 
 /**
  * 고객 엑셀 양식 채우기 (브라우저 메모리에서 처리 — 서버 전송 없음).
@@ -125,7 +126,8 @@ function writeSummaryBlock(
   let rowNumber = sheet.rowCount + 2
   const put = (row: number, col: number, value: CellValue, bold = false): void => {
     const cell = sheet.getRow(row).getCell(col)
-    cell.value = value
+    // '30'·'5,000' 같은 순수 숫자 글자는 진짜 숫자로 — 초록 세모(텍스트 숫자)가 안 생기게
+    cell.value = toExcelCellValue(value as string | number | null | undefined) as CellValue
     if (bold) cell.font = { ...(cell.font ?? {}), bold: true }
   }
 
@@ -199,7 +201,7 @@ export async function fillTemplate(args: {
       if (!rowNumber || !sides) continue
       for (const [side, value] of Object.entries(sides)) {
         if (value === '' || value === undefined) continue
-        sheet.getRow(rowNumber).getCell(side === '질병' ? slot.right : slot.left).value = value
+        sheet.getRow(rowNumber).getCell(side === '질병' ? slot.right : slot.left).value = toExcelCellValue(value) as CellValue
       }
     }
 
@@ -323,7 +325,7 @@ export async function buildSummaryWorkbook(args: {
     args.matrix.forEach((entry, i) => {
       ;(['상해', '질병'] as Side[]).forEach((side, j) => {
         const value = valueAt(entry, side)
-        if (value !== undefined && value !== '' && value !== 0) sheet.getCell(r, 2 + i * 2 + j).value = value
+        if (value !== undefined && value !== '' && value !== 0) sheet.getCell(r, 2 + i * 2 + j).value = toExcelCellValue(value) as CellValue
         style(r, 2 + i * 2 + j, { bg: opts.bg, bold: opts.bold })
       })
     })
@@ -807,7 +809,7 @@ export async function buildThreeSheetWorkbook(proposals: ThreeSheetProposal[]): 
   }
   const put = (sheet: Worksheet, row: number, col: number, val: CellValue, o: { bold?: boolean; align?: 'left' | 'center' | 'right'; bg?: string; num?: boolean; color?: string } = {}): void => {
     const c = sheet.getCell(row, col)
-    c.value = val
+    c.value = toExcelCellValue(val as string | number | null | undefined) as CellValue
     c.font = { name: font, size: 10, bold: Boolean(o.bold), color: o.color ? { argb: o.color } : undefined }
     c.alignment = { horizontal: o.align ?? 'left', vertical: 'middle' }
     c.border = boxed

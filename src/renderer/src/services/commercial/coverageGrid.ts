@@ -1,5 +1,6 @@
 import { COVERAGE_CATEGORIES, type CellItem, type Comparison, type CoverageCategory } from './beforeAfterCoverageService'
 import { canonCoverage, type Canon } from './coverageCanon'
+import { toExcelCellValue } from './excelCell'
 
 /**
  * 보장분석표 (이전·이후 격자) — 엑셀과 똑같은 모양의 표.
@@ -657,7 +658,8 @@ function addGridSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: { c
   const set = (r: number, c: number, v: string | number, o: St = {}, c2?: number): void => {
     if (c2 && c2 > c) ws.mergeCells(r, c, r, c2)
     const cell = ws.getCell(r, c)
-    cell.value = v
+    // '30'·'5,000' 같은 순수 숫자 글자는 진짜 숫자로 — 초록 세모(텍스트 숫자)가 안 생기고 SUM 에 들어간다
+    cell.value = toExcelCellValue(v)
     if (o.bg) cell.fill = fill(o.bg)
     cell.font = font({ bold: o.bold, color: o.color, size: o.size })
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: o.wrap ?? String(v).includes('\n') }
@@ -1009,7 +1011,7 @@ function addSimpleSheet(wb: import('exceljs').Workbook, g: CoverageGrid, meta: {
   const put = (r: number, c: number, v: string, o: { bg?: string; color?: string; bold?: boolean; size?: number } = {}, c2?: number): void => {
     if (c2 && c2 > c) ws.mergeCells(r, c, r, c2)
     const cell = ws.getCell(r, c)
-    cell.value = v
+    cell.value = toExcelCellValue(v)
     if (o.bg) cell.fill = fill(o.bg)
     cell.font = { name: '맑은 고딕', size: o.size ?? 11, bold: o.bold, color: { argb: ARGB(o.color ?? '#0e1e3a') } }
     cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }
