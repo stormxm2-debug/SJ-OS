@@ -25,7 +25,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const entry = `
 import * as svc from './src/renderer/src/services/commercial/registrationService'
 import * as pre from './src/renderer/src/services/insurance-claim/registrationPreConsent'
-export { svc, pre }
+import * as stop from './src/shared/insurance/registrationRegisterNote'
+export { svc, pre, stop }
 `
 
 const output = await build({
@@ -74,7 +75,7 @@ const bundleDir = await mkdtemp(join(tmpdir(), 'sj-kb-manual-fax-'))
 const bundleFile = join(bundleDir, 'mod.cjs')
 await writeFile(bundleFile, output.outputFiles[0].text, 'utf8')
 const mod = createRequire(import.meta.url)(bundleFile)
-const { svc, pre } = mod
+const { svc, pre, stop } = mod
 
 /**
  * 가짜 Supabase 클라이언트 — update 체인 호출과 rpc 호출을 기록한다.
@@ -230,6 +231,49 @@ test('기존 [KB 승인됨 · 고객등록 진행] 경로(requestRegistrationAft
   assert.deepEqual(res, { ok: true })
   assert.equal(calls.updates.length, 0)
   assert.deepEqual(calls.rpcs, [['registration_worker_mark_register_requested', { p_registration_id: REG }]])
+  delete globalThis.__SJ_FAKE_CLIENT__
+})
+
+// ── 3-1) 워커가 멈춘 뒤 [KB 승인됨 · 고객등록 진행] 다시 누르기 ─────────────────
+
+test('멈춤 판별 — 지금 요청에서 멈췄을 때만 단추를 다시 보여 주고, 새로 요청하면 바로 사라진다', () => {
+  const at = '2026-12-28T07:38:31.123456+00:00'
+  const again = '2026-12-28T09:00:00.000Z'
+  const { registerStopKind, autoRegisterExhaustedMemo, autoRegisterUnconfirmedMemo } = stop
+  assert.equal(registerStopKind(autoRegisterExhaustedMemo('KB', at), at), 'stopped')
+  assert.equal(registerStopKind(autoRegisterUnconfirmedMemo('KB', at), at), 'unconfirmed')
+  assert.equal(registerStopKind(autoRegisterExhaustedMemo('KB', at), again), null)
+  assert.equal(registerStopKind(autoRegisterUnconfirmedMemo('KB', at), again), null)
+  // 팩스 접수 뒤 자동 시도가 멈춘 건 — 아직 누르기 전에는 멈춤, 처음 누른 뒤에는 진행 대기
+  assert.equal(registerStopKind(autoRegisterExhaustedMemo('KB'), undefined), 'stopped')
+  assert.equal(registerStopKind(autoRegisterExhaustedMemo('KB'), at), null)
+  assert.equal(registerStopKind('[KB자동화] 자동 승인 대기 종료 — 확인번호 없는 예전 메모', at), 'stopped')
+  for (const note of [undefined, '', '총무: 자동 승인 대기 종료', '[KB자동화] 동의 승인 대기 중 (재시도 1회 · 다음 확인 10:00)']) {
+    assert.equal(registerStopKind(note, at), null, String(note))
+  }
+})
+
+test('다시 진행 요청 — 화면에서 본 요청 시각 그대로인 대기 건만 새 시각으로 바꾼다(팩스 기록은 그대로)', async () => {
+  const before = '2026-12-28T07:38:31.123456+00:00'
+  const { calls } = useClient({ update: { data: [{ id: REG }], error: null } })
+  assert.deepEqual(await svc.requestRegistrationRetry(REG, before), { ok: true })
+  const u = calls.updates[0]
+  assert.deepEqual(Object.keys(u.payload), ['register_requested_at'])
+  assert.ok(Date.parse(u.payload.register_requested_at) > Date.parse(before))
+  assert.deepEqual(u.eqs, [
+    ['id', REG],
+    ['status', 'requested'],
+    ['register_requested_at', before]
+  ])
+  assert.deepEqual(u.iss, [['kb_registered_at', null]])
+  assert.equal(calls.rpcs.length, 0)
+
+  useClient({ update: { data: [], error: null } })
+  const changed = await svc.requestRegistrationRetry(REG, before)
+  assert.equal(changed.ok, false)
+  assert.match(changed.error, /새로고침/)
+  useClient({ update: { data: null, error: { code: '42501' } } })
+  assert.equal((await svc.requestRegistrationRetry(REG, before)).ok, false)
   delete globalThis.__SJ_FAKE_CLIENT__
 })
 

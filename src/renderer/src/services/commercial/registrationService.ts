@@ -300,6 +300,35 @@ export async function requestRegistrationAfterFax(registrationId: string): Promi
 }
 
 /**
+ * 이미 진행 요청한 건을 PC 워커가 멈췄을 때(멈춤 메모) 다시 진행 요청 — register_requested_at 을 새 시각으로 바꾼다.
+ * 워커는 시각이 달라진 요청을 새 요청으로 보고 바로 한 번 시도한다. 팩스는 다시 보내지 않는다.
+ * 화면에서 본 시각(previousRequestedAt) 그대로일 때만 바꾼다 — 다른 사람이 먼저 다시 요청했거나 완료된 건은 0행.
+ * 대표·관리자·총무만 가능하다(RLS cust_reg_update_admin · cust_reg_backoffice_update).
+ */
+export async function requestRegistrationRetry(
+  registrationId: string,
+  previousRequestedAt: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const client = await getClient()
+    if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
+    const { data, error } = await client
+      .from('customer_registrations')
+      .update({ register_requested_at: new Date().toISOString() })
+      .eq('id', registrationId)
+      .eq('status', 'requested')
+      .eq('register_requested_at', previousRequestedAt)
+      .is('kb_registered_at', null)
+      .select('id')
+    if (error) return { ok: false, error: '고객등록 진행 요청을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.' }
+    if (Array.isArray(data) && data.length > 0) return { ok: true }
+    return { ok: false, error: '그사이 요청 상태가 바뀌었습니다. 새로고침 후 다시 확인해 주세요.' }
+  } catch {
+    return { ok: false, error: '고객등록 진행 요청 중 오류가 발생했습니다.' }
+  }
+}
+
+/**
  * 동의서 팩스를 **직접(수동) 이미 보낸** KB 요청을 'KB 승인 대기'로 표시하고 고객등록(registerOnly)만 진행 요청한다.
  *  · consent_faxed_at 이 비어 있는 '대기(requested)' 요청 전용 — 팩스는 다시 보내지 않는다.
  *  · 1순위: 표 UPDATE 한 번으로 consent_faxed_at + register_requested_at 기록

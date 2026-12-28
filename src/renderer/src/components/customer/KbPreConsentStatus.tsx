@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog'
 import { loadPreConsentStatus, type PreConsentStatus } from '@renderer/services/commercial/registrationPreConsentService'
-import { requestRegistrationAfterFax, requestKbRegisterAfterManualFax } from '@renderer/services/commercial/registrationService'
+import {
+  requestRegistrationAfterFax,
+  requestRegistrationRetry,
+  requestKbRegisterAfterManualFax
+} from '@renderer/services/commercial/registrationService'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
 import { registrationConsentInsurersFor } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import { isSignedToday, showManualFaxRegisterButton } from '@renderer/services/insurance-claim/registrationPreConsent'
 import { parseRegistrationFaxFailureNote } from '@shared/insurance/registrationFaxNote'
+import { registerStopKind } from '@shared/insurance/registrationRegisterNote'
 import type { CustomerRegistration } from '@renderer/services/commercial/registrationService'
 
 /**
@@ -59,18 +64,26 @@ export default function KbPreConsentStatus({
   // 팩스 접수 전인데 워커가 남긴 팩스 실패 메모가 있으면 — 서명은 받아 두었지만 팩스가 안 나갔다는 안내
   const faxFailure = status && !status.faxedAt && !status.kbRegisteredAt ? parseRegistrationFaxFailureNote(reg.note) : null
 
+  // PC 워커가 자동 고객등록을 멈춘 건 — 이미 진행 요청을 눌렀어도 다시 누를 수 있게 한다.
+  const registerStop =
+    includesKb && status?.faxedAt && !status.kbRegisteredAt ? registerStopKind(reg.note, status.registerRequestedAt) : null
+
   // KB 승인 확인 뒤 고객등록 진행 요청 — 확인 모달 1회 → register_requested_at 기록.
   const requestPostFaxRegister = async (): Promise<void> => {
     if (busy) return
     const confirmed = window.confirm(
       [
-        'KB 팩스 승인을 확인하셨나요?',
-        '',
-        '동의서 팩스는 다시 보내지 않고, PC 워커가 KB 고객등록 화면에 고객정보만 채웁니다.',
-        '최종 [등록/제출] 전에는 PC 워커(cmd 창)에서 Enter 로 한 번 더 확인합니다.',
+        ...(registerStop === 'unconfirmed'
+          ? [
+              'KB 화면에서 이 고객이 등록되지 않은 것을 확인하셨나요?',
+              '',
+              '앞에서 KB [저장]까지 눌렀지만 결과를 확인하지 못했습니다.',
+              '이미 등록돼 있으면 [취소]를 누르고 [완료]로 처리해 주세요.'
+            ]
+          : ['KB 팩스 승인을 확인하셨나요?', '', '이미 KB에 등록된 고객이면 다시 진행하지 마세요.']),
         '',
         `고객: ${reg.customerName || '(고객)'}`,
-        '이미 KB에 등록된 고객이면 다시 진행하지 마세요.',
+        '동의서 팩스는 다시 보내지 않고, PC 워커가 KB 고객정보 입력과 저장을 자동으로 진행합니다.',
         '',
         '[KB 승인됨 · 고객등록 진행] — 지금 요청할까요?'
       ].join('\n')
@@ -78,7 +91,8 @@ export default function KbPreConsentStatus({
     if (!confirmed) return
     setBusy(true)
     setRequestError(null)
-    const res = await requestRegistrationAfterFax(reg.id)
+    const previous = status?.registerRequestedAt
+    const res = previous ? await requestRegistrationRetry(reg.id, previous) : await requestRegistrationAfterFax(reg.id)
     setBusy(false)
     if (!res.ok) setRequestError(res.error ?? '고객등록 진행 요청을 저장하지 못했습니다.')
     await reload()
@@ -125,23 +139,34 @@ export default function KbPreConsentStatus({
               </span>
               <span className="text-[#475569]">같은 요청의 다른 보험사는 별도 처리한 뒤 [완료]를 눌러 주세요.</span>
             </>
-          ) : status.registerRequestedAt ? (
+          ) : status.registerRequestedAt && !registerStop ? (
             <>
               <span className="rounded-full bg-[#ede9fe] px-2.5 py-1 font-bold text-[#5b21b6]">
                 ⏳ 고객등록 진행 대기 중 · {fmt(status.registerRequestedAt)}
               </span>
-              <span className="text-[#475569]">PC 워커가 KB 고객정보를 채운 뒤 Enter 확인을 기다립니다.</span>
+              <span className="text-[#475569]">PC 워커가 켜져 있으면 KB 고객등록을 자동으로 진행합니다.</span>
             </>
-          ) : allowPostFaxRegister && includesKb ? (
-            <button
-              type="button"
-              onClick={() => void requestPostFaxRegister()}
-              disabled={busy}
-              className="rounded-lg bg-[#1b64da] px-3 py-2 font-bold text-white hover:bg-[#1557c0] disabled:opacity-60"
-            >
-              {busy ? '요청 저장 중…' : 'KB 승인됨 · 고객등록 진행'}
-            </button>
-          ) : null}
+          ) : (
+            <>
+              {registerStop ? (
+                <span className="basis-full break-words rounded-lg bg-[#fef3c7] px-2.5 py-1.5 font-semibold text-[#92400e]">
+                  {registerStop === 'unconfirmed'
+                    ? '⚠ 고객등록 결과 확인 필요 — KB 화면에서 먼저 확인해 주세요. 등록돼 있으면 [완료]로 처리하고, 안 돼 있을 때만 다시 진행하세요.'
+                    : '⚠ 고객등록 멈춤 — PC 워커가 자동 재시도를 멈췄습니다. KB 승인을 확인한 뒤 다시 진행하세요.'}
+                </span>
+              ) : null}
+              {allowPostFaxRegister && includesKb ? (
+                <button
+                  type="button"
+                  onClick={() => void requestPostFaxRegister()}
+                  disabled={busy}
+                  className="rounded-lg bg-[#1b64da] px-3 py-2 font-bold text-white hover:bg-[#1557c0] disabled:opacity-60"
+                >
+                  {busy ? '요청 저장 중…' : 'KB 승인됨 · 고객등록 진행'}
+                </button>
+              ) : null}
+            </>
+          )}
         </>
       ) : status.signedAt && !isSignedToday(status.signedAt) ? (
         <span className="rounded-lg bg-[#fef3c7] px-2.5 py-1.5 font-bold text-[#92400e]">

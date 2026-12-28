@@ -645,7 +645,7 @@ test('최대 대기(KB_AUTO_REGISTER_MAX_WAIT_MIN)가 지나면 중단 — 상�
   assert.equal(calls.markRegistrationNote.length, 1)
   assert.equal(
     calls.markRegistrationNote[0].note,
-    '[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능'
+    '[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능 (확인번호 0)'
   )
   assert.match(ctx.logger.lines.join('\n'), /자동 고객등록 자동 재시도 종료/)
 
@@ -697,7 +697,7 @@ test('승인 대기 재시도를 반복하다 최대 대기에 도달하면 그 
   nowMs = deadline
   await runOnce(ctx, seen, held)
   assert.equal(fake.launches.length, 2)
-  assert.equal(calls.markRegistrationNote[1].note, '[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능')
+  assert.equal(calls.markRegistrationNote[1].note, '[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능 (확인번호 0)')
 
   // 이후에는 다시 시도하지 않는다
   nowMs = deadline + 30_000
@@ -736,7 +736,7 @@ test('되돌릴 수 없는 오류(사람 확인 취소 등)는 자동 재시도�
   assert.equal(fake.launches.length, 1)
   assert.equal(calls.markRegistrationDone.length, 0)
   assert.equal(calls.markRegistrationNote.length, 1)
-  assert.equal(calls.markRegistrationNote[0].note, '[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능')
+  assert.equal(calls.markRegistrationNote[0].note, '[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능 (확인번호 0)')
   assert.match(ctx.logger.lines.join('\n'), /자동 고객등록 중단 — .*최종 등록\/제출 버튼을 찾지 못했습니다/)
 
   // 다음 주기에도 다시 시도하지 않는다
@@ -993,7 +993,7 @@ test('메모 문구 — 완료·승인 대기·종료 메모는 요청한 문구
   )
   assert.equal(
     autoRegisterExhaustedMemo('KB'),
-    '[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능'
+    '[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능 (확인번호 0)'
   )
   assert.equal(formatHHmm(todayAt(0, 5)), '00:05')
 })
@@ -1275,14 +1275,23 @@ test('결과 확인 필요인 요청은 다른 PC 에서 켜도 다시 저장하
   assert.equal(home.launches(), 0, '다른 PC 는 KB 에 접속하지도 않는다')
   assert.equal(db.note, memo, '안내 메모를 덮어쓰지 않는다')
 
-  // 사람이 KB 에 없는 것을 보고 [KB 승인됨 · 고객등록 진행] — 저장하는 사이 또 눌러도 그 요청까지 막는다
+  // 사람이 KB 에 없는 것을 보고 [KB 승인됨 · 고객등록 진행] — 그 저장도 확인하지 못하면 다시 막는다
   db.register_requested_at = new Date(nowMs).toISOString()
   const again = await pc()
   await again.run()
   assert.equal(again.saves(), 1, '새로 요청하면 진행한다')
   assert.equal(db.note, autoRegisterUnconfirmedMemo('KB', db.register_requested_at))
-  assert.equal(await (await pc()).run(), 0)
-  assert.equal(blocksRegisterResubmit(db.note, db.register_requested_at), true)
+  const blocked = await pc()
+  await blocked.run()
+  assert.equal(blocked.launches(), 0)
+
+  // 앱에서 단추를 다시 누르면(요청 시각이 바뀜) 켜져 있던 워커도 한 번 더 진행한다
+  nowMs += 60_000
+  db.register_requested_at = new Date(nowMs).toISOString()
+  await again.run()
+  await again.run()
+  assert.equal(blocked.saves(), 1, '가짜 크롬은 마지막에 끼운 것(blocked)이 눌린 횟수를 센다')
+  assert.equal(db.note, autoRegisterUnconfirmedMemo('KB', db.register_requested_at))
 
   // 자동 저장이 도는 사이에 진행 요청이 들어온 경우 — 결과를 보고 누른 것이 아니므로 함께 막는다
   Object.assign(db, { note: '', register_requested_at: null })
@@ -1302,6 +1311,7 @@ test('재저장 막기 — 결과 확인 필요 메모만 막고, 다른 메모�
   assert.equal(blocksRegisterResubmit(autoRegisterUnconfirmedMemo('KB'), at), false, '메모 뒤에 새로 요청')
   assert.equal(blocksRegisterResubmit(autoRegisterUnconfirmedMemo('KB'), null), true)
   assert.equal(blocksRegisterResubmit('[KB자동화] 고객등록 결과 확인 필요 — 예전 메모', at), true, '확인번호 없는 예전 메모는 막는다')
+  assert.equal(blocksRegisterResubmit(`총무 확인 중\n${autoRegisterUnconfirmedMemo('KB', at)} 전화함`, at), true, '사람이 앞뒤에 덧붙여도 막는다')
   for (const note of ['', null, '총무: 고객등록 결과 확인 필요', autoRegisterExhaustedMemo('KB'), autoRegisterPendingMemo({ attempts: 1, nextAt: new Date() })]) {
     assert.equal(blocksRegisterResubmit(note, null), false, String(note))
   }

@@ -10,6 +10,7 @@ import {
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import KbRegistrationConsentPanel from '@renderer/components/customer/KbRegistrationConsentPanel'
 import { hasRegistrationConsentInsurer } from '@renderer/services/insurance-claim/registrationConsentDefaults'
+import { registerStopKind } from '@shared/insurance/registrationRegisterNote'
 
 /**
  * 고객등록 관리 (관리자 전용) — 직원들의 보험사 고객등록 요청을 처리한다.
@@ -108,7 +109,7 @@ export default function RegistrationAdminPage(): JSX.Element {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[12px] font-bold text-amber-700">대기</span>
                   <span className="text-[15px] font-bold text-[#0e1e3a]">{r.customerName || '(고객)'}</span>
-                  {r.registerRequestedAt ? (
+                  {r.registerRequestedAt && !registerStopKind(r.note, r.registerRequestedAt) ? (
                     <span className="rounded-full bg-[#ede9fe] px-2 py-0.5 text-[12px] font-bold text-[#5b21b6]">
                       ⏳ 고객등록 진행 대기 중 · {fmt(r.registerRequestedAt)}
                     </span>
