@@ -93,9 +93,8 @@ test('상단 문구·마무리 문구·신청 액션', () => {
   assert.ok(html.includes('내용 복사하기'))
   assert.ok(html.includes('바로 전화하기'))
   assert.ok(html.includes('개인정보 수집 없음'))
-  assert.ok(html.includes("sms:' + PHONE"), '문자 링크는 sms:01099458675 로 만든다')
-  assert.ok(html.includes("var PHONE = '01099458675'"))
-  assert.ok(html.includes('href="tel:01099458675"'))
+  assert.ok(html.includes("'sms:' + currentOwner.phoneDigits"), '문자 링크는 현재 담당자 번호로 만든다')
+  assert.ok(html.includes("'tel:' + currentOwner.phoneDigits"), '전화 링크는 현재 담당자 번호로 만든다')
   assert.ok(html.includes('encodeURIComponent(smsBody)'))
 })
 

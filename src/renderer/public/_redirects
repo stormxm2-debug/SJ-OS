@@ -12,40 +12,40 @@
 
 # 00 김세종 총괄 대표
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLScR5Bo2rNz8WDlXxRLFz-m5f3wmN5btneJELkYJsUh_J2KFWA/viewform
-/q/kimsejong  https://sj-invest.pages.dev/check  302
+/q/kimsejong  https://sj-invest.pages.dev/check?owner=kimsejong  302
 # 01 오창연 지점장
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLSdJQRQ-6963xMpNVmsYd6izFAcfW6A4uiIs4Tpf_tvlkQOJcA/viewform
-/q/ohchangyeon  https://sj-invest.pages.dev/check  302
+/q/ohchangyeon  https://sj-invest.pages.dev/check?owner=ohchangyeon  302
 # 02 박상원 지점장
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLSf8T2AoqBcWFJ9ReV6-krfm3EtCD2xHsSk1C__TEJPIppZ0-A/viewform
-/q/parksangwon  https://sj-invest.pages.dev/check  302
+/q/parksangwon  https://sj-invest.pages.dev/check?owner=parksangwon  302
 # 03 최재동 지점장
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLScSn3omH7Ml-6CYuZHym1jEOfsmoHLfOYt0kLPTCdPT7EeCZQ/viewform
-/q/choijaedong  https://sj-invest.pages.dev/check  302
+/q/choijaedong  https://sj-invest.pages.dev/check?owner=choijaedong  302
 # 04 이민형 지점장
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLSeLB0gWLUVxGUBHOwAtRRGFSkfQV2bj014_yi8mgzVyvr27NA/viewform
-/q/leeminhyeong  https://sj-invest.pages.dev/check  302
+/q/leeminhyeong  https://sj-invest.pages.dev/check?owner=leeminhyeong  302
 # 05 김관훈 지점장
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLSfpDjQiZ5oZw3A5iLrOSPbzILbXyr2x_pQyzHUv7Iq-Y5Brow/viewform
-/q/kimkwanhun  https://sj-invest.pages.dev/check  302
+/q/kimkwanhun  https://sj-invest.pages.dev/check?owner=kimkwanhun  302
 # 06 전영수 지점장
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLScquVXXdNFsQN8MsmP5igiR5GTpnmSBpTqblRRdGOb5jyEjFg/viewform
-/q/jeonyoungsoo  https://sj-invest.pages.dev/check  302
+/q/jeonyoungsoo  https://sj-invest.pages.dev/check?owner=jeonyoungsoo  302
 # 07 신의진 지점장
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLScE4wKQWZmGIRIEqSOybHPa8X1GzcaZ6WhWvQDFVWdcIfAlcw/viewform
-/q/shinuijin  https://sj-invest.pages.dev/check  302
+/q/shinuijin  https://sj-invest.pages.dev/check?owner=shinuijin  302
 # 08 최제우 지점장
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLScmyCwm9n5HW4akye-ZkcYxe0ryCxD6Cx_uiiVSYs50szk-iA/viewform
-/q/choijewoo  https://sj-invest.pages.dev/check  302
+/q/choijewoo  https://sj-invest.pages.dev/check?owner=choijewoo  302
 # 09 장한유 지점장
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLSfNdn-6meFvLh8F_LGtdZZ2BjD5CeXRzZi3ix2-yXRRtZn1LQ/viewform
-/q/janghanyoo  https://sj-invest.pages.dev/check  302
+/q/janghanyoo  https://sj-invest.pages.dev/check?owner=janghanyoo  302
 # 10 이웅범 지점장
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLSe_a2vZiMOnJM-4EakEPem5PeDVU-HUuT6T3QG7dL8-1aKI4A/viewform
-/q/leewoongbeom  https://sj-invest.pages.dev/check  302
+/q/leewoongbeom  https://sj-invest.pages.dev/check?owner=leewoongbeom  302
 # 11 유성광 지점장
 # 기존 구글 폼 백업: https://docs.google.com/forms/d/e/1FAIpQLSerD_OtU1MT7mM9H1EXVxCMdTHJzRaAKB4AtOJKErKabCvPCw/viewform
-/q/yooseonggwang  https://sj-invest.pages.dev/check  302
+/q/yooseonggwang  https://sj-invest.pages.dev/check?owner=yooseonggwang  302
 
 # ── SPA fallback (기존 규칙 — 이 줄보다 위에 두어야 /q/ 가 산다) ───────────
 /*  /index.html  200
