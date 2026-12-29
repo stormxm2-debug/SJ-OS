@@ -55,7 +55,8 @@ export default function MonthView({ events, initialDate, notices = [], onSelectD
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchor])
   // 평일만 보기(기본) ↔ 주말 포함. weekdayToggle 이 아닐 땐 항상 주말 포함(기존 동작).
-  const [showWeekend, setShowWeekend] = useState(false)
+  // 처음 보여줄 날짜(initialDate)가 주말이면 그 칸이 보이도록 주말을 펴고 시작한다.
+  const [showWeekend, setShowWeekend] = useState(() => !!initialDate && [0, 6].includes(new Date(init.y, init.m, init.d).getDay()))
   const weekendsVisible = weekdayToggle ? showWeekend : true
   const shownDows = weekendsVisible ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]
   const gridColsClass = weekendsVisible ? 'grid-cols-7' : 'grid-cols-5'
@@ -116,6 +117,7 @@ export default function MonthView({ events, initialDate, notices = [], onSelectD
     return (
       <button
         key={c.key}
+        data-day={c.key}
         type="button"
         onClick={() => onSelectDay(new Date(c.y, c.m, c.d))}
         aria-label={`${c.y}년 ${c.m + 1}월 ${c.d}일, 일정 ${dayEvents.length}건${dayNotices.length ? `, 공지 ${dayNotices.length}건` : ''}`}
@@ -196,11 +198,11 @@ export default function MonthView({ events, initialDate, notices = [], onSelectD
         <button type="button" onClick={() => go(-1)} aria-label="이전 달" className="rounded-lg p-1.5 text-[#64748b] transition hover:bg-[#f1f5f9] hover:text-[#0e1e3a]">
           <ChevronLeft className="h-5 w-5" />
         </button>
-        <div className="flex items-center gap-2">
-          <span className="text-[15px] font-bold tabular-nums text-[#0e1e3a]">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <span className="whitespace-nowrap text-[15px] font-bold tabular-nums text-[#0e1e3a]">
             {anchor.year}년 {anchor.monthIndex0 + 1}월
           </span>
-          <button type="button" onClick={goToday} className="rounded-full border border-[#cbd5e1] px-2 py-0.5 text-[11px] font-semibold text-[#64748b] transition hover:border-[#0e1e3a] hover:text-[#0e1e3a]">
+          <button type="button" onClick={goToday} className="whitespace-nowrap rounded-full border border-[#cbd5e1] px-2 py-0.5 text-[11px] font-semibold text-[#64748b] transition hover:border-[#0e1e3a] hover:text-[#0e1e3a]">
             오늘
           </button>
           {weekdayToggle ? (
@@ -209,7 +211,7 @@ export default function MonthView({ events, initialDate, notices = [], onSelectD
               onClick={() => setShowWeekend((v) => !v)}
               aria-pressed={showWeekend}
               className={[
-                'rounded-full border px-2 py-0.5 text-[11px] font-bold transition',
+                'whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-bold transition',
                 showWeekend ? 'border-[#0e1e3a] bg-[#0e1e3a] text-white' : 'border-[#cbd5e1] text-[#64748b] hover:border-[#0e1e3a] hover:text-[#0e1e3a]'
               ].join(' ')}
             >

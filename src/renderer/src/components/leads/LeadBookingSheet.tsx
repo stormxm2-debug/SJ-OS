@@ -45,7 +45,7 @@ export default function LeadBookingSheet({
   details: string
   myName: string
   onClose: () => void
-  onBooked: (info: { note: string }) => void
+  onBooked: (info: { note: string; startsAt: string }) => void
 }): JSX.Element {
   // 어떤 만남으로 잡을지 — AP(첫 인사·증권 수령) 또는 1차만남(보장분석 설명)
   const [kind, setKind] = useState<'ap' | 'meeting-1'>('meeting-1')
@@ -107,7 +107,7 @@ export default function LeadBookingSheet({
     await updateLeadStatus(lead.id, 'appointment', { stampFirstCall: !lead.firstCallAt })
     await saveLeadNote(lead.id, note)
     setBusy(false)
-    onBooked({ note })
+    onBooked({ note, startsAt: starts.toISOString() })
   }
 
   const chip = (on: boolean): string =>
