@@ -37,6 +37,7 @@ import { findSavedConsentPdf } from './savedConsent'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 import { sendConsentFaxIfEnabled } from './faxGate'
 import { createEnfaxSmsRelay, type EnfaxOtpRelay } from './enfaxOtpRelay'
+import type { ScreenHelper } from './screenAgent'
 import { createFaxAttemptStore, type FaxAttemptStore } from './faxAttempts'
 import {
   AUTO_REGISTER_DEFAULT_BACKOFF_SEC,
@@ -155,6 +156,8 @@ interface WorkerContext {
   queue: EnfaxQueueGateway
   /** 엔팩스 OTP 릴레이(보안로그인 인증번호 자동 입력) — KB_FAX_MODE=enfax 이고 기본 ON, 없으면 null */
   enfaxOtpRelay?: EnfaxOtpRelay | null
+  /** 막힌 화면을 AI 에게 물어보는 입구 — 꺼져 있으면 null */
+  screenHelper?: ScreenHelper | null
   /** PC 워커 문자 릴레이(솔라피) — .env 에 SOLAPI_API_KEY·SECRET·SENDER_PHONE 이 모두 있을 때만(없으면 null) */
   smsRelay?: { cfg: SmsOutboxRelayConfig; gateway: SmsOutboxGateway } | null
   /** 이번 실행에서 돌릴 활성 보험사 + 로드한 flow */
@@ -642,6 +645,7 @@ async function processRegistration(
       browserChannel: cfg.browserChannel,
       headless: cfg.headless,
       otpRelay: ctx.enfaxOtpRelay ?? null,
+      screenHelper: ctx.screenHelper ?? null,
       onSending,
       isSettled: async () => (await decidedInApp()) !== null,
       logger,
@@ -1117,7 +1121,7 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
   // 두 PC 가 동시에 돌아도 DB 함수가 pending 1건을 원자적으로 선점하므로 같은 건을 두 번 보내지 않는다.
   if (cfg.faxMode === 'enfax') {
     try {
-      const q = await runEnfaxClaimQueueOnce({ cfg, gateway: ctx.queue, logger, otpRelay: ctx.enfaxOtpRelay ?? null })
+      const q = await runEnfaxClaimQueueOnce({ cfg, gateway: ctx.queue, logger, otpRelay: ctx.enfaxOtpRelay ?? null, screenHelper: ctx.screenHelper ?? null })
       if (q.error) hadError = true
       if (q.claimed > 0) {
         logger.info(
@@ -1330,6 +1334,16 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
       `[엔팩스 OTP 릴레이] ON — 보안로그인 화면에서 ${Math.round(cfg.enfaxOtpRelay.pollMs / 1000) || 2}초마다 엔팩스 인증번호 문자를 확인해 자동 입력합니다([인증번호 받기]도 자동 · 3분 만료 · 1회만 꺼냄 · 값은 로그에 남기지 않음).`
     )
   }
+  // AI 화면 도우미 — 엔팩스가 정해진 순서로 풀리지 않을 때만 서버의 AI 에게 묻는다.
+  const screenHelper: ScreenHelper | null =
+    cfg.faxMode === 'enfax' && cfg.aiHelper && !cfg.dryRun ? { decide: (request) => connected.sj.askScreenAgent(request) } : null
+  if (cfg.faxMode === 'enfax') {
+    logger.info(
+      screenHelper
+        ? '[AI 화면 도우미] ON — 엔팩스가 막히면 AI 가 화면을 보고 판단합니다(개인정보는 가림 · [팩스발송]은 누르지 않음).'
+        : '[AI 화면 도우미] OFF'
+    )
+  }
   // PC 워커 문자 릴레이 — .env 의 솔라피 키 3개가 모두 있을 때만 ON. 없으면 안내 한 줄만 남기고 건너뛴다.
   const smsRelayCfg = smsOutboxRelayConfigFromEnv(process.env, cfg.workerName)
   let smsRelay: WorkerContext['smsRelay'] = null
@@ -1360,6 +1374,7 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
       lease,
       queue,
       enfaxOtpRelay,
+      screenHelper,
       smsRelay,
       targets,
       autoRegister,

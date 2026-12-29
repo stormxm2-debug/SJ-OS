@@ -24,6 +24,7 @@ import {
 } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
 import type { EnfaxOtpClaim, EnfaxOtpSms } from './enfaxOtpRelay'
+import type { ScreenAgentRequest, ScreenDecision, ScreenHelper } from './screenAgent'
 import { extractEnfaxOtp } from '../../../src/shared/insurance/enfaxOtpRelay'
 import {
   mapEnfaxQueueRow,
@@ -917,6 +918,29 @@ export function createSjClient(deps: SjClientDeps) {
         if (code && row.created_at) return { code, createdAt: String(row.created_at) }
       }
       return null
+    },
+
+    /** 막힌 화면에서 다음 행동을 AI 에게 묻는다. 보내는 내용은 screenAgent 가 이미 가린 글자뿐이다. */
+    async askScreenAgent(request: ScreenAgentRequest): ReturnType<ScreenHelper['decide']> {
+      if (dryRun) return { ok: false, error: 'DRY_RUN 이라 AI 에게 묻지 않습니다.' }
+      const { accessToken } = await sessionInfo()
+      if (!accessToken) return { ok: false, error: 'SJ 로그인이 풀려 AI 에게 묻지 못했습니다.' }
+      let res: Response
+      try {
+        res = await fetchFn(`${functionsUrl.replace(/\/+$/, '')}/worker-screen-agent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', apikey: anonKey, Authorization: `Bearer ${accessToken}` },
+          body: JSON.stringify(request),
+          signal: AbortSignal.timeout(65_000)
+        })
+      } catch {
+        return { ok: false, error: 'AI 서버에 연결하지 못했습니다.' }
+      }
+      const data = (await res.json().catch(() => null)) as { success?: boolean; error?: string; decision?: Partial<ScreenDecision> } | null
+      const d = data?.decision
+      if (!res.ok || !data?.success || !d) return { ok: false, error: data?.error ?? `AI 서버 오류 (HTTP ${res.status})` }
+      const action = d.action === 'click' || d.action === 'wait' ? d.action : 'person'
+      return { ok: true, decision: { action, ref: Number(d.ref) || 0, reason: String(d.reason ?? '') } }
     },
 
     async claimLatestEnfaxOtp(): Promise<EnfaxOtpClaim> {
