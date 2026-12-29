@@ -339,7 +339,7 @@ export default function LeadDistributionPage(): JSX.Element {
   const [focus, setFocus] = useState(false)
   // 좁은 화면(휴대폰)의 집중 모드는 목록과 달력을 나란히 못 놓으므로 하나씩 바꿔 본다. PC(lg 이상)는 둘 다 보인다.
   const [focusPane, setFocusPane] = useState<'list' | 'month'>('list')
-  // 휴대폰에서 방금 잡은 약속: 달력에 그 날짜 칸이 없으면(주말·다음 달) 그 날짜로 다시 열고(calStart), 칸이 화면 밖이면 보이는 곳까지 내린다.
+  // 집중 모드에서 방금 잡은 약속: 달력에 그 날짜 칸이 없으면(주말·다음 달) 그 날짜로 다시 열고(calStart), 칸이 화면 밖이면 보이는 곳까지 내린다.
   const [calStart, setCalStart] = useState('')
   const bookedDayRef = useRef('')
   const monthPaneRef = useRef<HTMLDivElement>(null)
@@ -2651,8 +2651,8 @@ export default function LeadDistributionPage(): JSX.Element {
           onBooked={({ note, startsAt }) => {
             patchLead(bookingLead.id, { status: 'appointment', fcNote: note, fcNoteAt: new Date().toISOString() })
             setBookingLead(null)
-            // 휴대폰 집중 모드: 방금 잡은 약속이 보이게 달력으로 넘어간다. PC(lg 이상)는 둘 다 보이므로 그대로 둔다.
-            if (focus && !window.matchMedia('(min-width: 1024px)').matches) {
+            // 집중 모드: 방금 잡은 약속이 달력에 보이게 한다(휴대폰은 달력으로 넘어간다).
+            if (focus) {
               const day = kstDayKey(startsAt)
               bookedDayRef.current = day
               if (!monthPaneRef.current?.querySelector(`[data-day="${day}"]`)) setCalStart(startsAt)
