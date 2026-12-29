@@ -170,6 +170,40 @@
         padding: 32px 20px;
       }
 
+      /* 담당자 표시 — 명함 QR(?owner=<slug>)로 들어온 사람의 담당자를 조용히 한 줄로 보여 준다 */
+      .hero-owner {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        max-width: 100%;
+        margin: 0 0 16px;
+        padding: 5px 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: var(--bg);
+        font-size: 13px;
+        line-height: 20px;
+        color: var(--muted);
+      }
+
+      .hero-owner b {
+        color: var(--navy);
+        font-weight: 700;
+      }
+
+      .hero-owner .sep {
+        width: 1px;
+        height: 12px;
+        background: var(--line-strong);
+      }
+
+      .hero-owner .owner-phone {
+        color: var(--blue-text);
+        font-weight: 500;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
       .hero-hook {
         margin: 0;
         font-size: 17px;
@@ -752,6 +786,12 @@
       </header>
 
       <section class="hero">
+        <p class="hero-owner" id="ownerBadge" aria-label="담당자">
+          <span>담당</span>
+          <b id="ownerName"></b>
+          <span class="sep" aria-hidden="true"></span>
+          <span class="owner-phone" id="ownerPhone"></span>
+        </p>
         <p class="hero-hook">
           같은 보장, 같은 매출인데<br />
           남들보다 매달 더 내고 있다면<br />
@@ -767,7 +807,7 @@
 
       <main>
         <noscript>
-          <p class="noscript">이 점검은 자바스크립트가 필요합니다. 문자로 <b>010-9945-8675</b>에 연락 주세요.</p>
+          <p class="noscript">이 점검은 자바스크립트가 필요합니다. 명함에 적힌 담당자 번호로 문자를 보내 주세요.</p>
         </noscript>
 
         <div id="groups"></div>
@@ -780,12 +820,12 @@
           <div class="sum-list" id="summaryList" aria-live="polite"></div>
 
           <div class="cta-stack">
-            <a class="cta primary" id="smsBtn" href="sms:01099458675?body="><svg class="icon" aria-hidden="true"><use href="#i-message" /></svg>이 결과로 무료 점검 신청 (문자)</a>
+            <a class="cta primary" id="smsBtn" href="#"><svg class="icon" aria-hidden="true"><use href="#i-message" /></svg>이 결과로 무료 점검 신청 (문자)</a>
             <div class="cta-row">
               <button class="cta ghost" id="copyBtn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-copy" /></svg><span>내용 복사하기</span></button>
-              <a class="cta ghost call" href="tel:01099458675"><span><svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg>바로 전화하기</span><small>010-9945-8675</small></a>
+              <a class="cta ghost call" id="callBtn" href="#"><span><svg class="icon" aria-hidden="true"><use href="#i-phone" /></svg>바로 전화하기</span><small id="callPhone"></small></a>
             </div>
-            <p class="phone-note">김세종 · SJ INVEST 대표</p>
+            <p class="phone-note" id="phoneNote"></p>
             <p class="privacy"><svg class="icon" aria-hidden="true"><use href="#i-lock" /></svg><span>개인정보 수집 없음 — 입력한 내용은 서버로 전송되지 않으며, 문자는 본인 휴대폰에서 직접 발송됩니다.</span></p>
           </div>
         </section>
@@ -801,8 +841,60 @@
       (function () {
         'use strict';
 
-        var PHONE = '01099458675';
-        var PHONE_PRETTY = '010-9945-8675';
+        // 담당자 화이트리스트 — 명함 QR(/q/<slug>)이 /check?owner=<slug> 로 보내면
+        // 그 slug의 담당자 이름·직함·번호로 화면과 문자(sms:·tel:)를 바꾼다.
+        // 주소의 owner 값은 여기 있는 slug 와 정확히 같을 때만 쓰고(XSS 원천 차단),
+        // 없거나 모르는 값이면 김세종 총괄 대표(기본값)로 보여 준다.
+        var OWNERS = {
+          kimsejong:     { name: '김세종', title: '총괄 대표', phone: '010-9945-8675', phoneDigits: '01099458675' },
+          ohchangyeon:   { name: '오창연', title: '지점장', phone: '010-8466-1620', phoneDigits: '01084661620' },
+          parksangwon:   { name: '박상원', title: '지점장', phone: '010-5084-0557', phoneDigits: '01050840557' },
+          choijaedong:   { name: '최재동', title: '지점장', phone: '010-9372-0727', phoneDigits: '01093720727' },
+          leeminhyeong:  { name: '이민형', title: '지점장', phone: '010-6626-5294', phoneDigits: '01066265294' },
+          kimkwanhun:    { name: '김관훈', title: '지점장', phone: '010-4446-5399', phoneDigits: '01044465399' },
+          jeonyoungsoo:  { name: '전영수', title: '지점장', phone: '010-7210-7849', phoneDigits: '01072107849' },
+          shinuijin:     { name: '신의진', title: '지점장', phone: '010-2488-2583', phoneDigits: '01024882583' },
+          choijewoo:     { name: '최제우', title: '지점장', phone: '010-9128-3970', phoneDigits: '01091283970' },
+          janghanyoo:    { name: '장한유', title: '지점장', phone: '010-3311-1514', phoneDigits: '01033111514' },
+          leewoongbeom:  { name: '이웅범', title: '지점장', phone: '010-4782-9759', phoneDigits: '01047829759' },
+          yooseonggwang: { name: '유성광', title: '지점장', phone: '010-9907-9610', phoneDigits: '01099079610' }
+        };
+        var DEFAULT_OWNER = 'kimsejong';
+
+        function resolveOwner(raw) {
+          var slug = String(raw || '').trim().toLowerCase();
+          if (slug && Object.prototype.hasOwnProperty.call(OWNERS, slug)) return OWNERS[slug];
+          return OWNERS[DEFAULT_OWNER];
+        }
+
+        function ownerFromLocation() {
+          var raw = '';
+          try {
+            raw = new URLSearchParams(window.location.search).get('owner') || '';
+          } catch (err) {
+            raw = '';
+          }
+          return resolveOwner(raw);
+        }
+
+        var currentOwner = ownerFromLocation();
+
+        function ownerLabel() {
+          return currentOwner.name + ' ' + currentOwner.title;
+        }
+
+        function applyOwner() {
+          var nameEl = document.getElementById('ownerName');
+          if (nameEl) nameEl.textContent = ownerLabel();
+          var phoneEl = document.getElementById('ownerPhone');
+          if (phoneEl) phoneEl.textContent = currentOwner.phone;
+          var noteEl = document.getElementById('phoneNote');
+          if (noteEl) noteEl.textContent = currentOwner.name + ' · SJ INVEST ' + currentOwner.title.replace('총괄 ', '');
+          var callBtn = document.getElementById('callBtn');
+          if (callBtn) callBtn.setAttribute('href', 'tel:' + currentOwner.phoneDigits);
+          var callPhone = document.getElementById('callPhone');
+          if (callPhone) callPhone.textContent = currentOwner.phone;
+        }
 
         var DEFAULT_CHOICES = [
           { key: 'yes', label: '예', badge: 'yes' },
@@ -1196,7 +1288,7 @@
           var list = answeredList();
           var lines = ['[SJ INVEST · 1분 무료 점검]'];
           if (!list.length) {
-            lines.push('무료 점검 신청합니다.');
+            lines.push(ownerLabel() + '님께 무료 점검 신청합니다.');
           } else {
             for (var i = 0; i < list.length; i++) {
               var q = list[i].q;
@@ -1209,7 +1301,8 @@
             var skipped = TOTAL - list.length;
             if (skipped > 0) lines.push('(미응답 ' + skipped + '개)');
             lines.push('—');
-            lines.push('이 결과로 무료 점검 부탁드립니다. (' + PHONE_PRETTY + ')');
+            lines.push('담당: ' + ownerLabel());
+            lines.push('이 결과로 무료 점검 부탁드립니다. (' + currentOwner.phone + ')');
           }
           return lines.join('\n');
         }
@@ -1276,7 +1369,7 @@
           var btn = document.getElementById('smsBtn');
           var ua = navigator.userAgent || '';
           var isIOS = /iPhone|iPad|iPod/i.test(ua);
-          btn.setAttribute('href', 'sms:' + PHONE + (isIOS ? '&body=' : '?body=') + encodeURIComponent(smsBody));
+          btn.setAttribute('href', 'sms:' + currentOwner.phoneDigits + (isIOS ? '&body=' : '?body=') + encodeURIComponent(smsBody));
         }
 
         function updateAll() {
@@ -1286,6 +1379,7 @@
         }
 
         function init() {
+          applyOwner();
           renderQuestions();
           updateAll();
 

@@ -92,6 +92,18 @@ test('모든 /q/<slug> 규칙은 목적지가 비어 있지 않은 한 줄 주�
   }
 })
 
+test('12명 전부 /check?owner=<slug> 로 각자 연결된다 (본인 번호 자동 연동)', () => {
+  for (const slug of SLUGS) {
+    const rule = qRules.find((r) => r.source === `/q/${slug}`)
+    assert.ok(rule, `/q/${slug} 규칙이 없다`)
+    assert.equal(
+      rule.destination,
+      `https://sj-invest.pages.dev/check?owner=${slug}`,
+      `/q/${slug} 목적지가 본인 owner 로 연결되지 않는다: ${rule.destination}`
+    )
+  }
+})
+
 test('/q/<slug> 규칙은 전부 SPA fallback(/*)보다 위에 있다', () => {
   assert.ok(spaFallback, '/* /index.html 200 규칙이 없다')
   for (const r of qRules) {
