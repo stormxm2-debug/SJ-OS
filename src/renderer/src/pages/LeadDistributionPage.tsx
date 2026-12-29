@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Users,
   UploadCloud,
@@ -36,6 +36,7 @@ import { listPurchases, purchaseBalances, thisMonth, type LeadPurchase } from '@
 import AddressSearchModal, { formatPickedAddress, type PickedAddress } from '@renderer/components/leads/AddressSearchModal'
 import ConsultationScriptModal from '@renderer/components/leads/ConsultationScriptModal'
 import MonthView, { type MonthEvent } from '@renderer/components/schedule/MonthView'
+import { kstDayKey } from '@renderer/services/schedule/calendarMonth'
 import { typeStyle } from '@renderer/services/schedule/typeColors'
 import { listScheduleEvents } from '@renderer/services/commercial/scheduleService'
 import type { ScheduleWithCustomer } from '@renderer/services/commercial/supabaseScheduleAdapter'
@@ -336,6 +337,12 @@ export default function LeadDistributionPage(): JSX.Element {
   const [listView, setListView] = useState<'all' | 'mine'>('all')
   // 상담 집중 모드 — 메뉴 숨기고 좌: DB 리스트 / 우: 월간 일정. 전화하며 상담잡기 → 월간에 바로 등록.
   const [focus, setFocus] = useState(false)
+  // 좁은 화면(휴대폰)의 집중 모드는 목록과 달력을 나란히 못 놓으므로 하나씩 바꿔 본다. PC(lg 이상)는 둘 다 보인다.
+  const [focusPane, setFocusPane] = useState<'list' | 'month'>('list')
+  // 휴대폰에서 방금 잡은 약속: 달력에 그 날짜 칸이 없으면(주말·다음 달) 그 날짜로 다시 열고(calStart), 칸이 화면 밖이면 보이는 곳까지 내린다.
+  const [calStart, setCalStart] = useState('')
+  const bookedDayRef = useRef('')
+  const monthPaneRef = useRef<HTMLDivElement>(null)
   const [schedEvents, setSchedEvents] = useState<MonthEvent[]>([])
   // 월간 일정 블록을 눌렀을 때 상세를 보여주기 위해 원본 일정도 보관한다.
   const [schedRaw, setSchedRaw] = useState<ScheduleWithCustomer[]>([])
@@ -365,6 +372,11 @@ export default function LeadDistributionPage(): JSX.Element {
     void loadSched()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus])
+  useEffect(() => {
+    if (!bookedDayRef.current) return
+    monthPaneRef.current?.querySelector(`[data-day="${bookedDayRef.current}"]`)?.scrollIntoView({ block: 'nearest' })
+    bookedDayRef.current = ''
+  }, [schedEvents])
   // 이번 달 만남 요약 + 기록을 아직 안 쓴 만남(최근 60일)
   const schedSummary = useMemo(() => {
     const d = new Date()
@@ -911,7 +923,11 @@ export default function LeadDistributionPage(): JSX.Element {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setFocus(true)}
+            onClick={() => {
+              setFocusPane('list')
+              setCalStart('')
+              setFocus(true)
+            }}
             title="메뉴를 숨기고 왼쪽 DB · 오른쪽 월간 일정으로 전화하며 상담잡기"
             className="inline-flex items-center h-10 gap-1.5 whitespace-nowrap rounded-xl bg-[#e8f3ff] px-3.5 text-[13px] font-bold text-[#1b64da] transition hover:bg-[#d6e9ff]"
           >
@@ -1629,7 +1645,16 @@ export default function LeadDistributionPage(): JSX.Element {
       ) : null}
 
       {/* ── 리드 목록 (관리자=전체 / 직원=내 것) ─────────────────── */}
-      <div className={focus ? 'fixed left-0 top-12 bottom-0 z-40 w-[22%] min-w-[320px] overflow-y-auto bg-[#f4f6fb] p-3 text-[#0e1e3a]' : undefined}>
+      <div
+        className={
+          focus
+            ? [
+                'fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] top-[calc(6rem+env(safe-area-inset-top))] z-40 overflow-y-auto bg-[#f4f6fb] p-3 text-[#0e1e3a] sm:top-[calc(3rem+env(safe-area-inset-top))] lg:bottom-0 lg:right-auto lg:w-[22%] lg:min-w-[320px]',
+                focusPane === 'list' ? '' : 'invisible lg:visible'
+              ].join(' ')
+            : undefined
+        }
+      >
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           {admin ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -1774,7 +1799,7 @@ export default function LeadDistributionPage(): JSX.Element {
                 : '아직 배정된 DB가 없습니다.'}
           </div>
         ) : (
-          <div className={focus ? 'grid grid-cols-1 gap-2.5' : 'grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3'}>
+          <div className={focus ? 'grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-1' : 'grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3'}>
             {dedupedLeads.map((l) => {
               const r = remainLabel(l)
               const mine = l.assignedFcId === session.id // 콜·메모·상담은 내 DB에서만
@@ -2308,37 +2333,60 @@ export default function LeadDistributionPage(): JSX.Element {
       {focus ? (
         <>
           <div className="fixed inset-0 z-30 bg-[#f4f6fb]" />
-          <div className="fixed inset-x-0 top-0 z-40 flex h-12 items-center justify-between gap-2 border-b border-[#e2e8f0] bg-white px-4">
-            <b className="flex min-w-0 items-center gap-1.5 text-[15px] font-extrabold text-[#0e1e3a]">
+          <div className="fixed inset-x-0 top-0 z-40 flex h-[calc(6rem+env(safe-area-inset-top))] flex-wrap content-center items-center gap-2 border-b border-[#e2e8f0] bg-white px-3 pt-[env(safe-area-inset-top)] sm:h-[calc(3rem+env(safe-area-inset-top))] sm:flex-nowrap sm:px-4">
+            <b className="flex min-w-0 flex-1 items-center gap-1.5 text-[15px] font-extrabold text-[#0e1e3a]">
               <PhoneCall className="h-4 w-4 shrink-0 text-[#2272eb]" /> 상담 집중 모드
-              <span className="truncate text-[13px] font-medium text-[#475569]">— 왼쪽에서 전화·상담잡기 → 오른쪽 월간 일정에 등록</span>
+              <span className="hidden truncate text-[13px] font-medium text-[#475569] lg:inline">— 왼쪽에서 전화·상담잡기 → 오른쪽 월간 일정에 등록</span>
             </b>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="order-last grid w-full grid-cols-2 gap-2 sm:order-none sm:flex sm:w-auto sm:shrink-0">
               <button
                 type="button"
                 onClick={() => setScriptOpen(true)}
-                className="inline-flex shrink-0 items-center h-9 gap-1 whitespace-nowrap rounded-lg bg-[#e8f3ff] px-3 text-[13px] font-bold text-[#1b64da] hover:bg-[#d6e9ff]"
+                className="inline-flex shrink-0 items-center justify-center h-9 gap-1 whitespace-nowrap rounded-lg bg-[#e8f3ff] px-3 text-[13px] font-bold text-[#1b64da] hover:bg-[#d6e9ff]"
               >
                 <MessageSquareText className="h-3.5 w-3.5" /> 관리 제도 멘트
               </button>
               <button
                 type="button"
                 onClick={() => setAddrSearch({})}
-                className="inline-flex shrink-0 items-center h-9 gap-1 whitespace-nowrap rounded-lg bg-[#e8f3ff] px-3 text-[13px] font-bold text-[#1b64da] hover:bg-[#d6e9ff]"
+                className="inline-flex shrink-0 items-center justify-center h-9 gap-1 whitespace-nowrap rounded-lg bg-[#e8f3ff] px-3 text-[13px] font-bold text-[#1b64da] hover:bg-[#d6e9ff]"
               >
                 <Search className="h-3.5 w-3.5" /> 주소 검색
               </button>
-              <button
-                type="button"
-                onClick={() => setFocus(false)}
-                className="inline-flex shrink-0 items-center h-9 gap-1 whitespace-nowrap rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
-              >
-                <X className="h-3.5 w-3.5" /> 닫기
-              </button>
             </div>
+            <button
+              type="button"
+              onClick={() => setFocus(false)}
+              className="inline-flex shrink-0 items-center h-9 gap-1 whitespace-nowrap rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
+            >
+              <X className="h-3.5 w-3.5" /> 닫기
+            </button>
           </div>
-          <div className="fixed right-0 bottom-0 top-12 z-40 w-[78%] overflow-y-auto lg:w-[min(78%,calc(100%-320px))] border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
-            <div className="mb-2 flex items-center gap-1.5 text-[17px] font-bold text-[#0e1e3a]">
+          {/* 휴대폰: 목록 ↔ 달력 바꿔 보기 (엄지가 닿는 아래쪽) */}
+          <div className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(3.5rem+env(safe-area-inset-bottom))] grid-cols-2 gap-1.5 border-t border-[#e2e8f0] bg-white p-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] lg:hidden">
+            {([['list', 'DB 목록', ListChecks], ['month', '월간 일정', CalendarDays]] as const).map(([pane, label, Icon]) => (
+              <button
+                key={pane}
+                type="button"
+                onClick={() => setFocusPane(pane)}
+                aria-pressed={focusPane === pane}
+                className={[
+                  'inline-flex items-center justify-center gap-1.5 rounded-lg text-[15px] font-bold',
+                  focusPane === pane ? 'bg-[#e8f3ff] text-[#1b64da]' : 'text-[#475569]'
+                ].join(' ')}
+              >
+                <Icon className="h-4 w-4" /> {label}
+              </button>
+            ))}
+          </div>
+          <div
+            ref={monthPaneRef}
+            className={[
+              'fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] top-[calc(6rem+env(safe-area-inset-top))] z-40 overflow-y-auto bg-white p-3 text-[#0e1e3a] sm:top-[calc(3rem+env(safe-area-inset-top))] lg:bottom-0 lg:left-auto lg:w-[min(78%,calc(100%-320px))] lg:border-l lg:border-[#e2e8f0]',
+              focusPane === 'month' ? '' : 'invisible lg:visible'
+            ].join(' ')}
+          >
+            <div className="mb-2 hidden items-center gap-1.5 text-[17px] font-bold text-[#0e1e3a] lg:flex">
               <CalendarDays className="h-4 w-4 text-[#64748b]" /> 내 월간 일정
             </div>
             <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-[#f5f8fd] px-3 py-2.5 text-[13px] text-[#334155]">
@@ -2362,7 +2410,9 @@ export default function LeadDistributionPage(): JSX.Element {
               ) : null}
             </div>
             <MonthView
+              key={calStart}
               events={schedEvents}
+              initialDate={calStart ? new Date(calStart) : undefined}
               onSelectDay={() => {}}
               onSelectEvent={(ev) => {
                 const raw = schedRaw.find((x) => x.id === ev.id)
@@ -2598,9 +2648,16 @@ export default function LeadDistributionPage(): JSX.Element {
             .join(' / ')}
           myName={session.name}
           onClose={() => setBookingLead(null)}
-          onBooked={({ note }) => {
+          onBooked={({ note, startsAt }) => {
             patchLead(bookingLead.id, { status: 'appointment', fcNote: note, fcNoteAt: new Date().toISOString() })
             setBookingLead(null)
+            // 휴대폰 집중 모드: 방금 잡은 약속이 보이게 달력으로 넘어간다. PC(lg 이상)는 둘 다 보이므로 그대로 둔다.
+            if (focus && !window.matchMedia('(min-width: 1024px)').matches) {
+              const day = kstDayKey(startsAt)
+              bookedDayRef.current = day
+              if (!monthPaneRef.current?.querySelector(`[data-day="${day}"]`)) setCalStart(startsAt)
+              setFocusPane('month')
+            }
             void loadSched() // 집중 모드 우측 월간 일정 즉시 갱신
             if (!focus) window.alert('내 일정표에 등록했습니다.')
           }}
