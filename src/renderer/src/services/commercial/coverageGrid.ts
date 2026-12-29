@@ -211,15 +211,37 @@ function someSubsetSums(nums: number[], target: number): boolean {
  * KB 보장분석은 묶음 이름 줄(상해사망 1억 · 질병수술비 40만)과 그 안의 회사 담보를 같이 적어 둘 다 읽히면 두 배가 된다.
  * 같은 증권에서 그 묶음에 들어갈 회사 담보 몇 개의 합이 묶음 금액과 똑같으면 묶음 이름 줄을 뺀다.
  * (교통상해사망처럼 다른 줄로 가는 담보가 묶음에 섞여 있어도 찾도록, 표준 이름으로 나누기 전에 본다)
+ * 묶음과 세부가 서로 다른 분야로 읽히기도 하므로, 한쪽(기존 또는 안 하나)의 담보를 분야를 나누지 않고 한꺼번에 넣는다.
  */
 export function dropGroupTotals(cells: CellItem[]): CellItem[] {
   return cells.filter((c) => {
     if (!c.docId || !c.amountManwon || !isGroupName(c.label)) return true
-    const fits = groupPartFilter(compact(c.label))
+    const group = compact(c.label)
+    const fits = groupPartFilter(group)
+    // '상해사망후유장해 … 상해후유장해'처럼 어느 쪽 금액인지 적힌 담보는 반대쪽 묶음의 세부가 아니다
+    const otherSide = /사망/.test(group) ? 'disability' : /후유/.test(group) ? 'death' : null
+    // 사망·후유장해를 한 이름에 적은 담보가 두 분야에 모두 읽혔으면 한 번만 센다
+    const seen = new Set<string>()
+    const once = (x: CellItem): boolean => {
+      const dd = deathDisability(x.label)
+      if (dd !== null && dd === otherSide) return false
+      if (dd !== 'both') return true
+      const k = `${compact(x.label)}|${x.amountManwon}`
+      return !seen.has(k) && !!seen.add(k)
+    }
     // 회사 담보('…담보'로 적힌 것)만 묶음의 세부로 본다 — 이름이 짧은 다른 담보는 실제로 따로 가입한 것
-    const parts = cells.filter((x) => x !== c && x.docId === c.docId && x.amountManwon && !isGroupName(x.label) && /담보/.test(x.label) && fits(x.label))
+    const parts = cells.filter((x) => x !== c && x.docId === c.docId && x.amountManwon && !isGroupName(x.label) && /담보/.test(x.label) && fits(x.label) && once(x))
     return !(parts.length && someSubsetSums(parts.map((x) => x.amountManwon as number), c.amountManwon))
   })
+}
+
+/**
+ * N대 수술 특약의 이름 — 세부 갈래(첫 괄호 뒤)와 등급 번호(116대질병수술비Ⅰ~Ⅵ)를 뗀 것.
+ * '(무)'·'[건강보험]'·'2.(건강고지)' 같은 앞머리는 이름이 아니므로 먼저 지운다 (안 지우면 서로 다른 특약이 한 특약으로 묶인다).
+ */
+function nSurgeryRider(label: string): string {
+  const s = compact(cleanCoverageLabel(label)).replace(/^(?:\d+[.)]|\([^()]*\)|\[[^[\]]*\])+/, '')
+  return s.split(/[([]/)[0].replace(/[Ⅰ-Ⅻ]/g, '').replace(/(?:VI{0,3}|IV|I{1,3})(담보|특약)?$/, '$1') || compact(label)
 }
 
 /**
@@ -231,11 +253,38 @@ function nSurgeryValue(cells: CellItem[]): GridValue {
   const best = new Map<string, number>()
   for (const c of cells) {
     if (!c.amountManwon || c.amountManwon <= 0) continue
-    const base = `${c.docId ?? c.insurer ?? ''}|${compact(cleanCoverageLabel(c.label)).split(/[([]/)[0]}`
+    const base = `${c.docId ?? c.insurer ?? ''}|${nSurgeryRider(c.label)}`
     best.set(base, Math.max(best.get(base) ?? 0, c.amountManwon))
   }
   if (!best.size) return cellsValue(cells)
   return [...best.values()].reduce((a, n) => a + n, 0)
+}
+
+/**
+ * 보장분석표와 담보 상세가 함께 쓰는 훑기 — 두 화면의 기준이 어긋나지 않게 한곳에서 한다. side: -1 = 기존 보험, 0~ = cmp.plans 번호.
+ * - KB 묶음 이름 줄(합계)은 표준 이름으로 나누기 전에 뺀다.
+ * - '상해사망후유장해'가 사망·후유장해 중 한쪽으로만 읽혔으면 다른 쪽에도 넣는다 (둘 다 보장하는 담보).
+ * - 표준 이름이 없는 담보(숨김)는 건너뛴다.
+ */
+function eachCanon(cmp: Comparison, visit: (canon: Canon, c: CellItem, side: number) => void): void {
+  const cellsOf = (side: number, category?: CoverageCategory): CellItem[] =>
+    cmp.rows.filter((r) => !category || r.category === category).flatMap((r) => (side < 0 ? r.before : (r.plans[side] ?? [])))
+  const sides = [-1, ...cmp.plans.map((_, i) => i)].map((side) => ({ side, kept: new Set(dropGroupTotals(cellsOf(side))) }))
+  const put = (category: CoverageCategory, c: CellItem, side: number): void => {
+    const canon = canonCoverage(category, c.label)
+    if (canon) visit(canon, c, side)
+  }
+  for (const r of cmp.rows) {
+    for (const { side, kept } of sides) {
+      for (const c of side < 0 ? r.before : (r.plans[side] ?? [])) {
+        if (!kept.has(c)) continue
+        put(r.category, c, side)
+        if ((r.category !== '사망' && r.category !== '후유장해') || deathDisability(c.label) !== 'both') continue
+        const other = r.category === '사망' ? '후유장해' : '사망'
+        if (!cellsOf(side, other).some((x) => x.docId === c.docId && x.insurer === c.insurer && deathDisability(x.label))) put(other, c, side)
+      }
+    }
+  }
 }
 
 /**
@@ -246,20 +295,11 @@ function nSurgeryValue(cells: CellItem[]): GridValue {
 export function canonComparison(cmp: Comparison): Comparison {
   const order = COVERAGE_CATEGORIES as readonly string[]
   const by = new Map<CoverageCategory, { before: CellItem[]; plans: CellItem[][] }>()
-  const slot = (cat: CoverageCategory): { before: CellItem[]; plans: CellItem[][] } => {
-    if (!by.has(cat)) by.set(cat, { before: [], plans: cmp.plans.map(() => []) })
-    return by.get(cat)!
-  }
-  const each = (cells: CellItem[], category: CoverageCategory, add: (cat: CoverageCategory, c: CellItem) => void): void => {
-    for (const c of dropGroupTotals(cells)) {
-      const k = canonCoverage(category, c.label)
-      if (k) add(k.category, c)
-    }
-  }
-  for (const r of cmp.rows) {
-    each(r.before, r.category, (cat, c) => slot(cat).before.push(c))
-    r.plans.forEach((cells, i) => each(cells, r.category, (cat, c) => slot(cat).plans[i].push(c)))
-  }
+  eachCanon(cmp, ({ category }, c, side) => {
+    if (!by.has(category)) by.set(category, { before: [], plans: cmp.plans.map(() => []) })
+    const s = by.get(category)!
+    ;(side < 0 ? s.before : s.plans[side]).push(c)
+  })
   const rows = [...by.entries()]
     .filter(([, v]) => v.before.length || v.plans.some((p) => p.length))
     .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
@@ -271,29 +311,12 @@ export function canonComparison(cmp: Comparison): Comparison {
 export function buildCanonRows(cmp: Comparison): GridRow[] {
   const order = COVERAGE_CATEGORIES as readonly string[]
   const bucket = new Map<string, { canon: Canon; before: CellItem[]; plans: CellItem[][] }>()
-  const put = (category: CoverageCategory, c: CellItem, side: number): void => {
-    const canon = canonCoverage(category, c.label)
-    if (!canon) return
+  eachCanon(cmp, (canon, c, side) => {
     const k = `${canon.category}:${canon.name}`
     if (!bucket.has(k)) bucket.set(k, { canon, before: [], plans: cmp.plans.map(() => []) })
     const b = bucket.get(k)!
-    if (side < 0) b.before.push(c)
-    else b.plans[side].push(c)
-  }
-  // '상해사망후유장해'가 사망·후유장해 중 한쪽으로만 읽혔으면 다른 쪽에도 넣는다 (둘 다 보장하는 담보)
-  const cellsOf = (category: CoverageCategory, side: number): CellItem[] =>
-    cmp.rows.filter((r) => r.category === category).flatMap((r) => (side < 0 ? r.before : (r.plans[side] ?? [])))
-  const putBoth = (category: CoverageCategory, c: CellItem, side: number): void => {
-    put(category, c, side)
-    if ((category !== '사망' && category !== '후유장해') || deathDisability(c.label) !== 'both') return
-    const other = category === '사망' ? '후유장해' : '사망'
-    if (!cellsOf(other, side).some((x) => x.docId === c.docId && x.insurer === c.insurer && deathDisability(x.label))) put(other, c, side)
-  }
-  // KB 묶음 이름 줄(합계)은 표준 이름으로 나누기 전에 뺀다
-  for (const r of cmp.rows) {
-    dropGroupTotals(r.before).forEach((c) => putBoth(r.category, c, -1))
-    r.plans.forEach((cells, i) => dropGroupTotals(cells).forEach((c) => putBoth(r.category, c, i)))
-  }
+    ;(side < 0 ? b.before : b.plans[side]).push(c)
+  })
   const rows: GridRow[] = [...bucket.entries()]
     .sort(
       ([, a], [, b]) =>
