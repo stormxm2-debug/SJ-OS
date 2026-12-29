@@ -2303,7 +2303,8 @@ function installFakeKbChrome(opts = {}) {
   const clickLog = []
   const fillLog = []
   const bannerLog = []
-  const visible = opts.visible ?? (() => true)
+  // 로딩 막은 평소에 보이지 않는다
+  const visible = opts.visible ?? ((selector) => !/loadingBoxDim/i.test(selector))
   const frame = {
     name: () => '',
     url: () => opts.url ?? 'https://kb.example.invalid/portal',

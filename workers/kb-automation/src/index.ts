@@ -272,7 +272,7 @@ export type ProcessOutcome =
   /** 보험사 화면이 열리지 않아 아무것도 하지 못함 — 잠시 뒤 처음부터 다시 한다 */
   | { kind: 'portal_not_opened'; message: string }
   /** submitUnconfirmed: 최종 제출은 눌렀지만 완료를 확인하지 못함(이미 등록됐을 수 있음) */
-  | { kind: 'failed'; message: string; submitUnconfirmed?: boolean }
+  | { kind: 'failed'; message: string; submitUnconfirmed?: boolean; screenReason?: string }
   | { kind: 'skipped'; reason: string }
 
 export interface ProcessRegistrationOptions {
@@ -409,6 +409,7 @@ async function processRegistration(
       flowFileName,
       config: cfg,
       registerOnly,
+      screenHelper: ctx.screenHelper ?? null,
       // 자동 고객등록(원패스 · 무인)은 최종 제출 직전 Enter 확인 게이트 없이 진행한다(사람 확인을 원하면 KB_AUTO_REGISTER_AFTER_FAX=false).
       confirmSubmit: autoRegister ? async () => true : ctx.confirmSubmit,
       customer: {
@@ -783,18 +784,19 @@ async function processRegistration(
       return { kind: 'portal_not_opened', message: msg }
     }
     logger.error(`[${insurer.name}] 처리 실패: ${msg}`)
+    const screenReason = String((e as { screenReason?: unknown } | null)?.screenReason ?? '')
     if (!cfg.dryRun && !autoRegister) {
       await sj
         .markRegistrationNote(
           reg.id,
           registerOnly && isSubmitUnconfirmedFailure(e)
-            ? autoRegisterUnconfirmedMemo(tag, lookup.status === 'register_only' ? lookup.requestedAt : undefined)
+            ? autoRegisterUnconfirmedMemo(tag, lookup.status === 'register_only' ? lookup.requestedAt : undefined, maskSensitive(screenReason))
             : `[${tag}자동화] 처리 실패 — ${briefScreenError(msg)}`
         )
         .catch(() => undefined)
     }
     writeSummary(summary)
-    return { kind: 'failed', message: msg, submitUnconfirmed: isSubmitUnconfirmedFailure(e) }
+    return { kind: 'failed', message: msg, submitUnconfirmed: isSubmitUnconfirmedFailure(e), screenReason }
   }
 }
 
@@ -938,13 +940,14 @@ async function handleAutoRegisterRow(args: {
       consentFaxedAt,
       now: now()
     })
+    const screenReason = maskSensitive(outcome.kind === 'failed' ? (outcome.screenReason ?? '') : '')
     const unconfirmed = outcome.kind === 'failed' && outcome.submitUnconfirmed === true
     if (unconfirmed) {
       // 저장하는 사이 [진행]이 눌렸어도 결과를 보고 누른 것이 아니므로, 그 요청까지 함께 막는다.
       const latest = await sj.fetchPreConsent(reg, insurer.key).catch(() => null)
-      await saveNote(autoRegisterUnconfirmedMemo(tag, latest?.status === 'register_only' ? latest.requestedAt : registerRequestedAt))
+      await saveNote(autoRegisterUnconfirmedMemo(tag, latest?.status === 'register_only' ? latest.requestedAt : registerRequestedAt, screenReason))
     } else {
-      await saveNote(autoRegisterExhaustedMemo(tag, registerRequestedAt))
+      await saveNote(autoRegisterExhaustedMemo(tag, registerRequestedAt, screenReason))
     }
     logger.warn(
       `[${insurer.name}] 자동 고객등록 중단 — ${maskSensitive(failureDetail)} · 자동 재시도를 멈추고 수동 재시도 안내 메모를 남겼습니다. (등록ID ${reg.id})`
@@ -1334,16 +1337,14 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
       `[엔팩스 OTP 릴레이] ON — 보안로그인 화면에서 ${Math.round(cfg.enfaxOtpRelay.pollMs / 1000) || 2}초마다 엔팩스 인증번호 문자를 확인해 자동 입력합니다([인증번호 받기]도 자동 · 3분 만료 · 1회만 꺼냄 · 값은 로그에 남기지 않음).`
     )
   }
-  // AI 화면 도우미 — 엔팩스가 정해진 순서로 풀리지 않을 때만 서버의 AI 에게 묻는다.
+  // AI 화면 도우미 — 보험사 전산이나 엔팩스가 정해진 순서로 풀리지 않을 때만 서버의 AI 에게 묻는다.
   const screenHelper: ScreenHelper | null =
-    cfg.faxMode === 'enfax' && cfg.aiHelper && !cfg.dryRun ? { decide: (request) => connected.sj.askScreenAgent(request) } : null
-  if (cfg.faxMode === 'enfax') {
-    logger.info(
-      screenHelper
-        ? '[AI 화면 도우미] ON — 엔팩스가 막히면 AI 가 화면을 보고 판단합니다(개인정보는 가림 · [팩스발송]은 누르지 않음).'
-        : '[AI 화면 도우미] OFF'
-    )
-  }
+    cfg.aiHelper && !cfg.dryRun ? { decide: (request) => connected.sj.askScreenAgent(request) } : null
+  logger.info(
+    screenHelper
+      ? '[AI 화면 도우미] ON — KB 전산이나 엔팩스가 막히면 AI 가 화면을 보고 판단합니다(개인정보는 가림 · [저장]·[팩스발송]은 누르지 않음).'
+      : '[AI 화면 도우미] OFF'
+  )
   // PC 워커 문자 릴레이 — .env 의 솔라피 키 3개가 모두 있을 때만 ON. 없으면 안내 한 줄만 남기고 건너뛴다.
   const smsRelayCfg = smsOutboxRelayConfigFromEnv(process.env, cfg.workerName)
   let smsRelay: WorkerContext['smsRelay'] = null

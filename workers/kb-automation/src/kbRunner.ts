@@ -35,6 +35,8 @@ import {
   WrongCustomerError
 } from './autoRegister'
 import type { Logger } from './logger'
+import { createKbScreenHelp, saveQuestionConfirm, type KbScreenHelp } from './kbScreenHelp'
+import type { ScreenHelper } from './screenAgent'
 import { startOzAutoSave } from './ozAutoSave'
 
 /**
@@ -95,6 +97,8 @@ export interface RegistrationSessionInput {
   registerOnly?: boolean
   /** 제출 직전 사람 확인 게이트 — 기본은 cmd 창에서 Enter 를 기다린다. */
   confirmSubmit?: () => Promise<boolean>
+  /** 모르는 화면에서 물어볼 AI — 없으면 정해진 순서로만 진행한다 */
+  screenHelper?: ScreenHelper | null
 }
 
 export interface KbSessionResult {
@@ -592,6 +596,16 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     throw e
   })
   openContext = context
+  // 화면이 서버로 보내는 요청 — [저장]이 실제로 나갔는지, 조회가 끝났는지 판단하는 데 쓴다(내용은 보지 않는다).
+  const net: NetWatch = { posts: 0, open: new Set() }
+  context.on('request', (r) => {
+    if (!/^(xhr|fetch)$/.test(r.resourceType())) return
+    if (r.method() === 'POST') net.posts += 1
+    net.open.add(r)
+  })
+  context.on('requestfinished', (r) => void net.open.delete(r))
+  context.on('requestfailed', (r) => void net.open.delete(r))
+  let help: KbScreenHelp | null = null
   try {
     const page = context.pages()[0] ?? (await context.newPage())
     page.setDefaultTimeout(15000)
@@ -613,6 +627,28 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       logger.info(`${insurerName} 알림창(${dialog.type()}) ${accept ? '확인' : '취소'} — ${msg}`)
       void (accept ? dialog.accept() : dialog.dismiss()).catch(() => undefined)
     })
+
+    const screenHelp = createKbScreenHelp({
+      frames: () => candidateFrames(page),
+      helper: input.screenHelper,
+      insurerName,
+      privateWords: [customer.name, customer.address ?? '', ...String(customer.address ?? '').split(/[\s,()]+/)],
+      say: (level, message) => logger[level](`${insurerName} ${message}`)
+    })
+    help = screenHelp
+    /** 안내창이 가리고 있으면 AI 가 읽고 닫는다. 하나라도 닫았으면 true. */
+    const clearNotices = async (situation: string): Promise<boolean> => {
+      let closed = false
+      for (let i = 0; i < 4; i += 1) {
+        const now = await screenHelp.top()
+        if (!now || now.form || isConsentPendingMessage(now.text)) break
+        const result = await screenHelp.step(situation)
+        if (result.kind === 'person' || result.kind === 'none') break
+        if (result.kind === 'clicked') closed = true
+        await sleep(result.kind === 'wait' ? 3000 : 800)
+      }
+      return closed
+    }
 
     const pendingTextRe = (() => {
       const raw = flow.autoRegister?.pendingTextPattern
@@ -1006,11 +1042,14 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     }
 
     // ── 3) openCustomerRegister ─────────────────────────────────────────────
-    const menu = await findVisible(page, flow.openCustomerRegister.click, {
-      frameUrlIncludes: flow.openCustomerRegister.frameUrlIncludes,
-      timeoutMs: timeoutFor(flow.openCustomerRegister),
-      waitLoading: true
-    })
+    const findMenu = (timeoutMs: number): ReturnType<typeof findVisible> =>
+      findVisible(page, flow.openCustomerRegister.click, {
+        frameUrlIncludes: flow.openCustomerRegister.frameUrlIncludes,
+        timeoutMs,
+        waitLoading: true
+      })
+    let menu = await findMenu(timeoutFor(flow.openCustomerRegister))
+    if (!menu && (await clearNotices('로그인한 뒤 고객등록 메뉴가 보이지 않습니다.'))) menu = await findMenu(8000)
     if (!menu) {
       await checkPendingConsent()
       throw new Error(`고객등록 메뉴를 찾지 못했습니다 — ${flowFileName} 의 openCustomerRegister.click 을 확인해 주세요.`)
@@ -1022,7 +1061,10 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         timeoutMs: timeoutFor(flow.openCustomerRegister, 20000),
         waitLoading: true
       })
-      if (!ok) logger.warn('고객등록 화면 표시 요소(openCustomerRegister.waitFor)가 보이지 않습니다.')
+      if (!ok) {
+        logger.warn('고객등록 화면 표시 요소(openCustomerRegister.waitFor)가 보이지 않습니다.')
+        await clearNotices('고객등록 메뉴를 눌렀지만 고객정보를 넣는 화면이 보이지 않습니다.')
+      }
     }
     if (flow.openCustomerRegister.waitAfterMs) await page.waitForTimeout(flow.openCustomerRegister.waitAfterMs)
     stepsDone.push('openCustomerRegister')
@@ -1053,8 +1095,11 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         continue
       }
       await found.locator.fill(value)
+      // 칸을 벗어나야 보험사 화면이 고객을 조회한다 — 조회 전에 [저장]을 누르면 저장이 무시될 수 있다.
+      await found.locator.blur?.().catch(() => undefined)
       filledFields.push(key)
     }
+    await settle(page, net)
     logger.info(
       `고객 정보 입력 완료 — 채움: ${filledFields.map((k) => KB_FIELD_LABEL[k]).join(', ') || '없음'}` +
         (missingValueFields.length ? ` · 값 없음: ${missingValueFields.map((k) => KB_FIELD_LABEL[k]).join(', ')}` : '') +
@@ -1073,6 +1118,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
 
     // 최종 제출 전 확인 — KB 동의 승인이 아직 전이면(승인 대기 문구·요소) 제출하지 않고 승인 대기로 끝낸다.
     await checkPendingConsent()
+    if (!config.dryRun) await clearNotices('고객정보를 넣은 뒤 [저장]을 누르기 전에 안내창이 떴습니다.')
 
     // ── 6) submit (DRY_RUN 이면 절대 클릭하지 않음 · RegisterConfirm 이면 Enter 확인 뒤에만) ───
     return await finishSubmit({
@@ -1087,6 +1133,8 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       checkPending: checkPendingConsent,
       dialogs,
       hideName,
+      help: screenHelp,
+      net,
       stepsDone,
       rawPdfPath: resolvedPdfPath,
       proceed,
@@ -1096,12 +1144,39 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       missingValueFields,
       notFoundSelectors
     })
+  } catch (e) {
+    // 화면에 무엇이 떠 있었는지를 앱 메모에 남긴다.
+    if (e instanceof Error && help?.lastReason && !(e as KbSubmitUnconfirmedError).screenReason) Object.assign(e, { screenReason: help.lastReason })
+    throw e
   } finally {
     await context.close().catch(() => undefined)
     openContext = null
     sessionOpen = false
   }
 }
+
+interface NetWatch {
+  /** 지금까지 서버로 보낸 요청(POST) 수 */
+  posts: number
+  /** 아직 답을 기다리는 요청 */
+  open: Set<unknown>
+}
+
+/** 고객 조회처럼 화면이 하던 일이 끝날 때까지 기다린다(최대 30초). */
+async function settle(page: Page, net: NetWatch): Promise<void> {
+  const deadline = Date.now() + 30_000
+  let quietSince = Date.now()
+  while (Date.now() < deadline) {
+    if (net.open.size > 0 || (await isScreenLoading(page))) quietSince = Date.now()
+    else if (Date.now() - quietSince >= 1000) return
+    await sleep(200)
+  }
+}
+
+/** [저장] 뒤 아무 안내가 없을 때 AI 를 부르기까지 · 저장 요청이 안 나갔는지 확인하기까지 기다리는 시간 */
+const SUBMIT_QUIET_MS = 6000
+/** [저장] 뒤 결과를 기다리는 최대 시간(AI 판단 포함) */
+const SUBMIT_MAX_MS = 100_000
 
 async function finishSubmit(args: {
   page: Page
@@ -1117,6 +1192,8 @@ async function finishSubmit(args: {
   /** 지금까지 뜬 알림창 문구 — 제출 뒤에 새로 뜬 것만 결과로 본다 */
   dialogs?: string[]
   hideName?: (s: string) => string
+  help: KbScreenHelp
+  net: NetWatch
   stepsDone: string[]
   rawPdfPath: string
   proceed: boolean
@@ -1138,6 +1215,8 @@ async function finishSubmit(args: {
     checkPending,
     dialogs = [],
     hideName = (s) => s,
+    help,
+    net,
     stepsDone,
     rawPdfPath,
     proceed,
@@ -1185,6 +1264,10 @@ async function finishSubmit(args: {
     let lastMessage = ''
     let boxClicked = false
     const shown = new Set<string>()
+    // 저장 전부터 떠 있던 창의 글자는 저장 결과로 보지 않는다.
+    const before = await help.top()
+    if (before && !before.form) shown.add(before.text)
+    const postsBefore = net.posts
     await clickWhenLoaded(submitBtn.locator, { onWaiting: () => logger.info(`${insurerName} 화면이 로딩 중입니다 — 끝날 때까지 기다립니다.`) })
     if (flow.submit.confirm) {
       const c = await findVisible(page, flow.submit.confirm, {
@@ -1220,7 +1303,10 @@ async function finishSubmit(args: {
       }
     } else {
       // 완료 표시(successWait) 설정이 없으면 보험사가 띄운 완료 안내 문구가 있어야만 완료로 본다.
-      const deadline = Date.now() + (flow.submit.timeoutMs ?? 20000)
+      const startedAt = Date.now()
+      let deadline = startedAt + (flow.submit.timeoutMs ?? 20000)
+      let savedAgain = false
+      let nextAskAt = startedAt + SUBMIT_QUIET_MS
       for (;;) {
         if (completed) break
         await checkPending?.()
@@ -1237,13 +1323,50 @@ async function finishSubmit(args: {
           boxClicked = true
           await clickWhenLoaded(box.confirm).catch(() => undefined)
         }
+        // 워커가 아는 모양이 아닌 안내창 — 글자를 직접 읽어 같은 규칙으로 판단한다.
+        const top = completed || box ? null : await help.top()
+        if (top && !top.form && !shown.has(top.text)) {
+          shown.add(top.text)
+          lastMessage = top.text
+          logger.info(`${insurerName} 안내 — ${top.text.slice(0, 200)}`)
+          const kind = classifySubmitMessage(top.text)
+          if (kind === 'pending') throw new KbConsentPendingError(`KB 동의 승인 대기 — ${top.text.slice(0, 160)}`)
+          if (kind === 'success' && top.text.length <= 200) completed = top.text
+          const yes = completed || boxClicked ? null : saveQuestionConfirm(top)
+          if (yes) {
+            boxClicked = true
+            await help.clickItem(top, yes)
+            nextAskAt = Date.now() + SUBMIT_QUIET_MS
+          }
+        }
+        // [저장]을 눌렀는데 서버로 나간 요청이 하나도 없으면 저장되지 않은 것이다 — 이때만 한 번 더 누른다.
+        const unsent = postsBefore > 0 && net.posts === postsBefore
+        if (!completed && !box && top?.form && unsent && !savedAgain && !boxClicked && dialogs.length === dialogMark && Date.now() - startedAt >= SUBMIT_QUIET_MS) {
+          savedAgain = true
+          logger.warn(`${insurerName} [저장]이 화면에서 처리되지 않아(나간 요청 없음) 한 번 더 누릅니다.`)
+          await settle(page, net)
+          if (net.posts === postsBefore) await clickWhenLoaded(submitBtn.locator).catch(() => undefined)
+          deadline = Math.max(deadline, Date.now() + 15_000)
+          nextAskAt = Date.now() + SUBMIT_QUIET_MS
+        } else if (!completed && !box && top && Date.now() >= nextAskAt && Date.now() - startedAt < SUBMIT_MAX_MS) {
+          const result = await help.step(
+            top.form
+              ? '[저장]을 눌렀지만 완료 안내가 없고 고객정보 화면이 그대로입니다. 비어 있거나 잘못된 칸이 있는지 읽고 알려 주세요.'
+              : '[저장]을 누른 뒤 안내창이 떴습니다. 저장이 됐는지, 사람이 할 일이 있는지 읽어 주세요.'
+          )
+          nextAskAt = Date.now() + (result.kind === 'person' || result.kind === 'none' ? SUBMIT_MAX_MS : 4000)
+          if (result.kind === 'clicked' || result.kind === 'wait') deadline = Math.max(deadline, Date.now() + 10_000)
+          if (result.kind === 'person') deadline = Math.min(deadline, Date.now() + 5000)
+        }
         if (completed || Date.now() >= deadline) break
         await new Promise((r) => setTimeout(r, 500))
       }
       if (!completed) {
+        logger.warn(`${insurerName} [저장] 뒤 서버로 나간 요청 ${net.posts - postsBefore}건`)
         throw new KbSubmitUnconfirmedError(
           `${insurerName} 최종 제출 뒤 완료 안내를 확인하지 못했습니다${lastMessage ? `(마지막 안내: ${lastMessage.slice(0, 120)})` : ''}. ` +
-            `${insurerName} 화면에서 등록 여부를 직접 확인해 주세요.`
+            `${insurerName} 화면에서 등록 여부를 직접 확인해 주세요.`,
+          help.lastReason || lastMessage
         )
       }
     }

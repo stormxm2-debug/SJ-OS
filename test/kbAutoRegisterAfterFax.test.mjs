@@ -1331,7 +1331,7 @@ test('완료 안내를 못 보면 완료로 표시하지 않고, 자동으로 �
     const label = boxes.join(' → ') || '안내 없음'
     assert.equal(r.calls.markRegistrationDone.length, 0, label)
     assert.equal(r.fake.clickLog.filter((s) => s === '#submitBtn').length, 1, `${label} — 저장은 한 번만 누른다`)
-    assert.deepEqual(r.notes, [autoRegisterUnconfirmedMemo('KB')], label)
+    assert.deepEqual(r.notes, [autoRegisterUnconfirmedMemo('KB', null, boxes[0])], label)
     assert.match(r.log, /완료 안내를 확인하지 못했습니다/)
   }
 })

@@ -89,7 +89,11 @@ export class KbOtpTimeoutError extends Error {
  * 완료로 표시하지도, 자동으로 다시 제출하지도 않는다(사람이 보험사 화면에서 확인).
  */
 export class KbSubmitUnconfirmedError extends Error {
-  constructor(message: string) {
+  /** screenReason: 화면에 떠 있던 안내나 AI 가 읽은 이유(개인정보를 가린 글) */
+  constructor(
+    message: string,
+    public screenReason = ''
+  ) {
     super(message)
     this.name = 'KbSubmitUnconfirmedError'
   }
