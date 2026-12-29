@@ -17,6 +17,7 @@ import {
   tryRelayedEnfaxOtp,
   type EnfaxOtpRelay
 } from './enfaxOtpRelay'
+import { createScreenAgent, privateWordsFromFileName, type ScreenHelper, type ScreenPlan } from './screenAgent'
 import { ENFAX_OTP_RELAY_OFF_NOTICE, ENFAX_OTP_RELAY_ON_NOTICE } from '../../../src/shared/insurance/enfaxOtpRelay'
 
 /**
@@ -34,6 +35,8 @@ import { ENFAX_OTP_RELAY_OFF_NOTICE, ENFAX_OTP_RELAY_ON_NOTICE } from '../../../
  *    confirmBeforeSend=false 일 때만 #faxSend 를 클릭한다.
  *  - 발송 완료는 [팩스발송]을 실제로 누른 뒤의 신호로만 판단한다. 확인하지 못하면 '발송 완료'로
  *    처리하지 않는다 — 완료로 처리하면 저장된 고객 서명이 지워지기 때문이다.
+ *  - 정해진 순서로 풀리지 않는 화면(모르는 안내창, 로그인에서 멈춤)은 AI 화면 도우미(screenHelper)에게 묻는다.
+ *    [팩스발송]과 [로그인]은 AI 가 누르지 않으며, 발송을 누른 뒤에는 AI 를 부르지 않는다.
  *  - 비밀번호·OTP·고객 개인정보는 로그에 절대 남기지 않는다. 실패 시 스크린샷은 logs/ 에 저장.
  */
 
@@ -103,6 +106,19 @@ export function isEnfaxInfoMessage(text: unknown): boolean {
   const s = String(text ?? '').replace(/\s+/g, ' ').trim()
   if (/^변환결과/.test(s)) return /성공\s*:\s*[1-9]\d*\s*건/.test(s) && /실패\s*:\s*0\s*건/.test(s)
   return /추가\s*되었습니다\.?$/.test(s)
+}
+
+/** 로그인 화면이 이만큼 그대로면 막힌 것으로 보고 AI 에게 묻는다 */
+const ENFAX_STUCK_MS = 10_000
+/** 인증번호 문자를 기다리는 동안은 이만큼 더 두고 본다 */
+const ENFAX_SMS_WAIT_MS = 90_000
+/** AI 가 누른 직후 뜬 확인창(confirm)은 이 시간 동안 자동으로 승낙하지 않는다 */
+const ENFAX_AI_CONFIRM_GUARD_MS = 5_000
+
+/** 발송 준비 중 AI 가 닫으면 안 되는 안내창 — 실패 안내와 발송 확인창 */
+function isEnfaxPersonOnlyBox(text: string): boolean {
+  const s = text.replace(/\s+/g, ' ').trim()
+  return isEnfaxSendQuestion(s) || isEnfaxFailureMessage(s) || (/변환결과/.test(s) && !isEnfaxInfoMessage(s))
 }
 
 /** 안내 문구를 메모·로그에 남길 때 전화번호 같은 긴 숫자는 가린다. */
@@ -234,6 +250,10 @@ export interface EnfaxSendArgs {
    * 없으면 예전과 같이 사람이 직접 입력할 때까지 기다리기만 한다.
    */
   otpRelay?: EnfaxOtpRelay | null
+  /** 막힌 화면을 AI 에게 물어보는 입구 — 없으면 정해진 순서로만 진행한다 */
+  screenHelper?: ScreenHelper | null
+  /** AI 에게 보내기 전에 가릴 말(고객 이름 등) */
+  privateWords?: string[]
   /**
    * [팩스발송]을 누르기 직전(자동) 또는 사람이 누른 순간(확인 모드)에 한 번 부른다 — '보내는 중' 기록용.
    * 자동 모드에서 false 를 돌려주거나 실패하면 누르지 않는다(기록 없이 보내면 재시작 때 또 보낼 수 있다).
@@ -248,6 +268,7 @@ export interface EnfaxSendArgs {
   sendTimeoutMs?: number
   afterSendIdleMs?: number
   settledPollMs?: number
+  stuckMs?: number
 }
 
 export interface EnfaxSendResult {
@@ -522,6 +543,38 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     return hideNumbers(text)
   }
 
+  const agent = createScreenAgent({
+    helper: args.screenHelper,
+    goal: '엔팩스 웹사이트에 로그인해 보험사로 동의서 팩스 1건을 보낼 준비를 마친다.',
+    privateWords: [...(args.privateWords ?? []), ...privateWordsFromFileName(basename(args.pdfPath)), cfg.loginId],
+    say: (level, message) => say(level, message)
+  })
+  let aiClickAt = 0
+  /** 발송 준비 중에 AI 가 안내창을 닫은 적이 있는지 — 보내기 전에 준비한 내용을 다시 확인한다 */
+  let aiTouchedForm = false
+
+  /** 안내창을 닫는다. 아는 안내는 규칙대로, 모르는 안내는 AI 에게 물어 닫는다. 남아 있으면 그 문구를 돌려준다. */
+  const clearNotice = async (p: Page): Promise<string | null> => {
+    let left = await closeInfoBoxes(p)
+    for (let tries = 0; left && tries < 4; tries += 1) {
+      if (sending.clicked || sending.requested || sending.maybeSent || isEnfaxPersonOnlyBox(left)) break
+      const result = await agent.step(p, {
+        situation: '팩스 보낼 내용을 채우는 중에 처음 보는 안내창이 떴습니다. 보내도 문제가 없는 단순 안내면 닫고, 아니면 사람을 부르세요.',
+        popupOnly: true,
+        personOnly: isEnfaxPersonOnlyBox,
+        alerts: dialogs
+      })
+      if (result.kind === 'clicked') {
+        aiClickAt = Date.now()
+        aiTouchedForm = true
+      } else if (result.kind === 'person') return `${left} (AI 판단: ${result.reason})`
+      else if (result.kind === 'none') break
+      await sleep(result.kind === 'wait' ? 3000 : 700)
+      left = await closeInfoBoxes(p)
+    }
+    return left
+  }
+
   try {
     say('info', `접속 — ${ENFAX_ORIGIN}${ENFAX_SEND_PATH} (전용 프로필 ${basename(cfg.chromeProfileDir)})`)
     // 사람이 화면을 보고 [팩스발송]을 눌러야 하므로 확인 게이트가 켜져 있으면 항상 창을 보여 준다.
@@ -581,7 +634,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       say('info', `알림창(${dialog.type()}): ${msg}`)
       const type = dialog.type()
       let accept = type === 'alert' || type === 'beforeunload'
-      if (type === 'confirm') accept = /발송|신청|진행|확인/.test(msg)
+      if (type === 'confirm') accept = /발송|신청|진행|확인/.test(msg) && Date.now() - aiClickAt > ENFAX_AI_CONFIRM_GUARD_MS
       if (type === 'confirm' && accept && /발송|전송|신청/.test(msg)) noteMaybeSent('발송 확인창이 떠')
       void (accept ? dialog.accept() : dialog.dismiss()).catch(() => undefined)
     })
@@ -603,7 +656,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     const relayPollMs = Math.max(500, Number(otpRelay?.pollMs) || 2000)
     const relayState = { attempts: 0, disabled: false, lastPollAt: 0, submitted: false }
     // [인증번호 받기]를 대신 누른다 — 새로 온 문자만 골라낼 수 있을 때(relay.prepare)만.
-    const ask = { ready: null as boolean | null, count: 0, nextAt: 0, waitingSince: 0, described: '' }
+    const ask = { ready: null as boolean | null, count: 0, nextAt: 0, waitingSince: 0, quietUntil: 0, described: '' }
     const askOtp = async (): Promise<void> => {
       if (!page || !otpRelay?.prepare || ask.ready === false) return
       if (ask.ready === null) {
@@ -619,9 +672,11 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       if (alert === 'sent') {
         say('info', '엔팩스가 인증번호 문자를 보냈습니다 — 휴대폰 문자가 오면 자동으로 넣습니다.')
         ask.waitingSince = Date.now()
+        ask.quietUntil = Date.now() + ENFAX_SMS_WAIT_MS
       } else if (alert === 'wait') {
         say('info', '엔팩스가 인증번호를 1분에 한 번만 보내 줍니다 — 잠시 뒤 다시 요청합니다.')
         ask.nextAt = Date.now() + ENFAX_OTP_REQUEST_GAP_MS
+        ask.quietUntil = ask.nextAt + ENFAX_STUCK_MS
       } else if (alert === 'wrong') {
         say('warn', '엔팩스가 인증번호를 받아 주지 않았습니다 — 새 번호를 다시 요청합니다.')
         await clearEnfaxOtpField(page)
@@ -640,6 +695,52 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       ask.nextAt = Date.now() + ENFAX_OTP_REQUEST_GAP_MS
       say('info', `[인증번호 받기]를 눌렀습니다(${ask.count}번째).`)
     }
+    // 로그인이 한 자리에 멈춰 있으면 AI 에게 묻는다. 답을 기다리는 동안에도 문자 확인은 계속한다.
+    const stuckMs = args.stuckMs ?? ENFAX_STUCK_MS
+    const stuck = { key: '', since: 0, asking: false, plan: null as ScreenPlan | null, nextAt: 0 }
+    const helpLogin = async (p: Page, state: string): Promise<void> => {
+      const key = [state, pathOf(p.url()), ask.count, ask.waitingSince, relayState.attempts].join('|')
+      if (key !== stuck.key) {
+        stuck.key = key
+        stuck.since = Date.now()
+      }
+      if (stuck.plan) {
+        const result = await agent.act(p, stuck.plan)
+        stuck.plan = null
+        stuck.nextAt = Date.now() + (result.kind === 'wait' ? 15_000 : 3000)
+        if (result.kind === 'clicked') {
+          aiClickAt = Date.now()
+          if (result.otpRequest) {
+            ask.count += 1
+            ask.nextAt = Date.now() + ENFAX_OTP_REQUEST_GAP_MS
+          }
+        }
+        return
+      }
+      if (stuck.asking || Date.now() < Math.max(stuck.since + stuckMs, stuck.nextAt, ask.quietUntil)) return
+      stuck.asking = true
+      const situation =
+        state === 'login'
+          ? '아이디와 비밀번호를 넣고 [로그인]을 눌렀지만 로그인 화면에서 넘어가지 않습니다.'
+          : state === 'auth'
+            ? `휴대폰 인증(보안로그인) 화면입니다. [인증번호 받기]를 ${ask.count}번 눌렀고 인증번호를 ${relayState.attempts}번 넣었습니다. ` +
+              (otpRelay && !relayState.disabled && ask.ready !== false ? '문자가 오면 워커가 자동으로 넣습니다.' : '인증번호는 사람이 직접 넣어야 합니다.')
+            : '로그인하는 중에 처음 보는 화면이 떴습니다.'
+      void agent
+        .look(p, {
+          situation,
+          allowOtpRequest: ask.ready === true && !relayState.disabled && ask.count < ENFAX_OTP_MAX_REQUESTS && Date.now() >= ask.nextAt,
+          alerts: dialogs.slice(dialogMark)
+        })
+        .then((plan) => {
+          stuck.plan = plan
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          stuck.asking = false
+        })
+    }
+    let lastState = ''
     const waitLogin = async (): Promise<{ ok: boolean; detail?: string }> => {
       while (Date.now() < deadline) {
         if (!page || page.isClosed()) return { ok: false, detail: '로그인 중 엔팩스 창이 닫혀 발송하지 않았습니다.' }
@@ -647,6 +748,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
         if (failMsg) return { ok: false, detail: `엔팩스 로그인 실패: ${failMsg}` }
         const state = await loginState()
         if (state === 'in') return { ok: true }
+        lastState = state
         unknownSince = state === 'unknown' ? unknownSince || Date.now() : 0
         if (unknownSince && !unknownNoticeShown && Date.now() - unknownSince >= 5000) {
           unknownNoticeShown = true
@@ -697,13 +799,26 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
             }
           }
         }
+        await helpLogin(page, state)
         await sleep(1000)
+      }
+      // 로그인 화면에 떠 있는 안내(비밀번호 오류 등)를 메모에 남겨야 무엇을 고칠지 알 수 있다.
+      const box = page && !page.isClosed() ? await readEnfaxBox(page) : null
+      const why = (box ? ` (엔팩스 안내: ${hideNumbers(box.text)})` : '') + (agent.lastReason ? ` (AI 판단: ${agent.lastReason})` : '')
+      if (lastState === 'login') {
+        return {
+          ok: false,
+          detail:
+            `엔팩스 로그인 대기 시간(${Math.round(loginTimeoutMs / 60000)}분)이 지났습니다. 아이디·비밀번호 화면에서 넘어가지 못해 팩스를 보내지 않았습니다. ` +
+            `이 PC 의 .env 에 적은 엔팩스 아이디와 비밀번호를 확인해 주세요.${why}`
+        }
       }
       return {
         ok: false,
         detail:
           `엔팩스 로그인 대기 시간(${Math.round(loginTimeoutMs / 60000)}분)이 지났습니다. 2차 인증(휴대폰 인증번호)을 마치지 못해 팩스를 보내지 않았습니다. 인증번호를 넣을 수 있을 때 PC 워커를 다시 켜 주세요.` +
           (relayState.attempts > 0 && !relayState.submitted ? ' (인증번호는 입력했지만 제출하지 못했습니다 — [확인]을 눌러 주세요)' : '') +
+          why +
           (ask.described ? ` (인증 화면 ${ask.described})` : '')
       }
     }
@@ -766,8 +881,19 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       if (!(await isOnScreen('#faxReceiverNumber'))) await gotoEnfaxSend()
       formOpened = await sendFormOpened()
     }
+    for (let tries = 0; !formOpened && tries < 3 && !page.isClosed(); tries += 1) {
+      const result = await agent.step(page, {
+        situation: '로그인은 됐지만 팩스 보내기 화면이 열리지 않습니다. 가리는 안내창이 있으면 닫으세요.',
+        alerts: dialogs
+      })
+      if (result.kind === 'person' || result.kind === 'none') break
+      if (result.kind === 'clicked') aiClickAt = Date.now()
+      formOpened = await sendFormOpened()
+    }
     if (!formOpened) {
-      return await captureFailure('엔팩스 팩스 보내기 화면(#faxReceiverNumber)을 찾지 못했습니다. 사이트가 바뀌었을 수 있습니다.')
+      return await captureFailure(
+        `엔팩스 팩스 보내기 화면(#faxReceiverNumber)을 찾지 못했습니다. 사이트가 바뀌었을 수 있습니다.${agent.lastReason ? ` (AI 판단: ${agent.lastReason})` : ''}`
+      )
     }
 
     const screenBefore = new Set(screenLines(await bodyText()))
@@ -791,14 +917,14 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       const n = Number(digitsOnly(raw))
       return Number.isFinite(n) ? n : 0
     }
-    let blockedBy = await closeInfoBoxes(page)
+    let blockedBy = await clearNotice(page)
     let count = await receiverCount()
     if (count < 1) {
       const addBtn = page.locator('#addFaxReceiverBtn').first()
       if ((await addBtn.count()) > 0 && (await addBtn.isVisible().catch(() => false))) {
         await addBtn.click().catch(() => undefined)
         await sleep(700)
-        blockedBy = await closeInfoBoxes(page)
+        blockedBy = await clearNotice(page)
         count = await receiverCount()
       }
     }
@@ -858,7 +984,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       )
     }
     say('info', `문서 변환 완료 — ${pages}매`)
-    const notice = await closeInfoBoxes(page)
+    const notice = await clearNotice(page)
     if (notice) return await captureFailure(`엔팩스 안내가 떠서 팩스를 보내지 않았습니다: ${notice}`)
     sending.ready = true
     // 사이트가 화면을 다시 그리면 클릭 감시가 풀릴 수 있어 보내기 직전에 한 번 더 건다(두 번 걸리지는 않는다).
@@ -983,6 +1109,14 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     /** 누른 뒤 뜬 알림 중 '확실히 안 나감' — 확인을 누르고 이어지는 발송 확인창(confirm)은 보지 않는다. */
     const notSentAlert = (): string | undefined =>
       sending.alerts.find((a) => a.index >= dialogBeforeSend && isEnfaxNotSentMessage(a.message))?.message
+    /** AI 가 안내창을 닫은 뒤에도 받는 사람과 문서가 그대로인지 — 비어 있으면 보내지 않는다. */
+    const formLost = async (): Promise<boolean> => {
+      if (!aiTouchedForm) return false
+      const total = await page!.locator('#totalPage').first().innerText().catch(() => '0')
+      return (await receiverCount()) !== count || (Number(digitsOnly(total)) || 0) !== pages
+    }
+    const formLostText = '안내창을 닫은 뒤 받는 사람이나 문서가 달라져 팩스를 보내지 않았습니다. 다시 실행해 주세요.'
+    if (await formLost()) return await captureFailure(formLostText)
     // 안내창이 늦게 떠 단추를 가리면 닫고 다시 누른다. 한 번이라도 눌렸으면 다시 누르지 않는다.
     for (let tries = 1; ; tries += 1) {
       try {
@@ -990,8 +1124,9 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
         break
       } catch (e) {
         if (sending.clicked || sending.requested) break
-        const late = await closeInfoBoxes(page)
+        const late = await clearNotice(page)
         if (late) return await captureFailure(`엔팩스 안내가 떠서 팩스를 보내지 않았습니다: ${late}`)
+        if (await formLost()) return await captureFailure(formLostText)
         if (tries >= 3) throw e
       }
     }

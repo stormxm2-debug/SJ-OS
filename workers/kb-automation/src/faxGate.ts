@@ -1,6 +1,7 @@
 import type { EnfaxConfig, FaxMode } from './config'
 import { sendEnfaxFax, type EnfaxSendResult } from './enfaxSender'
 import type { EnfaxOtpRelay } from './enfaxOtpRelay'
+import type { ScreenHelper } from './screenAgent'
 import type { Logger } from './logger'
 import type { InsurerRuntimeConfig } from './insurerConfig'
 import type { SendConsentFaxInput, SendConsentFaxResult, SjClient } from './sjClient'
@@ -39,6 +40,8 @@ export interface ConsentFaxGateInput {
   logger?: Logger
   /** 엔팩스 보안로그인 인증번호 자동 입력(문자 릴레이) — 없으면 사람이 직접 입력한다 */
   otpRelay?: EnfaxOtpRelay | null
+  /** 막힌 화면을 AI 에게 물어보는 입구(엔팩스) — 없으면 정해진 순서로만 진행한다 */
+  screenHelper?: ScreenHelper | null
   /** [팩스보내기] 직전에 '보내는 중' 기록을 남긴다(엔팩스) — 중복 발송 방지 */
   onSending?: () => Promise<boolean>
   /** 사람이 앱에서 발송 결과를 이미 정했는지(엔팩스) — 그러면 창을 닫고 바로 이어간다 */
@@ -102,6 +105,8 @@ export async function sendConsentFaxIfEnabled(args: ConsentFaxGateInput): Promis
     browserChannel: args.browserChannel,
     headless: args.headless,
     otpRelay: args.otpRelay ?? null,
+    screenHelper: args.screenHelper ?? null,
+    privateWords: [args.input.customerName ?? ''],
     ...(args.onSending ? { onSending: args.onSending } : {}),
     ...(args.isSettled ? { isSettled: args.isSettled } : {}),
     logger: args.logger

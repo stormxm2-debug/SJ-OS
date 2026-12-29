@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { EnfaxConfig, FaxMode, WorkerConfig } from './config'
 import { clipEnfaxTitle, digitsOnly, sendEnfaxFax, type EnfaxSendResult } from './enfaxSender'
 import type { EnfaxOtpRelay } from './enfaxOtpRelay'
+import type { ScreenHelper } from './screenAgent'
 import { maskName, maskSensitive, type Logger } from './logger'
 
 /**
@@ -73,6 +74,8 @@ export interface EnfaxClaimQueueRunOptions {
   sendEnfax?: (args: Parameters<typeof sendEnfaxFax>[0]) => Promise<EnfaxSendResult>
   /** 엔팩스 보안로그인 인증번호 자동 입력(문자 릴레이) — 없으면 사람이 직접 입력한다 */
   otpRelay?: EnfaxOtpRelay | null
+  /** 막힌 화면을 AI 에게 물어보는 입구 — 없으면 정해진 순서로만 진행한다 */
+  screenHelper?: ScreenHelper | null
   /** 한 번에 처리할 최대 건수(기본 5) */
   maxItems?: number
   now?: () => Date
@@ -183,6 +186,7 @@ interface InternalContext {
   logger: Logger
   sendEnfax: (args: Parameters<typeof sendEnfaxFax>[0]) => Promise<EnfaxSendResult>
   otpRelay: EnfaxOtpRelay | null
+  screenHelper: ScreenHelper | null
   secrets: Array<string | null | undefined>
   now: () => Date
 }
@@ -255,6 +259,8 @@ async function processClaimItem(ctx: InternalContext, item: EnfaxQueueItem): Pro
       browserChannel: cfg.browserChannel,
       headless: cfg.headless,
       otpRelay: ctx.otpRelay,
+      screenHelper: ctx.screenHelper,
+      privateWords: [item.customerName ?? ''],
       logger
     })
 
@@ -307,6 +313,7 @@ export async function runEnfaxClaimQueueOnce(opts: EnfaxClaimQueueRunOptions): P
     logger: opts.logger,
     sendEnfax: opts.sendEnfax ?? sendEnfaxFax,
     otpRelay: opts.otpRelay ?? null,
+    screenHelper: opts.screenHelper ?? null,
     secrets: [opts.cfg.enfax.loginPassword],
     now
   }

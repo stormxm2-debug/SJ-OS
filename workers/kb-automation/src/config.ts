@@ -65,6 +65,8 @@ export interface WorkerConfig {
   enfax: EnfaxConfig
   /** 엔팩스 OTP 릴레이(보안로그인 인증번호 자동 입력) */
   enfaxOtpRelay: EnfaxOtpRelayConfig
+  /** 막힌 화면을 AI 에게 물어볼지 (WORKER_AI_HELPER, 기본 true) */
+  aiHelper: boolean
   supabaseUrl: string
   supabaseAnonKey: string
   /** SJ-OS 로그인 휴대폰 번호 — 본인 직원 계정(각자 자기 계정으로 자기 요청·자기 OTP 만 처리). */
@@ -270,6 +272,8 @@ export function loadConfig(
       enabled: parseBool(env[ENFAX_OTP_RELAY_ENV_KEY], true),
       pollMs: parsePositiveInt(env[ENFAX_OTP_POLL_MS_ENV_KEY], ENFAX_OTP_DEFAULT_POLL_MS)
     },
+    // 기본 true — 정해진 순서로 풀리지 않는 화면에서만 AI 에게 묻는다(글자와 단추 이름만, 개인정보는 가림).
+    aiHelper: parseBool(env.WORKER_AI_HELPER, true),
     fontPath: resolve(repoRoot, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf'),
     insurers
   }
@@ -291,7 +295,8 @@ export function describeConfig(cfg: WorkerConfig): string {
             cfg.enfaxOtpRelay.enabled
               ? `ON (${Math.round(cfg.enfaxOtpRelay.pollMs / 1000) || 2}초 간격 · 인증번호 문자가 오면 자동 입력)`
               : 'OFF (사람이 직접 입력)'
-          }`
+          }`,
+          `AI화면도우미=${cfg.aiHelper ? 'ON (막힌 화면에서만)' : 'OFF'}`
         ]
       : []
   return [
