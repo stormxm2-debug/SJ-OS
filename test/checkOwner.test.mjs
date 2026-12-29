@@ -100,7 +100,6 @@ test('화이트리스트 밖 owner 값·공격 문자열·프로토타입 키는
     'toString',
     'hasOwnProperty',
     'KIMSEJONG', // 소문자로만 맞춘다
-    ' ohchangyeon ', // 공백은 정리하지만 slug 아님
     'ohchangyeon2',
     '"><script>alert(1)</script>',
     "'><img src=x onerror=alert(1)>",
@@ -113,7 +112,7 @@ test('화이트리스트 밖 owner 값·공격 문자열·프로토타입 키는
     assert.equal(owner.name, '김세종', `공격/모르는 값 ${JSON.stringify(raw)} 은 기본값이어야 한다`)
     assert.equal(owner.phoneDigits, '01099458675')
   }
-  // 대소문자/앞뒤 공백만 있는 올바른 slug 는 받아 준다
+  // 대소문자/앞뒤 공백만 있는 올바른 slug 는 같은 사람으로 받아 준다 (화이트리스트 조회라 안전)
   assert.equal(resolveOwner(' OhChangYeon ').name, '오창연')
 })
 
