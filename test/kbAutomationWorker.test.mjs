@@ -2287,7 +2287,7 @@ test('enfaxSender 도우미 — 30자 제목 · 완료/실패 문구 구분 · �
   const src = await readFile(resolve(root, 'workers/kb-automation/src/enfaxSender.ts'), 'utf8')
   const gateIdx = src.indexOf('if (cfg.confirmBeforeSend)')
   const clickLocator = src.indexOf('const sendBtn = page.locator(ENFAX_SEND_BUTTON)')
-  const clickCall = src.indexOf('await sendBtn.click()')
+  const clickCall = src.indexOf('await sendBtn.click(')
   assert.ok(gateIdx >= 0 && clickLocator > gateIdx && clickCall > clickLocator, 'confirmBeforeSend 분기 뒤에만 [팩스보내기] 클릭이 있다')
   assert.match(src, /process\.once\('SIGINT'/, '사람 확인 대기 중 Ctrl+C 로 취소할 수 있다')
   assert.match(src, /enfax-failure-/, '실패 스크린샷을 logs/ 에 저장한다')
