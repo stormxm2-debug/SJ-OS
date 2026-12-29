@@ -46,7 +46,7 @@ const runs = new Map()
 globalThis.__sjFakeChrome = async (profileDir) => runs.get(profileDir).context
 
 /** 가짜 엔팩스 창 — user(창) 이 사람 역할을 한다. */
-function fakeEnfax({ staticText = '', user, onAutoClick, onBoxOk }) {
+function fakeEnfax({ staticText = '', user, onAutoClick, onBoxOk, infoBox }) {
   const on = {}
   const s = { url: SEND, closed: false, text: staticText, attached: false, bind: null }
   const win = {
@@ -65,6 +65,7 @@ function fakeEnfax({ staticText = '', user, onAutoClick, onBoxOk }) {
   }
   const locator = (sel) => ({
     first: () => locator(sel),
+    last: () => locator(sel),
     locator: (x) => locator(x),
     count: async () => (['#userId', '#subject', '#sendCallerSelectBox'].includes(sel) || (sel === '.faxSendComplete:visible' && !s.done) ? 0 : sel.includes('jconfirm') ? (s.box ? 1 : 0) : 1),
     nth: () => locator(sel),
@@ -75,7 +76,10 @@ function fakeEnfax({ staticText = '', user, onAutoClick, onBoxOk }) {
     fill: async () => {},
     press: async () => {},
     click: async () => {
-      if (sel === '#faxSend') onAutoClick?.(win)
+      if (sel === '#faxSend') {
+        if (s.box) throw new Error('안내창이 단추를 가림')
+        onAutoClick?.(win)
+      }
       if (sel.includes('jconfirm')) {
         s.box = ''
         onBoxOk?.(win)
@@ -83,6 +87,7 @@ function fakeEnfax({ staticText = '', user, onAutoClick, onBoxOk }) {
     },
     setInputFiles: async () => {
       s.attached = true
+      if (infoBox) s.box = infoBox
       if (user) setTimeout(() => void user(win), 1200)
     },
     innerText: async () => (sel.includes('jconfirm') ? s.box : sel === '#receiverCount' ? '1' : sel === '#totalPage' ? (s.attached ? '3' : '0') : s.text)
@@ -268,6 +273,20 @@ test('자동 발송 — 발송 확인창에서만 [확인]을 한 번 누르고,
     assert.match(r.detail, /보내지 않았습니다/)
   }
   assert.deepEqual(oks, [1, 1, 0, 0])
+})
+
+test('안내창이 [팩스발송]을 가리면 — 아는 안내만 닫고, 변환 실패·모르는 안내면 보내지 않는다', async () => {
+  const run = (infoBox) => {
+    let pressed = 0
+    return send({ infoBox, onAutoClick: (w) => { pressed += 1; w.done() } }, { confirmBeforeSend: false }).then((r) => ({ ...r, pressed }))
+  }
+  const good = await Promise.all([run('시험보험[05050000000] 가 추가되었습니다.'), run('변환결과\n성공: 1건\n실패: 0건')])
+  for (const r of good) assert.deepEqual([r.ok, r.pressed], [true, 1], r.detail)
+  const bad = await Promise.all([run('변환결과 성공: 0건 실패: 1건'), run('변환결과 성공: 1건 실패: 1건'), run('점검 안내 02-1234-5678')])
+  for (const r of bad) {
+    assert.deepEqual([r.ok, r.unconfirmed, r.pressed], [false, undefined, 0], r.detail)
+    assert.doesNotMatch(r.detail, /1234/)
+  }
 })
 
 test('faxGate — 확인 필요 표시를 그대로 넘긴다', async () => {

@@ -144,6 +144,7 @@ function fakeEnfax({ onSendClick, user, log }) {
   }
   const locator = (sel) => ({
     first: () => locator(sel),
+    last: () => locator(sel),
     locator: (x) => locator(x),
     count: async () => (['#userId', '#subject', '#sendCallerSelectBox', '.faxSendComplete:visible'].includes(sel) || sel.includes('jconfirm') ? 0 : 1),
     isVisible: async () => sel !== '#userId',

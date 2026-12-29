@@ -7,8 +7,6 @@ import {
   clearEnfaxOtpField,
   closeEnfaxOtpAlert,
   describeEnfaxAuthScreen,
-  ENFAX_ALERT_OK_SELECTOR,
-  ENFAX_ALERT_TEXT_SELECTOR,
   ENFAX_OTP_INPUT_SELECTORS,
   ENFAX_OTP_MAX_ATTEMPTS,
   ENFAX_OTP_MAX_REQUESTS,
@@ -99,6 +97,18 @@ const ENFAX_SEND_BUTTON = '#faxSend'
 const ENFAX_SEND_DONE = '.faxSendComplete:visible'
 /** 실제로 발송을 신청하는 주소 — 확인창에서 [확인]을 눌러야 부른다. */
 const ENFAX_SEND_REQUEST_PATH = '/fax/send/request'
+
+/** 보내는 데 문제가 없다는 안내인지 — 받는 사람 추가, 문서 변환(실패 0건). 이런 안내창만 워커가 닫는다. */
+export function isEnfaxInfoMessage(text: unknown): boolean {
+  const s = String(text ?? '').replace(/\s+/g, ' ').trim()
+  if (/^변환결과/.test(s)) return /성공\s*:\s*[1-9]\d*\s*건/.test(s) && /실패\s*:\s*0\s*건/.test(s)
+  return /추가\s*되었습니다\.?$/.test(s)
+}
+
+/** 안내 문구를 메모·로그에 남길 때 전화번호 같은 긴 숫자는 가린다. */
+function hideNumbers(text: string): string {
+  return text.replace(/\d[\d-]{6,}/g, '***').slice(0, 100)
+}
 
 /** [팩스발송] 뒤에 뜨는 "… 발송 하시겠습니까?" 확인창인지. 부족·실패 같은 말이 섞여 있으면 아니다. */
 export function isEnfaxSendQuestion(text: unknown): boolean {
@@ -484,13 +494,32 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
 
   /** 엔팩스가 화면 안에 띄우는 안내창(브라우저 알림창이 아님). ok 는 [확인] 단추가 하나일 때만. */
   const readEnfaxBox = async (p: Page): Promise<{ text: string; ok: Locator | null } | null> => {
-    const content = p.locator(ENFAX_ALERT_TEXT_SELECTOR)
-    const n = await content.count().catch(() => 0)
-    if (n < 1) return null
-    const text = (await content.nth(n - 1).innerText({ timeout: 2000 }).catch(() => '')).replace(/\s+/g, ' ').trim()
+    // 겹쳐 뜨면 맨 위(마지막) 창부터 본다.
+    const box = p.locator('.jconfirm:visible')
+    if ((await box.count().catch(() => 0)) < 1) return null
+    const top = box.last()
+    const text = (await top.locator('.jconfirm-content').first().innerText({ timeout: 2000 }).catch(() => '')).replace(/\s+/g, ' ').trim()
     if (!text) return null
-    const ok = p.locator(ENFAX_ALERT_OK_SELECTOR).filter({ hasText: /^\s*확인\s*$/ })
+    const ok = top.locator('.jconfirm-buttons button').filter({ hasText: /^\s*확인\s*$/ })
     return { text, ok: (await ok.count().catch(() => 0)) === 1 ? ok.first() : null }
+  }
+
+  /**
+   * "받는 사람이 추가되었습니다" 같은 안내창이 단추를 가리지 않게 닫는다.
+   * 아는 안내만 닫고, 모르는 안내가 떠 있으면 그 문구를 돌려준다. (2026-12-29: 안내창에 가려 [팩스발송]을 못 누르던 문제)
+   */
+  const closeInfoBoxes = async (p: Page): Promise<string | null> => {
+    const until = Date.now() + 10000
+    let text = ''
+    while (Date.now() < until) {
+      const box = await readEnfaxBox(p)
+      if (!box) return null
+      text = box.text
+      if (!isEnfaxInfoMessage(text) || !box.ok) break
+      await box.ok.click({ timeout: 2000 }).catch(() => undefined)
+      await sleep(500)
+    }
+    return hideNumbers(text)
   }
 
   try {
@@ -762,17 +791,19 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       const n = Number(digitsOnly(raw))
       return Number.isFinite(n) ? n : 0
     }
+    let blockedBy = await closeInfoBoxes(page)
     let count = await receiverCount()
     if (count < 1) {
       const addBtn = page.locator('#addFaxReceiverBtn').first()
       if ((await addBtn.count()) > 0 && (await addBtn.isVisible().catch(() => false))) {
         await addBtn.click().catch(() => undefined)
         await sleep(700)
+        blockedBy = await closeInfoBoxes(page)
         count = await receiverCount()
       }
     }
     if (count < 1) {
-      const alertMsg = dialogs[dialogs.length - 1]
+      const alertMsg = blockedBy ?? dialogs[dialogs.length - 1]
       return await captureFailure(
         `수신 팩스번호(${receiverNumber})를 받는사람 목록에 추가하지 못했습니다.${alertMsg ? ` (알림: ${alertMsg})` : ''}`
       )
@@ -827,6 +858,8 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
       )
     }
     say('info', `문서 변환 완료 — ${pages}매`)
+    const notice = await closeInfoBoxes(page)
+    if (notice) return await captureFailure(`엔팩스 안내가 떠서 팩스를 보내지 않았습니다: ${notice}`)
     sending.ready = true
     // 사이트가 화면을 다시 그리면 클릭 감시가 풀릴 수 있어 보내기 직전에 한 번 더 건다(두 번 걸리지는 않는다).
     await page.evaluate(ENFAX_CLICK_WATCHER).catch(() => undefined)
@@ -950,7 +983,18 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
     /** 누른 뒤 뜬 알림 중 '확실히 안 나감' — 확인을 누르고 이어지는 발송 확인창(confirm)은 보지 않는다. */
     const notSentAlert = (): string | undefined =>
       sending.alerts.find((a) => a.index >= dialogBeforeSend && isEnfaxNotSentMessage(a.message))?.message
-    await sendBtn.click()
+    // 안내창이 늦게 떠 단추를 가리면 닫고 다시 누른다. 한 번이라도 눌렸으면 다시 누르지 않는다.
+    for (let tries = 1; ; tries += 1) {
+      try {
+        await sendBtn.click({ timeout: 5000 })
+        break
+      } catch (e) {
+        if (sending.clicked || sending.requested) break
+        const late = await closeInfoBoxes(page)
+        if (late) return await captureFailure(`엔팩스 안내가 떠서 팩스를 보내지 않았습니다: ${late}`)
+        if (tries >= 3) throw e
+      }
+    }
     // 화면 쪽 신호가 늦거나 화면이 먼저 바뀌어도 워커가 누른 것은 확실하다.
     if (!sending.clicked && !notSentAlert()) {
       sending.clicked = true
@@ -980,7 +1024,7 @@ export async function sendEnfaxFax(args: EnfaxSendArgs): Promise<EnfaxSendResult
           await box.ok.click({ timeout: 5000 }).catch(() => undefined)
         }
       } else if (box) {
-        lastBox = box.text.replace(/\d[\d-]{6,}/g, '***').slice(0, 100)
+        lastBox = hideNumbers(box.text)
         // 확인을 누르기 전에 다른 안내가 떴거나(신청 전), 확실히 안 나갔다는 안내면 보내지 않은 것이다.
         if ((!answered && !sending.requested) || isEnfaxNotSentMessage(box.text)) {
           return await captureFailure(`엔팩스 안내가 떠서 팩스를 보내지 않았습니다: ${lastBox}`)
