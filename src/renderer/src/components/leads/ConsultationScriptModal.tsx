@@ -67,10 +67,10 @@ export default function ConsultationScriptModal({ canEdit, onClose }: Props): JS
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#e2e8f0] px-4 py-3">
-          <div className="flex items-center gap-1.5 text-[14px] font-extrabold text-[#0e1e3a]">
+          <div className="flex items-center gap-1.5 text-[15px] font-extrabold text-[#0e1e3a]">
             <MessageSquareText className="h-4 w-4 shrink-0 text-[#2272eb]" /> 관리 제도 설명 멘트
           </div>
-          <button type="button" onClick={onClose} aria-label="닫기" className="rounded-lg p-1 text-[#64748b] hover:bg-[#f1f5f9]">
+          <button type="button" onClick={onClose} aria-label="닫기" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[#64748b] hover:bg-[#f1f5f9]">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -82,18 +82,18 @@ export default function ConsultationScriptModal({ canEdit, onClose }: Props): JS
             </div>
           ) : editing ? (
             <>
-              <div className="mb-1.5 text-[11px] font-semibold text-[#64748b]">통화 중 고객에게 설명할 멘트를 적어주세요. 저장하면 전 직원이 함께 봅니다.</div>
+              <div className="mb-1.5 text-[13px] font-semibold text-[#64748b]">통화 중 고객에게 설명할 멘트를 적어주세요. 저장하면 전 직원이 함께 봅니다.</div>
               <textarea
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 rows={14}
-                className="w-full resize-y rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[14px] leading-7 text-[#0e1e3a] outline-none focus:border-[#2272eb]"
+                className="w-full resize-y rounded-xl border border-[#cbd5e1] bg-white px-3 py-2 text-[15px] leading-7 text-[#0e1e3a] outline-none focus:border-[#2272eb]"
               />
             </>
           ) : (
             <div className="whitespace-pre-wrap break-words text-[15px] leading-7 text-[#0e1e3a]">{content}</div>
           )}
-          {msg ? <div className="mt-2 text-[12px] font-bold text-[#1b64da]">{msg}</div> : null}
+          {msg ? <div className="mt-2 text-[13px] font-bold text-[#1b64da]">{msg}</div> : null}
         </div>
 
         <div className="flex items-center gap-2 border-t border-[#e2e8f0] px-4 py-3">
@@ -105,7 +105,7 @@ export default function ConsultationScriptModal({ canEdit, onClose }: Props): JS
                   setEditing(false)
                   setMsg(null)
                 }}
-                className="flex-1 rounded-xl border border-[#cbd5e1] py-2.5 text-[14px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
+                className="flex-1 rounded-xl border border-[#cbd5e1] py-2.5 text-[15px] font-bold text-[#334155] hover:bg-[#f1f5f9]"
               >
                 취소
               </button>
@@ -113,7 +113,7 @@ export default function ConsultationScriptModal({ canEdit, onClose }: Props): JS
                 type="button"
                 disabled={busy}
                 onClick={() => void save()}
-                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:opacity-50"
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2.5 text-[15px] font-extrabold text-white hover:bg-[#1b64da] disabled:opacity-50"
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null} 저장 (전 직원 공유)
               </button>
@@ -123,7 +123,7 @@ export default function ConsultationScriptModal({ canEdit, onClose }: Props): JS
               <button
                 type="button"
                 onClick={() => void copy()}
-                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#cbd5e1] py-2.5 text-[14px] font-bold text-[#334155] hover:bg-[#eef2f8]"
+                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl border border-[#cbd5e1] py-2.5 text-[15px] font-bold text-[#334155] hover:bg-[#eef2f8]"
               >
                 {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />} {copied ? '복사됨' : '멘트 복사'}
               </button>
@@ -131,7 +131,7 @@ export default function ConsultationScriptModal({ canEdit, onClose }: Props): JS
                 <button
                   type="button"
                   onClick={startEdit}
-                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2.5 text-[14px] font-extrabold text-[#201603] hover:brightness-105"
+                  className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-[#2272eb] py-2.5 text-[15px] font-extrabold text-white hover:bg-[#1b64da]"
                 >
                   <Pencil className="h-4 w-4" /> 수정
                 </button>

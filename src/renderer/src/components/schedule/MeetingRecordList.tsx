@@ -17,7 +17,7 @@ export function ReactionChip({ reaction }: { reaction?: 'high' | 'mid' | 'low' }
   const r = REACTIONS.find((x) => x.key === reaction)
   if (!r) return null
   return (
-    <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ background: r.bg, color: r.fg }}>
+    <span className="shrink-0 rounded-full px-2 py-0.5 text-[13px] font-bold" style={{ background: r.bg, color: r.fg }}>
       {r.label}
     </span>
   )
@@ -28,13 +28,13 @@ export function MeetingRecordBody({ event }: { event: Pick<ScheduleWithCustomer,
   const note = recordNoteOf(event)
   if (!note && !event.nextAction) return null
   return (
-    <div className="rounded-xl border border-[#a7f3d0] bg-[#ecfdf5] px-3 py-2 text-[#0e1e3a]">
-      <div className="mb-0.5 flex items-center gap-1.5 text-[11.5px] font-extrabold text-[#065f46]">
+    <div className="rounded-xl bg-[#ecfdf5] px-3 py-2.5 text-[#0e1e3a]">
+      <div className="mb-0.5 flex items-center gap-1.5 text-[13px] font-bold text-[#065f46]">
         <NotebookPen className="h-3.5 w-3.5" /> 만남 기록 <ReactionChip reaction={event.reaction} />
       </div>
-      {note ? <p className="whitespace-pre-wrap text-[13px] leading-6 text-[#0e1e3a]">{note}</p> : null}
+      {note ? <p className="whitespace-pre-wrap text-[15px] leading-6 text-[#0e1e3a]">{note}</p> : null}
       {event.nextAction ? (
-        <p className="mt-1 text-[12.5px] font-bold text-[#92400e]">
+        <p className="mt-1 text-[13px] font-bold leading-5 text-[#92400e]">
           다음 할 일: <span className="font-semibold">{event.nextAction}</span>
         </p>
       ) : null}
@@ -45,27 +45,30 @@ export function MeetingRecordBody({ event }: { event: Pick<ScheduleWithCustomer,
 export default function MeetingRecordList({
   events,
   onOpen,
-  onAdd
+  onAdd,
+  plain = false
 }: {
   events: ScheduleWithCustomer[]
   onOpen: (ev: ScheduleWithCustomer) => void
   onAdd?: () => void
+  /** 이미 카드 안에 있을 때 — 바깥 상자(테두리·안쪽 여백)를 그리지 않는다 */
+  plain?: boolean
 }): JSX.Element {
   const now = Date.now()
   return (
-    <div className="rounded-xl border border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
-          <NotebookPen className="h-4 w-4 text-[#b0821f]" /> 만남 기록 <span className="text-[12px] font-bold text-[#64748b]">{events.length}건</span>
+    <div className={['bg-white text-[#0e1e3a]', plain ? '' : 'rounded-xl border border-[#e2e8f0] p-3'].join(' ')}>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[13px] font-bold text-[#475569]">
+          <NotebookPen className="h-4 w-4 text-[#64748b]" /> 만남 기록 <span className="text-[13px] font-medium text-[#64748b]">{events.length}건</span>
         </div>
         {onAdd ? (
-          <button type="button" onClick={onAdd} className="inline-flex items-center gap-1 rounded-lg border border-[#0e1e3a] bg-white px-2.5 py-1 text-[12px] font-extrabold text-[#0e1e3a]">
+          <button type="button" onClick={onAdd} className="inline-flex items-center h-9 gap-1 whitespace-nowrap rounded-lg bg-[#e8f3ff] px-3 text-[13px] font-bold text-[#1b64da] hover:bg-[#d6e9ff]">
             <Plus className="h-3.5 w-3.5" /> 만남 기록 추가
           </button>
         ) : null}
       </div>
       {events.length === 0 ? (
-        <p className="text-[12.5px] text-[#64748b]">아직 만남 기록이 없습니다. 고객을 만난 뒤 여기에 어떤 상담을 했는지 남겨 주세요.</p>
+        <p className="break-keep text-[13px] leading-5 text-[#475569]">아직 만남 기록이 없습니다. 고객을 만난 뒤 여기에 어떤 상담을 했는지 남겨 주세요.</p>
       ) : (
         <ul className="space-y-1.5">
           {events.map((e) => {
@@ -74,16 +77,16 @@ export default function MeetingRecordList({
             const future = Date.parse(e.startsAt) > now
             return (
               <li key={e.id}>
-                <button type="button" onClick={() => onOpen(e)} className="w-full rounded-lg border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2 text-left hover:border-[#c6982f]">
+                <button type="button" onClick={() => onOpen(e)} className="w-full rounded-xl bg-[#f5f8fd] px-3 py-2.5 text-left transition hover:bg-[#e8f3ff]">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-md bg-[#0e1e3a] px-1.5 py-0.5 text-[11px] font-extrabold text-white">{SCHEDULE_TYPE_LABEL[e.type] ?? e.type}</span>
-                    <span className="text-[12.5px] font-bold text-[#0e1e3a]">{dayLabel(e.startsAt)}</span>
+                    <span className="rounded-md bg-[#e8f3ff] px-2 py-0.5 text-[13px] font-bold text-[#1b64da]">{SCHEDULE_TYPE_LABEL[e.type] ?? e.type}</span>
+                    <span className="text-[15px] font-bold text-[#0e1e3a]">{dayLabel(e.startsAt)}</span>
                     <ReactionChip reaction={e.reaction} />
-                    {missing ? <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[11px] font-extrabold text-[#be123c]">기록 안 씀 · 눌러서 쓰기</span> : null}
-                    {future ? <span className="rounded-full bg-[#e0f2fe] px-2 py-0.5 text-[11px] font-bold text-[#075985]">예정</span> : null}
+                    {missing ? <span className="rounded-full bg-[#ffe4e6] px-2 py-0.5 text-[13px] font-bold text-[#be123c]">기록 안 씀 · 눌러서 쓰기</span> : null}
+                    {future ? <span className="rounded-full bg-white px-2 py-0.5 text-[13px] font-bold text-[#475569]">예정</span> : null}
                   </div>
-                  {note ? <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[12.5px] leading-5 text-[#334155]">{note}</p> : null}
-                  {e.nextAction ? <p className="mt-0.5 text-[12px] font-bold text-[#92400e]">다음 할 일: {e.nextAction}</p> : null}
+                  {note ? <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-[15px] leading-6 text-[#334155]">{note}</p> : null}
+                  {e.nextAction ? <p className="mt-1 text-[13px] font-bold text-[#92400e]">다음 할 일: {e.nextAction}</p> : null}
                 </button>
               </li>
             )
