@@ -17,14 +17,20 @@ function registerRequestMark(requestedAt?: string | null): string {
   return faxSignatureMark(requestedAt) || '0'
 }
 
+/** 메모 끝에 붙이는 화면 안내 — 확인번호 판별과 섞이지 않게 괄호 확인번호는 지운다. */
+function screenTail(reason?: string): string {
+  const text = String(reason ?? '').replace(/\(?확인번호[^)]*\)?/g, '').replace(/\s+/g, ' ').trim().slice(0, 200)
+  return text ? ` · 화면 확인: ${text}` : ''
+}
+
 /** 제출 결과 미확인 메모 — 이미 등록됐을 수 있어 바로 다시 누르지 않게 안내한다. */
-export function autoRegisterUnconfirmedMemo(tag = 'KB', requestedAt?: string | null): string {
-  return `[${tag}자동화] 고객등록 결과 확인 필요 — 이미 등록됐을 수 있으니 ${tag} 화면에서 먼저 확인하고, 등록이 안 됐을 때만 [${tag} 승인됨 · 고객등록 진행]을 눌러 주세요 (확인번호 ${registerRequestMark(requestedAt)})`
+export function autoRegisterUnconfirmedMemo(tag = 'KB', requestedAt?: string | null, reason?: string): string {
+  return `[${tag}자동화] 고객등록 결과 확인 필요 — 이미 등록됐을 수 있으니 ${tag} 화면에서 먼저 확인하고, 등록이 안 됐을 때만 [${tag} 승인됨 · 고객등록 진행]을 눌러 주세요 (확인번호 ${registerRequestMark(requestedAt)})${screenTail(reason)}`
 }
 
 /** 자동 재시도 종료 메모 — `[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능 (확인번호 …)` */
-export function autoRegisterExhaustedMemo(tag = 'KB', requestedAt?: string | null): string {
-  return `[${tag}자동화] 자동 승인 대기 종료 — [${tag} 승인됨 · 고객등록 진행]으로 수동 재시도 가능 (확인번호 ${registerRequestMark(requestedAt)})`
+export function autoRegisterExhaustedMemo(tag = 'KB', requestedAt?: string | null, reason?: string): string {
+  return `[${tag}자동화] 자동 승인 대기 종료 — [${tag} 승인됨 · 고객등록 진행]으로 수동 재시도 가능 (확인번호 ${registerRequestMark(requestedAt)})${screenTail(reason)}`
 }
 
 /**

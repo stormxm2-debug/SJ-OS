@@ -10,7 +10,7 @@ import type { Page } from 'playwright'
  * 최종 [팩스발송]은 이 모듈이 다루지 않는다(enfaxSender 의 정해진 규칙만 누른다).
  */
 
-/** 팩스 한 건에서 AI 에게 묻는 최대 횟수 */
+/** 한 건에서 AI 에게 묻는 최대 횟수 */
 export const SCREEN_AGENT_MAX_STEPS = 10
 /** 같은 화면에서 같은 행동을 되풀이하는 최대 횟수 */
 const SAME_SCREEN_MAX = 2
@@ -67,6 +67,10 @@ export interface ScreenLookOptions {
   /** true 를 돌려주는 안내창은 AI 에게 묻지 않고 사람에게 넘긴다 */
   personOnly?: (popupText: string) => boolean
   alerts?: string[]
+  /** 보험사 전산처럼 role 표시 없이 겹쳐 뜨는 창도 안내창으로 본다 */
+  layers?: boolean
+  /** 읽기만 한다 — 어떤 단추도 누르지 않는다 */
+  readOnly?: boolean
 }
 
 export type ScreenPlan =
@@ -156,7 +160,7 @@ export function blockedScreenItem(
 }
 
 /** 화면 모으기 — 문자열로 넘긴다(묶음 도구가 끼워 넣는 도우미 함수가 브라우저에는 없기 때문). */
-function collectScript(popupOnly: boolean): string {
+function collectScript(popupOnly: boolean, layered: boolean): string {
   return `(() => {
     const seen = (e) => {
       const r = e.getBoundingClientRect()
@@ -169,7 +173,15 @@ function collectScript(popupOnly: boolean): string {
     }
     const boxes = [...document.querySelectorAll('.jconfirm, dialog[open], [role=dialog], [role=alertdialog]')].filter(seen)
     const layers = boxes.length ? [] : [...document.querySelectorAll('[class*=popup i], [class*=modal i], [class*=layer i]')].filter((e) => seen(e) && floating(e))
-    const top = boxes[boxes.length - 1] || layers[layers.length - 1] || null
+    const topLayer = () => {
+      // 보험사 전산 — 창 안의 칸 이름에도 popup 이 들어가므로 가장 바깥 창끼리만 비교해 맨 위의 것을 고른다.
+      const depth = (e) => (/layer_box_gr_/.test(e.id) ? 1e9 : 0) + (Number(getComputedStyle(e).zIndex) || 0)
+      const all = [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open], [class*=popup i], [class*=modal i], [class*=layer i], [id*=popup i], [id*=layer_box i]')]
+        .filter((e) => seen(e) && !/Dim$/.test(e.id) && (e.innerText || '').trim() && (floating(e) || /layer_box_gr_/.test(e.id) || /dialog/.test(e.getAttribute('role') || e.localName)))
+      const outer = all.filter((e) => !all.some((o) => o !== e && o.contains(e)))
+      return outer.reduce((best, e) => (!best || depth(e) >= depth(best) ? e : best), null)
+    }
+    const top = ${layered} ? topLayer() : boxes[boxes.length - 1] || layers[layers.length - 1] || null
     const root = top || (${popupOnly} ? null : document.body)
     document.querySelectorAll('[data-sj-ai]').forEach((e) => e.removeAttribute('data-sj-ai'))
     if (!root) return null
@@ -180,7 +192,7 @@ function collectScript(popupOnly: boolean): string {
         e.setAttribute('data-sj-ai', String(i + 1))
         const img = e.querySelector('img[alt]')
         const text = (e.innerText || '').trim() || (e.tagName === 'INPUT' ? e.value : '') || e.getAttribute('aria-label') || e.title || (img ? img.alt : '')
-        return { ref: i + 1, text: String(text).replace(/\\s+/g, ' ').slice(0, 40), id: String(e.id || '').slice(0, 40), href: String(e.getAttribute('href') ? e.href : '').slice(0, 300) }
+        return { ref: i + 1, text: String(text).replace(/\\s+/g, ' ').slice(0, 40), id: String(e.id || '').slice(-60), href: String(e.getAttribute('href') ? e.href : '').slice(0, 300) }
       })
     const fields = [...root.querySelectorAll('input:not([type=hidden]):not([type=button]):not([type=submit]), select, textarea')]
       .filter(seen)
@@ -190,7 +202,7 @@ function collectScript(popupOnly: boolean): string {
   })()`
 }
 
-export async function readScreen(page: ScreenPage, popupOnly = false): Promise<ScreenSnapshot | null> {
+export async function readScreen(page: ScreenPage, popupOnly = false, layers = false): Promise<ScreenSnapshot | null> {
   let path = ''
   let origin = ''
   try {
@@ -200,7 +212,7 @@ export async function readScreen(page: ScreenPage, popupOnly = false): Promise<S
   } catch {
     return null
   }
-  const raw = (await page.evaluate(collectScript(popupOnly)).catch(() => null)) as Omit<ScreenSnapshot, 'path' | 'origin'> | null
+  const raw = (await page.evaluate(collectScript(popupOnly, layers)).catch(() => null)) as Omit<ScreenSnapshot, 'path' | 'origin'> | null
   return raw ? { path, origin, ...raw } : null
 }
 
@@ -246,7 +258,7 @@ export function createScreenAgent(args: {
 
   const look = async (page: ScreenPage, options: ScreenLookOptions): Promise<ScreenPlan> => {
     if (off || !args.helper) return { kind: 'none' }
-    const screen = await readScreen(page, options.popupOnly)
+    const screen = await readScreen(page, options.popupOnly, options.layers)
     if (!screen) return { kind: 'none' }
     const fingerprint = fingerprintOf(screen)
     if (handedOver.has(fingerprint)) return { kind: 'none' }
@@ -258,7 +270,7 @@ export function createScreenAgent(args: {
       return callPerson(`${maxSteps}번 판단해도 풀리지 않아 멈췄습니다.`)
     }
     steps += 1
-    const blocked = new Map(screen.items.map((i) => [i.ref, blockedScreenItem(i, screen, options.allowOtpRequest)]))
+    const blocked = new Map(screen.items.map((i) => [i.ref, options.readOnly ? '읽기만 하는 화면' : blockedScreenItem(i, screen, options.allowOtpRequest)]))
     args.say('info', `[AI] 화면을 보고 판단합니다(${steps}/${maxSteps}).`)
     const answer = await args.helper
       .decide({
@@ -278,7 +290,7 @@ export function createScreenAgent(args: {
       args.say('warn', `[AI] 판단을 받지 못했습니다 — ${mask(answer.error, 120)}`)
       if (failures >= 2) {
         off = true
-        args.say('warn', '[AI] 이번 팩스에서는 AI 도움 없이 정해진 순서로만 진행합니다.')
+        args.say('warn', '[AI] 이번 건에서는 AI 도움 없이 정해진 순서로만 진행합니다.')
       }
       return { kind: 'none' }
     }
@@ -308,7 +320,7 @@ export function createScreenAgent(args: {
   const act = async (page: ScreenPage, plan: ScreenPlan): Promise<ScreenStepResult> => {
     if (plan.kind !== 'click') return plan
     // AI 가 생각하는 동안 사람이나 워커가 화면을 바꿨을 수 있다 — 다시 읽어 같은 화면·같은 단추일 때만 누른다.
-    const now = await readScreen(page, plan.options.popupOnly)
+    const now = await readScreen(page, plan.options.popupOnly, plan.options.layers)
     const same = now && fingerprintOf(now) === plan.fingerprint ? now.items.find((i) => i.ref === plan.item.ref) : undefined
     if (!now || !same || same.text !== plan.item.text || blockedScreenItem(same, now, plan.options.allowOtpRequest)) return { kind: 'changed' }
     const clicked = await page
