@@ -813,3 +813,39 @@ test('KB 보장분석 — 묶음 이름과 세부 담보를 두 번 더하지 �
   assert.equal(byLabel(one, '일반/재해').before, 10000)
   assert.equal(byLabel(one, '상해3%후유장해').before, 10000)
 })
+
+test('설계심사 피드백(2026-12-29) — 사망 묶음·2종·암수술(갑상선·전립선)·N대 합계, 담보 상세는 표와 같은 기준', () => {
+  const doc = (docId, label, amountManwon) => ({ label, amountText: '', amountManwon, insurer: '현대해상', docId })
+  const col = (id) => ({ id, label: id, insurer: '현대해상', product: null, premium: 0 })
+  const cmp = (rows) => ({ hasBefore: true, beforePremium: 0, beforeInsurers: [], plans: [], beforeDocs: [col('a')], rows: rows.map(([category, before]) => ({ category, before, plans: [] })) })
+  const grid = g.buildGrid(
+    cmp([
+      // KB 묶음 '상해사망 1.5억' = 기본계약 1억 + 교통상해사망 5천(다른 줄) → 묶음 줄은 빼고 일반/재해는 1억
+      ['사망', [doc('a', '상해사망', 15000), doc('a', '기본계약(상해사망)담보', 10000), doc('a', '교통상해사망담보', 5000)]],
+      // 묶음 '질병2종수술비' + 회사 담보 2종 → 두 번 더하지 않는다
+      ['수술비', [doc('a', '질병2종수술비', 50), doc('a', '질병수술(1-5종)(2종)담보', 50), doc('a', '5대장기이식수술담보', 1000),
+        doc('a', '120대질병수술Ⅱ(질병수술3(24대질병))담보', 1000), doc('a', '120대질병수술Ⅱ(치핵수술)담보', 20), doc('a', '120대질병수술Ⅱ(질병수술1(26대질병Ⅱ))담보', 20)]],
+      // 암수술비(갑상선암·전립선암 제외)만 암 수술비 줄에 — 갑상선암·전립선암 수술은 따로
+      ['암수술입원', [doc('a', '암수술비(갑상선암및전립선암제외)담보', 300), doc('a', '갑상선암수술담보', 100), doc('a', '전립선암수술담보', 100)]],
+      ['후유장해', [doc('a', '교통상해후유장해(운전자,50%이상)담보', 1000)]]
+    ])
+  )
+  assert.equal(byLabel(grid, '일반/재해').before, 10000)
+  const tier2 = grid.rows.find((r) => r.key === 'surg2:질병')
+  assert.equal(tier2.before, 50)
+  assert.equal(byLabel(grid, '암 수술비').before, 300)
+  assert.ok(grid.rows.some((r) => r.extra && r.label.includes('갑상선암수술')))
+  assert.ok(grid.rows.some((r) => r.extra && r.label.includes('전립선암수술')))
+  // N대: 한 특약의 세부 갈래는 가장 큰 금액만 · 장기이식은 N대가 아니다
+  assert.equal(byLabel(grid, 'N대수술').before, 1000)
+  assert.ok(grid.rows.some((r) => r.extra && r.label.includes('장기이식')))
+
+  // 담보 상세 — 표에서 빼는 묶음 줄·숨김 담보는 '담보 보기'에 나오지 않는다
+  const c = g.canonComparison(cmp([
+    ['사망', [doc('a', '상해사망', 15000), doc('a', '기본계약(상해사망)담보', 10000), doc('a', '교통상해사망담보', 5000)]],
+    ['후유장해', [doc('a', '교통상해후유장해(운전자,50%이상)담보', 1000)]]
+  ]))
+  const death = c.rows.find((r) => r.category === '사망')
+  assert.deepEqual(death.before.map((x) => x.label), ['기본계약(상해사망)담보', '교통상해사망담보'])
+  assert.equal(c.rows.find((r) => r.category === '후유장해'), undefined)
+})

@@ -6,7 +6,7 @@ import DraftNotice from '@renderer/components/system/DraftNotice'
 import { useDraft } from '@renderer/services/draft/draftStore'
 import CoverageGridTable from '@renderer/components/coverage/CoverageGridTable'
 import { SilsonTermsModal, type SilsonEntry } from '@renderer/components/coverage/SilsonTermsModal'
-import { silsonDetail } from '@renderer/services/commercial/coverageGrid'
+import { canonComparison, silsonDetail } from '@renderer/services/commercial/coverageGrid'
 import { isSilsonGen } from '@renderer/services/commercial/silsonTerms'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -947,7 +947,9 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
   )
 
   // 보장 종합 — 종합 제안서를 회사별로 한눈에 (한 칸에 숫자 하나, 누르면 담보 목록)
-  const overview = useMemo(() => buildCoverageOverview(cmp), [cmp])
+  // 담보 상세도 보장분석표와 같은 기준(KB 합계 줄·숨김 담보 제외, 표준 분야)으로 — 표에 없는 담보가 끌려오지 않게
+  const ovCmp = useMemo(() => canonComparison(cmp), [cmp])
+  const overview = useMemo(() => buildCoverageOverview(ovCmp), [ovCmp])
   const [openCat, setOpenCat] = useState<string | null>(null)
   const ovCell = (c: { sum: number; count: number }, mode: 'sum' | 'count', best: boolean, lostVsBefore: boolean, color: string): JSX.Element => {
     if (c.count === 0) return lostVsBefore ? <span className={['font-extrabold text-[#be123c]', isMobile ? 'text-[11px]' : 'text-[13px]'].join(' ')}>없음 (빠짐)</span> : emptyCell
@@ -981,7 +983,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
           // 폰: 카테고리마다 회사를 아래로 쌓는다
           <div className="space-y-2">
             {overview.rows.map((row) => {
-              const src = cmp.rows.find((r) => r.category === row.category)
+              const src = ovCmp.rows.find((r) => r.category === row.category)
               const open = openCat === row.category
               return (
                 <div key={row.category} className="overflow-hidden rounded-xl border border-[#e2e8f0] bg-white">
@@ -1038,7 +1040,7 @@ export default function BeforeAfterCoveragePage(): JSX.Element {
                 ))}
               </div>
               {overview.rows.map((row) => {
-                const src = cmp.rows.find((r) => r.category === row.category)
+                const src = ovCmp.rows.find((r) => r.category === row.category)
                 const open = openCat === row.category
                 return (
                   <div key={row.category} className="border-b border-[#e2e8f0] last:border-b-0">

@@ -1,5 +1,5 @@
 import { COVERAGE_CATEGORIES, type CellItem, type Comparison, type CoverageCategory } from './beforeAfterCoverageService'
-import { canonCoverage, deathDisability, type Canon } from './coverageCanon'
+import { canonCoverage, cleanCoverageLabel, deathDisability, type Canon } from './coverageCanon'
 import { toExcelCellValue } from './excelCell'
 
 /**
@@ -174,20 +174,97 @@ function cellsValue(cells: CellItem[]): GridValue {
   return (cells[0].amountText || '가입').slice(0, 10)
 }
 
-/** KB 보장분석표가 담보 묶음 이름으로 쓰는 말 (회사 담보명은 '…담보'로 끝난다). */
-const KB_GROUP_NAME = /^(상해사망|질병사망|(상해|질병)80%미만후유장해|(상해|질병)수술비|화재벌금)$/
+/** KB 보장분석표가 담보 묶음 이름으로 쓰는 말 (회사 담보명은 '…담보'로 끝나거나 더 길다). */
+const KB_GROUP_NAME = /^(상해사망|질병사망|(상해|질병)80%미만후유장해|(상해|질병)수술비|화재벌금|(상해|질병)?[1-5]종수술비?)$/
+const compact = (label: string): string => label.replace(/\s+/g, '')
+const isGroupName = (label: string): boolean => KB_GROUP_NAME.test(compact(label))
+
+/** 묶음 이름 줄 안에 들어갈 수 있는 회사 담보인지 — 같은 주제(사망·후유·수술·벌금)·같은 쪽(상해·질병)·같은 종. */
+function groupPartFilter(group: string): (label: string) => boolean {
+  const topic = /사망/.test(group) ? /사망/ : /후유/.test(group) ? /후유/ : /벌금/.test(group) ? /화재.*벌금/ : /수술/
+  const tier = group.match(/([1-5])종/)?.[1]
+  const side = /상해/.test(group) ? 'inj' : /질병/.test(group) ? 'sick' : ''
+  return (label) => {
+    const s = compact(label)
+    if (!topic.test(s)) return false
+    if (side === 'inj' && (!/상해|재해/.test(s) || /질병/.test(s))) return false
+    if (side === 'sick' && !/질병/.test(s)) return false
+    const bare = s.replace(/[1-5][~\-][1-5]종/g, '')
+    if (tier) return new RegExp(`${tier}종`).test(bare)
+    // 일반 수술비 묶음에는 1~5종·N대 수술(따로 보이는 담보)을 넣지 않는다
+    return !(/수술/.test(group) && (/[1-5]종/.test(bare) || /\d+대.*수술/.test(s)))
+  }
+}
+
+/** 몇 개를 골라 더하면 target 이 되는지 (담보 수가 적어 전부 따져 본다). */
+function someSubsetSums(nums: number[], target: number): boolean {
+  if (nums.length > 14) return nums.reduce((a, n) => a + n, 0) === target
+  for (let mask = 1; mask < 1 << nums.length; mask++) {
+    let t = 0
+    for (let i = 0; i < nums.length; i++) if (mask & (1 << i)) t += nums[i]
+    if (t === target) return true
+  }
+  return false
+}
 
 /**
- * KB 보장분석은 묶음 이름 줄(질병수술비 40만)과 그 안의 회사 담보(…담보 20만·10만·10만)를 같이 적어 둘 다 읽히면 두 배가 된다.
- * 같은 증권에서 묶음 이름의 금액이 회사 담보('담보'라고 적힌 것)들의 합과 똑같을 때만 묶음 이름 줄을 뺀다.
+ * KB 보장분석은 묶음 이름 줄(상해사망 1억 · 질병수술비 40만)과 그 안의 회사 담보를 같이 적어 둘 다 읽히면 두 배가 된다.
+ * 같은 증권에서 그 묶음에 들어갈 회사 담보 몇 개의 합이 묶음 금액과 똑같으면 묶음 이름 줄을 뺀다.
+ * (교통상해사망처럼 다른 줄로 가는 담보가 묶음에 섞여 있어도 찾도록, 표준 이름으로 나누기 전에 본다)
  */
-function dropGroupTotals(cells: CellItem[]): CellItem[] {
+export function dropGroupTotals(cells: CellItem[]): CellItem[] {
   return cells.filter((c) => {
-    if (!c.docId || !c.amountManwon || !KB_GROUP_NAME.test(c.label.replace(/\s+/g, ''))) return true
-    const parts = cells.filter((x) => x !== c && x.docId === c.docId)
-    if (!parts.length || !parts.every((x) => /담보/.test(x.label))) return true
-    return parts.reduce((n, x) => n + (x.amountManwon ?? 0), 0) !== c.amountManwon
+    if (!c.docId || !c.amountManwon || !isGroupName(c.label)) return true
+    const fits = groupPartFilter(compact(c.label))
+    // 회사 담보('…담보'로 적힌 것)만 묶음의 세부로 본다 — 이름이 짧은 다른 담보는 실제로 따로 가입한 것
+    const parts = cells.filter((x) => x !== c && x.docId === c.docId && x.amountManwon && !isGroupName(x.label) && /담보/.test(x.label) && fits(x.label))
+    return !(parts.length && someSubsetSums(parts.map((x) => x.amountManwon as number), c.amountManwon))
   })
+}
+
+/**
+ * N대 질병수술 — 한 특약 안의 세부 갈래(질병수술1(26대)·질병수술3(24대)·치핵수술 …)는 수술 한 번에 하나만 받는다.
+ * 같은 증권·같은 특약 이름끼리는 가장 큰 금액만, 다른 특약끼리는 더한다.
+ */
+function nSurgeryValue(cells: CellItem[]): GridValue {
+  if (cells.length === 0) return null
+  const best = new Map<string, number>()
+  for (const c of cells) {
+    if (!c.amountManwon || c.amountManwon <= 0) continue
+    const base = `${c.docId ?? c.insurer ?? ''}|${compact(cleanCoverageLabel(c.label)).split(/[([]/)[0]}`
+    best.set(base, Math.max(best.get(base) ?? 0, c.amountManwon))
+  }
+  if (!best.size) return cellsValue(cells)
+  return [...best.values()].reduce((a, n) => a + n, 0)
+}
+
+/**
+ * 담보 상세·보장 종합용 — 보장분석표와 같은 기준으로 정리한 비교표.
+ * 묶음 이름 줄(KB 합계)을 빼고, 표에서 숨기는 담보(80%이상·교통상해 후유장해, 판독 깨짐 등)를 빼고,
+ * 담보를 표준 분야로 옮긴다. → '담보 보기'에 표에 없는 담보가 끌려오지 않는다.
+ */
+export function canonComparison(cmp: Comparison): Comparison {
+  const order = COVERAGE_CATEGORIES as readonly string[]
+  const by = new Map<CoverageCategory, { before: CellItem[]; plans: CellItem[][] }>()
+  const slot = (cat: CoverageCategory): { before: CellItem[]; plans: CellItem[][] } => {
+    if (!by.has(cat)) by.set(cat, { before: [], plans: cmp.plans.map(() => []) })
+    return by.get(cat)!
+  }
+  const each = (cells: CellItem[], category: CoverageCategory, add: (cat: CoverageCategory, c: CellItem) => void): void => {
+    for (const c of dropGroupTotals(cells)) {
+      const k = canonCoverage(category, c.label)
+      if (k) add(k.category, c)
+    }
+  }
+  for (const r of cmp.rows) {
+    each(r.before, r.category, (cat, c) => slot(cat).before.push(c))
+    r.plans.forEach((cells, i) => each(cells, r.category, (cat, c) => slot(cat).plans[i].push(c)))
+  }
+  const rows = [...by.entries()]
+    .filter(([, v]) => v.before.length || v.plans.some((p) => p.length))
+    .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+    .map(([category, v]) => ({ category, before: v.before, plans: v.plans }))
+  return { ...cmp, rows }
 }
 
 /** 표준 이름별로 묶은 줄 (양식에 넣기 전 단계). */
@@ -212,13 +289,10 @@ export function buildCanonRows(cmp: Comparison): GridRow[] {
     const other = category === '사망' ? '후유장해' : '사망'
     if (!cellsOf(other, side).some((x) => x.docId === c.docId && x.insurer === c.insurer && deathDisability(x.label))) put(other, c, side)
   }
+  // KB 묶음 이름 줄(합계)은 표준 이름으로 나누기 전에 뺀다
   for (const r of cmp.rows) {
-    r.before.forEach((c) => putBoth(r.category, c, -1))
-    r.plans.forEach((cells, i) => cells.forEach((c) => putBoth(r.category, c, i)))
-  }
-  for (const b of bucket.values()) {
-    b.before = dropGroupTotals(b.before)
-    b.plans = b.plans.map(dropGroupTotals)
+    dropGroupTotals(r.before).forEach((c) => putBoth(r.category, c, -1))
+    r.plans.forEach((cells, i) => dropGroupTotals(cells).forEach((c) => putBoth(r.category, c, i)))
   }
   const rows: GridRow[] = [...bucket.entries()]
     .sort(
@@ -238,7 +312,9 @@ export function buildCanonRows(cmp: Comparison): GridRow[] {
               ? carerValue(cells)
               : b.canon.category === '입원비'
                 ? dailyValue(cells)
-              : cellsValue(cells)
+                : b.canon.name === 'N대수술'
+                  ? nSurgeryValue(cells)
+                  : cellsValue(cells)
       const beforeBy = cmp.beforeDocs?.map((d) => v(b.before.filter((c) => c.docId === d.id)))
       return { key, category: b.canon.category, group: b.canon.group, label: b.canon.name, before: v(b.before), ...(beforeBy ? { beforeBy } : {}), plans: b.plans.map(v) }
     })
