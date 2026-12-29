@@ -11,7 +11,9 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 # 00 김세종 총괄 대표
-/q/kimsejong  https://docs.google.com/forms/d/e/1FAIpQLScR5Bo2rNz8WDlXxRLFz-m5f3wmN5btneJELkYJsUh_J2KFWA/viewform  302
+# [임시 테스트 2026-12-29] 원래 주소: https://docs.google.com/forms/d/e/1FAIpQLScR5Bo2rNz8WDlXxRLFz-m5f3wmN5btneJELkYJsUh_J2KFWA/viewform
+# 테스트 끝나면 위 원래 주소로 되돌리고 이 주석 줄을 지운다.
+/q/kimsejong  https://sj-invest.pages.dev/check  302
 # 01 오창연 지점장
 /q/ohchangyeon  https://docs.google.com/forms/d/e/1FAIpQLSdJQRQ-6963xMpNVmsYd6izFAcfW6A4uiIs4Tpf_tvlkQOJcA/viewform  302
 # 02 박상원 지점장
