@@ -121,8 +121,9 @@ export default function MonthView({ events, initialDate, notices = [], onSelectD
         type="button"
         onClick={() => onSelectDay(new Date(c.y, c.m, c.d))}
         aria-label={`${c.y}년 ${c.m + 1}월 ${c.d}일, 일정 ${dayEvents.length}건${dayNotices.length ? `, 공지 ${dayNotices.length}건` : ''}`}
+        // items-stretch: PC 앱의 브라우저 엔진은 button 의 기본 정렬이 달라, 없으면 긴 일정이 글자 길이만큼 늘어나 칸 끝에서 잘린다.
         className={[
-          'flex min-h-[86px] flex-col gap-0.5 border-b border-r border-[#e2e8f0] p-1 text-left align-top transition sm:min-h-[112px]',
+          'flex min-h-[86px] flex-col items-stretch gap-0.5 border-b border-r border-[#e2e8f0] p-1 text-left align-top transition sm:min-h-[112px]',
           cellBg
         ].join(' ')}
       >
@@ -173,8 +174,9 @@ export default function MonthView({ events, initialDate, notices = [], onSelectD
                   }
                 : undefined
             }
+            // sm:block: 두 줄 표시(line-clamp)를 꺼야 PC 앱에서도 한 줄 말줄임(…)이 나온다.
             className={[
-              'line-clamp-2 break-all rounded border px-1 py-[2px] text-[11px] leading-[1.25] sm:truncate sm:py-[1px] sm:text-[11px]',
+              'line-clamp-2 break-all rounded border px-1 py-[2px] text-[11px] leading-[1.25] sm:block sm:truncate sm:py-[1px] sm:text-[11px]',
               clickable ? 'cursor-pointer hover:brightness-95' : ''
             ].join(' ')}
             style={{ backgroundColor: st.bg, borderColor: st.border, color: st.text }}
