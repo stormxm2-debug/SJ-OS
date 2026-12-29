@@ -2337,7 +2337,7 @@ export default function LeadDistributionPage(): JSX.Element {
               </button>
             </div>
           </div>
-          <div className="fixed right-0 bottom-0 top-12 z-40 w-[78%] overflow-y-auto border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
+          <div className="fixed right-0 bottom-0 top-12 z-40 w-[78%] overflow-y-auto lg:w-[min(78%,calc(100%-320px))] border-l border-[#e2e8f0] bg-white p-3 text-[#0e1e3a]">
             <div className="mb-2 flex items-center gap-1.5 text-[17px] font-bold text-[#0e1e3a]">
               <CalendarDays className="h-4 w-4 text-[#64748b]" /> 내 월간 일정
             </div>
