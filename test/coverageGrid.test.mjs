@@ -891,3 +891,144 @@ test('N대수술 — 한 특약의 갈래·등급은 가장 큰 금액, 이름�
   assert.equal(n(['[건강보험]26대질병수술비', 300], ['[건강보험]7대질병수술비', 500]), 800)
   assert.equal(n(['2.(건강고지)116대질병수술비Ⅱ', 500], ['3.(건강고지)116대질병수술비Ⅲ', 100], ['4.(건강고지)26대질병수술비', 50]), 550)
 })
+
+test('상세 팝업 회사별 — 칸 값에 합쳐진 원본 특약 이름·개별 금액을 원문 그대로 보존한다', () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt, '현대해상'), docId })
+  const c = {
+    ...cmp,
+    beforePremium: 150000,
+    beforeDocs: [
+      { id: 'b1', label: '현대해상', insurer: '현대해상', product: null, premium: 100000 },
+      { id: 'b2', label: '현대해상', insurer: '현대해상', product: null, premium: 50000 }
+    ],
+    rows: [
+      { category: '뇌혈관진단', before: [d('뇌혈관질환진단담보', 2000, 'b1'), d('(갱신)뇌혈관질환진단비', 4000, 'b2')], plans: [[cell('뇌혈관질환진단비', 5000)], []] }
+    ]
+  }
+  const grid = g.applyEdits(g.buildGrid(c), g.EMPTY_EDITS)
+  const row = byLabel(grid, '뇌혈관 진단')
+  assert.deepEqual(row.beforeBy, [2000, 4000])
+  assert.deepEqual(row.beforeItems[0].map((i) => [i.label, i.amountManwon]), [['뇌혈관질환진단담보', 2000]])
+  assert.deepEqual(row.beforeItems[1].map((i) => [i.label, i.amountManwon]), [['(갱신)뇌혈관질환진단비', 4000]])
+  assert.deepEqual(row.planItems[0].map((i) => [i.label, i.amountManwon]), [['뇌혈관질환진단비', 5000]])
+  // 팝업 '회사별' 줄 — 합산 금액 + 원문 특약 이름·개별 금액
+  const companies = g.explainCompaniesFor(row, grid.beforePlans, grid.plans)
+  assert.deepEqual(companies.map((x) => [x.name, x.side, x.value]), [
+    ['현대해상', 'before', '2,000만원'],
+    ['현대해상', 'before', '4,000만원'],
+    ['DB손해보험', 'after', '5,000만원']
+  ])
+  assert.deepEqual(companies[0].items, [{ label: '뇌혈관질환진단담보', amount: '2,000만원' }])
+  assert.deepEqual(companies[1].items, [{ label: '(갱신)뇌혈관질환진단비', amount: '4,000만원' }])
+  assert.deepEqual(companies[2].items, [{ label: '뇌혈관질환진단비', amount: '5,000만원' }])
+})
+
+test('한 칸에 같은 줄로 묶인 특약이 2개 이상이면 전부 원문 그대로 — 합산 금액은 그대로', () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt, '삼성생명'), docId })
+  const c = {
+    ...cmp,
+    beforeDocs: [{ id: 'b1', label: '삼성생명', insurer: '삼성생명', product: null, premium: 100000 }],
+    rows: [
+      {
+        category: '암진단',
+        before: [d('일반암 진단비', 1000, 'b1'), d('일반암진단비', 2000, 'b1')],
+        plans: [[cell('일반암진단비(유사암제외)', 3000), cell('일반암진단비(갱신형)', 2000)], []]
+      }
+    ]
+  }
+  const grid = g.applyEdits(g.buildGrid(c), g.EMPTY_EDITS)
+  const row = byLabel(grid, '일반암')
+  assert.equal(row.beforeBy[0], 3000, '합산 규칙은 그대로')
+  assert.equal(row.plans[0], 5000, '합산 규칙은 그대로')
+  assert.deepEqual(row.beforeItems[0].map((i) => [i.label, i.amountManwon]), [['일반암 진단비', 1000], ['일반암진단비', 2000]])
+  assert.deepEqual(row.planItems[0].map((i) => [i.label, i.amountManwon]), [['일반암진단비(유사암제외)', 3000], ['일반암진단비(갱신형)', 2000]])
+  const [company] = g.explainCompaniesFor({ ...row, beforeBy: [null, null], plans: [5000, null] }, [{ id: 'b1', label: '삼성생명', kind: '생명', product: '', premium: 100000 }], [{ id: 'p1', label: 'DB손해보험', kind: '손해', product: '', premium: 0 }])
+  assert.deepEqual(company.items, [
+    { label: '일반암진단비(유사암제외)', amount: '3,000만원' },
+    { label: '일반암진단비(갱신형)', amount: '2,000만원' }
+  ])
+})
+
+test('고친 칸은 원본 특약 대신 직접 고친 금액을 보이고, 유지 칸은 기존 증권 원본 특약(롤업 포함)을 그대로 가져온다', () => {
+  const d = (label, amt, docId) => ({ ...cell(label, amt, docId === 'b1' ? '삼성생명' : '현대해상'), docId })
+  const c = {
+    ...cmp,
+    beforePremium: 150000,
+    beforeDocs: [
+      { id: 'b1', label: '삼성생명', insurer: '삼성생명', product: null, premium: 100000 },
+      { id: 'b2', label: '현대해상', insurer: '현대해상', product: null, premium: 50000 }
+    ],
+    rows: [{ category: '뇌혈관진단', before: [d('뇌혈관질환진단비', 1000, 'b1'), d('뇌졸중진단비', 1000, 'b2')], plans: [[cell('뇌혈관질환진단비', 1000), cell('뇌졸중진단비', 1000)], []] }]
+  }
+  const grid = g.buildGrid(c)
+  const out = g.applyEdits(grid, { ...g.EMPTY_EDITS, beforeStatus: { b1: 'keep', b2: 'keep' } })
+  const bleed = byLabel(out, '뇌출혈진단비')
+  assert.deepEqual(bleed.planItems.slice(2).map((l) => l.map((i) => i.label)), [['뇌혈관질환진단비'], ['뇌졸중진단비']], '유지 칸: 이후 규칙 롤업 원본까지 그대로')
+  const out2 = g.applyEdits(grid, { ...g.EMPTY_EDITS, cells: { 'brain|b1': 1500 }, extraPlans: [{ id: 'x1', label: '메리츠', kind: '손해' }] })
+  const brain = byLabel(out2, '뇌혈관 진단')
+  assert.deepEqual(brain.beforeItems[0].map((i) => [i.label, i.amountManwon]), [['직접 고친 금액', 1500]], '손으로 고친 칸')
+  assert.deepEqual(brain.beforeItems[1], [])
+  assert.deepEqual(byLabel(out2, '뇌졸중 진단').beforeItems[1].map((i) => i.label), ['뇌졸중진단비'])
+  assert.deepEqual(brain.planItems[2], [], '직접 넣은 증권 칸은 원본 특약 없음')
+})
+
+/** 팝업 '회사별' 줄 — 기존 증권 한 장(b1)과 회사안 하나 */
+const popup = (category, before, { plan = [], edits = {}, row } = {}) => {
+  const grid = g.applyEdits(
+    g.buildGrid({
+      ...cmp,
+      beforeDocs: [{ id: 'b1', label: 'KB손해보험', insurer: 'KB손해보험', product: null, premium: 0 }],
+      rows: [{ category, before: before.map(([label, amt, text]) => ({ ...cell(label, amt, 'KB손해보험'), ...(text ? { amountText: text } : {}), docId: 'b1' })), plans: [plan.map(([label, amt]) => cell(label, amt)), []] }]
+    }),
+    { ...g.EMPTY_EDITS, ...edits }
+  )
+  return g.explainCompaniesFor(byLabel(grid, row), grid.beforePlans, grid.plans)
+}
+
+test('상세 팝업 — 가장 큰 금액만 세는 담보는 더하지 않은 특약을 구분하고 까닭을 적는다', () => {
+  const [n] = popup('수술비', [['116대질병수술비Ⅰ', 500], ['116대질병수술비Ⅲ', 100], ['116대질병수술비Ⅵ', 20]], { row: 'N대수술' })
+  assert.equal(n.value, '500만원')
+  assert.deepEqual(n.items.map((i) => [i.amount, !!i.off]), [['500만원', false], ['100만원', true], ['20만원', true]])
+  assert.equal(n.note, '이 중 가장 큰 금액만 셉니다')
+  // 특약이 둘이면 특약마다 하나씩 — 더한 줄만 합치면 회사 금액과 같다
+  const [two] = popup('수술비', [['116대질병수술비Ⅰ', 500], ['116대질병수술비Ⅲ', 100], ['(무)26대질병수술비특약', 50]], { row: 'N대수술' })
+  assert.equal(two.value, '550만원')
+  assert.deepEqual(two.items.filter((i) => !i.off).map((i) => i.amount), ['500만원', '50만원'])
+  assert.equal(two.note, '특약마다 가장 큰 금액만 셉니다')
+  const [day] = popup('입원비', [['질병입원일당(1-3일)', 2], ['질병입원일당(4-180일)', 3]], { row: '질병 입원비' })
+  assert.equal(day.value, '3만원')
+  assert.deepEqual(day.items.map((i) => [i.amount, !!i.off]), [['2만원', true], ['3만원', false]])
+  // 전부 더하는 담보에는 안내가 없다
+  const [all] = popup('수술비', [['(무)26대질병수술비특약', 300], ['(무)7대질병수술비특약', 500]], { row: 'N대수술' })
+  assert.equal(all.value, '800만원')
+  assert.ok(!all.note && all.items.every((i) => !i.off))
+})
+
+test('상세 팝업 — 두 번 읽혀 한 번만 센 특약은 한 줄, 둘 다 더한 특약은 두 줄', () => {
+  const [carer] = popup('입원비', [['간병인사용일당', 15], ['간병인 사용일당', 15]], { row: '간병인 사용일당' })
+  assert.equal(carer.value, '15만원')
+  assert.deepEqual(carer.items, [{ label: '간병인사용일당', amount: '15만원' }])
+  assert.ok(!carer.note)
+  const [cancer] = popup('암진단', [['일반암진단비', 1000], ['일반암진단비', 1000]], { row: '일반암' })
+  assert.equal(cancer.value, '2,000만원')
+  assert.equal(cancer.items.length, 2, '금액을 두 번 더했으면 두 줄 다 보인다')
+})
+
+test('상세 팝업 — 자동차사고부상은 칸 값과 같은 14급 금액으로 적는다', () => {
+  const [car] = popup('운전자', [['자동차사고부상치료비', 3000, '14급 30만원(1급 3,000만원)']], { row: '자동차사고부상(14급)' })
+  assert.deepEqual([car.value, car.items[0].amount], ['30만원', '30만원'])
+})
+
+test('상세 팝업 — 직접 고친 금액은 그렇다고 적고, 유지 칸의 나머지 특약과 합이 맞는다', () => {
+  const brain = [['뇌혈관질환진단비', 1000], ['뇌졸중진단비', 2000]]
+  const edits = { beforeStatus: { b1: 'keep' }, cells: { 'stroke|b1': 2500 } }
+  const [before, kept] = popup('뇌혈관진단', brain, { row: '뇌졸중 진단', edits })
+  assert.deepEqual([before.value, before.items], ['2,500만원', [{ label: '직접 고친 금액', amount: '2,500만원' }]])
+  assert.deepEqual([kept.value, kept.items.map((i) => i.amount)], ['3,500만원', ['2,500만원', '1,000만원']])
+  // 원래 금액으로 되돌려 적었으면 원본 특약을 그대로 보인다
+  const [same] = popup('뇌혈관진단', brain, { row: '뇌졸중 진단', edits: { cells: { 'stroke|b1': 2000 } } })
+  assert.deepEqual(same.items.map((i) => i.label), ['뇌졸중진단비'])
+  // 직접 넣은 증권
+  const added = popup('뇌혈관진단', brain, { row: '뇌혈관 진단', edits: { extraPlans: [{ id: 'x1', label: '메리츠', kind: '손해' }], cells: { 'brain|x1': 700 } } })
+  assert.deepEqual(added.at(-1), { name: '메리츠', value: '700만원', side: 'after', items: [{ label: '직접 넣은 금액', amount: '700만원' }] })
+})

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { Fragment, useEffect } from 'react'
 import { X } from 'lucide-react'
 import type { Explain } from '@renderer/services/commercial/coverageExplain'
 
@@ -10,7 +10,13 @@ export interface ExplainCompany {
   name: string
   value: string
   side: 'before' | 'after'
+  /** 이 금액을 이루는 원본 특약 — 원문 이름 그대로 + 개별 금액 (합계 아래에 줄줄이). off = 금액에 더하지 않은 특약 */
+  items?: { label: string; amount: string; off?: boolean }[]
+  /** 특약 금액의 합과 회사 금액이 다른 까닭 */
+  note?: string
 }
+/** '3억 5,000만원'보다 긴 금액 글자(실비 한도 등)는 이름 옆에 두면 휴대폰에서 이름이 세로로 밀린다 → 아래 줄로 */
+const LONG_AMOUNT = 12
 interface Props {
   title: string
   explain: Explain
@@ -96,14 +102,47 @@ export function CoverageExplainModal({ title, explain: e, beforeText, afterText,
             <div className="mb-1 text-[13px] font-extrabold text-[#334155]">회사별</div>
             <table className="w-full border-collapse text-[13px]">
               <tbody>
-                {companies.map((c, i) => (
-                  <tr key={i} className="border-b border-[#e2e8f0]">
-                    <td className={`py-1.5 font-bold ${c.side === 'after' ? 'text-[#047857]' : 'text-[#334155]'}`}>
-                      {c.name} <span className="text-[11.5px] font-semibold text-[#64748b]">({c.side === 'after' ? '이후' : '기존'})</span>
-                    </td>
-                    <td className={`py-1.5 text-right font-bold tabular-nums ${c.side === 'after' ? 'text-[#047857]' : 'text-[#0e1e3a]'}`}>{c.value}</td>
-                  </tr>
-                ))}
+                {companies.map((c, i) => {
+                  const hasItems = !!c.items?.length
+                  const nameTone = c.side === 'after' ? 'text-[#047857]' : 'text-[#334155]'
+                  const amtTone = c.side === 'after' ? 'text-[#047857]' : 'text-[#0e1e3a]'
+                  return (
+                    <Fragment key={i}>
+                      <tr className={hasItems ? '' : 'border-b border-[#e2e8f0]'}>
+                        <td className={`${hasItems ? 'pb-1 pt-2' : 'py-1.5'} font-bold ${nameTone}`}>
+                          {c.name} <span className="text-[11.5px] font-semibold text-[#64748b]">({c.side === 'after' ? '이후' : '기존'})</span>
+                        </td>
+                        <td className={`${hasItems ? 'pb-1 pt-2' : 'py-1.5'} whitespace-nowrap text-right font-bold tabular-nums ${amtTone}`}>{c.value}</td>
+                      </tr>
+                      {hasItems ? (
+                        <tr className="border-b border-[#e2e8f0]">
+                          <td colSpan={2} className="pb-2">
+                            {c.note ? <p className="mb-1 pl-2.5 text-[12px] font-semibold text-[#64748b]">{c.note}</p> : null}
+                            <ul className="space-y-1">
+                              {c.items!.map((it, j) => {
+                                const below = it.amount.length > LONG_AMOUNT
+                                return (
+                                  <li key={j} className={`pl-2.5 text-[12px] leading-snug ${below ? '' : 'flex items-start justify-between gap-3'}`}>
+                                    <span className={`min-w-0 flex-1 break-words [overflow-wrap:anywhere] ${it.off ? 'font-medium text-[#64748b]' : 'font-semibold text-[#475569]'}`}>
+                                      <span className="mr-1 text-[#64748b]">·</span>
+                                      {it.label}
+                                    </span>
+                                    {it.amount ? (
+                                      <span className={`tabular-nums ${it.off ? 'font-medium text-[#64748b]' : `font-bold ${amtTone}`} ${below ? 'mt-0.5 block break-keep pl-2' : 'shrink-0 whitespace-nowrap text-right'}`}>
+                                        {it.amount}
+                                        {it.off ? ' (안 더함)' : ''}
+                                      </span>
+                                    ) : null}
+                                  </li>
+                                )
+                              })}
+                            </ul>
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  )
+                })}
               </tbody>
             </table>
           </div>
