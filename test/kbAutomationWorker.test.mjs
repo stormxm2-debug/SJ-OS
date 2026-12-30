@@ -891,6 +891,21 @@ test('kb-flow.json 이 없으면 npm run record 안내와 함께 실패한다', 
   )
 })
 
+test('주민번호만 적힌 예전 KB 설정 파일이면 이름·휴대폰 칸을 채우고, 적어 둔 칸과 다른 화면은 그대로 둔다', async () => {
+  const raw = JSON.parse(await readFile(resolve(root, 'workers/kb-automation/kb-flow.example.json'), 'utf8'))
+  const rrnFull = '[id*="POPUP_CU01_0005P"][id$="_iptCustIdno"]'
+  const fieldsOf = (fields) => parseKbFlow({ ...raw, fillCustomer: { ...raw.fillCustomer, fields } }).fillCustomer.fields
+
+  const old = fieldsOf({ rrnFull })
+  assert.deepEqual(Object.keys(old), ['rrnFull', 'name', 'phone2', 'phone3'])
+  assert.match(old.name, /_iptCustNm"\]$/)
+  assert.match(old.phone2, /_iptHndphExchNo"\]$/)
+  assert.match(old.phone3, /_iptHndphSeq"\]$/)
+
+  assert.deepEqual(fieldsOf({ name: '#n', phone: '#p', rrnFull }), { rrnFull, name: '#n', phone: '#p' })
+  assert.deepEqual(fieldsOf({ rrnFull: '#other' }), { rrnFull: '#other' })
+})
+
 test('kb-flow.example.json 은 유효하고, 셀렉터가 빠지면 검증에 걸린다', async () => {
   const raw = JSON.parse(await readFile(resolve(root, 'workers/kb-automation/kb-flow.example.json'), 'utf8'))
   const check = validateKbFlow(raw)

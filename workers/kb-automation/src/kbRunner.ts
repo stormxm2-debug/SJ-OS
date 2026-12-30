@@ -1082,8 +1082,13 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     const filledFields: KbFieldKey[] = []
     const missingValueFields: KbFieldKey[] = []
     const notFoundSelectors: KbFieldKey[] = []
-    for (const [key, sel] of Object.entries(flow.fillCustomer.fields) as [KbFieldKey, Selector][]) {
-      if (!selectorList(sel).length) continue
+    const fields = (Object.entries(flow.fillCustomer.fields) as [KbFieldKey, Selector][]).filter(([, sel]) => selectorList(sel).length)
+    // 휴대폰 앞자리 칸을 따로 고르지 않는 화면은 010 이 기본이다 — 다른 번호로 등록되지 않게 멈춘다.
+    if (fields.some(([k]) => k === 'phone2') && !fields.some(([k]) => k === 'phone1') && values.phone1 && values.phone1 !== '010') {
+      throw new Error(`${insurerName} 휴대폰 번호가 010 으로 시작하지 않아 자동으로 넣지 않았습니다. 직접 등록해 주세요.`)
+    }
+    const keptFields: KbFieldKey[] = []
+    for (const [key, sel] of fields) {
       const value = values[key]
       if (!value) {
         missingValueFields.push(key)
@@ -1097,14 +1102,29 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         notFoundSelectors.push(key)
         continue
       }
+      if (!key.startsWith('rrn')) {
+        // 보험사에 이미 있는 고객이면 조회된 값이 채워진다 — 있는 값은 덮어쓰지 않는다.
+        const shown = await found.locator.inputValue?.().catch(() => '')
+        if (String(shown ?? '').trim()) {
+          keptFields.push(key)
+          continue
+        }
+        if ((await found.locator.isEditable?.().catch(() => true)) === false) {
+          notFoundSelectors.push(key)
+          continue
+        }
+      }
       await found.locator.fill(value)
       // 칸을 벗어나야 보험사 화면이 고객을 조회한다 — 조회 전에 [저장]을 누르면 저장이 무시될 수 있다.
       await found.locator.blur?.().catch(() => undefined)
       filledFields.push(key)
+      // 고객 조회가 끝나야 나머지 칸이 비워지거나 바뀌지 않는다.
+      if (key === 'rrnFull' && fields.length > 1) await settle(page, net)
     }
     await settle(page, net)
     logger.info(
       `고객 정보 입력 완료 — 채움: ${filledFields.map((k) => KB_FIELD_LABEL[k]).join(', ') || '없음'}` +
+        (keptFields.length ? ` · 이미 있던 값: ${keptFields.map((k) => KB_FIELD_LABEL[k]).join(', ')}` : '') +
         (missingValueFields.length ? ` · 값 없음: ${missingValueFields.map((k) => KB_FIELD_LABEL[k]).join(', ')}` : '') +
         (notFoundSelectors.length ? ` · 셀렉터 없음: ${notFoundSelectors.map((k) => KB_FIELD_LABEL[k]).join(', ')}` : '')
     )
@@ -1125,7 +1145,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       const situation = '고객정보를 넣은 뒤 [저장]을 누르기 전에 안내창이 떴습니다.'
       if (await clearNotices(situation)) {
         // 안내창을 닫으면서 칸이 비워졌으면 한 번만 다시 넣는다.
-        for (const key of filledFields) {
+        for (const key of [...filledFields, ...keptFields]) {
           const found = await findVisible(page, flow.fillCustomer.fields[key]!, {
             frameUrlIncludes: flow.fillCustomer.frameUrlIncludes,
             timeoutMs: 4000
@@ -1134,10 +1154,23 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           logger.warn(`${insurerName} 안내창을 닫은 뒤 ${KB_FIELD_LABEL[key]} 칸이 비어 다시 넣습니다.`)
           await found.locator.fill(values[key] ?? '')
           await found.locator.blur?.().catch(() => undefined)
+          // 주민번호를 다시 넣으면 고객을 다시 조회하면서 나머지 칸이 비워질 수 있다.
+          if (key === 'rrnFull') await settle(page, net)
         }
         await settle(page, net)
         await clearNotices(situation)
       }
+      // 넣은 칸이 비어 있는 채로 저장하지 않는다.
+      const emptied: string[] = []
+      for (const key of [...filledFields, ...keptFields]) {
+        const found = await findVisible(page, flow.fillCustomer.fields[key]!, {
+          frameUrlIncludes: flow.fillCustomer.frameUrlIncludes,
+          timeoutMs: 4000
+        })
+        const shown = await found?.locator.inputValue?.().catch(() => undefined)
+        if (shown === '') emptied.push(KB_FIELD_LABEL[key])
+      }
+      if (emptied.length) throw new Error(`${insurerName} ${emptied.join(', ')} 칸이 비어 있어 [저장]을 누르지 않았습니다.`)
       const left = await screenHelp.top()
       if (left && !left.form && isConsentPendingMessage(left.text)) {
         throw new KbConsentPendingError(`KB 동의 승인 대기 — ${left.text.slice(0, 160)}`)

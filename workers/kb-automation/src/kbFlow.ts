@@ -300,11 +300,33 @@ export function validateRegistrationFlow(raw: unknown): { ok: boolean; errors: s
 /** 기존 이름 호환. */
 export const validateKbFlow = validateRegistrationFlow
 
+/** KB손해보험 고객등록 창 — 2026-12-30 화면 기록에서 확인한 칸. */
+const KB_REGISTER_POPUP = 'POPUP_CU01_0005P'
+const kbRegisterField = (id: string): string => `[id*="${KB_REGISTER_POPUP}"][id$="_${id}"]`
+
+/**
+ * kb-flow.json 은 PC마다 따로 있어 저장소에서 고칠 수 없다. 주민번호만 넣도록 만든 예전 파일이면
+ * 이름·휴대폰 칸을 여기서 채운다. 파일에 이미 적은 칸은 그대로 쓴다.
+ */
+function withKbRegisterFields(flow: RegistrationFlow): RegistrationFlow {
+  const fields = flow.fillCustomer.fields
+  if (!JSON.stringify(fields.rrnFull ?? '').includes(KB_REGISTER_POPUP)) return flow
+  const added: typeof fields = {}
+  if (!fields.name) added.name = kbRegisterField('iptCustNm')
+  if (!fields.phone && !fields.phone1 && !fields.phone2 && !fields.phone3) {
+    added.phone2 = kbRegisterField('iptHndphExchNo')
+    added.phone3 = kbRegisterField('iptHndphSeq')
+  }
+  // 주민번호를 먼저 넣어야 고객 조회가 나머지 칸을 비우지 않는다.
+  const { rrnFull, ...rest } = fields
+  return { ...flow, fillCustomer: { ...flow.fillCustomer, fields: { rrnFull, ...rest, ...added } } }
+}
+
 export function parseRegistrationFlow(raw: unknown, flowPath = 'kb-flow.json'): RegistrationFlow {
   const check = validateRegistrationFlow(raw)
   const fileName = basename(flowPath) || 'kb-flow.json'
   if (!check.ok) throw new KbFlowInvalidError(flowPath, check.errors, fileName)
-  return raw as RegistrationFlow
+  return withKbRegisterFields(raw as RegistrationFlow)
 }
 
 export const parseKbFlow = parseRegistrationFlow
