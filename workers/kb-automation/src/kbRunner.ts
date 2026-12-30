@@ -1394,6 +1394,11 @@ const SUBMIT_QUIET_MS = 6000
 /** [저장] 뒤 결과를 기다리는 최대 시간(AI 판단 포함) */
 const SUBMIT_MAX_MS = 100_000
 
+/** 저장했더니 고칠 것이 없다는 답 — KB 고객번호가 이미 있던 고객에게만 쓴다 */
+export function isAlreadyRegisteredMessage(text: string): boolean {
+  return text.length <= 60 && /(수정|변경)된\s*(정보|내용|사항|데이터)(가|이)?\s*없습니다/.test(text)
+}
+
 async function finishSubmit(args: {
   page: Page
   flow: KbFlow
@@ -1567,6 +1572,12 @@ async function finishSubmit(args: {
             }
             deadline = Math.max(deadline, Date.now() + (flow.submit.timeoutMs ?? 15_000))
           }
+        }
+        // 저장 전에 화면 값이 고객 정보와 같은 것을 확인했으므로, 바뀐 것이 없다는 답은 이미 등록돼 있다는 뜻이다.
+        const already = completed || numberBefore !== true ? undefined : [...shown].find(isAlreadyRegisteredMessage)
+        if (already) {
+          completed = already
+          logger.info(`${insurerName} 이미 같은 내용으로 등록된 고객입니다 — 등록 완료로 봅니다.`)
         }
         // 비어 있던 KB 고객번호가 저장 뒤에 생겼으면 등록된 것이다.
         if (!completed && numberBefore === false && net.posts > postsBefore && (await hasKbCustomerNo(page))) {
