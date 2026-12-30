@@ -284,6 +284,17 @@ const EXTRACT_SYSTEM = [
   '4) 수술 기록은 수술명을 정확히(가능하면 수술코드까지) medicalFacts에 담으세요. 종별 수술비 담보(1~5종 등)는 종별 금액표 전체를 payRule에 원문 그대로 (예: 1종 10만/2종 30만/3종 50만/4종 70만/5종 100만).'
 ].join('\n')
 
+/**
+ * 보장분석표 구분 규칙 — 앱이 routeCoverage:true 로 부를 때만 붙인다(예전 앱은 지금처럼 담보를 옮겨 적는다).
+ * 여러 회사·수십 줄 담보가 든 보장분석표는 이 판독(1분 한도)으로 다 옮겨 적지 못해 담보가 통째로 빠졌다(2026-12-30).
+ * 그래서 "보장분석"이라고만 알려 주면 앱이 그 파일을 보장분석 전용 판독(coverage-extract)으로 다시 읽는다.
+ */
+const EXTRACT_ROUTE_COVERAGE = [
+  '',
+  '5) 보장분석표 구분: 한 고객이 가입한 여러 보험 계약(여러 보험사·여러 증권)을 한데 모아 보여 주는 자료 — KB 보장분석, 보장분석 보고서, 내보험찾아줌·보험사 앱의 가입내역(보유계약) 목록, 담보별 가입금액 합계표 등 — 는 docType 을 "보장분석"으로 하고, coverages 는 빈 배열로 두세요(담보를 옮겨 적지 않습니다 — 전용 판독이 회사별로 따로 읽습니다). insurer 는 표를 만든 회사가 아니라 null, notes 에는 보이는 보험사 이름만 짧게 적으세요.',
+  '   보험사 한 곳의 계약 하나만 담긴 증권·가입증명서는 지금처럼 docType "증권"으로 하고 담보를 전부 옮겨 적습니다.'
+].join('\n')
+
 const DIGEST_SYSTEM = [
   '당신은 대한민국 보험 약관 분석 전문가입니다. 첨부된 약관 문서를 정독해 담보별 조항 요약을 아래 JSON으로만 답하세요.',
   '응답의 첫 글자는 반드시 { 여야 합니다 — 인사말·설명·마크다운 코드펜스(```) 절대 금지.',
@@ -595,7 +606,8 @@ async function handle(req: Request): Promise<Response> {
     // 베껴 쓰는 일이라 깊게 생각할 필요가 없다(effort low) — 답이 길수록 오래 걸리므로 한 장 6천·여러 장 1만 토큰까지.
     // 앱이 시간 초과 뒤 다시 보낼 때는 fast:true → 빠른 모델로 읽는다.
     const fast = (body as { fast?: unknown }).fast === true
-    const res = await callClaude(apiKey, EXTRACT_SYSTEM, content, idx <= 1 ? 6000 : 10000, false, fast ? EXTRACT_FAST_MODEL() : EXTRACT_MODEL(), undefined, EXTRACT_TIMEOUT_MS, 'low')
+    const extractSystem = (body as { routeCoverage?: unknown }).routeCoverage === true ? `${EXTRACT_SYSTEM}${EXTRACT_ROUTE_COVERAGE}` : EXTRACT_SYSTEM
+    const res = await callClaude(apiKey, extractSystem, content, idx <= 1 ? 6000 : 10000, false, fast ? EXTRACT_FAST_MODEL() : EXTRACT_MODEL(), undefined, EXTRACT_TIMEOUT_MS, 'low')
     if (!res.ok && res.timedOut) return json({ success: false, code: 'EXTRACT_TIMEOUT', error: '서류 판독이 너무 오래 걸렸습니다.' }, 504)
     if (!res.ok) return json({ success: false, error: res.error }, 502)
     const parsed = parseJson(res.text ?? '')

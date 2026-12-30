@@ -36,6 +36,8 @@ export interface ClaimJob {
   files: File[]
   policyTerms: ClaimJobTermsRef[]
   forcedTermIds: string[]
+  /** 가입 내역(보장분석표·증권)으로 표시한 파일 키 — 없으면 파일 이름으로 짐작한다. */
+  coverageFileKeys?: string[]
   status: ClaimJobStatus
   progress: ClaimProgress | null
   result: ClaimExpertResult | null
@@ -114,7 +116,10 @@ export function claimProgressPct(progress: ClaimProgress | null): number {
     return Math.round((progress.batch / Math.max(progress.totalBatches, 1)) * 12) + 3
   }
   if (progress.stage === 'extract') {
-    return Math.round((Math.max(progress.batch - 1, 0) / Math.max(progress.totalBatches, 1)) * 35) + 15
+    return Math.round((Math.max(progress.batch - 1, 0) / Math.max(progress.totalBatches, 1)) * 27) + 15
+  }
+  if (progress.stage === 'coverage') {
+    return Math.round((progress.batch / Math.max(progress.totalBatches, 1)) * 9) + 42
   }
   if (progress.stage === 'research') {
     return Math.round((Math.max(progress.batch - 1, 0) / Math.max(progress.totalBatches, 1)) * 22) + 52
@@ -133,6 +138,7 @@ export function enqueueClaimJob(args: {
   customer: { id: string | null; name: string } | null
   policyTerms: ClaimJobTermsRef[]
   forcedTermIds: string[]
+  coverageFileKeys?: string[]
 }): ClaimJob {
   const job: ClaimJob = {
     id: `claim-job-${++seq}-${Date.now()}`,
@@ -140,6 +146,7 @@ export function enqueueClaimJob(args: {
     customerId: args.customer?.id ?? null,
     customerName: args.customer?.name ?? null,
     files: [...args.files],
+    coverageFileKeys: args.coverageFileKeys ? [...args.coverageFileKeys] : undefined,
     policyTerms: args.policyTerms,
     forcedTermIds: [...args.forcedTermIds],
     status: 'queued',
@@ -200,7 +207,8 @@ async function pump(): Promise<void> {
         emit()
       },
       policyTerms: job.policyTerms,
-      forcedTermIds: job.forcedTermIds
+      forcedTermIds: job.forcedTermIds,
+      coverageFileKeys: job.coverageFileKeys
     })
     if (!res.ok || !res.result) {
       job.status = 'error'
