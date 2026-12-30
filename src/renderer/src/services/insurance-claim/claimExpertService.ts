@@ -1,5 +1,8 @@
 import { findCoverageIndex, correctionAmount, matchTerms } from './claimMatch'
+import { parseRiskChecks, parseStrings, parseTier, tierTotals, type ClaimTier, type RiskCheck } from './claimTiers'
 import { claimFileKey, coveragePoliciesToClaimDocs, guessClaimFileKind } from './claimCoverageDocs'
+import { precedentsForClaim } from './claimPrecedentService'
+import { precedentForPrompt } from './claimPrecedentMatch'
 import {
   getFunctionsBaseUrl,
   getSupabaseAnonKey,
@@ -42,6 +45,12 @@ export interface ClaimItem {
   calc?: string
   basis: string
   basisSource: BasisSource
+  /** 확실(sure) · 청구해 볼 만함(arguable). 예전 결과는 없음 → 확실 */
+  tier?: ClaimTier
+  /** 청구해 볼 만한 이유 (arguable) */
+  argument?: string
+  /** 더 내면 지급 가능성이 높아지는 서류 */
+  strengthen?: string[]
 }
 
 export interface ClaimCompany {
@@ -61,7 +70,11 @@ export interface ClaimExpertResult {
   companies: ClaimCompany[]
   grandTotal: number
   /** 검토했지만 이번 건에 지급되지 않는 담보 — 사유와 함께 (전 담보 전수 검토). */
-  excluded: { coverage: string; reason: string }[]
+  excluded: { coverage: string; reason: string; hint?: string }[]
+  /** 면책·감액·고지의무 점검 — 설계사 참고용 (고객 안내문에는 넣지 않는다) */
+  riskChecks?: RiskCheck[]
+  /** 이번 계산에 참고로 넘긴 승인 판례·분쟁조정 */
+  precedentsUsed?: { title: string; caseNo: string | null; sourceUrl: string | null; issue: string }[]
   hiddenClaims: { desc: string; amount?: number | null }[]
   cautions: string[]
   customerMessage: string
@@ -582,7 +595,10 @@ function normalizeResult(raw: Record<string, unknown>, docs: ExtractedDoc[]): Cl
                     ? 'web-confirmed'
                     : it.basisSource === 'policy-stated'
                       ? 'policy-stated'
-                      : 'standard-estimate'
+                      : 'standard-estimate',
+              tier: parseTier(it.tier),
+              ...(it.argument ? { argument: String(it.argument).slice(0, 200) } : {}),
+              ...(Array.isArray(it.strengthen) ? { strengthen: parseStrings(it.strengthen) } : {})
             }))
           : []
       }))
@@ -594,9 +610,11 @@ function normalizeResult(raw: Record<string, unknown>, docs: ExtractedDoc[]): Cl
     excluded: Array.isArray(raw.excluded)
       ? (raw.excluded as Record<string, unknown>[]).map((e) => ({
           coverage: String(e.coverage ?? ''),
-          reason: String(e.reason ?? '')
+          reason: String(e.reason ?? ''),
+          ...(e.hint ? { hint: String(e.hint).slice(0, 160) } : {})
         }))
       : [],
+    riskChecks: parseRiskChecks((raw as { riskChecks?: unknown }).riskChecks),
     hiddenClaims: Array.isArray(raw.hiddenClaims)
       ? (raw.hiddenClaims as Record<string, unknown>[]).map((h) => ({
           desc: String(h.desc ?? ''),
@@ -638,7 +656,9 @@ function applyAudit(result: ClaimExpertResult, audit: Record<string, unknown>): 
       amount: toNumber(a.amount),
       calc: a.calc ? String(a.calc) : undefined,
       basis: `${String(a.basis ?? '')} (2차 감사에서 추가 발견)`,
-      basisSource: BASIS_SOURCES.has(src) ? src : 'standard-estimate'
+      basisSource: BASIS_SOURCES.has(src) ? src : 'standard-estimate',
+      tier: parseTier(a.tier),
+      ...(a.argument ? { argument: String(a.argument).slice(0, 200) } : {})
     })
     // 감사에서 지급으로 재판정된 담보는 제외 목록에서 걷어낸다 (이름이 같은 것만 — 비슷한 이름까지 지우지 않는다)
     const ex = findCoverageIndex(result.excluded.map((e) => e.coverage), coverage)
@@ -693,8 +713,11 @@ function mergeResults(parts: ClaimExpertResult[]): ClaimExpertResult {
     .flatMap((p) => p.hiddenClaims)
     .filter((h) => (seenHidden.has(h.desc) ? false : (seenHidden.add(h.desc), true)))
   const perCompany = companies.map((c) => `${c.name} ${won(c.subtotal)}`).join(', ')
+  const t = tierTotals(companies)
   const customerMessage = [
-    `안녕하세요, 보험금 청구 검토 결과를 안내드립니다. 예상 보험금은 총 ${won(grandTotal)}입니다.`,
+    t.arguable > 0
+      ? `안녕하세요, 보험금 청구 검토 결과를 안내드립니다. 확실히 받으실 수 있는 보험금은 ${won(t.sure)}이고, 추가로 청구해 볼 수 있는 보험금이 최대 ${won(t.arguable)} 있습니다(보험사 심사에 따라 달라질 수 있습니다).`
+      : `안녕하세요, 보험금 청구 검토 결과를 안내드립니다. 예상 보험금은 총 ${won(grandTotal)}입니다.`,
     companies.length > 1 ? `회사별로는 ${perCompany} 입니다.` : '',
     hiddenClaims.length > 0 ? '아직 청구되지 않은 것으로 보이는 건도 함께 확인해 드리겠습니다.' : '',
     '청구에 필요한 서류와 절차는 제가 도와드릴게요. 궁금한 점은 편하게 문의 주세요!'
@@ -705,6 +728,7 @@ function mergeResults(parts: ClaimExpertResult[]): ClaimExpertResult {
     companies,
     grandTotal,
     excluded: parts.flatMap((p) => p.excluded),
+    riskChecks: parts.flatMap((p) => p.riskChecks ?? []),
     hiddenClaims,
     cautions: dedupe(parts.flatMap((p) => p.cautions)),
     customerMessage,
@@ -955,6 +979,9 @@ export async function analyzeClaimExpert(args: {
   let totalDropped = 0
   let anyTruncated = false
   const synthWebTerms: unknown[] = []
+  // 대표·관리자가 승인한 판례·분쟁조정 중 이번 청구(진단·담보·의료사실)와 키워드가 맞는 것만 — '청구해 볼 만함'의 근거
+  const precedentTexts = allDocs.flatMap((d) => [d.docType, ...d.coverages.map((c) => c.name), ...d.medicalFacts.map((m) => m.fact)])
+  const usedPrecedents = hasPolicy ? await precedentsForClaim(precedentTexts).catch(() => []) : []
   for (const g of groups) {
     const prefix = g.label ? `${g.label} — ` : ''
     const groupStatus = (text: string): void => onStatus(`${prefix}${text}`)
@@ -976,6 +1003,7 @@ export async function analyzeClaimExpert(args: {
       surgeryClasses,
       coverageChecklist: groupChecklist,
       hasPolicy,
+      precedents: usedPrecedents.map(precedentForPrompt),
       // 리서치 단계가 웹 확인을 이미 수행 — 종합은 웹 없이 빠르고 한도 안전하게.
       // 약관 근거가 하나도 없을 때만(리서치 전멸) 종합 안에서 웹 폴백을 켠다.
       useWeb: termsForSynth.length === 0 && hasPolicy
@@ -998,6 +1026,7 @@ export async function analyzeClaimExpert(args: {
     }
   }
   const result = parts.length === 1 ? parts[0] : mergeResults(parts)
+  if (usedPrecedents.length) result.precedentsUsed = usedPrecedents.map((p) => ({ title: p.title, caseNo: p.caseNo, sourceUrl: p.sourceUrl, issue: p.issue }))
 
   // ── 2차 감사 패스: 빠뜨린 보험금·계산 오류 재검사 (증권이 있을 때만) ────────
   if (hasPolicy && result.companies.length > 0) {

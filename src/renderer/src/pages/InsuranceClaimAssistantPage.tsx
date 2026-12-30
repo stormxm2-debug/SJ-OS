@@ -1,3 +1,5 @@
+import ClaimPrecedentPanel from '@renderer/components/insurance-claim/ClaimPrecedentPanel'
+import { tierTotals } from '@renderer/services/insurance-claim/claimTiers'
 import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
@@ -936,6 +938,9 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 ) : null}
               </div>
             </details>
+
+            {/* 판례·분쟁조정 자료 승인 — 대표·관리자만 */}
+            {session.role === 'owner' || session.role === 'admin' ? <ClaimPrecedentPanel /> : null}
           </div>
         </>
       ) : null}
@@ -989,8 +994,23 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           <div className="overflow-hidden rounded-[22px] bg-[#2272eb]">
             <div className="relative px-5 py-6 text-center sm:py-8">
               <div className="pointer-events-none absolute -left-10 -bottom-16 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
-              <div className="text-[12px] font-semibold tracking-widest text-white">예상 총 보험금</div>
-              <div className="mt-1 text-3xl font-black text-white sm:text-4xl">{won(result.grandTotal)}</div>
+              {(() => {
+                const t = tierTotals(result.companies)
+                return t.arguable > 0 ? (
+                  <>
+                    <div className="text-[12px] font-semibold tracking-widest text-white">확실히 받는 보험금</div>
+                    <div className="mt-1 text-3xl font-black text-white sm:text-4xl">{won(t.sure)}</div>
+                    <div className="mt-1.5 inline-block rounded-full bg-white/15 px-3 py-1 text-[13px] font-extrabold text-white">
+                      + 청구해 볼 만함 최대 {won(t.arguable)} · 합치면 최대 {won(t.max)}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-[12px] font-semibold tracking-widest text-white">예상 총 보험금</div>
+                    <div className="mt-1 text-3xl font-black text-white sm:text-4xl">{won(result.grandTotal)}</div>
+                  </>
+                )
+              })()}
               <div className="mt-2 text-[12px]" style={{ color: 'rgba(255,255,255,0.85)' }}>
                 보험사 {result.companies.length}곳 · 담보 {result.companies.reduce((s, c) => s + c.items.length, 0)}건
                 {coverageRead.coverageCount > 0 ? ` · 가입 내역에서 ${coverageRead.insurers.length}개 회사 담보 ${coverageRead.coverageCount}개 확인` : ''}
@@ -1071,6 +1091,27 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 </div>
               ) : null}
             </>
+          ) : null}
+
+          {/* 면책·감액·고지의무 점검 — 설계사만 (고객 안내문에는 넣지 않는다) */}
+          {result.riskChecks && result.riskChecks.length > 0 ? (
+            <div className="rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-4 text-[#0e1e3a]" data-testid="claim-risk-checks">
+              <h3 className="mb-1 flex items-center gap-1.5 text-[13.5px] font-extrabold text-[#92400e]">
+                <AlertTriangle className="h-4 w-4" /> 면책·감액·고지의무 점검 {result.riskChecks.length}건
+              </h3>
+              <p className="mb-2 text-[11.5px] text-[#64748b]">설계사 참고용입니다. 고객 안내문에는 들어가지 않습니다. 계약일과 진단일을 비교한 결과입니다.</p>
+              <ul className="space-y-1.5">
+                {result.riskChecks.map((rc, i) => (
+                  <li key={i} className="flex items-start gap-2 text-[12.5px] leading-5">
+                    <span className="mt-0.5 shrink-0 rounded bg-[#fef3c7] px-1.5 py-0.5 text-[11px] font-extrabold text-[#92400e]">{rc.kind}</span>
+                    <span className="text-[#334155]">
+                      {rc.company || rc.coverage ? <b className="text-[#0e1e3a]">{[rc.company, rc.coverage].filter(Boolean).join(' · ')} </b> : null}
+                      {rc.detail}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
 
           {/* 주의 + 필요서류 */}
@@ -1165,7 +1206,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           {/* 자세히 — 판독 서류·제외 담보·보험사 선택·재검토 요청서는 접어 둔다 */}
           <details className="group rounded-2xl border border-[#e2e8f0] bg-white text-[#0e1e3a]" data-testid="claim-assistant-more">
             <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-[13.5px] font-extrabold text-[#0e1e3a] [&::-webkit-details-marker]:hidden">
-              <span>자세히 보기 <span className="font-semibold text-[#64748b]">· 읽은 서류, 지급 안 되는 담보, 재검토 요청서</span></span>
+              <span>자세히 보기 <span className="font-semibold text-[#64748b]">· 읽은 서류, 받기 어려운 담보, 재검토 요청서</span></span>
               <ChevronDown className="h-4 w-4 shrink-0 text-[#64748b] transition group-open:rotate-180" />
             </summary>
             <div className="space-y-4 border-t border-[#e2e8f0] p-4">
@@ -1226,19 +1267,42 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             </div>
           ) : null}
 
+          {/* 이번 계산에 참고한 판례·분쟁조정 (대표 승인 자료) */}
+          {result.precedentsUsed && result.precedentsUsed.length > 0 ? (
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
+              <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
+                <Scale className="h-4 w-4 text-[#1b64da]" /> 참고한 판례·분쟁조정 {result.precedentsUsed.length}건
+              </h3>
+              <ul className="space-y-1">
+                {result.precedentsUsed.map((p, i) => (
+                  <li key={i} className="text-[12.5px] leading-5 text-[#334155]">
+                    <span className="mr-1 rounded bg-[#e8f3ff] px-1.5 py-0.5 text-[11px] font-bold text-[#1b64da]">{p.issue || '쟁점'}</span>
+                    {p.sourceUrl ? (
+                      <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#1957c2] underline underline-offset-2">{p.title}</a>
+                    ) : (
+                      <b>{p.title}</b>
+                    )}
+                    {p.caseNo ? <span className="ml-1 text-[#64748b]">({p.caseNo})</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
           {/* 지급 제외 담보 (전수 검토 결과) */}
           {result.excluded && result.excluded.length > 0 ? (
             <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
               <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
-                <Scale className="h-4 w-4 text-[#64748b]" /> 검토했지만 이번 건에 지급되지 않는 담보 {result.excluded.length}건
+                <Scale className="h-4 w-4 text-[#64748b]" /> 받기 어려운 담보 {result.excluded.length}건
               </h3>
               <p className="mb-2 text-[11px] text-[#64748b]">증권의 전 담보를 빠짐없이 검토한 결과입니다 — 사유가 부당해 보이면 아래 재검토 요청서를 활용하세요.</p>
               <ul className="space-y-1.5">
                 {result.excluded.map((e, i) => (
                   <li key={i} className="flex items-start gap-2 text-[12px] leading-5">
-                    <span className="mt-0.5 shrink-0 rounded bg-[#f1f5f9] px-1.5 py-0.5 text-[10px] font-bold text-[#64748b]">제외</span>
+                    <span className="mt-0.5 shrink-0 rounded bg-[#f1f5f9] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">어려움</span>
                     <span className="text-[#1e293b]">
                       <b>{e.coverage}</b> — <span className="text-[#475569]">{e.reason}</span>
+                      {e.hint ? <span className="mt-0.5 block text-[#1957c2]">이런 경우 받을 수 있음: {e.hint}</span> : null}
                     </span>
                   </li>
                 ))}
