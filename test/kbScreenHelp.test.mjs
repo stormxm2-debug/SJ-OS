@@ -87,3 +87,11 @@ test('메모에 화면 이유를 붙여도 다시 저장 막기와 확인번호 
   assert.equal(m.blocksRegisterResubmit(memo, '2026-12-29T02:00:00Z'), false)
   assert.equal(m.registerStopKind(m.autoRegisterExhaustedMemo('KB', at, '메뉴가 없습니다'), at), 'stopped')
 })
+
+test('본 안내창과 누른 단추를 메모용으로 남긴다 — 이름과 번호는 가린다', async () => {
+  const notice = frame('가나다 010-1234-5678 점검 안내', ['닫기'])
+  const { help } = helpWith([notice], { action: 'click', ref: 1, reason: '안내' })
+  await help.step('시험')
+  assert.match(help.trail, /점검 안내" → \[닫기\] 누름/)
+  assert.ok(!/가나다|1234/.test(help.trail))
+})

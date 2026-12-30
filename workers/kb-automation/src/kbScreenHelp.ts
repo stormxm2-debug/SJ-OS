@@ -25,6 +25,8 @@ export interface KbScreenHelp {
   clickItem(top: TopScreen, item: ScreenItem): Promise<boolean>
   /** AI 가 사람을 부른 이유 */
   readonly lastReason: string
+  /** 지금까지 본 안내창과 누른 단추(개인정보 가림) — 앱 메모에 남긴다 */
+  readonly trail: string
 }
 
 const isForm = (screen: ScreenSnapshot): boolean => screen.items.some((i) => /^(저장|등록|고객등록)$/.test(i.text.replace(/\s+/g, '')))
@@ -42,6 +44,7 @@ export function createKbScreenHelp(args: {
     privateWords: args.privateWords,
     say: args.say
   })
+  const seen: string[] = []
   const top = async (): Promise<TopScreen | null> => {
     let form: TopScreen | null = null
     for (const frame of args.frames()) {
@@ -59,7 +62,11 @@ export function createKbScreenHelp(args: {
     step: async (situation) => {
       const now = await top()
       if (!now) return { kind: 'none' }
-      return agent.step(now.frame, { situation, popupOnly: true, layers: true, readOnly: now.form })
+      const result = await agent.step(now.frame, { situation, popupOnly: true, layers: true, readOnly: now.form })
+      if (!now.form && result.kind !== 'none') {
+        seen.push(`"${now.text.slice(0, 80)}"${result.kind === 'clicked' ? ` → [${result.label}] 누름` : ''}`)
+      }
+      return result
     },
     clickItem: async (now, item) =>
       now.frame
@@ -70,6 +77,9 @@ export function createKbScreenHelp(args: {
         .catch(() => false),
     get lastReason() {
       return agent.lastReason
+    },
+    get trail() {
+      return seen.slice(-3).join(', ')
     }
   }
 }
