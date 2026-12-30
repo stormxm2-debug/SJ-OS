@@ -1351,6 +1351,18 @@ test('저장 뒤 [확인] 하나뿐인 안내가 이어서 떠도 닫고 완료 
   assert.equal(stop.fake.clickLog.filter((s) => s === '#submitConfirm').length, 1, '삭제 물음에는 답하지 않는다')
 })
 
+test('고객에게 문자·알림톡이 나가는 창은 단추가 하나뿐이어도 누르지 않는다', async () => {
+  for (const boxes of [
+    ['저장하시겠습니까? 저장 시 고객에게 알림톡이 발송됩니다.', '정상적으로 저장되었습니다.'],
+    ['고객님께 SMS를 발송합니다.', '정상적으로 저장되었습니다.'],
+    ['저장하시겠습니까?', '고객에게 안내 문자를 전송합니다.', '정상적으로 저장되었습니다.']
+  ]) {
+    const r = await runWithBoxes(boxes)
+    assert.equal(r.calls.markRegistrationDone.length, 0, boxes.join(' → '))
+    assert.equal(r.fake.clickLog.filter((s) => s === '#submitConfirm').length, boxes.length - 2, boxes.join(' → '))
+  }
+})
+
 test('제출 뒤 안내 문구 분류 — 분명한 완료 문구만 success', () => {
   const cases = {
     success: ['등록 완료되었습니다.', '고객등록이 완료되었습니다', '저장되었습니다.', '정상 처리되었습니다', '등록을 완료하였습니다', '저장 완료'],

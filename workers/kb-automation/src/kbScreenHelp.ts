@@ -84,10 +84,18 @@ export function createKbScreenHelp(args: {
   }
 }
 
+/**
+ * 고객에게 문자·알림톡·메일을 보내겠다는 창인지 — 대표 결정(2026-12-30): 고객에게 연락이 가게 하지 않는다.
+ * 이런 창은 단추가 하나뿐이어도 누르지 않고 사람에게 남긴다. 이미 보냈다는 안내는 해당하지 않는다.
+ */
+export function asksToContactCustomer(text: string): boolean {
+  return /(문자|알림톡|카톡|카카오톡|SMS|LMS|메시지|메일|고객(님)?에게).{0,40}(발송|전송|보내|보냅|안내됩)(?!\s*(이|을|를)?\s*(되었|됐|했|하였|완료))/i.test(text.replace(/\s+/g, ' '))
+}
+
 /** [저장]을 누른 뒤 "저장하시겠습니까?"라고 다시 묻는 창의 [확인] — 다른 일을 함께 묻는 창이면 null. */
 export function saveQuestionConfirm(top: Pick<TopScreen, 'form' | 'text' | 'items'>): ScreenItem | null {
   if (top.form || !/(저장|등록)\s*(을|를)?\s*(하시겠|할까요)/.test(top.text)) return null
-  if (/삭제|해지|취소하|초기화|덮어|기존|이미|중복|변경/.test(top.text)) return null
+  if (/삭제|해지|취소하|초기화|덮어|기존|이미|중복|변경/.test(top.text) || asksToContactCustomer(top.text)) return null
   const yes = top.items.filter((i) => /^(확인|예|네)$/.test(i.text.trim()))
   return yes.length === 1 ? yes[0] : null
 }

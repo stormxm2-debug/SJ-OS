@@ -38,7 +38,7 @@ import {
   WrongCustomerError
 } from './autoRegister'
 import type { Logger } from './logger'
-import { createKbScreenHelp, saveQuestionConfirm, type KbScreenHelp } from './kbScreenHelp'
+import { createKbScreenHelp, asksToContactCustomer, saveQuestionConfirm, type KbScreenHelp } from './kbScreenHelp'
 import type { ScreenHelper } from './screenAgent'
 import { startOzAutoSave } from './ozAutoSave'
 
@@ -1443,7 +1443,7 @@ async function finishSubmit(args: {
           if (classifySubmitMessage(first.text) === 'success') completed = lastMessage
         }
         // 이미 제출한 뒤라 상자를 못 닫아도 오류로 끝내지 않는다 — 완료 여부는 아래에서 따로 확인한다.
-        await clickWhenLoaded(c.locator).catch(() => undefined)
+        if (!asksToContactCustomer(first?.text ?? '')) await clickWhenLoaded(c.locator).catch(() => undefined)
         boxClicked = true
       }
     }
@@ -1479,7 +1479,8 @@ async function finishSubmit(args: {
         }
         // KB 는 저장하면서 안내를 여러 번 띄운다. 첫 상자와 [확인] 하나뿐인 안내는 닫아야 다음으로 넘어간다.
         // 고르는 상자는 '저장할까요'만 한 번 [확인], 다른 화면으로 가자는 물음은 [아니오]. 나머지는 읽기만 한다.
-        if (!completed && box && boxPresses < 8) {
+        // 고객에게 연락이 가는 창은 어떤 경우에도 누르지 않는다.
+        if (!completed && box && boxPresses < 8 && !asksToContactCustomer(box.text)) {
           const buttons = boxClicked ? await boxButtons(box.confirm) : 'only'
           const question = classifySubmitMessage(box.text) === 'question'
           const saveAsk = !saveAnswered && Boolean(saveQuestionConfirm({ form: false, text: box.text, items: [{ ref: 0, text: '확인', id: '', href: '' }] }))
