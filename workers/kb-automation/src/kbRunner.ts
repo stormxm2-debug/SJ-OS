@@ -13,7 +13,7 @@ import {
   type KbFieldKey
 } from './customerValues'
 import { splitSearchAddress } from '../../../src/shared/insurance/kbRegisterInfo'
-import { fillKbAddress, fillKbChoices, fillKbJob, KbFormStopError } from './kbAddressJob'
+import { fillKbAddress, fillKbChoices, fillKbJob, press, KbFormStopError } from './kbAddressJob'
 import { describeScreen } from './screenReport'
 import {
   dryRunOnlyMessage,
@@ -450,6 +450,44 @@ async function readKbMessage(
     /* 문구를 못 읽어도 상자가 떠 있다는 것은 알린다 */
   }
   return { text, confirm: found.locator }
+}
+
+/** 안내 상자에 있는 단추 — only: [확인] 하나뿐, no: [아니오]도 있음(표시해 둔다), other: 그 밖 */
+async function boxButtons(confirm: Locator): Promise<'only' | 'no' | 'other'> {
+  const kind = await confirm
+    .evaluate((el) => {
+      document.querySelectorAll('[data-sj-box-no]').forEach((e) => e.removeAttribute('data-sj-box-no'))
+      const own = (el.textContent ?? '').trim().length
+      let node = el.parentElement
+      for (let i = 0; node && i < 6; i += 1, node = node.parentElement) {
+        if ((node.innerText ?? '').trim().length <= own + 4) continue
+        const buttons = Array.from(node.querySelectorAll<HTMLElement>('input[type="button"], button, a')).filter((b) => b.getClientRects().length > 0)
+        const label = (b: HTMLElement): string => ((b as HTMLInputElement).value || b.textContent || '').replace(/\s+/g, '')
+        const no = buttons.find((b) => /^아니[오요]$/.test(label(b)))
+        no?.setAttribute('data-sj-box-no', '1')
+        // 글자 없는 창 닫기(×)는 세지 않는다.
+        return no ? 'no' : buttons.filter((b) => label(b)).length === 1 ? 'only' : 'other'
+      }
+      return 'other'
+    })
+    .catch(() => 'other')
+  return kind === 'only' || kind === 'no' ? kind : 'other'
+}
+
+/** KB 고객등록 창의 고객번호 칸에 값이 있는지 — 새 고객은 저장된 뒤에야 번호가 생긴다. 칸이 없으면 null */
+async function hasKbCustomerNo(page: Page): Promise<boolean | null> {
+  for (const frame of candidateFrames(page)) {
+    try {
+      const value = await frame.evaluate(() => {
+        const e = Array.from(document.querySelectorAll<HTMLInputElement>('input[id*="POPUP_CU01_0005P"][id$="_custNo"]')).find((i) => i.getClientRects().length > 0)
+        return e ? e.value.trim() : null
+      })
+      if (typeof value === 'string') return /\d{5,}/.test(value.replace(/\D/g, ''))
+    } catch {
+      /* 보조 확인이라 못 읽어도 저장을 막지 않는다 */
+    }
+  }
+  return null
 }
 
 let sessionOpen = false
@@ -1373,6 +1411,14 @@ async function finishSubmit(args: {
     let completed: string | null = null
     let lastMessage = ''
     let boxClicked = false
+    let boxPresses = 0
+    let saveAnswered = false
+    /** 저장 뒤 뜬 안내를 순서대로 — 메모에 남겨 어디서 멈췄는지 알 수 있게 한다 */
+    const story: string[] = []
+    const tell = (text: string): void => {
+      if (text && story[story.length - 1] !== text) story.push(text)
+    }
+    const numberBefore = await hasKbCustomerNo(page)
     const shown = new Set<string>()
     // 저장 전부터 떠 있던 창의 글자는 저장 결과로 보지 않는다.
     const before = await help.top()
@@ -1391,6 +1437,8 @@ async function finishSubmit(args: {
         if (first?.text) {
           lastMessage = hideName(first.text)
           shown.add(lastMessage)
+          tell(lastMessage)
+          saveAnswered = classifySubmitMessage(first.text) === 'question'
           logger.info(`${insurerName} 안내 — ${lastMessage}`)
           if (classifySubmitMessage(first.text) === 'success') completed = lastMessage
         }
@@ -1425,18 +1473,42 @@ async function finishSubmit(args: {
           if (!text) continue
           if (!shown.has(text)) logger.info(`${insurerName} 안내 — ${text}`)
           shown.add(text)
+          tell(text)
           lastMessage = text
           if (classifySubmitMessage(text) === 'success') completed = text
         }
-        // 화면이 느려 확인 상자가 늦게 뜬 경우 — 한 번만 누른다(그다음 상자는 읽기만 한다).
-        if (!completed && box && !boxClicked) {
-          boxClicked = true
-          await clickWhenLoaded(box.confirm).catch(() => undefined)
+        // KB 는 저장하면서 안내를 여러 번 띄운다. 첫 상자와 [확인] 하나뿐인 안내는 닫아야 다음으로 넘어간다.
+        // 고르는 상자는 '저장할까요'만 한 번 [확인], 다른 화면으로 가자는 물음은 [아니오]. 나머지는 읽기만 한다.
+        if (!completed && box && boxPresses < 8) {
+          const buttons = boxClicked ? await boxButtons(box.confirm) : 'only'
+          const question = classifySubmitMessage(box.text) === 'question'
+          const saveAsk = !saveAnswered && Boolean(saveQuestionConfirm({ form: false, text: box.text, items: [{ ref: 0, text: '확인', id: '', href: '' }] }))
+          if (!boxClicked || (buttons === 'only' && !question) || saveAsk) {
+            if (question) saveAnswered = true
+            boxClicked = true
+            boxPresses += 1
+            await press(box.confirm)
+            deadline = Math.max(deadline, Date.now() + (flow.submit.timeoutMs ?? 15_000))
+            nextAskAt = Date.now() + SUBMIT_QUIET_MS
+          } else if (buttons === 'no' && /이동/.test(box.text)) {
+            boxPresses += 1
+            for (const frame of candidateFrames(page)) {
+              const no = frame.locator('[data-sj-box-no="1"]').first()
+              if (await no.isVisible().catch(() => false)) await press(no)
+            }
+            deadline = Math.max(deadline, Date.now() + (flow.submit.timeoutMs ?? 15_000))
+          }
+        }
+        // 비어 있던 KB 고객번호가 저장 뒤에 생겼으면 등록된 것이다.
+        if (!completed && numberBefore === false && net.posts > postsBefore && (await hasKbCustomerNo(page))) {
+          completed = 'KB 고객번호가 생겼습니다'
+          logger.info(`${insurerName} 고객번호가 새로 생겨 등록된 것을 확인했습니다.`)
         }
         // 워커가 아는 모양이 아닌 안내창 — 글자를 직접 읽어 같은 규칙으로 판단한다.
         const top = completed || box ? null : await help.top()
         if (top && !top.form && !shown.has(top.text)) {
           shown.add(top.text)
+          tell(top.text)
           lastMessage = top.text
           logger.info(`${insurerName} 안내 — ${top.text.slice(0, 200)}`)
           const kind = classifySubmitMessage(top.text)
@@ -1451,8 +1523,9 @@ async function finishSubmit(args: {
         }
         // [저장]을 눌렀는데 서버로 나간 요청이 하나도 없으면 저장되지 않은 것이다 — 이때만 한 번 더 누른다.
         const unsent = postsBefore > 0 && net.posts === postsBefore
-        if (!completed && !box && top?.form && unsent && !savedAgain && !boxClicked && dialogs.length === dialogMark && Date.now() - startedAt >= SUBMIT_QUIET_MS) {
+        if (!completed && !box && top?.form && unsent && !savedAgain && dialogs.length === dialogMark && Date.now() - startedAt >= SUBMIT_QUIET_MS) {
           savedAgain = true
+          saveAnswered = false
           logger.warn(`${insurerName} [저장]이 화면에서 처리되지 않아(나간 요청 없음) 한 번 더 누릅니다.`)
           await settle(page, net)
           if (net.posts === postsBefore) await clickWhenLoaded(submitBtn.locator).catch(() => undefined)
@@ -1474,13 +1547,17 @@ async function finishSubmit(args: {
       if (!completed) {
         logger.warn(`${insurerName} [저장] 뒤 서버로 나간 요청 ${net.posts - postsBefore}건`)
         // 빈칸을 채우라는 안내만 뜨고 서버로 나간 것이 없으면 저장되지 않은 것이 분명하다.
-        if (net.posts === postsBefore && /(선택|입력)\s*(을|를)?\s*(해|하)\s*(주|십|세)/.test(lastMessage)) {
+        if (net.posts === postsBefore && /(선택|입력)\s*(을|를)?\s*(해|하)\s*(주|십|세)/.test(lastMessage) && numberBefore !== true) {
           throw Object.assign(new Error(`${insurerName} 저장되지 않았습니다 — ${lastMessage.slice(0, 160)}`), { screenReason: `저장되지 않았습니다. KB 안내: ${lastMessage.slice(0, 160)}` })
         }
         throw new KbSubmitUnconfirmedError(
           `${insurerName} 최종 제출 뒤 완료 안내를 확인하지 못했습니다${lastMessage ? `(마지막 안내: ${lastMessage.slice(0, 120)})` : ''}. ` +
             `${insurerName} 화면에서 등록 여부를 직접 확인해 주세요.`,
-          help.lastReason || lastMessage
+          story.length > 1 || numberBefore !== null
+            ? [story.map((t) => t.slice(0, 160)).join(' → '), help.lastReason, `저장 전 고객번호 ${numberBefore === null ? '칸 없음' : numberBefore ? '있음' : '비어 있음'}`, `보낸 요청 ${net.posts - postsBefore}건`]
+                .filter(Boolean)
+                .join(' · ')
+            : help.lastReason || lastMessage
         )
       }
     }

@@ -235,7 +235,7 @@ function installFakeKbChrome(opts = {}) {
         },
         innerText: async () => opts.innerText?.(selector) ?? '',
         // 안내 상자 문구 읽기(readKbMessage) — 상자 [확인] 버튼 기준으로 문구를 돌려준다
-        evaluate: async () => opts.boxText?.(selector) ?? ''
+        evaluate: async (fn) => (String(fn).includes('data-sj-box-no') ? opts.boxButtons?.(selector) : opts.boxText?.(selector)) ?? ''
       }
       loc.first = () => loc
       return loc
@@ -1169,6 +1169,7 @@ async function runWithBoxes(boxes, { runs = 1, successWait, doneVisible = false 
   const fake = installFakeKbChrome({
     visible: (sel) => (sel === '#submitConfirm' ? queue.length > 0 : sel === '#doneMsg' ? doneVisible : true),
     boxText: (sel) => (sel === '#submitConfirm' ? queue[0] ?? '' : ''),
+    boxButtons: () => (/습니까/.test(queue[0] ?? '') ? 'other' : 'only'),
     onClick: (sel) => {
       if (sel === '#submitBtn') queue = [...boxes]
       if (sel === '#submitConfirm') queue.shift()
@@ -1337,6 +1338,17 @@ test('완료 안내를 못 보면 완료로 표시하지 않고, 자동으로 �
     assert.deepEqual(r.notes, [autoRegisterUnconfirmedMemo('KB', null, boxes[0])], label)
     assert.match(r.log, /완료 안내를 확인하지 못했습니다/)
   }
+})
+
+test('저장 뒤 [확인] 하나뿐인 안내가 이어서 떠도 닫고 완료 안내까지 간다 — 모르는 물음은 누르지 않는다', async () => {
+  const notice = '휴대폰,이메일,자택주소 부분은 반드시 입력해주시기를 부탁드립니다.'
+  const ok = await runWithBoxes(['저장하시겠습니까?', notice, '정상적으로 저장되었습니다.'])
+  assert.equal(ok.calls.markRegistrationDone.length, 1)
+  assert.equal(ok.fake.clickLog.filter((s) => s === '#submitBtn').length, 1)
+
+  const stop = await runWithBoxes([notice, '기존 고객정보를 삭제하시겠습니까?', '정상적으로 저장되었습니다.'])
+  assert.equal(stop.calls.markRegistrationDone.length, 0)
+  assert.equal(stop.fake.clickLog.filter((s) => s === '#submitConfirm').length, 1, '삭제 물음에는 답하지 않는다')
 })
 
 test('제출 뒤 안내 문구 분류 — 분명한 완료 문구만 success', () => {
