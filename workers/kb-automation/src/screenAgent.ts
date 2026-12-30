@@ -159,9 +159,8 @@ export function blockedScreenItem(
   return null
 }
 
-/** 화면 모으기 — 문자열로 넘긴다(묶음 도구가 끼워 넣는 도우미 함수가 브라우저에는 없기 때문). */
-function collectScript(popupOnly: boolean, layered: boolean): string {
-  return `(() => {
+/** 브라우저 안에서 쓰는 공통 함수 — 보이는지, 맨 위에 뜬 창이 무엇인지 */
+export const PAGE_HELPERS = `
     const seen = (e) => {
       const r = e.getBoundingClientRect()
       const s = getComputedStyle(e)
@@ -171,8 +170,6 @@ function collectScript(popupOnly: boolean, layered: boolean): string {
       const s = getComputedStyle(e)
       return (s.position === 'fixed' || s.position === 'absolute') && Number(s.zIndex) > 0
     }
-    const boxes = [...document.querySelectorAll('.jconfirm, dialog[open], [role=dialog], [role=alertdialog]')].filter(seen)
-    const layers = boxes.length ? [] : [...document.querySelectorAll('[class*=popup i], [class*=modal i], [class*=layer i]')].filter((e) => seen(e) && floating(e))
     const topLayer = () => {
       // 보험사 전산 — 창 안의 칸 이름에도 popup 이 들어가므로 가장 바깥 창끼리만 비교해 맨 위의 것을 고른다.
       const depth = (e) => (/layer_box_gr_/.test(e.id) ? 1e9 : 0) + (Number(getComputedStyle(e).zIndex) || 0)
@@ -181,6 +178,26 @@ function collectScript(popupOnly: boolean, layered: boolean): string {
       const outer = all.filter((e) => !all.some((o) => o !== e && o.contains(e)))
       return outer.reduce((best, e) => (!best || depth(e) >= depth(best) ? e : best), null)
     }
+`
+export const FIELD_NAME = `
+    // 칸 이름 — 화면에 보이는 제목을 먼저 쓰고, 없으면 id 의 뒷부분(앞부분은 창 이름이라 모두 같다)을 쓴다.
+    const nameOf = (e) => {
+      const own = e.getAttribute('placeholder') || e.getAttribute('aria-label') || e.title
+      if (own) return own
+      const label = e.id ? document.querySelector('label[for="' + CSS.escape(e.id) + '"]') : null
+      if (label && label.innerText.trim()) return label.innerText
+      let cell = e.closest('td')
+      while (cell && (cell = cell.previousElementSibling)) if (cell.tagName === 'TH' && cell.innerText.trim()) return cell.innerText
+      return String(e.id || e.name || e.type || '').slice(-30)
+    }
+`
+
+/** 화면 모으기 — 문자열로 넘긴다(묶음 도구가 끼워 넣는 도우미 함수가 브라우저에는 없기 때문). */
+function collectScript(popupOnly: boolean, layered: boolean): string {
+  return `(() => {
+    ${PAGE_HELPERS}
+    const boxes = [...document.querySelectorAll('.jconfirm, dialog[open], [role=dialog], [role=alertdialog]')].filter(seen)
+    const layers = boxes.length ? [] : [...document.querySelectorAll('[class*=popup i], [class*=modal i], [class*=layer i]')].filter((e) => seen(e) && floating(e))
     const top = ${layered} ? topLayer() : boxes[boxes.length - 1] || layers[layers.length - 1] || null
     const root = top || (${popupOnly} ? null : document.body)
     document.querySelectorAll('[data-sj-ai]').forEach((e) => e.removeAttribute('data-sj-ai'))
@@ -194,16 +211,7 @@ function collectScript(popupOnly: boolean, layered: boolean): string {
         const text = (e.innerText || '').trim() || (e.tagName === 'INPUT' ? e.value : '') || e.getAttribute('aria-label') || e.title || (img ? img.alt : '')
         return { ref: i + 1, text: String(text).replace(/\\s+/g, ' ').slice(0, 40), id: String(e.id || '').slice(-60), href: String(e.getAttribute('href') ? e.href : '').slice(0, 300) }
       })
-    // 칸 이름 — 화면에 보이는 제목을 먼저 쓰고, 없으면 id 의 뒷부분(앞부분은 창 이름이라 모두 같다)을 쓴다.
-    const nameOf = (e) => {
-      const own = e.getAttribute('placeholder') || e.getAttribute('aria-label') || e.title
-      if (own) return own
-      const label = e.id ? document.querySelector('label[for="' + CSS.escape(e.id) + '"]') : null
-      if (label && label.innerText.trim()) return label.innerText
-      let cell = e.closest('td')
-      while (cell && (cell = cell.previousElementSibling)) if (cell.tagName === 'TH' && cell.innerText.trim()) return cell.innerText
-      return String(e.id || e.name || e.type || '').slice(-30)
-    }
+    ${FIELD_NAME}
     const fields = [...root.querySelectorAll('input:not([type=hidden]):not([type=button]):not([type=submit]), select, textarea')]
       .filter(seen)
       .slice(0, 20)

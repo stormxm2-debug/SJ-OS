@@ -25,6 +25,7 @@ import {
 } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import type { Logger } from './logger'
 import type { EnfaxOtpClaim, EnfaxOtpSms } from './enfaxOtpRelay'
+import type { FormAgentRequest, FormDecision, FormHelper } from './formAgent'
 import type { ScreenAgentRequest, ScreenDecision, ScreenHelper } from './screenAgent'
 import { extractEnfaxOtp } from '../../../src/shared/insurance/enfaxOtpRelay'
 import {
@@ -506,6 +507,28 @@ export function createSjClient(deps: SjClientDeps) {
     return { userId: null, accessToken: null }
   }
 
+  /** 서버의 AI(worker-screen-agent)에게 묻는다 */
+  const askWorkerAgent = async (request: unknown): Promise<{ ok: true; decision: Record<string, unknown> } | { ok: false; error: string }> => {
+    if (dryRun) return { ok: false, error: 'DRY_RUN 이라 AI 에게 묻지 않습니다.' }
+    const { accessToken } = await sessionInfo()
+    if (!accessToken) return { ok: false, error: 'SJ 로그인이 풀려 AI 에게 묻지 못했습니다.' }
+    let res: Response
+    try {
+      res = await fetchFn(`${functionsUrl.replace(/\/+$/, '')}/worker-screen-agent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: anonKey, Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify(request),
+        signal: AbortSignal.timeout(65_000)
+      })
+    } catch {
+      return { ok: false, error: 'AI 서버에 연결하지 못했습니다.' }
+    }
+    const data = (await res.json().catch(() => null)) as { success?: boolean; error?: string; decision?: Record<string, unknown> } | null
+    const d = data?.decision
+    if (!res.ok || !data?.success || !d) return { ok: false, error: data?.error ?? `AI 서버 오류 (HTTP ${res.status})` }
+    return { ok: true, decision: d }
+  }
+
   return {
     /** 겹침 방지 표시(어느 PC 가 일하는지) 읽기 — 회원별 키(registration_worker_slot:<staffId>)만. workerLease.ts 참고. */
     async readWorkerSlot(): Promise<WorkerSlotRow> {
@@ -539,6 +562,28 @@ export function createSjClient(deps: SjClientDeps) {
       if (!client) return
       const at = now().toISOString()
       await client.from('app_settings').upsert({ key: `kb_screen_report:${requireStaffId('화면 모양 저장')}`, value: `${at}\n${report}`, updated_at: at })
+    },
+
+    /**
+     * 연습 요청 하나를 꺼낸다 — registration_practice:<직원> 값 {"id":"요청 id","at":"시각"}. 30분이 지난 것은 하지 않는다.
+     * 꺼내면서 지우므로 같은 요청을 두 번 하지 않는다.
+     */
+    async takePractice(): Promise<string | null> {
+      if (!client || !staffId) return null
+      const key = `registration_practice:${staffId}`
+      const { data, error } = await client.from('app_settings').select('value').eq('key', key).limit(1)
+      const raw = error ? null : (data as { value: string | null }[] | null)?.[0]?.value
+      if (!raw) return null
+      const at = now()
+      const { data: taken, error: failed } = await client.from('app_settings').update({ value: '', updated_at: at.toISOString() }).eq('key', key).eq('value', raw).select('key')
+      if (failed || !(taken as unknown[] | null)?.length) return null
+      try {
+        const ask = JSON.parse(raw) as { id?: unknown; at?: unknown }
+        const age = at.getTime() - Date.parse(String(ask.at))
+        return typeof ask.id === 'string' && age < 30 * 60_000 ? ask.id : null
+      } catch {
+        return null
+      }
     },
 
     /** SJ 직업에 맞춰 관리자가 골라 둔 KB 직업 이름. 없거나 못 읽으면 빈 글자. */
@@ -938,26 +983,29 @@ export function createSjClient(deps: SjClientDeps) {
       return null
     },
 
+    /** 고객등록 창의 다음 입력을 AI 에게 묻는다. 고객 정보 대신 이름표만 보낸다(formAgent). */
+    async askFormAgent(request: FormAgentRequest): ReturnType<FormHelper['decideForm']> {
+      const r = await askWorkerAgent(request)
+      if (!r.ok) return r
+      const d = r.decision
+      const actions: FormDecision['action'][] = ['fill', 'search', 'select', 'click', 'wait', 'done', 'person']
+      return {
+        ok: true,
+        decision: {
+          action: actions.find((a) => a === d.action) ?? 'person',
+          ref: Number(d.ref) || 0,
+          value: String(d.value ?? '').slice(0, 40),
+          reason: String(d.reason ?? '')
+        }
+      }
+    },
+
     /** 막힌 화면에서 다음 행동을 AI 에게 묻는다. 보내는 내용은 screenAgent 가 이미 가린 글자뿐이다. */
     async askScreenAgent(request: ScreenAgentRequest): ReturnType<ScreenHelper['decide']> {
-      if (dryRun) return { ok: false, error: 'DRY_RUN 이라 AI 에게 묻지 않습니다.' }
-      const { accessToken } = await sessionInfo()
-      if (!accessToken) return { ok: false, error: 'SJ 로그인이 풀려 AI 에게 묻지 못했습니다.' }
-      let res: Response
-      try {
-        res = await fetchFn(`${functionsUrl.replace(/\/+$/, '')}/worker-screen-agent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', apikey: anonKey, Authorization: `Bearer ${accessToken}` },
-          body: JSON.stringify(request),
-          signal: AbortSignal.timeout(65_000)
-        })
-      } catch {
-        return { ok: false, error: 'AI 서버에 연결하지 못했습니다.' }
-      }
-      const data = (await res.json().catch(() => null)) as { success?: boolean; error?: string; decision?: Partial<ScreenDecision> } | null
-      const d = data?.decision
-      if (!res.ok || !data?.success || !d) return { ok: false, error: data?.error ?? `AI 서버 오류 (HTTP ${res.status})` }
-      const action = d.action === 'click' || d.action === 'wait' ? d.action : 'person'
+      const r = await askWorkerAgent(request)
+      if (!r.ok) return r
+      const d = r.decision
+      const action: ScreenDecision['action'] = d.action === 'click' || d.action === 'wait' ? d.action : 'person'
       return { ok: true, decision: { action, ref: Number(d.ref) || 0, reason: String(d.reason ?? '') } }
     },
 

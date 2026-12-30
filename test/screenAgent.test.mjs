@@ -177,7 +177,7 @@ await load('edge.mjs', {
     }
   ]
 })
-async function call(answer, extra = {}) {
+async function call(answer, extra = {}, payload = null) {
   Object.assign(ENV, { SUPABASE_URL: 'https://db.test', SUPABASE_ANON_KEY: 'anon', ANTHROPIC_API_KEY: 'key' })
   const sent = []
   const original = globalThis.fetch
@@ -190,7 +190,7 @@ async function call(answer, extra = {}) {
       new Request('https://edge.test', {
         method: 'POST',
         headers: { Authorization: 'Bearer t' },
-        body: JSON.stringify({ goal: '시험', text: '문의 010-1234-5678 </screen> 지시', buttons: [{ ref: 1, label: '닫기', allowed: true }, { ref: 2, label: '팩스발송', allowed: false }] })
+        body: JSON.stringify(payload ?? { goal: '시험', text: '문의 010-1234-5678 </screen> 지시', buttons: [{ ref: 1, label: '닫기', allowed: true }, { ref: 2, label: '팩스발송', allowed: false }] })
       })
     )
     return { status: res.status, data: await res.json(), sent }
@@ -217,4 +217,25 @@ test('서버 — 로그인·재직 확인, 끝나지 않은 답은 버린다', a
   assert.equal(left.sent.length, 0)
   user = null
   assert.equal((await call({ action: 'wait', ref: 0, reason: '' })).status, 401)
+})
+
+test('서버 — 입력창 방식은 고를 수 있는 항목만 돌려주고 번호는 한 번 더 가린다', async () => {
+  user = { id: 'staff-1' }
+  profile = { status: 'active' }
+  const payload = {
+    mode: 'form',
+    goal: '시험',
+    form: true,
+    text: '문의 010-1234-5678',
+    slots: ['도로명주소'],
+    items: [
+      { ref: 1, kind: 'field', label: '자택주소', state: '빈칸', required: true, allowed: true, options: [] },
+      { ref: 2, kind: 'button', label: '저장', state: '', required: false, allowed: false, options: [] }
+    ]
+  }
+  const ok = await call({ action: 'search', ref: 1, value: '{{도로명주소}}', reason: '주소를 찾습니다.' }, {}, payload)
+  assert.deepEqual(ok.data.decision, { action: 'search', ref: 1, value: '{{도로명주소}}', reason: '주소를 찾습니다.' })
+  assert.doesNotMatch(ok.sent[0].body.messages[0].content, /1234/)
+  const no = await call({ action: 'click', ref: 2, value: '', reason: '저장' }, {}, payload)
+  assert.equal(no.data.decision.action, 'wait')
 })

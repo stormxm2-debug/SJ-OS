@@ -39,6 +39,7 @@ import {
 } from './autoRegister'
 import type { Logger } from './logger'
 import { createKbScreenHelp, asksToContactCustomer, saveQuestionConfirm, type KbScreenHelp } from './kbScreenHelp'
+import { checkRegisterForm, readRegisterForm, solveRegisterForm, type FormHelper } from './formAgent'
 import type { ScreenHelper } from './screenAgent'
 import { startOzAutoSave } from './ozAutoSave'
 
@@ -105,6 +106,10 @@ export interface RegistrationSessionInput {
   confirmSubmit?: () => Promise<boolean>
   /** 모르는 화면에서 물어볼 AI — 없으면 정해진 순서로만 진행한다 */
   screenHelper?: ScreenHelper | null
+  /** 고객등록 창이 막히면 빈칸을 채워 주는 AI */
+  formHelper?: FormHelper | null
+  /** 연습 — 저장만 빼고 끝까지 해 본 뒤 결과를 알린다(config.dryRun 과 함께 쓴다) */
+  practice?: (report: string) => void
 }
 
 export interface KbSessionResult {
@@ -1230,6 +1235,41 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       }
       if (needsPerson) throw new Error(`${insurerName} 안내창 때문에 [저장]을 누르지 않았습니다 — ${screenHelp.lastReason}`)
     }
+    /** 창을 닫지 않고 AI 가 그 자리에서 빈칸을 채운다. 고객 정보와 맞는 것까지 확인되면 true. */
+    const aiTrail: string[] = []
+    let addressChosen = false
+    let toCheck: KbRunCustomer = customer
+    const solveWithAi = async (situation: string): Promise<boolean> => {
+      if ((config.dryRun && !input.practice) || !input.formHelper) return false
+      logger.info(`${insurerName} 막힌 곳을 AI 가 이어서 채웁니다.`)
+      const r = await solveRegisterForm({
+        page,
+        frames: () => candidateFrames(page, flow.fillCustomer.frameUrlIncludes),
+        helper: input.formHelper,
+        insurerName,
+        customer: toCheck,
+        privateWords: [customer.name, customer.address ?? '', ...String(customer.address ?? '').split(/[\s,()]+/), streetName, addressParts?.building ?? ''].filter((w): w is string => Boolean(w)),
+        situation: hidePrivate(situation),
+        addressChosen,
+        settle: () => settle(page, net),
+        say: (level, message) => logger[level](`${insurerName} ${hidePrivate(message)}`)
+      })
+      addressChosen = r.addressChosen
+      aiTrail.push(...r.trail, r.ok ? 'AI: 다 채움' : `AI: 멈춤 — ${r.reason}`)
+      return r.ok
+    }
+    /** 저장 전에 화면의 값이 이 고객 것인지 한 번 더 본다. 다르면 AI 가 고치고, 그래도 다르면 저장하지 않는다. */
+    const verifyForm = async (): Promise<void> => {
+      const read = async (): Promise<string[] | null> => {
+        const items = await readRegisterForm(candidateFrames(page, flow.fillCustomer.frameUrlIncludes))
+        return items && checkRegisterForm(items, toCheck, addressChosen).filter((w) => !w.startsWith('빈칸'))
+      }
+      const wrong = await read()
+      if (!wrong) throw new KbFormStopError('저장하기 전에 고객 정보 창을 읽지 못했습니다')
+      if (wrong.length === 0 || (await solveWithAi(`저장하기 전에 보니 고객 정보와 맞지 않습니다: ${wrong.join(', ')}`))) return
+      throw new KbFormStopError(`화면의 칸(${wrong.join('·')})이 고객 정보와 달라 저장하지 않았습니다`, `${aiReport()}${await describeScreen(candidateFrames(page), { street: streetName, hide: hidePrivate }).catch(() => '')}`)
+    }
+    const aiReport = (): string => (aiTrail.length ? `# AI가 한 일\n${aiTrail.map(hidePrivate).join('\n')}\n` : '')
     await checkPendingConsent()
     await readyToSave()
     if (flow.fillCustomer.kbAddressJob) {
@@ -1255,18 +1295,32 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       }
       const choices = (): Promise<'filled' | 'kept'> => fillKbChoices({ ...common, phonePrefix: values.phone1 ?? '' })
       await attempt('휴대폰 앞자리·취득경로', choices)
-      await attempt('주소', () => fillKbAddress({ ...common, address: customer.address }))
+      await attempt('주소', async () => {
+        const done = await fillKbAddress({ ...common, address: customer.address })
+        // 이미 KB 에 있는 고객의 주소는 바꾸지 않으므로 저장 전에도 맞춰 보지 않는다.
+        if (done === 'kept') toCheck = { ...customer, address: null }
+        addressChosen = true
+        return done
+      })
       if (!stops.length) await readyToSave()
       await attempt('직업', () => fillKbJob({ ...common, job: customer.job, insurerJob: customer.insurerJob, onSimilar: (name) => logger.warn(`${insurerName} 직업 — 똑같은 이름이 없어 비슷한 '${name}'(으)로 넣습니다. 설계할 때 고쳐 주세요.`) }))
       // 주소·직업을 넣는 동안 다시 비워졌을 수 있다.
       if (!stops.length) await attempt('휴대폰 앞자리·취득경로', choices)
-      if (stops.length) throw new KbFormStopError(stops.map((s, i) => (stops.length > 1 ? `${i + 1}) ${s}` : s)).join(' '), reports.join('\n'))
+      if (stops.length) {
+        const why = stops.map((s, i) => (stops.length > 1 ? `${i + 1}) ${s}` : s)).join(' ')
+        if (!(await solveWithAi(why))) {
+          const last = aiTrail.length ? `${why} · ${aiTrail[aiTrail.length - 1]}` : why
+          throw new KbFormStopError(last, `${aiReport()}${reports.join('\n')}`)
+        }
+      }
       await readyToSave()
       await checkPendingConsent()
+      if (!config.dryRun || input.practice) await verifyForm()
+      input.practice?.(`[연습] 저장 직전까지 됐습니다. 이름·주민번호·휴대폰·주소·직업이 맞는 것을 확인했습니다.\n${aiReport()}${await describeScreen(candidateFrames(page), { street: streetName, hide: hidePrivate }).catch(() => '')}`)
     }
 
     // ── 6) submit (DRY_RUN 이면 절대 클릭하지 않음 · RegisterConfirm 이면 Enter 확인 뒤에만) ───
-    return await finishSubmit({
+    const submitOnce = (): Promise<KbSessionResult> => finishSubmit({
       page,
       flow,
       config,
@@ -1289,6 +1343,18 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       missingValueFields,
       notFoundSelectors
     })
+    for (let round = 1; ; round += 1) {
+      try {
+        return await submitOnce()
+      } catch (e) {
+        // 저장 요청이 서버로 나가지 않은 것이 분명할 때만 고쳐서 다시 저장한다 — 중복 등록이 생기지 않는다.
+        const notSaved = (e as { notSaved?: string }).notSaved
+        if (!notSaved || round >= 4 || !(await solveWithAi(`[저장]을 눌렀지만 저장되지 않았습니다. 화면 안내: ${notSaved}`))) {
+          if (notSaved && aiTrail.length) Object.assign(e as Error, { screenReport: `${aiReport()}${await describeScreen(candidateFrames(page), { street: streetName, hide: hidePrivate }).catch(() => '')}` })
+          throw e
+        }
+      }
+    }
   } catch (e) {
     // 화면에 무엇이 떠 있었는지를 앱 메모에 남긴다.
     if (e instanceof Error && help) {
@@ -1551,7 +1617,7 @@ async function finishSubmit(args: {
         logger.warn(`${insurerName} [저장] 뒤 서버로 나간 요청 ${net.posts - postsBefore}건`)
         // 빈칸을 채우라는 안내만 뜨고 서버로 나간 것이 없으면 저장되지 않은 것이 분명하다.
         if (net.posts === postsBefore && /(선택|입력)\s*(을|를)?\s*(해|하)\s*(주|십|세)/.test(lastMessage) && numberBefore !== true) {
-          throw Object.assign(new Error(`${insurerName} 저장되지 않았습니다 — ${lastMessage.slice(0, 160)}`), { screenReason: `저장되지 않았습니다. KB 안내: ${lastMessage.slice(0, 160)}` })
+          throw Object.assign(new Error(`${insurerName} 저장되지 않았습니다 — ${lastMessage.slice(0, 160)}`), { screenReason: `저장되지 않았습니다. KB 안내: ${lastMessage.slice(0, 160)}`, notSaved: lastMessage.slice(0, 160) })
         }
         throw new KbSubmitUnconfirmedError(
           `${insurerName} 최종 제출 뒤 완료 안내를 확인하지 못했습니다${lastMessage ? `(마지막 안내: ${lastMessage.slice(0, 120)})` : ''}. ` +
