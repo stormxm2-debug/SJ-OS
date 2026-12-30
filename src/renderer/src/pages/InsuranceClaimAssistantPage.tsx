@@ -25,7 +25,8 @@ import {
   ChevronDown,
   ChevronUp,
   Hourglass,
-  ArrowRight
+  ArrowRight,
+  Receipt
 } from 'lucide-react'
 import {
   deepReviewClaim,
@@ -94,6 +95,8 @@ import { PhoneLink } from '../components/ui/PhoneLink'
  */
 
 type Phase = 'upload' | 'analyzing' | 'result'
+/** 결과 화면 4탭 — ① 받을 돈 / ② 주의·판례 / ③ 보내기·팩스 / ④ 서류·이의 */
+type ResultTab = 'money' | 'caution' | 'send' | 'docs'
 
 const DOC_TYPE_STYLE: Record<string, string> = {
   증권: 'border-[#cfe3ff] bg-[#e8f3ff] text-[#1b64da]',
@@ -114,6 +117,8 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
   const ws = useClaimWorkspace()
   const files = ws.attachedFiles
   const [phase, setPhase] = useState<Phase>('upload')
+  // 탭 전환은 보이기만 바꾼다 — 입력값·생성된 요청서·복사 상태는 모두 상위 state 에 그대로 남는다.
+  const [resultTab, setResultTab] = useState<ResultTab>('money')
   const [dragOver, setDragOver] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -288,6 +293,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     setAppeal(null)
     setAppealFiles([])
     setRejection('')
+    setResultTab('money')
     setPhase('result')
     // 백그라운드에서 자동 보관된 웹 약관·고객 기록이 생겼을 수 있으니 갱신
     void listPolicyTerms().then((r) => {
@@ -350,6 +356,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     setAppeal(null)
     setAppealFiles([])
     setRejection('')
+    setResultTab('money')
     setViewJobId(job.id)
     // 대기열에 쌓였다면(앞 작업 진행 중) 업로드 화면에 남아 다음 건을 계속 올릴 수 있다
     setPhase(job.status === 'running' ? 'analyzing' : 'upload')
@@ -378,6 +385,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     setAppeal(null)
     setAppealFiles([])
     setRejection('')
+    setResultTab('money')
     setPhase('result')
     setPastOpen(false)
   }
@@ -399,6 +407,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
   const reset = (): void => {
     setPhase('upload')
+    setResultTab('money')
     clearClaimAttachedFiles()
     setPastResult(null)
     setViewJobId(null)
@@ -439,6 +448,26 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
   // 팩스 패널은 실제 File 객체가 필요 — 작업에 보관된 원본을 넘긴다 (지난 분석은 서류 없음)
   const faxFiles = viewJob?.files ?? []
   const faxCustomer = viewJob ? (customers.find((c) => c.id === viewJob.customerId) ?? null) : customer
+
+  // 결과 화면 파생 값 — 상단 요약 카드 1장 + 4탭 배지
+  const tierView = useMemo(() => tierTotals(result?.companies ?? []), [result])
+  /** 가입 내역 없이 병원 서류만 올린 결과 — 회사별 카드 대신 '받을 수 있는 보험금 종류'를 보여 준다 */
+  const guideOnly = Boolean(result?.claimGuide) && (result?.companies.length ?? 0) === 0
+  const possibleClaims = guideOnly ? (result?.claimGuide?.possibleClaims ?? []) : []
+  /** 판례까지 정밀 대조를 돌릴 수 있는 결과인지 (기존 조건 그대로) */
+  const canDeepReview = Boolean(
+    result && result.companies.length > 0 && (result.excluded.length > 0 || result.companies.some((c) => c.items.some((it) => it.tier === 'arguable')))
+  )
+  const riskCheckCount = result?.riskChecks?.length ?? 0
+  const cautionTabCount = riskCheckCount + (result?.cautions.length ?? 0)
+  const docsTabCount = (result?.docs.length ?? 0) + (result?.excluded?.length ?? 0)
+  const moneyTabCount = (result?.companies.length ?? 0) + (result?.hiddenClaims.length ?? 0) + possibleClaims.length
+  const resultTabs: { key: ResultTab; label: string; count: number }[] = [
+    { key: 'money', label: '① 받을 돈', count: moneyTabCount },
+    { key: 'caution', label: '② 주의·판례', count: cautionTabCount },
+    { key: 'send', label: '③ 보내기·팩스', count: 0 },
+    { key: 'docs', label: '④ 서류·이의', count: docsTabCount }
+  ]
 
   /**
    * [이 결과로 청구서 만들기 →] · [③ 청구서에서 PDF 만들기 →] — 고객·보험사·판독된 진료일/진단명/서류(files)를 공용 저장소에 넣고
@@ -494,7 +523,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             const done = stepNow > s.n
             const active = stepNow === s.n
             return (
-              <li key={s.n} className={['flex items-center gap-2', i < 2 ? 'flex-1' : ''].join(' ')} aria-current={active ? 'step' : undefined}>
+              <li key={s.n} className={['flex min-w-0 items-center gap-2', i < 2 ? 'flex-1' : 'flex-[1.15]'].join(' ')} aria-current={active ? 'step' : undefined}>
                 <div className="flex min-w-0 items-center gap-2">
                   <span
                     className={[
@@ -849,13 +878,20 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
               따라 달라질 수 있습니다.
             </p>
 
-            {/* 고급 영역 — 약관 보관함·지난 분석 이력은 접어 둔다 */}
-            <details className="mt-4 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff]" data-testid="assistant-advanced-details">
-              <summary className="cursor-pointer px-3 py-2.5 text-[12.5px] font-bold text-[#1e293b] [&::-webkit-details-marker]:hidden">
-                <Gem className="mr-1 inline h-3.5 w-3.5 text-[#1b64da]" /> 약관 보관함 {terms.length}개 · 지난 분석 이력
-                <span className="font-semibold text-[#64748b]"> (고급 — 등록해 두면 분석이 빠르고 정확해집니다)</span>
+          </div>
+
+          {/* 접이식 보조 블록 — 첫 화면 시선 분산 없이, 열면 기존 기능 그대로 동작한다 */}
+          <div className="space-y-2" data-testid="claim-assistant-upload-more">
+            {/* 약관 보관함 · 지난 분석 이력 */}
+            <details className="group rounded-2xl border border-[#e2e8f0] bg-white" data-testid="assistant-advanced-details">
+              <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-[12.5px] font-bold text-[#1e293b] [&::-webkit-details-marker]:hidden">
+                <span>
+                  <Gem className="mr-1 inline h-3.5 w-3.5 text-[#1b64da]" /> 약관 보관함 {terms.length}개 · 지난 분석 이력
+                  <span className="font-semibold text-[#64748b]"> (고급 — 등록해 두면 분석이 빠르고 정확해집니다)</span>
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#64748b] transition group-open:rotate-180" />
               </summary>
-              <div className="border-t border-[#cfe3ff] bg-white px-3 py-3">
+              <div className="border-t border-[#e2e8f0] bg-white px-4 py-3">
                 {termsLoadErr ? (
                   <p className="mb-2 text-[11px] text-rose-600">약관 보관함을 불러오지 못했습니다 — 새로고침 후 다시 확인해 주세요.</p>
                 ) : null}
@@ -959,8 +995,22 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
               </div>
             </details>
 
-            {/* 판례·분쟁조정 자료 승인 — 대표·관리자만 */}
+            {/* 판례·분쟁조정 자료 승인 — 대표·관리자만 (컴포넌트 자체가 접이식 details) */}
             {session.role === 'owner' || session.role === 'admin' ? <ClaimPrecedentPanel /> : null}
+
+            {/* 팩스 사용량 — 평소엔 접어 둔다 */}
+            <details className="group rounded-2xl border border-[#e2e8f0] bg-white" data-testid="assistant-fax-usage-details">
+              <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-[12.5px] font-bold text-[#1e293b] [&::-webkit-details-marker]:hidden">
+                <span>
+                  <Receipt className="mr-1 inline h-3.5 w-3.5 text-[#1b64da]" /> 팩스 사용량
+                  <span className="font-semibold text-[#64748b]"> (이번 달 자동청구 팩스 장수·사용료)</span>
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#64748b] transition group-open:rotate-180" />
+              </summary>
+              <div className="border-t border-[#e2e8f0] bg-white p-3">
+                <FaxUsageCard />
+              </div>
+            </details>
           </div>
         </>
       ) : null}
@@ -1009,473 +1059,583 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             </button>
           </div>
 
-          {/* 총액 히어로 */}
-          {!result.claimGuide || result.companies.length > 0 ? (
-          <div className="overflow-hidden rounded-[22px] bg-[#2272eb]">
-            <div className="relative px-5 py-6 text-center sm:py-8">
-              <div className="pointer-events-none absolute -left-10 -bottom-16 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
-              {(() => {
-                const t = tierTotals(result.companies)
-                return t.arguable > 0 ? (
-                  <>
-                    <div className="text-[12px] font-semibold tracking-widest text-white">확실히 받는 보험금</div>
-                    <div className="mt-1 text-3xl font-black text-white sm:text-4xl">{won(t.sure)}</div>
-                    <div className="mt-1.5 inline-block rounded-full bg-white/15 px-3 py-1 text-[13px] font-extrabold text-white">
-                      + 청구해 볼 만함 최대 {won(t.arguable)} · 합치면 최대 {won(t.max)}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="text-[12px] font-semibold tracking-widest text-white">예상 총 보험금</div>
-                    <div className="mt-1 text-3xl font-black text-white sm:text-4xl">{won(result.grandTotal)}</div>
-                  </>
-                )
-              })()}
-              <div className="mt-2 text-[12px]" style={{ color: 'rgba(255,255,255,0.85)' }}>
-                보험사 {result.companies.length}곳 · 담보 {result.companies.reduce((s, c) => s + c.items.length, 0)}건
-                {coverageRead.coverageCount > 0 ? ` · 가입 내역에서 ${coverageRead.insurers.length}개 회사 담보 ${coverageRead.coverageCount}개 확인` : ''}
-              </div>
-            </div>
-          </div>
-          ) : null}
-
-          {/* 회사별 청구 카드 — 어디에·무엇을·얼마·어떤 서류로 + 그 회사 서류만 묶은 파일 만들기 */}
-          <ClaimCompanyCards result={result} files={faxFiles} customerName={viewJob?.customerName ?? faxCustomer?.name ?? manualName} />
-
-          {/* 판례까지 정밀 대조 — 청구해 볼 만함·어려움 담보만 판례·분쟁조정과 다시 대조 */}
-          {result.companies.length > 0 && (result.excluded.length > 0 || result.companies.some((c) => c.items.some((it) => it.tier === 'arguable'))) ? (
-            <div className="rounded-2xl border border-[#cfe3ff] bg-[#f5f9ff] p-4 text-[#0e1e3a]" data-testid="claim-deep-review">
-              <h3 className="flex items-center gap-1.5 text-[14px] font-extrabold text-[#0e1e3a]">
-                <Scale className="h-4 w-4 text-[#1b64da]" /> 판례까지 정밀 대조
-                {result.reviewed ? <span className="rounded-full bg-[#d1fae5] px-2 py-0.5 text-[11px] font-bold text-[#065f46]">대조 완료</span> : null}
-              </h3>
-              <p className="mt-1 text-[12.5px] leading-5 text-[#475569]">
-                ‘청구해 볼 만함’과 ‘받기 어려움’ 담보만 대법원 판례·금융분쟁조정 사례와 다시 대조합니다. 받을 수 있는 쪽으로 올릴 근거가 있으면 올리고,
-                새로 찾은 사례는 판례 자료에 <b>승인 대기</b>로 저장합니다. 1~2분 걸립니다.
-              </p>
-              <button
-                type="button"
-                onClick={() => void runDeepReview()}
-                disabled={reviewBusy}
-                className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14px] font-extrabold text-white hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:opacity-70"
-              >
-                {reviewBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scale className="h-4 w-4" />}
-                {reviewBusy ? '판례·분쟁조정 찾는 중…' : result.reviewed ? '한 번 더 대조' : '판례까지 정밀 대조'}
-              </button>
-              {reviewMsg ? (
-                <p className={['mt-2 rounded-lg px-3 py-2 text-[12.5px] font-semibold', reviewMsg.ok ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#ffe4e6] text-[#be123c]'].join(' ')}>{reviewMsg.text}</p>
-              ) : null}
-              {result.reviewCitations && result.reviewCitations.length > 0 ? (
-                <ul className="mt-2 space-y-1">
-                  {result.reviewCitations.map((c, i) => (
-                    <li key={i} className="text-[12.5px] leading-5 text-[#334155]">
-                      <span className={['mr-1 rounded px-1.5 py-0.5 text-[11px] font-bold', c.favorable ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#ffe4e6] text-[#be123c]'].join(' ')}>
-                        {c.favorable ? '유리' : '불리'}
-                      </span>
-                      {c.sourceUrl ? (
-                        <a href={c.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#1957c2] underline underline-offset-2">{c.title}</a>
-                      ) : (
-                        <b>{c.title}</b>
-                      )}
-                      {c.caseNo ? <span className="ml-1 text-[#64748b]">({c.caseNo})</span> : null}
-                      <span className="ml-1 text-[11.5px] text-[#92400e]">· 원문 확인 전</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          ) : null}
-
-          {/* 병원서류만 모드 — 청구 가능성 가이드 */}
-          {result.claimGuide && result.companies.length === 0 ? (
-            <>
-              {/* 보장분석을 올렸는데 안 읽혔을 때 — 파일을 다시 표시하고 바로 재분석 */}
-              {viewJob && viewJob.files.length > 0 ? (
-                <div className="rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-4 text-[#0e1e3a]" data-testid="claim-assistant-retag">
-                  <h3 className="flex items-center gap-1.5 text-[14px] font-extrabold text-[#92400e]">
-                    <AlertTriangle className="h-4 w-4" /> 보장분석표·증권을 올리셨나요?
-                  </h3>
-                  <p className="mt-1 text-[12.5px] leading-5 text-[#334155]">
-                    올린 파일에서 가입 담보를 읽지 못했습니다. 아래에서 보장분석표·증권 파일에 <b>‘보장분석·증권’</b>을 누르고 다시 분석하면, 그 파일을
-                    회사별로 나눠 읽습니다.
-                  </p>
-                  <div className="mt-2">
-                    <FileKindList files={viewJob.files} kindOf={kindOf} onSetKind={setKind} />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => retryJob(viewJob)}
-                    disabled={!viewJob.files.some((f) => kindOf(f) === 'coverage')}
-                    className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[#e2e8f0] disabled:text-[#64748b]"
-                  >
-                    <RotateCcw className="h-4 w-4" /> 이 표시대로 다시 분석
-                  </button>
+          {/* 상단 핵심 요약 카드 1장 — 확실/청구해 볼 만함/최대 합계 + [판례까지 정밀 대조] */}
+          <div className="overflow-hidden rounded-[22px] bg-[#2272eb]" data-testid="claim-summary-card">
+            <div className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-4 sm:px-6">
+              <div className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
+              {guideOnly ? (
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-semibold text-white/85">가입 내역 없이 병원 서류만 본 결과</div>
+                  <div className="text-[20px] font-black leading-tight text-white sm:text-[22px]">받을 수 있는 보험금 종류 {possibleClaims.length}가지</div>
+                  <div className="mt-0.5 text-[12px] text-white/85">어느 회사에 청구할지는 보장분석표나 증권이 있어야 알 수 있습니다.</div>
                 </div>
-              ) : null}
-              <div className="overflow-hidden rounded-[22px] bg-[#2272eb]">
-                <div className="relative px-5 py-6 sm:py-7">
-                  <div className="pointer-events-none absolute -left-10 -bottom-16 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
-                  <div className="text-[12px] font-semibold text-white">가입 내역 없이 병원 서류만 본 결과</div>
-                  <div className="mt-1 text-xl font-black text-white sm:text-2xl">받을 수 있는 보험금 종류 {result.claimGuide.possibleClaims.length}가지</div>
-                  <div className="mt-2 text-[12.5px] text-white">
-                    어느 회사에 청구할지는 보장분석표나 증권이 있어야 알 수 있습니다.
+              ) : tierView.arguable > 0 ? (
+                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <div>
+                    <div className="text-[11px] font-semibold tracking-widest text-white/85">확실히 받는 보험금</div>
+                    <div className="text-[26px] font-black leading-tight text-white sm:text-[30px]">{won(tierView.sure)}</div>
+                  </div>
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-[12.5px] font-semibold text-white/90">
+                    <span>청구해 볼 만함 <b className="text-[15px] font-black text-white">{won(tierView.arguable)}</b></span>
+                    <span className="text-white/40">|</span>
+                    <span>최대 합계 <b className="text-[15px] font-black text-white">{won(tierView.max)}</b></span>
                   </div>
                 </div>
-              </div>
-              <div className="space-y-3">
-                {result.claimGuide.possibleClaims.map((p, i) => (
-                  <div key={i} className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
-                    <div className="flex items-center gap-2">
-                      <Gem className="h-4 w-4 text-[#1b64da]" />
-                      <span className="text-sm font-extrabold text-[#0e1e3a]">{p.type}</span>
-                    </div>
-                    <p className="mt-1.5 text-[13px] leading-6 text-[#1e293b]">{p.how}</p>
-                    {p.check ? (
-                      <div className="mt-2 flex items-start gap-2 rounded-lg bg-[#f8fafc] px-3 py-2">
-                        <Search className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1b64da]" />
-                        <span className="text-[12px] leading-5 text-[#334155]">증권에서 확인: {p.check}</span>
-                      </div>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-              {result.claimGuide.howToFind.length > 0 ? (
-                <div className="rounded-[22px] border border-[#b3d4ff] bg-[#f5f9ff] p-4 text-[#0e1e3a]">
-                  <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
-                    <BadgeCheck className="h-4 w-4 text-[#1b64da]" /> 내 보험 가입내역 확인 방법
-                  </h3>
-                  <ul className="space-y-1 text-[13px] leading-6 text-[#1e293b]">
-                    {result.claimGuide.howToFind.map((h, i) => (
-                      <li key={i}>· {h}</li>
-                    ))}
-                  </ul>
-                  {result.claimGuide.nextStep ? (
-                    <p className="mt-2 rounded-lg bg-white px-3 py-2 text-[12px] font-semibold text-[#1b64da]">→ {result.claimGuide.nextStep}</p>
-                  ) : null}
+              ) : (
+                <div>
+                  <div className="text-[11px] font-semibold tracking-widest text-white/85">예상 총 보험금</div>
+                  <div className="text-[26px] font-black leading-tight text-white sm:text-[30px]">{won(result.grandTotal)}</div>
                 </div>
-              ) : null}
-            </>
-          ) : null}
-
-          {/* 면책·감액·고지의무 점검 — 설계사만 (고객 안내문에는 넣지 않는다) */}
-          {result.riskChecks && result.riskChecks.length > 0 ? (
-            <div className="rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-4 text-[#0e1e3a]" data-testid="claim-risk-checks">
-              <h3 className="mb-1 flex items-center gap-1.5 text-[13.5px] font-extrabold text-[#92400e]">
-                <AlertTriangle className="h-4 w-4" /> 면책·감액·고지의무 점검 {result.riskChecks.length}건
-              </h3>
-              <p className="mb-2 text-[11.5px] text-[#64748b]">설계사 참고용입니다. 고객 안내문에는 들어가지 않습니다. 계약일과 진단일을 비교한 결과입니다.</p>
-              <ul className="space-y-1.5">
-                {result.riskChecks.map((rc, i) => (
-                  <li key={i} className="flex items-start gap-2 text-[12.5px] leading-5">
-                    <span className="mt-0.5 shrink-0 rounded bg-[#fef3c7] px-1.5 py-0.5 text-[11px] font-extrabold text-[#92400e]">{rc.kind}</span>
-                    <span className="text-[#334155]">
-                      {rc.company || rc.coverage ? <b className="text-[#0e1e3a]">{[rc.company, rc.coverage].filter(Boolean).join(' · ')} </b> : null}
-                      {rc.detail}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {/* 주의 + 필요서류 */}
-          <div className="grid grid-cols-1 gap-3">
-            {result.cautions.length > 0 ? (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-4">
-                <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-rose-700">
-                  <AlertTriangle className="h-4 w-4" /> 부지급·삭감 주의 포인트
-                </h3>
-                <ul className="space-y-1 text-[12px] leading-6 text-rose-800/90">
-                  {result.cautions.map((c, i) => (
-                    <li key={i}>· {c}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {result.neededDocs.length > 0 ? (
-              <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4">
-                <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
-                  <FileText className="h-4 w-4 text-[#1b64da]" /> 청구 시 필요 서류
-                </h3>
-                <div className="flex flex-wrap gap-1.5">
-                  {result.neededDocs.map((d, i) => (
-                    <span key={i} className="rounded-full border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1 text-[11px] font-medium text-[#334155]">
-                      {d}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          {/* 숨은 청구 (소멸시효) */}
-          {result.hiddenClaims.length > 0 ? (
-            <div className="rounded-[22px] border border-[#b3d4ff] bg-[#f5f9ff] p-4 text-[#0e1e3a]">
-              <div className="mb-2 flex items-center gap-2">
-                <Gem className="h-4 w-4 text-[#1b64da]" />
-                <h3 className="text-sm font-extrabold text-[#0e1e3a]">놓치고 있던 보험금 — 소멸시효 3년 안에 청구하세요</h3>
-              </div>
-              <ul className="space-y-1.5">
-                {result.hiddenClaims.map((h, i) => (
-                  <li key={i} className="flex items-start justify-between gap-3 text-[13px] leading-6 text-[#1e293b]">
-                    <span>· {h.desc}</span>
-                    {h.amount ? <b className="shrink-0 text-[#1b64da]">{won(h.amount)}</b> : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {/* 고객 발송 안내문 */}
-          <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#0e1e3a]">
-                <Send className="h-4 w-4 text-[#1b64da]" /> 고객 발송용 안내문 (카톡 그대로 전송)
-              </h3>
-              <button
-                type="button"
-                onClick={() => writeClipboard(message, setCopiedMsg)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-1.5 text-xs font-bold text-white hover:brightness-125"
-              >
-                {copiedMsg ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedMsg ? '복사됨' : '안내문 복사'}
-              </button>
-            </div>
-            <textarea
-              value={message}
-              onChange={(e) => setMessage(e.target.value)}
-              rows={7}
-              className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] leading-6 text-[#0e1e3a] outline-none focus:border-[#2272eb]"
-            />
-            <p className="mt-1 text-[11px] text-[#64748b]">보내기 전에 자유롭게 수정하세요.</p>
-          </div>
-
-          {/* 청구서 양식(동의·서명)까지 만들려면 ③ 보험금 청구 Step 4 로 넘긴다 */}
-          {result.companies.length > 0 ? (
-            <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
-              <h3 className="text-[14px] font-extrabold text-[#0e1e3a]">보험사 청구서 양식까지 채우려면</h3>
-              <p className="mt-1 text-[12.5px] leading-5 text-[#475569]">
-                고객·보험사 {result.companies.length}곳·진료일·진단명과 서류 {faxFiles.length}개를 그대로 넘겨, 청구서 작성·동의·서명까지 이어서 합니다.
-              </p>
-              <button
-                type="button"
-                onClick={() => makeClaimFromResult()}
-                className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#2272eb] bg-white px-4 py-2.5 text-[14px] font-extrabold text-[#1b64da] hover:bg-[#f0f6ff]"
-              >
-                이 결과로 청구서 만들기 <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          ) : null}
-
-          {/* 자세히 — 판독 서류·제외 담보·보험사 선택·재검토 요청서는 접어 둔다 */}
-          <details className="group rounded-2xl border border-[#e2e8f0] bg-white text-[#0e1e3a]" data-testid="claim-assistant-more">
-            <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-[13.5px] font-extrabold text-[#0e1e3a] [&::-webkit-details-marker]:hidden">
-              <span>자세히 보기 <span className="font-semibold text-[#64748b]">· 읽은 서류, 받기 어려운 담보, 재검토 요청서</span></span>
-              <ChevronDown className="h-4 w-4 shrink-0 text-[#64748b] transition group-open:rotate-180" />
-            </summary>
-            <div className="space-y-4 border-t border-[#e2e8f0] p-4">
-          {/* 판독된 서류 */}
-          {result.docs.length > 0 ? (
-            <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
-              <div className="mb-2 text-[12px] font-bold text-[#334155]">판독된 서류 {result.docs.length}건</div>
-              <div className="flex flex-wrap gap-1.5">
-                {result.docs.map((d) => (
-                  <span
-                    key={d.index}
-                    title={d.fileName ?? ''}
-                    className={[
-                      'inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold',
-                      DOC_TYPE_STYLE[d.docType] ?? DOC_TYPE_STYLE['기타']
-                    ].join(' ')}
-                  >
-                    <FileText className="h-3 w-3 shrink-0" />
-                    <span className="truncate">
-                      {d.docType}
-                      {d.insurer ? ` · ${d.insurer}` : ''}
-                    </span>
+              )}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                {!guideOnly ? (
+                  <span className="text-[11.5px] font-medium text-white/85">
+                    보험사 {result.companies.length}곳 · 담보 {result.companies.reduce((s, c) => s + c.items.length, 0)}건
+                    {coverageRead.coverageCount > 0 ? ` · 가입 내역에서 ${coverageRead.insurers.length}개 회사 담보 ${coverageRead.coverageCount}개 확인` : ''}
                   </span>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          {/* 2차 감사 배지 — 담보 전수 재검사 통과 */}
-          {result.audited ? (
-            <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-2.5">
-              <ShieldCheck className="h-4 w-4 text-emerald-600" />
-              <span className="text-[12px] font-bold text-emerald-700">
-                2차 감사 완료 — 담보 전수 대조·계산 재검산·놓친 청구 탐색을 한 번 더 거친 결과입니다.
-              </span>
-            </div>
-          ) : null}
-
-          {/* 웹에서 확인한 약관 자동 보관 알림 */}
-          {autoSavedTerms.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-violet-200 bg-violet-50/60 px-4 py-2.5">
-              <Gem className="h-4 w-4 text-violet-600" />
-              <span className="text-[12px] font-bold text-violet-700">웹에서 확인한 약관 {autoSavedTerms.length}건을 보관함에 자동 저장 — 다음 분석부터 검색 없이 즉시 적용됩니다:</span>
-              {autoSavedTerms.map((label, i) => (
-                <span key={i} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-violet-700">{label}</span>
-              ))}
-            </div>
-          ) : null}
-
-          {/* 적용된 보관함 약관 */}
-          {usedTermIds.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-2.5">
-              <BadgeCheck className="h-4 w-4 text-emerald-600" />
-              <span className="text-[12px] font-bold text-emerald-700">보관함 약관 자동 적용 {usedTermIds.length}건:</span>
-              {terms.filter((t) => usedTermIds.includes(t.id)).map((t) => (
-                <span key={t.id} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-700">{t.insurer} · {t.productName}</span>
-              ))}
-            </div>
-          ) : null}
-
-          {/* 이번 계산에 참고한 판례·분쟁조정 (대표 승인 자료) */}
-          {result.precedentsUsed && result.precedentsUsed.length > 0 ? (
-            <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
-              <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
-                <Scale className="h-4 w-4 text-[#1b64da]" /> 참고한 판례·분쟁조정 {result.precedentsUsed.length}건
-              </h3>
-              <ul className="space-y-1">
-                {result.precedentsUsed.map((p, i) => (
-                  <li key={i} className="text-[12.5px] leading-5 text-[#334155]">
-                    <span className="mr-1 rounded bg-[#e8f3ff] px-1.5 py-0.5 text-[11px] font-bold text-[#1b64da]">{p.issue || '쟁점'}</span>
-                    {p.sourceUrl ? (
-                      <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#1957c2] underline underline-offset-2">{p.title}</a>
-                    ) : (
-                      <b>{p.title}</b>
-                    )}
-                    {p.caseNo ? <span className="ml-1 text-[#64748b]">({p.caseNo})</span> : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {/* 지급 제외 담보 (전수 검토 결과) */}
-          {result.excluded && result.excluded.length > 0 ? (
-            <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
-              <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
-                <Scale className="h-4 w-4 text-[#64748b]" /> 받기 어려운 담보 {result.excluded.length}건
-              </h3>
-              <p className="mb-2 text-[11px] text-[#64748b]">증권의 전 담보를 빠짐없이 검토한 결과입니다 — 사유가 부당해 보이면 아래 재검토 요청서를 활용하세요.</p>
-              <ul className="space-y-1.5">
-                {result.excluded.map((e, i) => (
-                  <li key={i} className="flex items-start gap-2 text-[12px] leading-5">
-                    <span className="mt-0.5 shrink-0 rounded bg-[#f1f5f9] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">어려움</span>
-                    <span className="text-[#1e293b]">
-                      <b>{e.coverage}</b> — <span className="text-[#475569]">{e.reason}</span>
-                      {e.hint ? <span className="mt-0.5 block text-[#1957c2]">이런 경우 받을 수 있음: {e.hint}</span> : null}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-
-          {/* ③ 보험금 청구 Step 4 로 넘기기 — 담보별 추천 카드 + [③ 보험금 청구에서 PDF 만들기 →] */}
-          <ClaimFaxPanel
-            result={result}
-            onOpenClaimForm={(selectedInsurers) => makeClaimFromResult(selectedInsurers)}
-          />
-
-          {/* 재검토 요청서 */}
-          <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5">
-            <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#0e1e3a]">
-              <ShieldCheck className="h-4 w-4 text-[#1b64da]" /> 보상팀이 지급을 거절했나요? — 재검토 요청서
-            </h3>
-            <p className="mt-1 text-[12px] leading-5 text-[#64748b]">
-              보상팀의 부지급/삭감 통보 내용을 붙여넣으면, 약관 조항을 근거로 한 <b className="text-[#334155]">이의(재검토) 요청서</b>를
-              만들어 드립니다.
-            </p>
-            <textarea
-              value={rejection}
-              onChange={(e) => setRejection(e.target.value)}
-              rows={3}
-              placeholder='예: "상해수술비는 약관상 수술 정의에 해당하지 않아 부지급 처리되었습니다" (문자/통화 내용 그대로)'
-              className="mt-3 w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] leading-6 text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
-            />
-            {/* 원본 서류 재첨부 (선택) — 거절 사유가 서류 내용을 다툴 때 원본을 재판독해 반박 강화 */}
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-[12px] font-bold text-[#334155] transition hover:border-[#2272eb]">
-                📎 관련 원본 서류 재첨부 (선택, 최대 4개)
-                <input
-                  type="file"
-                  multiple
-                  accept="application/pdf,image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    setAppealFiles(Array.from(e.target.files ?? []).slice(0, 4))
-                    e.target.value = ''
-                  }}
-                />
-              </label>
-              {appealFiles.map((f) => (
-                <span key={f.name} className="inline-flex items-center gap-1 rounded-full border border-[#cfe3ff] bg-[#e8f3ff] px-2 py-0.5 text-[11px] font-medium text-[#2272eb]">
-                  {f.name}
-                  <button type="button" onClick={() => setAppealFiles((xs) => xs.filter((x) => x !== f))} className="font-bold">×</button>
-                </span>
-              ))}
-            </div>
-            {appealFiles.length > 0 ? (
-              <p className="mt-1 text-[11px] text-[#64748b]">첨부한 원본을 AI가 다시 판독해, 거절 사유가 다투는 내용을 원문 인용으로 반박합니다.</p>
-            ) : null}
-            <button
-              type="button"
-              onClick={() => void runAppeal()}
-              disabled={!rejection.trim() || appealLoading}
-              className={[
-                'mt-2 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-extrabold transition',
-                rejection.trim() && !appealLoading
-                  ? 'bg-[#2272eb] text-white hover:brightness-125'
-                  : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
-              ].join(' ')}
-            >
-              {appealLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scale className="h-4 w-4" />}
-              {appealLoading ? '약관 근거로 반박문 작성 중…' : '재검토 요청서 생성'}
-            </button>
-            {appealError ? <div className="mt-2 text-[12px] font-medium text-rose-600">{appealError}</div> : null}
-
-            {appeal ? (
-              <div className="mt-4 space-y-3">
-                {appeal.keyPoints.length > 0 ? (
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
-                    <div className="mb-1 text-[12px] font-extrabold text-emerald-700">핵심 반박 포인트</div>
-                    <ul className="space-y-0.5 text-[12px] leading-6 text-emerald-800">
-                      {appeal.keyPoints.map((k, i) => (
-                        <li key={i}>· {k}</li>
-                      ))}
-                    </ul>
-                  </div>
                 ) : null}
-                <div className="relative">
-                  <div className="whitespace-pre-wrap rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4 pr-12 text-[13px] leading-7 text-[#0e1e3a]">
-                    {appeal.appealLetter}
-                  </div>
+                {canDeepReview ? (
                   <button
                     type="button"
-                    onClick={() => writeClipboard(appeal.appealLetter, setCopiedAppeal)}
-                    aria-label="요청서 복사"
-                    className="absolute right-3 top-3 rounded-lg border border-[#e2e8f0] bg-white p-1.5 text-[#475569] hover:text-[#1b64da]"
+                    onClick={() => {
+                      setResultTab('caution')
+                      void runDeepReview()
+                    }}
+                    disabled={reviewBusy}
+                    data-testid="claim-summary-deep-review"
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-[12.5px] font-extrabold text-[#1b64da] shadow-[0_2px_8px_rgba(14,30,58,0.18)] hover:bg-[#f0f6ff] disabled:cursor-not-allowed disabled:opacity-70"
                   >
-                    {copiedAppeal ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                    {reviewBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Scale className="h-3.5 w-3.5" />}
+                    {reviewBusy ? '판례·분쟁조정 찾는 중…' : result.reviewed ? '판례까지 한 번 더 대조' : '판례까지 정밀 대조'}
                   </button>
-                </div>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {/* 결과 4탭 — ① 받을 돈 / ② 주의·판례 / ③ 보내기·팩스 / ④ 서류·이의 */}
+          <div role="tablist" aria-label="청구비서 결과 보기" className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[#e2e8f0] bg-white p-1.5 sm:grid-cols-4" data-testid="claim-assistant-tabs">
+            {resultTabs.map((tb) => {
+              const active = resultTab === tb.key
+              return (
+                <button
+                  key={tb.key}
+                  type="button"
+                  role="tab"
+                  id={`claim-tab-${tb.key}`}
+                  aria-selected={active}
+                  aria-controls={`claim-panel-${tb.key}`}
+                  onClick={() => setResultTab(tb.key)}
+                  data-testid={`claim-assistant-tab-${tb.key}`}
+                  className={[
+                    'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-2 text-[13px] font-extrabold transition',
+                    active
+                      ? 'bg-[#2272eb] text-white shadow-[0_2px_8px_rgba(34,114,235,0.28)]'
+                      : 'bg-[#f8fafc] text-[#334155] hover:bg-[#e8f3ff] hover:text-[#1b64da]'
+                  ].join(' ')}
+                >
+                  <span className="whitespace-nowrap">{tb.label}</span>
+                  {tb.count > 0 ? (
+                    <span
+                      className={[
+                        'inline-flex min-w-[20px] items-center justify-center rounded-full px-1.5 py-0.5 text-[10.5px] font-black',
+                        active ? 'bg-white/25 text-white' : 'bg-[#e8f3ff] text-[#1b64da]'
+                      ].join(' ')}
+                    >
+                      {tb.count}
+                    </span>
+                  ) : null}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* ① 받을 돈 — 회사별 카드 · 받을 수 있는 보험금 종류 · 숨은 청구 · 보조 안내 */}
+          <div
+            role="tabpanel"
+            id="claim-panel-money"
+            aria-labelledby="claim-tab-money"
+            data-testid="claim-panel-money"
+            className={['space-y-4', resultTab === 'money' ? '' : 'hidden'].join(' ')}
+          >
+            {/* 회사별 청구 카드 — 어디에·무엇을·얼마·어떤 서류로 + 그 회사 서류만 묶은 파일 만들기 */}
+                      <ClaimCompanyCards result={result} files={faxFiles} customerName={viewJob?.customerName ?? faxCustomer?.name ?? manualName} />
+
+            {/* 병원서류만 모드 — 청구 가능성 가이드 */}
+                      {result.claimGuide && result.companies.length === 0 ? (
+                        <>
+                          {/* 보장분석을 올렸는데 안 읽혔을 때 — 파일을 다시 표시하고 바로 재분석 */}
+                          {viewJob && viewJob.files.length > 0 ? (
+                            <div className="rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-4 text-[#0e1e3a]" data-testid="claim-assistant-retag">
+                              <h3 className="flex items-center gap-1.5 text-[14px] font-extrabold text-[#92400e]">
+                                <AlertTriangle className="h-4 w-4" /> 보장분석표·증권을 올리셨나요?
+                              </h3>
+                              <p className="mt-1 text-[12.5px] leading-5 text-[#334155]">
+                                올린 파일에서 가입 담보를 읽지 못했습니다. 아래에서 보장분석표·증권 파일에 <b>‘보장분석·증권’</b>을 누르고 다시 분석하면, 그 파일을
+                                회사별로 나눠 읽습니다.
+                              </p>
+                              <div className="mt-2">
+                                <FileKindList files={viewJob.files} kindOf={kindOf} onSetKind={setKind} />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => retryJob(viewJob)}
+                                disabled={!viewJob.files.some((f) => kindOf(f) === 'coverage')}
+                                className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14px] font-extrabold text-white hover:brightness-110 disabled:cursor-not-allowed disabled:bg-[#e2e8f0] disabled:text-[#64748b]"
+                              >
+                                <RotateCcw className="h-4 w-4" /> 이 표시대로 다시 분석
+                              </button>
+                            </div>
+                          ) : null}
+                          <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]" data-testid="claim-guide-list">
+                            <h3 className="flex items-center gap-1.5 text-[15px] font-extrabold text-[#0e1e3a]">
+                              <Gem className="h-4 w-4 text-[#1b64da]" /> 받을 수 있는 보험금 종류 {result.claimGuide.possibleClaims.length}가지
+                            </h3>
+                            <p className="mt-1 text-[12px] leading-5 text-[#64748b]">어느 회사에 청구할지는 보장분석표나 증권이 있어야 알 수 있습니다.</p>
+                            <div className="mt-3 space-y-2.5">
+                              {result.claimGuide.possibleClaims.map((p, i) => (
+                                <div key={i} className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3.5 text-[#0e1e3a]">
+                                  <div className="flex items-center gap-2">
+                                    <Gem className="h-4 w-4 shrink-0 text-[#1b64da]" />
+                                    <span className="text-sm font-extrabold text-[#0e1e3a]">{p.type}</span>
+                                  </div>
+                                  <p className="mt-1.5 text-[13px] leading-6 text-[#1e293b]">{p.how}</p>
+                                  {p.check ? (
+                                    <div className="mt-2 flex items-start gap-2 rounded-lg bg-white px-3 py-2">
+                                      <Search className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1b64da]" />
+                                      <span className="text-[12px] leading-5 text-[#334155]">증권에서 확인: {p.check}</span>
+                                    </div>
+                                  ) : null}
+                                </div>
+                              ))}
+                            </div>
+                          </section>
+                          {result.claimGuide.howToFind.length > 0 ? (
+                            <div className="rounded-[22px] border border-[#b3d4ff] bg-[#f5f9ff] p-4 text-[#0e1e3a]">
+                              <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
+                                <BadgeCheck className="h-4 w-4 text-[#1b64da]" /> 내 보험 가입내역 확인 방법
+                              </h3>
+                              <ul className="space-y-1 text-[13px] leading-6 text-[#1e293b]">
+                                {result.claimGuide.howToFind.map((h, i) => (
+                                  <li key={i}>· {h}</li>
+                                ))}
+                              </ul>
+                              {result.claimGuide.nextStep ? (
+                                <p className="mt-2 rounded-lg bg-white px-3 py-2 text-[12px] font-semibold text-[#1b64da]">→ {result.claimGuide.nextStep}</p>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </>
+                      ) : null}
+
+            {/* 숨은 청구 (소멸시효) */}
+                      {result.hiddenClaims.length > 0 ? (
+                        <div className="rounded-[22px] border border-[#b3d4ff] bg-[#f5f9ff] p-4 text-[#0e1e3a]">
+                          <div className="mb-2 flex items-center gap-2">
+                            <Gem className="h-4 w-4 text-[#1b64da]" />
+                            <h3 className="text-sm font-extrabold text-[#0e1e3a]">놓치고 있던 보험금 — 소멸시효 3년 안에 청구하세요</h3>
+                          </div>
+                          <ul className="space-y-1.5">
+                            {result.hiddenClaims.map((h, i) => (
+                              <li key={i} className="flex items-start justify-between gap-3 text-[13px] leading-6 text-[#1e293b]">
+                                <span>· {h.desc}</span>
+                                {h.amount ? <b className="shrink-0 text-[#1b64da]">{won(h.amount)}</b> : null}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+
+            {/* 2차 감사 배지 — 담보 전수 재검사 통과 */}
+                      {result.audited ? (
+                        <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-2.5">
+                          <ShieldCheck className="h-4 w-4 text-emerald-600" />
+                          <span className="text-[12px] font-bold text-emerald-700">
+                            2차 감사 완료 — 담보 전수 대조·계산 재검산·놓친 청구 탐색을 한 번 더 거친 결과입니다.
+                          </span>
+                        </div>
+                      ) : null}
+
+            {/* 웹에서 확인한 약관 자동 보관 알림 */}
+                      {autoSavedTerms.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-violet-200 bg-violet-50/60 px-4 py-2.5">
+                          <Gem className="h-4 w-4 text-violet-600" />
+                          <span className="text-[12px] font-bold text-violet-700">웹에서 확인한 약관 {autoSavedTerms.length}건을 보관함에 자동 저장 — 다음 분석부터 검색 없이 즉시 적용됩니다:</span>
+                          {autoSavedTerms.map((label, i) => (
+                            <span key={i} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-violet-700">{label}</span>
+                          ))}
+                        </div>
+                      ) : null}
+
+            {/* 적용된 보관함 약관 */}
+                      {usedTermIds.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-2.5">
+                          <BadgeCheck className="h-4 w-4 text-emerald-600" />
+                          <span className="text-[12px] font-bold text-emerald-700">보관함 약관 자동 적용 {usedTermIds.length}건:</span>
+                          {terms.filter((t) => usedTermIds.includes(t.id)).map((t) => (
+                            <span key={t.id} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-700">{t.insurer} · {t.productName}</span>
+                          ))}
+                        </div>
+                      ) : null}
+            {!guideOnly && result.companies.length === 0 && result.hiddenClaims.length === 0 ? (
+              <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[12.5px] text-[#64748b]">
+                이 결과에는 표시할 청구 항목이 없습니다. ④ 서류·이의 탭에서 받기 어려운 담보 사유를 확인해 보세요.
               </div>
             ) : null}
           </div>
 
-            </div>
-          </details>
+          {/* ② 주의·판례 — 판례 정밀 대조 · 면책·감액·고지의무 점검 · 주의 포인트 · 참고 판례 */}
+          <div
+            role="tabpanel"
+            id="claim-panel-caution"
+            aria-labelledby="claim-tab-caution"
+            data-testid="claim-panel-caution"
+            className={['space-y-4', resultTab === 'caution' ? '' : 'hidden'].join(' ')}
+          >
+            {/* 판례까지 정밀 대조 — 청구해 볼 만함·어려움 담보만 판례·분쟁조정과 다시 대조 */}
+                      {result.companies.length > 0 && (result.excluded.length > 0 || result.companies.some((c) => c.items.some((it) => it.tier === 'arguable'))) ? (
+                        <div className="rounded-2xl border border-[#cfe3ff] bg-[#f5f9ff] p-4 text-[#0e1e3a]" data-testid="claim-deep-review">
+                          <h3 className="flex items-center gap-1.5 text-[14px] font-extrabold text-[#0e1e3a]">
+                            <Scale className="h-4 w-4 text-[#1b64da]" /> 판례까지 정밀 대조
+                            {result.reviewed ? <span className="rounded-full bg-[#d1fae5] px-2 py-0.5 text-[11px] font-bold text-[#065f46]">대조 완료</span> : null}
+                          </h3>
+                          <p className="mt-1 text-[12.5px] leading-5 text-[#475569]">
+                            ‘청구해 볼 만함’과 ‘받기 어려움’ 담보만 대법원 판례·금융분쟁조정 사례와 다시 대조합니다. 받을 수 있는 쪽으로 올릴 근거가 있으면 올리고,
+                            새로 찾은 사례는 판례 자료에 <b>승인 대기</b>로 저장합니다. 1~2분 걸립니다.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => void runDeepReview()}
+                            disabled={reviewBusy}
+                            className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14px] font-extrabold text-white hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:opacity-70"
+                          >
+                            {reviewBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scale className="h-4 w-4" />}
+                            {reviewBusy ? '판례·분쟁조정 찾는 중…' : result.reviewed ? '한 번 더 대조' : '판례까지 정밀 대조'}
+                          </button>
+                          {reviewMsg ? (
+                            <p className={['mt-2 rounded-lg px-3 py-2 text-[12.5px] font-semibold', reviewMsg.ok ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#ffe4e6] text-[#be123c]'].join(' ')}>{reviewMsg.text}</p>
+                          ) : null}
+                          {result.reviewCitations && result.reviewCitations.length > 0 ? (
+                            <ul className="mt-2 space-y-1">
+                              {result.reviewCitations.map((c, i) => (
+                                <li key={i} className="text-[12.5px] leading-5 text-[#334155]">
+                                  <span className={['mr-1 rounded px-1.5 py-0.5 text-[11px] font-bold', c.favorable ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#ffe4e6] text-[#be123c]'].join(' ')}>
+                                    {c.favorable ? '유리' : '불리'}
+                                  </span>
+                                  {c.sourceUrl ? (
+                                    <a href={c.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#1957c2] underline underline-offset-2">{c.title}</a>
+                                  ) : (
+                                    <b>{c.title}</b>
+                                  )}
+                                  {c.caseNo ? <span className="ml-1 text-[#64748b]">({c.caseNo})</span> : null}
+                                  <span className="ml-1 text-[11.5px] text-[#92400e]">· 원문 확인 전</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </div>
+                      ) : null}
+
+            {/* 면책·감액·고지의무 점검 — 설계사만 (고객 안내문에는 넣지 않는다) */}
+                      {result.riskChecks && result.riskChecks.length > 0 ? (
+                        <div className="rounded-2xl border border-[#fcd34d] bg-[#fffbeb] p-4 text-[#0e1e3a]" data-testid="claim-risk-checks">
+                          <h3 className="mb-1 flex items-center gap-1.5 text-[13.5px] font-extrabold text-[#92400e]">
+                            <AlertTriangle className="h-4 w-4" /> 면책·감액·고지의무 점검 {result.riskChecks.length}건
+                          </h3>
+                          <p className="mb-2 text-[11.5px] text-[#64748b]">설계사 참고용입니다. 고객 안내문에는 들어가지 않습니다. 계약일과 진단일을 비교한 결과입니다.</p>
+                          <ul className="space-y-1.5">
+                            {result.riskChecks.map((rc, i) => (
+                              <li key={i} className="flex items-start gap-2 text-[12.5px] leading-5">
+                                <span className="mt-0.5 shrink-0 rounded bg-[#fef3c7] px-1.5 py-0.5 text-[11px] font-extrabold text-[#92400e]">{rc.kind}</span>
+                                <span className="text-[#334155]">
+                                  {rc.company || rc.coverage ? <b className="text-[#0e1e3a]">{[rc.company, rc.coverage].filter(Boolean).join(' · ')} </b> : null}
+                                  {rc.detail}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+
+                      {/* 부지급·삭감 주의 포인트 */}
+                        {result.cautions.length > 0 ? (
+                          <div className="rounded-2xl border border-rose-200 bg-rose-50/60 p-4">
+                            <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-rose-700">
+                              <AlertTriangle className="h-4 w-4" /> 부지급·삭감 주의 포인트
+                            </h3>
+                            <ul className="space-y-1 text-[12px] leading-6 text-rose-800/90">
+                              {result.cautions.map((c, i) => (
+                                <li key={i}>· {c}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+
+
+            {/* 이번 계산에 참고한 판례·분쟁조정 (대표 승인 자료) */}
+                      {result.precedentsUsed && result.precedentsUsed.length > 0 ? (
+                        <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
+                          <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
+                            <Scale className="h-4 w-4 text-[#1b64da]" /> 참고한 판례·분쟁조정 {result.precedentsUsed.length}건
+                          </h3>
+                          <ul className="space-y-1">
+                            {result.precedentsUsed.map((p, i) => (
+                              <li key={i} className="text-[12.5px] leading-5 text-[#334155]">
+                                <span className="mr-1 rounded bg-[#e8f3ff] px-1.5 py-0.5 text-[11px] font-bold text-[#1b64da]">{p.issue || '쟁점'}</span>
+                                {p.sourceUrl ? (
+                                  <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#1957c2] underline underline-offset-2">{p.title}</a>
+                                ) : (
+                                  <b>{p.title}</b>
+                                )}
+                                {p.caseNo ? <span className="ml-1 text-[#64748b]">({p.caseNo})</span> : null}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+            {!canDeepReview && riskCheckCount === 0 && result.cautions.length === 0 && !(result.precedentsUsed && result.precedentsUsed.length > 0) ? (
+              <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[12.5px] text-[#64748b]">
+                이 결과에는 표시할 주의 사항이나 판례 근거가 없습니다.
+              </div>
+            ) : null}
+          </div>
+
+          {/* ③ 보내기·팩스 — 카톡 안내문 · 청구서 양식 이동 · 추천 보험사·팩스 */}
+          <div
+            role="tabpanel"
+            id="claim-panel-send"
+            aria-labelledby="claim-tab-send"
+            data-testid="claim-panel-send"
+            className={['space-y-4', resultTab === 'send' ? '' : 'hidden'].join(' ')}
+          >
+            {/* 고객 발송 안내문 */}
+                      <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5">
+                        <div className="mb-2 flex items-center justify-between">
+                          <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#0e1e3a]">
+                            <Send className="h-4 w-4 text-[#1b64da]" /> 고객 발송용 안내문 (카톡 그대로 전송)
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => writeClipboard(message, setCopiedMsg)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-1.5 text-xs font-bold text-white hover:brightness-125"
+                          >
+                            {copiedMsg ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                            {copiedMsg ? '복사됨' : '안내문 복사'}
+                          </button>
+                        </div>
+                        <textarea
+                          value={message}
+                          onChange={(e) => setMessage(e.target.value)}
+                          rows={7}
+                          className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] leading-6 text-[#0e1e3a] outline-none focus:border-[#2272eb]"
+                        />
+                        <p className="mt-1 text-[11px] text-[#64748b]">보내기 전에 자유롭게 수정하세요.</p>
+                      </div>
+
+            {/* 청구서 양식(동의·서명)까지 만들려면 ③ 보험금 청구 Step 4 로 넘긴다 */}
+                      {result.companies.length > 0 ? (
+                        <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
+                          <h3 className="text-[14px] font-extrabold text-[#0e1e3a]">보험사 청구서 양식까지 채우려면</h3>
+                          <p className="mt-1 text-[12.5px] leading-5 text-[#475569]">
+                            고객·보험사 {result.companies.length}곳·진료일·진단명과 서류 {faxFiles.length}개를 그대로 넘겨, 청구서 작성·동의·서명까지 이어서 합니다.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => makeClaimFromResult()}
+                            className="mt-3 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#2272eb] bg-white px-4 py-2.5 text-[14px] font-extrabold text-[#1b64da] hover:bg-[#f0f6ff]"
+                          >
+                            이 결과로 청구서 만들기 <ArrowRight className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ) : null}
+
+            {/* ③ 보험금 청구 Step 4 로 넘기기 — 담보별 추천 카드 + [③ 보험금 청구에서 PDF 만들기 →] */}
+                      <ClaimFaxPanel
+                        result={result}
+                        onOpenClaimForm={(selectedInsurers) => makeClaimFromResult(selectedInsurers)}
+                      />
+            <details className="group rounded-2xl border border-[#e2e8f0] bg-white" data-testid="assistant-fax-usage-result-details">
+              <summary className="flex cursor-pointer items-center justify-between gap-2 px-4 py-3 text-[12.5px] font-bold text-[#1e293b] [&::-webkit-details-marker]:hidden">
+                <span>
+                  <Receipt className="mr-1 inline h-3.5 w-3.5 text-[#1b64da]" /> 팩스 사용량
+                  <span className="font-semibold text-[#64748b]"> (이번 달 자동청구 팩스 장수·사용료)</span>
+                </span>
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#64748b] transition group-open:rotate-180" />
+              </summary>
+              <div className="border-t border-[#e2e8f0] bg-white p-3">
+                <FaxUsageCard />
+              </div>
+            </details>
+          </div>
+
+          {/* ④ 서류·이의 — 읽은 서류 · 필요 서류 · 제외 담보 · 재검토 요청서 */}
+          <div
+            role="tabpanel"
+            id="claim-panel-docs"
+            aria-labelledby="claim-tab-docs"
+            data-testid="claim-assistant-more"
+            className={['space-y-4', resultTab === 'docs' ? '' : 'hidden'].join(' ')}
+          >
+            {/* 판독된 서류 */}
+                      {result.docs.length > 0 ? (
+                        <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
+                          <div className="mb-2 text-[12px] font-bold text-[#334155]">판독된 서류 {result.docs.length}건</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {result.docs.map((d) => (
+                              <span
+                                key={d.index}
+                                title={d.fileName ?? ''}
+                                className={[
+                                  'inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold',
+                                  DOC_TYPE_STYLE[d.docType] ?? DOC_TYPE_STYLE['기타']
+                                ].join(' ')}
+                              >
+                                <FileText className="h-3 w-3 shrink-0" />
+                                <span className="truncate">
+                                  {d.docType}
+                                  {d.insurer ? ` · ${d.insurer}` : ''}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {/* 청구 시 필요 서류 */}
+                        {result.neededDocs.length > 0 ? (
+                          <div className="rounded-2xl border border-[#e2e8f0] bg-white p-4">
+                            <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
+                              <FileText className="h-4 w-4 text-[#1b64da]" /> 청구 시 필요 서류
+                            </h3>
+                            <div className="flex flex-wrap gap-1.5">
+                              {result.neededDocs.map((d, i) => (
+                                <span key={i} className="rounded-full border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-1 text-[11px] font-medium text-[#334155]">
+                                  {d}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
+
+            {/* 지급 제외 담보 (전수 검토 결과) */}
+                      {result.excluded && result.excluded.length > 0 ? (
+                        <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4">
+                          <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
+                            <Scale className="h-4 w-4 text-[#64748b]" /> 받기 어려운 담보 {result.excluded.length}건
+                          </h3>
+                          <p className="mb-2 text-[11px] text-[#64748b]">증권의 전 담보를 빠짐없이 검토한 결과입니다 — 사유가 부당해 보이면 아래 재검토 요청서를 활용하세요.</p>
+                          <ul className="space-y-1.5">
+                            {result.excluded.map((e, i) => (
+                              <li key={i} className="flex items-start gap-2 text-[12px] leading-5">
+                                <span className="mt-0.5 shrink-0 rounded bg-[#f1f5f9] px-1.5 py-0.5 text-[11px] font-bold text-[#475569]">어려움</span>
+                                <span className="text-[#1e293b]">
+                                  <b>{e.coverage}</b> — <span className="text-[#475569]">{e.reason}</span>
+                                  {e.hint ? <span className="mt-0.5 block text-[#1957c2]">이런 경우 받을 수 있음: {e.hint}</span> : null}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+
+            {/* 재검토 요청서 */}
+                      <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5">
+                        <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#0e1e3a]">
+                          <ShieldCheck className="h-4 w-4 text-[#1b64da]" /> 보상팀이 지급을 거절했나요? — 재검토 요청서
+                        </h3>
+                        <p className="mt-1 text-[12px] leading-5 text-[#64748b]">
+                          보상팀의 부지급/삭감 통보 내용을 붙여넣으면, 약관 조항을 근거로 한 <b className="text-[#334155]">이의(재검토) 요청서</b>를
+                          만들어 드립니다.
+                        </p>
+                        <textarea
+                          value={rejection}
+                          onChange={(e) => setRejection(e.target.value)}
+                          rows={3}
+                          placeholder='예: "상해수술비는 약관상 수술 정의에 해당하지 않아 부지급 처리되었습니다" (문자/통화 내용 그대로)'
+                          className="mt-3 w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] leading-6 text-[#0e1e3a] outline-none placeholder:text-[#94a3b8] focus:border-[#2272eb]"
+                        />
+                        {/* 원본 서류 재첨부 (선택) — 거절 사유가 서류 내용을 다툴 때 원본을 재판독해 반박 강화 */}
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-[12px] font-bold text-[#334155] transition hover:border-[#2272eb]">
+                            📎 관련 원본 서류 재첨부 (선택, 최대 4개)
+                            <input
+                              type="file"
+                              multiple
+                              accept="application/pdf,image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                setAppealFiles(Array.from(e.target.files ?? []).slice(0, 4))
+                                e.target.value = ''
+                              }}
+                            />
+                          </label>
+                          {appealFiles.map((f) => (
+                            <span key={f.name} className="inline-flex items-center gap-1 rounded-full border border-[#cfe3ff] bg-[#e8f3ff] px-2 py-0.5 text-[11px] font-medium text-[#2272eb]">
+                              {f.name}
+                              <button type="button" onClick={() => setAppealFiles((xs) => xs.filter((x) => x !== f))} className="font-bold">×</button>
+                            </span>
+                          ))}
+                        </div>
+                        {appealFiles.length > 0 ? (
+                          <p className="mt-1 text-[11px] text-[#64748b]">첨부한 원본을 AI가 다시 판독해, 거절 사유가 다투는 내용을 원문 인용으로 반박합니다.</p>
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() => void runAppeal()}
+                          disabled={!rejection.trim() || appealLoading}
+                          className={[
+                            'mt-2 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-extrabold transition',
+                            rejection.trim() && !appealLoading
+                              ? 'bg-[#2272eb] text-white hover:brightness-125'
+                              : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
+                          ].join(' ')}
+                        >
+                          {appealLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scale className="h-4 w-4" />}
+                          {appealLoading ? '약관 근거로 반박문 작성 중…' : '재검토 요청서 생성'}
+                        </button>
+                        {appealError ? <div className="mt-2 text-[12px] font-medium text-rose-600">{appealError}</div> : null}
+
+                        {appeal ? (
+                          <div className="mt-4 space-y-3">
+                            {appeal.keyPoints.length > 0 ? (
+                              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                                <div className="mb-1 text-[12px] font-extrabold text-emerald-700">핵심 반박 포인트</div>
+                                <ul className="space-y-0.5 text-[12px] leading-6 text-emerald-800">
+                                  {appeal.keyPoints.map((k, i) => (
+                                    <li key={i}>· {k}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            ) : null}
+                            <div className="relative">
+                              <div className="whitespace-pre-wrap rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-4 pr-12 text-[13px] leading-7 text-[#0e1e3a]">
+                                {appeal.appealLetter}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => writeClipboard(appeal.appealLetter, setCopiedAppeal)}
+                                aria-label="요청서 복사"
+                                className="absolute right-3 top-3 rounded-lg border border-[#e2e8f0] bg-white p-1.5 text-[#475569] hover:text-[#1b64da]"
+                              >
+                                {copiedAppeal ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+                              </button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+            {result.docs.length === 0 && result.neededDocs.length === 0 && !(result.excluded && result.excluded.length > 0) ? (
+              <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[12.5px] text-[#64748b]">
+                읽은 서류 정보가 없습니다.
+              </div>
+            ) : null}
+          </div>
 
           <p className="pb-2 text-center text-[11px] text-[#64748b]">
-            본 분석은 AI 손해사정 추정으로, 실제 지급액·지급 여부는 보험사 심사 결과에 따라 달라질 수 있습니다.
-          </p>
-        </>
-      ) : null}
+                      본 분석은 AI 손해사정 추정으로, 실제 지급액·지급 여부는 보험사 심사 결과에 따라 달라질 수 있습니다.
+                    </p>
+                  </>
+                ) : null}
 
-      <FaxUsageCard />
     </div>
   )
 }
