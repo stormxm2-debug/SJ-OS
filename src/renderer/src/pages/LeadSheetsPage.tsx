@@ -21,6 +21,7 @@ import { listScheduleEvents } from '@renderer/services/commercial/scheduleServic
 import type { ScheduleWithCustomer } from '@renderer/services/commercial/supabaseScheduleAdapter'
 import { MEETING_TYPE_LABEL, latestRecordByLead, recordNoteOf, toMeetingType } from '@renderer/services/meeting/meetingRecord'
 import { addPurchase, deletePurchase, listPurchases, purchaseBalances, thisMonth, type LeadPurchase } from '@renderer/services/commercial/leadPurchaseService'
+import { PhoneLink } from '../components/ui/PhoneLink'
 
 /**
  * DB 업체별 시트 — 여러 회사에서 들어오는 DB를 업체별 탭으로 나눠 보고,
@@ -702,7 +703,7 @@ export default function LeadSheetsPage(): JSX.Element {
                         <input type="checkbox" checked={selected.has(l.id)} onChange={() => toggleOne(l.id)} className="h-3.5 w-3.5 accent-[#2272eb]" aria-label={`${l.name} 선택`} />
                       </td>
                       <td className="px-2 py-1.5 font-semibold text-[#0e1e3a]">{l.name}</td>
-                      <td className="px-2 py-1.5 text-[#334155]">{l.phone ?? ''}</td>
+                      <td className="px-2 py-1.5 text-[#334155]"><PhoneLink phone={l.phone} /></td>
                       <td className="px-2 py-1.5 text-[#475569]">{vendorOf(l)}</td>
                       <td className="px-2 py-1.5 text-[#475569]">{l.dbType ?? ''}</td>
                       <td className="px-2 py-1.5 text-[#334155]">{l.assignedFcName ?? NO_FC}</td>

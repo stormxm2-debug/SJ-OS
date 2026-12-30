@@ -70,6 +70,7 @@ import type { CustomerRecord } from '@shared/commercial/models'
 import ClaimFaxPanel from '@renderer/components/insurance-claim/ClaimFaxPanel'
 import FaxUsageCard from '@renderer/components/insurance-claim/FaxUsageCard'
 import { copyText } from '@renderer/services/share/clipboard'
+import { PhoneLink } from '../components/ui/PhoneLink'
 
 /**
  * 보험금 청구비서 완전판 — Claude 기반 보상전문가.
@@ -626,7 +627,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                   </span>
                   <div>
                     <div className="text-[13px] font-bold text-[#0e1e3a]">{customer.name}</div>
-                    <div className="text-[11px] text-[#64748b]">{customer.phone ?? ''} · 결과가 고객 기록에 자동 저장됩니다</div>
+                    <div className="text-[11px] text-[#64748b]"><PhoneLink phone={customer.phone} /> · 결과가 고객 기록에 자동 저장됩니다</div>
                   </div>
                 </div>
                 <button type="button" onClick={() => setHubCustomer(null)} className="rounded p-1 text-[#475569] hover:text-rose-600" aria-label="고객 해제">

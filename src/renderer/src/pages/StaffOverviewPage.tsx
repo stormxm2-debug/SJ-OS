@@ -14,6 +14,7 @@ import { getCustomerById, updateCustomer } from '@renderer/services/commercial/c
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
 import { parseRrn, bmiOf } from '@renderer/services/commercial/customerValidation'
 import type { CustomerRecord } from '@shared/commercial/models'
+import { PhoneLink } from '../components/ui/PhoneLink'
 
 /**
  * 관리자 전용 "직원 현황" — 직원을 선택하면 그 직원의 데이터 전체(고객·일정·
@@ -244,7 +245,7 @@ export default function StaffOverviewPage(): JSX.Element {
                                   className="cursor-pointer transition hover:bg-[#f8fafc]"
                                 >
                                   <td className="py-2 font-bold text-[#0e1e3a]">{c.name}</td>
-                                  <td className="text-[#334155]">{c.phone ?? '-'}</td>
+                                  <td className="text-[#334155]">{c.phone ? <PhoneLink phone={c.phone} /> : '-'}</td>
                                   <td className="text-[#475569]">{c.source ?? '-'}</td>
                                   <td className="text-[#475569]">{new Date(c.createdAt).toLocaleDateString('ko-KR')}</td>
                                   <td className="text-right text-[#475569]">

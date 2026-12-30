@@ -24,6 +24,7 @@ import FileDropZone from '@renderer/components/ui/FileDropZone'
 import { INSURERS } from '@renderer/services/commercial/registrationService'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import type { CustomerRecord } from '@shared/commercial/models'
+import { PhoneLink } from '../components/ui/PhoneLink'
 
 /**
  * 면책기간 알람 — 각 고객 보험 가입 건의 보장개시일 + 면책기간을 기록하면
@@ -279,7 +280,7 @@ function PolicyAutoRegister({ onSaved }: { onSaved: () => void }): JSX.Element {
       {customer ? (
         <div className="mb-2 flex items-center justify-between rounded-lg bg-[#2272eb] px-3 py-2">
           <span className="text-[14.5px] font-bold text-white">
-            {customer.name} <span className="text-[12.5px] text-white/60">{customer.phone ?? ''}</span>
+            {customer.name} <PhoneLink phone={customer.phone} className="text-[12.5px] text-white/80" />
           </span>
           <button type="button" onClick={() => setCustomer(null)} className="text-[12.5px] text-white/60 hover:text-white">변경</button>
         </div>
@@ -483,7 +484,7 @@ function ExemptionForm({ onSaved }: { onSaved: () => void }): JSX.Element {
       {/* 고객 선택 */}
       {customer ? (
         <div className="flex items-center justify-between rounded-lg bg-[#2272eb] px-3 py-2">
-          <span className="text-[14.5px] font-bold text-white">{customer.name} <span className="text-[12.5px] text-white/60">{customer.phone ?? ''}</span></span>
+          <span className="text-[14.5px] font-bold text-white">{customer.name} <PhoneLink phone={customer.phone} className="text-[12.5px] text-white/80" /></span>
           <button type="button" onClick={() => setCustomer(null)} className="text-[12.5px] text-white/60 hover:text-white">변경</button>
         </div>
       ) : (
