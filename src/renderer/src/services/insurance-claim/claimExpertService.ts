@@ -270,10 +270,18 @@ export interface PreparedDoc {
   data: string
 }
 
-const IMG_MAX_DIM = 2200
-const IMG_QUALITY = 0.82
-/** 이보다 작은 이미지는 압축 생략 (이미 가벼움) — 단, 지원 형식일 때만. */
-const COMPRESS_SKIP_BYTES = 500 * 1024
+/**
+ * 사진 한 장의 목표 크기 — 이보다 크면 해상도·화질을 단계적으로 낮춘다.
+ * (2026-12-30 로그: 본문 530KB 이하 판독은 5~7초에 성공, 600KB 이상은 전부 멈춤 → base64 로 늘어나도 약 500KB 안쪽이 되게)
+ */
+const IMG_TARGET_BYTES = 370 * 1024
+/** [긴 변 px, JPEG 화질] — 앞에서부터 시도해 목표 크기 안에 처음 드는 것을 쓴다. 1300px 도 영수증 글자는 읽힌다. */
+const IMG_STEPS: [number, number][] = [
+  [2200, 0.82],
+  [1800, 0.75],
+  [1500, 0.7],
+  [1300, 0.65]
+]
 /** Anthropic이 받는 이미지 형식. 그 외(HEIC/TIFF/BMP 등)는 반드시 JPEG로 변환해야 한다. */
 const SUPPORTED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
 /** 이미지 1장당 base64 한도 (Anthropic 10MB) — 여유를 둔 하드캡. */
@@ -292,11 +300,11 @@ async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 /** 캔버스로 JPEG 재인코딩. 디코딩 실패 시 null. */
-async function reencodeToJpeg(file: File): Promise<Blob | null> {
+async function reencodeToJpeg(file: File, maxDim: number, quality: number): Promise<Blob | null> {
   try {
     const bmp = await createImageBitmap(file)
     try {
-      const scale = Math.min(1, IMG_MAX_DIM / Math.max(bmp.width, bmp.height))
+      const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height))
       const w = Math.max(1, Math.round(bmp.width * scale))
       const h = Math.max(1, Math.round(bmp.height * scale))
       const canvas = document.createElement('canvas')
@@ -305,7 +313,7 @@ async function reencodeToJpeg(file: File): Promise<Blob | null> {
       const ctx = canvas.getContext('2d')
       if (!ctx) return null
       ctx.drawImage(bmp, 0, 0, w, h)
-      return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', IMG_QUALITY))
+      return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
     } finally {
       bmp.close()
     }
@@ -321,12 +329,19 @@ async function reencodeToJpeg(file: File): Promise<Blob | null> {
  */
 async function prepareImage(file: File): Promise<{ ok: true; blob: Blob; mediaType: string } | { ok: false; error: string }> {
   const isSupported = SUPPORTED_IMAGE_TYPES.has(file.type)
-  if (isSupported && file.size <= COMPRESS_SKIP_BYTES) return { ok: true, blob: file, mediaType: file.type }
-  const jpeg = await reencodeToJpeg(file)
-  if (jpeg) {
+  if (isSupported && file.size <= IMG_TARGET_BYTES) return { ok: true, blob: file, mediaType: file.type }
+  // 목표 크기 안에 들 때까지 해상도·화질을 낮춘다. 끝까지 크면 가장 작은 것을 쓴다.
+  let best: Blob | null = null
+  for (const [dim, q] of IMG_STEPS) {
+    const jpeg = await reencodeToJpeg(file, dim, q)
+    if (!jpeg) break
+    if (!best || jpeg.size < best.size) best = jpeg
+    if (jpeg.size <= IMG_TARGET_BYTES) break
+  }
+  if (best) {
     // 지원 형식인데 재인코딩이 오히려 크면 원본 유지. 비지원 형식은 무조건 변환본 사용.
-    if (isSupported && jpeg.size >= file.size) return { ok: true, blob: file, mediaType: file.type }
-    return { ok: true, blob: jpeg, mediaType: 'image/jpeg' }
+    if (isSupported && best.size >= file.size) return { ok: true, blob: file, mediaType: file.type }
+    return { ok: true, blob: best, mediaType: 'image/jpeg' }
   }
   if (isSupported) return { ok: true, blob: file, mediaType: file.type }
   return {
