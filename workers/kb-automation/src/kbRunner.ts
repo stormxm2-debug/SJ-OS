@@ -636,13 +636,16 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       say: (level, message) => logger[level](`${insurerName} ${message}`)
     })
     help = screenHelp
-    /** 안내창이 가리고 있으면 AI 가 읽고 닫는다. 하나라도 닫았으면 true. */
+    let needsPerson = false
+    /** 안내창이 가리고 있으면 AI 가 읽고 닫는다. 하나라도 닫았으면 true. 사람이 봐야 하면 needsPerson. */
     const clearNotices = async (situation: string): Promise<boolean> => {
       let closed = false
+      needsPerson = false
       for (let i = 0; i < 4; i += 1) {
         const now = await screenHelp.top()
         if (!now || now.form || isConsentPendingMessage(now.text)) break
         const result = await screenHelp.step(situation)
+        if (result.kind === 'person') needsPerson = true
         if (result.kind === 'person' || result.kind === 'none') break
         if (result.kind === 'clicked') closed = true
         await sleep(result.kind === 'wait' ? 3000 : 800)
@@ -1118,7 +1121,29 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
 
     // 최종 제출 전 확인 — KB 동의 승인이 아직 전이면(승인 대기 문구·요소) 제출하지 않고 승인 대기로 끝낸다.
     await checkPendingConsent()
-    if (!config.dryRun) await clearNotices('고객정보를 넣은 뒤 [저장]을 누르기 전에 안내창이 떴습니다.')
+    if (!config.dryRun) {
+      const situation = '고객정보를 넣은 뒤 [저장]을 누르기 전에 안내창이 떴습니다.'
+      if (await clearNotices(situation)) {
+        // 안내창을 닫으면서 칸이 비워졌으면 한 번만 다시 넣는다.
+        for (const key of filledFields) {
+          const found = await findVisible(page, flow.fillCustomer.fields[key]!, {
+            frameUrlIncludes: flow.fillCustomer.frameUrlIncludes,
+            timeoutMs: 4000
+          })
+          if (!found || (await found.locator.inputValue().catch(() => 'x')) !== '') continue
+          logger.warn(`${insurerName} 안내창을 닫은 뒤 ${KB_FIELD_LABEL[key]} 칸이 비어 다시 넣습니다.`)
+          await found.locator.fill(values[key] ?? '')
+          await found.locator.blur?.().catch(() => undefined)
+        }
+        await settle(page, net)
+        await clearNotices(situation)
+      }
+      const left = await screenHelp.top()
+      if (left && !left.form && isConsentPendingMessage(left.text)) {
+        throw new KbConsentPendingError(`KB 동의 승인 대기 — ${left.text.slice(0, 160)}`)
+      }
+      if (needsPerson) throw new Error(`${insurerName} 안내창 때문에 [저장]을 누르지 않았습니다 — ${screenHelp.lastReason}`)
+    }
 
     // ── 6) submit (DRY_RUN 이면 절대 클릭하지 않음 · RegisterConfirm 이면 Enter 확인 뒤에만) ───
     return await finishSubmit({
@@ -1146,7 +1171,11 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     })
   } catch (e) {
     // 화면에 무엇이 떠 있었는지를 앱 메모에 남긴다.
-    if (e instanceof Error && help?.lastReason && !(e as KbSubmitUnconfirmedError).screenReason) Object.assign(e, { screenReason: help.lastReason })
+    if (e instanceof Error && help) {
+      const reason = (e as KbSubmitUnconfirmedError).screenReason || help.lastReason
+      const full = [reason, help.trail && `본 안내창: ${help.trail}`].filter(Boolean).join(' · ')
+      if (full) Object.assign(e, { screenReason: full })
+    }
     throw e
   } finally {
     await context.close().catch(() => undefined)

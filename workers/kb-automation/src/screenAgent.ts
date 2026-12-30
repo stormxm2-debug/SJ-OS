@@ -194,10 +194,20 @@ function collectScript(popupOnly: boolean, layered: boolean): string {
         const text = (e.innerText || '').trim() || (e.tagName === 'INPUT' ? e.value : '') || e.getAttribute('aria-label') || e.title || (img ? img.alt : '')
         return { ref: i + 1, text: String(text).replace(/\\s+/g, ' ').slice(0, 40), id: String(e.id || '').slice(-60), href: String(e.getAttribute('href') ? e.href : '').slice(0, 300) }
       })
+    // 칸 이름 — 화면에 보이는 제목을 먼저 쓰고, 없으면 id 의 뒷부분(앞부분은 창 이름이라 모두 같다)을 쓴다.
+    const nameOf = (e) => {
+      const own = e.getAttribute('placeholder') || e.getAttribute('aria-label') || e.title
+      if (own) return own
+      const label = e.id ? document.querySelector('label[for="' + CSS.escape(e.id) + '"]') : null
+      if (label && label.innerText.trim()) return label.innerText
+      let cell = e.closest('td')
+      while (cell && (cell = cell.previousElementSibling)) if (cell.tagName === 'TH' && cell.innerText.trim()) return cell.innerText
+      return String(e.id || e.name || e.type || '').slice(-30)
+    }
     const fields = [...root.querySelectorAll('input:not([type=hidden]):not([type=button]):not([type=submit]), select, textarea')]
       .filter(seen)
       .slice(0, 20)
-      .map((e) => ({ name: String(e.getAttribute('placeholder') || e.getAttribute('aria-label') || e.title || e.id || e.name || e.type || '').slice(0, 30), filled: e.type === 'checkbox' || e.type === 'radio' ? e.checked : Boolean(e.value) }))
+      .map((e) => ({ name: String(nameOf(e)).replace(/\\s+/g, ' ').trim().slice(0, 30), filled: e.type === 'checkbox' || e.type === 'radio' ? e.checked : Boolean(e.value) }))
     return { popup: Boolean(top), text: String(root.innerText || '').replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').slice(0, 3000), items, fields }
   })()`
 }
