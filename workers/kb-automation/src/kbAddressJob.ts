@@ -5,7 +5,8 @@ import { hasSameRoad, isSameSearchAddress, kbJobCandidatesText, normalizeJob, sa
 /**
  * KB손해보험 고객등록 창의 주소·직업 넣기.
  *
- *  · 목록에서 똑같은 것이 하나일 때만 고른다. 없거나 여럿이면 저장하지 않고 멈춘다 — 짐작해서 고르지 않는다.
+ *  · 주소는 똑같은 것이 하나일 때만 고른다. 없거나 여럿이면 저장하지 않고 멈춘다.
+ *  · 직업은 똑같은 이름이 없으면 비슷한 직업으로 넣는다(설계할 때 고친다).
  *  · 멈춘 이유에는 칸 이름과 개수만 적는다. 고객 주소는 적지 않는다.
  */
 const POPUP = '[id*="POPUP_CU01_0005P"]'
@@ -69,6 +70,94 @@ interface AddressArea {
   written: { id: string; value: string }[]
   /** 보이는 칸의 이름(값은 넣지 않는다) */
   fields: string
+}
+
+/** 고르기 칸(누르면 목록이 펼쳐지는 칸)을 찾아 표시한다. near 가 있으면 그 칸 바로 왼쪽의 것. */
+function markChoice(frame: Frame, near: string | null, own: string | null): Promise<boolean> {
+  return frame.evaluate(
+    ({ near, own }) => {
+      document.querySelectorAll('[data-sj-choice]').forEach((e) => e.removeAttribute('data-sj-choice'))
+      const shown = (e: Element): boolean => e.getClientRects().length > 0
+      const outer = (list: Element[]): Element[] => list.filter((e) => shown(e) && !list.some((x) => x !== e && x.contains(e)))
+      let found: Element | undefined
+      if (own) found = outer(Array.from(document.querySelectorAll(own)))[0]
+      const input = near ? Array.from(document.querySelectorAll(near)).find(shown) : undefined
+      if (input) {
+        const at = input.getBoundingClientRect()
+        for (let up = input.parentElement, n = 0; up && n < 6 && !found; up = up.parentElement, n += 1) {
+          found = outer(Array.from(up.querySelectorAll('select, [class*="w2selectbox"]')))
+            .map((e) => ({ e, r: e.getBoundingClientRect() }))
+            .filter(({ r }) => r.width > 0 && r.left < at.left && r.right <= at.left + 4 && Math.abs(r.top + r.height / 2 - (at.top + at.height / 2)) < 14)
+            .sort((a, b) => b.r.right - a.r.right)[0]?.e
+        }
+      }
+      found?.setAttribute('data-sj-choice', '1')
+      return Boolean(found)
+    },
+    { near, own }
+  )
+}
+
+/**
+ * 주민번호로 고객을 조회하면 KB 가 비우는 고르기 칸(휴대폰 앞자리·취득경로)을 채운다.
+ * 화면에 그런 칸이 없으면 그냥 지나간다. 고른 글자가 보이는 것까지 확인한다.
+ */
+export async function fillKbChoices(args: { frames: () => Frame[]; phonePrefix: string; settle: () => Promise<void> }): Promise<'filled' | 'kept'> {
+  let result: 'filled' | 'kept' = 'kept'
+  const choices = [
+    { name: '휴대폰 앞자리', near: `input${POPUP}[id$="_iptHndphExchNo"]`, own: null, want: args.phonePrefix, exact: true },
+    { name: '취득경로', near: null, own: `${POPUP}[id$="_cmbGetPathCd"]`, want: '소개', exact: false }
+  ]
+  for (const c of choices) {
+    if (!c.want) continue
+    for (const frame of args.frames()) {
+      if (!(await markChoice(frame, c.near, c.own).catch(() => false))) continue
+      const box = frame.locator('[data-sj-choice="1"]')
+      const shown = (): Promise<string> =>
+        box.evaluate((e) => (e.tagName === 'SELECT' ? ((e as HTMLSelectElement).selectedOptions[0]?.text ?? '') : ((e.querySelector('[id$="_label"]') ?? e) as HTMLElement).innerText).replace(/\s+/g, '')).catch(() => '')
+      const chosen = async (): Promise<boolean> => {
+        const t = await shown()
+        return c.exact ? t === c.want : Boolean(t) && !/선택/.test(t)
+      }
+      if (await chosen()) break
+      if (await box.evaluate((e) => e.tagName === 'SELECT')) {
+        await box.selectOption({ label: c.want }).catch(() => undefined)
+      } else {
+        const id = (await box.getAttribute('id')) ?? ''
+        const base = id.replace(/_(label|button|main|label_div)$/, '')
+        const label = box.locator('[id$="_label"]').first()
+        await press((await label.count()) ? label : box)
+        const item = await until(3000, async () => {
+          const items = frame.locator(`[id^="${base}_itemTable_"]`)
+          for (let i = 0, n = await items.count(); i < n; i += 1) {
+            const one = items.nth(i)
+            if ((await one.isVisible()) && (await one.innerText()).replace(/\s+/g, '') === c.want) return one
+          }
+          return null
+        })
+        if (item) await press(item)
+        await until(1500, async () => ((await chosen()) ? true : null))
+        // 목록을 눌러도 안 바뀌면 화면 부품(WebSquare)에 직접 고르게 한다.
+        if (!(await chosen())) {
+          await frame
+            .evaluate(
+              ({ base, want }) => {
+                const w = window as unknown as Record<string, any>
+                const part = w.WebSquare?.util?.getComponentById?.(base) ?? w.$p?.getComponentById?.(base) ?? w[base]
+                if (typeof part?.setText === 'function') part.setText(want)
+              },
+              { base, want: c.want }
+            )
+            .catch(() => undefined)
+        }
+      }
+      await args.settle()
+      if (!(await chosen())) throw new KbFormStopError(`${c.name} 칸에서 '${c.want}'을(를) 고르지 못했습니다`)
+      result = 'filled'
+      break
+    }
+  }
+  return result
 }
 
 /** 주소 검색칸이 있는 줄(표의 한 칸, 없으면 위쪽 상자)을 읽는다. */
@@ -454,6 +543,20 @@ export function jobSearchWords(job: string): string[] {
   return [...new Set([short, ...(near[short] ?? [])])].filter((w) => w.length >= 2 && w !== job)
 }
 
+/**
+ * 똑같은 이름이 없을 때 쓸 비슷한 직업 — 같은 말이 들어 있고 실제로 그 일을 하는 직업 중에서 고른다.
+ * 대표 결정(2026-12-30): 고객등록은 비슷한 직업으로 하고, 설계할 때 정확한 직업으로 고친다.
+ */
+export function similarKbJob(job: string, candidates: readonly string[]): string {
+  const desk = /관리자|사무|미참여|연구|기술자|시험원/
+  for (const word of jobSearchWords(job)) {
+    const same = candidates.filter((c) => c.replace(/\s+/g, '').includes(word) && (/사무|관리|연구|기술/.test(job) ? !/관리자|미참여/.test(c) : !desk.test(c)))
+    const pick = same.find((c) => /^(기타|그 외|일반)/.test(c)) ?? same[0]
+    if (pick) return pick
+  }
+  return ''
+}
+
 /** 직업 창의 줄마다 칸 글자를 읽는다. 두 번 읽어 같을 때(다 그려졌을 때)만 돌려준다. */
 async function readJobRows(popup: Page, timeoutMs: number): Promise<{ frame: Frame; ref: number; cells: string[]; name: string }[]> {
   let last = ''
@@ -489,10 +592,15 @@ export async function fillKbJob(args: {
   frames: () => Frame[]
   settle: () => Promise<void>
   hide?: (s: string) => string
+  /** 비슷한 직업으로 넣을 때 알린다 */
+  onSimilar?: (name: string) => void
+  /** false 면 비슷한 직업을 고르지 않는다 */
+  similar?: boolean
 }): Promise<'filled' | 'kept'> {
   const input = (await until(4000, () => visibleIn(args.frames(), JOB_INPUT)))?.locator
   if (!input) throw new KbFormStopError('직업 칸을 찾지 못했습니다')
-  if ((await input.inputValue()).trim()) return 'kept'
+  // 비슷한 직업으로 다시 온 때는 칸에 남은 글자가 앞서 적은 검색어다.
+  if (args.similar !== false && (await input.inputValue()).trim()) return 'kept'
   const job = normalizeJob(args.job)
   if (!job) throw new KbFormStopError('고객 직업이 비어 있습니다. SJ 고객 정보에 직업을 적어 주세요')
   const saved = normalizeJob(args.insurerJob)
@@ -520,7 +628,7 @@ export async function fillKbJob(args: {
           if (name && name.length <= 40) candidates.push(name)
         }
       }
-      // 같은 이름이 없으면 짧은 말로도 찾아 후보를 모은다 — 비슷한 직업을 짐작해서 고르지는 않는다.
+      // 같은 이름이 없으면 짧은 말로도 찾아 후보를 모은다.
       if (term === job && matched().length === 0) {
         for (const word of jobSearchWords(job)) {
           const field = await visibleIn(popup.frames(), 'input[id$="_iptOcpt"]')
@@ -570,6 +678,11 @@ export async function fillKbJob(args: {
     } finally {
       if (!popup.isClosed()) await popup.close().catch(() => undefined)
     }
+  }
+  const similar = args.similar === false ? '' : similarKbJob(job, candidates)
+  if (similar) {
+    args.onSimilar?.(similar)
+    return fillKbJob({ ...args, insurerJob: similar, similar: false })
   }
   const list = kbJobCandidatesText(candidates)
   throw new KbFormStopError(`직업 '${job}'과(와) 똑같은 KB 직업이 없습니다. SJ에서 KB 직업 이름을 골라 주세요${list ? `. ${list}` : ''}`, popupShape)

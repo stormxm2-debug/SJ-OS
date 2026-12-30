@@ -54,7 +54,9 @@ function readShapes(frame: Frame, limit: number, main: boolean): Promise<Shape[]
         const text = own(e)
         const label = tag === 'button' || (tag === 'input' && /^(button|submit)$/.test((e as HTMLInputElement).type)) ? (e as HTMLInputElement).value || (e as HTMLElement).innerText || '' : ''
         const field = /^(input|select|textarea|button|a|img|iframe)$/.test(tag)
-        if (field || text) {
+        // 비어 있는 고르기 칸 — 저장이 막히는 흔한 이유라 꼭 적는다.
+        const blank = !text && /_label$/.test(e.id) && /selectbox/.test(e.getAttribute('class') ?? '')
+        if (field || text || blank) {
           const r = e.getBoundingClientRect()
           const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
           const covered = top && !e.contains(top) && !top.contains(e) ? ` 가림:${(top.id || top.className || top.tagName).toString().slice(-40)}` : ''
@@ -63,7 +65,7 @@ function readShapes(frame: Frame, limit: number, main: boolean): Promise<Shape[]
           const cls = (e.getAttribute('class') ?? '').split(/\s+/).slice(0, 3).join('.')
           out.push({
             depth: Math.min(depth, 30),
-            mark: `${tag}#${e.id.slice(-46)}.${cls.slice(0, 50)}${state} @${Math.round(r.left)},${Math.round(r.top)}${covered}`,
+            mark: `${tag}#${e.id.slice(-46)}.${cls.slice(0, 50)}${state}${blank ? '[고르기 빈칸]' : ''} @${Math.round(r.left)},${Math.round(r.top)}${covered}`,
             text: label ? '' : text,
             label,
             title: i.placeholder || e.getAttribute('title') || e.getAttribute('alt') || ''

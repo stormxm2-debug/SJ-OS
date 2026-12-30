@@ -13,7 +13,7 @@ import {
   type KbFieldKey
 } from './customerValues'
 import { splitSearchAddress } from '../../../src/shared/insurance/kbRegisterInfo'
-import { fillKbAddress, fillKbJob, KbFormStopError } from './kbAddressJob'
+import { fillKbAddress, fillKbChoices, fillKbJob, KbFormStopError } from './kbAddressJob'
 import { describeScreen } from './screenReport'
 import {
   dryRunOnlyMessage,
@@ -1213,9 +1213,13 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           reports.push(`# ${what}\n${await describeScreen(candidateFrames(page), { street: streetName, hide: hidePrivate, main: reports.length === 0 })}${e instanceof KbFormStopError && e.screenReport ? `\n## 직업 창\n${e.screenReport}` : ''}`)
         }
       }
+      const choices = (): Promise<'filled' | 'kept'> => fillKbChoices({ ...common, phonePrefix: values.phone1 ?? '' })
+      await attempt('휴대폰 앞자리·취득경로', choices)
       await attempt('주소', () => fillKbAddress({ ...common, address: customer.address }))
       if (!stops.length) await readyToSave()
-      await attempt('직업', () => fillKbJob({ ...common, job: customer.job, insurerJob: customer.insurerJob }))
+      await attempt('직업', () => fillKbJob({ ...common, job: customer.job, insurerJob: customer.insurerJob, onSimilar: (name) => logger.warn(`${insurerName} 직업 — 똑같은 이름이 없어 비슷한 '${name}'(으)로 넣습니다. 설계할 때 고쳐 주세요.`) }))
+      // 주소·직업을 넣는 동안 다시 비워졌을 수 있다.
+      if (!stops.length) await attempt('휴대폰 앞자리·취득경로', choices)
       if (stops.length) throw new KbFormStopError(stops.map((s, i) => (stops.length > 1 ? `${i + 1}) ${s}` : s)).join(' '), reports.join('\n'))
       await readyToSave()
       await checkPendingConsent()
@@ -1469,6 +1473,10 @@ async function finishSubmit(args: {
       }
       if (!completed) {
         logger.warn(`${insurerName} [저장] 뒤 서버로 나간 요청 ${net.posts - postsBefore}건`)
+        // 빈칸을 채우라는 안내만 뜨고 서버로 나간 것이 없으면 저장되지 않은 것이 분명하다.
+        if (net.posts === postsBefore && /(선택|입력)\s*(을|를)?\s*(해|하)\s*(주|십|세)/.test(lastMessage)) {
+          throw Object.assign(new Error(`${insurerName} 저장되지 않았습니다 — ${lastMessage.slice(0, 160)}`), { screenReason: `저장되지 않았습니다. KB 안내: ${lastMessage.slice(0, 160)}` })
+        }
         throw new KbSubmitUnconfirmedError(
           `${insurerName} 최종 제출 뒤 완료 안내를 확인하지 못했습니다${lastMessage ? `(마지막 안내: ${lastMessage.slice(0, 120)})` : ''}. ` +
             `${insurerName} 화면에서 등록 여부를 직접 확인해 주세요.`,
