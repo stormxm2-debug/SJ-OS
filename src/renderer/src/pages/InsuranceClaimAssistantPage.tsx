@@ -1439,7 +1439,7 @@ function AnalyzingPanel({
         />
       </div>
       <p className="mt-3 text-[11px] leading-5 text-[#64748b]">
-        서류가 많을수록 시간이 걸립니다(배치당 30초~1분). <b className="text-[#475569]">다른 화면으로 이동해도 분석은 계속되고</b>,
+        서류가 많을수록 시간이 걸립니다(한 번에 3장씩, 장당 30초~1분). <b className="text-[#475569]">다른 화면으로 이동해도 분석은 계속되고</b>,
         완료되면 우하단 알림으로 알려드립니다.
       </p>
       <button

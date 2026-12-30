@@ -97,12 +97,12 @@ export interface SavedClaimAnalysis {
 // ── 공통 ─────────────────────────────────────────────────────────────────────
 
 /**
- * 판독 한 번의 기다림 — 서버(게이트웨이)가 160초에 끊으므로 그보다 조금 길게만 기다린다.
- * (2026-12-30: 4장 묶음 판독이 매번 160초 504 → 같은 묶음 재시도 → 한 장씩 재시도로 10분 넘게 '분석중 15%'에 멈춰 있었다)
+ * 판독 한 번의 기다림 — 서버 함수는 시작 후 약 76초에 꺼지고(그 뒤 게이트웨이가 160초에 504), 서버는 60초에 먼저 끊어 답한다.
+ * 그래서 90초만 기다린다. (2026-12-30: 4장 묶음 판독이 매번 504 → 재시도로 10분 넘게 '분석중 15%'에 멈춰 있었다)
  */
-const EXTRACT_TIMEOUT_MS = 175000
-/** 한 번에 보내는 서류 수 — 적을수록 답이 짧아 시간 한도 안에 끝난다. */
-const MAX_BATCH_FILES = 2
+const EXTRACT_TIMEOUT_MS = 90000
+/** 한 번에 보내는 서류 수 — 한 장씩 보내야 답이 짧아 시간 한도 안에 끝난다(동시에 3장씩 읽는다). */
+const MAX_BATCH_FILES = 1
 /** 배치당 base64 문자 수 한도 (~2.2MB 원본). */
 const MAX_BATCH_CHARS = 3_000_000
 /** PDF는 압축이 불가능하므로 파일당 8MB 제한 (base64 ~10.7MB, 단독 배치로 전송). */
@@ -403,8 +403,8 @@ export function splitBatches(docs: PreparedDoc[]): PreparedDoc[][] {
   return batches
 }
 
-async function extractBatch(batch: PreparedDoc[]): Promise<{ ok: boolean; docs?: ExtractedDoc[]; error?: string; disabled?: boolean; truncated?: boolean; timedOut?: boolean }> {
-  const res = await postJson({ mode: 'extract', files: batch }, EXTRACT_TIMEOUT_MS)
+async function extractBatch(batch: PreparedDoc[], fast = false): Promise<{ ok: boolean; docs?: ExtractedDoc[]; error?: string; disabled?: boolean; truncated?: boolean; timedOut?: boolean }> {
+  const res = await postJson({ mode: 'extract', files: batch, ...(fast ? { fast: true } : {}) }, EXTRACT_TIMEOUT_MS)
   if (!res.ok) return { ok: false, error: res.error, disabled: res.disabled, timedOut: res.timedOut }
   const truncated = res.data?.truncated === true
   const raw = res.data?.docs
@@ -421,8 +421,10 @@ async function extractBatch(batch: PreparedDoc[]): Promise<{ ok: boolean; docs?:
  */
 async function extractBatchSafe(batch: PreparedDoc[]): Promise<{ docs: ExtractedDoc[]; failed: string[]; truncated: string[]; disabled?: boolean; error?: string }> {
   let res = await extractBatch(batch)
-  // 시간 초과는 같은 묶음을 다시 보내도 또 초과한다 — 재시도하지 않고 바로 한 장씩 나눠 읽는다
-  if (!res.ok && !res.disabled && !res.timedOut) {
+  // 시간 초과는 같은 방식으로 다시 보내도 또 초과한다 — 한 장이면 빠른 모델로 한 번만 더, 여러 장이면 바로 한 장씩 나눠 읽는다
+  if (!res.ok && !res.disabled && res.timedOut && batch.length === 1) {
+    res = await extractBatch(batch, true)
+  } else if (!res.ok && !res.disabled && !res.timedOut) {
     await new Promise((r) => setTimeout(r, 3000))
     res = await extractBatch(batch)
   }

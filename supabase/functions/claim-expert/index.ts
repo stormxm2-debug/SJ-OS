@@ -115,7 +115,7 @@ const RESEARCH_TOOLS = [
 const EXTRACT_MODEL = (): string => Deno.env.get('CLAIM_EXTRACT_MODEL') || 'claude-sonnet-5'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function callClaude(apiKey: string, system: string, content: any[], maxTokens: number, useWeb = false, model?: string, tools?: any[], timeoutMs = 370000): Promise<{ ok: boolean; text?: string; error?: string; truncated?: boolean; timedOut?: boolean }> {
+async function callClaude(apiKey: string, system: string, content: any[], maxTokens: number, useWeb = false, model?: string, tools?: any[], timeoutMs = 370000, effort?: 'low' | 'medium' | 'high'): Promise<{ ok: boolean; text?: string; error?: string; truncated?: boolean; timedOut?: boolean }> {
   const controller = new AbortController()
   // Supabase 함수 wall-clock 한도보다 먼저 끊어 친절한 오류가 나가게 한다.
   const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -130,6 +130,7 @@ async function callClaude(apiKey: string, system: string, content: any[], maxTok
       body: JSON.stringify({
         model: model || Deno.env.get('CLAIM_EXPERT_MODEL') || 'claude-opus-4-8',
         max_tokens: maxTokens,
+        ...(effort ? { output_config: { effort } } : {}),
         system,
         ...(tools ? { tools } : useWeb ? { tools: WEB_TOOLS } : {}),
         // 주의: opus-4-8은 assistant 프리필 미지원("does not support assistant message prefill")
@@ -156,10 +157,13 @@ async function callClaude(apiKey: string, system: string, content: any[], maxTok
 }
 
 /**
- * 판독(extract) 한 번의 시간 한도 — 게이트웨이가 160초에 504 로 끊는다(2026-12-30 로그: 판독 요청이 전부 160초 504).
- * 그보다 먼저 끝내고 EXTRACT_TIMEOUT 을 돌려주면 앱이 같은 묶음을 다시 보내지 않고 바로 나눠 읽는다.
+ * 판독(extract) 한 번의 시간 한도.
+ * 2026-12-30 로그: 함수가 시작 후 약 76초에 'WallClockTime' 으로 꺼지고, 게이트웨이는 160초에 504 를 낸다.
+ * (그날 성공한 요청은 모두 62초 이내) — 그래서 60초에 먼저 끊고 EXTRACT_TIMEOUT 을 돌려준다.
  */
-const EXTRACT_TIMEOUT_MS = 130000
+const EXTRACT_TIMEOUT_MS = 60000
+/** 시간 초과 뒤 한 번 더 읽을 때 쓰는 빠른 모델 */
+const EXTRACT_FAST_MODEL = (): string => Deno.env.get('CLAIM_EXTRACT_FAST_MODEL') || 'claude-haiku-5-5'
 
 /**
  * 종합(synthesize)을 Anthropic 스트리밍으로 실행하고, 진행 상태를 NDJSON으로 흘려보낸다.
@@ -576,8 +580,10 @@ async function handle(req: Request): Promise<Response> {
     if (idx === 0) return json({ success: false, error: '분석할 서류가 없습니다.' }, 400)
     content.push({ type: 'text', text: `위 ${idx}개 문서를 각각 정밀 판독해 JSON으로 추출하세요.` })
 
-    // 답이 길수록 오래 걸린다 — 한 장이면 8천, 여러 장이면 1만2천 토큰까지(잘리면 앱이 한 장씩 다시 읽는다)
-    const res = await callClaude(apiKey, EXTRACT_SYSTEM, content, idx <= 1 ? 8000 : 12000, false, EXTRACT_MODEL(), undefined, EXTRACT_TIMEOUT_MS)
+    // 베껴 쓰는 일이라 깊게 생각할 필요가 없다(effort low) — 답이 길수록 오래 걸리므로 한 장 6천·여러 장 1만 토큰까지.
+    // 앱이 시간 초과 뒤 다시 보낼 때는 fast:true → 빠른 모델로 읽는다.
+    const fast = (body as { fast?: unknown }).fast === true
+    const res = await callClaude(apiKey, EXTRACT_SYSTEM, content, idx <= 1 ? 6000 : 10000, false, fast ? EXTRACT_FAST_MODEL() : EXTRACT_MODEL(), undefined, EXTRACT_TIMEOUT_MS, 'low')
     if (!res.ok && res.timedOut) return json({ success: false, code: 'EXTRACT_TIMEOUT', error: '서류 판독이 너무 오래 걸렸습니다.' }, 504)
     if (!res.ok) return json({ success: false, error: res.error }, 502)
     const parsed = parseJson(res.text ?? '')
