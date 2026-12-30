@@ -534,6 +534,13 @@ export function createSjClient(deps: SjClientDeps) {
       return Array.isArray(data) && data.length > 0
     },
 
+    /** 마지막으로 막힌 화면의 모양(고객 정보 없음). 대표·관리자 계정일 때만 저장되고, 매번 덮어쓴다. */
+    async saveScreenReport(report: string): Promise<void> {
+      if (!client) return
+      const at = now().toISOString()
+      await client.from('app_settings').upsert({ key: `kb_screen_report:${requireStaffId('화면 모양 저장')}`, value: `${at}\n${report}`, updated_at: at })
+    },
+
     /** SJ 직업에 맞춰 관리자가 골라 둔 KB 직업 이름. 없거나 못 읽으면 빈 글자. */
     async readKbJobName(job: string): Promise<string> {
       if (!client || !normalizeJob(job)) return ''

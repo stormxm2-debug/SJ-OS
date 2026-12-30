@@ -12,7 +12,9 @@ import {
   type KbCustomerSource,
   type KbFieldKey
 } from './customerValues'
-import { fillKbAddress, fillKbJob } from './kbAddressJob'
+import { splitSearchAddress } from '../../../src/shared/insurance/kbRegisterInfo'
+import { fillKbAddress, fillKbJob, KbFormStopError } from './kbAddressJob'
+import { describeScreen } from './screenReport'
 import {
   dryRunOnlyMessage,
   isLiveRunBlocked,
@@ -24,7 +26,7 @@ import {
   type RegistrationFlow,
   type Selector
 } from './kbFlow'
-import { clickWhenLoaded, LOADING_OVERLAY_SELECTORS, LOADING_WAIT_MS } from './kbClick'
+import { briefScreenError, clickWhenLoaded, LOADING_OVERLAY_SELECTORS, LOADING_WAIT_MS } from './kbClick'
 import { fillNameIfEmpty, findNameField, typeAndVerify } from './kbInput'
 import {
   classifySubmitMessage,
@@ -610,6 +612,13 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
   context.on('requestfinished', (r) => void net.open.delete(r))
   context.on('requestfailed', (r) => void net.open.delete(r))
   let help: KbScreenHelp | null = null
+  const streetName = splitSearchAddress(input.customer.address)?.road.split(' ')[0] ?? ''
+  /** 메모에 남길 글에서 고객 이름·주소·긴 숫자를 지운다. */
+  const hidePrivate = (s: string): string =>
+    [input.customer.name, ...String(input.customer.address ?? '').split(/[\s,()]+/)]
+      .filter((w) => w && w.length > 1)
+      .reduce((t, w) => t.split(w).join('○'), s)
+      .replace(/\d{4,}/g, '#')
   try {
     const page = context.pages()[0] ?? (await context.newPage())
     page.setDefaultTimeout(15000)
@@ -1189,10 +1198,23 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         frames: () => candidateFrames(page, flow.fillCustomer.frameUrlIncludes),
         settle: () => settle(page, net)
       }
-      const did = (r: 'filled' | 'kept'): string => (r === 'filled' ? '넣었습니다' : '이미 있어 그대로 둡니다')
-      logger.info(`${insurerName} 주소 — ${did(await fillKbAddress({ ...common, address: customer.address }))}.`)
-      await readyToSave()
-      logger.info(`${insurerName} 직업 — ${did(await fillKbJob({ ...common, job: customer.job, insurerJob: customer.insurerJob }))}.`)
+      // 한 곳에서 막혀도 나머지까지 해 보고 한꺼번에 알린다. 하나라도 막히면 저장하지 않는다.
+      const stops: string[] = []
+      const reports: string[] = []
+      const attempt = async (what: string, run: () => Promise<'filled' | 'kept'>): Promise<void> => {
+        try {
+          logger.info(`${insurerName} ${what} — ${(await run()) === 'filled' ? '넣었습니다' : '이미 있어 그대로 둡니다'}.`)
+        } catch (e) {
+          const why = e instanceof KbFormStopError ? e.screenReason : `${what} 단계 오류: ${briefScreenError(e instanceof Error ? e.message : String(e))}`
+          logger.warn(`${insurerName} ${what} — ${hidePrivate(why)}`)
+          stops.push(why)
+          reports.push(`# ${what}\n${await describeScreen(candidateFrames(page), streetName)}${e instanceof KbFormStopError && e.screenReport ? `\n## 직업 창\n${e.screenReport}` : ''}`)
+        }
+      }
+      await attempt('주소', () => fillKbAddress({ ...common, address: customer.address }))
+      if (!stops.length) await readyToSave()
+      await attempt('직업', () => fillKbJob({ ...common, job: customer.job, insurerJob: customer.insurerJob }))
+      if (stops.length) throw new KbFormStopError(stops.map((s, i) => (stops.length > 1 ? `${i + 1}) ${s}` : s)).join(' '), reports.join('\n'))
       await readyToSave()
       await checkPendingConsent()
     }
@@ -1224,9 +1246,10 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
   } catch (e) {
     // 화면에 무엇이 떠 있었는지를 앱 메모에 남긴다.
     if (e instanceof Error && help) {
-      const reason = (e as KbSubmitUnconfirmedError).screenReason || help.lastReason
+      const reason = (e as KbSubmitUnconfirmedError).screenReason || help.lastReason || (e instanceof KbSubmitUnconfirmedError ? '' : hidePrivate(briefScreenError(e.message)))
       const full = [reason, help.trail && `본 안내창: ${help.trail}`].filter(Boolean).join(' · ')
-      if (full) Object.assign(e, { screenReason: full })
+      const screenReport = (e as KbFormStopError).screenReport || (openContext && !(e instanceof KbConsentPendingError) ? await describeScreen(openContext.pages().flatMap((p) => p.frames()), streetName).catch(() => '') : '')
+      Object.assign(e, { ...(full ? { screenReason: full } : {}), ...(screenReport ? { screenReport } : {}) })
     }
     throw e
   } finally {

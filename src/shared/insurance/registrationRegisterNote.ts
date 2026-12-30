@@ -19,7 +19,7 @@ function registerRequestMark(requestedAt?: string | null): string {
 
 /** 메모 끝에 붙이는 화면 안내 — 확인번호 판별과 섞이지 않게 괄호 확인번호는 지운다. */
 function screenTail(reason?: string): string {
-  const text = String(reason ?? '').replace(/\(?확인번호[^)]*\)?/g, '').replace(/\s+/g, ' ').trim().slice(0, 400)
+  const text = String(reason ?? '').replace(/\(?확인번호[^)]*\)?/g, '').replace(/\s+/g, ' ').trim().slice(0, 700)
   return text ? ` · 화면 확인: ${text}` : ''
 }
 
