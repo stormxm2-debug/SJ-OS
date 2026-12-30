@@ -35,6 +35,8 @@ export interface GridItem {
   amountManwon: number | null
   /** 원문 금액 글자 (예: '2,000만원' · '가입') */
   amountText: string
+  /** 칸 값에 더하지 않은 특약 — 가장 큰 금액만 세는 담보(입원 일당·N대수술 등)에서 더 큰 특약에 밀린 것 */
+  off?: boolean
 }
 export interface GridRow {
   key: string
@@ -147,37 +149,26 @@ export function car14Value(cells: CellItem[]): GridValue {
   return sum > 0 ? sum : cellsValue(cells)
 }
 
-/** 입원 일당 — 한 증권 안의 기간별 금액(1~3일 / 4~180일 등)은 더하지 않고 큰 값, 증권끼리는 더한다. */
-function dailyValue(cells: CellItem[]): GridValue {
-  if (cells.length === 0) return null
-  const byIns = new Map<string, number>()
+/** 같은 묶음(key) 안에서는 가장 큰 금액 하나만 세는 담보 — 실제로 더하는 특약만 고른다. */
+function topPerKey(cells: CellItem[], key: (c: CellItem) => string): CellItem[] {
+  const best = new Map<string, CellItem>()
   for (const c of cells) {
-    const n = c.amountManwon ?? 0
-    if (n <= 0) continue
-    const k = c.insurer ?? ''
-    byIns.set(k, Math.max(byIns.get(k) ?? 0, n))
+    if (!c.amountManwon || c.amountManwon <= 0) continue
+    const k = key(c)
+    if ((best.get(k)?.amountManwon ?? 0) < c.amountManwon) best.set(k, c)
   }
-  const sum = [...byIns.values()].reduce((s, n) => s + n, 0)
-  return sum > 0 ? sum : cellsValue(cells)
+  return [...best.values()]
 }
+
+/** 입원 일당 — 한 증권 안의 기간별 금액(1~3일 / 4~180일 등)은 더하지 않고 큰 값, 증권끼리는 더한다. */
+const dailyKey = (c: CellItem): string => c.insurer ?? ''
 
 /**
  * 간병인 사용일당·통합간호간병 일당 — 한 회사 안에서 특약이 여러 개면 각각 받으므로 더한다
  * (KB: 간병인사용 질병입원일당Ⅱ 5만 + (감액없음) 10만 = 15만). 같은 이름·같은 금액이
  * 두 번 읽히면(상해·질병 구분이 회사 담보명에 없는 한화 등) 한 번만 센다.
  */
-function carerValue(cells: CellItem[]): GridValue {
-  if (cells.length === 0) return null
-  const seen = new Map<string, number>()
-  for (const c of cells) {
-    const n = c.amountManwon ?? 0
-    if (n <= 0) continue
-    const k = `${c.insurer ?? ''}|${(c.label ?? '').replace(/\s+/g, '')}`
-    seen.set(k, Math.max(seen.get(k) ?? 0, n))
-  }
-  const sum = [...seen.values()].reduce((a, n) => a + n, 0)
-  return sum > 0 ? sum : cellsValue(cells)
-}
+const carerKey = (c: CellItem): string => `${c.insurer ?? ''}|${compact(c.label ?? '')}`
 
 function cellsValue(cells: CellItem[]): GridValue {
   if (cells.length === 0) return null
@@ -260,17 +251,7 @@ function nSurgeryRider(label: string): string {
  * N대 질병수술 — 한 특약 안의 세부 갈래(질병수술1(26대)·질병수술3(24대)·치핵수술 …)는 수술 한 번에 하나만 받는다.
  * 같은 증권·같은 특약 이름끼리는 가장 큰 금액만, 다른 특약끼리는 더한다.
  */
-function nSurgeryValue(cells: CellItem[]): GridValue {
-  if (cells.length === 0) return null
-  const best = new Map<string, number>()
-  for (const c of cells) {
-    if (!c.amountManwon || c.amountManwon <= 0) continue
-    const base = `${c.docId ?? c.insurer ?? ''}|${nSurgeryRider(c.label)}`
-    best.set(base, Math.max(best.get(base) ?? 0, c.amountManwon))
-  }
-  if (!best.size) return cellsValue(cells)
-  return [...best.values()].reduce((a, n) => a + n, 0)
-}
+const nSurgeryKey = (c: CellItem): string => `${c.docId ?? c.insurer ?? ''}|${nSurgeryRider(c.label)}`
 
 /**
  * 보장분석표와 담보 상세가 함께 쓰는 훑기 — 두 화면의 기준이 어긋나지 않게 한곳에서 한다. side: -1 = 기존 보험, 0~ = cmp.plans 번호.
@@ -338,21 +319,37 @@ export function buildCanonRows(cmp: Comparison): GridRow[] {
         a.canon.name.localeCompare(b.canon.name, 'ko')
     )
     .map(([key, b]) => {
+      const car14 = b.canon.name.startsWith('자동차사고부상')
+      // 가장 큰 금액만 세는 담보면 그 묶음 기준, 전부 더하는 담보면 null
+      const topKey =
+        b.canon.name.startsWith('간병인사용 일당') || b.canon.name.startsWith('통합간호간병')
+          ? carerKey
+          : b.canon.category === '입원비'
+            ? dailyKey
+            : b.canon.name === 'N대수술'
+              ? nSurgeryKey
+              : null
+      // 칸 값에 실제로 더하는 특약 — 금액 계산과 팝업의 '더하지 않은 특약' 표시가 같은 것을 쓴다
+      const counted = (cells: CellItem[]): CellItem[] => {
+        const top = topKey ? topPerKey(cells, topKey) : []
+        return top.length ? top : cells
+      }
       const v = (cells: CellItem[]): GridValue =>
-        b.canon.category === '실손의료비'
-          ? silsonValue(cells)
-          : b.canon.name.startsWith('자동차사고부상')
-            ? car14Value(cells)
-            : b.canon.name.startsWith('간병인사용 일당') || b.canon.name.startsWith('통합간호간병')
-              ? carerValue(cells)
-              : b.canon.category === '입원비'
-                ? dailyValue(cells)
-                : b.canon.name === 'N대수술'
-                  ? nSurgeryValue(cells)
-                  : cellsValue(cells)
+        b.canon.category === '실손의료비' ? silsonValue(cells) : car14 ? car14Value(cells) : cellsValue(counted(cells))
       const beforeBy = cmp.beforeDocs?.map((d) => v(b.before.filter((c) => c.docId === d.id)))
       // 표시용 — 칸 값에 합쳐진 원본 특약을 이름·개별 금액 그대로 보존한다(합산 규칙은 그대로)
-      const toItems = (cells: CellItem[]): GridItem[] => cells.map((c) => ({ label: c.label, amountManwon: c.amountManwon ?? null, amountText: c.amountText ?? '' }))
+      const toItems = (cells: CellItem[]): GridItem[] => {
+        const on = new Set(counted(cells))
+        const same = (a: CellItem, c: CellItem): boolean => compact(a.label) === compact(c.label) && a.amountManwon === c.amountManwon
+        return cells
+          // 같은 이름·같은 금액이 두 번 읽혀 한 번만 센 담보는 한 줄로 보인다
+          .filter((c) => on.has(c) || ![...on].some((x) => same(x, c)))
+          .map((c) => {
+            // 자동차사고부상은 칸 값과 같은 14급 금액으로 적는다
+            const n = car14 ? car14Value([c]) : c.amountManwon
+            return { label: c.label, amountManwon: typeof n === 'number' ? n : null, amountText: c.amountText ?? '', ...(on.has(c) || !c.amountManwon ? {} : { off: true }) }
+          })
+      }
       const beforeItems = cmp.beforeDocs?.map((d) => toItems(b.before.filter((c) => c.docId === d.id)))
       return {
         key,
@@ -566,18 +563,23 @@ export interface ExplainCompanyRow {
   name: string
   value: string
   side: 'before' | 'after'
-  /** 이 금액을 이루는 원본 특약 — 원문 이름 그대로 + 개별 금액 */
-  items: { label: string; amount: string }[]
+  /** 이 금액을 이루는 원본 특약 — 원문 이름 그대로 + 개별 금액. off = 금액에 더하지 않은 특약 */
+  items: { label: string; amount: string; off?: boolean }[]
+  /** 특약 금액의 합과 회사 금액이 다른 까닭 (더하지 않은 특약이 있을 때만) */
+  note?: string
 }
 
 /** 상세 팝업 '회사별' 줄 — 금액이 있는 칸마다, 그 금액을 이루는 원본 특약을 원문 이름·개별 금액으로 함께 넘긴다. */
 export function explainCompaniesFor(row: GridRow, beforePlans: GridPlan[], plans: GridPlan[]): ExplainCompanyRow[] {
   const show = (v: GridValue): string => (isSet(v) ? (typeof v === 'number' ? fmtWonWords(v) : String(v)) : '')
-  const itemList = (list: GridItem[] | undefined): { label: string; amount: string }[] =>
-    (list ?? []).map((it) => ({ label: it.label, amount: it.amountManwon != null && it.amountManwon > 0 ? fmtWonWords(it.amountManwon) : it.amountText || '' }))
+  const detail = (list: GridItem[] = []): Pick<ExplainCompanyRow, 'items' | 'note'> => {
+    const items = list.map((it) => ({ label: it.label, amount: it.amountManwon != null && it.amountManwon > 0 ? fmtWonWords(it.amountManwon) : it.amountText || '', ...(it.off ? { off: true } : {}) }))
+    const on = list.filter((it) => !it.off).length
+    return on === list.length ? { items } : { items, note: on > 1 ? '특약마다 가장 큰 금액만 셉니다' : '이 중 가장 큰 금액만 셉니다' }
+  }
   return [
-    ...beforePlans.map((p, i) => ({ name: p.label || `기존 ${i + 1}`, value: show(row.beforeBy?.[i] ?? null), side: 'before' as const, items: itemList(row.beforeItems?.[i]) })),
-    ...plans.map((p, i) => ({ name: p.label || `이후 ${i + 1}`, value: show(row.plans[i] ?? null), side: 'after' as const, items: itemList(row.planItems?.[i]) }))
+    ...beforePlans.map((p, i) => ({ name: p.label || `기존 ${i + 1}`, value: show(row.beforeBy?.[i] ?? null), side: 'before' as const, ...detail(row.beforeItems?.[i]) })),
+    ...plans.map((p, i) => ({ name: p.label || `이후 ${i + 1}`, value: show(row.plans[i] ?? null), side: 'after' as const, ...detail(row.planItems?.[i]) }))
   ].filter((c) => c.value)
 }
 
@@ -602,11 +604,7 @@ export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
   const BN = grid.beforePlans?.length ?? 0
   const useBy = beforePlans.length > 0
   const extraN = e.extraPlans.length
-  const base: GridRow[] = grid.rows.filter((r) => !e.removedRows.includes(r.key)).map((r) => ({
-    ...r,
-    plans: [...r.plans, ...Array<GridValue>(extraN).fill(null)],
-    ...(r.planItems ? { planItems: [...r.planItems, ...Array.from({ length: extraN }, () => [] as GridItem[])] } : {})
-  }))
+  const base: GridRow[] = grid.rows.filter((r) => !e.removedRows.includes(r.key)).map((r) => ({ ...r, plans: [...r.plans, ...Array<GridValue>(extraN).fill(null)] }))
   const added: GridRow[] = e.addedRows
     .filter((r) => !e.removedRows.includes(r.key))
     .map((r) => ({ key: r.key, category: r.category, group: r.group, label: r.label, before: null, plans: plans.map(() => null), manual: true }))
@@ -618,8 +616,12 @@ export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
     const k = `${rowKey}|${planId}`
     return k in e.cells ? e.cells[k] : v
   }
-  // 손으로 고친 칸은 값이 더 이상 원본 특약의 합이 아니라서 원본 특약 목록을 보여 주지 않는다.
-  const editedCell = (rowKey: string, planId: string): boolean => `${rowKey}|${planId}` in e.cells
+  // 손으로 고친 칸은 값이 더 이상 원본 특약의 합이 아니다 — 원본 특약 대신 '직접 고친 금액' 한 줄을 보여 준다.
+  const itemsAt = (rowKey: string, p: GridPlan, orig: GridValue, list: GridItem[] = []): GridItem[] => {
+    const v = cell(rowKey, p.id, orig)
+    if (v === orig) return list
+    return isSet(v) ? [{ label: p.manual ? '직접 넣은 금액' : '직접 고친 금액', amountManwon: typeof v === 'number' ? v : null, amountText: typeof v === 'string' ? v : '' }] : []
+  }
   // '유지'로 이후 보험에 그대로 넘어온 기존 증권은 이후 쪽 규칙을 따른다 —
   // 이전 합계에서 뺀 롤업(notBefore: 뇌졸중·뇌혈관 → 뇌출혈 등)을 유지 칸에서는 그대로 더한다.
   // notBefore 값은 줄 이름이 아니라 담보 이름이다 — 그 담보를 받는 대표 줄(넓은 줄)을 먼저 찾는다.
@@ -639,21 +641,17 @@ export function applyEdits(grid: CoverageGrid, e: GridEdits): CoverageGrid {
     ...(useBy ? { beforePlans, beforePremium: (BN === 0 ? grid.beforePremium : 0) + beforePlans.reduce((s, p) => s + (p.premium || 0), 0) } : {}),
     rows: rows.map((r) => {
       const out: GridRow = { ...r, label: e.labels[r.key] ?? r.label, plans: r.plans.map((v, i) => cell(r.key, plans[i].id, v)) }
-      // 이후 칸 원본 특약 — 고친 칸은 비우고, 뒤에 '유지' 칸(기존 증권에서 그대로)을 더한다.
-      const planItems = r.planItems ? r.planItems.map((list, i) => (plans[i] && editedCell(r.key, plans[i].id) ? [] : list)) : undefined
-      if (!useBy) {
-        if (planItems) out.planItems = planItems
-        return out
-      }
+      // 이후 칸 원본 특약 — 뒤에 '유지' 칸(기존 증권에서 그대로)을 더한다.
+      out.planItems = plans.map((p, i) => itemsAt(r.key, p, r.plans[i], r.planItems?.[i]))
+      if (!useBy) return out
       // 증권별 원본이 없는(예전 자료) 기존 합계는 첫 칸 앞에 '그대로' 얹는다
       const legacy = BN === 0 ? r.before : null
       const by = beforePlans.map((p, i) => cell(r.key, p.id, r.beforeBy?.[i] ?? null))
       out.beforeBy = by
-      const beforeItemsAt = (rr: GridRow, i: number): GridItem[] => (editedCell(rr.key, beforePlans[i].id) ? [] : (rr.beforeItems?.[i] ?? []))
-      if (r.beforeItems) out.beforeItems = beforePlans.map((_, i) => beforeItemsAt(r, i))
-      const keptItems = keptIdx.map((bi) => [...beforeItemsAt(r, bi), ...rollupRows(r.key).flatMap((rr) => beforeItemsAt(rr, bi))])
+      const beforeItemsAt = (rr: GridRow, i: number): GridItem[] => itemsAt(rr.key, beforePlans[i], rr.beforeBy?.[i] ?? null, rr.beforeItems?.[i])
+      out.beforeItems = beforePlans.map((_, i) => beforeItemsAt(r, i))
+      out.planItems.push(...keptIdx.map((bi) => [r, ...rollupRows(r.key)].flatMap((rr) => beforeItemsAt(rr, bi))))
       out.plans = [...out.plans, ...keptIdx.map((i) => sumValues([by[i], ...rollupRows(r.key).map((rr) => cell(rr.key, beforePlans[i].id, rr.beforeBy?.[i] ?? null))]))]
-      if (planItems) out.planItems = [...planItems, ...keptItems]
       out.before = sumValues(legacy != null ? [legacy, ...by] : by)
       return out
     })

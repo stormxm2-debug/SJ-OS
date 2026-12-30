@@ -104,3 +104,32 @@ test('원본 특약 목록이 없으면 예전처럼 회사·금액만 보인다
   assert.ok(html.includes('2,000만원'))
   assert.ok(!html.includes('<ul'), '특약 목록 없음')
 })
+
+test('더하지 않은 특약은 글자로도 구분하고, 긴 금액 설명은 이름 아래 줄로 내린다', () => {
+  const limit = '외래 1회 20만원 한도, 처방조제 1건 5만원 한도'
+  const html = renderModal({
+    title: 'N대수술',
+    explain,
+    beforeText: '500만원',
+    afterText: '',
+    companies: [
+      {
+        name: 'KB손해보험',
+        value: '500만원',
+        side: 'before',
+        note: '이 중 가장 큰 금액만 셉니다',
+        items: [
+          { label: '116대질병수술비Ⅰ', amount: '500만원' },
+          { label: '116대질병수술비Ⅲ', amount: '100만원', off: true },
+          { label: '실손의료비(통원)', amount: limit }
+        ]
+      }
+    ],
+    onClose: () => {}
+  })
+  assert.ok(html.includes('이 중 가장 큰 금액만 셉니다'))
+  assert.equal(html.split('(안 더함)').length - 1, 1, '더하지 않은 특약에만')
+  const li = html.split('<li').slice(1)
+  assert.ok(li[0].includes('whitespace-nowrap') && li[0].includes('justify-between'), '짧은 금액은 이름 옆')
+  assert.ok(li[2].includes(limit) && !li[2].includes('whitespace-nowrap') && !li[2].includes('justify-between'), '긴 설명은 아래 줄')
+})
