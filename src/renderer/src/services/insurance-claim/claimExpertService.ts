@@ -1,7 +1,8 @@
 import { findCoverageIndex, correctionAmount, matchTerms } from './claimMatch'
 import { parseRiskChecks, parseStrings, parseTier, tierTotals, type ClaimTier, type RiskCheck } from './claimTiers'
 import { claimFileKey, coveragePoliciesToClaimDocs, guessClaimFileKind } from './claimCoverageDocs'
-import { precedentsForClaim } from './claimPrecedentService'
+import { precedentsForClaim, savePendingPrecedents } from './claimPrecedentService'
+import { applyReview, reviewFacts, reviewTargets, type ReviewOutcome } from './claimDeepReview'
 import { precedentForPrompt } from './claimPrecedentMatch'
 import {
   getFunctionsBaseUrl,
@@ -75,6 +76,10 @@ export interface ClaimExpertResult {
   riskChecks?: RiskCheck[]
   /** 이번 계산에 참고로 넘긴 승인 판례·분쟁조정 */
   precedentsUsed?: { title: string; caseNo: string | null; sourceUrl: string | null; issue: string }[]
+  /** '판례까지 정밀 대조'를 마쳤는지 */
+  reviewed?: boolean
+  /** 정밀 대조에서 찾은 판례·분쟁조정 (원문 확인 전 — 승인 대기로 저장됨) */
+  reviewCitations?: { title: string; caseNo: string | null; sourceUrl: string | null; issue: string; favorable: boolean }[]
   hiddenClaims: { desc: string; amount?: number | null }[]
   cautions: string[]
   customerMessage: string
@@ -1187,4 +1192,32 @@ export async function listClaimAnalyses(customerId: string): Promise<{ ok: boole
 /** 원화 표기: 1,234,567원 (만원 단위 병기). */
 export function won(n: number): string {
   return `${n.toLocaleString('ko-KR')}원`
+}
+
+
+/**
+ * '판례까지 정밀 대조' — 청구해 볼 만함·어려움 담보만 판례·분쟁조정과 다시 대조한다.
+ * 결과는 새 객체로 돌려주고(원본은 그대로), 새로 찾은 사례는 '승인 대기'로 저장한다.
+ */
+export async function deepReviewClaim(
+  result: ClaimExpertResult
+): Promise<{ ok: boolean; result?: ClaimExpertResult; outcome?: ReviewOutcome; saved?: number; error?: string; disabled?: boolean }> {
+  const next = JSON.parse(JSON.stringify(result)) as ClaimExpertResult
+  const items = reviewTargets(next)
+  if (items.length === 0) return { ok: false, error: '다시 대조할 담보(청구해 볼 만함·어려움)가 없습니다.' }
+  const facts = reviewFacts(next)
+  const texts = [...items.map((x) => String(x.coverage ?? '')), ...facts.map((f) => f.fact)]
+  const approved = await precedentsForClaim(texts, 8).catch(() => [])
+  const res = await postJson({ mode: 'precedent-review', items, facts, precedents: approved.map(precedentForPrompt) }, 150000)
+  if (!res.ok) return { ok: false, error: res.timedOut ? '판례 대조가 시간 안에 끝나지 않았습니다. 잠시 후 다시 시도해 주세요.' : res.error, disabled: res.disabled }
+  const review = (res.data?.review ?? null) as Record<string, unknown> | null
+  if (!review) return { ok: false, error: '판례 대조 결과가 비어 있습니다.' }
+  const outcome = applyReview(next, review)
+  next.reviewed = true
+  // 이미 승인 목록에 있는 사건번호는 다시 저장하지 않는다
+  const known = new Set(approved.map((p) => (p.caseNo ?? '').replace(/\s/g, '')).filter(Boolean))
+  const fresh = outcome.citations.filter((c) => !c.caseNo || !known.has(c.caseNo.replace(/\s/g, '')))
+  const saved = await savePendingPrecedents(fresh).catch(() => 0)
+  next.reviewCitations = outcome.citations.map((c) => ({ title: c.title, caseNo: c.caseNo, sourceUrl: c.sourceUrl, issue: c.issue, favorable: c.favorable }))
+  return { ok: true, result: next, outcome, saved }
 }

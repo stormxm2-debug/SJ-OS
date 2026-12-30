@@ -377,6 +377,32 @@ const SYNTH_SYSTEM = [
   '모두 한국어.'
 ].join('\n')
 
+/**
+ * 판례까지 정밀 대조 (precedent-review) — '청구해 볼 만함'·'어려움' 담보만 판례·금융분쟁조정 사례와 대조해 다시 판정한다.
+ * 웹 검색은 공식 출처(대법원 종합법률정보·국가법령정보센터 판례·금융감독원 분쟁조정사례) 위주로.
+ */
+const REVIEW_SYSTEM = [
+  '당신은 대한민국 보험 분쟁 전문가(손해사정·보험 소송 실무)이며 고객(계약자)의 편입니다. JSON 으로만 답하세요.',
+  '응답의 첫 글자는 반드시 { 여야 합니다 — 인사말·설명·코드펜스 금지.',
+  '입력: 이번 청구의 의료사실 요약, 다시 볼 담보 목록(현재 판정 arguable=청구해 볼 만함, hard=어려움, 현재 근거/이유), 이미 승인된 판례 목록.',
+  '할 일: 각 담보의 쟁점(예: 유사암 분류, 수술 정의, 입원 필요성, 면책·감액, 고지의무)을 정하고, 승인된 판례를 먼저 대조한 뒤 부족하면 웹 검색·열람으로',
+  '대법원 판례(glaw.scourt.go.kr·law.go.kr), 금융감독원 금융분쟁조정위원회 결정·분쟁조정사례(fss.or.kr)를 찾아 이번 사실관계와 같은 쟁점인지 확인하세요.',
+  '판정: sure(판례·약관상 지급이 확실) · arguable(지급된 선례·고객 유리 해석이 있어 청구해 볼 만함) · hard(불리한 판례·명확한 면책 등으로 어려움).',
+  '절대 규칙: 1) 실제로 찾은 사례만 citations 에 — 사건번호·결정번호·날짜·URL 을 지어내지 말 것. 확인 못 했으면 citations 를 비우고 판정은 그대로 두세요.',
+  '2) 판정을 올릴 때(hard→arguable 등)는 반드시 근거 사례나 약관 해석 원칙을 argument 에 적으세요. 3) 진단명·날짜 등 사실을 바꾸라는 조언 금지 — 보완 서류 안내는 적극.',
+  '',
+  '{"reviews":[{"company":"보험사명","coverage":"담보명","tier":"sure|arguable|hard","amount":숫자(원, 받을 때 금액 — 모르면 null),"argument":"판정 근거 (사건번호 인용, 120자 이내)","strengthen":["보완 서류"],"citations":[0부터 시작하는 citations 배열 번호]}],',
+  '"citations":[{"issue":"쟁점 (예: 유사암 vs 일반암)","title":"짧은 제목 40자","sourceType":"판례|분쟁조정|기준","caseNo":"원문 그대로 또는 null","decidedAt":"YYYY-MM-DD 또는 null","summary":"사실관계 120자","holding":"판단 — 지급/부지급과 이유 160자","favorable":true|false,"keywords":["진단·담보·쟁점 키워드 3~6개"],"sourceUrl":"실제로 본 페이지 URL"}]}',
+  '모두 한국어.'
+].join('\n')
+
+/** 정밀 대조 도구 — 시간 한도(약 2분) 안에서 끝나도록 검색 횟수를 제한한다. */
+const REVIEW_TOOLS = [
+  { type: 'web_search_20260209', name: 'web_search', max_uses: 4 },
+  { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 3 }
+]
+const REVIEW_TIMEOUT_MS = 120000
+
 const RESEARCH_SYSTEM = [
   '당신은 대한민국 보험 약관 리서처입니다. 웹 검색·열람 도구로 요청된 보험사의 공식 약관·상품공시를 찾아, 요청된 담보들의 지급 조항을 확인해 JSON으로만 답하세요.',
   '응답의 첫 글자는 반드시 { 여야 합니다 — 인사말·설명·마크다운 코드펜스(```) 절대 금지.',
@@ -686,6 +712,33 @@ async function handle(req: Request): Promise<Response> {
   }
 
   // ── research: 보험사별 공식 약관 웹 리서치 (정밀 모드 전담 단계) ────────────
+  // ── precedent-review: '청구해 볼 만함'·'어려움' 담보를 판례·분쟁조정과 정밀 대조 ─────────────
+  if (mode === 'precedent-review') {
+    const items = Array.isArray((body as { items?: unknown }).items) ? ((body as { items: unknown[] }).items).slice(0, 8) : []
+    if (items.length === 0) return json({ success: false, error: '다시 볼 담보가 없습니다.' }, 400)
+    const facts = Array.isArray((body as { facts?: unknown }).facts) ? ((body as { facts: unknown[] }).facts).slice(0, 40) : []
+    const approved = Array.isArray((body as { precedents?: unknown }).precedents) ? ((body as { precedents: unknown[] }).precedents).slice(0, 10) : []
+    const content = [
+      {
+        type: 'text',
+        text: [
+          `오늘 날짜: ${new Date().toISOString().slice(0, 10)}`,
+          '--- 의료사실 요약 ---',
+          JSON.stringify(facts).slice(0, 12000),
+          '--- 다시 볼 담보 ---',
+          JSON.stringify(items).slice(0, 12000),
+          approved.length ? '--- 이미 승인된 판례·분쟁조정 (먼저 대조) ---\n' + JSON.stringify(approved).slice(0, 15000) : '(승인된 판례 없음 — 웹에서 찾으세요)'
+        ].join('\n')
+      }
+    ]
+    const res = await callClaude(apiKey, REVIEW_SYSTEM, content, 6000, false, undefined, REVIEW_TOOLS, REVIEW_TIMEOUT_MS)
+    if (!res.ok && res.timedOut) return json({ success: false, code: 'REVIEW_TIMEOUT', error: '판례 대조가 시간 안에 끝나지 않았습니다. 담보 수를 줄여 다시 시도해 주세요.' }, 504)
+    if (!res.ok) return json({ success: false, error: res.error }, 502)
+    const parsed = parseJson(res.text ?? '')
+    if (!parsed || !Array.isArray(parsed.reviews)) return json({ success: false, error: '판례 대조 결과 형식 오류 — 다시 시도해 주세요.' }, 502)
+    return json({ success: true, mode: 'precedent-review', review: parsed })
+  }
+
   if (mode === 'research') {
     const insurer = String((body as { insurer?: unknown }).insurer ?? '').trim().slice(0, 40)
     const productName = String((body as { productName?: unknown }).productName ?? '').trim().slice(0, 80)
@@ -854,5 +907,5 @@ async function handle(req: Request): Promise<Response> {
     return json({ success: true, mode: 'appeal', appeal: parsed })
   }
 
-  return json({ success: false, error: '알 수 없는 mode 입니다 (extract|research|synthesize|audit|exemption-extract|digest|classify|appeal).' }, 400)
+  return json({ success: false, error: '알 수 없는 mode 입니다 (extract|research|synthesize|audit|precedent-review|exemption-extract|digest|classify|appeal).' }, 400)
 }
