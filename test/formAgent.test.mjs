@@ -106,6 +106,8 @@ test('쉬는 동안 실제로 새 코드를 받아 빌드하고, 빌드가 안 �
   await ship('', '처음')
   git(base, 'clone', '-q', main, 'pc')
   const pc = join(base, 'pc')
+  // PC 저장소의 갈래 이름이 main 이 아니어도 받는다.
+  git(pc, 'checkout', '-qb', 'my-pc')
   let clock = 0
   const said = []
   const make = () => createSelfUpdater({ distDir: join(pc, 'workers/kb-automation/dist'), say: (_l, m) => said.push(m), now: () => (clock += 3_600_000) })

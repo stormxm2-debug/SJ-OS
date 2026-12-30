@@ -586,6 +586,13 @@ export function createSjClient(deps: SjClientDeps) {
       }
     },
 
+    /** 워커가 어느 코드로 도는지, 새 코드를 받지 못했으면 왜인지 */
+    async saveUpdateStatus(message: string): Promise<void> {
+      if (!client || !staffId) return
+      const at = now().toISOString()
+      await client.from('app_settings').upsert({ key: `worker_update:${staffId}`, value: `${at} ${message}`.slice(0, 400), updated_at: at })
+    },
+
     /** SJ 직업에 맞춰 관리자가 골라 둔 KB 직업 이름. 없거나 못 읽으면 빈 글자. */
     async readKbJobName(job: string): Promise<string> {
       if (!client || !normalizeJob(job)) return ''
