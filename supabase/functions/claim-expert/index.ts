@@ -449,8 +449,20 @@ function keepAlive(work: Promise<Response>): Response {
   return new Response(stream, { status: 200, headers: { ...CORS, 'Content-Type': 'application/json' } })
 }
 
-Deno.serve((req: Request): Promise<Response> | Response => {
-  if (req.method === 'POST' && new URL(req.url).searchParams.get('ka') === '1') return keepAlive(handle(req))
+Deno.serve(async (req: Request): Promise<Response> => {
+  if (req.method === 'POST' && new URL(req.url).searchParams.get('ka') === '1') {
+    // 올린 서류(본문)를 끝까지 다 받은 뒤에 연결 유지 응답을 시작한다.
+    // 본문을 받는 중에 응답(공백)부터 흘리면, 중간 경로가 업로드를 더 받지 않아 큰 사진(약 550KB 이상)은
+    // 본문이 끝까지 오지 않고 멈춘다 → 160초 504. (2026-12-30 로그: 530KB 이하는 5~7초에 성공, 600KB 이상은 전부 멈춤)
+    let raw: ArrayBuffer
+    try {
+      raw = await req.arrayBuffer()
+    } catch {
+      return json({ success: false, error: '서류를 받는 중 연결이 끊겼습니다. 다시 시도해 주세요.' }, 400)
+    }
+    const buffered = new Request(req.url, { method: req.method, headers: req.headers, body: raw })
+    return keepAlive(handle(buffered))
+  }
   return handle(req)
 })
 
