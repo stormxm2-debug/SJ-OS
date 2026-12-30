@@ -222,55 +222,15 @@ async function searchButton(box: Locator): Promise<Locator | null> {
   return one ? box.locator('xpath=ancestor::body').locator('[data-sj-search="1"]').first() : null
 }
 
-/** 주소를 넣으면 뜨는 '입력/정제주소선택' 창 — 표준화주소를 확인하고 골라야 고객등록 창에 들어간다. */
+/**
+ * 주소를 넣으면 뜨는 '입력/정제주소선택' 창.
+ *  위: 입력주소(우편번호·기본주소는 KB 가 채워 잠겨 있고, 동·호수만 넣는다) + [표준화 주소검색]
+ *  아래: 표준화주소(검색한 뒤에 채워진다) → 고르고 [확인]
+ */
 const REFINE = 'POPUP_CU01_0029P'
-const REFINE_INPUT = `input[id*="${REFINE}"][id$="_iptInputAddr"]`
+const refineField = (name: string): string => `input[id*="${REFINE}"][id$="_${name}"]`
 
-interface RefineScreen {
-  /** 표준화된 주소가 든 칸·줄 */
-  found: { ref: string; text: string }[]
-  buttons: { ref: string; label: string; near: string }[]
-}
-
-/** 창 안의 주소(칸의 값·글)와 단추를 읽고 표시를 붙인다. 손님이 넣은 주소 칸은 뺀다. */
-function readRefine(frame: Frame): Promise<RefineScreen> {
-  return frame.evaluate((popup) => {
-    const shown = (e: Element): boolean => e.getClientRects().length > 0
-    const parts = Array.from(document.querySelectorAll(`[id*="${popup}"]`)).filter(shown)
-    let root: Element | null = parts[0] ?? null
-    while (root && !parts.every((p) => root?.contains(p))) root = root.parentElement
-    const out: RefineScreen = { found: [], buttons: [] }
-    if (!root) return out
-    root.querySelectorAll('[data-sj-refine]').forEach((e) => e.removeAttribute('data-sj-refine'))
-    let n = 0
-    const mark = (e: Element): string => {
-      n += 1
-      e.setAttribute('data-sj-refine', String(n))
-      return String(n)
-    }
-    for (const e of Array.from(root.querySelectorAll('*'))) {
-      if (!shown(e) || e.hasAttribute('data-sj-refine')) continue
-      const i = e as HTMLInputElement
-      const typed = e.tagName === 'INPUT' || e.tagName === 'TEXTAREA'
-      if (e.tagName === 'BUTTON' || e.tagName === 'A' || (typed && /^(button|submit)$/.test(i.type))) {
-        const label = ((typed ? i.value : (e as HTMLElement).innerText) || e.getAttribute('title') || '').replace(/\s+/g, '')
-        if (label && !i.disabled) out.buttons.push({ ref: mark(e), label, near: e.closest('tr')?.querySelector('[data-sj-refine]')?.getAttribute('data-sj-refine') ?? '' })
-        if (label.length <= 12) continue
-      }
-      if (typed) {
-        if (!/_iptInputAddr$/.test(e.id) && !/^(radio|checkbox|button|hidden)$/.test(i.type) && i.value.length > 5) out.found.push({ ref: mark(e), text: i.value })
-      } else if (Array.from(e.childNodes).some((c) => c.nodeType === 3 && (c.textContent ?? '').trim())) {
-        const line = e.closest('tr, li')
-        const row = line && root.contains(line) && !line.querySelector('input:not([type=radio]):not([type=checkbox]):not([type=button]), textarea') ? line : e
-        const text = ((row as HTMLElement).innerText ?? '').trim()
-        if (text.length > 5 && text.length < 200 && !row.hasAttribute('data-sj-refine') && !row.parentElement?.closest('[data-sj-refine]')) out.found.push({ ref: mark(row), text })
-      }
-    }
-    return out
-  }, REFINE)
-}
-
-/** 표준화주소를 골라 고객등록 창에 우편번호가 들어온 것까지 확인한다. */
+/** 주소를 골라 고객등록 창에 우편번호가 들어온 것까지 확인한다. */
 async function chooseRefined(args: {
   frame: Frame
   want: SearchAddress
@@ -279,63 +239,51 @@ async function chooseRefined(args: {
   area: () => Promise<AddressArea>
 }): Promise<AddressArea> {
   const { frame, want } = args
-  const input = frame.locator(REFINE_INPUT).first()
-  const at = (ref: string): Locator => frame.locator(`[data-sj-refine="${ref}"]`).first()
-  let screen: RefineScreen = { found: [], buttons: [] }
-  const matches = (ms: number): Promise<RefineScreen['found'] | null> =>
-    until(ms, async () => {
-      screen = await readRefine(frame)
-      const same = screen.found.filter((f) => isSameSearchAddress(f.text, want))
-      return same.length ? same : null
-    })
-  const names = (): string => screen.buttons.map((b) => b.label.slice(0, 14)).slice(0, 10).join(', ') || '없음'
+  const field = (name: string): Locator => frame.locator(refineField(name)).first()
+  const read = async (name: string): Promise<string> => (await field(name).inputValue({ timeout: 1000 }).catch(() => '')).trim()
+  const stop = (why: string): KbFormStopError => new KbFormStopError(`KB '입력/정제주소선택' 창에서 ${why}`)
+  const radio = (n: 1 | 2): Locator => frame.locator(`input[id*="${REFINE}"][id*="_rdoCfcd_${n}_input"]`).first()
+  const canChoose = async (n: 1 | 2): Promise<boolean> => (await radio(n).isEnabled({ timeout: 1000 }).catch(() => false)) === true
 
-  // 동·호수까지 넣어야 표준화해 주는 창이다. 안 되면 동·호수 없이 한 번 더 찾는다.
-  let same = want.detail ? null : await matches(2500)
-  for (const text of same ? [] : [...new Set([`${want.query} ${want.detail}`.trim(), `${want.road} ${want.detail}`.trim(), want.query])]) {
-    await input.fill(text)
-    const search = frame.locator(`[id*="${REFINE}"][id$="_btnAddrSearch"]`).first()
-    if (await search.isVisible().catch(() => false)) await press(search)
-    else await input.press('Enter')
-    await args.settle()
-    same = await matches(5000)
-    if (same) break
+  // KB 가 스스로 찾은 기본주소가 고객 주소와 같은지부터 본다.
+  const base = await until(5000, async () => (await read('iptInputAddr')) || null)
+  if (!base || !isSameSearchAddress(base, want)) throw stop(base ? `KB가 찾은 주소가 고객 주소와 달라 고르지 않았습니다(길·번호 ${hasSameRoad(base, want) ? '같음' : '다름'})` : '기본주소가 비어 있습니다')
+
+  if (want.detail) {
+    if (!(await field('iptInputAddr2').isEditable({ timeout: 2000 }).catch(() => false))) throw stop('동·호수 칸이 잠겨 있습니다')
+    await field('iptInputAddr2').fill(want.detail)
+    await field('iptInputAddr2').blur()
   }
-  if (!same) throw new KbFormStopError(`KB '입력/정제주소선택' 창에서 표준화된 같은 주소를 찾지 못했습니다(읽은 글 ${screen.found.length}개 · 단추: ${names()})`)
-  const places = new Set(same.map((f) => f.text.replace(/[\s,]/g, '')))
-  if (same.length > 1 && places.size > 1) throw new KbFormStopError(`KB 표준화주소 후보가 ${places.size}개라 고르지 않았습니다. 직접 골라 주세요`)
-
-  const tried = new Set<string>()
-  for (let turn = 0; turn < 4; turn += 1) {
-    const target = same?.[0]
-    if (target) {
-      // 고르는 동그라미가 있으면 표준화주소 쪽을, 없으면 그 줄을 누른다.
-      const radio = at(target.ref).locator('xpath=ancestor-or-self::tr[1]').locator('input[type="radio"]')
-      await press((await radio.count()) === 1 ? radio : at(target.ref))
-    }
-    const usable = screen.buttons.filter((b) => !tried.has(b.label) && !/닫기|취소|검색|조회|초기화|도움말|입력주소|close/i.test(b.label))
-    const pick =
-      [usable.filter((b) => /표준화|정제/.test(b.label)), usable.filter((b) => /^(선택|적용|사용)$/.test(b.label) && b.near === target?.ref), usable.filter((b) => /^(확인|선택|적용|사용)$/.test(b.label))].find((l) => l.length === 1)?.[0] ?? null
-    if (pick) {
-      tried.add(pick.label)
-      await press(at(pick.ref))
-    }
-    await args.settle()
-    const area = await until(2500, async () => {
+  await press(field('btnAddrSearch'))
+  await args.settle()
+  const standard = async (ms: number): Promise<string | null> => until(ms, async () => (await read('iptAddr')) || null)
+  let found = await standard(5000)
+  if (!found) {
+    await args.clear?.()
+    found = await standard(2000)
+  }
+  // 표준화주소가 같은 주소면 그것을, 표준화가 안 되는 주소면 KB 가 찾은 기본주소 + 동·호수를 고른다.
+  const pick = found && isSameSearchAddress(found, want) ? 2 : !found && (await canChoose(1)) ? 1 : 0
+  if (!pick) throw stop(found ? '표준화된 주소가 고객 주소와 달라 고르지 않았습니다' : '표준화주소가 나오지 않았습니다')
+  if (await canChoose(pick)) {
+    const label = radio(pick).locator('xpath=following-sibling::label[1]')
+    await press((await label.count()) ? label : radio(pick))
+    if (!(await radio(pick).isChecked().catch(() => true))) await radio(pick).check({ force: true, timeout: 1500 }).catch(() => undefined)
+  }
+  await press(field('btnSelect'))
+  await args.settle()
+  const filled = (ms: number): Promise<AddressArea | null> =>
+    until(ms, async () => {
       const a = await args.area()
       return a.zip ? a : null
     })
-    if (area) return area
-    if (!(await input.isVisible().catch(() => false))) {
-      await args.clear?.()
-      const last = await args.area().catch(() => null)
-      if (last?.zip) return last
-      break
-    }
-    same = await matches(1500)
-    if (!pick && turn > 0) break
+  let area = await filled(4000)
+  if (!area) {
+    await args.clear?.()
+    area = await filled(2000)
   }
-  throw new KbFormStopError(`KB '입력/정제주소선택' 창에서 주소를 골랐지만 들어가지 않았습니다(누른 단추: ${[...tried].join(', ') || '없음'} · 남은 단추: ${names()})`)
+  if (!area) throw stop(`${pick === 2 ? '표준화주소' : '입력주소'}를 고르고 [확인]을 눌렀지만 들어가지 않았습니다`)
+  return area
 }
 
 export async function fillKbAddress(args: {
@@ -348,7 +296,7 @@ export async function fillKbAddress(args: {
   /** 고객 이름·주소를 지운다 */
   hide?: (s: string) => string
 }): Promise<'filled' | 'kept'> {
-  const refineIn = (): Promise<{ frame: Frame } | null> => visibleIn(args.frames(), REFINE_INPUT)
+  const refineIn = (): Promise<{ frame: Frame } | null> => visibleIn(args.frames(), refineField('iptInputAddr'))
   let search = await until(4000, () => visibleIn(args.frames(), ADDRESS_SEARCH))
   if (!search) {
     // 검색칸이 접혀 있으면 '주소' 줄의 단추로 연다(그런 단추가 하나일 때만).
@@ -471,6 +419,11 @@ export async function fillKbAddress(args: {
     return after ?? (await picked(2000))
   }
   if (!after) throw new KbFormStopError(`주소를 골랐지만 화면에 들어가지 않았습니다. 주소 칸: ${(await readArea(box).catch(() => null))?.fields || '없음'}`)
+  if (popup) {
+    // 동·호수는 앞 창에서 넣었다. 고객등록 창의 상세칸이 비어 있을 때만 마저 채운다.
+    if (want.detail && after.details.length === 1) await search.frame.locator(`[id="${after.details[0]}"]`).fill(want.detail)
+    return 'filled'
+  }
   if (want.detail) {
     if (after.details.length === 0 && after.written.length === 1) {
       const { id, value } = after.written[0]
@@ -493,7 +446,10 @@ export async function fillKbAddress(args: {
 
 /** 직업 이름이 KB 에 없을 때 후보를 모을 짧은 검색어 — '생산직' → 생산, 제조 */
 export function jobSearchWords(job: string): string[] {
-  const short = job.replace(/\s+/g, '').replace(/(종사자|근로자|직원|사원|직|원|업|자)$/, '')
+  const words = job.split(' ')
+  // '식품 생산직'처럼 여러 말이면 앞말로 먼저 찾는다 — KB 직업은 만드는 물건별로 나뉜다.
+  if (words.length > 1) return [...new Set(words.flatMap((w) => [w.replace(/직$/, ''), ...jobSearchWords(w)]))].filter((w) => w.length >= 2).slice(0, 4)
+  const short = job.replace(/(종사자|근로자|직원|사원|직|원|업|자)$/, '')
   const near: Record<string, string[]> = { 생산: ['제조'], 사무: ['사무직'], 주부: ['전업주부'], 자영: ['상점'], 회사: ['사무직'] }
   return [...new Set([short, ...(near[short] ?? [])])].filter((w) => w.length >= 2 && w !== job)
 }
@@ -575,6 +531,16 @@ export async function fillKbJob(args: {
           await press(button.locator)
           await sleep(1500)
           rows = await readJobRows(popup, 6000)
+          // 표는 보이는 줄만 그려진다 — 아래로 내려 가며 끝까지 본다.
+          for (let turn = 0; turn < 12 && rows.length && !matched().length; turn += 1) {
+            collect()
+            const before = rows.map((r) => r.cells.join('|')).join('\n')
+            await rows[rows.length - 1].frame.locator(`[data-sj-row="${rows[rows.length - 1].ref}"]`).hover({ timeout: 1500 }).catch(() => undefined)
+            await popup.mouse.wheel(0, 160)
+            await sleep(400)
+            rows = await readJobRows(popup, 2000)
+            if (rows.map((r) => r.cells.join('|')).join('\n') === before) break
+          }
           if (matched().length) break
         }
       }

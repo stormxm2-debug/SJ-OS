@@ -97,7 +97,7 @@ const CANDIDATES = 'KB 직업 후보:'
 /** 워커가 메모에 남기는 후보 목록 — SJ 웹이 단추로 보여 준다. */
 export function kbJobCandidatesText(names: readonly string[]): string {
   const list = [...new Set(names.map((n) => n.replace(/[|[\]]/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean))]
-  return list.length ? `${CANDIDATES} [${list.slice(0, 12).join(' | ')}]` : ''
+  return list.length ? `${CANDIDATES} [${list.slice(0, 40).join(' | ')}]` : ''
 }
 export function parseKbJobCandidates(note: string | null | undefined): string[] {
   const m = /KB 직업 후보: \[([^\]]+)\]/.exec(String(note ?? ''))
