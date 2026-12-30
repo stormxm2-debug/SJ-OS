@@ -1196,7 +1196,9 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       const common = {
         page,
         frames: () => candidateFrames(page, flow.fillCustomer.frameUrlIncludes),
-        settle: () => settle(page, net)
+        settle: () => settle(page, net),
+        clear: () => clearNotices('주소를 고른 뒤 안내창이 떴습니다.'),
+        hide: hidePrivate
       }
       // 한 곳에서 막혀도 나머지까지 해 보고 한꺼번에 알린다. 하나라도 막히면 저장하지 않는다.
       const stops: string[] = []
@@ -1208,7 +1210,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           const why = e instanceof KbFormStopError ? e.screenReason : `${what} 단계 오류: ${briefScreenError(e instanceof Error ? e.message : String(e))}`
           logger.warn(`${insurerName} ${what} — ${hidePrivate(why)}`)
           stops.push(why)
-          reports.push(`# ${what}\n${await describeScreen(candidateFrames(page), streetName)}${e instanceof KbFormStopError && e.screenReport ? `\n## 직업 창\n${e.screenReport}` : ''}`)
+          reports.push(`# ${what}\n${await describeScreen(candidateFrames(page), { street: streetName, hide: hidePrivate, main: reports.length === 0 })}${e instanceof KbFormStopError && e.screenReport ? `\n## 직업 창\n${e.screenReport}` : ''}`)
         }
       }
       await attempt('주소', () => fillKbAddress({ ...common, address: customer.address }))
@@ -1248,7 +1250,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     if (e instanceof Error && help) {
       const reason = (e as KbSubmitUnconfirmedError).screenReason || help.lastReason || (e instanceof KbSubmitUnconfirmedError ? '' : hidePrivate(briefScreenError(e.message)))
       const full = [reason, help.trail && `본 안내창: ${help.trail}`].filter(Boolean).join(' · ')
-      const screenReport = (e as KbFormStopError).screenReport || (openContext && !(e instanceof KbConsentPendingError) ? await describeScreen(openContext.pages().flatMap((p) => p.frames()), streetName).catch(() => '') : '')
+      const screenReport = (e as KbFormStopError).screenReport || (openContext && !(e instanceof KbConsentPendingError) ? await describeScreen(openContext.pages().flatMap((p) => p.frames()), { street: streetName, hide: hidePrivate }).catch(() => '') : '')
       Object.assign(e, { ...(full ? { screenReason: full } : {}), ...(screenReport ? { screenReport } : {}) })
     }
     throw e
