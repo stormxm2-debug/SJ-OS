@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { autoUpdater } from 'electron-updater'
 import { runCoding } from './coding/engine'
 import { CompanyStartupService } from './companyStartupService'
+import { dialUrl } from './dialUrl'
 import { openApprovedExternal } from './externalLinks'
 import { openInBrowser } from './openInBrowser'
 import { getAiProxyStatus } from './aiProxyStatus'
@@ -269,7 +270,9 @@ function createWindow(): void {
     if (devUrl && url.startsWith(devUrl)) return
     if (url.startsWith('file://')) return
     event.preventDefault()
-    if (isSafeExternalUrl(url)) void shell.openExternal(url)
+    // 전화번호(tel:)는 번호 모양일 때만 이 PC 의 전화 프로그램으로 넘긴다. 연결된 프로그램이 없으면 조용히 끝난다.
+    const target = isSafeExternalUrl(url) ? url : dialUrl(url)
+    if (target) void shell.openExternal(target).catch(() => undefined)
   })
 
   // SECURITY: never attach a webview (none are used; this blocks injected ones).
