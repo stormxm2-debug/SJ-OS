@@ -738,7 +738,8 @@ test('되돌릴 수 없는 오류(사람 확인 취소 등)는 자동 재시도�
   assert.equal(fake.launches.length, 1)
   assert.equal(calls.markRegistrationDone.length, 0)
   assert.equal(calls.markRegistrationNote.length, 1)
-  assert.equal(calls.markRegistrationNote[0].note, '[KB자동화] 자동 승인 대기 종료 — [KB 승인됨 · 고객등록 진행]으로 수동 재시도 가능 (확인번호 0)')
+  // 왜 멈췄는지까지 메모에 남아야 PC 앞에 가지 않고도 고칠 수 있다.
+  assert.match(calls.markRegistrationNote[0].note, /^\[KB자동화\] 자동 승인 대기 종료 — \[KB 승인됨 · 고객등록 진행\]으로 수동 재시도 가능 \(확인번호 0\) · 화면 확인: .*최종 등록\/제출 버튼을 찾지 못했습니다/)
   assert.match(ctx.logger.lines.join('\n'), /자동 고객등록 중단 — .*최종 등록\/제출 버튼을 찾지 못했습니다/)
 
   // 다음 주기에도 다시 시도하지 않는다

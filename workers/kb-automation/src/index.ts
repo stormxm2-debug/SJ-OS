@@ -790,6 +790,9 @@ async function processRegistration(
     }
     logger.error(`[${insurer.name}] 처리 실패: ${msg}`)
     const screenReason = String((e as { screenReason?: unknown } | null)?.screenReason ?? '')
+    // 막힌 화면의 모양을 서버에 남긴다 — 고객 정보는 들어 있지 않다(screenReport.ts).
+    const screenReport = String((e as { screenReport?: unknown } | null)?.screenReport ?? '')
+    if (screenReport && !cfg.dryRun) await sj.saveScreenReport(screenReport).catch(() => undefined)
     if (!cfg.dryRun && !autoRegister) {
       await sj
         .markRegistrationNote(

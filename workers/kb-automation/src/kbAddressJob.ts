@@ -1,4 +1,5 @@
 import type { Dialog, Frame, Locator, Page } from 'playwright'
+import { describeScreen } from './screenReport'
 import { hasSameRoad, isSameSearchAddress, kbJobCandidatesText, normalizeJob, sameJobName, splitSearchAddress, type SearchAddress } from '../../../src/shared/insurance/kbRegisterInfo'
 
 /**
@@ -13,7 +14,11 @@ const JOB_INPUT = `input${POPUP}[id$="_iptOcptCd"]`
 
 /** 앱 메모에 남길 이유를 담은 오류 — 저장 전에 멈춘 것이라 중복 등록 걱정이 없다. */
 export class KbFormStopError extends Error {
-  constructor(public readonly screenReason: string) {
+  constructor(
+    public readonly screenReason: string,
+    /** 막힌 순간의 화면 모양(개인정보 없음) */
+    public screenReport = ''
+  ) {
     super(`KB손해보험 ${screenReason} — [저장]을 누르지 않았습니다.`)
     this.name = 'KbFormStopError'
   }
@@ -28,6 +33,18 @@ async function until<T>(timeoutMs: number, read: () => Promise<T | null>): Promi
     if (got !== null) return got
     if (Date.now() >= deadline) return null
     await sleep(300)
+  }
+}
+
+/**
+ * 누르기 — 무언가에 가려 안 눌리면 그 자리의 요소에 직접 눌림을 보낸다. 눌렸는지는 부르는 쪽에서 결과로 확인한다.
+ * 화면이 바뀌어 요소가 사라진 것은 눌린 것으로 본다.
+ */
+async function press(target: Locator): Promise<void> {
+  try {
+    await target.click({ timeout: 2500 })
+  } catch {
+    await target.dispatchEvent('click', undefined, { timeout: 1500 }).catch(() => undefined)
   }
 }
 
@@ -48,6 +65,8 @@ interface AddressArea {
   zip: string
   /** 비어 있는 상세주소 칸 id */
   details: string[]
+  /** 이미 글이 든(고칠 수 있는) 상세주소 칸 */
+  written: { id: string; value: string }[]
   /** 보이는 칸의 이름(값은 넣지 않는다) */
   fields: string
 }
@@ -60,9 +79,11 @@ function readArea(search: Locator): Promise<AddressArea> {
     const inputs = Array.from(box.querySelectorAll('input')).filter((x) => x !== el && shown(x) && !/^(hidden|checkbox|radio|button)$/.test(x.type))
     const text = [(box as HTMLElement).innerText ?? '', ...inputs.map((i) => i.value)].join(' ')
     const label = (i: HTMLInputElement): string => `${i.id} ${i.placeholder} ${i.title} ${i.getAttribute('aria-label') ?? ''}`
+    const detail = inputs.filter((i) => !i.readOnly && !i.disabled && i.id && /상세|나머지|dtl|dtadr|detail/i.test(label(i)))
     return {
       zip: /(?<!\d)\d{5}(?!\d)/.exec(text)?.[0] ?? '',
-      details: inputs.filter((i) => !i.value && !i.readOnly && !i.disabled && i.id && /상세|나머지|dtl|dtadr|detail/i.test(label(i))).map((i) => i.id),
+details: detail.filter((i) => !i.value).map((i) => i.id),
+      written: detail.filter((i) => i.value).map((i) => ({ id: i.id, value: i.value })),
       fields: inputs.map((i) => `${(i.id.split('_wfmUrl_').pop() ?? '').slice(-28)}${i.placeholder ? `(${i.placeholder.slice(0, 12)})` : ''}${i.value ? '' : '=빈칸'}`).slice(0, 6).join(', ')
     }
   })
@@ -80,6 +101,26 @@ function markRows(frame: Frame): Promise<{ ref: number; text: string }[]> {
       return { ref: i + 1, text: (r as HTMLElement).innerText }
     })
   })
+}
+
+/** 검색 뒤 새로 나타난 [확인]·[선택]·[적용] 단추 — 하나로 분명할 때만. */
+async function freshConfirm(frames: Frame[]): Promise<Locator | null> {
+  const found: Locator[] = []
+  for (const frame of frames) {
+    const n = await frame
+      .evaluate(() => {
+        const seen = (window as unknown as { __sjSeen?: Map<Element, string> }).__sjSeen
+        document.querySelectorAll('[data-sj-ok]').forEach((e) => e.removeAttribute('data-sj-ok'))
+        const list = Array.from(document.querySelectorAll('button, a, input[type="button"]')).filter(
+          (e) => seen && !seen.has(e) && e.getClientRects().length > 0 && /^(확인|선택|적용)$/.test(((e as HTMLInputElement).value || (e as HTMLElement).innerText || '').trim())
+        )
+        list.forEach((e, i) => e.setAttribute('data-sj-ok', String(i)))
+        return list.length
+      })
+      .catch(() => 0)
+    for (let i = 0; i < n; i += 1) found.push(frame.locator(`[data-sj-ok="${i}"]`))
+  }
+  return found.length === 1 ? found[0] : null
 }
 
 interface AddressScan {
@@ -228,7 +269,7 @@ export async function fillKbAddress(args: { page: Page; address: string | null |
     // 시·군부터 넣어 보고, 목록에 그 길이 안 나오면 길 이름과 번호만으로 한 번 더 찾는다.
     for (const query of [...new Set([want.query, want.road])]) {
       for (const frame of everyFrame()) await rememberScreen(frame).catch(() => undefined)
-      await box.click({ timeout: 5000 })
+      await press(box)
       await box.fill('')
       // 한 글자씩 넣어야 알아듣는 칸이 있다.
       await box.pressSequentially(query, { delay: 30 })
@@ -238,7 +279,7 @@ export async function fillKbAddress(args: { page: Page; address: string | null |
       if (hits || seen.street) break
       const button = await searchButton(box)
       if (button) {
-        await button.click({ timeout: 5000 })
+        await press(button)
         await args.settle()
         hits = await look(6000)
         if (hits || seen.street) break
@@ -257,17 +298,44 @@ export async function fillKbAddress(args: { page: Page; address: string | null |
     throw new KbFormStopError(parts.join('. '))
   }
   if (hits.length > 1) throw new KbFormStopError(`주소 후보가 ${hits.length}개라 고르지 않았습니다. 직접 골라 주세요`)
-  // 줄 전체보다 주소 글자를 누른다 — 줄 가운데가 빈 곳일 수 있다.
+  // 줄 전체보다 주소 글자를 먼저 누른다 — 줄 가운데가 빈 곳일 수 있다. 들어갔는지 보고, 안 됐으면 다음 방법으로 누른다.
   const words = hits[0].getByText(want.road.split(' ').slice(-1)[0]).first()
-  await ((await words.count()) ? words : hits[0]).click({ timeout: 5000 })
-  await args.settle()
-
-  const after = await until(5000, async () => {
-    const area = await readArea(box)
-    return area.zip ? area : null
-  })
+  const picked = async (ms: number): Promise<AddressArea | null> => {
+    await args.settle()
+    return until(ms, async () => {
+      const area = await readArea(box)
+      return area.zip ? area : null
+    })
+  }
+  let after: AddressArea | null = null
+  const ways: (() => Promise<void>)[] = [
+    async () => press((await words.count()) ? words : hits[0]),
+    async () => press(hits[0]),
+    async () => press(hits[0].locator('a, button, input[type="radio"], input[type="checkbox"]').first()),
+    async () => (await words.count() ? words : hits[0]).dblclick({ timeout: 2500 })
+  ]
+  for (const way of ways) {
+    if (!(await hits[0].isVisible().catch(() => false))) break
+    await way().catch(() => undefined)
+    after = await picked(2000)
+    if (after) break
+    // 고른 뒤 [확인]·[선택]을 눌러야 들어가는 목록 — 새로 나타난 단추가 하나일 때만.
+    const ok = await freshConfirm(context.pages().flatMap((p) => p.frames()))
+    if (ok) {
+      await press(ok)
+      after = await picked(2000)
+      if (after) break
+    }
+  }
+  after ??= await picked(2000)
   if (!after) throw new KbFormStopError(`주소를 골랐지만 화면에 들어가지 않았습니다. 주소 칸: ${(await readArea(box).catch(() => null))?.fields || '없음'}`)
   if (want.detail) {
+    // 고른 주소가 상세 칸에 이미 들어오는 화면이면 그 뒤에 동·호수를 붙인다.
+    if (after.details.length === 0 && after.written.length === 1 && (after.written[0].value.includes('(') || hasSameRoad(after.written[0].value, want))) {
+      const { id, value } = after.written[0]
+      if (!value.replace(/\s+/g, '').includes(want.detail.replace(/\s+/g, ''))) await search.frame.locator(`[id="${id}"]`).fill(`${value.trim()} ${want.detail}`)
+      return 'filled'
+    }
     if (after.details.length !== 1) throw new KbFormStopError(`동·호수를 넣을 칸을 정하지 못했습니다. 주소 칸: ${after.fields || '없음'}`)
     const detail = search.frame.locator(`[id="${after.details[0]}"]`)
     await detail.fill(want.detail)
@@ -313,6 +381,7 @@ export async function fillKbJob(args: {
   const want = saved || job
 
   const candidates: string[] = []
+  let popupShape = ''
   for (const term of saved && !sameJobName(saved, job) ? [saved, job] : [job]) {
     const opened = args.page.context().waitForEvent('page', { timeout: 10_000 }).catch(() => null)
     await input.fill('')
@@ -330,12 +399,10 @@ export async function fillKbJob(args: {
       if (same.length === 1) {
         const cell = same[0].frame.locator(`[data-sj-row="${same[0].ref}"] td`)
         const at = await cell.evaluateAll((els, w) => els.findIndex((e) => ((e as HTMLElement).innerText ?? '').replace(/\s+/g, '') === w), want.replace(/\s+/g, ''))
-        await cell.nth(Math.max(at, 0)).click({ timeout: 5000 })
+        await press(cell.nth(Math.max(at, 0)))
         const ok = await until(3000, () => visibleIn(popup.frames(), 'button:text-is("확인"), a:text-is("확인"), input[type="button"][value="확인"]'))
         if (!popup.isClosed() && !ok) throw new KbFormStopError('직업 창에서 [확인] 단추를 찾지 못했습니다')
-        await ok?.locator.click({ timeout: 5000 }).catch((e) => {
-          if (!popup.isClosed()) throw e
-        })
+        if (ok) await press(ok.locator)
         await until(8000, async () => (popup.isClosed() ? true : null))
         if (!popup.isClosed()) throw new KbFormStopError('직업을 골랐지만 직업 창이 닫히지 않았습니다')
         await args.settle()
@@ -349,10 +416,15 @@ export async function fillKbJob(args: {
         const name = r.cells.filter((c) => /[가-힣]{2,}/.test(c)).sort((a, b) => a.length - b.length)[0]
         if (name && name.length <= 30) candidates.push(name)
       }
+      popupShape = await describeScreen(popup.frames()).catch(() => '')
+    } catch (e) {
+      const shape = popup.isClosed() ? '' : await describeScreen(popup.frames()).catch(() => '')
+      if (e instanceof KbFormStopError) e.screenReport = shape
+      throw e
     } finally {
       if (!popup.isClosed()) await popup.close().catch(() => undefined)
     }
   }
   const list = kbJobCandidatesText(candidates)
-  throw new KbFormStopError(`직업 '${job}'과(와) 똑같은 KB 직업이 없습니다. SJ에서 KB 직업 이름을 골라 주세요${list ? `. ${list}` : ''}`)
+  throw new KbFormStopError(`직업 '${job}'과(와) 똑같은 KB 직업이 없습니다. SJ에서 KB 직업 이름을 골라 주세요${list ? `. ${list}` : ''}`, popupShape)
 }
