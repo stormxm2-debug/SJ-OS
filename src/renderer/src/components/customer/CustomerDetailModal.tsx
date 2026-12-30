@@ -35,6 +35,7 @@ import MeetingRecordSheet from '@renderer/components/schedule/MeetingRecordSheet
 import { listScheduleEvents } from '@renderer/services/commercial/scheduleService'
 import type { ScheduleWithCustomer } from '@renderer/services/commercial/supabaseScheduleAdapter'
 import { customerTimeline, nextMeetingType } from '@renderer/services/meeting/meetingRecord'
+import { PhoneLink } from '../ui/PhoneLink'
 
 type DetailTab = 'info' | 'consult' | 'policy' | 'health'
 
@@ -162,7 +163,7 @@ export default function CustomerDetailModal({
           <div className="min-w-0">
             <div className="truncate text-[20px] font-extrabold text-[#0e1e3a]">{customer.name}</div>
             <div className="mt-1 break-keep text-[15px] text-[#334155]">
-              <span className="whitespace-nowrap">{customer.phone || '전화 없음'}</span>
+              {customer.phone ? <PhoneLink phone={customer.phone} className="whitespace-nowrap" /> : <span className="whitespace-nowrap">전화 없음</span>}
               {rrn ? (
                 <span className="ml-1.5 whitespace-nowrap">
                   · 만 {rrn.age}세 · {rrn.gender}

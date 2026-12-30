@@ -20,6 +20,7 @@ import { getHubCustomer, setHubCustomer, subscribeHubCustomer } from '@renderer/
 import InsuranceHubBar from '@renderer/components/insurance-hub/InsuranceHubBar'
 import { copyText } from '@renderer/services/share/clipboard'
 import type { CustomerRecord } from '@shared/commercial/models'
+import { PhoneLink } from '../components/ui/PhoneLink'
 
 /**
  * AI 사전심사 (언더라이팅) — 청약 전에 "이 고객, 가입 되나?"를 미리 예측.
@@ -425,7 +426,7 @@ export default function PreUnderwritingPage(): JSX.Element {
                   </span>
                   <div>
                     <div className="text-[14.5px] font-bold text-slate-100">{customer.name}</div>
-                    <div className="text-[12.5px] text-slate-500">{customer.phone ?? ''}</div>
+                    <div className="text-[12.5px] text-slate-500"><PhoneLink phone={customer.phone} /></div>
                   </div>
                 </div>
                 <button type="button" onClick={() => setHubCustomer(null)} className="rounded p-1 text-slate-400 hover:text-rose-600" aria-label="고객 해제">

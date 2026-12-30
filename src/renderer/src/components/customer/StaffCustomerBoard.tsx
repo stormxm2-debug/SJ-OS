@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
+import { PhoneLink } from '../ui/PhoneLink'
 
 /**
  * Staff Customer Board — a bright, staff-facing overview prepended to the
@@ -221,7 +222,7 @@ export default function StaffCustomerBoard(): JSX.Element {
                   </span>
                   <div>
                     <div className="text-sm font-bold text-slate-100">{selected.name}</div>
-                    <div className="text-xs text-slate-500">{selected.phone} · {selected.owner}</div>
+                    <div className="text-xs text-slate-500"><PhoneLink phone={selected.phone} /> · {selected.owner}</div>
                   </div>
                   <span className={['ml-auto rounded-full border px-2 py-0.5 text-[11px] font-medium', STATUS_TONE[selected.status]].join(' ')}>{selected.status}</span>
                 </div>

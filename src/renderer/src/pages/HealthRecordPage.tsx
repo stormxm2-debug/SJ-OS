@@ -48,6 +48,7 @@ import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { buildDisclosureReport } from '@renderer/services/health-record/disclosureCheck'
 import HealthClassClassifierCard from '@renderer/components/customer/HealthClassClassifierCard'
 import DesignManagerBoard from '@renderer/components/health-record/DesignManagerBoard'
+import { PhoneLink } from '../components/ui/PhoneLink'
 
 /**
  * 고객 건강기록 조회 — CODEF 간편인증. 상품(건강보험공단/심평원)별로 입력·요청변수가 달라
@@ -928,7 +929,7 @@ export default function HealthRecordPage(): JSX.Element {
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5">
               <div className="min-w-0">
                 <div className="truncate text-[14px] font-bold text-[#0f172a]">{name || '이름 없음'}</div>
-                <div className="text-[14.5px] text-[#475569]">{phone ? formatPhone(phone) : '휴대폰 번호 없음'}</div>
+                <div className="text-[14.5px] text-[#475569]">{phone ? <PhoneLink phone={phone}>{formatPhone(phone)}</PhoneLink> : '휴대폰 번호 없음'}</div>
               </div>
               <button type="button" onClick={() => setEditContact(true)}
                 className="min-h-[36px] rounded-lg border border-[#cbd5e1] bg-white px-3 text-[13.5px] font-bold text-[#334155]">수정</button>

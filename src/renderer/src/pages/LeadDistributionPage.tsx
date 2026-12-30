@@ -125,6 +125,7 @@ import { buildSummary, type LeadSummary } from '@renderer/services/commercial/le
 import { copySummaryPng, downloadSummaryPng } from '@renderer/services/commercial/leadSummaryImage'
 import { affinityTop, analyzeLeads, customerAffinity, equalCounts, markDuplicates, planByCounts, planByRegion, toCount, type RegionLevel } from '@renderer/services/commercial/leadPlan'
 import FileDropZone from '@renderer/components/ui/FileDropZone'
+import { PhoneLink } from '../components/ui/PhoneLink'
 
 const RT_TABLES = ['leads', 'lead_db_types', 'lead_vendors', 'lead_transfers']
 
@@ -1222,7 +1223,7 @@ export default function LeadDistributionPage(): JSX.Element {
                           {item.row.name}
                           {item.dup ? <span title={item.dupReason} className="ml-1 rounded bg-[#ffe4e6] px-1.5 text-[13px] font-bold text-[#be123c]">동일인 추정{item.dupReason ? ` · ${item.dupReason}` : ''}</span> : null}
                         </td>
-                        <td className="px-2 py-1.5 text-[#334155]">{item.row.phone ?? ''}</td>
+                        <td className="px-2 py-1.5 text-[#334155]"><PhoneLink phone={item.row.phone} /></td>
                         <td className="max-w-[280px] truncate px-2 py-1.5 text-[#64748b]">{item.row.memo ?? ''}</td>
                         <td className="max-w-[180px] truncate px-2 py-1.5 text-[#64748b]" title={item.row.origin ?? ''}>{item.row.origin ?? ''}</td>
                       </tr>

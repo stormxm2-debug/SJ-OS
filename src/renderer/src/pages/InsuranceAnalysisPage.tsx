@@ -47,6 +47,7 @@ import { setPlanRequestPrefill } from '@renderer/services/commercial/planRequest
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { COVERAGE_GROUPS, amountPresetsFor, type CoverageItem } from '@renderer/services/commercial/planRequestService'
 import type { CustomerRecord } from '@shared/commercial/models'
+import { PhoneLink } from '../components/ui/PhoneLink'
 
 /**
  * AI 보장분석 — 증권 업로드 → Claude가 담보를 읽어 카테고리별 보장현황·공백·
@@ -347,7 +348,7 @@ export default function InsuranceAnalysisPage(): JSX.Element {
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1d6fe2] text-[12px] font-bold text-white">{customer.name.slice(0, 1)}</span>
                   <div>
                     <div className="text-[13px] font-bold text-slate-100">{customer.name}</div>
-                    <div className="text-[11px] text-slate-500">{customer.phone ?? ''}</div>
+                    <div className="text-[11px] text-slate-500"><PhoneLink phone={customer.phone} /></div>
                   </div>
                 </div>
                 <button type="button" onClick={() => setHubCustomer(null)} className="rounded p-1 text-slate-400 hover:text-rose-600" aria-label="고객 해제">
