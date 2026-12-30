@@ -403,6 +403,9 @@ async function processRegistration(
           `(새로 만들려면 SJ 앱에서 [서명 지우고 다시 받기])`
       )
     }
+    // 관리자가 SJ 에 골라 둔 KB 직업 이름 — 못 읽어도 SJ 직업 그대로 찾아본다.
+    const kbJobName =
+      insurer.key === 'kb손해' && reg.customer?.job ? await sj.readKbJobName?.(reg.customer.job).catch(() => '') : ''
     const runSession = (): Promise<KbSessionResult> => runRegistrationSession({
       insurer,
       flow,
@@ -418,7 +421,9 @@ async function processRegistration(
         phone: reg.customer?.phone,
         address: reg.customer?.address,
         email: reg.customer?.email,
-        birthDate: reg.customer?.birthDate
+        birthDate: reg.customer?.birthDate,
+        job: reg.customer?.job,
+        insurerJob: kbJobName
       },
       logger,
       otpProvider: async (sinceIso: string) => {

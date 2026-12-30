@@ -12,6 +12,7 @@ import {
   type KbCustomerSource,
   type KbFieldKey
 } from './customerValues'
+import { fillKbAddress, fillKbJob } from './kbAddressJob'
 import {
   dryRunOnlyMessage,
   isLiveRunBlocked,
@@ -52,6 +53,9 @@ import { startOzAutoSave } from './ozAutoSave'
 
 export interface KbRunCustomer extends KbCustomerSource {
   name: string
+  job?: string | null
+  /** 관리자가 SJ 에 골라 둔 이 보험사의 직업 이름 */
+  insurerJob?: string | null
 }
 
 export interface KbSessionInput {
@@ -1140,8 +1144,8 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
     if (!registerOnlyRun) await collectConsentPdf()
 
     // 최종 제출 전 확인 — KB 동의 승인이 아직 전이면(승인 대기 문구·요소) 제출하지 않고 승인 대기로 끝낸다.
-    await checkPendingConsent()
-    if (!config.dryRun) {
+    const readyToSave = async (): Promise<void> => {
+      if (config.dryRun) return
       const situation = '고객정보를 넣은 뒤 [저장]을 누르기 전에 안내창이 떴습니다.'
       if (await clearNotices(situation)) {
         // 안내창을 닫으면서 칸이 비워졌으면 한 번만 다시 넣는다.
@@ -1176,6 +1180,21 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         throw new KbConsentPendingError(`KB 동의 승인 대기 — ${left.text.slice(0, 160)}`)
       }
       if (needsPerson) throw new Error(`${insurerName} 안내창 때문에 [저장]을 누르지 않았습니다 — ${screenHelp.lastReason}`)
+    }
+    await checkPendingConsent()
+    await readyToSave()
+    if (flow.fillCustomer.kbAddressJob) {
+      const common = {
+        page,
+        frames: () => candidateFrames(page, flow.fillCustomer.frameUrlIncludes),
+        settle: () => settle(page, net)
+      }
+      const did = (r: 'filled' | 'kept'): string => (r === 'filled' ? '넣었습니다' : '이미 있어 그대로 둡니다')
+      logger.info(`${insurerName} 주소 — ${did(await fillKbAddress({ ...common, address: customer.address }))}.`)
+      await readyToSave()
+      logger.info(`${insurerName} 직업 — ${did(await fillKbJob({ ...common, job: customer.job, insurerJob: customer.insurerJob }))}.`)
+      await readyToSave()
+      await checkPendingConsent()
     }
 
     // ── 6) submit (DRY_RUN 이면 절대 클릭하지 않음 · RegisterConfirm 이면 Enter 확인 뒤에만) ───

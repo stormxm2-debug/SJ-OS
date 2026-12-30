@@ -58,6 +58,8 @@ export interface KbFillCustomerStep extends KbStepBase {
   /** 칸을 채우기 전에 차례로 누를 요소(선택 — 예: 취득경로 목록 열기 → '소개'). */
   beforeClicks?: Selector[]
   fields: Partial<Record<KbFieldKey, Selector>>
+  /** true 면 KB손해보험 고객등록 창의 주소·직업을 목록에서 찾아 넣는다(코드가 정한다). */
+  kbAddressJob?: boolean
 }
 
 /**
@@ -319,7 +321,7 @@ function withKbRegisterFields(flow: RegistrationFlow): RegistrationFlow {
   }
   // 주민번호를 먼저 넣어야 고객 조회가 나머지 칸을 비우지 않는다.
   const { rrnFull, ...rest } = fields
-  return { ...flow, fillCustomer: { ...flow.fillCustomer, fields: { rrnFull, ...rest, ...added } } }
+  return { ...flow, fillCustomer: { ...flow.fillCustomer, fields: { rrnFull, ...rest, ...added }, kbAddressJob: flow.fillCustomer.kbAddressJob ?? true } }
 }
 
 export function parseRegistrationFlow(raw: unknown, flowPath = 'kb-flow.json'): RegistrationFlow {

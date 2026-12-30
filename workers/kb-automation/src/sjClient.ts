@@ -1,4 +1,5 @@
 import { normalizeInsurerName } from '../../../src/shared/insurance/insurerName'
+import { kbJobSettingKey, normalizeJob } from '../../../src/shared/insurance/kbRegisterInfo'
 import { otpMatchesInsurer } from '../../../src/shared/insurance/otpInsurerFilter'
 import {
   REGISTRATION_CONSENT_KB_TARGET,
@@ -76,6 +77,7 @@ export interface KbCustomerInfo {
   birthDate?: string
   address?: string
   email?: string
+  job?: string
   memo?: string
 }
 
@@ -195,6 +197,7 @@ export function mapKbRegistrationRow(r: Record<string, any>): KbRegistration {
           birthDate: cust.birth_date != null ? String(cust.birth_date) : undefined,
           address: cust.address != null ? String(cust.address) : undefined,
           email: cust.email != null ? String(cust.email) : undefined,
+          job: cust.job != null ? String(cust.job) : undefined,
           memo: cust.memo != null ? String(cust.memo) : undefined
         }
       : undefined
@@ -372,7 +375,7 @@ export interface MarkResult {
 
 // customers 테이블에는 email 컬럼이 없다(스키마 baseline.sql 확인) — 존재하는 컬럼만 select 한다.
 const REG_SELECT_COLS =
-  'id, staff_id, customer_id, insurers, status, requested_at, consent_faxed_at, register_requested_at, customer:customers(id, name, phone, rrn, birth_date, address, memo)'
+  'id, staff_id, customer_id, insurers, status, requested_at, consent_faxed_at, register_requested_at, customer:customers(id, name, phone, rrn, birth_date, address, job, memo)'
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 
@@ -529,6 +532,14 @@ export function createSjClient(deps: SjClientDeps) {
       const { data, error } = await (prev.value === null ? target.is('value', null) : target.eq('value', prev.value)).select('key')
       if (error) throw slotError(error)
       return Array.isArray(data) && data.length > 0
+    },
+
+    /** SJ 직업에 맞춰 관리자가 골라 둔 KB 직업 이름. 없거나 못 읽으면 빈 글자. */
+    async readKbJobName(job: string): Promise<string> {
+      if (!client || !normalizeJob(job)) return ''
+      const { data, error } = await client.from('app_settings').select('value').eq('key', kbJobSettingKey(job)).limit(1)
+      if (error) return ''
+      return normalizeJob((data as { value: string | null }[] | null)?.[0]?.value)
     },
 
     /** customer_registrations: status='requested' 전체 (보험사 필터 전) */
