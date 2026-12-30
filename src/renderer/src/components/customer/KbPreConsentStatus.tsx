@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import KbJobNameBox from '@renderer/components/customer/KbJobNameBox'
 import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog'
 import { loadPreConsentStatus, type PreConsentStatus } from '@renderer/services/commercial/registrationPreConsentService'
 import {
@@ -154,6 +155,9 @@ export default function KbPreConsentStatus({
                     ? '⚠ 고객등록 결과 확인 필요 — KB 화면에서 먼저 확인해 주세요. 등록돼 있으면 [완료]로 처리하고, 안 돼 있을 때만 다시 진행하세요.'
                     : '⚠ 고객등록 멈춤 — PC 워커가 자동 재시도를 멈췄습니다. KB 승인을 확인한 뒤 다시 진행하세요.'}
                 </span>
+              ) : null}
+              {allowPostFaxRegister && registerStop === 'stopped' && reg.customer?.job ? (
+                <KbJobNameBox job={reg.customer.job} note={reg.note} canEdit />
               ) : null}
               {allowPostFaxRegister && includesKb ? (
                 <button

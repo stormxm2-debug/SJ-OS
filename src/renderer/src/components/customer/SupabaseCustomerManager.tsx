@@ -52,6 +52,8 @@ import {
   signedUrlsFor,
   uploadCustomerFile
 } from '@renderer/services/commercial/customerFilesStorage'
+import KbJobNameBox from '@renderer/components/customer/KbJobNameBox'
+import { missingKbRegisterInfo, splitSearchAddress } from '@shared/insurance/kbRegisterInfo'
 import { createRegistration, REGISTRATION_INSURERS } from '@renderer/services/commercial/registrationService'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { Send, ShieldCheck, ShieldQuestion } from 'lucide-react'
@@ -231,6 +233,12 @@ export default function SupabaseCustomerManager(): JSX.Element {
   const [regOther, setRegOther] = useState('')
   const regNames = (): string[] => regPick.map((x) => (x === '기타' && regOther.trim() ? regOther.trim() : x))
   const [regBusy, setRegBusy] = useState(false)
+  const regHasKb = regPick.includes('KB손해보험')
+  // KB 는 주소와 직업이 있어야 등록된다 — 요청하기 전에 이 화면에서 바로 받는다.
+  const kbMissingText = (who: string, c: { address?: string; job?: string }): string[] => {
+    const missing = regHasKb ? missingKbRegisterInfo(c) : []
+    return missing.length ? [`${who}KB손해보험 등록에는 ${missing.join('·')}이(가) 필요합니다. 입력한 뒤 다시 눌러 주세요.`] : []
+  }
   // 방금 만든 요청 중 고객 서명을 받을 차례(가족도 각자 1건). 미성년은 본인 서명만으로 받지 않으므로 뺀다.
   // 슬롯이 등록된 손해보험사(KB·삼성·DB·현대·메리츠·한화·롯데·NH농협·흥국·하나·라이나) 전부를 넘겨
   // 그 요청에 포함된 손해보험사 전체가 서명 1개를 함께 쓴다.
@@ -398,8 +406,23 @@ export default function SupabaseCustomerManager(): JSX.Element {
 
   const submitRegistration = async (): Promise<void> => {
     if (!form.editingId || regPick.length === 0) return
+    const missing = kbMissingText('', form)
+    if (missing.length > 0) {
+      setRegMsg({ ok: false, text: missing[0] })
+      return
+    }
     setRegBusy(true)
     setRegMsg(undefined)
+    // 방금 적은 주소·직업이 아직 저장 전이면 먼저 저장한다 — 워커는 저장된 값을 읽는다.
+    const stored = customers.find((c) => c.id === form.editingId)
+    if (regHasKb && (!stored?.address?.trim() || !stored?.job?.trim())) {
+      const up = await updateCustomer(form.editingId, { address: form.address, job: form.job })
+      if (!up.ok) {
+        setRegBusy(false)
+        setRegMsg({ ok: false, text: up.error ?? '주소·직업을 저장하지 못했습니다.' })
+        return
+      }
+    }
     const res = await createRegistration(form.editingId, regNames())
     setRegBusy(false)
     if (res.ok) {
@@ -574,6 +597,15 @@ export default function SupabaseCustomerManager(): JSX.Element {
       if (!f.name.trim()) famErrors.push(`가족 ${i + 1}: 이름을 입력해주세요.`)
       if (f.rrn.trim() && !parseRrn(f.rrn)) famErrors.push(`가족 ${i + 1}: 주민번호를 확인해주세요.`)
     })
+    if (!form.editingId) {
+      const headAddress = form.joinHouseholdId
+        ? customers.find((c) => c.id === form.joinHouseholdId || (c.householdId === form.joinHouseholdId && c.relation === '본인'))?.address
+        : undefined
+      famErrors.push(...kbMissingText('', { address: form.address.trim() || headAddress, job: form.job }))
+      form.family.forEach((f, i) =>
+        famErrors.push(...kbMissingText(`가족 ${i + 1}: `, { address: f.address.trim() || form.address, job: f.job }))
+      )
+    }
     setFormErrors([...v.errors, ...famErrors])
     if (!v.ok || famErrors.length > 0) return
     setSaving(true)
@@ -1098,6 +1130,21 @@ export default function SupabaseCustomerManager(): JSX.Element {
                   placeholder="보험사 이름을 입력하세요 (예: ○○손해보험)"
                   className="mb-2 w-full rounded-xl border border-[#cbd5e1] bg-white px-3 py-2.5 text-[16px] text-[#0e1e3a] outline-none placeholder:text-[#64748b] focus:border-[#2272eb]"
                 />
+              ) : null}
+              {regHasKb ? (
+                <div className="mb-2 space-y-2">
+                  {kbMissingText('', form).map((t) => (
+                    <p key={t} className="rounded-lg bg-[#fef3c7] px-2.5 py-1.5 text-[13px] font-semibold text-[#92400e]">
+                      ⚠ {t}
+                    </p>
+                  ))}
+                  {form.address.trim() && !splitSearchAddress(form.address) ? (
+                    <p className="rounded-lg bg-[#fef3c7] px-2.5 py-1.5 text-[13px] font-semibold text-[#92400e]">
+                      ⚠ 주소에 번호가 없어 KB에서 찾지 못할 수 있습니다. 예: 서울 강남구 테헤란로 152, 101동 1001호
+                    </p>
+                  ) : null}
+                  <KbJobNameBox job={form.job} canEdit={elevated} />
+                </div>
               ) : null}
               {form.editingId ? null : (
                 <p className="mb-1 text-[13px] text-[#475569]">
