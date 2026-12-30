@@ -171,6 +171,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
 
   const [detail, setDetail] = useState<CustomerRecord | null>(null)
   const [showForm, setShowForm] = useState(false)
+  const [showDesignExtras, setShowDesignExtras] = useState(false)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [formErrors, setFormErrors] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
@@ -875,14 +876,6 @@ export default function SupabaseCustomerManager(): JSX.Element {
             </Field>
           </FormSection>
 
-          {/* 2-2) 설계 플랜 체크 — AI 설계매니저(PR 2 자동조회)가 읽는 정규화 플랜 코드 */}
-          <FormSection icon={ClipboardList} title="설계 플랜 체크 (원하는 플랜 1탭 선택)">
-            <DesignPlanCheckChips
-              value={form.requestedPlans}
-              onChange={(next) => setForm((f) => ({ ...f, requestedPlans: next }))}
-            />
-          </FormSection>
-
           {/* 3) 주소 */}
           <FormSection icon={MapPin} title="주소">
             <div>
@@ -957,6 +950,31 @@ export default function SupabaseCustomerManager(): JSX.Element {
             </Field>
           </FormSection>
 
+          {/* 고객 정보 외 설계·심사 참고(플랜 체크·인수 매칭·건강체/간편 분류)는 기본으로 접어 둔다 */}
+          <div className="mb-5">
+            <button
+              type="button"
+              onClick={() => setShowDesignExtras((v) => !v)}
+              aria-expanded={showDesignExtras}
+              className="flex w-full items-center justify-between rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 text-left text-[14px] font-semibold text-[#334155] hover:border-[#cbd5e1]"
+            >
+              <span>
+                설계·심사 참고 (선택)
+                {form.requestedPlans.length > 0 ? <span className="ml-1.5 text-[12.5px] font-medium text-[#2272eb]">플랜 {form.requestedPlans.length}개 선택됨</span> : null}
+              </span>
+              <span className="text-[12.5px] font-medium text-[#64748b]">{showDesignExtras ? '접기 ▲' : '펼치기 ▼'}</span>
+            </button>
+          </div>
+          {showDesignExtras ? (
+          <>
+          {/* 2-2) 설계 플랜 체크 — AI 설계매니저(PR 2 자동조회)가 읽는 정규화 플랜 코드 */}
+          <FormSection icon={ClipboardList} title="설계 플랜 체크 (원하는 플랜 1탭 선택)">
+            <DesignPlanCheckChips
+              value={form.requestedPlans}
+              onChange={(next) => setForm((f) => ({ ...f, requestedPlans: next }))}
+            />
+          </FormSection>
+
           {/* 병력 → 인수 가능 보험사 자동 매칭 (매칭 없으면 렌더링 안 함) */}
           <CustomerUnderwritingHint medicalHistory={form.medicalHistory} />
 
@@ -973,6 +991,8 @@ export default function SupabaseCustomerManager(): JSX.Element {
               testIdPrefix="customer"
             />
           </div>
+          </>
+          ) : null}
 
           {/* 첨부 — 클릭 선택 + 파일 드래그&드롭 */}
           <div className="mb-5">
