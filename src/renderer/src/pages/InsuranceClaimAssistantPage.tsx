@@ -1,3 +1,4 @@
+import ClaimPrecedentPanel from '@renderer/components/insurance-claim/ClaimPrecedentPanel'
 import { tierTotals } from '@renderer/services/insurance-claim/claimTiers'
 import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react'
@@ -937,6 +938,9 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 ) : null}
               </div>
             </details>
+
+            {/* 판례·분쟁조정 자료 승인 — 대표·관리자만 */}
+            {session.role === 'owner' || session.role === 'admin' ? <ClaimPrecedentPanel /> : null}
           </div>
         </>
       ) : null}
@@ -1260,6 +1264,28 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
               {terms.filter((t) => usedTermIds.includes(t.id)).map((t) => (
                 <span key={t.id} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-700">{t.insurer} · {t.productName}</span>
               ))}
+            </div>
+          ) : null}
+
+          {/* 이번 계산에 참고한 판례·분쟁조정 (대표 승인 자료) */}
+          {result.precedentsUsed && result.precedentsUsed.length > 0 ? (
+            <div className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a]">
+              <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-extrabold text-[#0e1e3a]">
+                <Scale className="h-4 w-4 text-[#1b64da]" /> 참고한 판례·분쟁조정 {result.precedentsUsed.length}건
+              </h3>
+              <ul className="space-y-1">
+                {result.precedentsUsed.map((p, i) => (
+                  <li key={i} className="text-[12.5px] leading-5 text-[#334155]">
+                    <span className="mr-1 rounded bg-[#e8f3ff] px-1.5 py-0.5 text-[11px] font-bold text-[#1b64da]">{p.issue || '쟁점'}</span>
+                    {p.sourceUrl ? (
+                      <a href={p.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#1957c2] underline underline-offset-2">{p.title}</a>
+                    ) : (
+                      <b>{p.title}</b>
+                    )}
+                    {p.caseNo ? <span className="ml-1 text-[#64748b]">({p.caseNo})</span> : null}
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : null}
 
