@@ -12,7 +12,7 @@ import {
   type KbCustomerSource,
   type KbFieldKey
 } from './customerValues'
-import { splitSearchAddress } from '../../../src/shared/insurance/kbRegisterInfo'
+import { splitBuildingAddress, splitSearchAddress } from '../../../src/shared/insurance/kbRegisterInfo'
 import { fillKbAddress, fillKbChoices, fillKbJob, press, KbFormStopError } from './kbAddressJob'
 import { describeScreen } from './screenReport'
 import {
@@ -650,10 +650,12 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
   context.on('requestfinished', (r) => void net.open.delete(r))
   context.on('requestfailed', (r) => void net.open.delete(r))
   let help: KbScreenHelp | null = null
-  const streetName = splitSearchAddress(input.customer.address)?.road.split(' ')[0] ?? ''
+  // 붙여 적은 주소도 가릴 수 있게 길 이름과 아파트 이름을 따로 뽑아 둔다.
+  const addressParts = splitSearchAddress(input.customer.address) ?? splitBuildingAddress(input.customer.address)
+  const streetName = addressParts?.road.split(' ')[0] ?? ''
   /** 메모에 남길 글에서 고객 이름·주소·긴 숫자를 지운다. */
   const hidePrivate = (s: string): string =>
-    [input.customer.name, ...String(input.customer.address ?? '').split(/[\s,()]+/)]
+    [input.customer.name, ...String(input.customer.address ?? '').split(/[\s,()]+/), streetName, addressParts?.building ?? '']
       .filter((w) => w && w.length > 1)
       .reduce((t, w) => t.split(w).join('○'), s)
       .replace(/\d{4,}/g, '#')
@@ -683,7 +685,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       frames: () => candidateFrames(page),
       helper: input.screenHelper,
       insurerName,
-      privateWords: [customer.name, customer.address ?? '', ...String(customer.address ?? '').split(/[\s,()]+/)],
+      privateWords: [customer.name, customer.address ?? '', ...String(customer.address ?? '').split(/[\s,()]+/), streetName, addressParts?.building ?? ''],
       say: (level, message) => logger[level](`${insurerName} ${message}`)
     })
     help = screenHelp

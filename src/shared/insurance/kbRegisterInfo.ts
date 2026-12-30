@@ -16,6 +16,26 @@ export interface SearchAddress {
   sido: string[]
   /** 번호 뒤의 동·호수 */
   detail: string
+  /** 아파트·빌라 이름 — 길 이름으로 못 찾거나 지역이 안 적혀 있을 때 이 이름으로 찾는다. 없으면 '' */
+  building: string
+}
+
+const BUILDING = '아파트|맨션|빌라|오피스텔|연립|빌리지|타운|캐슬|주택'
+
+/** 붙여 적거나 '번길'의 '길'을 빠뜨린 주소를 띄어 쓴 모양으로 고친다. 뜻이 하나로 분명한 것만 고친다. */
+function tidyAddress(address: string | null | undefined): string {
+  return String(address ?? '')
+    .replace(/^\s*[([]?\d{5}[)\]]?\s+/, '')
+    .replace(/((?:로|길)\s?\d+)번(?:길)?\s*(?=\d)/, '$1번길 ')
+    .replace(new RegExp(`((?:로|길)\\s*\\d+(?:-\\d+)?)(?!번길|번지|길)(?=[가-힣]{2,}?(?:${BUILDING}))`), '$1 ')
+    .replace(new RegExp(`(${BUILDING})(?=\\d+\\s*동)`), '$1 ')
+    .replace(/(\d동)(?=\d+호)/, '$1 ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function buildingOf(text: string): string {
+  return new RegExp(`(?:^|[\\s,(])([가-힣A-Za-z0-9]*[가-힣A-Za-z]{2,}(?:${BUILDING}))(?=$|[\\s,)])`).exec(text)?.[1] ?? ''
 }
 
 /**
@@ -42,10 +62,7 @@ const SIDO: { re: RegExp; short: string; names: string[] }[] = [
 
 /** 주소를 검색용으로 나눈다. 번호가 없어 검색할 수 없으면 null. */
 export function splitSearchAddress(address: string | null | undefined): SearchAddress | null {
-  const raw = String(address ?? '')
-    .replace(/^\s*[([]?\d{5}[)\]]?\s+/, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const raw = tidyAddress(address)
   // '중앙로 12번길 3' 처럼 길 이름에 번호가 들어간 주소까지 한 덩어리로 본다.
   const m =
     /^(.*?)([가-힣A-Za-z0-9·]*(?:로|길)(?:\s?\d+(?:번)?[가-힣]?길)?)\s*((?:지하\s*)?\d+(?:-\d+)?)(?![\d번가-힣])(.*)$/.exec(raw) ??
@@ -63,8 +80,57 @@ export function splitSearchAddress(address: string | null | undefined): SearchAd
     road,
     areas: rest.filter(isArea),
     sido: top?.names ?? [],
-    detail: m[4].replace(/\([^)]*\)/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '').replace(/\s+/g, ' ')
+    detail: m[4].replace(/\([^)]*\)/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '').replace(/\s+/g, ' '),
+    building: buildingOf(m[4])
   }
+}
+
+/** 도로명과 번호 없이 아파트 이름만 적힌 주소 — 이름으로 찾을 수 있게 나눈다. 이름도 없으면 null. */
+export function splitBuildingAddress(address: string | null | undefined): SearchAddress | null {
+  const raw = tidyAddress(address)
+  const building = buildingOf(raw)
+  if (!building) return null
+  const at = raw.indexOf(building)
+  const words = raw.slice(0, at).split(/[\s,(]+/).filter(Boolean)
+  const top = words.length > 0 ? SIDO.find((s) => s.re.test(words[0])) : undefined
+  return {
+    query: '',
+    road: '',
+    areas: (top ? words.slice(1) : words).filter((w) => /^[가-힣]+(시|군|구)$/.test(w)),
+    sido: top?.names ?? [],
+    detail: raw.slice(at).replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim(),
+    building
+  }
+}
+
+/** '햇살아파트' → '햇살'. KB 에는 '아파트'를 빼고 적힌 곳이 있다. 남는 말이 한 글자면 이름을 그대로 쓴다. */
+export function buildingCore(building: string): string {
+  const core = building.replace(/(아파트|오피스텔|연립|주택)$/, '')
+  return core.length >= 2 ? core : building
+}
+
+const inSameArea = (before: string, want: SearchAddress): boolean =>
+  want.areas.every((a) => before.includes(a)) && (want.sido.length === 0 || want.sido.some((n) => before.includes(n)))
+
+/**
+ * 아파트 이름으로 찾은 글이 이 주소인지 — 이름과 지역이 맞고, 고객이 적은 길 이름이나 번호 중 하나는 같아야 한다.
+ * 이름만 같은 다른 동네 아파트를 고르지 않게 한다.
+ */
+export function isSameBuildingAddress(text: string, want: SearchAddress): boolean {
+  if (!want.building) return false
+  if (isSameSearchAddress(text, want)) return true
+  const t = squash(text)
+  if (!t.includes(squash(buildingCore(want.building))) || !inSameArea(t, want)) return false
+  if (!want.road) return true
+  const found = splitSearchAddress(text)
+  if (!found) return false
+  const parts = (a: SearchAddress): [string, string] => {
+    const m = /^(.*?)\s*((?:지하|산)?\s*[\d-]+)$/.exec(a.road)
+    return [squash(m?.[1] ?? a.road), squash(m?.[2] ?? '')]
+  }
+  const [street, number] = parts(want)
+  const [street2, number2] = parts(found)
+  return street === street2 || (number.length > 1 && number === number2 && street.slice(0, 2) === street2.slice(0, 2))
 }
 
 const squash = (s: string): string => s.replace(/\s+/g, '')
@@ -78,10 +144,11 @@ export function hasSameRoad(text: string, want: SearchAddress): boolean {
 export function isSameSearchAddress(text: string, want: SearchAddress): boolean {
   const t = squash(text)
   const road = squash(want.road)
+  if (!road) return false
   for (let at = t.indexOf(road); at >= 0; at = t.indexOf(road, at + 1)) {
     if (/^(?:\d|-\d)/.test(t.slice(at + road.length))) continue
     const before = t.slice(0, at)
-    if (want.areas.every((a) => before.includes(a)) && (want.sido.length === 0 || want.sido.some((n) => before.includes(n)))) return true
+    if (inSameArea(before, want)) return true
   }
   return false
 }
