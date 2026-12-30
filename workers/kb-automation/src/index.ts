@@ -1445,7 +1445,7 @@ async function main(): Promise<void> {
 
   const { lease, logger } = ctx
 
-  const updater = createSelfUpdater({ distDir: __dirname, say: (level, message) => logger[level](message) })
+  const updater = createSelfUpdater({ distDir: __dirname, say: (level, message) => logger[level](message), report: (message) => void ctx.sj.saveUpdateStatus?.(message).catch(() => undefined) })
   let updated = false
   let stopping = false
   let wake = (): void => undefined
@@ -1517,6 +1517,7 @@ async function main(): Promise<void> {
       return
     }
 
+    void updater.version().then((v) => ctx.sj.saveUpdateStatus?.(`켜짐 · 코드 ${v || '모름'}`)).catch(() => undefined)
     logger.info(`상주 모드(--watch) — ${Math.round(ctx.cfg.pollIntervalMs / 1000)}초마다 확인합니다. 멈추려면 Ctrl+C.`)
     while (!stopping) {
       if (await lease.myTurn()) {

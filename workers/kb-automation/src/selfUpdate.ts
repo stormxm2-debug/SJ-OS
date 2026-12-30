@@ -28,12 +28,16 @@ export function updateKind(files: readonly string[]): 'none' | 'auto' | 'manual'
 export interface SelfUpdater {
   /** 새 코드를 받아 빌드까지 끝났으면 true — 워커를 끝내야 한다 */
   check(): Promise<boolean>
+  /** 지금 코드의 짧은 번호 — 못 읽으면 빈 글자 */
+  version(): Promise<string>
 }
 
 export function createSelfUpdater(deps: {
   /** dist 가 있는 폴더 */
   distDir: string
   say: (level: 'info' | 'warn', message: string) => void
+  /** 결과를 서버에도 남긴다 — PC 를 보지 않고도 왜 안 받았는지 알 수 있게 */
+  report?: (message: string) => void
   run?: RunCommand
   now?: () => number
 }): SelfUpdater {
@@ -46,18 +50,21 @@ export function createSelfUpdater(deps: {
   let buildLeft = false
   const git = (args: string[], timeoutMs = 60_000): Promise<string> => run('git', args, repo, timeoutMs)
   const once = (key: string, message: string): void => {
-    if (told !== key) deps.say('warn', message)
+    if (told !== key) {
+      deps.say('warn', message)
+      deps.report?.(message)
+    }
     told = key
   }
   return {
+    version: async () => (await git(['rev-parse', '--short=8', 'HEAD']).catch(() => '')).trim(),
     async check() {
       if (now() < nextAt) return false
       nextAt = now() + CHECK_EVERY_MS
       try {
         if (!buildLeft) {
-          if ((await git(['rev-parse', '--abbrev-ref', 'HEAD'])).trim() !== 'main') return false
-          await git(['fetch', '--quiet', 'origin', 'main'])
-          const files = (await git(['diff', '--name-only', 'HEAD', 'origin/main'])).split('\n').map((f) => f.trim()).filter(Boolean)
+          await git(['fetch', '--quiet', 'origin', '+refs/heads/main:refs/remotes/origin/main'])
+          const files = (await git(['diff', '--name-only', 'HEAD...origin/main'])).split('\n').map((f) => f.trim()).filter(Boolean)
           const kind = updateKind(files)
           if (kind === 'none') return false
           if (kind === 'manual') {
@@ -74,7 +81,10 @@ export function createSelfUpdater(deps: {
         return true
       } catch (e) {
         nextAt = now() + RETRY_AFTER_FAIL_MS
-        once('fail', `새 코드를 받지 못해 지금 코드로 계속합니다 — ${(e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 160)}`)
+        const lines = (e instanceof Error ? e.message : String(e)).split('\n').map((l) => l.trim()).filter(Boolean)
+        // 첫 줄은 실행한 명령이고, 그다음 줄이 이유다. PC 폴더 이름은 남기지 않는다.
+        const why = (lines.find((l) => /^(fatal|error)/i.test(l)) ?? lines[1] ?? lines[0] ?? '').replace(/[A-Za-z]:\\\S+|\/\S+/g, '(폴더)').slice(0, 160)
+        once('fail', `새 코드를 받지 못해 지금 코드로 계속합니다 — ${why}`)
         return false
       }
     }
