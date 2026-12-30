@@ -88,3 +88,25 @@ test('주소·직업이 비면 KB 등록 요청 전에 알려 준다', () => {
   assert.deepEqual(m.missingKbRegisterInfo({ address: ' ', job: '' }), ['주소', '직업'])
   assert.deepEqual(m.missingKbRegisterInfo({ address: '서울', job: '주부' }), [])
 })
+
+test('붙여 적거나 번길의 길이 빠진 주소도 읽고, 아파트 이름을 따로 뽑는다', () => {
+  const a = m.splitSearchAddress('가상3로12번5햇살아파트101동1203호')
+  assert.deepEqual([a.query, a.detail, a.building], ['가상3로12번길 5', '햇살아파트 101동 1203호', '햇살아파트'])
+  assert.equal(m.splitSearchAddress('경기 구름시 가상3로12번길 5 햇살아파트 101동 1203호').road, '가상3로12번길 5')
+  assert.equal(m.splitSearchAddress('서울 강남구 새싹로12가온아파트 3동 4호').road, '새싹로 12')
+  assert.equal(m.splitSearchAddress('서울 강남구 새싹로 12, 101동 1203호').building, '')
+  const b = m.splitBuildingAddress('경기 구름시 햇살아파트 101동 1203호')
+  assert.deepEqual([b.areas, b.building, b.detail], [['구름시'], '햇살아파트', '햇살아파트 101동 1203호'])
+  assert.equal(m.splitBuildingAddress('서울 강남구'), null)
+})
+
+test('아파트 이름으로 찾을 때 — 이름만 같고 길도 번호도 다르거나 지역이 다르면 고르지 않는다', () => {
+  const w = m.splitSearchAddress('가상3로12번5햇살아파트101동1203호')
+  assert.equal(m.isSameBuildingAddress('경기도 구름시 가상3로12번길 5 (달빛동, 햇살아파트)', w), true)
+  assert.equal(m.isSameBuildingAddress('경기도 구름시 가상3로12번길 7 (달빛동, 햇살아파트)', w), true, '같은 길의 같은 아파트')
+  assert.equal(m.isSameBuildingAddress('부산광역시 바다구 물결로 88 (햇살아파트)', w), false)
+  assert.equal(m.isSameBuildingAddress('경기도 구름시 가상3로12번길 5 (달빛동, 햇살)', w), true, 'KB 에 아파트를 빼고 적힌 곳')
+  const r = m.splitSearchAddress('경기 구름시 가상3로12번길 5 햇살아파트')
+  assert.equal(m.isSameBuildingAddress('부산광역시 바다구 가상3로12번길 7 (햇살아파트)', r), false)
+  assert.equal(m.isSameSearchAddress('아무 주소 1', m.splitBuildingAddress('햇살아파트 1동')), false)
+})
