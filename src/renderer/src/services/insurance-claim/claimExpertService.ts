@@ -1,6 +1,8 @@
 import { findCoverageIndex, correctionAmount, matchTerms } from './claimMatch'
 import { parseRiskChecks, parseStrings, parseTier, tierTotals, type ClaimTier, type RiskCheck } from './claimTiers'
 import { claimFileKey, coveragePoliciesToClaimDocs, guessClaimFileKind } from './claimCoverageDocs'
+import { precedentsForClaim } from './claimPrecedentService'
+import { precedentForPrompt } from './claimPrecedentMatch'
 import {
   getFunctionsBaseUrl,
   getSupabaseAnonKey,
@@ -71,6 +73,8 @@ export interface ClaimExpertResult {
   excluded: { coverage: string; reason: string; hint?: string }[]
   /** 면책·감액·고지의무 점검 — 설계사 참고용 (고객 안내문에는 넣지 않는다) */
   riskChecks?: RiskCheck[]
+  /** 이번 계산에 참고로 넘긴 승인 판례·분쟁조정 */
+  precedentsUsed?: { title: string; caseNo: string | null; sourceUrl: string | null; issue: string }[]
   hiddenClaims: { desc: string; amount?: number | null }[]
   cautions: string[]
   customerMessage: string
@@ -975,6 +979,9 @@ export async function analyzeClaimExpert(args: {
   let totalDropped = 0
   let anyTruncated = false
   const synthWebTerms: unknown[] = []
+  // 대표·관리자가 승인한 판례·분쟁조정 중 이번 청구(진단·담보·의료사실)와 키워드가 맞는 것만 — '청구해 볼 만함'의 근거
+  const precedentTexts = allDocs.flatMap((d) => [d.docType, ...d.coverages.map((c) => c.name), ...d.medicalFacts.map((m) => m.fact)])
+  const usedPrecedents = hasPolicy ? await precedentsForClaim(precedentTexts).catch(() => []) : []
   for (const g of groups) {
     const prefix = g.label ? `${g.label} — ` : ''
     const groupStatus = (text: string): void => onStatus(`${prefix}${text}`)
@@ -996,6 +1003,7 @@ export async function analyzeClaimExpert(args: {
       surgeryClasses,
       coverageChecklist: groupChecklist,
       hasPolicy,
+      precedents: usedPrecedents.map(precedentForPrompt),
       // 리서치 단계가 웹 확인을 이미 수행 — 종합은 웹 없이 빠르고 한도 안전하게.
       // 약관 근거가 하나도 없을 때만(리서치 전멸) 종합 안에서 웹 폴백을 켠다.
       useWeb: termsForSynth.length === 0 && hasPolicy
@@ -1018,6 +1026,7 @@ export async function analyzeClaimExpert(args: {
     }
   }
   const result = parts.length === 1 ? parts[0] : mergeResults(parts)
+  if (usedPrecedents.length) result.precedentsUsed = usedPrecedents.map((p) => ({ title: p.title, caseNo: p.caseNo, sourceUrl: p.sourceUrl, issue: p.issue }))
 
   // ── 2차 감사 패스: 빠뜨린 보험금·계산 오류 재검사 (증권이 있을 때만) ────────
   if (hasPolicy && result.companies.length > 0) {

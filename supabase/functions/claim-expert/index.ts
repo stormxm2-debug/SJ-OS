@@ -373,6 +373,7 @@ const SYNTH_SYSTEM = [
   '   · 감액: 통상 계약 후 1~2년 안이면 50% 등 감액 → riskChecks(감액) + amount 에 감액을 반영하고 calc 에 "감액 50%" 명시.',
   '   · 고지의무: 계약 후 1년 안팎에 중대한 진단·치료가 있으면 보험사가 가입 전 병력을 조사할 수 있음 → riskChecks(고지의무)에 설계사 참고용으로만(지급 판단은 바꾸지 말 것).',
   '   상품마다 기간이 다를 수 있으니 약관·증권에 다른 기간이 있으면 그것을 따르세요.',
+  '13) 판례·분쟁조정 — 입력에 "판례·금융분쟁조정 사례"가 있으면 이번 사실관계와 쟁점이 실제로 같은지 먼저 확인하세요. 같으면 favorable=true 사례는 arguable(또는 약관과 함께 sure)의 근거로 argument 에 사건번호를 인용하고("대법원 ○○다○○ 취지상 지급 대상"), favorable=false 사례는 cautions 에 부지급 위험으로 적으세요. 입력에 없는 판례·사건번호를 지어내지 말 것.',
   '모두 한국어.'
 ].join('\n')
 
@@ -769,6 +770,8 @@ async function handle(req: Request): Promise<Response> {
       : []
     // 병원서류만 있는 분석 — 청구 가능성 가이드 모드
     const hasPolicy = (body as { hasPolicy?: unknown }).hasPolicy !== false
+    // 대표·관리자가 승인한 판례·분쟁조정 (이번 청구와 키워드가 맞는 것만 앱이 골라 보낸다)
+    const precedents = Array.isArray((body as { precedents?: unknown }).precedents) ? ((body as { precedents: unknown[] }).precedents).slice(0, 10) : []
     const content = [
       {
         type: 'text',
@@ -779,6 +782,7 @@ async function handle(req: Request): Promise<Response> {
           checklist.length > 0 ? '\n--- 담보 체크리스트 (이 모든 담보가 items 또는 excluded에 반드시 포함되어야 함) ---\n' + JSON.stringify(checklist).slice(0, 30000) : '',
           surgeryClasses.length > 0 ? '\n--- 수술 종 확정 데이터 (약관 수술분류표에서 직접 확인됨 — 최우선 사용) ---\n' + JSON.stringify(surgeryClasses).slice(0, 20000) : '',
           terms.length > 0 ? '\n--- 약관 요약 (검증된 근거 — 보관함/웹 리서치) ---\n' + JSON.stringify(terms).slice(0, 150000) : '',
+          precedents.length > 0 ? '\n--- 판례·금융분쟁조정 사례 (대표 승인 자료 — 규칙 13) ---\n' + JSON.stringify(precedents).slice(0, 20000) : '',
           '',
           '--- 문서 추출 데이터 (전체) ---',
           JSON.stringify(included)
