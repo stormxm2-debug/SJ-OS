@@ -5,7 +5,7 @@ import { dirname } from 'node:path'
  * 동의서 팩스 접수 → (KB 승인 대기) → 고객등록 원패스 자동화 스케줄러.
  *
  * 흐름:
- *   ① 동의서 팩스 접수(consent_faxed_at) 성공 → 그 요청을 자동 고객등록 대상으로 잡는다(첫 시도는 팩스 접수 직후 즉시 · 0초).
+ *   ① 동의서 팩스 접수(consent_faxed_at) 성공 → 그 요청을 자동 고객등록 대상으로 잡는다(첫 시도는 팩스를 보내고 10분 뒤).
  *   ② 확인 시각이 되면 승인 대기(faxed) 요청을 registerOnly 흐름(동의서 PDF·팩스 생략)으로 고객등록 시도한다
  *      — consent_faxed_at 이 있는 요청은 팩스를 절대 다시 보내지 않는다.
  *   ③ 아직 KB 승인이 안 됐으면(승인 대기 문구·오류) 실패로 닫지 않고 백오프(90초 → 2분 → 5분 → 10분 …)로 다시 본다.
@@ -18,8 +18,13 @@ import { dirname } from 'node:path'
  * 첫 확인·최대 대기를 다시 계산한다(DB 마이그레이션 없음 — 새 SQL 없음).
  */
 
-/** 첫 시도(팩스 접수 직후 즉시 = 0초) → 승인 대기면 재시도 간격(초): 90초 · 2분 · 5분 · 10분 · 20분 · 30분 · 60분(이후 60분 유지). */
-export const AUTO_REGISTER_DEFAULT_BACKOFF_SEC = [0, 90, 120, 300, 600, 1200, 1800, 3600] as const
+/**
+ * 첫 시도(팩스를 보낸 뒤 10분) → 승인 대기면 재시도 간격(초): 5분 · 10분 · 10분 · 20분 · 30분 · 60분(이후 60분 유지).
+ * 팩스가 보험사에 도착해야 고객정보를 넣을 수 있다(2026-12-30 사용자 확인).
+ */
+export const AUTO_REGISTER_DEFAULT_BACKOFF_SEC = [600, 300, 600, 600, 1200, 1800, 3600] as const
+/** 예전 .env.example 에 적혀 있던 간격 — PC 의 .env 에 그대로 남아 있으면 새 기본값으로 읽는다. */
+const OLD_DEFAULT_BACKOFF = '0,90,120,300,600,1200,1800,3600'
 /** 최대 대기 기본값(분) — 동의서 팩스 접수 시각부터. */
 export const AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN = 120
 
@@ -43,7 +48,10 @@ export const KB_CONSENT_PENDING_PATTERNS: RegExp[] = [
   // KB 저장 뒤 실제 안내(2026-12-28): "신용정보활용동의서(II)미동의자 입니다. 보험상품에 대한 구매 권유 불가능한 고객입니다."
   // 팩스로 보낸 동의가 아직 KB 에 반영되지 않은 상태 — 저장되지 않으므로 나중에 다시 해도 된다.
   /미\s*동의\s*(?:자|고객)/,
-  /구매\s*권유\s*(?:가\s*)?불가/
+  /구매\s*권유\s*(?:가\s*)?불가/,
+  // 주민번호를 넣은 뒤 실제 안내(2026-12-30): "가입설계동의서 입력대상 고객입니다. 가입설계동의서 입력화면으로 이동하시겠습니까?"
+  // 팩스로 보낸 동의서가 아직 KB 에 반영되지 않은 상태다.
+  /동의서\s*입력\s*대상/
 ]
 
 /** 문구가 'KB 동의 승인 아직 전'을 뜻하는지. */
@@ -471,7 +479,7 @@ export function createAutoRegisterTracker(opts: AutoRegisterTrackerOptions = {})
   }
 }
 
-/** KB_AUTO_REGISTER_BACKOFF_SEC 해석 — 쉼표·공백 구분 0 이상의 정수(초, 0=팩스 직후 즉시). 잘못된 값은 기본값으로. */
+/** KB_AUTO_REGISTER_BACKOFF_SEC 해석 — 쉼표·공백 구분 0 이상의 정수(초, 0=팩스 직후 즉시). 잘못된 값과 예전 기본값은 지금 기본값으로. */
 export function parseAutoRegisterBackoffSec(raw: unknown): number[] {
   const parts = String(raw ?? '')
     .split(/[,\s]+/)
@@ -480,5 +488,5 @@ export function parseAutoRegisterBackoffSec(raw: unknown): number[] {
     .map((v) => Number(v))
     .filter((n) => Number.isFinite(n) && n >= 0)
     .map((n) => Math.floor(n))
-  return parts.length > 0 ? parts : [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC]
+  return parts.length > 0 && parts.join(',') !== OLD_DEFAULT_BACKOFF ? parts : [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC]
 }
