@@ -37,6 +37,8 @@ import { findSavedConsentPdf } from './savedConsent'
 import { stampConsentPdfFile, type StampConsentResult } from './pdfStamp'
 import { sendConsentFaxIfEnabled } from './faxGate'
 import { createEnfaxSmsRelay, type EnfaxOtpRelay } from './enfaxOtpRelay'
+import type { FormHelper } from './formAgent'
+import { createSelfUpdater, SELF_UPDATE_EXIT_CODE } from './selfUpdate'
 import type { ScreenHelper } from './screenAgent'
 import { createFaxAttemptStore, type FaxAttemptStore } from './faxAttempts'
 import {
@@ -158,6 +160,8 @@ interface WorkerContext {
   enfaxOtpRelay?: EnfaxOtpRelay | null
   /** 막힌 화면을 AI 에게 물어보는 입구 — 꺼져 있으면 null */
   screenHelper?: ScreenHelper | null
+  /** 고객등록 창이 막히면 빈칸을 채워 주는 AI — 꺼져 있으면 null */
+  formHelper?: FormHelper | null
   /** PC 워커 문자 릴레이(솔라피) — .env 에 SOLAPI_API_KEY·SECRET·SENDER_PHONE 이 모두 있을 때만(없으면 null) */
   smsRelay?: { cfg: SmsOutboxRelayConfig; gateway: SmsOutboxGateway } | null
   /** 이번 실행에서 돌릴 활성 보험사 + 로드한 flow */
@@ -282,6 +286,8 @@ export interface ProcessRegistrationOptions {
   autoAttempt?: number
   /** 사용자가 [KB 승인됨 · 고객등록 진행] 으로 요청한 수동 시도인지 */
   autoManual?: boolean
+  /** 연습 — 저장·팩스 없이 끝까지 해 보고 화면 보고만 남긴다(cfg.dryRun=true 와 함께) */
+  practice?: boolean
 }
 
 /** 저장이 잠깐 실패해도 바로 포기하지 않는다(최대 3번) — 팩스 결과 표시가 빠지면 중복 발송으로 이어진다. */
@@ -366,6 +372,7 @@ async function processRegistration(
   }
 
   let stampedPath: string | null = null
+  let practiceReport = ''
 
   try {
     if (!registerOnly && slots.length === 0) {
@@ -413,6 +420,8 @@ async function processRegistration(
       config: cfg,
       registerOnly,
       screenHelper: ctx.screenHelper ?? null,
+      formHelper: ctx.formHelper ?? null,
+      practice: opts.practice ? (report) => void (practiceReport = report) : undefined,
       // 자동 고객등록(원패스 · 무인)은 최종 제출 직전 Enter 확인 게이트 없이 진행한다(사람 확인을 원하면 KB_AUTO_REGISTER_AFTER_FAX=false).
       confirmSubmit: autoRegister ? async () => true : ctx.confirmSubmit,
       customer: {
@@ -496,6 +505,7 @@ async function processRegistration(
           stepsDone: ['savedConsentPdf']
         }
       : await runSession()
+    if (opts.practice) await sj.saveScreenReport(practiceReport || '[연습] 끝났지만 확인 결과가 없습니다.').catch(() => undefined)
 
     summary.stepsDone = session.stepsDone
     summary.filledFields = session.filledFields
@@ -792,7 +802,8 @@ async function processRegistration(
     const screenReason = String((e as { screenReason?: unknown } | null)?.screenReason ?? '')
     // 막힌 화면의 모양을 서버에 남긴다 — 고객 정보는 들어 있지 않다(screenReport.ts).
     const screenReport = String((e as { screenReport?: unknown } | null)?.screenReport ?? '')
-    if (screenReport && !cfg.dryRun) await sj.saveScreenReport(screenReport).catch(() => undefined)
+    if (opts.practice) await sj.saveScreenReport(`[연습] 멈춤 — ${screenReason || msg}\n${screenReport}`).catch(() => undefined)
+    else if (screenReport && !cfg.dryRun) await sj.saveScreenReport(screenReport).catch(() => undefined)
     if (!cfg.dryRun && !autoRegister) {
       await sj
         .markRegistrationNote(
@@ -963,6 +974,32 @@ async function handleAutoRegisterRow(args: {
     return 'ok'
   } finally {
     await ctx.lease.end()
+  }
+}
+
+/** 연습 — 저장과 팩스 없이 고객등록을 끝까지 해 보고, 막힌 곳을 화면 보고로 남긴다. 요청 상태와 메모는 바꾸지 않는다. */
+async function runPractice(ctx: WorkerContext): Promise<void> {
+  const id = await ctx.sj.takePractice?.().catch(() => null)
+  if (!id) return
+  for (const runnable of ctx.targets) {
+    const reg = (await ctx.sj.fetchPendingRegistrationsForInsurer(runnable.insurer.key).catch(() => [])).find((r) => r.id === id)
+    if (!reg?.consentFaxedAt) continue
+    if (!(await ctx.lease.begin())) return
+    try {
+      ctx.logger.info(`[연습] ${runnable.insurer.name} 고객등록을 저장 없이 끝까지 해 봅니다 — 등록ID ${id}`)
+      const outcome = await processRegistration(
+        { ...ctx, cfg: { ...ctx.cfg, dryRun: true } },
+        runnable,
+        reg,
+        { status: 'register_only', faxedAt: reg.consentFaxedAt } as PreConsentLookup,
+        () => undefined,
+        { autoRegister: true, practice: true }
+      )
+      ctx.logger.info(`[연습] 끝 — ${outcome.kind}`)
+    } finally {
+      await ctx.lease.end()
+    }
+    return
   }
 }
 
@@ -1348,6 +1385,7 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
   // AI 화면 도우미 — 보험사 전산이나 엔팩스가 정해진 순서로 풀리지 않을 때만 서버의 AI 에게 묻는다.
   const screenHelper: ScreenHelper | null =
     cfg.aiHelper && !cfg.dryRun ? { decide: (request) => connected.sj.askScreenAgent(request) } : null
+  const formHelper: FormHelper | null = screenHelper ? { decideForm: (request) => connected.sj.askFormAgent(request) } : null
   logger.info(
     screenHelper
       ? '[AI 화면 도우미] ON — KB 전산이나 엔팩스가 막히면 AI 가 화면을 보고 판단합니다(개인정보는 가림 · [저장]·[팩스발송]은 누르지 않음).'
@@ -1384,6 +1422,7 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
       queue,
       enfaxOtpRelay,
       screenHelper,
+      formHelper,
       smsRelay,
       targets,
       autoRegister,
@@ -1406,6 +1445,8 @@ async function main(): Promise<void> {
 
   const { lease, logger } = ctx
 
+  const updater = createSelfUpdater({ distDir: __dirname, say: (level, message) => logger[level](message) })
+  let updated = false
   let stopping = false
   let wake = (): void => undefined
   const pause = (ms: number): Promise<void> =>
@@ -1478,14 +1519,23 @@ async function main(): Promise<void> {
 
     logger.info(`상주 모드(--watch) — ${Math.round(ctx.cfg.pollIntervalMs / 1000)}초마다 확인합니다. 멈추려면 Ctrl+C.`)
     while (!stopping) {
-      if (await lease.myTurn()) await runOnce(ctx, seen, held)
+      if (await lease.myTurn()) {
+        if (!ctx.cfg.dryRun) await runPractice(ctx)
+        await runOnce(ctx, seen, held)
+      }
       if (stopping) break
+      // 한 바퀴가 끝나 아무 일도 하지 않을 때만 새 코드를 받는다.
+      if (!relayBusy && !isBrowserSessionOpen() && (await updater.check())) {
+        updated = true
+        break
+      }
       await pause(ctx.cfg.pollIntervalMs)
     }
   } finally {
     if (relayTimer) clearInterval(relayTimer)
     await lease.release()
   }
+  if (updated) process.exit(SELF_UPDATE_EXIT_CODE)
 }
 
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
