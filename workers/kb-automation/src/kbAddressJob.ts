@@ -41,7 +41,7 @@ async function until<T>(timeoutMs: number, read: () => Promise<T | null>): Promi
  * 누르기 — 무언가에 가려 안 눌리면 그 자리의 요소에 직접 눌림을 보낸다. 눌렸는지는 부르는 쪽에서 결과로 확인한다.
  * 화면이 바뀌어 요소가 사라진 것은 눌린 것으로 본다.
  */
-async function press(target: Locator): Promise<void> {
+export async function press(target: Locator): Promise<void> {
   try {
     await target.click({ timeout: 2500 })
   } catch {
