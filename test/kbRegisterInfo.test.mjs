@@ -55,6 +55,25 @@ test('번호와 시·군·구까지 같은 주소만 같은 것으로 본다', (
   assert.equal(m.isSameSearchAddress('부산광역시 바다구 새싹로 12', want), false)
 })
 
+test('시·도를 줄여 적거나 옛 이름으로 적어도 같은 지역으로 본다', () => {
+  const same = (raw, text) => m.isSameSearchAddress(text, m.splitSearchAddress(raw))
+  assert.equal(same('서울시 강남구 새싹로 12', '06001 서울특별시 강남구 새싹로 12 (햇살동)'), true)
+  assert.equal(same('전남 구름군 새싹9길 9', '57500 전라남도 구름군 노을면 새싹9길 9'), true)
+  for (const sido of ['전라남도', '전남광주통합특별시']) {
+    const raw = '전남광주시 구름군 노을면 새싹9길 9 햇살맨션 101호'
+    assert.equal(same(raw, `57500 ${sido} 구름군 노을면 새싹9길 9 (햇살맨션)`), true, sido)
+    assert.equal(same(raw, `57500 ${sido} 구름군 노을면 새싹9길 9-1`), false)
+    assert.equal(same(raw, `57500 ${sido} 바다군 노을면 새싹9길 9`), false)
+  }
+  assert.equal(m.splitSearchAddress('전남광주시 구름군 노을면 새싹9길 9 햇살맨션 101호').query, '구름군 노을면 새싹9길 9')
+  // 이름이 같은 구가 여러 곳에 있다 — 시·도가 다르면 고르지 않는다.
+  assert.equal(same('광주시 북구 새싹로 12', '부산광역시 북구 새싹로 12'), false)
+  assert.equal(same('광주시 북구 새싹로 12', '광주광역시 북구 새싹로 12'), true)
+  // 경기 광주시는 시·도가 아니라 시 이름이다.
+  assert.deepEqual(m.splitSearchAddress('광주시 새싹로 12').areas, ['광주시'])
+  assert.deepEqual(m.splitSearchAddress('경기 광주시 새싹로 12').areas, ['광주시'])
+})
+
 test('워커가 메모에 남긴 KB 직업 후보를 SJ 가 그대로 읽는다 — 멈춤 표시도 그대로다', () => {
   const list = m.kbJobCandidatesText(['일반 사무직', '일반 사무직', '경리 [보조]'])
   const at = '2026-12-30T06:35:44Z'

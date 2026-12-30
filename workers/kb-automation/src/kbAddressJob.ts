@@ -1,5 +1,5 @@
 import type { Frame, Locator, Page } from 'playwright'
-import { isSameSearchAddress, kbJobCandidatesText, normalizeJob, sameJobName, splitSearchAddress } from '../../../src/shared/insurance/kbRegisterInfo'
+import { hasSameRoad, isSameSearchAddress, kbJobCandidatesText, normalizeJob, sameJobName, splitSearchAddress } from '../../../src/shared/insurance/kbRegisterInfo'
 
 /**
  * KB손해보험 고객등록 창의 주소·직업 넣기.
@@ -62,7 +62,7 @@ function readArea(search: Locator): Promise<AddressArea> {
     const label = (i: HTMLInputElement): string => `${i.id} ${i.placeholder} ${i.title} ${i.getAttribute('aria-label') ?? ''}`
     return {
       zip: /(?<!\d)\d{5}(?!\d)/.exec(text)?.[0] ?? '',
-      details: inputs.filter((i) => !i.value && !i.readOnly && !i.disabled && i.id && /상세|나머지|dtl|detail/i.test(label(i))).map((i) => i.id),
+      details: inputs.filter((i) => !i.value && !i.readOnly && !i.disabled && i.id && /상세|나머지|dtl|dtadr|detail/i.test(label(i))).map((i) => i.id),
       fields: inputs.map((i) => `${(i.id.split('_wfmUrl_').pop() ?? '').slice(-28)}${i.placeholder ? `(${i.placeholder.slice(0, 12)})` : ''}${i.value ? '' : '=빈칸'}`).slice(0, 6).join(', ')
     }
   })
@@ -114,17 +114,24 @@ export async function fillKbAddress(args: { page: Page; address: string | null |
   await args.settle()
 
   let shown = 0
+  let sameStreet = 0
+  let sameRoad = 0
+  const street = want.road.replace(/\s*(지하|산)?\s*[\d-]+$/, '').replace(/\s+/g, '')
   const hits = await until(10_000, async () => {
     const found: Locator[] = []
     shown = 0
+    sameStreet = 0
+    sameRoad = 0
     for (const frame of args.page.context().pages().flatMap((p) => p.frames())) {
       const rows = await markRows(frame).catch(() => [])
       shown += rows.filter((r) => /\d{5}/.test(r.text)).length
+      sameStreet += rows.filter((r) => r.text.replace(/\s+/g, '').includes(street)).length
+      sameRoad += rows.filter((r) => hasSameRoad(r.text, want)).length
       for (const r of rows) if (isSameSearchAddress(r.text, want)) found.push(frame.locator(`[data-sj-row="${r.ref}"]`))
     }
     return found.length ? found : null
   })
-  if (!hits) throw new KbFormStopError(`주소 검색 결과에서 같은 주소를 찾지 못했습니다(보이는 결과 ${shown}개). 주소 칸: ${(await readArea(box)).fields || '없음'}`)
+  if (!hits) throw new KbFormStopError(`주소 검색 결과에서 같은 주소를 찾지 못했습니다(보이는 결과 ${shown}개 · 길 이름이 같은 줄 ${sameStreet}개 · 번호까지 같은 줄 ${sameRoad}개). 주소 칸: ${(await readArea(box)).fields || '없음'}`)
   if (hits.length > 1) throw new KbFormStopError(`주소 후보가 ${hits.length}개라 고르지 않았습니다. 직접 골라 주세요`)
   // 줄 전체보다 주소 글자를 누른다 — 줄 가운데가 빈 곳일 수 있다.
   const words = hits[0].getByText(want.road.split(' ').slice(-1)[0]).first()
