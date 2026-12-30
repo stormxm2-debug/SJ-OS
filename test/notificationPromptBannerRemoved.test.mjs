@@ -28,7 +28,7 @@ test('알림 켜기 설정 화면과 메뉴 경로는 그대로 남아 있다', 
   assert.ok(page.includes('ensureWebPushSubscription'))
   assert.ok(read('src/renderer/src/components/Router.tsx').includes("case 'notification-settings'"), 'PC 라우터')
   assert.ok(read('src/renderer/src/components/layout/MobileShell.tsx').includes("case 'notification-settings'"), '모바일 라우터')
-  assert.ok(read('src/renderer/src/navigation/menuHubs.ts').includes("v('notification-settings', '알림 설정')"))
+  assert.ok(read('src/renderer/src/navigation/menuHubs.ts').includes("v('notification-settings', '알림·지도 설정')"))
   assert.ok(read('src/renderer/src/navigation/roleAccess.ts').includes("'notification-settings'"))
   assert.ok(read('src/renderer/src/navigation/menuVisibility.ts').includes("'notification-settings'"))
   assert.ok(read('src/renderer/src/components/mobile/mobileMenu.ts').includes("view: { name: 'notification-settings' }"))
