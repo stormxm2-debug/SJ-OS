@@ -21,7 +21,8 @@ import {
   UsersRound,
   ChevronDown,
   Share2,
-  MessageCircle
+  MessageCircle,
+  Phone
 } from 'lucide-react'
 import type { CustomerRecord, ScheduleAiBrief } from '@shared/commercial/models'
 import { listCustomers } from '@renderer/services/commercial/customerService'
@@ -49,6 +50,7 @@ import { useAppMode } from '@renderer/navigation/AppModeContext'
 import { listOverviewStaff, type OverviewStaff } from '@renderer/services/commercial/staffOverviewService'
 import { buildMeetingMessage, shareMeetingText } from '@renderer/services/share/meetingShare'
 import MapNavButtons from '@renderer/components/ui/MapNavButtons'
+import { PhoneLink, phoneText } from '@renderer/components/ui/PhoneLink'
 import { sendMeetingAlimtalk } from '@renderer/services/alimtalk/alimtalkService'
 import MonthView from './MonthView'
 import { upsertScheduleEvent } from '@renderer/services/schedule/eventListState'
@@ -496,12 +498,12 @@ export default function SupabaseScheduleManager(): JSX.Element {
                   setShowMonth(false)
                   openEdit(ev)
                 }}
-                className="rounded-lg bg-[#0e1e3a] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#1e3a5f]"
+                className="min-h-[44px] rounded-xl bg-[#0e1e3a] px-6 text-[15px] font-bold text-white transition hover:bg-[#1e3a5f]"
               >
                 수정
               </button>
             ) : null}
-            <button type="button" onClick={() => setPickedEventId(null)} className="rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 text-xs font-semibold text-[#64748b] transition hover:text-[#0e1e3a]">
+            <button type="button" onClick={() => setPickedEventId(null)} className="min-h-[44px] rounded-xl border border-[#cbd5e1] bg-white px-5 text-[15px] font-bold text-[#475569] transition hover:text-[#0e1e3a]">
               닫기
             </button>
           </div>
@@ -1501,7 +1503,8 @@ function EventCard({
   // DB(리드)에서 상담 잡기로 넘어온 일정 — 메모가 'DB 상담 약속…'으로 생성된다.
   const isDbLead = !!event.leadId || (event.memo ?? '').includes('DB 상담 약속')
   // 위 'DB 고객 정보' 칸이 떴으면, 같은 내용을 한 줄로 뭉친 원본 약속 메모는 아래에 다시 보여 주지 않는다.
-  const [leadShown, setLeadShown] = useState(false)
+  // (아직 찾는 중이면 undefined, 찾지 못했으면 false)
+  const [leadShown, setLeadShown] = useState<boolean | undefined>(undefined)
   const memoIsBooking = (event.memo ?? '').trimStart().startsWith('DB 상담 약속')
 
   /** 개인일정처럼 만남이 아닌 일정은 기록 없이 완료만 */
@@ -1562,43 +1565,45 @@ function EventCard({
         isCancelled ? 'opacity-50' : ''
       ].join(' ')}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={['rounded-full px-2.5 py-1 text-[11px] font-bold', typeBadgeClass(event.type)].join(' ')}>{typeLabel(event.type)}</span>
-        {event.customerName ? (
-          <span className="inline-flex items-center gap-1 text-sm font-semibold text-slate-100">
-            <UserRound className="h-3.5 w-3.5 text-slate-500" />
-            {isDbLead ? (
-              <span className="rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400e]">DB</span>
-            ) : null}
-            {event.customerName}
-            {!event.customerId && !isDbLead ? <span className="text-[9px] font-medium text-slate-500">(직접입력)</span> : null}
+      <div className="flex items-start gap-2">
+        <div className="flex min-h-[40px] min-w-0 flex-1 flex-wrap items-center gap-2">
+          <span className={['rounded-full px-2.5 py-1 text-[11px] font-bold', typeBadgeClass(event.type)].join(' ')}>{typeLabel(event.type)}</span>
+          {event.customerName ? (
+            <span className="inline-flex items-center gap-1 text-sm font-semibold text-slate-100">
+              <UserRound className="h-3.5 w-3.5 text-slate-500" />
+              {isDbLead ? (
+                <span className="rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400e]">DB</span>
+              ) : null}
+              {event.customerName}
+              {!event.customerId && !isDbLead ? <span className="text-[9px] font-medium text-slate-500">(직접입력)</span> : null}
+            </span>
+          ) : (
+            <span className="text-sm text-slate-400">{event.type === 'personal' ? '개인 일정' : '고객 미지정'}</span>
+          )}
+          <span className="text-[12px] tabular-nums text-slate-500 sm:ml-auto">
+            {hhmm(event.startsAt)}
+            {/* 종료가 시작보다 뒤일 때만 범위 표시 — 완료 처리 시각이 시작보다 빨라 '17:00~16:27'로
+                거꾸로 보이던 문제 방지. '진행중'은 상태 뱃지로만 표기(시간 중복 방지). */}
+            {event.endsAt && Date.parse(event.endsAt) > Date.parse(event.startsAt) ? ` ~ ${hhmm(event.endsAt)}` : ''}
           </span>
-        ) : (
-          <span className="text-sm text-slate-400">{event.type === 'personal' ? '개인 일정' : '고객 미지정'}</span>
-        )}
-        <span className="ml-auto text-[12px] tabular-nums text-slate-500">
-          {hhmm(event.startsAt)}
-          {/* 종료가 시작보다 뒤일 때만 범위 표시 — 완료 처리 시각이 시작보다 빨라 '17:00~16:27'로
-              거꾸로 보이던 문제 방지. '진행중'은 상태 뱃지로만 표기(시간 중복 방지). */}
-          {event.endsAt && Date.parse(event.endsAt) > Date.parse(event.startsAt) ? ` ~ ${hhmm(event.endsAt)}` : ''}
-        </span>
-        {isDone ? (
-          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-600">완료</span>
-        ) : isCancelled ? (
-          <span className="rounded-full bg-slate-950 px-2 py-0.5 text-[10px] font-bold text-slate-500">취소</span>
-        ) : isActive && started ? (
-          <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-600">진행중</span>
-        ) : (
-          <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-600">예정</span>
-        )}
+          {isDone ? (
+            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-600">완료</span>
+          ) : isCancelled ? (
+            <span className="rounded-full bg-slate-950 px-2 py-0.5 text-[10px] font-bold text-slate-500">취소</span>
+          ) : isActive && started ? (
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-600">진행중</span>
+          ) : (
+            <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-600">예정</span>
+          )}
+        </div>
         {isPlanned ? (
           <button
             type="button"
             onClick={() => onEdit(event)}
             aria-label="일정 수정"
-            className="rounded-lg border border-slate-800 bg-white p-1.5 text-slate-400 transition hover:border-indigo-300 hover:text-indigo-600"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#cbd5e1] bg-white text-[#334155] transition hover:border-[#2272eb] hover:text-[#1b64da]"
           >
-            <Pencil className="h-3.5 w-3.5" />
+            <Pencil className="h-5 w-5" />
           </button>
         ) : null}
         {isDone ? (
@@ -1610,20 +1615,30 @@ function EventCard({
               setEditDone((v) => !v)
             }}
             aria-label="메모·주소 수정"
-            className="rounded-lg border border-slate-800 bg-white p-1.5 text-slate-400 transition hover:border-indigo-300 hover:text-indigo-600"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#cbd5e1] bg-white text-[#334155] transition hover:border-[#2272eb] hover:text-[#1b64da]"
           >
-            <Pencil className="h-3.5 w-3.5" />
+            <Pencil className="h-5 w-5" />
           </button>
         ) : null}
         <button
           type="button"
           onClick={() => void remove()}
           aria-label="일정 삭제"
-          className="rounded-lg border border-slate-800 bg-white p-1.5 text-slate-400 transition hover:border-rose-300 hover:text-rose-600"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#cbd5e1] bg-white text-[#334155] transition hover:border-rose-300 hover:text-rose-600"
         >
-          <Trash2 className="h-3.5 w-3.5" />
+          <Trash2 className="h-5 w-5" />
         </button>
       </div>
+
+      {/* 고객 연락처 — 누르면 전화. DB 상담 일정은 아래 'DB 고객 정보' 칸에 번호가 있으므로, 그 칸을 찾지 못했을 때만 보인다 */}
+      {event.customerPhone && (!isDbLead || leadShown === false) ? (
+        <div className="mt-1 flex items-center gap-1 text-[#475569]">
+          <Phone className="h-3.5 w-3.5 shrink-0 text-[#64748b]" />
+          <PhoneLink phone={event.customerPhone} className="inline-flex min-h-[36px] items-center text-[15px] font-bold tabular-nums text-[#0e1e3a]">
+            {phoneText(event.customerPhone)}
+          </PhoneLink>
+        </div>
+      ) : null}
 
       {/* DB(리드) 상담 일정 — 그 DB 고객 정보 전체 */}
       {isDbLead ? <ScheduleLeadInfo leadId={event.leadId} name={event.customerName} location={event.location} compactTitle onResolved={setLeadShown} /> : null}

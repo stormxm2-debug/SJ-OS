@@ -158,7 +158,7 @@ export const MENU_HUBS: MenuHub[] = [
       v('wiki', '보험 백과사전'),
       g('contacts', '연락처', '연락처 목록'),
       s('manager-contacts', '엑셀로 일괄 등록', 'contacts'),
-      v('notification-settings', '알림 설정'),
+      v('notification-settings', '알림·지도 설정'),
       v('memo', '메모장'),
       v('app-install', '앱 설치'),
       { key: 'my-birthday', label: '내 인사 정보', action: 'birthday-gate' },
