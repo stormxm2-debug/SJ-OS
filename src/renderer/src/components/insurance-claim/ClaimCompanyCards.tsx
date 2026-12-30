@@ -8,6 +8,7 @@ import {
   saveClaimPdf
 } from '@renderer/services/insurance-claim/claimPdfBundle'
 import { cleanInsurerDisplayName } from '@renderer/services/insurance-claim/claimCoverageRecommendation'
+import { tierOf, tierTotals } from '@renderer/services/insurance-claim/claimTiers'
 
 /**
  * 회사별 청구 카드 — 청구비서 결과 맨 위.
@@ -145,7 +146,7 @@ export default function ClaimCompanyCards({ result, files, customerName }: Claim
         return (
           <article key={`${p.name}:${ci}`} className="overflow-hidden rounded-2xl border border-[#cfe3ff] bg-white text-[#0e1e3a] shadow-[0_1px_6px_rgba(14,30,58,0.06)]">
             {/* 회사 · 합계 */}
-            <header className="flex items-center justify-between gap-3 bg-[#0e1e3a] px-4 py-3">
+            <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-[#0e1e3a] px-4 py-3">
               <div className="flex min-w-0 items-center gap-2">
                 <Landmark className="h-4 w-4 shrink-0 text-[#e6c877]" />
                 <h3 className="truncate text-[16px] font-extrabold text-white">
@@ -153,22 +154,42 @@ export default function ClaimCompanyCards({ result, files, customerName }: Claim
                   <span className="ml-1 text-[13px] font-bold text-[#e6c877]">에 청구하세요</span>
                 </h3>
               </div>
-              <span className="shrink-0 text-[17px] font-black text-white">{p.subtotal > 0 ? won(p.subtotal) : '금액 확인 필요'}</span>
+              {(() => {
+                const t = tierTotals([p])
+                return (
+                  <span className="ml-auto shrink-0 text-right">
+                    <span className="block text-[17px] font-black text-white">{t.sure > 0 ? won(t.sure) : t.arguable > 0 ? '확실 0원' : '금액 확인 필요'}</span>
+                    {t.arguable > 0 ? <span className="block text-[11.5px] font-bold text-[#e6c877]">+ 청구해 볼 만함 최대 {won(t.arguable)}</span> : null}
+                  </span>
+                )
+              })()}
             </header>
 
             {/* 담보 · 금액 */}
             <ul className="divide-y divide-[#e2e8f0]">
-              {p.items.map((it, ii) => (
-                <li key={`${it.coverage}:${ii}`} className="flex items-baseline justify-between gap-3 px-4 py-2.5">
-                  <div className="min-w-0">
-                    <span className="text-[14px] font-bold text-[#0e1e3a]">{it.coverage || '담보 이름 미상'}</span>
-                    {it.calc ? <span className="ml-2 text-[12px] text-[#64748b]">{it.calc}</span> : null}
-                  </div>
-                  <span className={['shrink-0 text-[14px] font-extrabold', it.amount > 0 ? 'text-[#0e1e3a]' : 'text-[#92400e]'].join(' ')}>
-                    {it.amount > 0 ? won(it.amount) : '확인 필요'}
-                  </span>
-                </li>
-              ))}
+              {[...p.items].sort((a, b) => Number(tierOf(a) === 'arguable') - Number(tierOf(b) === 'arguable')).map((it, ii) => {
+                const arg = tierOf(it) === 'arguable'
+                return (
+                  <li key={`${it.coverage}:${ii}`} className={['px-4 py-2.5', arg ? 'bg-[#fffbeb]' : ''].join(' ')}>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className={['mr-1.5 inline-block rounded-full px-1.5 py-0.5 align-middle text-[10.5px] font-extrabold', arg ? 'bg-[#fef3c7] text-[#92400e]' : 'bg-[#d1fae5] text-[#065f46]'].join(' ')}>
+                          {arg ? '청구해 볼 만함' : '확실'}
+                        </span>
+                        <span className="text-[14px] font-bold text-[#0e1e3a]">{it.coverage || '담보 이름 미상'}</span>
+                        {it.calc ? <span className="ml-2 text-[12px] text-[#64748b]">{it.calc}</span> : null}
+                      </div>
+                      <span className={['shrink-0 text-[14px] font-extrabold', it.amount > 0 ? (arg ? 'text-[#92400e]' : 'text-[#0e1e3a]') : 'text-[#92400e]'].join(' ')}>
+                        {it.amount > 0 ? (arg ? `최대 ${won(it.amount)}` : won(it.amount)) : '확인 필요'}
+                      </span>
+                    </div>
+                    {arg && it.argument ? <p className="mt-1 text-[12px] leading-5 text-[#334155]">받을 수 있는 이유: {it.argument}</p> : null}
+                    {it.strengthen && it.strengthen.length > 0 ? (
+                      <p className="mt-0.5 text-[12px] leading-5 text-[#1957c2]">이 서류를 더 내면 유리: {it.strengthen.join(', ')}</p>
+                    ) : null}
+                  </li>
+                )
+              })}
               {p.items.length === 0 ? <li className="px-4 py-2.5 text-[12.5px] text-[#64748b]">지급 가능한 담보를 찾지 못했습니다.</li> : null}
             </ul>
 
