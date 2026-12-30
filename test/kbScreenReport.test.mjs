@@ -24,8 +24,10 @@ test('화면 안내말만 남기고 이름·주소·번호는 가린다', () => 
 test('KB 직업에 없는 이름은 짧은 말로 후보를 찾는다', async () => {
   const b = await build({ entryPoints: [join(root, 'workers/kb-automation/src/kbAddressJob.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' })
   await writeFile(join(dir, 'j.mjs'), b.outputFiles[0].text)
-  const { jobSearchWords } = await import(pathToFileURL(join(dir, 'j.mjs')).href)
+  const { jobSearchWords, similarKbJob } = await import(pathToFileURL(join(dir, 'j.mjs')).href)
   assert.deepEqual(jobSearchWords('생산직'), ['생산', '제조'])
   assert.deepEqual(jobSearchWords('의사'), [])
+  assert.equal(similarKbJob('생산직', ['건설 관련 사무직 관리자(작업 미참여)', '필름 생산기 조작원', '기타 비금속제품관련 생산기 조작원']), '기타 비금속제품관련 생산기 조작원')
+  assert.equal(similarKbJob('의사', ['간호사']), '')
   assert.deepEqual(jobSearchWords('식품 생산직'), ['식품', '생산', '제조'])
 })
