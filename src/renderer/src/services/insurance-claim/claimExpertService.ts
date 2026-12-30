@@ -1,4 +1,5 @@
 import { findCoverageIndex, correctionAmount, matchTerms } from './claimMatch'
+import { claimFileKey, coveragePoliciesToClaimDocs, guessClaimFileKind } from './claimCoverageDocs'
 import {
   getFunctionsBaseUrl,
   getSupabaseAnonKey,
@@ -79,8 +80,8 @@ export interface ClaimAppeal {
 }
 
 export interface ClaimProgress {
-  stage: 'prepare' | 'extract' | 'research' | 'synthesize' | 'audit'
-  /** prepare: 파일/전체, extract: 배치/전체, research: 보험사/전체, synthesize·audit: 0/0. */
+  stage: 'prepare' | 'extract' | 'coverage' | 'research' | 'synthesize' | 'audit'
+  /** prepare: 파일/전체, extract: 배치/전체, coverage: 묶음/전체(보장분석 나눠 읽기), research: 보험사/전체, synthesize·audit: 0/0. */
   batch: number
   totalBatches: number
   /** 처리 중인 파일명/보험사명들 (진행 표시용). */
@@ -419,7 +420,8 @@ export function splitBatches(docs: PreparedDoc[]): PreparedDoc[][] {
 }
 
 async function extractBatch(batch: PreparedDoc[], fast = false): Promise<{ ok: boolean; docs?: ExtractedDoc[]; error?: string; disabled?: boolean; truncated?: boolean; timedOut?: boolean }> {
-  const res = await postJson({ mode: 'extract', files: batch, ...(fast ? { fast: true } : {}) }, EXTRACT_TIMEOUT_MS)
+  // routeCoverage: 보장분석표는 옮겨 적지 말고 '보장분석'이라고만 알려 달라는 뜻 — 담보는 전용 판독(readCoverageFile)이 따로 읽는다.
+  const res = await postJson({ mode: 'extract', files: batch, routeCoverage: true, ...(fast ? { fast: true } : {}) }, EXTRACT_TIMEOUT_MS)
   if (!res.ok) return { ok: false, error: res.error, disabled: res.disabled, timedOut: res.timedOut }
   const truncated = res.data?.truncated === true
   const raw = res.data?.docs
@@ -488,6 +490,55 @@ function normalizeDoc(d: Record<string, unknown>, i: number, names: string[]): E
       : [],
     notes: d.notes ? String(d.notes) : undefined,
     fileName: names[idx - 1] ?? names[i]
+  }
+}
+
+// ── 2-1) 보장분석표·증권(가입 내역) 전용 판독 ────────────────────────────────
+
+/** 보장분석 이름이 붙은 파일 — 병원 서류용 판독을 거치지 않고 바로 전용 판독으로 보낸다 */
+const ANALYSIS_NAME_RE = /보장\s*분석|가입\s*내역|가입\s*현황|계약\s*현황|보유\s*계약/
+/** 이 쪽수를 넘는 가입 내역 PDF 는 병원 서류용 판독(1분 한도)으로는 끝까지 못 읽는다 */
+const LONG_POLICY_PDF_PAGES = 4
+/** 담보표 사진은 글자가 작다 — 병원 서류보다 크게 보낸다 */
+const COVERAGE_IMG_SKIP_BYTES = 1500 * 1024
+
+async function pdfPageCount(file: File): Promise<number> {
+  try {
+    const { PDFDocument } = await import('pdf-lib')
+    const doc = await PDFDocument.load(new Uint8Array(await file.arrayBuffer()), { ignoreEncryption: true })
+    return doc.getPageCount()
+  } catch {
+    return 0
+  }
+}
+
+/** 전용 판독에 보낼 파일 — 큰 사진·지원하지 않는 사진 형식만 JPEG 로 바꾼다(글자가 읽히게 크게). */
+async function prepareCoverageFile(file: File): Promise<File> {
+  if (file.type === 'application/pdf') return file
+  if (SUPPORTED_IMAGE_TYPES.has(file.type) && file.size <= COVERAGE_IMG_SKIP_BYTES) return file
+  const jpeg = await reencodeToJpeg(file, 2600, 0.85)
+  if (!jpeg) return file
+  return new File([jpeg], file.name, { type: 'image/jpeg' })
+}
+
+/**
+ * 가입 내역 파일 하나를 보장분석 전용 판독(coverage-extract, 회사별로 나눠 읽기)으로 읽어
+ * 계약마다 '증권' 한 건으로 돌려준다. 실패해도 throw 하지 않는다.
+ */
+async function readCoverageFile(
+  file: File,
+  onProgress?: (done: number, total: number) => void
+): Promise<{ ok: boolean; docs: ExtractedDoc[]; error?: string; disabled?: boolean }> {
+  try {
+    const { extractCoverage } = await import('@renderer/services/commercial/beforeAfterCoverageService')
+    const src = await prepareCoverageFile(file)
+    const r = await extractCoverage(src, undefined, onProgress, { split: true })
+    if (!r.ok) return { ok: false, docs: [], error: r.error, disabled: r.disabled }
+    const docs = coveragePoliciesToClaimDocs(r.docs ?? (r.doc ? [r.doc] : []), file.name)
+    if (docs.length === 0) return { ok: false, docs: [], error: '담보(가입금액) 표를 찾지 못했습니다.' }
+    return { ok: true, docs }
+  } catch {
+    return { ok: false, docs: [], error: '판독 중 오류가 발생했습니다.' }
   }
 }
 
@@ -693,12 +744,29 @@ export async function analyzeClaimExpert(args: {
   policyTerms?: { id: string; insurer: string; summary: unknown; filePath?: string }[]
   /** 수동으로 강제 포함할 보관함 약관 id들. */
   forcedTermIds?: string[]
+  /** 가입 내역(보장분석표·증권)으로 표시한 파일들의 키(claimFileKey). 안 주면 파일 이름으로 짐작한다. */
+  coverageFileKeys?: string[]
 }): Promise<{ ok: boolean; result?: ClaimExpertResult; error?: string; disabled?: boolean; usedTerms?: string[]; webTerms?: unknown[] }> {
-  const files = args.files.filter(Boolean)
-  if (files.length === 0) return { ok: false, error: '분석할 서류를 먼저 올려주세요.' }
-  for (const f of files) {
+  const allFiles = args.files.filter(Boolean)
+  if (allFiles.length === 0) return { ok: false, error: '분석할 서류를 먼저 올려주세요.' }
+  for (const f of allFiles) {
     const issue = fileSizeIssue(f)
     if (issue) return { ok: false, error: issue }
+  }
+
+  // 가입 내역(보장분석표·증권) 구분 — 보장분석 이름이 붙었거나 쪽수가 많은 것은 바로 전용 판독으로,
+  // 나머지는 평소대로 읽은 뒤 "보장분석"으로 판명되거나 담보가 안 읽힌 것만 전용 판독으로 다시 읽는다.
+  const coverageKeys = new Set(
+    args.coverageFileKeys ?? allFiles.filter((f) => guessClaimFileKind(f.name) === 'coverage').map((f) => claimFileKey(f))
+  )
+  const directCoverage: File[] = []
+  const files: File[] = []
+  for (const f of allFiles) {
+    const tagged = coverageKeys.has(claimFileKey(f))
+    const direct =
+      tagged && (ANALYSIS_NAME_RE.test(f.name.normalize('NFC')) || (f.type === 'application/pdf' && (await pdfPageCount(f)) > LONG_POLICY_PDF_PAGES))
+    if (direct) directCoverage.push(f)
+    else files.push(f)
   }
 
   let preparedRes: Awaited<ReturnType<typeof prepareFiles>>
@@ -745,15 +813,46 @@ export async function analyzeClaimExpert(args: {
     const at = batches.length > 1 ? ` (배치 ${fe.at + 1}/${batches.length})` : ''
     return { ok: false, error: `${fe.error}${at}`, disabled: fe.disabled }
   }
-  const allDocs: ExtractedDoc[] = []
+  let allDocs: ExtractedDoc[] = []
   for (const docs of batchResults) {
     for (const d of docs ?? []) allDocs.push({ ...d, index: allDocs.length + 1 })
   }
+
+  // ── 가입 내역(보장분석표·증권) 전용 판독 ──
+  // 평소 판독에서 "보장분석"으로 판명됐거나, 가입 내역이라고 표시했는데 담보가 안 읽힌 파일을 다시 읽는다.
+  const coverageNotes: string[] = []
+  const reroute = files.filter((f) => {
+    const own = allDocs.filter((d) => d.fileName === f.name)
+    const saysAnalysis = own.some((d) => /보장분석|가입내역/.test(d.docType))
+    const unread = failedFiles.includes(f.name) || truncatedFiles.includes(f.name) || own.every((d) => d.coverages.length === 0)
+    return saysAnalysis || (coverageKeys.has(claimFileKey(f)) && unread)
+  })
+  const coverageFiles = [...directCoverage, ...reroute]
+  for (let i = 0; i < coverageFiles.length; i += 1) {
+    const f = coverageFiles[i]
+    args.onProgress?.({ stage: 'coverage', batch: 0, totalBatches: 0, fileNames: [f.name] })
+    const r = await readCoverageFile(f, (done, total) =>
+      args.onProgress?.({ stage: 'coverage', batch: done, totalBatches: total, fileNames: [f.name] })
+    )
+    if (r.disabled) return { ok: false, error: r.error, disabled: true }
+    if (r.ok) {
+      // 같은 파일을 평소 판독으로 읽은 것(담보 없음)은 버리고 전용 판독 결과로 바꾼다
+      allDocs = [...allDocs.filter((d) => d.fileName !== f.name), ...r.docs]
+      for (const list of [failedFiles, truncatedFiles]) {
+        for (let k = list.length - 1; k >= 0; k -= 1) if (list[k] === f.name) list.splice(k, 1)
+      }
+    } else {
+      coverageNotes.push(`⚠ 보장분석·증권 "${f.name}" 을(를) 읽지 못했습니다 — ${r.error ?? '다시 시도해 주세요.'} 이 파일의 가입 담보는 결과에 빠져 있습니다.`)
+    }
+  }
+  allDocs = allDocs.map((d, i) => ({ ...d, index: i + 1 }))
+
   if (allDocs.length === 0) {
-    return { ok: false, error: failedFiles.length ? `서류를 읽지 못했습니다 — ${lastError ?? '다시 시도해 주세요.'}` : '서류에서 내용을 읽지 못했습니다. 선명한 사본으로 다시 시도해 주세요.' }
+    const why = coverageNotes[0] ?? (failedFiles.length ? `서류를 읽지 못했습니다 — ${lastError ?? '다시 시도해 주세요.'}` : '')
+    return { ok: false, error: why || '서류에서 내용을 읽지 못했습니다. 선명한 사본으로 다시 시도해 주세요.' }
   }
   // 못 읽은·일부만 읽은 서류는 결과 맨 위 주의 문구로 알린다 (조용히 빠지지 않게)
-  const extractNotes: string[] = []
+  const extractNotes: string[] = [...coverageNotes]
   if (failedFiles.length) extractNotes.push(`⚠ 읽지 못한 서류 ${failedFiles.length}개: ${failedFiles.slice(0, 5).join(', ')}${failedFiles.length > 5 ? ' 외' : ''} — 이 서류의 담보·진료는 결과에 빠져 있습니다. 선명한 사본으로 따로 다시 분석해 주세요.`)
   if (truncatedFiles.length) extractNotes.push(`⚠ 내용이 많아 일부만 읽힌 서류: ${truncatedFiles.slice(0, 5).join(', ')} — 담보가 빠졌을 수 있으니 서류를 나눠 다시 분석해 주세요.`)
 

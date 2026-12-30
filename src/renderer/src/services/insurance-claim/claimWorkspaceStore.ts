@@ -482,7 +482,7 @@ export function applyClaimWorkspaceDraft(d: Partial<ClaimWorkspaceDraft> | null 
 /** 팩스로 보내지 않는 보관용 서류(증권·약관)인지 — AI 판독 docType 기준. */
 export function isNeverFaxDocType(docType: string): boolean {
   const t = String(docType ?? '')
-  return t.includes('증권') || t.includes('약관')
+  return t.includes('증권') || t.includes('약관') || t.includes('보장분석') || t.includes('가입내역')
 }
 
 /** 첨부 서류 중 팩스로 보낼 수 있는 서류만 — AI 판독 docType 이 증권·약관인 파일은 뺀다. */

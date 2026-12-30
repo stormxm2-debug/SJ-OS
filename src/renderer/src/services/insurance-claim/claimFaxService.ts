@@ -236,15 +236,17 @@ export function findInsurerFax(map: Map<string, InsurerFax>, insurer: string): I
 // ── 지능형 라우팅 (순수 함수) ─────────────────────────────────────────────────
 
 /** 보험사에 팩스로 보내지 않는 서류(우리 보관용/참고용). */
-const NEVER_FAX = ['증권', '약관']
+const NEVER_FAX = ['증권', '약관', '보장분석', '가입내역']
 
 /** 담보 키워드 → 필요한 서류 종류. 위에서부터 매칭(첫 매칭만). */
 const COVERAGE_DOC_RULES: { re: RegExp; docs: string[] }[] = [
   { re: /수술/, docs: ['수술확인서', '진단서'] },
   { re: /사망/, docs: ['사망진단서'] },
   { re: /장해|후유/, docs: ['장해진단서', '진단서'] },
+  // 실손(의료비)을 입원보다 먼저 본다 — "질병입원의료비"가 입원일당으로 잡혀 영수증이 빠지던 문제
+  { re: /실손|의료비|실비/, docs: ['진료비영수증', '진료비세부내역서', '진단서'] },
   { re: /입원|일당/, docs: ['입퇴원확인서', '진단서'] },
-  { re: /실손|통원|외래|의료비|약제|처방/, docs: ['진료비영수증', '진료비세부내역서', '진단서'] },
+  { re: /통원|외래|약제|처방/, docs: ['진료비영수증', '진료비세부내역서', '진단서'] },
   { re: /암|뇌|심장|심근|졸중|출혈|진단/, docs: ['진단서'] },
   { re: /골절|화상|깁스|상해/, docs: ['진단서'] }
 ]
@@ -252,6 +254,8 @@ const COVERAGE_DOC_RULES: { re: RegExp; docs: string[] }[] = [
 /** 파일명 기반 서류종류 추정(AI 분류가 없을 때 폴백). */
 function guessDocTypeFromName(name: string): string {
   const n = name.toLowerCase()
+  // 보장분석표·가입내역은 보험사에 보내지 않는다 — '내역'이 진료비세부내역서로 잡히기 전에 먼저 본다
+  if (/보장\s*분석|가입\s*내역/.test(name)) return '보장분석'
   if (/수술/.test(name)) return '수술확인서'
   if (/진단/.test(name)) return '진단서'
   if (/입원|퇴원/.test(name)) return '입퇴원확인서'
