@@ -64,6 +64,8 @@ async function visibleIn(frames: Frame[], selector: string): Promise<{ frame: Fr
 interface AddressArea {
   /** 우편번호가 보이는지 — 주소가 이미 들어 있다는 뜻 */
   zip: string
+  /** 그 줄에 적힌 글 전부 */
+  text: string
   /** 비어 있는 상세주소 칸 id */
   details: string[]
   /** 이미 글이 든(고칠 수 있는) 상세주소 칸 */
@@ -165,12 +167,13 @@ function readArea(search: Locator): Promise<AddressArea> {
   return search.evaluate((el) => {
     const box = el.closest('tr') ?? el.closest('table') ?? el.parentElement ?? el
     const shown = (x: Element): boolean => x.getClientRects().length > 0
-    const inputs = Array.from(box.querySelectorAll('input')).filter((x) => x !== el && shown(x) && !/^(hidden|checkbox|radio|button)$/.test(x.type))
+    const inputs = Array.from(box.querySelectorAll('input')).filter((x) => (x !== el || el.id.endsWith('PostNo')) && shown(x) && !/^(hidden|checkbox|radio|button)$/.test(x.type))
     const text = [(box as HTMLElement).innerText ?? '', ...inputs.map((i) => i.value)].join(' ')
     const label = (i: HTMLInputElement): string => `${i.id} ${i.placeholder} ${i.title} ${i.getAttribute('aria-label') ?? ''}`
     const detail = inputs.filter((i) => !i.readOnly && !i.disabled && i.id && /상세|나머지|dtl|dtadr|detail/i.test(label(i)))
     return {
       zip: /(?<!\d)\d{5}(?!\d)/.exec(text)?.[0] ?? '',
+      text: text.replace(/\s+/g, ' ').trim(),
       details: detail.filter((i) => !i.value).map((i) => i.id),
       written: detail.filter((i) => i.value).map((i) => ({ id: i.id, value: i.value })),
       fields: inputs.map((i) => `${(i.id.split('_wfmUrl_').pop() ?? '').slice(-28)}${i.placeholder ? `(${i.placeholder.slice(0, 12)})` : ''}${i.value ? '' : '=빈칸'}`).slice(0, 6).join(', ')
@@ -403,8 +406,12 @@ export async function fillKbAddress(args: {
     if (open) search = await until(5000, () => visibleIn(args.frames(), ADDRESS_SEARCH))
   }
   if (!search) throw new KbFormStopError('주소 검색 칸을 찾지 못했습니다')
-  const box = search.locator
-  const before = await readArea(box)
+  // 자택 칸이 채워지면 검색칸이 사라져 '첫 번째 검색칸'이 직장주소로 바뀐다 — 처음 찾은 자택 칸 하나에 고정한다.
+  const boxId = await search.locator.getAttribute('id')
+  const box = boxId ? search.frame.locator(`[id="${boxId}"]`) : search.locator
+  const homeZip = search.frame.locator(`input${POPUP}[id$="_iptOwnhmPostNo"]`).first()
+  const home = (await homeZip.count()) > 0 ? homeZip : box
+  const before = await readArea(home)
   if (before.zip) return 'kept'
 
   const want = splitSearchAddress(args.address) ?? splitBuildingAddress(args.address)
@@ -419,8 +426,9 @@ export async function fillKbAddress(args: {
   // 지역이 안 적힌 주소는 같은 길 이름이 다른 도시에도 있어, 아파트 이름까지 맞을 때만 길 이름으로 고른다.
   const noRegion = want.areas.length === 0 && want.sido.length === 0
   const flat = (s: string): string => s.replace(/\s+/g, '')
+  const hasName = (text: string): boolean => Boolean(want.building) && flat(text).includes(flat(buildingCore(want.building)))
   const isMine = (text: string, byBuilding: boolean): boolean =>
-    byBuilding ? isSameBuildingAddress(text, want) : isSameSearchAddress(text, want) && (!noRegion || !want.building || flat(text).includes(flat(buildingCore(want.building))))
+    (!noRegion || !want.building || hasName(text)) && (byBuilding ? isSameBuildingAddress(text, want) : isSameSearchAddress(text, want))
   /** 화면에서 고른 주소 — 아파트 이름으로 찾았으면 KB 에 적힌 길·번호를 쓴다 */
   let target = want
   const aim = (text: string): void => {
@@ -428,6 +436,8 @@ export async function fillKbAddress(args: {
     if (found) target = { ...want, road: found.road, query: found.query, areas: [], sido: [] }
   }
   let refine: { frame: Frame } | null = null
+  /** KB 가 검색하자마자 스스로 채운 자택주소 */
+  let direct: AddressArea | null = null
   let seen: AddressScan = { rows: [], street: 0, road: 0, fresh: [] }
   try {
     const everyFrame = (): Frame[] => context.pages().flatMap((p) => p.frames())
@@ -436,6 +446,13 @@ export async function fillKbAddress(args: {
       until(ms, async () => {
         refine = await refineIn()
         if (refine) return []
+        const area = await readArea(home).catch(() => null)
+        if (area?.zip) {
+          // 채운 뒤에 '입력/정제주소선택' 창이 이어서 뜨기도 한다.
+          refine = await until(1500, refineIn)
+          if (!refine) direct = area
+          return []
+        }
         const found: { at: Locator; text: string }[] = []
         const now: AddressScan = { rows: [], street: 0, road: 0, fresh: [] }
         for (const [n, frame] of everyFrame().entries()) {
@@ -455,29 +472,64 @@ export async function fillKbAddress(args: {
       ...[...new Set([want.query, want.road])].filter(Boolean).map((text) => ({ text, building: false })),
       ...(want.building ? [...new Set([[...want.areas, want.building].join(' '), want.building, buildingCore(want.building)])].map((text) => ({ text, building: true })) : [])
     ]
-    /** 뜬 '입력/정제주소선택' 창의 주소가 이 고객 것인지. 아니고 더 찾아볼 말이 있으면 창을 닫는다. */
-    const keepRefine = async (last: boolean): Promise<boolean> => {
+    const differs = (text: string): KbFormStopError =>
+      new KbFormStopError(`KB가 찾은 주소가 고객 주소와 달라 고르지 않았습니다(길·번호 ${hasSameRoad(text, want) ? '같음' : '다름'}${want.building ? ` · 아파트 이름 ${hasName(text) ? '같음' : '없음'}` : ''}). SJ 고객 주소에 시·군·구를 적어 주세요`)
+    /** KB 가 내놓은 주소(정제 창이나 채운 칸)가 이 고객 것인지. 아니고 더 찾아볼 말이 있으면 창을 닫고 이어서 찾는다. */
+    const keepFound = async (last: boolean): Promise<boolean> => {
+      if (direct) {
+        if (!isMine(direct.text, byBuilding) && !isMine(direct.text, true)) throw differs(direct.text)
+        aim(direct.text)
+        return true
+      }
       const open = refine as { frame: Frame } | null
       if (!open) return true
-      const base = (await until(5000, async () => (await open.frame.locator(refineField('iptInputAddr')).first().inputValue({ timeout: 1000 }).catch(() => '')).trim() || null)) ?? ''
-      if (isMine(base, byBuilding)) {
+      const field = (name: string): Locator => open.frame.locator(refineField(name)).first()
+      const read = async (name: string): Promise<string> => (await field(name).inputValue({ timeout: 1000 }).catch(() => '')).trim()
+      const base = (await until(5000, async () => (await read('iptInputAddr')) || null)) ?? ''
+      let text = `${base} ${(await readArea(home).catch(() => null))?.text ?? ''}`
+      if (!isMine(text, byBuilding) && noRegion && want.building && isSameSearchAddress(base, want)) {
+        // 길·번호는 같은데 아파트 이름이 안 보인다 — 동·호수만 넣고 표준화해서 KB 가 적어 주는 이름으로 확인한다.
+        const unit = want.detail.replace(want.building, '').trim()
+        if (unit && (await field('iptInputAddr2').isEditable({ timeout: 2000 }).catch(() => false))) {
+          await field('iptInputAddr2').fill(unit)
+          await field('iptInputAddr2').blur()
+        }
+        await press(field('btnAddrSearch'))
+        await args.settle()
+        await until(5000, async () => (await read('iptAddr')) || null)
+        text = `${text} ${await read('iptAddr')} ${await read('iptAddr2')}`
+      }
+      if (isMine(text, byBuilding)) {
         aim(base)
         return true
       }
       if (last) {
-        if (byBuilding || noRegion) throw new KbFormStopError('아파트 이름으로도 고객 주소와 맞는 주소를 찾지 못해 고르지 않았습니다. 시·군·구를 적어 주세요')
+        if (byBuilding || noRegion) throw differs(text)
         return true
       }
-      await press(open.frame.locator(refineField('btnInputSelect')).first())
+      await press(field('btnInputSelect'))
       if (!(await until(4000, async () => ((await refineIn()) ? null : true)))) throw new KbFormStopError('다른 주소가 뜬 창이 닫히지 않습니다')
       refine = null
       hits = null
+      // 자택 검색칸이 사라졌으면 다시 찾을 곳이 없다. 직장주소 칸에 넣지 않고 멈춘다.
+      if (!(await box.isVisible().catch(() => false))) throw differs(text)
       return false
+    }
+    /** '표준화에 실패했다, 재입력하겠느냐'는 물음은 [예]로 닫고 다음 말로 찾는다. */
+    const closeRetype = async (): Promise<void> => {
+      for (const frame of everyFrame()) {
+        const message = frame.locator('[id$="_tbx_message"]').filter({ hasText: /재입력하시겠습니까/ })
+        const id = (await message.first().getAttribute('id', { timeout: 300 }).catch(() => null)) ?? ''
+        if (!id || !(await message.first().isVisible().catch(() => false))) continue
+        await press(frame.locator(`[id="${id.replace(/_tbx_message$/, '_btn_yes')}"]`))
+        await args.settle()
+      }
     }
     for (const [i, query] of queries.entries()) {
       const last = i === queries.length - 1
       if (byBuilding !== query.building) seen = { rows: [], street: 0, road: 0, fresh: [] }
       byBuilding = query.building
+      if (i > 0) await closeRetype()
       for (const frame of everyFrame()) await rememberScreen(frame).catch(() => undefined)
       await press(box)
       await box.fill('')
@@ -486,7 +538,7 @@ export async function fillKbAddress(args: {
       await box.press('Enter')
       await args.settle()
       hits = await look(6000)
-      if (hits && (await keepRefine(last))) break
+      if (hits && (await keepFound(last))) break
       if (!hits && seen.street) {
         // 길은 나왔는데 번호나 지역이 다르다 — 아파트 이름이 있으면 그 이름으로 넘어간다.
         if (query.building || !want.building) break
@@ -497,7 +549,7 @@ export async function fillKbAddress(args: {
         await press(button)
         await args.settle()
         hits = await look(6000)
-        if (hits && (await keepRefine(last))) break
+        if (hits && (await keepFound(last))) break
         if (!hits && seen.street && (query.building || !want.building)) break
       }
     }
@@ -506,7 +558,8 @@ export async function fillKbAddress(args: {
   }
   let after: AddressArea | null = null
   const popup = refine as { frame: Frame } | null
-  if (popup) after = await chooseRefined({ frame: popup.frame, want: target, settle: args.settle, clear: args.clear, area: () => readArea(box) })
+  if (direct) after = direct
+  else if (popup) after = await chooseRefined({ frame: popup.frame, want: target, settle: args.settle, clear: args.clear, area: () => readArea(home) })
   else after = await chooseFromList()
 
   async function chooseFromList(): Promise<AddressArea | null> {
@@ -535,7 +588,7 @@ export async function fillKbAddress(args: {
     const picked = async (ms: number): Promise<AddressArea | null> => {
       await args.settle()
       return until(ms, async () => {
-        const area = await readArea(box)
+        const area = await readArea(home)
         return area.zip ? area : null
       })
     }
@@ -561,12 +614,14 @@ export async function fillKbAddress(args: {
     }
     return after ?? (await picked(2000))
   }
-  if (!after) throw new KbFormStopError(`주소를 골랐지만 화면에 들어가지 않았습니다. 주소 칸: ${(await readArea(box).catch(() => null))?.fields || '없음'}`)
+  if (!after) throw new KbFormStopError(`주소를 골랐지만 화면에 들어가지 않았습니다. 주소 칸: ${(await readArea(home).catch(() => null))?.fields || '없음'}`)
   if (popup) {
     // 동·호수는 앞 창에서 넣었다. 고객등록 창의 상세칸이 비어 있을 때만 마저 채운다.
     if (target.detail && after.details.length === 1) await search.frame.locator(`[id="${after.details[0]}"]`).fill(target.detail)
     return 'filled'
   }
+  // KB 가 이미 아파트 이름을 적어 두었으면 동·호수만 붙인다.
+  if (direct && target.building && hasName((direct as AddressArea).text)) target = { ...target, detail: target.detail.replace(target.building, '').trim() }
   if (target.detail) {
     if (after.details.length === 0 && after.written.length === 1) {
       const { id, value } = after.written[0]
