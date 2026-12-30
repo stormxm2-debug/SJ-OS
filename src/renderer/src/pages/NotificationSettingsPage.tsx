@@ -2,12 +2,13 @@ import { BRAND, BRAND_SHORT } from '@renderer/brand/brand'
 import { useEffect, useState } from 'react'
 import { BellRing, CheckCircle2, AlertTriangle, Loader2, Monitor, Send } from 'lucide-react'
 import Card from '@renderer/components/ui/Card'
+import { MAP_NAVS, toggleMapNav, useCheckedMapNavs } from '@renderer/components/ui/mapNavPrefs'
 import { isElectronRuntime, useIsMobile } from '@renderer/navigation/appTarget'
 import { ensureWebPushSubscription, sendTestPush, webPushSupported } from '@renderer/services/push/webPush'
 import { getNotifySeconds, setNotifySeconds, NOTIFY_SECONDS_OPTIONS, notifySecondsLabel } from '@renderer/services/push/notifyPrefs'
 
 /**
- * 알림 설정 — 알림 켜기 + 알림 테스트 + 기기별(PC·폰) 알림 켜는 방법.
+ * 알림·지도 설정 — 지도 버튼 고르기 + 알림 켜기 + 알림 테스트 + 기기별(PC·폰) 알림 켜는 방법.
  *
  *  · 알림 켜기: OS 알림 권한 요청 → 허용되면 이 기기를 서버 알림(웹 푸시) 대상으로 등록.
  *  · 알림 테스트: ① 이 화면에서 바로 OS 알림을 띄워 "이 기기에서 알림이 보이는지" 확인
@@ -225,6 +226,8 @@ export default function NotificationSettingsPage(): JSX.Element {
         </p>
       </Card>
 
+      <MapNavCard />
+
       <Card title="알림 표시 시간">
         <p className="mb-3 text-[13.5px] text-[#475569]">알림 창이 화면에 몇 초 동안 떠 있을지 고르세요. 이 기기에만 저장됩니다.</p>
         <div className="flex flex-wrap gap-2">
@@ -304,6 +307,37 @@ export default function NotificationSettingsPage(): JSX.Element {
         />
       </Card>
     </div>
+  )
+}
+
+/** 지도 버튼 고르기 — 체크한 지도만 일정·고객·DB 화면의 주소 옆에 보인다. */
+function MapNavCard(): JSX.Element {
+  const checked = useCheckedMapNavs()
+  const names = MAP_NAVS.filter((m) => checked.includes(m.id)).map((m) => m.label)
+  return (
+    <Card title="지도 버튼">
+      <p className="mb-3 text-[13.5px] text-[#475569]">주로 쓰는 지도를 체크하면 주소 옆에 그 지도만 보입니다. 이 기기에만 저장됩니다.</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {MAP_NAVS.map((m) => {
+          const on = checked.includes(m.id)
+          return (
+            <label
+              key={m.id}
+              className={[
+                'flex min-h-[48px] cursor-pointer items-center gap-2.5 rounded-xl border px-3 text-[15px] font-bold transition',
+                on ? 'border-[#2272eb] bg-[#e8f3ff] text-[#1b64da]' : 'border-[#e2e8f0] bg-white text-[#334155] hover:border-[#b3d4ff]'
+              ].join(' ')}
+            >
+              <input type="checkbox" checked={on} onChange={() => toggleMapNav(m.id)} className="h-5 w-5 shrink-0 accent-[#2272eb]" />
+              {m.label}
+            </label>
+          )
+        })}
+      </div>
+      <p role="status" className="mt-3 text-[13px] text-[#475569]">
+        {names.length ? `지금은 ${names.join('·')}만 보입니다.` : '체크한 지도가 없어 네 개가 모두 보입니다.'}
+      </p>
+    </Card>
   )
 }
 
