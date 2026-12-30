@@ -401,7 +401,9 @@ test('KB_AUTO_REGISTER_AFTER_FAX — 기본 ON, 명시적 false 면 수동 게�
   assert.equal(on.autoRegisterMaxWaitMin, AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN)
   assert.equal(on.autoRegisterMaxWaitMin, 120)
   assert.deepEqual(on.autoRegisterBackoffSec, [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC])
-  assert.deepEqual(on.autoRegisterBackoffSec, [0, 90, 120, 300, 600, 1200, 1800, 3600])
+  assert.deepEqual(on.autoRegisterBackoffSec, [600, 300, 600, 600, 1200, 1800, 3600])
+  // PC 의 .env 에 예전 기본값이 그대로 남아 있어도 팩스 10분 뒤에 시작한다
+  assert.deepEqual(parseAutoRegisterBackoffSec('0,90,120,300,600,1200,1800,3600'), [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC])
   assert.equal(on.autoRegisterStatePath, join(baseDir, AUTO_REGISTER_STATE_FILE))
   assert.match(on.autoRegisterStatePath, /\.kb-auto-register-state\.json$/)
 
@@ -1076,7 +1078,7 @@ test('스케줄러 — 팩스 직후 즉시(0초) 첫 시도 → 승인 대기�
 })
 
 function cfgBackoff() {
-  return [...AUTO_REGISTER_DEFAULT_BACKOFF_SEC]
+  return [0, 90, 120, 300, 600, 1200, 1800, 3600]
 }
 
 test('스케줄러 — 깨진 상태 파일은 경고만 남기고 빈 상태로 새로 센다(워커 중단 없음)', async () => {
@@ -1618,3 +1620,18 @@ for (const [name, between] of [
     assert.equal(second.launches, 1)
   })
 }
+
+test('팩스를 보낸 뒤 10분이 지나야 첫 고객등록을 시도한다', () => {
+  const faxed = Date.parse('2026-12-30T06:09:00Z')
+  const tracker = createAutoRegisterTracker()
+  const at = (min) => tracker.decide({ key: 'k', manual: false, consentFaxedAt: new Date(faxed).toISOString(), now: new Date(faxed + min * 60_000) })
+  assert.equal(at(0).action, 'wait')
+  assert.equal(at(9.9).action, 'wait')
+  assert.equal(at(9.9).nextAt, '2026-12-30T06:19:00.000Z')
+  assert.equal(at(10).action, 'run')
+})
+
+test("'가입설계동의서 입력대상 고객' 안내는 실패가 아니라 승인 대기다", () => {
+  assert.equal(isConsentPendingMessage('가입설계동의서 입력대상 고객입니다. 가입설계동의서 입력화면으로 이동하시겠습니까?'), true)
+  assert.equal(isConsentPendingMessage('정상적으로 등록되었습니다.'), false)
+})

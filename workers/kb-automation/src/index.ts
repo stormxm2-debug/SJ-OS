@@ -1038,7 +1038,7 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
 
       // 팩스 접수(승인 대기 · consent_faxed_at) 요청은 자동 고객등록 스케줄러가 맡는다.
       //   · register_only(수동 [KB 승인됨 · 고객등록 진행]) → 백오프를 건너뛰고 바로 시도
-      //   · faxed → 팩스 접수 직후 즉시(0초) 첫 시도, 승인 대기면 90초부터 백오프로 registerOnly 흐름 재시도(동의서 PDF·팩스 발송 없음)
+      //   · faxed → 팩스 10분 뒤 첫 시도, 승인 대기면 백오프로 registerOnly 흐름 재시도(동의서 PDF·팩스 발송 없음)
       //   · KB_AUTO_REGISTER_AFTER_FAX=false 를 명시하면 이 경로를 끄고 예전처럼 '승인 대기'로 보류한다.
       if (autoAfterFax && (lookup.status === 'faxed' || lookup.status === 'register_only')) {
         const r = await handleAutoRegisterRow({
@@ -1104,7 +1104,7 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
         if (outcome.kind === 'consent_faxed' && autoAfterFax) {
           const firstDelaySec = cfg.autoRegisterBackoffSec?.[0] ?? AUTO_REGISTER_DEFAULT_BACKOFF_SEC[0]
           const firstAt = new Date(nowFn().getTime() + firstDelaySec * 1000)
-          const firstLabel = firstDelaySec > 0 ? `${firstDelaySec}초 뒤부터` : '팩스 접수 직후 즉시'
+          const firstLabel = firstDelaySec > 0 ? `${firstDelaySec % 60 === 0 ? `${firstDelaySec / 60}분` : `${firstDelaySec}초`} 뒤부터` : '팩스 접수 직후 즉시'
           logger.info(
             `[${insurer.name}] 동의서 팩스 접수 · 승인 대기 — ${firstLabel} 자동으로 고객등록을 확인합니다(첫 확인 ${formatHHmm(firstAt)} · 최대 ${cfg.autoRegisterMaxWaitMin ?? AUTO_REGISTER_DEFAULT_MAX_WAIT_MIN}분 · 팩스는 다시 보내지 않음). 등록ID ${reg.id}`
           )

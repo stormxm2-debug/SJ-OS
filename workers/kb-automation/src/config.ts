@@ -85,7 +85,7 @@ export interface WorkerConfig {
   autoRegisterAfterFax: boolean
   /** 자동 고객등록 최대 대기(분) — 동의서 팩스 접수 시각부터 (KB_AUTO_REGISTER_MAX_WAIT_MIN, 기본 120) */
   autoRegisterMaxWaitMin: number
-  /** 자동 고객등록 재시도 간격(초) — 첫 시도 0초(팩스 직후 즉시)부터 차례로 (KB_AUTO_REGISTER_BACKOFF_SEC, 기본 0,90,120,300,600,1200,1800,3600) */
+  /** 자동 고객등록 재시도 간격(초) — 첫 시도(팩스 뒤 10분)부터 차례로 (KB_AUTO_REGISTER_BACKOFF_SEC, 기본 600,300,600,600,1200,1800,3600) */
   autoRegisterBackoffSec: number[]
   /** 자동 고객등록 재시도 상태 파일 경로 (KB_AUTO_REGISTER_STATE_PATH, 기본 ./.kb-auto-register-state.json · gitignore) */
   autoRegisterStatePath: string
@@ -283,7 +283,7 @@ export function loadConfig(
 export function describeConfig(cfg: WorkerConfig): string {
   const enfax = cfg.enfax
   const firstCheckSec = cfg.autoRegisterBackoffSec?.[0] ?? AUTO_REGISTER_DEFAULT_BACKOFF_SEC[0]
-  const firstCheckLabel = firstCheckSec === 0 ? '즉시(0초)' : `${firstCheckSec}초`
+  const firstCheckLabel = firstCheckSec === 0 ? '즉시(0초)' : firstCheckSec % 60 === 0 ? `팩스 ${firstCheckSec / 60}분 뒤` : `${firstCheckSec}초`
   const enfaxSummary =
     cfg.faxMode === 'enfax'
       ? [
