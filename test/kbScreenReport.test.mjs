@@ -20,3 +20,11 @@ test('화면 안내말만 남기고 이름·주소·번호는 가린다', () => 
   assert.equal(maskShape('57501 전라남도 구름군 새싹9길 9 (햇살맨션)', '새싹9길'), '99999 ㅁㅁㅁㅁ ㅁㅁㅁ ★ 9 (ㅁㅁㅁㅁ)')
   assert.equal(maskShape('hong@test.com'), 'ㅁㅁㅁㅁ@ㅁㅁㅁㅁ.ㅁㅁㅁ')
 })
+
+test('KB 직업에 없는 이름은 짧은 말로 후보를 찾는다', async () => {
+  const b = await build({ entryPoints: [join(root, 'workers/kb-automation/src/kbAddressJob.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' })
+  await writeFile(join(dir, 'j.mjs'), b.outputFiles[0].text)
+  const { jobSearchWords } = await import(pathToFileURL(join(dir, 'j.mjs')).href)
+  assert.deepEqual(jobSearchWords('생산직'), ['생산', '제조'])
+  assert.deepEqual(jobSearchWords('의사'), [])
+})
