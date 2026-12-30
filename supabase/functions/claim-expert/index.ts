@@ -115,10 +115,10 @@ const RESEARCH_TOOLS = [
 const EXTRACT_MODEL = (): string => Deno.env.get('CLAIM_EXTRACT_MODEL') || 'claude-sonnet-5'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function callClaude(apiKey: string, system: string, content: any[], maxTokens: number, useWeb = false, model?: string, tools?: any[]): Promise<{ ok: boolean; text?: string; error?: string; truncated?: boolean }> {
+async function callClaude(apiKey: string, system: string, content: any[], maxTokens: number, useWeb = false, model?: string, tools?: any[], timeoutMs = 370000): Promise<{ ok: boolean; text?: string; error?: string; truncated?: boolean; timedOut?: boolean }> {
   const controller = new AbortController()
-  // Supabase 함수 wall-clock 한도(400s)보다 먼저 끊어 친절한 오류가 나가게 한다.
-  const timer = setTimeout(() => controller.abort(), 370000)
+  // Supabase 함수 wall-clock 한도보다 먼저 끊어 친절한 오류가 나가게 한다.
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -149,11 +149,17 @@ async function callClaude(apiKey: string, system: string, content: any[], maxTok
     return { ok: true, text, truncated }
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'
-    return { ok: false, error: aborted ? '분석 시간이 초과되었습니다. 서류 수를 나눠 다시 시도해 주세요.' : '분석 중 오류가 발생했습니다.' }
+    return { ok: false, error: aborted ? '분석 시간이 초과되었습니다. 서류 수를 나눠 다시 시도해 주세요.' : '분석 중 오류가 발생했습니다.', timedOut: aborted }
   } finally {
     clearTimeout(timer)
   }
 }
+
+/**
+ * 판독(extract) 한 번의 시간 한도 — 게이트웨이가 160초에 504 로 끊는다(2026-12-30 로그: 판독 요청이 전부 160초 504).
+ * 그보다 먼저 끝내고 EXTRACT_TIMEOUT 을 돌려주면 앱이 같은 묶음을 다시 보내지 않고 바로 나눠 읽는다.
+ */
+const EXTRACT_TIMEOUT_MS = 130000
 
 /**
  * 종합(synthesize)을 Anthropic 스트리밍으로 실행하고, 진행 상태를 NDJSON으로 흘려보낸다.
@@ -570,7 +576,9 @@ async function handle(req: Request): Promise<Response> {
     if (idx === 0) return json({ success: false, error: '분석할 서류가 없습니다.' }, 400)
     content.push({ type: 'text', text: `위 ${idx}개 문서를 각각 정밀 판독해 JSON으로 추출하세요.` })
 
-    const res = await callClaude(apiKey, EXTRACT_SYSTEM, content, 16000, false, EXTRACT_MODEL())
+    // 답이 길수록 오래 걸린다 — 한 장이면 8천, 여러 장이면 1만2천 토큰까지(잘리면 앱이 한 장씩 다시 읽는다)
+    const res = await callClaude(apiKey, EXTRACT_SYSTEM, content, idx <= 1 ? 8000 : 12000, false, EXTRACT_MODEL(), undefined, EXTRACT_TIMEOUT_MS)
+    if (!res.ok && res.timedOut) return json({ success: false, code: 'EXTRACT_TIMEOUT', error: '서류 판독이 너무 오래 걸렸습니다.' }, 504)
     if (!res.ok) return json({ success: false, error: res.error }, 502)
     const parsed = parseJson(res.text ?? '')
     if (!parsed || !Array.isArray(parsed.docs)) return json({ success: false, error: '추출 결과 형식 오류 — 다시 시도해 주세요.' }, 502)

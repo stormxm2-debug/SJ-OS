@@ -96,10 +96,15 @@ export interface SavedClaimAnalysis {
 
 // ── 공통 ─────────────────────────────────────────────────────────────────────
 
-const EXTRACT_TIMEOUT_MS = 390000
-const MAX_BATCH_FILES = 4
-/** 배치당 base64 문자 수 한도 (~4.5MB 원본). 서버 JSON 파싱이 CPU 한도 안에 들도록. */
-const MAX_BATCH_CHARS = 6_000_000
+/**
+ * 판독 한 번의 기다림 — 서버(게이트웨이)가 160초에 끊으므로 그보다 조금 길게만 기다린다.
+ * (2026-12-30: 4장 묶음 판독이 매번 160초 504 → 같은 묶음 재시도 → 한 장씩 재시도로 10분 넘게 '분석중 15%'에 멈춰 있었다)
+ */
+const EXTRACT_TIMEOUT_MS = 175000
+/** 한 번에 보내는 서류 수 — 적을수록 답이 짧아 시간 한도 안에 끝난다. */
+const MAX_BATCH_FILES = 2
+/** 배치당 base64 문자 수 한도 (~2.2MB 원본). */
+const MAX_BATCH_CHARS = 3_000_000
 /** PDF는 압축이 불가능하므로 파일당 8MB 제한 (base64 ~10.7MB, 단독 배치로 전송). */
 export const MAX_PDF_BYTES = 8 * 1024 * 1024
 /** 이미지는 자동 압축되므로 원본 25MB까지 허용 (캔버스 메모리 보호선). */
@@ -140,7 +145,7 @@ function endpoint(): { url: string; anon: string } | null {
 export async function postJson(
   body: unknown,
   timeoutMs: number
-): Promise<{ ok: boolean; data?: Record<string, unknown>; error?: string; disabled?: boolean }> {
+): Promise<{ ok: boolean; data?: Record<string, unknown>; error?: string; disabled?: boolean; timedOut?: boolean }> {
   const ep = endpoint()
   if (!ep) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
   const controller = new AbortController()
@@ -158,12 +163,14 @@ export async function postJson(
     const data = (await res.json().catch(() => null)) as Record<string, unknown> | null
     if (!res.ok || !data?.success) {
       const disabled = data?.code === 'ANTHROPIC_API_KEY_MISSING'
-      return { ok: false, error: String(data?.error ?? `분석 요청 실패 (HTTP ${res.status})`), disabled }
+      // 시간 초과 — 서버가 먼저 끊었거나(EXTRACT_TIMEOUT) 게이트웨이가 504/546 으로 끊은 것
+      const timedOut = data?.code === 'EXTRACT_TIMEOUT' || res.status === 504 || res.status === 546
+      return { ok: false, error: String(data?.error ?? `분석 요청 실패 (HTTP ${res.status})`), disabled, timedOut }
     }
     return { ok: true, data }
   } catch (e) {
     const aborted = e instanceof DOMException && e.name === 'AbortError'
-    return { ok: false, error: aborted ? '분석 시간이 초과되었습니다. 다시 시도해 주세요.' : '서버에 연결할 수 없습니다.' }
+    return { ok: false, error: aborted ? '분석 시간이 초과되었습니다. 다시 시도해 주세요.' : '서버에 연결할 수 없습니다.', timedOut: aborted }
   } finally {
     window.clearTimeout(timer)
   }
@@ -396,9 +403,9 @@ export function splitBatches(docs: PreparedDoc[]): PreparedDoc[][] {
   return batches
 }
 
-async function extractBatch(batch: PreparedDoc[]): Promise<{ ok: boolean; docs?: ExtractedDoc[]; error?: string; disabled?: boolean; truncated?: boolean }> {
+async function extractBatch(batch: PreparedDoc[]): Promise<{ ok: boolean; docs?: ExtractedDoc[]; error?: string; disabled?: boolean; truncated?: boolean; timedOut?: boolean }> {
   const res = await postJson({ mode: 'extract', files: batch }, EXTRACT_TIMEOUT_MS)
-  if (!res.ok) return { ok: false, error: res.error, disabled: res.disabled }
+  if (!res.ok) return { ok: false, error: res.error, disabled: res.disabled, timedOut: res.timedOut }
   const truncated = res.data?.truncated === true
   const raw = res.data?.docs
   if (!Array.isArray(raw)) return { ok: false, error: '서류 판독 결과가 비어 있습니다. 다시 시도해 주세요.' }
@@ -414,7 +421,8 @@ async function extractBatch(batch: PreparedDoc[]): Promise<{ ok: boolean; docs?:
  */
 async function extractBatchSafe(batch: PreparedDoc[]): Promise<{ docs: ExtractedDoc[]; failed: string[]; truncated: string[]; disabled?: boolean; error?: string }> {
   let res = await extractBatch(batch)
-  if (!res.ok && !res.disabled) {
+  // 시간 초과는 같은 묶음을 다시 보내도 또 초과한다 — 재시도하지 않고 바로 한 장씩 나눠 읽는다
+  if (!res.ok && !res.disabled && !res.timedOut) {
     await new Promise((r) => setTimeout(r, 3000))
     res = await extractBatch(batch)
   }
@@ -422,7 +430,8 @@ async function extractBatchSafe(batch: PreparedDoc[]): Promise<{ docs: Extracted
   if (res.ok && !res.truncated) return { docs: res.docs ?? [], failed: [], truncated: [] }
   if (batch.length === 1) {
     if (res.ok) return { docs: res.docs ?? [], failed: [], truncated: [batch[0].name] }
-    return { docs: [], failed: [batch[0].name], truncated: [], error: res.error }
+    const error = res.timedOut ? `"${batch[0].name}" 판독이 너무 오래 걸려 건너뛰었습니다. 사진을 잘라 다시 올리거나 다른 서류만으로 분석하세요.` : res.error
+    return { docs: [], failed: [batch[0].name], truncated: [], error }
   }
   // 여러 파일 묶음이 실패·잘림 → 하나씩
   const out = { docs: [] as ExtractedDoc[], failed: [] as string[], truncated: [] as string[], error: res.error }
