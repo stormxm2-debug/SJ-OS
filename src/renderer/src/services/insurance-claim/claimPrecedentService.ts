@@ -99,3 +99,34 @@ export async function precedentsForClaim(texts: string[], n = 8): Promise<ClaimP
   const approved = await listApprovedPrecedents().catch(() => [])
   return matchPrecedents(approved, texts, n)
 }
+
+/**
+ * 정밀 대조에서 새로 찾은 사례를 '승인 대기'로 저장 (origin=auto, 원문 미확인).
+ * 같은 사건번호가 이미 있으면 DB 가 막는다 — 그 건은 조용히 건너뛴다. 저장한 개수를 돌려준다.
+ */
+export async function savePendingPrecedents(
+  items: { issue: string; title: string; sourceType: '판례' | '분쟁조정' | '기준'; caseNo: string | null; decidedAt: string | null; summary: string; holding: string; favorable: boolean; keywords: string[]; sourceUrl: string | null }[]
+): Promise<number> {
+  const client = await db()
+  if (!client || items.length === 0) return 0
+  let saved = 0
+  for (const p of items.slice(0, 10)) {
+    const { error } = await client.from('claim_precedents').insert({
+      issue: p.issue,
+      title: p.title,
+      source_type: p.sourceType,
+      case_no: p.caseNo,
+      decided_at: p.decidedAt,
+      summary: p.summary,
+      holding: p.holding,
+      favorable: p.favorable,
+      keywords: p.keywords,
+      source_url: p.sourceUrl,
+      status: 'pending',
+      origin: 'auto',
+      verified: false
+    })
+    if (!error) saved += 1
+  }
+  return saved
+}

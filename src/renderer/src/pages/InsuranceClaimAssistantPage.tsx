@@ -28,6 +28,7 @@ import {
   ArrowRight
 } from 'lucide-react'
 import {
+  deepReviewClaim,
   generateAppeal,
   listClaimAnalyses,
   won,
@@ -409,7 +410,26 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
   const stepNow = phase === 'upload' ? 1 : phase === 'analyzing' ? 2 : 3
 
   // 표시할 결과·부가 정보는 보고 있는 작업(또는 지난 분석)에서 파생
-  const result = viewJob?.result ?? pastResult
+  const baseResult = viewJob?.result ?? pastResult
+  // '판례까지 정밀 대조' 결과 — 지금 보는 결과에만 덮어 보여 준다(다른 결과를 열면 원래대로)
+  const [reviewOverride, setReviewOverride] = useState<{ base: ClaimExpertResult; next: ClaimExpertResult } | null>(null)
+  const [reviewBusy, setReviewBusy] = useState(false)
+  const [reviewMsg, setReviewMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const result = reviewOverride && reviewOverride.base === baseResult ? reviewOverride.next : baseResult
+  const runDeepReview = async (): Promise<void> => {
+    if (!baseResult || reviewBusy) return
+    setReviewBusy(true)
+    setReviewMsg(null)
+    const res = await deepReviewClaim(result ?? baseResult)
+    setReviewBusy(false)
+    if (!res.ok || !res.result) return setReviewMsg({ ok: false, text: res.error ?? '판례 대조에 실패했습니다. 다시 시도해 주세요.' })
+    setReviewOverride({ base: baseResult, next: res.result })
+    const o = res.outcome
+    setReviewMsg({
+      ok: true,
+      text: `판례 대조 완료 — 올라간 담보 ${o?.upgraded ?? 0}건 · 내려간 담보 ${o?.downgraded ?? 0}건 · 찾은 사례 ${o?.citations.length ?? 0}건${res.saved ? ` (새 사례 ${res.saved}건을 '승인 대기'로 저장)` : ''}`
+    })
+  }
   const usedTermIds = viewJob?.usedTermIds ?? []
   const autoSavedTerms = viewJob?.autoSavedTermLabels ?? []
   /** 가입 내역(보장분석·증권)에서 읽은 회사·담보 수 — 결과 맨 위 한 줄 요약용 */
@@ -1021,6 +1041,50 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
           {/* 회사별 청구 카드 — 어디에·무엇을·얼마·어떤 서류로 + 그 회사 서류만 묶은 파일 만들기 */}
           <ClaimCompanyCards result={result} files={faxFiles} customerName={viewJob?.customerName ?? faxCustomer?.name ?? manualName} />
+
+          {/* 판례까지 정밀 대조 — 청구해 볼 만함·어려움 담보만 판례·분쟁조정과 다시 대조 */}
+          {result.companies.length > 0 && (result.excluded.length > 0 || result.companies.some((c) => c.items.some((it) => it.tier === 'arguable'))) ? (
+            <div className="rounded-2xl border border-[#cfe3ff] bg-[#f5f9ff] p-4 text-[#0e1e3a]" data-testid="claim-deep-review">
+              <h3 className="flex items-center gap-1.5 text-[14px] font-extrabold text-[#0e1e3a]">
+                <Scale className="h-4 w-4 text-[#1b64da]" /> 판례까지 정밀 대조
+                {result.reviewed ? <span className="rounded-full bg-[#d1fae5] px-2 py-0.5 text-[11px] font-bold text-[#065f46]">대조 완료</span> : null}
+              </h3>
+              <p className="mt-1 text-[12.5px] leading-5 text-[#475569]">
+                ‘청구해 볼 만함’과 ‘받기 어려움’ 담보만 대법원 판례·금융분쟁조정 사례와 다시 대조합니다. 받을 수 있는 쪽으로 올릴 근거가 있으면 올리고,
+                새로 찾은 사례는 판례 자료에 <b>승인 대기</b>로 저장합니다. 1~2분 걸립니다.
+              </p>
+              <button
+                type="button"
+                onClick={() => void runDeepReview()}
+                disabled={reviewBusy}
+                className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#2272eb] px-4 py-2.5 text-[14px] font-extrabold text-white hover:bg-[#1b64da] disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {reviewBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Scale className="h-4 w-4" />}
+                {reviewBusy ? '판례·분쟁조정 찾는 중…' : result.reviewed ? '한 번 더 대조' : '판례까지 정밀 대조'}
+              </button>
+              {reviewMsg ? (
+                <p className={['mt-2 rounded-lg px-3 py-2 text-[12.5px] font-semibold', reviewMsg.ok ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#ffe4e6] text-[#be123c]'].join(' ')}>{reviewMsg.text}</p>
+              ) : null}
+              {result.reviewCitations && result.reviewCitations.length > 0 ? (
+                <ul className="mt-2 space-y-1">
+                  {result.reviewCitations.map((c, i) => (
+                    <li key={i} className="text-[12.5px] leading-5 text-[#334155]">
+                      <span className={['mr-1 rounded px-1.5 py-0.5 text-[11px] font-bold', c.favorable ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#ffe4e6] text-[#be123c]'].join(' ')}>
+                        {c.favorable ? '유리' : '불리'}
+                      </span>
+                      {c.sourceUrl ? (
+                        <a href={c.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#1957c2] underline underline-offset-2">{c.title}</a>
+                      ) : (
+                        <b>{c.title}</b>
+                      )}
+                      {c.caseNo ? <span className="ml-1 text-[#64748b]">({c.caseNo})</span> : null}
+                      <span className="ml-1 text-[11.5px] text-[#92400e]">· 원문 확인 전</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
 
           {/* 병원서류만 모드 — 청구 가능성 가이드 */}
           {result.claimGuide && result.companies.length === 0 ? (
