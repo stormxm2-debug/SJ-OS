@@ -1391,12 +1391,19 @@ async function settle(page: Page, net: NetWatch): Promise<void> {
 
 /** [저장] 뒤 아무 안내가 없을 때 AI 를 부르기까지 · 저장 요청이 안 나갔는지 확인하기까지 기다리는 시간 */
 const SUBMIT_QUIET_MS = 6000
+/** '정보를 변경하였습니다' 뒤에 다른 안내가 뜨는지 지켜보는 시간 */
+const UPDATED_QUIET_MS = 4000
 /** [저장] 뒤 결과를 기다리는 최대 시간(AI 판단 포함) */
 const SUBMIT_MAX_MS = 100_000
 
 /** 저장했더니 고칠 것이 없다는 답 — KB 고객번호가 이미 있던 고객에게만 쓴다 */
 export function isAlreadyRegisteredMessage(text: string): boolean {
   return text.length <= 60 && /(수정|변경)된\s*(정보|내용|사항|데이터)(가|이)?\s*없습니다/.test(text)
+}
+
+/** 이미 있던 고객의 정보를 KB 가 바꿨다는 답 — 뒤에 '우편물 수령처를 확인하라'는 당부가 붙어도 저장된 것이다 */
+export function isCustomerUpdatedMessage(text: string): boolean {
+  return /^\s*(고객\s*|자택\s*|직장\s*)?(주소\s*)?(정보|주소)(를|가)?\s*(변경|수정)(하였|했|되었|됐)습니다/.test(text) && !/않|못|실패|오류|불가/.test(text)
 }
 
 async function finishSubmit(args: {
@@ -1537,6 +1544,7 @@ async function finishSubmit(args: {
       const startedAt = Date.now()
       let deadline = startedAt + (flow.submit.timeoutMs ?? 20000)
       let savedAgain = false
+      let updatedAt = 0
       let nextAskAt = startedAt + SUBMIT_QUIET_MS
       for (;;) {
         if (completed) break
@@ -1579,6 +1587,15 @@ async function finishSubmit(args: {
           completed = already
           logger.info(`${insurerName} 이미 같은 내용으로 등록된 고객입니다 — 등록 완료로 봅니다.`)
         }
+        // 정보를 바꿨다는 답 뒤로 다른 안내(거절 등)가 없을 때만 저장된 것으로 본다.
+        if (!completed && !box && numberBefore === true && net.posts > postsBefore && isCustomerUpdatedMessage(lastMessage)) {
+          updatedAt ||= Date.now()
+          deadline = Math.max(deadline, updatedAt + UPDATED_QUIET_MS + 2000)
+          if (Date.now() - updatedAt >= UPDATED_QUIET_MS && !(await readKbMessage(page, flow.submit.confirm, flow.submit.frameUrlIncludes))) {
+            completed = lastMessage
+            logger.info(`${insurerName} 기존 고객의 정보를 바꾼 것을 확인했습니다 — 등록 완료로 봅니다.`)
+          }
+        } else updatedAt = 0
         // 비어 있던 KB 고객번호가 저장 뒤에 생겼으면 등록된 것이다.
         if (!completed && numberBefore === false && net.posts > postsBefore && (await hasKbCustomerNo(page))) {
           completed = 'KB 고객번호가 생겼습니다'
