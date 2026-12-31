@@ -15,6 +15,7 @@ import {
 import { splitBuildingAddress, splitSearchAddress } from '../../../src/shared/insurance/kbRegisterInfo'
 import { fillKbAddress, fillKbChoices, fillKbJob, press, KbFormStopError } from './kbAddressJob'
 import { describeScreen } from './screenReport'
+import { maskScreenText, readScreen } from './screenAgent'
 import {
   dryRunOnlyMessage,
   isLiveRunBlocked,
@@ -857,6 +858,18 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       timeoutMs: timeoutFor(flow.otp),
       flowFileName,
       onWaiting
+    }).catch(async (e: unknown) => {
+      if (page.isClosed?.()) throw e
+      // 로그인 정보는 넣었는데 인증 화면이 안 나온 것 — 설정 문제가 아니라 보험사 안내(이용 시간·암호 만료 등)일 때가 많아 그 글을 남긴다.
+      const stillLogin = Boolean(await findVisible(page, flow.login.id, { frameUrlIncludes: flow.login.frameUrlIncludes, timeoutMs: 0 }).catch(() => null))
+      const shown = await screenHelp.top().catch(() => null)
+      let plain = ''
+      for (const frame of shown ? [] : candidateFrames(page)) plain ||= (await readScreen(frame).catch(() => null))?.text ?? ''
+      const said = [...dialogs.slice(-2), shown?.text ?? maskScreenText(plain, [customer.name])].map((t) => hideName(t).replace(/\s+/g, ' ').trim()).filter(Boolean)
+      throw new Error(
+        `${insurerName} 로그인 뒤 인증 화면이 나오지 않습니다${stillLogin ? '(로그인 화면 그대로)' : ''}. ` +
+          (said.length ? `화면 글: ${[...new Set(said)].join(' / ').slice(0, 240)}` : `화면에 읽을 글이 없습니다. ${briefScreenError(e instanceof Error ? e.message : String(e))}`)
+      )
     })
     if (flow.otp.requestButton) {
       const reqFound = await findVisible(page, flow.otp.requestButton, {
