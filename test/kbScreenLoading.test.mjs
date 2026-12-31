@@ -220,6 +220,35 @@ test('화면은 열렸는데 로그인도 인증도 안 보이면 이미 로그�
   )
 })
 
+test('로그인한 뒤 인증 화면이 안 나오면 설정 파일이 아니라 보험사 화면의 상태를 알린다', async () => {
+  const make = (on) => {
+    const loc = { count: async () => (on ? 1 : 0), isVisible: async () => on, evaluate: async () => '', innerText: async () => '', fill: async () => {}, click: async () => {} }
+    loc.first = () => loc
+    loc.nth = () => loc
+    return loc
+  }
+  const frame = { name: () => '', url: () => 'https://kb.example.invalid/', locator: (s) => make(['#id', '#pw', '#login'].includes(s)), evaluate: async () => null }
+  const context = { pages: () => [page], on() {}, close: async () => {} }
+  const page = { setDefaultTimeout() {}, goto: async () => {}, waitForTimeout: async () => {}, context: () => context, frames: () => [frame] }
+  globalThis.__chrome = async () => context
+  await assert.rejects(
+    m.runRegistrationSession({
+      insurer: { key: 'kb손해', slug: 'kb', name: 'KB손해보험', loginId: 'i', loginPassword: 'p', portalUrl: '', flowPath: 'kb-flow.json' },
+      flow: {
+        version: 1, portalUrl: 'https://kb.example.invalid/',
+        login: { id: '#id', password: '#pw', submit: '#login', timeoutMs: 50 },
+        otp: { beforeClicks: ['#phone'], requestButton: '#req', input: '#otp', submit: '#ok', timeoutMs: 50 },
+        openCustomerRegister: { click: '#open' }, fillCustomer: { fields: { name: '#n' } }, submit: { click: '#save' }
+      },
+      config: { dryRun: true, downloadDir: join(work, 'd3'), profileDir: join(work, 'p3'), otpTimeoutMs: 100 },
+      customer: { name: '홍길동' },
+      otpProvider: async () => assert.fail('인증번호를 기다리면 안 된다'),
+      logger: { info() {}, warn() {}, error() {}, debug() {}, secret() {} }
+    }),
+    /로그인 뒤 인증 화면이 나오지 않습니다\(로그인 화면 그대로\)/
+  )
+})
+
 test('워커 — 실패 메모에 짧은 문구를 쓴다', async () => {
   const src = await readFile(join(root, 'workers/kb-automation/src/index.ts'), 'utf8')
   assert.ok(src.includes('처리 실패 — ${briefScreenError(msg)}'))
