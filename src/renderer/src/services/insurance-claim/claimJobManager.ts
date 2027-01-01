@@ -122,7 +122,8 @@ export function claimProgressPct(progress: ClaimProgress | null): number {
     return Math.round((progress.batch / Math.max(progress.totalBatches, 1)) * 9) + 42
   }
   if (progress.stage === 'research') {
-    return Math.round((Math.max(progress.batch - 1, 0) / Math.max(progress.totalBatches, 1)) * 22) + 52
+    // batch = 동시 확인 중 끝난 회사 수 (0부터)
+    return Math.round((progress.batch / Math.max(progress.totalBatches, 1)) * 22) + 52
   }
   if (progress.stage === 'synthesize') return 78
   return 91 // audit
