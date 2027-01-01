@@ -1756,6 +1756,19 @@ function AnalyzingPanel({
 }): JSX.Element {
   const stage = progress?.stage ?? 'prepare'
   const pct = claimProgressPct(progress)
+  // 한 단계가 몇 분씩 걸릴 때(약관 웹 확인 등) 화면이 멈춘 것처럼 보이지 않게 — 이 단계 경과 시간을 1초마다 보여 준다
+  const stepKey = `${stage}:${progress?.batch ?? 0}`
+  const [stepStart, setStepStart] = useState(() => Date.now())
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    setStepStart(Date.now())
+  }, [stepKey])
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(t)
+  }, [])
+  const sec = Math.max(0, Math.floor((now - stepStart) / 1000))
+  const elapsed = sec >= 60 ? `${Math.floor(sec / 60)}분 ${sec % 60}초` : `${sec}초`
   const title =
     stage === 'prepare'
       ? '서류 압축·준비 중…'
@@ -1776,7 +1789,7 @@ function AnalyzingPanel({
         : stage === 'coverage' && progress
           ? `${(progress.fileNames ?? []).join(', ')}${progress.totalBatches > 1 ? ` — ${progress.batch}/${progress.totalBatches} 묶음` : ''} (1~2분 걸립니다)`
         : stage === 'research' && progress
-          ? `보험사 ${progress.batch}/${progress.totalBatches} — ${(progress.fileNames ?? []).join(', ')} 공식 약관·공시 확인`
+          ? `${(progress.fileNames ?? []).join(', ')} 공식 약관 동시 확인 — ${progress.batch}/${progress.totalBatches}곳 끝남`
           : stage === 'audit'
             ? '담보 전수 대조 · 계산 재검산 · 놓친 청구 탐색'
             : stage === 'synthesize'
@@ -1791,6 +1804,10 @@ function AnalyzingPanel({
         <div className="min-w-0">
           <div className="text-sm font-extrabold text-[#0e1e3a]">{title}</div>
           <div className="mt-0.5 truncate text-[12px] text-[#64748b]">{detail}</div>
+          <div className="mt-0.5 text-[12px] font-semibold tabular-nums text-[#2272eb]">
+            진행 중 · 이 단계 {elapsed}
+            {stage === 'research' ? ' (회사마다 최대 3분)' : ''}
+          </div>
         </div>
       </div>
       <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full bg-[#f1f5f9]">

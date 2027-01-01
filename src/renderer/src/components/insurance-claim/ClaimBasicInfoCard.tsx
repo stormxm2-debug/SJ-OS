@@ -94,7 +94,9 @@ function MiniField({
 }
 
 /**
- * Step 1 — 고객 · 청구 기본 정보 (2026-12-28 세로형 개편).
+ * Step 1 — 고객 · 청구 기본 정보 (2026-12-28 세로형 개편, 2027-01 PC 2칸 배치).
+ *
+ * 2027-01 새 디자인: 사고 종류 + 고객 찾기를 한 줄로, 성명·연락처·주민번호·담당자 연락처를 PC에서 2칸씩 나란히 둔다(휴대폰은 1칸).
  *
  * 김세종님 지시("세로 형식으로 가고 싶어. 한두 개씩만 가로 형식 · 내용 적는 게 전부 필수가 아님 ·
  * 계약자·피보험자·연락처·주민번호·담당자 연락처는 자동 · 상해/질병 체크 · 당사 자동이체계좌 체크 또는 입력하기") 반영:
@@ -233,10 +235,8 @@ export default function ClaimBasicInfoCard({
 
   const bigChoiceCls = (active: boolean): string =>
     [
-      'flex min-h-[60px] w-full items-center justify-center gap-2 rounded-2xl border-2 px-3 py-3 text-[17px] font-extrabold transition',
-      active
-        ? 'border-[#2272eb] bg-[#2272eb] text-white shadow-[0_2px_10px_rgba(34,114,235,0.28)]'
-        : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#93c5fd] hover:bg-[#f5f9ff]'
+      'flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-[15.5px] font-extrabold transition',
+      active ? 'bg-white text-[#2272eb] shadow-[0_1px_3px_rgba(15,23,42,0.12)]' : 'text-[#475569] hover:text-[#0e1e3a]'
     ].join(' ')
 
   const accountModeCls = (active: boolean): string =>
@@ -251,9 +251,13 @@ export default function ClaimBasicInfoCard({
     <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-6" aria-label="고객 · 청구 기본 정보">
       <ClaimStepHeading step={1} title="고객 · 청구 기본 정보" desc="꼭 필요한 칸만 직접 적으면 나머지는 자동으로 채워집니다." />
 
-      <div className="mx-auto mt-4 max-w-[860px] space-y-4">
-        {/* ① 청구 종류 — 상해 / 질병 큰 토글 */}
-        <div role="radiogroup" aria-label="청구 종류 (상해 / 질병)" className="grid grid-cols-2 gap-2.5">
+      <div className="mt-4 space-y-5">
+        {/* ①② 사고 종류 + 고객 찾기 한 줄 (PC 2칸, 휴대폰 1칸) */}
+        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
+        <div className="min-w-0">
+        <div className="mb-1.5 text-[14px] font-extrabold text-[#334155]">사고 종류</div>
+        {/* ① 청구 종류 — 상해 / 질병 선택 칸 */}
+        <div role="radiogroup" aria-label="청구 종류 (상해 / 질병)" className="grid grid-cols-2 gap-1 rounded-2xl bg-[#f1f5f9] p-1">
           <button
             type="button"
             role="radio"
@@ -275,9 +279,11 @@ export default function ClaimBasicInfoCard({
             <Stethoscope className="h-5 w-5" aria-hidden="true" /> 질병
           </button>
         </div>
+        </div>
 
         {/* ② 고객 검색 + [직접 입력] 한 줄 */}
-        <div ref={custRef} className="relative">
+        <div ref={custRef} className="relative min-w-0">
+          <div className="mb-1.5 text-[14px] font-extrabold text-[#334155]">고객 찾기</div>
           <div className="flex items-stretch gap-2">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#64748b]" />
@@ -332,6 +338,7 @@ export default function ClaimBasicInfoCard({
             </div>
           ) : null}
         </div>
+        </div>
 
         {/* ③ 계약자 · 피보험자 — 기본은 [☑ 피보험자와 동일] 로 1줄 통합 */}
         <div>
@@ -369,6 +376,7 @@ export default function ClaimBasicInfoCard({
               피보험자와 동일
             </button>
           </div>
+          <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
           {values.policyholderSameAsInsured ? (
             <MiniField label="피보험자 성명" required error={nameError} htmlFor="claim-basic-name">
               <NfcInput
@@ -381,7 +389,7 @@ export default function ClaimBasicInfoCard({
               />
             </MiniField>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <>
               <MiniField label="계약자 성명" htmlFor="claim-basic-policyholder">
                 <NfcInput
                   id="claim-basic-policyholder"
@@ -401,9 +409,8 @@ export default function ClaimBasicInfoCard({
                   className={requiredInputCls}
                 />
               </MiniField>
-            </div>
+            </>
           )}
-        </div>
 
         {/* ④ 피보험자 연락처 */}
         <MiniField label="피보험자 연락처" htmlFor="claim-basic-phone">
@@ -500,6 +507,8 @@ export default function ClaimBasicInfoCard({
             />
           </div>
         </MiniField>
+          </div>
+        </div>
 
         {/* ⑦ 수령 계좌 — [당사 자동이체계좌] / [직접 입력] */}
         <div>

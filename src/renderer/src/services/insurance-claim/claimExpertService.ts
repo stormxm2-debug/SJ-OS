@@ -916,14 +916,20 @@ export async function analyzeClaimExpert(args: {
       targets.set(key, t)
     }
     const list = [...targets.values()].slice(0, 3)
-    for (let i = 0; i < list.length; i += 1) {
-      const t = list[i]
-      args.onProgress?.({ stage: 'research', batch: i + 1, totalBatches: list.length, fileNames: [t.insurer] })
-      const res = await postJson(
-        { mode: 'research', insurer: t.insurer, productName: t.productName, coverages: t.coverages.slice(0, 30) },
-        390000
-      )
-      const r = res.ok ? ((res.data?.research ?? null) as Record<string, unknown> | null) : null
+    // 2027-01-01: 회사별로 하나씩 기다리면 한 곳에 4분씩 걸려 "멈춘 것 같다"는 지적 →
+    // 회사들을 동시에 확인하고, 한 곳당 최대 3분 20초에서 끊는다(서버는 3분에 먼저 끊는다).
+    let done = 0
+    const names = list.map((t) => t.insurer)
+    args.onProgress?.({ stage: 'research', batch: 0, totalBatches: list.length, fileNames: names })
+    const results = await Promise.all(
+      list.map(async (t) => {
+        const res = await postJson({ mode: 'research', insurer: t.insurer, productName: t.productName, coverages: t.coverages.slice(0, 30) }, 200000)
+        done += 1
+        args.onProgress?.({ stage: 'research', batch: done, totalBatches: list.length, fileNames: names })
+        return res.ok ? ((res.data?.research ?? null) as Record<string, unknown> | null) : null
+      })
+    )
+    for (const r of results) {
       if (r && Array.isArray(r.clauses) && (r.clauses as unknown[]).length > 0) {
         researchedTerms.push(r)
         // webTerms 형태와 호환 — 완료 후 보관함 자동 저장돼 다음 분석부터 재사용

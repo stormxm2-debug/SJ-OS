@@ -584,6 +584,74 @@ function detectHyphenImageMime(b64: string): string {
   return ''
 }
 
+function bytesToBase64(bin: string): string {
+  try {
+    return btoa(bin)
+  } catch {
+    return ''
+  }
+}
+
+/** 16진수로 온 이미지(짝수 길이, 이미지 표지로 시작)를 base64 로 바꾼다. 아니면 null. */
+function hexCaptchaToBase64(raw: string): { b64: string; mime: string } | null {
+  const h = raw.replace(/^0x/i, '').replace(/\s+/g, '')
+  if (h.length < 200 || h.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(h)) return null
+  if (!/^(ffd8ff|89504e47|47494638|52494646|424d)/i.test(h)) return null
+  let bin = ''
+  for (let i = 0; i < h.length; i += 2) bin += String.fromCharCode(parseInt(h.slice(i, i + 2), 16))
+  const b64 = bytesToBase64(bin)
+  const mime = b64 ? detectHyphenImageMime(b64) : ''
+  return mime ? { b64, mime } : null
+}
+
+/** 이미지 표지(매직 바이트)가 시작하는 자리 — 앞 64바이트 안에서 찾는다. 못 찾으면 -1. */
+function imageMagicOffset(bin: string): number {
+  const max = Math.min(bin.length, 64)
+  for (let i = 0; i < max; i += 1) {
+    const c = bin.charCodeAt(i)
+    if (c === 0xff && bin.charCodeAt(i + 1) === 0xd8 && bin.charCodeAt(i + 2) === 0xff) return i
+    if (c === 0x89 && bin.slice(i + 1, i + 4) === 'PNG') return i
+    if (bin.slice(i, i + 4) === 'GIF8') return i
+  }
+  return -1
+}
+
+/**
+ * 못 알아본 base64 를 한 번 더 풀어 본다.
+ *  - double : base64 를 풀었더니 또 base64 글자(/9j/… 또는 iVBOR…)인 경우
+ *  - offset : 풀었더니 이미지 앞에 머리 바이트가 몇 개 붙어 있는 경우(그 앞을 잘라 낸다)
+ */
+function recoverCaptchaBase64(b64: string): { b64: string; mime: string; how: 'double' | 'offset' } | null {
+  let bin = ''
+  try {
+    bin = atob(b64)
+  } catch {
+    return null
+  }
+  const inner = bin.trim()
+  if (/^(\/9j\/|iVBORw0KGgo|R0lGOD|UklGR|Qk)/.test(inner)) {
+    const b = normalizeHyphenBase64(inner)
+    const mime = b ? detectHyphenImageMime(b) : ''
+    if (mime) return { b64: b, mime, how: 'double' }
+  }
+  const at = imageMagicOffset(bin)
+  if (at > 0) {
+    const b = bytesToBase64(bin.slice(at))
+    const mime = b ? detectHyphenImageMime(b) : ''
+    if (mime) return { b64: b, mime, how: 'offset' }
+  }
+  return null
+}
+
+/** 진단용 — 풀어 낸 첫 4바이트를 16진수로(이미지 형식 표지만 보이고 내용은 알 수 없다). */
+function captchaHeadHex(b64: string): string {
+  try {
+    return Array.from(atob(b64.slice(0, 8)).slice(0, 4), (ch) => ch.charCodeAt(0).toString(16).padStart(2, '0')).join('')
+  } catch {
+    return 'xx'
+  }
+}
+
 export interface CaptchaImageMeta {
   field: string
   format: string
@@ -629,12 +697,21 @@ export function inspectCaptchaImage(v: unknown, field = 'captcha_img'): CaptchaI
   if (/^(?:<!doctype|<html|<[a-z][\s\S]*>|\{[\s\S]*\}|\[[\s\S]*\])/i.test(raw)) {
     return { image: '', meta: { field: f, format: 'non-image-text', bytes: raw.length } }
   }
+  // 16진수 문자열(ffd8ff… / 89504e47…)로 오는 이미지 — 16진수도 base64 글자라 먼저 본다.
+  const hex = hexCaptchaToBase64(raw)
+  if (hex) return { image: `data:image/${hex.mime};base64,${hex.b64}`, meta: { field: f, format: `hex:${hex.mime}`, bytes: captchaBase64Bytes(hex.b64) } }
   const b64 = normalizeHyphenBase64(raw)
   if (!b64) return { image: '', meta: { field: f, format: 'invalid-base64', bytes: raw.length } }
   const bytes = captchaBase64Bytes(b64)
   const detected = detectHyphenImageMime(b64)
   if (detected) return { image: `data:image/${detected};base64,${b64}`, meta: { field: f, format: `raw:${detected}`, bytes } }
-  if (b64.length >= 100) return { image: `data:image/png;base64,${b64}`, meta: { field: f, format: 'raw:unknown-long', bytes } }
+  // 두 번 base64 로 싸였거나, 이미지 앞에 머리 바이트가 붙어 온 경우를 풀어 본다.
+  const recovered = recoverCaptchaBase64(b64)
+  if (recovered) {
+    return { image: `data:image/${recovered.mime};base64,${recovered.b64}`, meta: { field: f, format: `${recovered.how}:${recovered.mime}`, bytes: captchaBase64Bytes(recovered.b64) } }
+  }
+  // 못 알아본 형식 — 진단용으로 첫 4바이트만(이미지 형식 표지, 개인정보 아님) 남긴다.
+  if (b64.length >= 100) return { image: `data:image/png;base64,${b64}`, meta: { field: f, format: `raw:unknown-long:h=${captchaHeadHex(b64)}`, bytes } }
   return { image: '', meta: { field: f, format: 'raw:unknown-short', bytes } }
 }
 
