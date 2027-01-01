@@ -43,10 +43,10 @@ test('② 5대골절 vs 골절진단비 — 양자택일(+모름) 3버튼과 선
   for (const label of ['5대골절', '골절진단비', '모름']) {
     assert.ok(html.includes(`label: '${label}'`), `버튼 라벨 누락: ${label}`)
   }
-  assert.ok(html.includes("head: '주의: 받기 훨씬 어렵습니다'"), '5대골절 경고 카드')
+  assert.ok(html.includes("head: '확인: 지급 부위가 정해져 있습니다'"), '5대골절 안내 카드')
   assert.ok(html.includes('손목·발목·갈비뼈·손가락'), '5대골절 제외 부위 안내')
-  assert.ok(html.includes('0원'), '일상 골절 0원 안내')
-  assert.ok(html.includes('치아파절 포함 여부까지 확인하면 빈틈이 없습니다'), '골절진단비 포인트')
+  assert.ok(html.includes('상품마다 달라 약관을 확인해야 합니다'), '상품마다 다르다는 안내')
+  assert.ok(html.includes('치아파절 포함 여부까지 확인해 보세요'), '골절진단비 포인트')
   assert.ok(html.includes("cols: ['5대골절', '골절진단비']"), '모름 선택 시 핵심 차이 비교표')
   assert.equal((html.match(/key: 'major'/g) || []).length, 1)
   assert.equal((html.match(/key: 'fracture'/g) || []).length, 1)
@@ -56,9 +56,9 @@ test('⑤ 상해후유장해 — 80% 이상 vs 3% 이상 3버튼과 선택지별
   for (const label of ['80% 이상', '3% 이상']) {
     assert.ok(html.includes(`label: '${label}'`), `버튼 라벨 누락: ${label}`)
   }
-  assert.ok(html.includes("head: '주의: 현실적으로 받기 극히 어렵습니다'"), '80% 이상 경고 카드')
+  assert.ok(html.includes("head: '확인: 지급 기준이 높은 편입니다'"), '80% 이상 안내 카드')
   assert.ok(html.includes('두 팔·두 다리'), '80% 이상 중증 장애 예시')
-  assert.ok(html.includes('가입금액·지급률(장해율 × 가입금액)과 질병후유장해 포함 여부까지 확인하면 완벽합니다'), '3% 이상 포인트')
+  assert.ok(html.includes('가입금액·지급률(장해율 × 가입금액)과 질병후유장해 포함 여부까지 확인해 보세요'), '3% 이상 포인트')
   assert.ok(html.includes("cols: ['80% 이상', '3% 이상']"), '모름 선택 시 80% vs 3% 비교표')
   assert.equal((html.match(/key: 'p80'/g) || []).length, 1)
   assert.equal((html.match(/key: 'p3'/g) || []).length, 1)
@@ -84,10 +84,9 @@ test('금액·내용 입력칸은 5개 항목(①·⑥·⑨·⑩·⑪)에만 있
 })
 
 test('상단 문구·마무리 문구·신청 액션', () => {
-  assert.ok(html.includes('같은 보장, 같은 매출인데'))
-  assert.ok(html.includes('남들보다 매달 더 내고 있다면'))
-  assert.ok(html.includes('그건 그냥 손해입니다.'))
-  assert.ok(html.includes('지금 새고 있는 돈,'))
+  assert.ok(html.includes('같은 보장, 같은 매출이라도'))
+  assert.ok(html.includes('서로 다를 수 있습니다.'))
+  assert.ok(html.includes('매달 나가는 돈,'))
   assert.ok(html.includes('지금이 더 낫다면, 그대로 두시면 됩니다.'))
   assert.ok(html.includes('이 결과로 무료 점검 신청 (문자)'))
   assert.ok(html.includes('내용 복사하기'))
@@ -96,6 +95,20 @@ test('상단 문구·마무리 문구·신청 액션', () => {
   assert.ok(html.includes("'sms:' + currentOwner.phoneDigits"), '문자 링크는 현재 담당자 번호로 만든다')
   assert.ok(html.includes("'tel:' + currentOwner.phoneDigits"), '전화 링크는 현재 담당자 번호로 만든다')
   assert.ok(html.includes('encodeURIComponent(smsBody)'))
+})
+
+test('근거를 댈 수 없는 단정·과장 표현을 쓰지 않는다', () => {
+  for (const word of ['그냥 손해', '새고 있는', '한 푼도', '극히 어렵', '완벽합니다', '빈틈이 없', '끝납니다', '장식 특약', '무조건', '최저가', '업계 최고']) {
+    assert.equal(html.includes(word), false, `센 표현이 남아 있다: ${word}`)
+  }
+})
+
+test('보험 광고에 꼭 들어갈 안내와 심의 표시 자리가 바닥글에 있다', () => {
+  const footer = html.slice(html.indexOf('<footer'), html.indexOf('</footer>'))
+  assert.ok(footer.includes('상품설명서와 약관을 꼭 읽어 보시기 바랍니다'))
+  assert.ok(footer.includes('기존 보험을 해지하고 새로 가입하면'))
+  assert.ok(footer.includes('<!-- ad-review -->'))
+  assert.ok(footer.includes('<!-- company-notice -->'))
 })
 
 test('외부 CDN·원격 요청 없음 — self-contained 정적 페이지', () => {

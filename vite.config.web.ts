@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { fillStaticNotices } from './src/shared/legal/staticNotices'
 
 /**
  * Emits `version.json` with a unique id per build. The running app polls this file
@@ -64,6 +65,31 @@ function brandAssetsPlugin(): Plugin {
 }
 
 /**
+ * 정적 고객 페이지(check.html, card.html)의 자리표에 사업자 정보·처리방침 링크·심의 표시를 넣는다.
+ * 채울 정보가 아직 없거나 다른 회사용 빌드면 자리표만 지운다.
+ */
+function staticNoticesPlugin(): Plugin {
+  const brandId = (process.env.VITE_BRAND_ID ?? '').trim()
+  const isDefaultBrand = !brandId || brandId === 'sj'
+  let outDir = resolve(__dirname, 'dist')
+  return {
+    name: 'sj-static-notices',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir)
+    },
+    closeBundle() {
+      for (const file of ['check.html', 'card.html']) {
+        const path = resolve(outDir, file)
+        if (!existsSync(path)) continue
+        const html = readFileSync(path, 'utf8')
+        writeFileSync(path, isDefaultBrand ? fillStaticNotices(html) : fillStaticNotices(html, null, null))
+      }
+    }
+  }
+}
+
+/**
  * Standalone WEB build config for the SJ OS mobile PWA / staff web app.
  *
  * This is SEPARATE from electron.vite.config.ts — the Electron desktop build is
@@ -89,7 +115,7 @@ export default defineConfig({
     // 다른 회사용 빌드 표식 — SJ 서버 주소·키를 번들에서 뺀다 (supabaseClient.ts)
     __SJ_OTHER_BRAND_BUILD__: JSON.stringify(Boolean((process.env.VITE_BRAND_ID ?? '').trim()) && (process.env.VITE_BRAND_ID ?? '').trim() !== 'sj')
   },
-  plugins: [react(), buildVersionPlugin(), brandAssetsPlugin()],
+  plugins: [react(), buildVersionPlugin(), brandAssetsPlugin(), staticNoticesPlugin()],
   build: {
     outDir: resolve(__dirname, 'dist'),
     emptyOutDir: true,

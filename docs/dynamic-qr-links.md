@@ -2,24 +2,36 @@
 
 명함에 인쇄하는 QR에는 구글 폼 주소를 직접 박지 않고 **`https://sj-invest.pages.dev/q/<slug>`** 만 박아 둔다.
 그 뒤에서 `src/renderer/public/_redirects` 한 줄이 손님을 지금 연결된 곳으로 **302(임시 이동)** 보낸다.
-그래서 **종이 명함은 다시 인쇄하지 않고**, 목적지(구글 폼 ↔ `/check` ↔ 다른 사이트)만 바꿀 수 있다.
+그래서 **종이 명함은 다시 인쇄하지 않고**, 목적지(`/card` ↔ `/check` ↔ 다른 사이트)만 바꿀 수 있다.
+
+- `/card` — 이름·직함·전화번호만 있는 연락처 페이지(`card.html`). **지금 연결된 곳.**
+- `/check` — 1분 점검 페이지(`check.html`). 광고 심의를 마칠 때까지 `/card`로 보낸다.
+
+## 심의를 마친 뒤
+
+1. `src/shared/legal/adReview.ts`에 심의한 곳, 심의필 번호, 유효기간을 적는다. 점검 페이지 맨 아래에 심의 표시가 들어간다.
+2. `_redirects`에서 `/check`와 `/check.html` 두 줄을 지운다.
+3. 점검 페이지로 보낼 사람의 줄에서 `/card?owner=`를 `/check?owner=`로 바꾼다.
+4. 심의받은 문구를 고치면 다시 심의를 받아야 한다. 유효기간이 끝나면 `/card`로 되돌린다.
+
+심의 번호가 비어 있는데 `/check`로 연결하면 `test/dynamicQrLinks.test.mjs`가 실패한다.
 
 ## 12명 주소
 
 | 번호 | 이름 | QR 에 박히는 주소 | 지금 연결된 곳 |
 | --- | --- | --- | --- |
-| 00 | 김세종 총괄 대표 | `https://sj-invest.pages.dev/q/kimsejong` | `/check?owner=kimsejong` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLScR5Bo2rNz8WDlXxRLFz-m5f3wmN5btneJELkYJsUh_J2KFWA/viewform)) |
-| 01 | 오창연 지점장 | `https://sj-invest.pages.dev/q/ohchangyeon` | `/check?owner=ohchangyeon` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSdJQRQ-6963xMpNVmsYd6izFAcfW6A4uiIs4Tpf_tvlkQOJcA/viewform)) |
-| 02 | 박상원 지점장 | `https://sj-invest.pages.dev/q/parksangwon` | `/check?owner=parksangwon` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSf8T2AoqBcWFJ9ReV6-krfm3EtCD2xHsSk1C__TEJPIppZ0-A/viewform)) |
-| 03 | 최재동 지점장 | `https://sj-invest.pages.dev/q/choijaedong` | `/check?owner=choijaedong` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLScSn3omH7Ml-6CYuZHym1jEOfsmoHLfOYt0kLPTCdPT7EeCZQ/viewform)) |
-| 04 | 이민형 지점장 | `https://sj-invest.pages.dev/q/leeminhyeong` | `/check?owner=leeminhyeong` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSeLB0gWLUVxGUBHOwAtRRGFSkfQV2bj014_yi8mgzVyvr27NA/viewform)) |
-| 05 | 김관훈 지점장 | `https://sj-invest.pages.dev/q/kimkwanhun` | `/check?owner=kimkwanhun` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSfpDjQiZ5oZw3A5iLrOSPbzILbXyr2x_pQyzHUv7Iq-Y5Brow/viewform)) |
-| 06 | 전영수 지점장 | `https://sj-invest.pages.dev/q/jeonyoungsoo` | `/check?owner=jeonyoungsoo` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLScquVXXdNFsQN8MsmP5igiR5GTpnmSBpTqblRRdGOb5jyEjFg/viewform)) |
-| 07 | 신의진 지점장 | `https://sj-invest.pages.dev/q/shinuijin` | `/check?owner=shinuijin` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLScE4wKQWZmGIRIEqSOybHPa8X1GzcaZ6WhWvQDFVWdcIfAlcw/viewform)) |
-| 08 | 최제우 지점장 | `https://sj-invest.pages.dev/q/choijewoo` | `/check?owner=choijewoo` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLScmyCwm9n5HW4akye-ZkcYxe0ryCxD6Cx_uiiVSYs50szk-iA/viewform)) |
-| 09 | 장한유 지점장 | `https://sj-invest.pages.dev/q/janghanyoo` | `/check?owner=janghanyoo` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSfNdn-6meFvLh8F_LGtdZZ2BjD5CeXRzZi3ix2-yXRRtZn1LQ/viewform)) |
-| 10 | 이웅범 지점장 | `https://sj-invest.pages.dev/q/leewoongbeom` | `/check?owner=leewoongbeom` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSe_a2vZiMOnJM-4EakEPem5PeDVU-HUuT6T3QG7dL8-1aKI4A/viewform)) |
-| 11 | 유성광 지점장 | `https://sj-invest.pages.dev/q/yooseonggwang` | `/check?owner=yooseonggwang` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSerD_OtU1MT7mM9H1EXVxCMdTHJzRaAKB4AtOJKErKabCvPCw/viewform)) |
+| 00 | 김세종 총괄 대표 | `https://sj-invest.pages.dev/q/kimsejong` | `/card?owner=kimsejong` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLScR5Bo2rNz8WDlXxRLFz-m5f3wmN5btneJELkYJsUh_J2KFWA/viewform)) |
+| 01 | 오창연 지점장 | `https://sj-invest.pages.dev/q/ohchangyeon` | `/card?owner=ohchangyeon` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSdJQRQ-6963xMpNVmsYd6izFAcfW6A4uiIs4Tpf_tvlkQOJcA/viewform)) |
+| 02 | 박상원 지점장 | `https://sj-invest.pages.dev/q/parksangwon` | `/card?owner=parksangwon` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSf8T2AoqBcWFJ9ReV6-krfm3EtCD2xHsSk1C__TEJPIppZ0-A/viewform)) |
+| 03 | 최재동 지점장 | `https://sj-invest.pages.dev/q/choijaedong` | `/card?owner=choijaedong` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLScSn3omH7Ml-6CYuZHym1jEOfsmoHLfOYt0kLPTCdPT7EeCZQ/viewform)) |
+| 04 | 이민형 지점장 | `https://sj-invest.pages.dev/q/leeminhyeong` | `/card?owner=leeminhyeong` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSeLB0gWLUVxGUBHOwAtRRGFSkfQV2bj014_yi8mgzVyvr27NA/viewform)) |
+| 05 | 김관훈 지점장 | `https://sj-invest.pages.dev/q/kimkwanhun` | `/card?owner=kimkwanhun` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSfpDjQiZ5oZw3A5iLrOSPbzILbXyr2x_pQyzHUv7Iq-Y5Brow/viewform)) |
+| 06 | 전영수 지점장 | `https://sj-invest.pages.dev/q/jeonyoungsoo` | `/card?owner=jeonyoungsoo` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLScquVXXdNFsQN8MsmP5igiR5GTpnmSBpTqblRRdGOb5jyEjFg/viewform)) |
+| 07 | 신의진 지점장 | `https://sj-invest.pages.dev/q/shinuijin` | `/card?owner=shinuijin` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLScE4wKQWZmGIRIEqSOybHPa8X1GzcaZ6WhWvQDFVWdcIfAlcw/viewform)) |
+| 08 | 최제우 지점장 | `https://sj-invest.pages.dev/q/choijewoo` | `/card?owner=choijewoo` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLScmyCwm9n5HW4akye-ZkcYxe0ryCxD6Cx_uiiVSYs50szk-iA/viewform)) |
+| 09 | 장한유 지점장 | `https://sj-invest.pages.dev/q/janghanyoo` | `/card?owner=janghanyoo` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSfNdn-6meFvLh8F_LGtdZZ2BjD5CeXRzZi3ix2-yXRRtZn1LQ/viewform)) |
+| 10 | 이웅범 지점장 | `https://sj-invest.pages.dev/q/leewoongbeom` | `/card?owner=leewoongbeom` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSe_a2vZiMOnJM-4EakEPem5PeDVU-HUuT6T3QG7dL8-1aKI4A/viewform)) |
+| 11 | 유성광 지점장 | `https://sj-invest.pages.dev/q/yooseonggwang` | `/card?owner=yooseonggwang` ([구글 폼 백업](https://docs.google.com/forms/d/e/1FAIpQLSerD_OtU1MT7mM9H1EXVxCMdTHJzRaAKB4AtOJKErKabCvPCw/viewform)) |
 
 ## 목적지 바꾸는 법 (1줄, 2분)
 
@@ -30,10 +42,10 @@
    /q/ohchangyeon  https://docs.google.com/forms/d/e/1FAIpQLSd.../viewform  302
    ```
 
-   예를 들어 체크 페이지로 보내려면:
+   예를 들어 연락처 페이지로 보내려면:
 
    ```
-   /q/ohchangyeon  https://sj-invest.pages.dev/check?owner=ohchangyeon  302
+   /q/ohchangyeon  https://sj-invest.pages.dev/card?owner=ohchangyeon  302
    ```
 
    다른 사이트라면 `https://...` 전체 주소를 그대로 적는다. (주소에 공백이 있으면 안 된다)
@@ -44,12 +56,12 @@
 ```bash
 curl -sI https://sj-invest.pages.dev/q/kimsejong | head -5
 # HTTP/2 302
-# location: https://sj-invest.pages.dev/check?owner=kimsejong
+# location: https://sj-invest.pages.dev/card?owner=kimsejong
 ```
 
 휴대폰 브라우저에서 `https://sj-invest.pages.dev/q/kimsejong` 을 열어 목적지로 넘어가면 된다.
 
-`/check?owner=<slug>` 로 들어오면 점검 페이지의 담당자 표시와 문자(`sms:`)·전화(`tel:`) 번호가 그 명함 주인(김세종 총괄 대표 + 지점장 11명)의 이름·직함·번호로 자동으로 바뀐다. 주소의 `owner` 값은 페이지 안 화이트리스트에 있는 slug 일 때만 쓰고, 없거나 모르는 값이면 김세종 총괄 대표(기본값)로 보여 준다.
+`/card?owner=<slug>` 나 `/check?owner=<slug>` 로 들어오면 담당자 표시와 문자(`sms:`)·전화(`tel:`) 번호가 그 명함 주인(김세종 총괄 대표 + 지점장 11명)의 이름·직함·번호로 자동으로 바뀐다. 주소의 `owner` 값은 페이지 안 화이트리스트에 있는 slug 일 때만 쓰고, 없거나 모르는 값이면 김세종 총괄 대표(기본값)로 보여 준다.
 
 ## 꼭 지킬 것
 
