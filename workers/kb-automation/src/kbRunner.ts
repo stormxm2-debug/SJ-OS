@@ -110,6 +110,8 @@ export interface RegistrationSessionInput {
   /** 고객등록 창이 막히면 빈칸을 채워 주는 AI */
   formHelper?: FormHelper | null
   /** 연습 — 저장만 빼고 끝까지 해 본 뒤 결과를 알린다(config.dryRun 과 함께 쓴다) */
+  /** 서약서를 사람이 마치기를 기다리는 시간(시험용) */
+  personWaitMs?: number
   practice?: (report: string) => void
 }
 
@@ -852,13 +854,15 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       }
     }
     // OTP 는 3분 만료 — 요청 직전 시각 이후 수신분만 받는다(2초 여유).
-    const sinceIso = new Date(Date.now() - 2000).toISOString()
-    await clickSequence(page, flow.otp.beforeClicks, 'otp.beforeClicks', {
-      frameUrlIncludes: flow.otp.frameUrlIncludes,
-      timeoutMs: timeoutFor(flow.otp),
-      flowFileName,
-      onWaiting
-    }).catch(async (e: unknown) => {
+    let sinceIso = new Date(Date.now() - 2000).toISOString()
+    const openAuth = (): Promise<void> =>
+      clickSequence(page, flow.otp.beforeClicks, 'otp.beforeClicks', {
+        frameUrlIncludes: flow.otp.frameUrlIncludes,
+        timeoutMs: timeoutFor(flow.otp),
+        flowFileName,
+        onWaiting
+      })
+    await openAuth().catch(async (e: unknown) => {
       if (page.isClosed?.()) throw e
       // 로그인 정보는 넣었는데 인증 화면이 안 나온 것 — 설정 문제가 아니라 보험사 안내(이용 시간·암호 만료 등)일 때가 많아 그 글을 남긴다.
       const stillLogin = Boolean(await findVisible(page, flow.login.id, { frameUrlIncludes: flow.login.frameUrlIncludes, timeoutMs: 0 }).catch(() => null))
@@ -866,6 +870,23 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       let plain = ''
       for (const frame of shown ? [] : candidateFrames(page)) plain ||= (await readScreen(frame).catch(() => null))?.text ?? ''
       const said = [...dialogs.slice(-2), shown?.text ?? maskScreenText(plain, [customer.name])].map((t) => hideName(t).replace(/\s+/g, ' ').trim()).filter(Boolean)
+      // 본인 이름으로 하는 서약은 워커가 대신 하지 않는다 — 창을 열어 둔 채 사람이 마치기를 기다렸다가 이어서 한다.
+      if (said.some((t) => /서약/.test(t))) {
+        const waitMs = input.personWaitMs ?? PERSON_WAIT_MS
+        logger.warn(`${insurerName} 서약서가 떴습니다 — 지금 열려 있는 크롬 창에서 직접 읽고 동의해 주세요(최대 ${Math.ceil(waitMs / 60_000)}분 기다립니다).`)
+        for (const until = Date.now() + waitMs; Date.now() < until && !page.isClosed?.(); await sleep(2000)) {
+          const look = (sel: Selector, frameUrlIncludes?: string): Promise<boolean> => findVisible(page, sel, { frameUrlIncludes, timeoutMs: 0 }).then(Boolean, () => false)
+          if (await look(flow.otp.beforeClicks![0], flow.otp.frameUrlIncludes)) {
+            logger.info(`${insurerName} 서약이 끝나 이어서 진행합니다.`)
+            sinceIso = new Date(Date.now() - 2000).toISOString()
+            return openAuth()
+          }
+          if (!stillLogin && (await look(flow.login.id, flow.login.frameUrlIncludes))) {
+            throw new PortalNotOpenedError(`${insurerName} 서약 뒤 로그인 화면으로 돌아왔습니다. 처음부터 다시 로그인합니다.`)
+          }
+        }
+        throw new Error(`${insurerName} 서약서에 아직 동의하지 않아 멈췄습니다. 워커가 여는 크롬 창에서 직접 동의해 주세요.`)
+      }
       throw new Error(
         `${insurerName} 로그인 뒤 인증 화면이 나오지 않습니다${stillLogin ? '(로그인 화면 그대로)' : ''}. ` +
           (said.length ? `화면 글: ${[...new Set(said)].join(' / ').slice(0, 240)}` : `화면에 읽을 글이 없습니다. ${briefScreenError(e instanceof Error ? e.message : String(e))}`)
@@ -1404,6 +1425,8 @@ async function settle(page: Page, net: NetWatch): Promise<void> {
 
 /** [저장] 뒤 아무 안내가 없을 때 AI 를 부르기까지 · 저장 요청이 안 나갔는지 확인하기까지 기다리는 시간 */
 const SUBMIT_QUIET_MS = 6000
+/** 보험사 서약서처럼 사람이 직접 해야 하는 화면을 기다리는 시간 */
+const PERSON_WAIT_MS = 10 * 60_000
 /** '정보를 변경하였습니다' 뒤에 다른 안내가 뜨는지 지켜보는 시간 */
 const UPDATED_QUIET_MS = 4000
 /** [저장] 뒤 결과를 기다리는 최대 시간(AI 판단 포함) */

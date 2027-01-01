@@ -3,6 +3,7 @@
  * 실행: node --test test/formAgent.test.mjs — 실제 전산·AI·서버에 접속하지 않는다. 이름·주소는 지어낸 것이다.
  */
 import test from 'node:test'
+import { readFile as readText } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
@@ -120,4 +121,9 @@ test('쉬는 동안 실제로 새 코드를 받아 빌드하고, 빌드가 안 �
   await writeFile(join(pc, 'workers/kb-automation/scripts/build.mjs'), '')
   assert.equal(await updater.check(), true)
   assert.equal(git(pc, 'rev-parse', 'HEAD'), git(main, 'rev-parse', 'HEAD'))
+})
+
+test('쉬는 PC 는 새 코드를 받느라 다시 켜지지 않는다 — 일하던 PC 의 차례를 빼앗는다', async () => {
+  const src = await readText(join(root, 'workers/kb-automation/src/index.ts'), 'utf8')
+  assert.match(src, /if \(!lease\.isResting\(\) && [^\n]*updater\.check\(\)/)
 })

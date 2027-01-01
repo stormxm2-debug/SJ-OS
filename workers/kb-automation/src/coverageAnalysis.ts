@@ -52,6 +52,8 @@ export interface CoverageAnalysisDeps {
   flowFileName: string
   waitForOtp: (sinceIso: string) => Promise<string | null>
   /** 이미 받은 PDF 를 저장할 파일 이름을 만든다 */
+  /** 막힌 화면의 모양(개인정보 없음)을 서버에 남긴다 */
+  saveScreenReport?: (report: string) => Promise<void>
   fileNameFor: (customerName: string) => string
   now?: () => Date
   runSession?: typeof runRegistrationSession
@@ -185,6 +187,8 @@ export function createCoverageAnalysis(deps: CoverageAnalysisDeps): CoverageAnal
       rmSync(session.rawPdfPath, { force: true })
     } catch (e) {
       const msg = briefScreenError(e instanceof Error ? e.message : String(e))
+      const report = String((e as { screenReport?: unknown } | null)?.screenReport ?? '')
+      if (report) await deps.saveScreenReport?.(`[보장분석]\n${report}`).catch(() => undefined)
       const delayMs = COVERAGE_RETRY_DELAYS_MS[attempt - 1]
       if (delayMs !== undefined && (isPortalNotOpenedFailure(e) || isOtpTimeoutFailure(e))) {
         const note = `${sentence(hideName(maskSensitive(msg)))} ${Math.round(delayMs / 60_000)}분 뒤 다시 합니다(${attempt}/${MAX_ATTEMPTS}).`
