@@ -37,7 +37,18 @@ const MAP_STYLE: Record<MapNavId, string> = {
 /** 웹 지도(카카오맵·네이버지도)는 새 탭, 앱 스킴(카카오내비·티맵)은 그대로 */
 const isWeb = (id: MapNavId): boolean => id === 'kakaomap' || id === 'navermap'
 
-export default function MapNavButtons({ location, large = false, fill = false }: { location: string; large?: boolean; fill?: boolean }): JSX.Element {
+export default function MapNavButtons({
+  location,
+  large = false,
+  fill = false,
+  popoverRight = false
+}: {
+  location: string
+  large?: boolean
+  fill?: boolean
+  /** ⚙ 목록을 오른쪽 끝에 맞춰 연다 — 버튼이 화면 오른쪽에 붙어 있을 때 */
+  popoverRight?: boolean
+}): JSX.Element {
   const checked = useCheckedMapNavs()
   const shown = shownMapNavs(checked)
   const enc = encodeURIComponent(location)
@@ -82,7 +93,7 @@ export default function MapNavButtons({ location, large = false, fill = false }:
         <Settings2 className={large ? 'h-4 w-4' : 'h-3 w-3'} />
       </button>
       {open ? (
-        <span className="absolute left-0 top-full z-30 mt-1 block w-60 rounded-2xl border border-[#e2e8f0] bg-white p-2 text-[#0e1e3a] shadow-lg">
+        <span className={`absolute ${popoverRight ? 'right-0' : 'left-0'} top-full z-30 mt-1 block w-60 rounded-2xl border border-[#e2e8f0] bg-white p-2 text-[#0e1e3a] shadow-lg`}>
           <span className="block px-1.5 pb-1.5 pt-0.5 text-[12px] font-bold text-[#64748b]">지도 열기 · 늘 보일 지도 체크</span>
           {MAP_NAVS.map((m) => {
             const on = checked.includes(m.id)
