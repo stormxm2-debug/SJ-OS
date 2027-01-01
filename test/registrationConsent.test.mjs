@@ -681,7 +681,8 @@ test('일괄 서명 UI — 보험사 전부 전달·KB 전용 문구 제거·공
   assert.ok(dialog.includes('aria-label="서명이 적용되는 보험사"'))
   assert.ok(dialog.includes('동의하지 않는 항목이 있어요'))
   // 고객관리: 첫 보험사 하나만이 아니라 요청의 손해보험사 전부를 넘긴다
-  assert.ok(manager.includes('registrationConsentInsurersFor(regNames())'))
+  // 기본값은 이번에 고른 보험사 전부 — 이미 대기 중인 요청의 서명 창을 열 때만 그 요청의 보험사를 넘긴다.
+  assert.ok(manager.includes('insurers = regNames()') && manager.includes('registrationConsentInsurersFor(insurers)'))
   assert.ok(manager.includes('insurers: specs.map((s) => s.name)'))
   assert.ok(manager.includes('insurers={consentQueue[0].insurers}'))
   assert.ok(!manager.includes('insurerName: spec.name'))

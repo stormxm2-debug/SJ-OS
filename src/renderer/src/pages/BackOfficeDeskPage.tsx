@@ -14,6 +14,7 @@ import {
   type RegistrationCustomerInfo
 } from '@renderer/services/commercial/registrationService'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
+import { reRegisteredInsurers } from '@shared/insurance/reRegistration'
 import { signedUrlsFor } from '@renderer/services/commercial/customerFilesStorage'
 import { ensureWebPushSubscription, webPushSupported } from '@renderer/services/push/webPush'
 import KbRegistrationConsentPanel from '@renderer/components/customer/KbRegistrationConsentPanel'
@@ -315,6 +316,7 @@ export default function BackOfficeDeskPage(): JSX.Element {
                     {r.insurers.map((ins) => (
                       <span key={ins} className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-600">
                         {ins}
+                        {reRegisteredInsurers(r, items).includes(ins) ? <b className="ml-1 text-[#92400e]">재등록</b> : null}
                       </span>
                     ))}
                   </div>
@@ -428,6 +430,9 @@ export default function BackOfficeDeskPage(): JSX.Element {
                 </span>
                 <span className="font-semibold text-slate-100">{r.customerName}</span>
                 <span className="text-slate-500">{r.insurers.join(' · ')}</span>
+                {reRegisteredInsurers(r, items).length > 0 ? (
+                  <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[12px] font-bold text-[#92400e]">재등록</span>
+                ) : null}
                 <span className="ml-auto text-[11px] text-slate-500">
                   {canProcess ? r.staffName : ''} {r.processedAt ? `· ${fmt(r.processedAt)}` : ''}
                 </span>
