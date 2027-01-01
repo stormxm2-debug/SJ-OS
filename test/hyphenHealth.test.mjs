@@ -103,6 +103,9 @@ test('동의문 — 필수 동의 + 하이픈 제3자 제공 1줄(성명·주민
   assert.ok(flat.includes('데이터베이스에 저장하지 않')) // 비저장 고지
   assert.ok(flat.includes('심평원'))
   assert.ok(flat.includes('파기'))
+  // AI 회사(국외)에 요약을 맡기는 사실과 빼고 보내는 항목을 알린다
+  assert.ok(flat.includes('국외 이전') && flat.includes('Anthropic') && flat.includes('미국'))
+  assert.match(flat, /성명·주민등록번호·휴대폰번호를 뺀/)
   // 6개 항목 이상·빈 항목 없음
   assert.ok(C.HYPHEN_CONSENT.details.length >= 5)
   for (const [k, v] of C.HYPHEN_CONSENT.details) assert.ok(k && v && v.length > 10)

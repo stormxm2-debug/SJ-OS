@@ -198,6 +198,19 @@ test('완료 경로 검증 — 이 링크 주인(설계사) 폴더의 랜덤 파
   assert.equal(E.kindOfPath(good.replace(/\.pdf$/, '.webp')), 'image')
 })
 
+test('동의 글 — 자료가 AI 회사(Anthropic, 미국)로 간다는 것과 30일 보관을 알린다', () => {
+  const flat = C.HIRA_UPLOAD_CONSENT.details.map(([k, v]) => `${k}: ${v}`).join('\n')
+  assert.ok(flat.includes('국외 이전') && flat.includes('Anthropic') && flat.includes('미국'))
+  assert.ok(flat.includes('30일'))
+  assert.ok(flat.includes('동의하지 마시고'), '원하지 않을 때 어떻게 하는지 알려 준다')
+})
+
+test('발급한 경로 목록(signedPaths) — 없거나 이상한 값은 빈 목록', () => {
+  assert.deepEqual(E.signedPathsOf(null), [])
+  assert.deepEqual(E.signedPathsOf({ signedPaths: 'x' }), [])
+  assert.deepEqual(E.signedPathsOf({ signedPaths: ['a', 1, null, 'b'] }), ['a', 'b'])
+})
+
 test('엣지 함수 소스 불변식 — 동의 필수·provider 구분·토큰 해시만·개인정보 로그 없음', async () => {
   const fn = await readFile(join(root, 'supabase/functions/health-upload-public/index.ts'), 'utf8')
   assert.ok(fn.includes("if (body.consent !== true) return json({ ok: false, error: '민감정보 수집·이용 동의가 필요합니다.' }, 400)"))
@@ -210,6 +223,9 @@ test('엣지 함수 소스 불변식 — 동의 필수·provider 구분·토큰 
   assert.ok(!fn.includes('link_token_hash: token,'), '토큰 원문을 DB에 저장하면 안 된다')
   // 생년월일은 서버로 오지 않는다 — 함수가 birth 관련 값을 읽지 않는다
   assert.ok(!/body\.birth|body\.birthday|body\.password/i.test(fn))
+  // 발급한 경로를 적어 두지 못하면 올리기 주소를 내주지 않는다(30일 뒤 지울 수 있게)
+  assert.ok(fn.includes('if (noted.error)'))
+  assert.ok(fn.indexOf('if (noted.error)') < fn.indexOf('return json({ ok: true, uploads })'))
   // 로그에 토큰·고객명·경로를 남기지 않는다
   const logs = fn.match(/console\.(log|error|warn)\([^\n]*/g) ?? []
   assert.ok(logs.length > 0)

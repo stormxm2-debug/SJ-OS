@@ -246,7 +246,7 @@ export default function HiraUploadPage(): JSX.Element {
   const isMedicine = kind === 'medicine'
 
   return (
-    <PublicPage title="심평원 진료정보 10초 업로드" lead="담당 설계사에게 안전하게 전달됩니다" facts={['비용 0원', '24시간 1회용 링크', '담당 설계사만 열람']}>
+    <PublicPage title="심평원 진료정보 10초 업로드" lead="담당 설계사에게 안전하게 전달됩니다" facts={['비용 0원', '24시간 1회용 링크', '담당 설계사·관리자만 열람']}>
         {phase === 'loading' ? (
           <div className="rounded-2xl border border-[#e2e8f0] bg-white p-8 text-center">
             <Loader2 className="mx-auto h-6 w-6 animate-spin text-[#0e1e3a]" />
