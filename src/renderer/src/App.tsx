@@ -15,6 +15,7 @@ import HealthInputPage from './pages/HealthInputPage'
 import HiraUploadPage from './pages/HiraUploadPage'
 import HiraAuthPage from './pages/HiraAuthPage'
 import CustomerRequestHubPublicPage from './pages/CustomerRequestHubPublicPage'
+import PrivacyPolicyPage from './pages/PrivacyPolicyPage'
 
 const SPLASH_KEY = 'sj-os:brand-splash-seen'
 function readSplashSeen(): boolean {
@@ -109,6 +110,15 @@ function isCustomerRequestHub(): boolean {
   }
 }
 
+/** 개인정보 처리방침 공개 페이지(?privacy=1) — 로그인·세션 없이 렌더. */
+function isPrivacyPolicy(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).get('privacy') === '1'
+  } catch {
+    return false
+  }
+}
+
 export default function App(): JSX.Element {
   // 전역 드롭 가드 — 드롭존 밖에 파일을 놓아도 브라우저/Electron이 파일을 열거나
   // 페이지를 떠나지 않게 한다. 각 업로드 영역의 FileDropZone이 존 내부 드롭을 처리.
@@ -124,6 +134,7 @@ export default function App(): JSX.Element {
     }
   }, [])
 
+  if (isPrivacyPolicy()) return <PrivacyPolicyPage />
   if (isCustomerRequestHub()) return <CustomerRequestHubPublicPage />
   if (isHiraAuth()) return <HiraAuthPage />
   if (isHiraUpload()) return <HiraUploadPage />

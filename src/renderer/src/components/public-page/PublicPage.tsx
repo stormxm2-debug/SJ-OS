@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { BRAND } from '@renderer/brand/brand'
+import CompanyNotice from './CompanyNotice'
 
 /**
  * 고객용 공개 페이지(로그인 없이 여는 링크) 공통 틀 — 흰 머리글 + 밝은 본문, 누르는 곳은 파랑(#2272eb).
@@ -60,6 +61,7 @@ export default function PublicPage({
       <main className={`mx-auto max-w-md px-4 pt-4 ${mainClassName}`}>
         {children}
         {footer ? <footer className="mt-6 text-center text-[13px] text-[#475569]">{footer}</footer> : null}
+        <CompanyNotice />
       </main>
     </div>
   )
