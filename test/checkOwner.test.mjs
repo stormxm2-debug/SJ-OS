@@ -16,6 +16,7 @@ import vm from 'node:vm'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const html = readFileSync(resolve(root, 'src/renderer/public/check.html'), 'utf8')
+const card = readFileSync(resolve(root, 'src/renderer/public/card.html'), 'utf8')
 
 // 12명 명함 정보 — downloads/team-cards-20261228/summary.json 과 같은 값이어야 한다.
 const EXPECTED = {
@@ -144,4 +145,23 @@ test('문자(sms:)·전화(tel:) 링크와 본문이 현재 담당자 번호·�
   assert.ok(html.includes('id="phoneNote"'))
   assert.ok(html.includes('id="callBtn"'))
   assert.ok(html.includes('id="callPhone"'))
+})
+
+test('연락처 페이지(card.html)의 담당자 명단·찾는 방법이 점검 페이지와 똑같다', () => {
+  const block = (text) => text.slice(text.indexOf('var OWNERS = {'), text.indexOf('function ownerFromLocation() {')).trim()
+  assert.ok(block(card).length > 100, 'card.html 에 OWNERS 선언이 없다')
+  assert.equal(block(card), block(html))
+  assert.ok(card.includes("'tel:' + owner.phoneDigits"))
+  assert.ok(card.includes("'sms:' + owner.phoneDigits"))
+})
+
+test('연락처 페이지는 이름·직함·번호만 보여 준다 — 홍보 문구·외부 요청·HTML 삽입 없음', () => {
+  const body = card.slice(card.indexOf('<body'), card.indexOf('<script>')).replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, ' ')
+  for (const word of ['무료', '점검', '상담', '신청', '보험료', '절감', '혜택', '보장']) {
+    assert.equal(body.includes(word), false, `홍보로 읽힐 말이 있다: ${word}`)
+  }
+  assert.equal(/<script[^>]+\bsrc\s*=|<link[^>]+stylesheet|@import\s|url\(\s*["']?https?:/.test(card), false)
+  assert.equal(/\bfetch\s*\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|document\.cookie/.test(card), false)
+  assert.equal(/innerHTML|document\.write|\beval\s*\(/.test(card), false)
+  assert.ok(card.includes('<!-- company-notice -->'))
 })

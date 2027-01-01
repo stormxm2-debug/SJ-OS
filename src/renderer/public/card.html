@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ko" translate="no">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="google" content="notranslate" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="description" content="SJ INVEST 담당자 연락처" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="SJ INVEST 담당자 연락처" />
+    <link rel="icon" type="image/png" href="/sj-icon-512.png" />
+    <title>SJ INVEST 담당자 연락처</title>
+    <style>
+      /* 명함 QR 로 여는 짧은 연락처 페이지. 이름·직함·전화번호만 보여 준다(홍보 문구를 넣지 않는다).
+         점검 페이지(check.html)가 광고 심의를 마칠 때까지 이 페이지를 쓴다. docs/dynamic-qr-links.md */
+      :root {
+        --blue: #1b64da;
+        --blue-dark: #1552b8;
+        --navy: #0e1e3a;
+        --muted: #475569;
+        --line: #e2e8f0;
+        --line-strong: #cbd5e1;
+        --bg: #f5f8fd;
+        --white: #ffffff;
+        --tint: #e8f3ff;
+        --font: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        overflow-x: clip;
+        background: var(--bg);
+        color: var(--navy);
+        font-family: var(--font);
+        font-size: 15px;
+        line-height: 24px;
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+        color-scheme: light;
+      }
+
+      .page {
+        max-width: 480px;
+        min-height: 100vh;
+        min-height: 100dvh;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 16px 20px;
+        background: var(--white);
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+        line-height: 20px;
+        color: var(--muted);
+      }
+
+      header .sep {
+        width: 1px;
+        height: 12px;
+        background: var(--line-strong);
+      }
+
+      header b {
+        color: var(--blue);
+      }
+
+      main {
+        flex: 1;
+        padding: 40px 20px 32px;
+        background: var(--white);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 32px;
+        line-height: 1.3;
+        letter-spacing: -0.02em;
+      }
+
+      .role {
+        margin: 4px 0 0;
+        font-size: 17px;
+        color: var(--muted);
+      }
+
+      .phone {
+        margin: 24px 0 0;
+        font-size: 22px;
+        line-height: 32px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .actions {
+        display: grid;
+        gap: 8px;
+        margin-top: 24px;
+      }
+
+      .actions a {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 56px;
+        border: 1px solid var(--line-strong);
+        border-radius: 10px;
+        background: var(--white);
+        color: var(--navy);
+        font-size: 17px;
+        font-weight: 700;
+        text-decoration: none;
+      }
+
+      .actions a:hover {
+        background: var(--tint);
+      }
+
+      .actions a.primary {
+        border-color: var(--blue);
+        background: var(--blue);
+        color: var(--white);
+      }
+
+      .actions a.primary:hover {
+        background: var(--blue-dark);
+      }
+
+      a:focus-visible {
+        outline: 2px solid var(--blue);
+        outline-offset: 2px;
+      }
+
+      footer {
+        padding: 24px 20px 40px;
+        border-top: 1px solid var(--line);
+        text-align: center;
+        font-size: 13px;
+        line-height: 20px;
+        color: var(--muted);
+      }
+
+      footer p {
+        margin: 0;
+      }
+
+      .footer-legal a {
+        display: inline-block;
+        padding: 12px 8px;
+        color: var(--blue);
+        font-weight: 700;
+      }
+    </style>
+  </head>
+  <body class="notranslate">
+    <div class="page">
+      <header>
+        <span>삼성화재금융서비스</span>
+        <span class="sep" aria-hidden="true"></span>
+        <b>SJ INVEST</b>
+      </header>
+      <main>
+        <noscript><p>담당자 연락처를 보려면 자바스크립트가 필요합니다. 명함에 적힌 번호로 연락해 주세요.</p></noscript>
+        <h1 id="ownerName"></h1>
+        <p class="role" id="ownerTitle"></p>
+        <p class="phone" id="ownerPhone"></p>
+        <div class="actions" id="actions" hidden>
+          <a class="primary" id="callBtn" href="#">전화하기</a>
+          <a id="smsBtn" href="#">문자 보내기</a>
+        </div>
+      </main>
+      <footer>
+        <p>삼성화재금융서비스 | SJ INVEST</p>
+        <!-- company-notice -->
+      </footer>
+    </div>
+
+    <script>
+      (function () {
+        'use strict';
+
+        // 담당자 명단: check.html 과 똑같아야 한다(test/checkOwner.test.mjs 가 비교한다).
+        var OWNERS = {
+          kimsejong:     { name: '김세종', title: '총괄 대표', phone: '010-9945-8675', phoneDigits: '01099458675' },
+          ohchangyeon:   { name: '오창연', title: '지점장', phone: '010-8466-1620', phoneDigits: '01084661620' },
+          parksangwon:   { name: '박상원', title: '지점장', phone: '010-5084-0557', phoneDigits: '01050840557' },
+          choijaedong:   { name: '최재동', title: '지점장', phone: '010-9372-0727', phoneDigits: '01093720727' },
+          leeminhyeong:  { name: '이민형', title: '지점장', phone: '010-6626-5294', phoneDigits: '01066265294' },
+          kimkwanhun:    { name: '김관훈', title: '지점장', phone: '010-4446-5399', phoneDigits: '01044465399' },
+          jeonyoungsoo:  { name: '전영수', title: '지점장', phone: '010-7210-7849', phoneDigits: '01072107849' },
+          shinuijin:     { name: '신의진', title: '지점장', phone: '010-2488-2583', phoneDigits: '01024882583' },
+          choijewoo:     { name: '최제우', title: '지점장', phone: '010-9128-3970', phoneDigits: '01091283970' },
+          janghanyoo:    { name: '장한유', title: '지점장', phone: '010-3311-1514', phoneDigits: '01033111514' },
+          leewoongbeom:  { name: '이웅범', title: '지점장', phone: '010-4782-9759', phoneDigits: '01047829759' },
+          yooseonggwang: { name: '유성광', title: '지점장', phone: '010-9907-9610', phoneDigits: '01099079610' }
+        };
+        var DEFAULT_OWNER = 'kimsejong';
+
+        function resolveOwner(raw) {
+          var slug = String(raw || '').trim().toLowerCase();
+          if (slug && Object.prototype.hasOwnProperty.call(OWNERS, slug)) return OWNERS[slug];
+          return OWNERS[DEFAULT_OWNER];
+        }
+
+        function ownerFromLocation() {
+          var raw = '';
+          try {
+            raw = new URLSearchParams(window.location.search).get('owner') || '';
+          } catch (err) {
+            raw = '';
+          }
+          return resolveOwner(raw);
+        }
+
+        var owner = ownerFromLocation();
+        document.getElementById('ownerName').textContent = owner.name;
+        document.getElementById('ownerTitle').textContent = 'SJ INVEST ' + owner.title;
+        document.getElementById('ownerPhone').textContent = owner.phone;
+        document.getElementById('callBtn').setAttribute('href', 'tel:' + owner.phoneDigits);
+        document.getElementById('smsBtn').setAttribute('href', 'sms:' + owner.phoneDigits);
+        document.getElementById('actions').hidden = false;
+        document.title = owner.name + ' ' + owner.title + ' | SJ INVEST';
+      })();
+    </script>
+  </body>
+</html>

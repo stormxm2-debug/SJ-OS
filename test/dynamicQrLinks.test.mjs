@@ -7,6 +7,7 @@
  *   · 12명 slug 전부에 규칙이 있다
  *   · 전부 302 다 (301 이면 손님 폰이 옛 목적지를 영구히 기억한다)
  *   · SPA fallback(/* /index.html 200) 보다 위에 있다 (아래면 앱 화면으로 떨어진다)
+ *   · 점검 페이지(/check)는 광고 심의를 마친 뒤에만 연결한다 (src/shared/legal/adReview.ts)
  * 실행: node --test test/dynamicQrLinks.test.mjs
  */
 import test from 'node:test'
@@ -14,10 +15,14 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { build } from 'esbuild'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const redirectsPath = resolve(root, 'src/renderer/public/_redirects')
 const raw = readFileSync(redirectsPath, 'utf8')
+
+const bundled = await build({ entryPoints: [resolve(root, 'src/shared/legal/adReview.ts')], bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'silent' })
+const { isAdReviewed } = await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString('base64')}`)
 
 // 12명 명함 slug (명함 QR 에 박히는 주소의 마지막 부분 — 바뀌면 안 된다)
 const SLUGS = [
@@ -92,15 +97,29 @@ test('모든 /q/<slug> 규칙은 목적지가 비어 있지 않은 한 줄 주�
   }
 })
 
-test('12명 전부 /check?owner=<slug> 로 각자 연결된다 (본인 번호 자동 연동)', () => {
+test('12명 전부 본인 owner 로 연결된다 — 심의 전에는 연락처 페이지(/card)만', () => {
+  const allowed = isAdReviewed() ? ['card', 'check'] : ['card']
   for (const slug of SLUGS) {
     const rule = qRules.find((r) => r.source === `/q/${slug}`)
     assert.ok(rule, `/q/${slug} 규칙이 없다`)
-    assert.equal(
-      rule.destination,
-      `https://sj-invest.pages.dev/check?owner=${slug}`,
-      `/q/${slug} 목적지가 본인 owner 로 연결되지 않는다: ${rule.destination}`
+    assert.ok(
+      allowed.some((page) => rule.destination === `https://sj-invest.pages.dev/${page}?owner=${slug}`),
+      `/q/${slug} 목적지가 맞지 않는다(심의 전에는 /card, 늘 본인 owner): ${rule.destination}`
     )
+  }
+})
+
+test('심의 전에는 점검 페이지 주소를 직접 열어도 연락처 페이지로 간다', () => {
+  for (const source of ['/check', '/check.html']) {
+    const rule = rules.find((r) => r.source === source)
+    if (isAdReviewed()) {
+      assert.equal(rule, undefined, `심의를 마쳤으면 ${source} 규칙을 지워야 페이지가 열린다`)
+      continue
+    }
+    assert.ok(rule, `${source} 규칙이 없다`)
+    assert.equal(rule.destination, '/card')
+    assert.equal(rule.code, '302')
+    assert.ok(rule.line < spaFallback.line)
   }
 })
 

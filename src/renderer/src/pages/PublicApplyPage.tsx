@@ -80,9 +80,9 @@ export default function PublicApplyPage(): JSX.Element {
       }
       lead={
         <>
-          가입 권유 없이, 지금 보험이 잘 되어 있는지
+          지금 보험이 내게 맞게 되어 있는지
           <br />
-          전문가가 무료로 꼼꼼히 점검해 드립니다.
+          담당 설계사가 무료로 점검해 드립니다.
         </>
       }
       facts={fcName ? [<b key="fc" className="font-bold text-[#1b64da]">담당 설계사 · {fcName}</b>] : []}
@@ -184,7 +184,7 @@ export default function PublicApplyPage(): JSX.Element {
               </button>
 
               <p className="flex items-center justify-center gap-1.5 text-center text-[13px] text-[#475569]">
-                <ShieldCheck className="h-4 w-4 shrink-0" /> 신청 즉시 담당 설계사에게만 전달됩니다.
+                <ShieldCheck className="h-4 w-4 shrink-0" /> 신청 내용은 담당 설계사와 관리자만 봅니다.
               </p>
             </div>
           )}
