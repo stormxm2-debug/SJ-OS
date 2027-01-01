@@ -8,6 +8,7 @@ import {
   type CustomerRegistration
 } from '@renderer/services/commercial/registrationService'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
+import { reRegisteredInsurers } from '@shared/insurance/reRegistration'
 import KbRegistrationConsentPanel from '@renderer/components/customer/KbRegistrationConsentPanel'
 import { hasRegistrationConsentInsurer } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import { registerStopKind } from '@shared/insurance/registrationRegisterNote'
@@ -159,6 +160,7 @@ export default function RegistrationAdminPage(): JSX.Element {
                   {r.insurers.map((ins) => (
                     <span key={ins} className="rounded-full bg-[#e8f3ff] px-2.5 py-0.5 text-[12.5px] font-semibold text-[#2272eb]">
                       {ins}
+                      {reRegisteredInsurers(r, items).includes(ins) ? <b className="ml-1 text-[#92400e]">재등록</b> : null}
                     </span>
                   ))}
                 </div>
@@ -193,6 +195,9 @@ export default function RegistrationAdminPage(): JSX.Element {
                 </span>
                 <span className="font-semibold text-[#0e1e3a]">{r.customerName}</span>
                 <span className="text-[#64748b]">{r.insurers.join(' · ')}</span>
+                {reRegisteredInsurers(r, items).length > 0 ? (
+                  <span className="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[12px] font-bold text-[#92400e]">재등록</span>
+                ) : null}
                 <span className="ml-auto text-[12.5px] text-[#64748b]">
                   {r.staffName} · {r.processedAt ? fmt(r.processedAt) : ''}
                 </span>

@@ -54,7 +54,15 @@ import {
 } from '@renderer/services/commercial/customerFilesStorage'
 import KbJobNameBox from '@renderer/components/customer/KbJobNameBox'
 import { missingKbRegisterInfo, splitSearchAddress } from '@shared/insurance/kbRegisterInfo'
-import { createRegistration, REGISTRATION_INSURERS } from '@renderer/services/commercial/registrationService'
+import ReRegisterInsurers from '@renderer/components/customer/ReRegisterInsurers'
+import { findCustomerByRrn, isSameInsurerName, type RegistrationHistoryItem } from '@shared/insurance/reRegistration'
+import {
+  createRegistration,
+  listCustomerRegistrations,
+  REGISTRATION_INSURERS,
+  type CreateRegistrationResult
+} from '@renderer/services/commercial/registrationService'
+import { loadPreConsentStatus } from '@renderer/services/commercial/registrationPreConsentService'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { Send, ShieldCheck, ShieldQuestion } from 'lucide-react'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -234,7 +242,28 @@ export default function SupabaseCustomerManager(): JSX.Element {
   const [regOther, setRegOther] = useState('')
   const regNames = (): string[] => regPick.map((x) => (x === '기타' && regOther.trim() ? regOther.trim() : x))
   const [regBusy, setRegBusy] = useState(false)
-  const regHasKb = regPick.includes('KB손해보험')
+  const regHasKb = regPick.some((x) => isSameInsurerName(x, 'KB손해보험'))
+  // 이미 등록된 보험사(재등록 체크)와 등록일 — 수정 화면에서만
+  const editing = form.editingId ? customers.find((c) => c.id === form.editingId) : undefined
+  const registeredNames = (editing?.registeredInsurers ?? []).filter((x) => x !== '기타')
+  const isRegistered = (ins: string): boolean => registeredNames.some((r) => isSameInsurerName(r, ins))
+  const [regHistory, setRegHistory] = useState<RegistrationHistoryItem[]>([])
+  useEffect(() => {
+    let active = true
+    if (!form.editingId) {
+      setRegHistory([])
+      return
+    }
+    void listCustomerRegistrations(form.editingId).then((rows) => {
+      if (active) setRegHistory(rows ?? [])
+    })
+    return () => {
+      active = false
+    }
+    // customers 가 새로 오면(실시간) 등록일·대기 표시도 다시 읽는다.
+  }, [form.editingId, customers])
+  const toggleRegPick = (ins: string): void =>
+    setRegPick((prev) => (prev.some((x) => isSameInsurerName(x, ins)) ? prev.filter((x) => !isSameInsurerName(x, ins)) : [...prev, ins]))
   // KB 는 주소와 직업이 있어야 등록된다 — 요청하기 전에 이 화면에서 바로 받는다.
   const kbMissingText = (who: string, c: { address?: string; job?: string }): string[] => {
     const missing = regHasKb ? missingKbRegisterInfo(c) : []
@@ -244,12 +273,13 @@ export default function SupabaseCustomerManager(): JSX.Element {
   // 슬롯이 등록된 손해보험사(KB·삼성·DB·현대·메리츠·한화·롯데·NH농협·흥국·하나·라이나) 전부를 넘겨
   // 그 요청에 포함된 손해보험사 전체가 서명 1개를 함께 쓴다.
   const [consentQueue, setConsentQueue] = useState<{ registrationId: string; customerName: string; insurers: string[] }[]>([])
-  const askPreConsent = (registrationId: string | undefined, customerName: string, rrn?: string): void => {
-    if (!registrationId) return
-    const specs = registrationConsentInsurersFor(regNames())
-    if (!specs.length) return
-    if ((parseRrn(rrn)?.age ?? 19) < 19) return
+  const askPreConsent = (registrationId: string | undefined, customerName: string, rrn?: string, insurers = regNames()): boolean => {
+    if (!registrationId) return false
+    const specs = registrationConsentInsurersFor(insurers)
+    if (!specs.length) return false
+    if ((parseRrn(rrn)?.age ?? 19) < 19) return false
     setConsentQueue((q) => [...q, { registrationId, customerName, insurers: specs.map((s) => s.name) }])
+    return true
   }
   const [regMsg, setRegMsg] = useState<{ ok: boolean; text: string } | undefined>()
 
@@ -380,6 +410,41 @@ export default function SupabaseCustomerManager(): JSX.Element {
     setShowForm(true)
   }
 
+  /** 새로 적던 분이 이미 있는 고객일 때 — 그 고객을 열고, 새로 적은 연락처·주소·직업과 고른 보험사를 옮겨 준다. */
+  const openExisting = (c: CustomerRecord): void => {
+    const typed = form
+    const picks = regPick.map((p) => c.registeredInsurers.find((r) => r !== '기타' && isSameInsurerName(r, p)) ?? p)
+    const other = regOther
+    openEdit(c)
+    setForm((f) => ({
+      ...f,
+      phone: typed.phone.replace(/\D/g, '').length >= 10 ? typed.phone : f.phone,
+      address: typed.address.trim() || f.address,
+      job: typed.job.trim() || f.job
+    }))
+    setRegPick(picks)
+    setRegOther(other)
+  }
+
+  /** 같은 보험사 요청이 이미 대기 중일 때 — 새로 만들지 않고, 아직 서명 전이면 그 요청의 서명 창을 연다. */
+  const continueOpenRequest = async (
+    open: NonNullable<CreateRegistrationResult['open']>,
+    text: string,
+    customerName: string,
+    rrn?: string
+  ): Promise<void> => {
+    const status = await loadPreConsentStatus(open.id)
+    const unsigned = Boolean(status && !status.signedAt && !status.faxedAt)
+    const signing = unsigned && askPreConsent(open.id, customerName, rrn, open.requestInsurers)
+    const names = regNames()
+    setRegPick((prev) => prev.filter((_, i) => !open.insurers.includes(names[i])))
+    const rest = names.length - open.insurers.length
+    setRegMsg({
+      ok: false,
+      text: `${text}${signing ? ' 아직 고객 서명 전이라 서명 창을 열었습니다.' : ''}${rest > 0 ? ` 나머지 ${rest}곳은 [고객등록 요청]을 다시 눌러 주세요.` : ''}`
+    })
+  }
+
   const openEdit = (c: CustomerRecord): void => {
     setForm({
       editingId: c.id,
@@ -414,24 +479,31 @@ export default function SupabaseCustomerManager(): JSX.Element {
     }
     setRegBusy(true)
     setRegMsg(undefined)
-    // 방금 적은 주소·직업이 아직 저장 전이면 먼저 저장한다 — 워커는 저장된 값을 읽는다.
+    // 방금 고친 연락처·주소·직업이 아직 저장 전이면 먼저 저장한다 — 총무와 워커는 저장된 값을 읽는다.
     const stored = customers.find((c) => c.id === form.editingId)
-    if (regHasKb && (!stored?.address?.trim() || !stored?.job?.trim())) {
-      const up = await updateCustomer(form.editingId, { address: form.address, job: form.job })
+    const changed: Partial<CustomerInput> = {}
+    for (const k of ['phone', 'address', 'job'] as const) {
+      if (form[k].trim() && form[k].trim() !== (stored?.[k] ?? '').trim()) changed[k] = form[k]
+    }
+    if (Object.keys(changed).length > 0) {
+      const up = await updateCustomer(form.editingId, changed)
       if (!up.ok) {
         setRegBusy(false)
-        setRegMsg({ ok: false, text: up.error ?? '주소·직업을 저장하지 못했습니다.' })
+        setRegMsg({ ok: false, text: up.error ?? '고친 고객 정보를 저장하지 못했습니다.' })
         return
       }
     }
     const res = await createRegistration(form.editingId, regNames())
     setRegBusy(false)
-    if (res.ok) {
-      // 화면에서 고치는 중일 수 있으므로 저장된 고객 이름을 쓴다(동의서에 넣기 전 대조하는 값).
-      const saved = customers.find((c) => c.id === form.editingId)
+    // 화면에서 고치는 중일 수 있으므로 저장된 고객 이름을 쓴다(동의서에 넣기 전 대조하는 값).
+    const saved = customers.find((c) => c.id === form.editingId)
+    if (res.open) {
+      await continueOpenRequest(res.open, res.error ?? '', saved?.name ?? form.name, saved?.rrn ?? form.rrn)
+    } else if (res.ok) {
       askPreConsent(res.id, saved?.name ?? form.name, saved?.rrn ?? form.rrn)
       setRegMsg({ ok: true, text: `${regPick.length}개 보험사 고객등록을 요청했습니다 — 관리자에게 알림이 전송됐어요.` })
       setRegPick([]); setRegOther('')
+      void listCustomerRegistrations(form.editingId).then((rows) => rows && setRegHistory(rows))
     } else {
       setRegMsg({ ok: false, text: res.error ?? '요청에 실패했습니다.' })
     }
@@ -590,6 +662,9 @@ export default function SupabaseCustomerManager(): JSX.Element {
     ...over
   })
 
+  // 새로 등록하는 분의 주민번호가 이미 있는 고객과 같으면 알려 준다(내가 볼 수 있는 고객 안에서).
+  const existingCustomer = form.editingId ? undefined : findCustomerByRrn(customers, form.rrn)
+
   const submit = async (): Promise<void> => {
     const input = buildInput()
     const v = validateCustomerInput(input)
@@ -606,6 +681,10 @@ export default function SupabaseCustomerManager(): JSX.Element {
       form.family.forEach((f, i) =>
         famErrors.push(...kbMissingText(`가족 ${i + 1}: `, { address: f.address.trim() || form.address, job: f.job }))
       )
+    }
+    // 같은 담당의 고객이 이미 있으면 새로 만들지 않는다 — 기존 고객에서 재등록한다.
+    if (existingCustomer && !form.joinHouseholdId && existingCustomer.ownerStaffId === (form.ownerStaffId?.trim() || session.id)) {
+      famErrors.push(`이미 있는 고객입니다(${existingCustomer.name || '이름 미상'}). 주민등록번호 아래 [기존 고객 열기]를 눌러 주세요.`)
     }
     setFormErrors([...v.errors, ...famErrors])
     if (!v.ok || famErrors.length > 0) return
@@ -839,6 +918,20 @@ export default function SupabaseCustomerManager(): JSX.Element {
                   <span className="text-[13px] text-[#475569]">13자리 입력 시 나이·성별 자동 계산</span>
                 ) : null}
               </div>
+              {existingCustomer ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[#fef3c7] px-3 py-2.5 text-[#92400e]">
+                  <p className="min-w-0 flex-1 basis-[220px] text-[14px] font-semibold">
+                    이미 있는 고객입니다 — {existingCustomer.name || '이름 미상'} ({new Date(existingCustomer.createdAt).toLocaleDateString('ko-KR')} 등록). 기존 고객을 열면 보험사 재등록을 할 수 있습니다.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => openExisting(existingCustomer)}
+                    className="h-11 shrink-0 rounded-xl bg-[#0e1e3a] px-4 text-[14px] font-bold text-white"
+                  >
+                    기존 고객 열기
+                  </button>
+                </div>
+              ) : null}
             </Field>
           </FormSection>
 
@@ -1118,26 +1211,23 @@ export default function SupabaseCustomerManager(): JSX.Element {
               <div className="mb-3 flex items-center gap-1.5 text-[15px] font-bold text-[#0e1e3a]">
                 <ShieldCheck className="h-4 w-4 text-[#64748b]" /> 고객등록 — 등록할 보험사 체크
               </div>
+              <ReRegisterInsurers registered={registeredNames} history={regHistory} picked={regPick} onToggle={toggleRegPick} />
               <div className="mb-2 flex flex-wrap gap-1.5">
-                {REGISTRATION_INSURERS.map((ins) => {
-                  const done = (customers.find((c) => c.id === form.editingId)?.registeredInsurers ?? []).includes(ins)
+                {REGISTRATION_INSURERS.filter((ins) => !isRegistered(ins)).map((ins) => {
                   const picked = regPick.includes(ins)
                   return (
                     <button
                       key={ins}
                       type="button"
-                      disabled={done}
-                      onClick={() => setRegPick((prev) => (picked ? prev.filter((x) => x !== ins) : [...prev, ins]))}
+                      onClick={() => toggleRegPick(ins)}
                       className={[
                         'rounded-full border px-3.5 py-2 text-[13px] font-medium transition',
-                        done
-                          ? 'cursor-default border-transparent bg-[#d1fae5] text-[#065f46]'
-                          : picked
-                            ? 'border-[#2272eb] bg-[#2272eb] text-white'
-                            : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#2272eb]'
+                        picked
+                          ? 'border-[#2272eb] bg-[#2272eb] text-white'
+                          : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#2272eb]'
                       ].join(' ')}
                     >
-                      {done ? `${ins} ✓` : ins}
+                      {ins}
                     </button>
                   )
                 })}
@@ -1182,7 +1272,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                   {regBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
                   고객등록 요청{regPick.length > 0 ? ` (${regPick.length}개사)` : ''}
                 </button>
-                <span className="text-[13px] text-[#475569]">관리자가 처리하면 알림으로 알려드립니다 · ✓ = 이미 등록됨</span>
+                <span className="text-[13px] text-[#475569]">관리자가 처리하면 알림으로 알려드립니다</span>
               </div>
               ) : null}
               {regMsg ? (
@@ -1259,6 +1349,11 @@ export default function SupabaseCustomerManager(): JSX.Element {
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
+                      {findCustomerByRrn(customers, fam.rrn) ? (
+                        <p className="rounded-lg bg-[#fef3c7] px-2.5 py-1.5 text-[13px] font-semibold text-[#92400e] sm:col-span-4">
+                          ⚠ 이미 있는 고객입니다. 여기서 빼고, 고객 목록에서 그분을 열어 재등록해 주세요.
+                        </p>
+                      ) : null}
                     </div>
                   ))}
                 </div>

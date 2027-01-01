@@ -1,5 +1,6 @@
 import { getSupabaseClient, initSupabaseClient } from './supabaseClient'
 import { sendRegistrationPush } from '@renderer/services/push/webPush'
+import { findOpenRequest, type RegistrationHistoryItem } from '@shared/insurance/reRegistration'
 
 /**
  * 고객등록(보험사) 요청 서비스.
@@ -172,13 +173,71 @@ export async function listRegistrations(): Promise<{ ok: boolean; items: Custome
   }
 }
 
-/** 고객등록 요청 생성 (직원). */
-export async function createRegistration(customerId: string, insurers: string[]): Promise<{ ok: boolean; error?: string; id?: string }> {
+/** 고객 1명의 등록 요청 기록(최근 것부터) — 등록일 표시와 중복 요청 확인에 쓴다. 조회 실패면 null. */
+export async function listCustomerRegistrations(customerId: string): Promise<RegistrationHistoryItem[] | null> {
+  const client = await getClient()
+  if (!client) return null
+  try {
+    const { data, error } = await client
+      .from('customer_registrations')
+      .select('id, customer_id, insurers, status, requested_at, processed_at')
+      .eq('customer_id', customerId)
+      .order('requested_at', { ascending: false })
+    if (error) return null
+    return ((data as any[]) ?? []).map((r) => ({
+      id: String(r.id),
+      customerId: String(r.customer_id ?? ''),
+      insurers: Array.isArray(r.insurers) ? (r.insurers as string[]) : [],
+      status: String(r.status ?? ''),
+      requestedAt: String(r.requested_at ?? ''),
+      processedAt: (r.processed_at as string | null) ?? undefined
+    }))
+  } catch {
+    return null
+  }
+}
+
+export interface CreateRegistrationResult {
+  ok: boolean
+  error?: string
+  id?: string
+  /** 같은 보험사 요청이 이미 대기 중이라 만들지 않았을 때 — 그 요청과 겹친 보험사 */
+  open?: { id: string; requestInsurers: string[]; insurers: string[] }
+}
+
+/** 지금 요청을 만드는 중인 고객 — 버튼을 빠르게 두 번 눌러도 1건만 만든다. */
+const creatingFor = new Set<string>()
+
+/**
+ * 고객등록 요청 생성 (직원). 이미 등록된 보험사도 다시 요청할 수 있다(재등록 — 새 요청·새 서명).
+ * 같은 보험사 요청이 아직 대기 중이면 만들지 않는다 — 동의서 팩스가 두 번 나가지 않게.
+ */
+export async function createRegistration(customerId: string, insurers: string[]): Promise<CreateRegistrationResult> {
+  if (creatingFor.has(customerId)) return { ok: false, error: '같은 고객의 요청을 보내는 중입니다.' }
+  creatingFor.add(customerId)
+  try {
+    return await insertRegistration(customerId, insurers)
+  } finally {
+    creatingFor.delete(customerId)
+  }
+}
+
+async function insertRegistration(customerId: string, insurers: string[]): Promise<CreateRegistrationResult> {
   const client = await getClient()
   if (!client) return { ok: false, error: '서버 연결 후 사용할 수 있습니다.' }
   const me = await uid(client)
   if (!me) return { ok: false, error: '로그인 후 사용할 수 있습니다.' }
   if (insurers.length === 0) return { ok: false, error: '등록할 보험사를 선택해주세요.' }
+  const history = await listCustomerRegistrations(customerId)
+  if (!history) return { ok: false, error: '이미 보낸 요청이 있는지 확인하지 못했습니다. 잠시 후 다시 눌러 주세요.' }
+  const open = findOpenRequest(history, insurers)
+  if (open) {
+    return {
+      ok: false,
+      error: `${open.insurers.join(' · ')} 요청이 이미 처리를 기다리고 있어 한 번 더 보내지 않았습니다.`,
+      open: { id: open.request.id, requestInsurers: open.request.insurers, insurers: open.insurers }
+    }
+  }
   try {
     const { data, error } = await client
       .from('customer_registrations')
