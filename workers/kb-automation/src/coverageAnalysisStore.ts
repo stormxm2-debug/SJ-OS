@@ -40,6 +40,36 @@ export interface CoverageAnalysisStore {
   finish(id: string, patch: { status: CoverageJobStatus; note: string | null; analysisId?: string }): Promise<{ ok: boolean; error?: string }>
   extract(input: { fileName: string; pdf: Uint8Array; chunk: boolean }): Promise<CoverageExtractOutcome>
   saveAnalysis(input: { id: string; customerId: string; customerName: string; docs: object[] }): Promise<{ ok: boolean; error?: string }>
+  /**
+   * 받은 KB 보장분석 PDF 를 그 고객의 첨부 서류(customer-files)로 올린다 — 웹 고객 상세에서 바로 열람.
+   * 같은 고객의 예전 KB 보장분석 첨부는 새 것으로 바꾼다. (없으면 건너뛰는 선택 기능)
+   */
+  attachPdf?(input: { customerId: string; customerName: string; pdf: Uint8Array }): Promise<{ ok: boolean; error?: string }>
+}
+
+/** 고객 첨부 버킷·상한 — 웹(customerFilesStorage·customerValidation)과 같은 값 */
+export const CUSTOMER_FILES_BUCKET = 'customer-files'
+export const MAX_CUSTOMER_ATTACHMENTS = 8
+/** 워커가 올린 KB 보장분석 첨부를 알아보는 이름 앞부분 */
+export const KB_ANALYSIS_ATTACHMENT_PREFIX = 'KB보장분석_'
+
+interface AttachmentMeta {
+  path: string
+  name: string
+  kind: 'image' | 'pdf' | 'audio'
+  uploadedAt?: string
+}
+
+/** 예전 KB 보장분석 첨부를 빼고 새 첨부를 붙인 목록. 상한을 넘으면 null. */
+export function withKbAnalysisAttachment(
+  current: unknown,
+  next: AttachmentMeta
+): { list: AttachmentMeta[]; removed: string[] } | null {
+  const list = (Array.isArray(current) ? (current as AttachmentMeta[]) : []).filter((a) => a && typeof a.path === 'string')
+  const removed = list.filter((a) => String(a.name ?? '').startsWith(KB_ANALYSIS_ATTACHMENT_PREFIX)).map((a) => a.path)
+  const kept = list.filter((a) => !String(a.name ?? '').startsWith(KB_ANALYSIS_ATTACHMENT_PREFIX))
+  if (kept.length + 1 > MAX_CUSTOMER_ATTACHMENTS) return null
+  return { list: [...kept, next], removed }
 }
 
 const TABLE = 'coverage_analysis_jobs'
@@ -185,6 +215,39 @@ export function createCoverageAnalysisStore(deps: {
         updated_at: at
       })
       return error ? { ok: false, error: message(error) } : { ok: true }
+    },
+
+    async attachPdf({ customerId, customerName, pdf }) {
+      const at = nowIso()
+      const rand = (globalThis.crypto as { randomUUID?: () => string } | undefined)?.randomUUID?.() ?? String(Date.now())
+      // 경로 첫 폴더는 로그인한 직원 ID — 웹 첨부와 같은 규칙(스토리지 정책)
+      const path = `${staffId}/kb-analysis-${rand}.pdf`
+      const name = `${KB_ANALYSIS_ATTACHMENT_PREFIX}${customerName.slice(0, 30)}_${at.slice(0, 10).replace(/-/g, '')}.pdf`
+      const bucket = client.storage.from(CUSTOMER_FILES_BUCKET)
+      const removeUploaded = async (paths: string[]): Promise<void> => {
+        const rm = (bucket as { remove?: (p: string[]) => Promise<unknown> }).remove
+        if (rm && paths.length > 0) await rm.call(bucket, paths).catch(() => undefined)
+      }
+      const up = await bucket.upload(path, Buffer.from(pdf), { contentType: 'application/pdf', upsert: false })
+      if (up?.error) return { ok: false, error: `PDF 를 올리지 못했습니다 — ${message(up.error)}` }
+
+      const { data, error } = await client.from('customers').select('attachments').eq('id', customerId).maybeSingle()
+      if (error || !data) {
+        await removeUploaded([path])
+        return { ok: false, error: error ? message(error) : '고객을 찾지 못했습니다.' }
+      }
+      const next = withKbAnalysisAttachment((data as Record<string, any>).attachments, { path, name, kind: 'pdf', uploadedAt: at })
+      if (!next) {
+        await removeUploaded([path])
+        return { ok: false, error: `첨부가 이미 ${MAX_CUSTOMER_ATTACHMENTS}개라 더 붙이지 못했습니다.` }
+      }
+      const upd = await client.from('customers').update({ attachments: next.list }).eq('id', customerId).select('id')
+      if (upd?.error || !Array.isArray(upd?.data) || upd.data.length === 0) {
+        await removeUploaded([path])
+        return { ok: false, error: upd?.error ? message(upd.error) : '고객 첨부를 바꿀 권한이 없습니다.' }
+      }
+      await removeUploaded(next.removed) // 예전 KB 보장분석 PDF 정리(실패해도 무시)
+      return { ok: true }
     }
   }
 }

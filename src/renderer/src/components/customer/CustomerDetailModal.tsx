@@ -312,6 +312,7 @@ export default function CustomerDetailModal({
                           href={url ?? undefined}
                           target="_blank"
                           rel="noreferrer"
+                          title={a.name}
                           className={[
                             'group relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border border-[#e2e8f0] bg-[#f5f8fd] text-center',
                             url ? 'cursor-pointer hover:border-[#2272eb]' : 'cursor-not-allowed opacity-60'
@@ -326,7 +327,7 @@ export default function CustomerDetailModal({
                           )}
                           <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-0.5 truncate bg-black/70 px-1 py-1 text-[13px] text-white">
                             {url ? <ExternalLink className="h-3.5 w-3.5 shrink-0" /> : null}
-                            {a.kind === 'pdf' ? 'PDF' : truncate(a.name, 8)}
+                            {a.kind === 'pdf' ? (a.name.startsWith('KB보장분석_') ? 'KB 보장분석' : 'PDF') : truncate(a.name, 8)}
                           </span>
                         </a>
                       )

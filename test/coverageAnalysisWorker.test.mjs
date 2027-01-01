@@ -87,18 +87,19 @@ async function pdfOf(pages) {
   return Buffer.from(await d.save())
 }
 
-async function setup({ jobs = [job()], dryRun = false, session, extract, claim = true, begin = true, save = { ok: true } } = {}) {
+async function setup({ jobs = [job()], dryRun = false, session, extract, claim = true, begin = true, save = { ok: true }, attach } = {}) {
   const base = await mkdtemp(join(tmpdir(), 'sj-coverage-'))
   const cfg = { dryRun, outDir: join(base, 'out'), downloadDir: base }
   const logger = m.createLogger({ prefix: 'T' })
-  const calls = { finish: [], claim: 0, sessions: [], extract: [], saved: [], requests: [], begin: 0, end: 0 }
+  const calls = { finish: [], claim: 0, sessions: [], extract: [], saved: [], requests: [], begin: 0, end: 0, attached: [] }
   const store = {
     openJobs: async () => jobs,
     request: async (r) => (calls.requests.push(r), { ok: true, created: true }),
     claim: async () => ((calls.claim += 1), claim),
     finish: async (id, patch) => (calls.finish.push({ id, ...patch }), { ok: true }),
     extract: async (i) => (calls.extract.push(i), extract ? extract(calls.extract.length, i) : { ok: true, docs: [DOC] }),
-    saveAnalysis: async (s) => (calls.saved.push(s), save)
+    saveAnalysis: async (s) => (calls.saved.push(s), save),
+    ...(attach ? { attachPdf: async (a) => (calls.attached.push(a), attach(a)) } : {})
   }
   const coverage = m.createCoverageAnalysis({
     cfg,
@@ -445,4 +446,33 @@ test('올리면 안 되는 기록은 저장소에서 빠지고, 화면 순서 �
   const lines = (await readFile(join(root, 'workers/kb-automation/.gitignore'), 'utf8')).split('\n')
   assert.ok(lines.indexOf('flows/*') < lines.indexOf('!flows/*-analysis.flow.json'))
   assert.ok(!lines.some((l) => l.startsWith('!') && /recorded|masked/.test(l)))
+})
+
+test('받은 KB 보장분석 PDF 를 고객 첨부 서류로 올리고, 실패해도 분석은 계속한다', async () => {
+  const ok = await setup({ attach: () => ({ ok: true }) })
+  assert.equal(await ok.coverage.runOnce(), 'done')
+  assert.equal(ok.calls.attached.length, 1)
+  assert.equal(ok.calls.attached[0].customerId, 'cust-1')
+  assert.ok(ok.calls.attached[0].pdf.byteLength > 0)
+  assert.match(ok.text(), /첨부 서류에 올렸습니다/)
+
+  const bad = await setup({ attach: () => ({ ok: false, error: '홍길동 권한 없음' }) })
+  assert.equal(await bad.coverage.runOnce(), 'done', '첨부 실패는 보장분석 저장을 막지 않는다')
+  assert.equal(bad.calls.saved.length, 1)
+  assert.doesNotMatch(bad.text(), /홍길동/, '실패 안내에도 고객 이름을 남기지 않는다')
+})
+
+test('KB 보장분석 첨부 — 예전 것은 새 것으로 바꾸고, 첨부가 꽉 차면 붙이지 않는다', () => {
+  const next = { path: 'me/new.pdf', name: 'KB보장분석_홍길동_20270101.pdf', kind: 'pdf' }
+  const cur = [
+    { path: 'me/a.jpg', name: '신분증.jpg', kind: 'image' },
+    { path: 'me/old.pdf', name: 'KB보장분석_홍길동_20261201.pdf', kind: 'pdf' }
+  ]
+  const r = m.withKbAnalysisAttachment(cur, next)
+  assert.deepEqual(r.list.map((a) => a.path), ['me/a.jpg', 'me/new.pdf'])
+  assert.deepEqual(r.removed, ['me/old.pdf'])
+  assert.deepEqual(m.withKbAnalysisAttachment(null, next).list, [next])
+  const full = Array.from({ length: m.MAX_CUSTOMER_ATTACHMENTS }, (_, i) => ({ path: `me/${i}`, name: `f${i}`, kind: 'image' }))
+  assert.equal(m.withKbAnalysisAttachment(full, next), null)
+  assert.notEqual(m.withKbAnalysisAttachment([...full.slice(1), cur[1]], next), null, '예전 KB 것을 바꾸는 자리는 센다')
 })
