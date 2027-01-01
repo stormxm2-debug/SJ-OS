@@ -198,14 +198,17 @@ test('로그인 → 인증 → 고객동의 — 로딩이 길어도 단추를 �
 })
 
 test('동의서 창 — 아예 안 뜨면 처음부터 다시 하고, 보험사 안내나 다른 이유로 막히면 그 이유를 남긴다', async () => {
-  const run = async ({ code, message }) => {
+  const run = async ({ code, message, ask }) => {
     let printed = false
     const locator = (sel) => {
-      const on = () => (sel === '#msg' ? printed && Boolean(message) : true)
+      const on = () => (sel === '#msg' ? printed && Boolean(message) : /_btn_yes/.test(sel) ? printed && Boolean(ask) : true)
       const loc = {
         count: async () => (on() ? 1 : 0), isVisible: async () => on(), fill: async () => {}, innerText: async () => '',
-        evaluate: async () => (sel === '#msg' ? message : ''),
-        click: async () => { if (sel === '#print') printed = true }
+        evaluate: async () => (sel === '#msg' ? message : /_btn_yes/.test(sel) ? ask : ''),
+        click: async () => {
+          if (sel === '#print') printed = true
+          if (/_btn_/.test(sel)) assert.fail('모르는 질문에 답하면 안 된다')
+        }
       }
       loc.first = () => loc
       return loc
@@ -244,6 +247,11 @@ test('동의서 창 — 아예 안 뜨면 처음부터 다시 하고, 보험사 
   const told = await run({ code: 'no-window', message: '홍길동 고객은 출력할 수 없습니다.' })
   assert.notEqual(told.name, 'PortalNotOpenedError', '보험사가 안내를 띄웠으면 다시 해도 같다')
   assert.match(told.message, /저장되지 않았습니다 — 이유-no-window · KB손해보험 안내: \[고객\] 고객은 출력할 수 없습니다\./)
+
+  // 2027-01-02 실제로 뜬 창 — 단추가 [확인]이 아니라 [예]/[아니오]라 알아채지 못했다
+  const asked = await run({ code: 'no-window', ask: '홍길동 입력되었습니다. 재입력 하시겠습니까?' })
+  assert.notEqual(asked.name, 'PortalNotOpenedError')
+  assert.match(asked.message, /물어 멈췄습니다 — "\[가림\] 입력되었습니다\. 재입력 하시겠습니까\?" \[예\]\/\[아니오\]/)
 
   const stuck = await run({ code: 'no-dialog' })
   assert.match(stuck.message, /저장되지 않았습니다 — 이유-no-dialog\. 저장 폴더/)

@@ -460,6 +460,9 @@ async function readKbMessage(
   return { text, confirm: found.locator }
 }
 
+/** [예]/[아니오]를 묻는 안내 상자의 [예] — [확인] 상자와 단추 이름이 다르다. */
+const ASK_BOX_YES = '[id*="layer_box_gr_"][id$="_btn_yes"]'
+
 /** 안내 상자에 있는 단추 — only: [확인] 하나뿐, no: [아니오]도 있음(표시해 둔다), other: 그 밖 */
 async function boxButtons(confirm: Locator): Promise<'only' | 'no' | 'other'> {
   const kind = await confirm
@@ -1039,6 +1042,13 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         do {
           saved = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, 1500)
           if (saved) break
+          // 모르는 질문에는 답하지 않는다 — 답하기 전에는 창이 뜨지 않으므로 기다리지 않고 질문을 남기고 멈춘다.
+          const ask = await readKbMessage(page, ASK_BOX_YES, frameUrlIncludes)
+          if (ask) {
+            await autoSave?.finish()
+            const text = maskScreenText(ask.text, [customer.name]).replace(/\s+/g, ' ').trim()
+            throw new Error(`[출력]을 누르자 ${insurerName}가 물어 멈췄습니다 — "${text || '문구를 읽지 못했습니다'}" [예]/[아니오]. 팩스는 보내지 않았습니다.`)
+          }
           const autoSaveFailure = autoSaving ? autoSave?.failure() : null
           if (autoSaveFailure) {
             // 동의서 창이 아예 안 떴고 보험사 안내도 없으면 사람이 저장할 것도 없다 — 팩스 전이므로 처음부터 다시 한다.
