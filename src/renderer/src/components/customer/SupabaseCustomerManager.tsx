@@ -1545,11 +1545,8 @@ export default function SupabaseCustomerManager(): JSX.Element {
                   <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-[#475569]">
                     {head.phone ? <PhoneLink phone={head.phone} className="text-[15px] font-medium tabular-nums text-[#0e1e3a]" /> : null}
                     {head.address ? (
-                      <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-2">
-                        <span className="inline-flex items-center gap-1 text-[15px] text-[#334155]">
-                          <MapPin className="h-4 w-4 shrink-0 text-[#64748b]" /> {head.address}
-                        </span>
-                        <MapNavButtons location={head.address} large />
+                      <span className="inline-flex items-center gap-1 text-[15px] text-[#334155]">
+                        <MapPin className="h-4 w-4 shrink-0 text-[#64748b]" /> {head.address}
                       </span>
                     ) : null}
                     {head.medicalHistory ? (
@@ -1570,6 +1567,12 @@ export default function SupabaseCustomerManager(): JSX.Element {
                             {ins}
                           </span>
                         ))}
+                      </span>
+                    ) : null}
+                    {/* 지도 버튼은 주소 길이와 상관없이 줄 오른쪽 끝에 (2027-01-01 대표 지시) */}
+                    {head.address ? (
+                      <span className="ml-auto shrink-0">
+                        <MapNavButtons location={head.address} large popoverRight />
                       </span>
                     ) : null}
                   </div>
