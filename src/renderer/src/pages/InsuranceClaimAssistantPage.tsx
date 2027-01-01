@@ -1,3 +1,4 @@
+import ClaimBenefitGlance from '@renderer/components/insurance-claim/ClaimBenefitGlance'
 import ClaimPrecedentPanel from '@renderer/components/insurance-claim/ClaimPrecedentPanel'
 import { tierTotals } from '@renderer/services/insurance-claim/claimTiers'
 import { useOutsideClose } from '@renderer/hooks/useOutsideClose'
@@ -1158,6 +1159,9 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             data-testid="claim-panel-money"
             className={['space-y-4', resultTab === 'money' ? '' : 'hidden'].join(' ')}
           >
+            {/* 보장별 한눈에 — 입원비는 ①②③ 회사에 얼마, 수술비는 어디에 얼마 */}
+            {result.companies.length > 0 ? <ClaimBenefitGlance result={result} /> : null}
+
             {/* 회사별 청구 카드 — 어디에·무엇을·얼마·어떤 서류로 + 그 회사 서류만 묶은 파일 만들기 */}
                       <ClaimCompanyCards result={result} files={faxFiles} customerName={viewJob?.customerName ?? faxCustomer?.name ?? manualName} />
 

@@ -125,8 +125,8 @@ export default function ClaimCompanyCards({ result, files, customerName }: Claim
     <section aria-label="회사별 청구 안내" className="space-y-3" data-testid="claim-company-cards">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="text-[17px] font-extrabold text-[#0e1e3a]">어디에 무엇을 청구하나요</h2>
-          <p className="mt-0.5 text-[12.5px] text-[#475569]">회사마다 한 장씩입니다. 버튼을 누르면 그 회사에 낼 서류만 한 파일로 묶습니다.</p>
+          <h2 className="text-[17px] font-extrabold text-[#0e1e3a]">회사별로 서류 보내기</h2>
+          <p className="mt-0.5 text-[12.5px] text-[#475569]">보장별 금액은 위 표에서 보세요. 여기서는 회사마다 낼 서류를 확인하고, 버튼으로 그 회사 서류만 한 파일로 묶습니다.</p>
         </div>
         {hasFiles && makeable > 1 ? (
           <button
