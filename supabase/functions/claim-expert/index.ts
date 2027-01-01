@@ -107,9 +107,12 @@ const WEB_TOOLS = [
 /** 정밀 리서치 전용 도구 — research 모드는 웹 확인이 목적 그 자체이므로 한도를 넉넉히.
  *  (호출 1회가 통째로 리서치에 쓰이므로 135초 안에서 최대한 깊게 찾는다) */
 const RESEARCH_TOOLS = [
-  { type: 'web_search_20260209', name: 'web_search', max_uses: 6 },
-  { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 6 }
+  { type: 'web_search_20260209', name: 'web_search', max_uses: 4 },
+  { type: 'web_fetch_20260209', name: 'web_fetch', max_uses: 4 }
 ]
+/** 리서치 한 회사당 시간 상한 (2027-01-01: 회사 하나에 4분씩 걸려 "멈춘 것 같다" → 3분에서 끊는다.
+ *  리서치 실패는 치명적이지 않다 — 종합 단계가 증권 기재·표준약관으로 폴백한다) */
+const RESEARCH_TIMEOUT_MS = 180000
 
 // 판독(extract)은 "베껴 쓰기" 작업이라 고속 모델로 — 판단(종합·재검토·약관정독)은 Opus 유지.
 const EXTRACT_MODEL = (): string => Deno.env.get('CLAIM_EXTRACT_MODEL') || 'claude-sonnet-5'
@@ -758,7 +761,8 @@ async function handle(req: Request): Promise<Response> {
         ].join('\n')
       }
     ]
-    const res = await callClaude(apiKey, RESEARCH_SYSTEM, content, 8000, false, undefined, RESEARCH_TOOLS)
+    const res = await callClaude(apiKey, RESEARCH_SYSTEM, content, 8000, false, undefined, RESEARCH_TOOLS, RESEARCH_TIMEOUT_MS)
+    if (!res.ok && res.timedOut) return json({ success: false, code: 'RESEARCH_TIMEOUT', error: '약관 웹 확인이 시간 안에 끝나지 않았습니다.' }, 504)
     if (!res.ok) return json({ success: false, error: res.error }, 502)
     const parsed = parseJson(res.text ?? '')
     if (!parsed || !Array.isArray(parsed.clauses)) return json({ success: false, error: '약관 리서치 형식 오류.' }, 502)
