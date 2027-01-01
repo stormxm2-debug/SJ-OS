@@ -1578,7 +1578,18 @@ test('보안문자 필드 이름·안전 진단 — captcha_img 외 이름·중�
   assert.equal(E.inspectCaptchaImage('A'.repeat(E.HYPHEN_CAPTCHA_MAX_LEN + 1)).meta.format, 'too_long')
   assert.equal(E.inspectCaptchaImage('AAAA').meta.format, 'raw:unknown-short')
   const longUnknownMeta = E.inspectCaptchaImage('A'.repeat(104)).meta
-  assert.equal(longUnknownMeta.format, 'raw:unknown-long')
+  assert.equal(longUnknownMeta.format, 'raw:unknown-long:h=00000000')
+  // 16진수 · 두 번 base64 · 머리 바이트가 붙은 JPEG 도 실제 이미지로 풀어 낸다
+  const jpegBytes = Buffer.from(CAPTCHA_JPEG_B64, 'base64')
+  const hexIn = E.inspectCaptchaImage(jpegBytes.toString('hex'))
+  assert.equal(hexIn.image, `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`)
+  assert.equal(hexIn.meta.format, 'hex:jpeg')
+  const dbl = E.inspectCaptchaImage(Buffer.from(CAPTCHA_JPEG_B64).toString('base64'))
+  assert.equal(dbl.image, `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`)
+  assert.equal(dbl.meta.format, 'double:jpeg')
+  const off = E.inspectCaptchaImage(Buffer.concat([Buffer.from([1, 2, 3, 4, 5]), jpegBytes]).toString('base64'))
+  assert.equal(off.image, `data:image/jpeg;base64,${CAPTCHA_JPEG_B64}`)
+  assert.equal(off.meta.format, 'offset:jpeg')
   const log = E.captchaLogMeta({
     ok: true, status: 200, contentType: 'application/json', isJson: true, jsonError: '',
     payload: { common: { errYn: 'N' }, data: { captcha_img: CAPTCHA_JPEG_B64, userData: 'UD1' } }
