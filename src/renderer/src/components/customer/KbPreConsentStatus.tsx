@@ -8,7 +8,7 @@ import {
   requestKbRegisterAfterManualFax
 } from '@renderer/services/commercial/registrationService'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
-import { registrationConsentInsurersFor } from '@renderer/services/insurance-claim/registrationConsentDefaults'
+import { registrationConsentInsurersFor, selfSignInsurers } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import { isSignedToday, showManualFaxRegisterButton } from '@renderer/services/insurance-claim/registrationPreConsent'
 import { parseRegistrationFaxFailureNote } from '@shared/insurance/registrationFaxNote'
 import { registerStopKind } from '@shared/insurance/registrationRegisterNote'
@@ -49,7 +49,11 @@ export default function KbPreConsentStatus({
   const [manualFaxConfirmOpen, setManualFaxConfirmOpen] = useState(false)
   const minor = (parseRrn(reg.customer?.rrn)?.age ?? 19) < 19
 
-  const specs = insurers && insurers.length > 0 ? registrationConsentInsurersFor(insurers) : []
+  const asked = registrationConsentInsurersFor(insurers && insurers.length > 0 ? insurers : [insurerName ?? 'KB손해보험'])
+  const signable = selfSignInsurers(asked, minor)
+  // 미성년 본인 서명 방식이 확인되지 않은 보험사만 있는 요청
+  const minorBlocked = asked.length > 0 && signable.length === 0
+  const specs = minorBlocked ? asked : signable
   const labels = specs.length > 0 ? specs.map((s) => s.name) : [insurerName ?? 'KB손해보험']
   const isBatch = labels.length > 1
   const label = isBatch ? '일괄 동의서' : labels[0]
@@ -192,8 +196,8 @@ export default function KbPreConsentStatus({
         </>
       ) : !reg.customerName.trim() ? (
         <span className="font-semibold text-[#92400e]">고객 이름을 확인할 수 없어 서명을 받을 수 없습니다. 고객 정보를 확인해 주세요.</span>
-      ) : minor ? (
-        <span className="font-semibold text-[#92400e]">미성년 고객은 본인 서명만으로 받을 수 없습니다.</span>
+      ) : minorBlocked ? (
+        <span className="font-semibold text-[#92400e]">미성년 고객의 앱 서명은 KB손해보험만 받을 수 있습니다. 이 보험사는 총무가 직접 등록해 주세요.</span>
       ) : (
         <>
           <button
@@ -264,7 +268,7 @@ export default function KbPreConsentStatus({
           {requestError}
         </span>
       ) : null}
-      {!hideInsurerList && isBatch && status !== undefined && status !== null && (status.signedAt || status.faxedAt || (!minor && Boolean(reg.customerName.trim()))) ? (
+      {!hideInsurerList && isBatch && status !== undefined && status !== null && (status.signedAt || status.faxedAt || (!minorBlocked && Boolean(reg.customerName.trim()))) ? (
         <div className="flex basis-full flex-wrap gap-1" aria-label="일괄 서명 적용 보험사">
           {labels.map((n) => (
             <span key={n} className="rounded-full bg-[#e8f3ff] px-2 py-0.5 text-[11px] font-semibold text-[#1b64da]">

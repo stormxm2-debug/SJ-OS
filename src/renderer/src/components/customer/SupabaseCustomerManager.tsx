@@ -34,7 +34,7 @@ import { deleteCustomerRecord, deleteCustomerRecords } from '@renderer/services/
 import { listSalesStaff, type SalesStaff } from '@renderer/services/commercial/leadService'
 import CustomerDetailModal from '@renderer/components/customer/CustomerDetailModal'
 import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog'
-import { registrationConsentInsurersFor } from '@renderer/services/insurance-claim/registrationConsentDefaults'
+import { registrationConsentInsurersFor, selfSignInsurers } from '@renderer/services/insurance-claim/registrationConsentDefaults'
 import CustomerTodayStrip from '@renderer/components/customer/CustomerTodayStrip'
 import {
   bmiOf,
@@ -269,15 +269,14 @@ export default function SupabaseCustomerManager(): JSX.Element {
     const missing = regHasKb ? missingKbRegisterInfo(c) : []
     return missing.length ? [`${who}KB손해보험 등록에는 ${missing.join('·')}이(가) 필요합니다. 입력한 뒤 다시 눌러 주세요.`] : []
   }
-  // 방금 만든 요청 중 고객 서명을 받을 차례(가족도 각자 1건). 미성년은 본인 서명만으로 받지 않으므로 뺀다.
+  // 방금 만든 요청 중 고객 서명을 받을 차례(가족도 각자 1건). 미성년도 KB손해보험은 본인 서명만으로 받는다.
   // 슬롯이 등록된 손해보험사(KB·삼성·DB·현대·메리츠·한화·롯데·NH농협·흥국·하나·라이나) 전부를 넘겨
   // 그 요청에 포함된 손해보험사 전체가 서명 1개를 함께 쓴다.
   const [consentQueue, setConsentQueue] = useState<{ registrationId: string; customerName: string; insurers: string[] }[]>([])
   const askPreConsent = (registrationId: string | undefined, customerName: string, rrn?: string, insurers = regNames()): boolean => {
     if (!registrationId) return false
-    const specs = registrationConsentInsurersFor(insurers)
+    const specs = selfSignInsurers(registrationConsentInsurersFor(insurers), (parseRrn(rrn)?.age ?? 19) < 19)
     if (!specs.length) return false
-    if ((parseRrn(rrn)?.age ?? 19) < 19) return false
     setConsentQueue((q) => [...q, { registrationId, customerName, insurers: specs.map((s) => s.name) }])
     return true
   }

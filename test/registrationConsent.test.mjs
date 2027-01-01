@@ -771,3 +771,10 @@ test('동의서 팩스 실패 메모 — 워커가 남긴 문구를 미발송/�
   // 워커: 문구를 공유 도우미로 만든다(화면 판별과 같은 규칙)
   assert.ok(worker.includes('buildRegistrationFaxFailureNote('))
 })
+
+test('미성년 본인 서명 — KB손해보험만 받고, 성인은 선택한 보험사 전부 그대로', () => {
+  const specs = mod.registrationConsentInsurersFor(['KB손보', 'DB손해보험', '흥국화재'])
+  assert.deepEqual(mod.selfSignInsurers(specs, true).map((s) => s.name), ['KB손해보험'])
+  assert.deepEqual(mod.selfSignInsurers(specs, false), specs)
+  assert.deepEqual(mod.selfSignInsurers(mod.registrationConsentInsurersFor(['DB손해보험']), true), [])
+})
