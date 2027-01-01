@@ -375,3 +375,11 @@ export function registrationFaxDefaultFor(
 ): (typeof REGISTRATION_FAX_DEFAULTS)[string] | undefined {
   return registrationFaxDefaultForInsurer(insurer)
 }
+
+/**
+ * 이 고객에게 본인 서명을 받을 보험사. 성인은 모두, 미성년은 본인 서명만으로 등록되는 것이 확인된 KB손해보험만.
+ * (다른 보험사는 미성년 방식이 확인되면 여기에 더한다.)
+ */
+export function selfSignInsurers(specs: RegistrationConsentInsurer[], isMinor: boolean): RegistrationConsentInsurer[] {
+  return isMinor ? specs.filter((s) => s.key === 'kb손해') : specs
+}
