@@ -199,6 +199,14 @@ export function createCoverageAnalysis(deps: CoverageAnalysisDeps): CoverageAnal
       return fail(msg)
     }
 
+    // 받은 PDF 를 고객 첨부 서류로도 올린다 — 웹 고객 상세에서 원본을 바로 열람(담보 판독 성공 여부와 상관없이)
+    if (store.attachPdf) {
+      const att = await store
+        .attachPdf({ customerId: job.customerId, customerName: customer.name, pdf: readFileSync(pdfPath) })
+        .catch((e) => ({ ok: false, error: e instanceof Error ? e.message : String(e) }))
+      if (att.ok) logger.info('[보장분석] PDF 를 고객 첨부 서류에 올렸습니다 — 웹 고객 상세에서 열람할 수 있습니다.')
+      else logger.warn(`[보장분석] PDF 를 고객 첨부에 올리지 못했습니다: ${hideName(maskSensitive(att.error ?? ''))} (PC 의 out 폴더에는 있습니다)`)
+    }
     logger.info('[보장분석] PDF 를 저장했습니다. 담보를 읽는 중입니다(길면 몇 분 걸립니다).')
     const saved = 'PDF 는 PC 의 out 폴더에 있으니 보장분석표 화면에 직접 올릴 수 있습니다.'
     try {
