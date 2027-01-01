@@ -115,11 +115,12 @@ export default function Router(): JSX.Element {
       return <DevRequestsPage />
     case 'staff-home':
       return (
-        <div className="space-y-6">
-          {/* 오늘 한눈에 — 일정·할 일·이번 달 매출을 한 곳에 (예전 '내 하루'·생일·소개 카드를 여기로 합침) */}
-          {/* AI 비서 칸은 인사 문장 바로 아래 맨 위에 — 홈의 중심 */}
-          <TodayFocus afterHeadline={<CommandCenterPage compact />} />
+        <div className="space-y-5 rounded-[20px] bg-[#f2f4f6]">
+          {/* 2027-01-02 A안: 홈 맨 위가 모노클린 정사각형 타일 그리드 + 실시간 숫자 배지 (StaffMvpDashboard 안) */}
           <StaffMvpDashboard showAssistant={false} />
+          {/* 오늘 한눈에 — 일정·할 일·이번 달 매출을 한 곳에 (예전 '내 하루'·생일·소개 카드를 여기로 합침) */}
+          {/* AI 비서 칸은 인사 문장 바로 아래 — 홈의 중심 */}
+          <TodayFocus afterHeadline={<CommandCenterPage compact />} />
           <StaffHomePage />
         </div>
       )

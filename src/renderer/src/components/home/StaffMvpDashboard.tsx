@@ -1,43 +1,38 @@
 import CommandCenterPage from '@renderer/pages/CommandCenterPage'
-import { BRAND } from '@renderer/brand/brand'
 import { useEffect, useState } from 'react'
 import { JARVIS_UI_VISIBLE } from '@renderer/components/jarvis/jarvisVisibility'
-import { Clock, Users, CalendarDays, UserRound, Bot, Sparkles, PhoneCall, ChevronRight } from 'lucide-react'
+import { Users, CalendarDays, UserRound, Bot, Sparkles, PhoneCall, ChevronRight } from 'lucide-react'
 import { useSession } from '@renderer/navigation/SessionContext'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
 import { useAppMode } from '@renderer/navigation/AppModeContext'
-import { ROLE_LABEL, isAdminRole } from '@renderer/navigation/roleAccess'
+import { isAdminRole } from '@renderer/navigation/roleAccess'
 import RecentAnnouncementsWidget from '@renderer/components/home/RecentAnnouncementsWidget'
 import MyTargetStatusCard from '@renderer/components/home/MyTargetStatusCard'
+import MonocleanHomeGrid from '@renderer/components/home/MonocleanHomeGrid'
+import { useHomeCounts } from '@renderer/components/home/useHomeCounts'
+import { useHomeTileOpener } from '@renderer/components/home/useHomeTileOpener'
 import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import { listMyTodayAttendance, listAttendanceRecords } from '@renderer/services/commercial/attendanceService'
-import { listScheduleEvents, filterToday } from '@renderer/services/commercial/scheduleService'
 import { listCustomers } from '@renderer/services/commercial/customerService'
-import { listAllLeads, listMyLeads } from '@renderer/services/commercial/leadService'
 import { listOverviewStaff } from '@renderer/services/commercial/staffOverviewService'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import type { View } from '@renderer/navigation/types'
 
 /**
- * Role-aware staff home dashboard — 2026-07-13 목업 수치를 전부 실데이터로 교체.
- * FC: 내 출근/오늘 내 일정/내 고객/미콜 DB · 팀장: 팀 출근 포함 · 대표/관리자: 전체.
- * 카드를 누르면 해당 화면으로 이동. (기존 services/mvp 로컬 목업 의존 제거)
+ * PC 홈 (staff-home) — 2027-01-02 A안: 맨 위 모노클린 정사각형 타일 그리드(MonocleanHomeGrid) +
+ * 아래에 기존 현황·공지·자비스 빠른 실행을 그대로 유지한다.
  *
- * Styling = "Direction A" (deep navy + gold, bright surfaces). NOTE: this app remaps
- * the `slate` scale to a light theme, so dark text uses text-slate-100/300/500 and
- * light surfaces use bg-white / bg-slate-950; the greeting banner uses explicit hex
- * so it stays reliably dark with white text.
+ * - Role-aware staff home dashboard — FC: 내 출근/내 고객 · 팀장: 팀 출근 포함 · 대표/관리자: 전체.
+ * - 오늘 일정·미콜 DB 숫자는 홈 타일 실시간 배지와 같은 값(useHomeCounts)을 쓴다 — 같은 표를
+ *   두 번 읽지 않는다(기존엔 이 화면이 따로 일정·리드를 다시 불렀다).
  */
 
-const RT_TABLES = ['attendance_records', 'schedule_events', 'leads']
+const RT_TABLES = ['attendance_records']
 
 interface DashStats {
   myAttendance: string
   myAttendanceDone: boolean
-  todayMySchedules: number
-  todayAllSchedules: number
   customerCount: number
-  uncalledLeads: number
   presentStaff: number
   totalStaff: number
 }
@@ -56,21 +51,21 @@ export default function StaffMvpDashboard({ showAssistant = true }: { showAssist
   // 직원 모드에서는 대표도 직원과 같은 홈 — 전 직원 출근 같은 회사 숫자는 대표 모드에서만
   const admin = isAdminRole(role) && mode !== 'staff'
   const [stats, setStats] = useState<DashStats | null>(null)
+  // 홈 타일 배지·요약 바의 실데이터(오늘 내/전체 일정·미콜 DB 등) — 같은 값을 현황 칸에도 쓴다.
+  const { counts } = useHomeCounts()
+  const openTile = useHomeTileOpener()
+  const st = stats && counts ? { ...stats, ...counts } : null
 
   const load = async (): Promise<void> => {
     const wantRoster = admin || role === 'team-leader'
-    const [myToday, sch, cust, leadsRes, staff, allAtt] = await Promise.all([
+    const [myToday, cust, staff, allAtt] = await Promise.all([
       listMyTodayAttendance(),
-      listScheduleEvents(),
       listCustomers(),
-      admin ? listAllLeads() : listMyLeads(),
       wantRoster ? listOverviewStaff() : Promise.resolve([]),
       wantRoster ? listAttendanceRecords() : Promise.resolve(null)
     ])
     const rin = myToday.records.find((r) => r.type === 'check-in')
     const rout = myToday.records.find((r) => r.type === 'check-out')
-    const events = sch.ok ? sch.events : []
-    const todayEvents = filterToday(events).filter((e) => e.status !== 'cancelled')
     // 오늘 출근 인원 (RLS: 팀장=팀, 관리자=전체) — 같은 사람 중복 출근은 1명으로.
     const todayKey = new Date().toDateString()
     const present = allAtt
@@ -81,10 +76,7 @@ export default function StaffMvpDashboard({ showAssistant = true }: { showAssist
     setStats({
       myAttendance: rout ? `퇴근 ${hhmm(rout.timestamp)}` : rin ? `출근 ${hhmm(rin.timestamp)}` : '미출근',
       myAttendanceDone: Boolean(rin),
-      todayMySchedules: todayEvents.filter((e) => e.staffId === session.id).length,
-      todayAllSchedules: todayEvents.length,
       customerCount: cust.ok ? cust.customers.length : 0,
-      uncalledLeads: leadsRes.ok ? leadsRes.leads.filter((l) => l.status === 'new' && !l.firstCallAt).length : 0,
       presentStaff: present,
       totalStaff: scopedStaff.length
     })
@@ -103,10 +95,19 @@ export default function StaffMvpDashboard({ showAssistant = true }: { showAssist
         : ['오늘 상담 일정 보여줘', '고객 등록 도와줘', '이번 달 내 실적 알려줘']
 
   const go = (view: View): void => navigate(view)
-  const dash = (n: number | undefined): string => (stats ? String(n ?? 0) : '…')
+  const dash = (n: number | undefined): string => (st ? String(n ?? 0) : '…')
 
   return (
     <div className="space-y-4">
+      {/* A안 홈 타일 그리드 — 상단 요약 바 + 자주 쓰는 메뉴/홈·일정/고객/영업/관리·경영(대표 전용) */}
+      <MonocleanHomeGrid
+        variant="pc"
+        role={role}
+        mode={mode}
+        counts={counts}
+        onOpenTile={openTile}
+        onOpenView={(view) => go(view)}
+      />
       {/* FC 본인 '이번달 내 실적' (목표 설정 + FC 본인일 때만 표시) */}
       <MyTargetStatusCard />
       {/* 인사 배너는 뺐다 — 홈 맨 위 '오늘 한눈에' 문장(TodayFocus)이 인사를 대신한다 (2026-12-18 UI 개편 2단계) */}
@@ -130,20 +131,20 @@ export default function StaffMvpDashboard({ showAssistant = true }: { showAssist
           <div className="grid grid-cols-2 gap-2.5">
             {admin ? (
               <>
-                <Stat icon={<Users />} label="오늘 출근 (전 직원)" value={stats ? `${stats.presentStaff}/${stats.totalStaff}명` : '…'} tone="emerald" onClick={() => go({ name: 'attendance' })} />
-                <Stat icon={<CalendarDays />} label="오늘 전체 일정" value={`${dash(stats?.todayAllSchedules)}건`} tone="indigo" onClick={() => go({ name: 'shared-schedule' })} />
-                <Stat icon={<UserRound />} label="전체 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
-                <Stat icon={<PhoneCall />} label="미콜 DB" value={`${dash(stats?.uncalledLeads)}건`} tone={stats && stats.uncalledLeads > 0 ? 'amber' : 'emerald'} onClick={() => go({ name: 'leads' })} />
+                <Stat icon={<Users />} label="오늘 출근 (전 직원)" value={st ? `${st.presentStaff}/${st.totalStaff}명` : '…'} tone="emerald" onClick={() => go({ name: 'attendance' })} />
+                <Stat icon={<CalendarDays />} label="오늘 전체 일정" value={`${dash(st?.todayAllSchedules)}건`} tone="indigo" onClick={() => go({ name: 'shared-schedule' })} />
+                <Stat icon={<UserRound />} label="전체 고객" value={`${dash(st?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
+                <Stat icon={<PhoneCall />} label="미콜 DB" value={`${dash(st?.uncalledLeads)}건`} tone={st && st.uncalledLeads > 0 ? 'amber' : 'emerald'} onClick={() => go({ name: 'leads' })} />
               </>
             ) : role === 'team-leader' ? (
               <>
-                <Stat icon={<UserRound />} label="내 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
-                <Stat icon={<Users />} label="오늘 팀 출근" value={stats ? `${stats.presentStaff}${stats.totalStaff > 0 ? `/${stats.totalStaff}` : ''}명` : '…'} tone="indigo" onClick={() => go({ name: 'attendance' })} />
+                <Stat icon={<UserRound />} label="내 고객" value={`${dash(st?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
+                <Stat icon={<Users />} label="오늘 팀 출근" value={st ? `${st.presentStaff}${st.totalStaff > 0 ? `/${st.totalStaff}` : ''}명` : '…'} tone="indigo" onClick={() => go({ name: 'attendance' })} />
               </>
             ) : (
               <>
-                <Stat icon={<PhoneCall />} label="내 미콜 DB" value={`${dash(stats?.uncalledLeads)}건`} tone={stats && stats.uncalledLeads > 0 ? 'amber' : 'emerald'} onClick={() => go({ name: 'leads' })} />
-                <Stat icon={<UserRound />} label="내 고객" value={`${dash(stats?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
+                <Stat icon={<PhoneCall />} label="내 미콜 DB" value={`${dash(st?.uncalledLeads)}건`} tone={st && st.uncalledLeads > 0 ? 'amber' : 'emerald'} onClick={() => go({ name: 'leads' })} />
+                <Stat icon={<UserRound />} label="내 고객" value={`${dash(st?.customerCount)}명`} tone="gold" onClick={() => go({ name: 'customer' })} />
               </>
             )}
           </div>
