@@ -268,10 +268,14 @@ test('Step 1 카드 — 세로형 구조 · 상해/질병 토글 · 계약자 �
   assert.ok(src.includes("document.getElementById('claim-basic-rrn')?.focus()"))
 })
 
-test('③ 보험금 청구 헤더 — 긴 설명문이 사라지고 단계 칩만 남는다', () => {
+test('③ 보험금 청구 헤더 — 제목 줄에 단계 칩 + 오른쪽 청구 요약 칸', () => {
   const src = readFileSync(resolve(root, 'src/renderer/src/pages/ClaimFormPage.tsx'), 'utf8')
   assert.ok(!src.includes('청구비서·보험금 발굴에서 넘어온'))
-  assert.ok(src.includes('정보 → 보험사 → 서류·분석 → 동의·서명·PDF'))
+  assert.ok(src.includes('<ClaimStepBar step={step} onStepChange={setClaimWorkspaceStep}'))
+  assert.ok(src.includes('<ClaimSummaryAside'))
+  assert.ok(src.includes('lg:grid-cols-[minmax(0,1fr)_300px]'))
+  const bar = readFileSync(resolve(root, 'src/renderer/src/components/insurance-claim/ClaimStepBar.tsx'), 'utf8')
+  for (const label of ['고객·사고', '보험사', '서류', '서명·PDF']) assert.ok(bar.includes(`label: '${label}'`))
   // 담당자(FC) 연락처 자동 채움 — 로그인 직원 프로필 번호
   assert.ok(src.includes('fetchMyStaffPhone'))
   assert.ok(src.includes('patchClaimBasicInfo({ fcPhone: phone })'))
