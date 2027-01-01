@@ -137,6 +137,11 @@ export function isValidUploadPath(path: unknown, staffId: string): boolean {
   return re.test(path)
 }
 
+/** 이 링크로 발급한 저장 경로 목록(request_meta.signedPaths). */
+export function signedPathsOf(meta: Record<string, unknown> | null | undefined): string[] {
+  return Array.isArray(meta?.signedPaths) ? meta.signedPaths.filter((p): p is string => typeof p === 'string') : []
+}
+
 export function kindOfPath(path: string): 'pdf' | 'image' {
   return /\.pdf$/i.test(path) ? 'pdf' : 'image'
 }

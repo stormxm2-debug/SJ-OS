@@ -37,6 +37,7 @@ import {
   normalizeName,
   sanitizeOrigin,
   sha256Hex,
+  signedPathsOf,
   validatePublicFiles
 } from './rules.ts'
 
@@ -247,7 +248,16 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
       uploads.push({ path, token: sdata.token, name: f.name, contentType: f.contentType })
     }
-    await admin.from('health_record_requests').update({ request_meta: { ...meta, signedCount: signedCount + v.files.length } }).eq('id', id)
+    // 올리다 그만둔 파일도 지울 수 있게 발급한 경로를 적어 둔다 (expire-customer-uploads 가 정리).
+    const signedPaths = [...signedPathsOf(meta), ...uploads.map((u) => u.path)]
+    const noted = await admin
+      .from('health_record_requests')
+      .update({ request_meta: { ...meta, signedCount: signedCount + v.files.length, signedPaths } })
+      .eq('id', id)
+    if (noted.error) {
+      console.error('[hira-upload] sign record failed', { code: noted.error.code ?? '' })
+      return json({ ok: false, error: '업로드 준비에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
+    }
     console.log('[hira-upload] signed', { files: uploads.length })
     return json({ ok: true, uploads })
   }
@@ -311,7 +321,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       console.error('[hira-upload] upload insert failed', { code: ins.error?.code ?? '' })
       return json({ ok: false, error: '자료 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.' }, 500)
     }
-    await admin.from('health_record_requests').update({ request_meta: { ...meta, uploadedAt: nowIso, uploadedRequestId: String(uploadId) } }).eq('id', id)
+    await admin.from('health_record_requests').update({ request_meta: { ...meta, uploadedAt: nowIso, uploadedRequestId: String(uploadId), signedPaths: signedPathsOf(meta).filter((p) => !seen.has(p)) } }).eq('id', id)
     await notifyStaffSafe(admin, row.staff_id, 'upload', row.customer_name ?? '')
     console.log('[hira-upload] completed', { files: attachments.length })
     return json({ ok: true, files: attachments.length })
