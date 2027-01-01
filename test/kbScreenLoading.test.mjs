@@ -40,6 +40,8 @@ const built = await build({
         b.onLoad({ filter: /.*/, namespace: 'pw' }, () => ({
           contents: 'export const chromium = { launchPersistentContext: () => globalThis.__chrome() }'
         }))
+        b.onResolve({ filter: /\/ozAutoSave$/ }, () => ({ path: 'oz', namespace: 'oz' }))
+        b.onLoad({ filter: /.*/, namespace: 'oz' }, () => ({ contents: 'export const startOzAutoSave = async (o) => globalThis.__oz(o)' }))
       }
     }
   ]
@@ -193,6 +195,58 @@ test('로그인 → 인증 → 고객동의 — 로딩이 길어도 단추를 �
   assert.deepEqual(clicks, ['#login', '#req', '#ok', '#consent', '#tab', '#print'])
   assert.equal(tries['#consent'], 3)
   assert.equal(lines.filter((l) => /로딩 중입니다/.test(l)).length, 1)
+})
+
+test('동의서 창 — 아예 안 뜨면 처음부터 다시 하고, 보험사 안내나 다른 이유로 막히면 그 이유를 남긴다', async () => {
+  const run = async ({ code, message }) => {
+    let printed = false
+    const locator = (sel) => {
+      const on = () => (sel === '#msg' ? printed && Boolean(message) : true)
+      const loc = {
+        count: async () => (on() ? 1 : 0), isVisible: async () => on(), fill: async () => {}, innerText: async () => '',
+        evaluate: async () => (sel === '#msg' ? message : ''),
+        click: async () => { if (sel === '#print') printed = true }
+      }
+      loc.first = () => loc
+      return loc
+    }
+    const frame = { name: () => '', url: () => 'https://kb.example.invalid/', locator, evaluate: async () => null }
+    const context = { pages: () => [page], on() {}, close: async () => {} }
+    const page = { setDefaultTimeout() {}, goto: async () => {}, waitForTimeout: async () => {}, context: () => context, frames: () => [frame] }
+    globalThis.__chrome = async () => context
+    let waitMs = 0
+    globalThis.__oz = (o) => {
+      waitMs = o.waitMs
+      return { failure: () => (printed ? `이유-${code}` : null), neverOpened: () => code === 'no-window', finish: async () => false }
+    }
+    const error = await m.runRegistrationSession({
+      insurer: { key: 'kb손해', slug: 'kb', name: 'KB손해보험', loginId: 'i', loginPassword: 'p', portalUrl: '', flowPath: 'kb-flow.json' },
+      flow: {
+        version: 1, portalUrl: 'https://kb.example.invalid/',
+        login: { id: '#id', password: '#pw', submit: '#login' },
+        otp: { requestButton: '#req', input: '#otp', submit: '#ok' },
+        downloadConsentPdf: { beforeRegister: true, manualSave: true, manualSaveTimeoutMs: 400, click: '#print', timeoutMs: 300 },
+        openCustomerRegister: { click: '#open' }, fillCustomer: { fields: { name: '#n' } }, submit: { click: '#save', confirm: '#msg' }
+      },
+      config: { dryRun: true, downloadDir: join(work, `oz-${code}-${Boolean(message)}`), profileDir: join(work, 'poz'), otpTimeoutMs: 100, autoSavePdf: true },
+      customer: { name: '홍길동' },
+      otpProvider: async () => '123456',
+      logger: { info() {}, warn() {}, error() {}, debug() {}, secret() {} }
+    }).then(() => null, (e) => e)
+    assert.equal(waitMs, 400)
+    return error
+  }
+  const gone = await run({ code: 'no-window' })
+  assert.equal(gone.name, 'PortalNotOpenedError')
+  assert.equal(gone.what, '동의서 창')
+  assert.match(gone.message, /동의서 창이 뜨지 않았습니다/)
+
+  const told = await run({ code: 'no-window', message: '홍길동 고객은 출력할 수 없습니다.' })
+  assert.notEqual(told.name, 'PortalNotOpenedError', '보험사가 안내를 띄웠으면 다시 해도 같다')
+  assert.match(told.message, /저장되지 않았습니다 — 이유-no-window · KB손해보험 안내: \[고객\] 고객은 출력할 수 없습니다\./)
+
+  const stuck = await run({ code: 'no-dialog' })
+  assert.match(stuck.message, /저장되지 않았습니다 — 이유-no-dialog\. 저장 폴더/)
 })
 
 test('화면은 열렸는데 로그인도 인증도 안 보이면 이미 로그인됨으로 보지 않는다', async () => {

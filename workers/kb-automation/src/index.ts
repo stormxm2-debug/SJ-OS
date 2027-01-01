@@ -274,7 +274,7 @@ export type ProcessOutcome =
   /** 인증번호가 늦어 이번 시도만 못 함 — 자동 고객등록은 백오프로 다시 시도한다 */
   | { kind: 'otp_timeout'; message: string }
   /** 보험사 화면이 열리지 않아 아무것도 하지 못함 — 잠시 뒤 처음부터 다시 한다 */
-  | { kind: 'portal_not_opened'; message: string }
+  | { kind: 'portal_not_opened'; message: string; what?: string }
   /** submitUnconfirmed: 최종 제출은 눌렀지만 완료를 확인하지 못함(이미 등록됐을 수 있음) */
   | { kind: 'failed'; message: string; submitUnconfirmed?: boolean; screenReason?: string }
   | { kind: 'skipped'; reason: string }
@@ -796,7 +796,9 @@ async function processRegistration(
     if (isPortalNotOpenedFailure(e)) {
       logger.warn(`[${insurer.name}] ${msg}`)
       writeSummary(summary)
-      return { kind: 'portal_not_opened', message: msg }
+      const shape = String((e as { screenReport?: unknown }).screenReport ?? '')
+      if (shape && !cfg.dryRun) await sj.saveScreenReport(shape).catch(() => undefined)
+      return { kind: 'portal_not_opened', message: msg, what: (e as { what?: string }).what }
     }
     logger.error(`[${insurer.name}] 처리 실패: ${msg}`)
     const screenReason = String((e as { screenReason?: unknown } | null)?.screenReason ?? '')
@@ -1133,7 +1135,7 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
           let memo = `[${tag}자동화] 처리 실패 — ${outcome.message} 화면이 정상으로 돌아온 뒤 PC 워커를 다시 켜면 처음부터 다시 시도합니다.`
           if (delaySec !== undefined) {
             const nextAt = new Date(nowFn().getTime() + delaySec * 1000)
-            memo = portalRetryMemo({ attempts, nextAt, tag })
+            memo = portalRetryMemo({ attempts, nextAt, tag, what: outcome.what })
             portalRetries.set(ck, { attempts, nextAtMs: nextAt.getTime() })
             seen.delete(ck)
           }
