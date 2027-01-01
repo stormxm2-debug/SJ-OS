@@ -1492,6 +1492,7 @@ test('KB 화면이 열리지 않으면 다시 접속하고, 그래도 안 되면
     calls.markRegistrationNote.map((n) => n.note),
     [portalRetryMemo({ attempts: 1, nextAt: new Date(nowMs + 90_000), tag: 'KB' })]
   )
+  assert.match(portalRetryMemo({ attempts: 1, nextAt: new Date(nowMs), tag: 'KB', what: '동의서 창' }), /KB 동의서 창이 열리지 않아 다시 시도합니다/)
   await runOnce(ctx, seen, held)
   assert.equal(fake.launches.length, 1, '정한 시각 전에는 다시 접속하지 않는다')
 

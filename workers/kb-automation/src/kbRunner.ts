@@ -1010,7 +1010,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       // [출력]을 누르기 전에 켜야 이번에 새로 뜬 동의서 창만 골라낼 수 있다.
       const autoSave =
         dlStep.manualSave && config.autoSavePdf
-          ? await startOzAutoSave({ targetPath: rawPdfPath, waitMs: manualWaitMs, logger, dialogOnly: dlStep.saveDialogOnly === true, docName })
+          ? await startOzAutoSave({ targetPath: rawPdfPath, waitMs: dlStep.document ? manualWaitMs : Math.min(manualWaitMs, CONSENT_WINDOW_WAIT_MS), logger, dialogOnly: dlStep.saveDialogOnly === true, docName })
           : null
       const dlStartMs = Date.now()
       const downloadPromise = dlStep.manualSave
@@ -1033,11 +1033,20 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         let saved: string | null = null
         let lastMessage = ''
         let retried = false
+        // 저장하지 못한 이유 — 앱 메모에도 남겨 PC 창을 보지 않아도 알 수 있게 한다.
+        let failReason = ''
+        let said = ''
         do {
           saved = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, 1500)
           if (saved) break
           const autoSaveFailure = autoSaving ? autoSave?.failure() : null
           if (autoSaveFailure) {
+            // 동의서 창이 아예 안 떴고 보험사 안내도 없으면 사람이 저장할 것도 없다 — 팩스 전이므로 처음부터 다시 한다.
+            if (!dlStep.document && !said && !dialogs.slice(dialogsBefore).some(Boolean) && autoSave?.neverOpened() && !(await readKbMessage(page, flow.submit.confirm, frameUrlIncludes))) {
+              await autoSave.finish()
+              throw new PortalNotOpenedError(`[출력]을 눌렀지만 ${insurerName} ${docName} 창이 뜨지 않았습니다.`, `${docName} 창`)
+            }
+            failReason = autoSaveFailure
             // 창은 그대로 두었으므로 사람이 이어서 저장하면 된다. 기다리는 시간은 새로 센다.
             autoSaving = false
             deadline = Date.now() + manualWaitMs
@@ -1051,6 +1060,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           }
           if (message.text === lastMessage) continue
           lastMessage = message.text
+          said = hideName(message.text) || '안내창이 떴지만 문구를 읽지 못했습니다'
           logger.warn(`${insurerName} 안내 — ${hideName(message.text) || '(문구를 읽지 못했습니다)'}`)
           // 고객 칸이 없는 화면(보장분석)은 다시 누르지 않는다.
           if (!dlStep.fields) continue
@@ -1069,7 +1079,11 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         } while (Date.now() < deadline)
         const viewerClosed = await autoSave?.finish()
         if (saved && autoSaving && viewerClosed === false) logger.warn(`${docName} 창이 남아 있으면 닫아 주세요.`)
-        if (!saved) throw new Error(`시간 안에 ${docName} PDF 가 저장되지 않았습니다. 저장 폴더를 확인해 주세요: ${config.downloadDir}`)
+        if (!saved) {
+          const alerts = dialogs.slice(dialogsBefore).filter(Boolean).slice(-2).join(' / ')
+          const why = [failReason, (said || alerts) && `${insurerName} 안내: ${said || alerts}`].filter(Boolean).join(' · ')
+          throw new Error(`시간 안에 ${docName} PDF 가 저장되지 않았습니다${why ? ` — ${why}` : ''}. 저장 폴더를 확인해 주세요: ${config.downloadDir}`)
+        }
         resolvedPdfPath = saved
         logger.info(`저장된 ${docName} PDF 를 찾았습니다.`)
       } else {
@@ -1425,6 +1439,9 @@ async function settle(page: Page, net: NetWatch): Promise<void> {
 
 /** [저장] 뒤 아무 안내가 없을 때 AI 를 부르기까지 · 저장 요청이 안 나갔는지 확인하기까지 기다리는 시간 */
 const SUBMIT_QUIET_MS = 6000
+/** [출력] 뒤 동의서 창이 뜨기를 기다리는 시간 — 보통 몇 초면 뜬다. */
+const CONSENT_WINDOW_WAIT_MS = 3 * 60_000
+
 /** 보험사 서약서처럼 사람이 직접 해야 하는 화면을 기다리는 시간 */
 const PERSON_WAIT_MS = 10 * 60_000
 /** '정보를 변경하였습니다' 뒤에 다른 안내가 뜨는지 지켜보는 시간 */

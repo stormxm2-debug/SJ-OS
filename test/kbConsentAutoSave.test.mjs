@@ -114,6 +114,15 @@ test('자동 저장 — 도중에 실패하면 이유를 알려 주고(직접 �
   assert.equal(open.auto.failure(), null)
 })
 
+test('자동 저장 — 창이 아예 안 뜬 것과 도중에 막힌 것을 구분한다', async () => {
+  for (const [code, never] of [['no-window', true], ['no-dialog', false]]) {
+    const { auto } = await start(`console.log('READY 0');setTimeout(()=>console.log('FAIL ${code}'),200)`)
+    for (let i = 0; i < 40 && !auto.failure(); i += 1) await later(50)
+    assert.equal(auto.neverOpened(), never, code)
+    await auto.finish()
+  }
+})
+
 test('자동 저장 — 켜지지 않으면 null 을 돌려줘 직접 저장으로 넘어간다', async () => {
   const compile = await start(`console.log('FAIL compile')`)
   assert.equal(compile.auto, null)
