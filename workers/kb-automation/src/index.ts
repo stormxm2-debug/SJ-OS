@@ -1361,6 +1361,7 @@ async function buildContext(): Promise<{ ctx: WorkerContext | null; args: CliArg
           flowFileName: analysisFileName,
           waitForOtp: async (sinceIso) =>
             (await connected.sj.waitForFreshOtp({ sinceIso, timeoutMs: cfg.otpTimeoutMs, insurer: kbTarget.insurer.name }))?.code ?? null,
+          saveScreenReport: (report) => connected.sj.saveScreenReport(report),
           fileNameFor: (name) => `KB보장분석_${sanitizeFilenamePart(name)}_${timestampForFile()}.pdf`
         })
       : null
@@ -1526,7 +1527,8 @@ async function main(): Promise<void> {
       }
       if (stopping) break
       // 한 바퀴가 끝나 아무 일도 하지 않을 때만 새 코드를 받는다.
-      if (!relayBusy && !isBrowserSessionOpen() && (await updater.check())) {
+      // 다른 PC 에 넘기고 쉬는 중이면 받지 않는다 — 다시 켜지면서 일하던 PC 의 차례를 빼앗는다.
+      if (!lease.isResting() && !relayBusy && !isBrowserSessionOpen() && (await updater.check())) {
         updated = true
         break
       }
