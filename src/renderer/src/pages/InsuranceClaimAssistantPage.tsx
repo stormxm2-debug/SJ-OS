@@ -1,3 +1,4 @@
+import { buildBenefitMessage } from '@renderer/services/insurance-claim/claimBenefitGroups'
 import ClaimBenefitGlance from '@renderer/components/insurance-claim/ClaimBenefitGlance'
 import ClaimPrecedentPanel from '@renderer/components/insurance-claim/ClaimPrecedentPanel'
 import { tierTotals } from '@renderer/services/insurance-claim/claimTiers'
@@ -141,6 +142,10 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
   const [pastOpen, setPastOpen] = useState(false)
 
   const [message, setMessage] = useState('')
+  // 고객 안내문 — 기본은 보장별 정리, [AI 문장]으로 AI가 쓴 안내문
+  const [msgMode, setMsgMode] = useState<'benefit' | 'ai'>('benefit')
+  const messageFor = (r: ClaimExpertResult, name: string | null | undefined, mode: 'benefit' | 'ai'): string =>
+    mode === 'benefit' && r.companies.length > 0 ? buildBenefitMessage(r, name) : (r.customerMessage ?? '')
   const [copiedMsg, setCopiedMsg] = useState(false)
 
   const [rejection, setRejection] = useState('')
@@ -290,7 +295,8 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     markClaimJobSeen(id)
     setViewJobId(id)
     setPastResult(null)
-    setMessage(j.result.customerMessage ?? '')
+    setMsgMode('benefit')
+    setMessage(messageFor(j.result, j.customerName, 'benefit'))
     setAppeal(null)
     setAppealFiles([])
     setRejection('')
@@ -382,7 +388,8 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
   const loadPast = (item: SavedClaimAnalysis): void => {
     setPastResult(item.result)
     setViewJobId(null)
-    setMessage(item.result.customerMessage ?? '')
+    setMsgMode('benefit')
+    setMessage(messageFor(item.result, customers.find((c) => c.id === item.customerId)?.name, 'benefit'))
     setAppeal(null)
     setAppealFiles([])
     setRejection('')
@@ -434,6 +441,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
     setReviewBusy(false)
     if (!res.ok || !res.result) return setReviewMsg({ ok: false, text: res.error ?? '판례 대조에 실패했습니다. 다시 시도해 주세요.' })
     setReviewOverride({ base: baseResult, next: res.result })
+    if (msgMode === 'benefit') setMessage(messageFor(res.result, viewJob?.customerName ?? faxCustomer?.name ?? manualName, 'benefit'))
     const o = res.outcome
     setReviewMsg({
       ok: true,
@@ -1414,14 +1422,38 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
           >
             {/* 고객 발송 안내문 */}
                       <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5">
-                        <div className="mb-2 flex items-center justify-between">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                           <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-[#0e1e3a]">
                             <Send className="h-4 w-4 text-[#1b64da]" /> 고객 발송용 안내문 (카톡 그대로 전송)
                           </h3>
+                          {result.companies.length > 0 ? (
+                            <div className="inline-flex shrink-0 rounded-xl bg-[#f1f5f9] p-1 text-[12px] font-bold sm:ml-auto" role="tablist" aria-label="안내문 종류">
+                              {(
+                                [
+                                  ['benefit', '보장별 정리'],
+                                  ['ai', 'AI 문장']
+                                ] as const
+                              ).map(([k, label]) => (
+                                <button
+                                  key={k}
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={msgMode === k}
+                                  onClick={() => {
+                                    setMsgMode(k)
+                                    setMessage(messageFor(result, viewJob?.customerName ?? faxCustomer?.name ?? manualName, k))
+                                  }}
+                                  className={['whitespace-nowrap rounded-lg px-2.5 py-1 transition', msgMode === k ? 'bg-white text-[#2272eb] shadow-sm' : 'text-[#475569] hover:text-[#0e1e3a]'].join(' ')}
+                                >
+                                  {label}
+                                </button>
+                              ))}
+                            </div>
+                          ) : null}
                           <button
                             type="button"
                             onClick={() => writeClipboard(message, setCopiedMsg)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#2272eb] px-3 py-1.5 text-xs font-bold text-white hover:brightness-125"
+                            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#2272eb] px-3 py-1.5 text-xs font-bold text-white hover:brightness-125"
                           >
                             {copiedMsg ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                             {copiedMsg ? '복사됨' : '안내문 복사'}
@@ -1430,7 +1462,7 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                         <textarea
                           value={message}
                           onChange={(e) => setMessage(e.target.value)}
-                          rows={7}
+                          rows={msgMode === 'benefit' && result.companies.length > 0 ? 16 : 7}
                           className="w-full rounded-xl border border-[#e2e8f0] bg-[#f8fafc] p-3 text-[13px] leading-6 text-[#0e1e3a] outline-none focus:border-[#2272eb]"
                         />
                         <p className="mt-1 text-[11px] text-[#64748b]">보내기 전에 자유롭게 수정하세요.</p>
