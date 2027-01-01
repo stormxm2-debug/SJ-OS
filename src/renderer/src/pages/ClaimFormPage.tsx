@@ -140,9 +140,6 @@ export default function ClaimFormPage(): JSX.Element {
     return faxList.find((f) => norm(f.insurer) === key) ?? faxList.find((f) => norm(f.insurer).includes(key) || key.includes(norm(f.insurer)))
   }
   const findForm = (name: string): InsurerClaimForm | undefined => findClaimForm(forms, name)
-  // 보험사 이름이 팩스 목록과 맞으면 접수 팩스번호를 같이 띄운다.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const fax = useMemo(() => findFax(insurer), [insurer, faxList])
 
   // 이번에 뽑을 보험사: 여러 개 체크했으면 그 목록, 아니면 입력한 한 곳
   const targets = useMemo(() => (picked.length > 0 ? picked : insurer.trim() ? [insurer.trim()] : []), [picked, insurer])
@@ -360,20 +357,37 @@ export default function ClaimFormPage(): JSX.Element {
               </Field>
             }
           />
-          <div
-            className={[
-              'mt-3 rounded-xl border px-3 py-2 text-[14.5px] font-semibold',
-              fax ? 'border-[#6ee7b7] bg-[#d1fae5] text-[#065f46]' : 'border-[#e2e8f0] bg-[#f8fafc] text-[#64748b]'
-            ].join(' ')}
-          >
-            {fax ? `📠 ${fax.insurer} 접수 팩스 ${fax.fax}${fax.label ? ` (${fax.label})` : ''}` : '보험사를 고르면 등록된 접수 팩스번호가 여기 뜹니다.'}
+          {/* 고른 보험사별 접수 팩스번호 — 고른 곳 모두 한눈에 */}
+          <div className="mt-4 rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3" data-testid="claim-step2-fax-list">
+            <div className="text-[13px] font-extrabold text-[#334155]">
+              고른 보험사 <span className="text-[#2272eb]">{targets.length}곳</span> · 접수 팩스
+            </div>
+            {targets.length === 0 ? (
+              <p className="mt-1 text-[13px] text-[#64748b]">보험사를 고르면 등록된 접수 팩스번호가 여기 뜹니다.</p>
+            ) : (
+              <ul className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {targets.map((name) => {
+                  const fx = findFax(name)
+                  return (
+                    <li key={name} className="flex min-h-[40px] items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-[13.5px]">
+                      <span className="min-w-0 truncate font-extrabold text-[#0e1e3a]">{name || '보험사 미상'}</span>
+                      {fx ? (
+                        <span className="shrink-0 font-bold tabular-nums text-[#065f46]">FAX {fx.fax}</span>
+                      ) : (
+                        <span className="shrink-0 rounded-full bg-[#fef3c7] px-2 py-0.5 text-[12px] font-bold text-[#92400e]">팩스 미등록</span>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
           </div>
           <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
             <button type="button" onClick={() => setClaimWorkspaceStep(1)} className={prevBtnCls}>
               <ArrowLeft className="h-4 w-4" /> 이전
             </button>
             <button type="button" onClick={() => setClaimWorkspaceStep(3)} className={nextBtnCls}>
-              다음: 서류·AI 분석 →
+              다음: 서류 올리기 →
             </button>
           </div>
         </section>

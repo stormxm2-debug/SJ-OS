@@ -58,25 +58,45 @@ export default function ClaimDocsStep({ onAnalyze, onSkip, onPrev }: ClaimDocsSt
   const analyzeDisabled = files.length === 0 || sizeIssues.length > 0
   const prevBtnCls =
     'inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#cbd5e1] bg-white px-4 py-2.5 text-[14.5px] font-bold text-[#334155] hover:bg-[#f1f5f9] sm:w-auto'
-  const skipBtnCls =
-    'inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-[#93c5fd] bg-[#e8f3ff] px-5 py-3 text-[15px] font-extrabold text-[#1957c2] hover:border-[#2272eb] hover:bg-[#dbeafe] sm:w-auto'
+  // 서류가 없으면 [건너뛰고 …] 가 주 버튼(파란색), 서류가 있으면 [AI로 서류 판독하기] 가 주 버튼이 된다.
+  const skipBtnCls = [
+    'inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-[15px] font-extrabold transition sm:w-auto',
+    files.length === 0
+      ? 'bg-[#2272eb] text-white hover:brightness-110'
+      : 'border border-[#93c5fd] bg-[#e8f3ff] text-[#1957c2] hover:border-[#2272eb] hover:bg-[#dbeafe]'
+  ].join(' ')
   const analyzeBtnCls = [
     'inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-[15px] font-extrabold transition sm:w-auto',
-    analyzeDisabled ? 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]' : 'bg-[#2272eb] text-white hover:brightness-110'
+    analyzeDisabled ? 'cursor-not-allowed border border-[#e2e8f0] bg-[#f1f5f9] text-[#64748b]' : 'bg-[#2272eb] text-white hover:brightness-110'
   ].join(' ')
+  const flow: { n: number; title: string; desc: string }[] = [
+    { n: 1, title: '서류 올리기', desc: '영수증·진단서 사진이나 PDF' },
+    { n: 2, title: 'AI 판독', desc: '청구비서가 받을 돈을 계산' },
+    { n: 3, title: '4단계로 자동 연결', desc: '[이 결과로 청구서 만들기 →]' }
+  ]
 
   return (
     <section className="rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5" aria-label="서류 첨부 · AI 분석">
       <ClaimStepHeading
         step={3}
-        title="서류 첨부 · AI 분석 (선택)"
-        desc="진료비 영수증·진단서 등을 올려 AI로 판독할 수 있습니다. 서류 없이도 청구서는 만들 수 있어요."
+        title="서류 올리기 (선택)"
+        desc="서류 없이도 청구서는 만들 수 있어요. 올리면 AI가 판독해 받을 돈까지 계산합니다."
       />
 
-      <div className="mt-4 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff] px-3 py-2.5 text-[13px] leading-5 text-[#334155]">
-        <b className="text-[#1957c2]">서류는 선택</b>입니다 — 붙이지 않아도 <b>동의·서명·PDF</b>로 바로 넘어가 청구서를 만들 수
-        있습니다.
-      </div>
+      {/* 이렇게 이어져요 — 3단계 흐름 (예전 긴 설명 문단 대신) */}
+      <ol className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3" aria-label="서류 판독 흐름">
+        {flow.map((f) => (
+          <li key={f.n} className="flex items-center gap-2.5 rounded-xl bg-[#f1f5f9] px-3 py-2.5">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[12px] font-black text-[#2272eb]">
+              {f.n}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[13.5px] font-extrabold text-[#0e1e3a]">{f.title}</span>
+              <span className="block truncate text-[12px] text-[#64748b]">{f.desc}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
 
       {/* 드롭존 */}
       <div
@@ -97,13 +117,15 @@ export default function ClaimDocsStep({ onAnalyze, onSkip, onPrev }: ClaimDocsSt
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
         className={[
-          'mt-3 flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed px-4 py-6 text-center transition',
+          'mt-3 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed px-4 py-8 text-center transition',
           dragOver
             ? 'border-[#2272eb] bg-[#e8f3ff]'
             : 'border-[#cbd5e1] bg-[#f8fafc] hover:border-[#7ab0f5] hover:bg-[#f5f9ff]'
         ].join(' ')}
       >
-        <UploadCloud className={['h-8 w-8', dragOver ? 'text-[#1b64da]' : 'text-[#64748b]'].join(' ')} />
+        <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#e8f3ff]">
+          <UploadCloud className="h-6 w-6 text-[#2272eb]" />
+        </span>
         <div className="text-[15px] font-extrabold text-[#0e1e3a] [word-break:keep-all]">
           PDF·사진을 여기로 끌어다 놓거나 <span className="whitespace-nowrap text-[#1b64da]">클릭해서 선택</span>
         </div>
@@ -189,11 +211,7 @@ export default function ClaimDocsStep({ onAnalyze, onSkip, onPrev }: ClaimDocsSt
         </div>
       ) : null}
 
-      <p className="mt-3 text-[12.5px] leading-5 text-[#64748b]">
-        [AI로 서류 판독하기]를 누르면 <b className="text-[#334155]">청구비서</b> 화면으로 이동해 올린 서류를 분석합니다. 분석이 끝나면{' '}
-        <b className="text-[#334155]">[이 결과로 청구서 만들기 →]</b>로 이 화면 Step 4에 자동으로 이어집니다. 서류는 분석 후 폐기되며
-        서버에 저장되지 않습니다.
-      </p>
+      <p className="mt-3 text-[12.5px] leading-5 text-[#64748b]">서류는 분석 후 폐기되며 서버에 저장되지 않습니다.</p>
 
       <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
         <button type="button" onClick={onPrev} className={prevBtnCls}>
