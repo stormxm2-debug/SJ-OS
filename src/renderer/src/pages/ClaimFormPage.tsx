@@ -4,6 +4,7 @@ import { inferInsurerFromFileName, birthToYYMMDD } from '@renderer/services/insu
 import ClaimInsurerPicker from '@renderer/components/insurance-claim/ClaimInsurerPicker'
 import ClaimBasicInfoCard, { type ClaimBasicInfoValues } from '@renderer/components/insurance-claim/ClaimBasicInfoCard'
 import ClaimStepBar, { ClaimStepHeading } from '@renderer/components/insurance-claim/ClaimStepBar'
+import ClaimSummaryAside from '@renderer/components/insurance-claim/ClaimSummaryAside'
 import ClaimDocsStep from '@renderer/components/insurance-claim/ClaimDocsStep'
 import ClaimExportCard from '@renderer/components/insurance-claim/ClaimExportCard'
 import { Field, NfcInput, claimInputCls } from '@renderer/components/insurance-claim/ClaimTextFields'
@@ -298,20 +299,22 @@ export default function ClaimFormPage(): JSX.Element {
 
   return (
     <div className="space-y-4 text-[#0e1e3a]">
-      <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-5 py-4 text-[#0e1e3a]">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e8f3ff]">
-            <FileSignature className="h-5 w-5 text-[#2272eb]" />
-          </span>
-          <h1 className="text-[19px] font-extrabold text-[#0e1e3a]">③ 보험금 청구</h1>
-          <span className="rounded-full bg-[#e8f3ff] px-2.5 py-1 text-[11.5px] font-bold text-[#1b64da]">정보 → 보험사 → 서류·분석 → 동의·서명·PDF</span>
+      {/* 제목 + 단계 칩 한 줄 (2027-01 새 디자인 — 예전 '고객 요약' 줄·큰 단계 버튼 카드를 합쳤다) */}
+      <div className="flex flex-wrap items-center gap-3 rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-3.5 text-[#0e1e3a] sm:px-5">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e8f3ff]">
+          <FileSignature className="h-5 w-5 text-[#2272eb]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[19px] font-extrabold leading-tight text-[#0e1e3a]">③ 보험금 청구</h1>
+          <p className="mt-0.5 text-[12.5px] text-[#64748b]">정보만 넣으면 청구서·동의서 PDF까지 한 번에</p>
         </div>
+        <ClaimStepBar step={step} onStepChange={setClaimWorkspaceStep} className="w-full lg:w-auto" />
       </div>
 
       {fromDraft ? <DraftNotice onReset={resetClaim} onClose={() => setFromDraft(false)} /> : null}
 
-      <ClaimStepBar step={step} onStepChange={setClaimWorkspaceStep} customerName={basic.insuredName} insurerCount={targets.length} />
-
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="min-w-0 space-y-4">
       {step === 1 ? (
         <ClaimBasicInfoCard
           values={basicValues}
@@ -327,7 +330,7 @@ export default function ClaimFormPage(): JSX.Element {
           <ClaimStepHeading
             step={2}
             title="보험사 선택"
-            desc="여러 곳 선택할 수 있습니다. 고른 보험사는 위 ‘선택된 보험사’ 칩에 고정되고, 칩을 누르면 바로 해제됩니다."
+            desc="여러 곳 선택할 수 있습니다. 고른 보험사는 오른쪽 ‘청구 요약’에 바로 보입니다. 다시 누르면 해제됩니다."
           />
           <ClaimInsurerPicker
             className="mt-3"
@@ -398,6 +401,18 @@ export default function ClaimFormPage(): JSX.Element {
           adminSection={adminSection}
         />
       ) : null}
+      </div>
+
+      <ClaimSummaryAside
+        className="lg:sticky lg:top-4"
+        step={step}
+        insuredName={basic.insuredName}
+        claimTypeLabel={claimTypeLabel(basic.claimType)}
+        diagnosis={basic.diagnosis}
+        insurers={targets}
+        docCount={ws.attachedFiles.length}
+      />
+      </div>
 
       {editing ? (
         <Suspense
