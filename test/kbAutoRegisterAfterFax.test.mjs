@@ -35,7 +35,7 @@ const bundled = await build({
       export * from './workers/kb-automation/src/kbFlow.ts'
       export * from './workers/kb-automation/src/kbRunner.ts'
       export * from './workers/kb-automation/src/logger.ts'
-      export { createSjClient } from './workers/kb-automation/src/sjClient.ts'
+      export { createSjClient, isUnder14 } from './workers/kb-automation/src/sjClient.ts'
       export { parseCliArgs, processRegistration, runOnce, handleAutoRegisterRow } from './workers/kb-automation/src/index.ts'
       export { REGISTRATION_CONSENT_SLOTS } from './src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts'
     `,
@@ -1660,4 +1660,28 @@ test('팩스를 보낸 뒤 10분이 지나야 첫 고객등록을 시도한다',
 test("'가입설계동의서 입력대상 고객' 안내는 실패가 아니라 승인 대기다", () => {
   assert.equal(isConsentPendingMessage('가입설계동의서 입력대상 고객입니다. 가입설계동의서 입력화면으로 이동하시겠습니까?'), true)
   assert.equal(isConsentPendingMessage('정상적으로 등록되었습니다.'), false)
+})
+
+test('만 14세 미만은 KB 에 로그인하지 않고 이유만 한 번 남긴 뒤 다음 고객으로 넘어간다', async () => {
+  const w = await freshWorkDir('kb-under14-')
+  const fake = installFakeKbChrome()
+  const now = new Date()
+  const yy = (age) => String(now.getFullYear() - age).slice(2)
+  const child = baseReg({ id: 'reg-child', customer: { ...KB_TEST_CUSTOMER, rrn: `${yy(8)}01013234567` } })
+  const consent = freshConsent()
+  const { sj, calls } = createFakeSj({ regs: () => [child, baseReg()], lookup: (r) => (r.id === 'reg-child' ? { status: 'ok', consent, note: '총무: 급함' } : { status: 'none' }) })
+  const ctx = makeCtx({ cfg: kbWorkerCfg({ downloadDir: w.downloadDir, outDir: w.outDir, logDir: w.logDir }), sj, targets: makeTargets() })
+  const seen = new Set()
+  await runOnce(ctx, seen)
+  await runOnce(ctx, seen)
+  assert.equal(fake.launches.length, 0)
+  assert.equal(calls.sendConsentFaxSolapi.length, 0)
+  assert.equal(calls.markRegistrationNote.length, 1)
+  assert.match(calls.markRegistrationNote[0].note, /^\[KB자동화\] 만 14세 미만 고객 .*법정대리인.*이전 메모: 총무: 급함$/)
+
+  const at = new Date('2027-01-01T15:00:00Z') // 한국시간 1월 2일 0시
+  assert.equal(mod.isUnder14('130102-3234567', at), false, '만 14세가 되는 날')
+  assert.equal(mod.isUnder14('130103-4234567', at), true)
+  assert.equal(mod.isUnder14('900101-1234567', at), false)
+  assert.equal(mod.isUnder14('', at), false)
 })
