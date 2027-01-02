@@ -10,15 +10,17 @@ import { jarvisService } from '@renderer/services/jarvis/JarvisService'
 import RecentAnnouncementsWidget from '@renderer/components/home/RecentAnnouncementsWidget'
 import TodayFocus from '@renderer/components/home/TodayFocus'
 import SalesListHomeCard from '@renderer/components/home/SalesListHomeCard'
+import MonocleanHomeGrid from '@renderer/components/home/MonocleanHomeGrid'
+import { useHomeCounts } from '@renderer/components/home/useHomeCounts'
+import { useHomeTileOpener } from '@renderer/components/home/useHomeTileOpener'
 import { findMenuItem, listFavorites, subscribeFavorites } from './mobileMenu'
 import { REMOVED_MENU_KEYS } from '@renderer/navigation/menuVisibility'
 import { openFamilyBirthdayGate } from '@renderer/services/commercial/familyBirthdayService'
 import { openPasswordGate } from '@renderer/services/commercial/passwordService'
 
 /**
- * 모바일 홈 — 즐겨찾기 + 최근 공지만 (2026-07-10 대표 지시로 대폭 정리).
- * 인사말·오늘 다짐·빠른 실행·통계 카드·자비스 버튼은 제거 — 홈은 "내가 고른
- * 메뉴로 바로 가는 곳"으로 단순화. 다른 기능은 하단 탭/전체 메뉴에서 접근.
+ * 모바일 홈 — 2027-01-02 A안: 맨 위 모노클린 4열 꽉 찬 정사각형 타일 그리드(+실시간 숫자 배지)
+ * + 기존 '오늘 한눈에'·영업 리스트·즐겨찾기·최근 공지 그대로.
  */
 export default function MobileHome(): JSX.Element {
   const { session } = useSession()
@@ -26,6 +28,9 @@ export default function MobileHome(): JSX.Element {
   const { mode } = useAppMode()
   // 대표·관리자가 '직원 모드'면 홈 즐겨찾기도 전체 메뉴와 똑같이 관리자 항목을 숨긴다.
   const staffView = isAdminRole(session.role) && mode === 'staff'
+  // 홈 타일 실시간 배지·요약 바 건수 (기존 서비스만 사용)
+  const { counts } = useHomeCounts()
+  const openTile = useHomeTileOpener()
 
   // 즐겨찾기 — 전체 메뉴에서 ⭐를 누르면 즉시 반영된다. 관리자 전용 항목은
   // 관리자가 아닌 계정에서 걸러낸다 (기기 공유 등으로 저장돼 있어도 숨김).
@@ -40,7 +45,17 @@ export default function MobileHome(): JSX.Element {
     .filter((i): i is NonNullable<typeof i> => Boolean(i && menuItemAllowed(session.role, i) && !(staffView && hiddenInStaffMode(i.key))))
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 rounded-[18px] bg-[#f2f4f6] p-1.5">
+      {/* A안 홈 타일 그리드 — 상단 요약 바 + 자주 쓰는 메뉴/홈·일정/고객/영업/관리·경영(대표 전용) */}
+      <MonocleanHomeGrid
+        variant="mobile"
+        role={session.role}
+        mode={mode}
+        counts={counts}
+        onOpenTile={openTile}
+        onOpenView={(view) => navigate(view)}
+      />
+
       {/* 오늘 한눈에 — 일정·할 일·이번 달 매출을 한 곳에 (예전 '내 하루'·생일 카드를 여기로 합침, PC 홈과 같은 구성) */}
       <TodayFocus />
 
@@ -80,7 +95,7 @@ export default function MobileHome(): JSX.Element {
           </div>
         </div>
       ) : (
-        <div className="break-keep rounded-[22px] border border-dashed border-[#cbd5e1] px-4 py-3 text-center text-[13px] text-[#475569]">
+        <div className="break-keep rounded-[22px] border border-dashed border-[#cbd5e1] bg-white px-4 py-3 text-center text-[13px] text-[#475569]">
           더보기(전체 메뉴)에서 <Star className="inline h-3 w-3 fill-[#e6c877] text-[#c6982f]" />를 누르면 즐겨찾기가 여기에 생겨요
         </div>
       )}
