@@ -36,6 +36,8 @@ export function describeOzFailure(code: string): string {
 export interface OzAutoSave {
   /** 자동 저장이 실패했으면 이유, 아직 진행 중이거나 저장했으면 null. */
   failure(): string | null
+  /** 기다려도 새 창이 아예 뜨지 않았다 — 사람이 저장할 창도 없다. */
+  neverOpened(): boolean
   /** 파일을 받은 뒤 호출 — 창 닫기까지 잠시 기다리고 도구를 끝낸다. 창이 남아 있으면 false. */
   finish(): Promise<boolean>
 }
@@ -156,6 +158,7 @@ export async function startOzAutoSave(opts: OzAutoSaveOptions): Promise<OzAutoSa
 
   return {
     failure: () => (failCode === null || saved ? null : describe(failCode)),
+    neverOpened: () => failCode === 'no-window' && !saved,
     finish: async () => {
       // 사람이 직접 저장했으면 도구가 할 일이 없다 — 바로 끝낸다.
       if (!failCode) await until(() => saved || failCode !== null || ended, opts.closeTimeoutMs ?? 8000)

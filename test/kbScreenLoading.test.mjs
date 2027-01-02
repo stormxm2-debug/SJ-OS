@@ -9,7 +9,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -40,6 +40,8 @@ const built = await build({
         b.onLoad({ filter: /.*/, namespace: 'pw' }, () => ({
           contents: 'export const chromium = { launchPersistentContext: () => globalThis.__chrome() }'
         }))
+        b.onResolve({ filter: /\/ozAutoSave$/ }, () => ({ path: 'oz', namespace: 'oz' }))
+        b.onLoad({ filter: /.*/, namespace: 'oz' }, () => ({ contents: 'export const startOzAutoSave = async (o) => globalThis.__oz(o)' }))
       }
     }
   ]
@@ -193,6 +195,87 @@ test('로그인 → 인증 → 고객동의 — 로딩이 길어도 단추를 �
   assert.deepEqual(clicks, ['#login', '#req', '#ok', '#consent', '#tab', '#print'])
   assert.equal(tries['#consent'], 3)
   assert.equal(lines.filter((l) => /로딩 중입니다/.test(l)).length, 1)
+})
+
+test('동의서 창 — 아예 안 뜨면 처음부터 다시 하고, 보험사 안내나 다른 이유로 막히면 그 이유를 남긴다', async () => {
+  const run = async ({ code, message, ask, buttons = 'only', savesAfter = 0 }) => {
+    let printed = false
+    let confirms = 0
+    const lines = []
+    const downloadDir = join(work, `oz-${code}-${Boolean(message)}-${buttons}-${savesAfter}`)
+    const locator = (sel) => {
+      const on = () => (sel === '#msg' ? printed && Boolean(message) : /_btn_yes/.test(sel) ? printed && Boolean(ask) : true)
+      const loc = {
+        count: async () => (on() ? 1 : 0), isVisible: async () => on(), fill: async () => {}, innerText: async () => '',
+        evaluate: async (fn) => (sel === '#msg' ? (String(fn).includes('data-sj-box-no') ? buttons : message) : /_btn_yes/.test(sel) ? ask : ''),
+        click: async () => {
+          if (sel === '#print') printed = true
+          if (sel === '#msg') {
+            confirms += 1
+            if (confirms === savesAfter) {
+              message = ''
+              await mkdir(downloadDir, { recursive: true })
+              await writeFile(join(downloadDir, 'kb.pdf'), '%PDF-1.4')
+            }
+          }
+          if (/_btn_/.test(sel)) assert.fail('모르는 질문에 답하면 안 된다')
+        }
+      }
+      loc.first = () => loc
+      return loc
+    }
+    const frame = { name: () => '', url: () => 'https://kb.example.invalid/', locator, evaluate: async () => null }
+    const context = { pages: () => [page], on() {}, close: async () => {} }
+    const page = { setDefaultTimeout() {}, goto: async () => {}, waitForTimeout: async () => {}, context: () => context, frames: () => [frame] }
+    globalThis.__chrome = async () => context
+    let waitMs = 0
+    globalThis.__oz = (o) => {
+      waitMs = o.waitMs
+      return { failure: () => (printed ? `이유-${code}` : null), neverOpened: () => code === 'no-window', finish: async () => false }
+    }
+    const error = await m.runRegistrationSession({
+      insurer: { key: 'kb손해', slug: 'kb', name: 'KB손해보험', loginId: 'i', loginPassword: 'p', portalUrl: '', flowPath: 'kb-flow.json' },
+      flow: {
+        version: 1, portalUrl: 'https://kb.example.invalid/',
+        login: { id: '#id', password: '#pw', submit: '#login' },
+        otp: { requestButton: '#req', input: '#otp', submit: '#ok' },
+        downloadConsentPdf: { beforeRegister: true, manualSave: true, manualSaveTimeoutMs: 400, click: '#print', timeoutMs: 300 },
+        openCustomerRegister: { click: '#open' }, fillCustomer: { fields: { name: '#n' } }, submit: { click: '#save', confirm: '#msg' }
+      },
+      config: { dryRun: true, downloadDir, profileDir: join(work, 'poz'), otpTimeoutMs: 100, autoSavePdf: true },
+      customer: { name: '홍길동' },
+      otpProvider: async () => '123456',
+      logger: { info: (m) => lines.push(m), warn() {}, error() {}, debug() {}, secret() {} }
+    }).then(() => null, (e) => e)
+    assert.equal(waitMs, 400)
+    return Object.assign(error ?? {}, { confirms, lines })
+  }
+  const gone = await run({ code: 'no-window' })
+  assert.equal(gone.name, 'PortalNotOpenedError')
+  assert.equal(gone.what, '동의서 창')
+  assert.match(gone.message, /동의서 창이 뜨지 않았습니다/)
+
+  const told = await run({ code: 'no-window', message: '홍길동 고객은 출력할 수 없습니다.' })
+  assert.notEqual(told.name, 'PortalNotOpenedError', '보험사가 안내를 띄웠으면 다시 해도 같다')
+  assert.match(told.message, /저장되지 않았습니다 — 이유-no-window · KB손해보험 안내: \[고객\] 고객은 출력할 수 없습니다\./)
+
+  // 2027-01-02 실제로 뜬 창 — 단추가 [확인]이 아니라 [예]/[아니오]라 알아채지 못했다
+  const asked = await run({ code: 'no-window', ask: '홍길동 입력되었습니다. 재입력 하시겠습니까?' })
+  assert.notEqual(asked.name, 'PortalNotOpenedError')
+  assert.match(asked.message, /물어 멈췄습니다 — "\[가림\] 입력되었습니다\. 재입력 하시겠습니까\?" \[예\]\/\[아니오\]/)
+
+  // 만 14세 미만 안내 — [확인]을 눌러야 동의서가 이어서 나온다. 되풀이되거나 고르는 창이면 멈춘다
+  const notice = '만 14세 미만 아동은 법정대리인이 반드시 서명해야 합니다.'
+  const went = await run({ code: 'none', message: notice, savesAfter: 1 })
+  assert.equal(went.confirms, 1)
+  assert.ok(went.lines.some((l) => /저장된 동의서 PDF 를 찾았습니다/.test(l)))
+  const again = await run({ code: 'none', message: notice })
+  assert.equal(again.confirms, 2)
+  assert.match(again.message, /\[확인\]을 눌러도 동의서가 나오지 않아 멈췄습니다/)
+  assert.equal((await run({ code: 'none', message: notice, buttons: 'no' })).confirms, 0)
+
+  const stuck = await run({ code: 'no-dialog' })
+  assert.match(stuck.message, /저장되지 않았습니다 — 이유-no-dialog\. 저장 폴더/)
 })
 
 test('화면은 열렸는데 로그인도 인증도 안 보이면 이미 로그인됨으로 보지 않는다', async () => {

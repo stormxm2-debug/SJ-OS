@@ -35,7 +35,7 @@ const bundled = await build({
       export * from './workers/kb-automation/src/kbFlow.ts'
       export * from './workers/kb-automation/src/kbRunner.ts'
       export * from './workers/kb-automation/src/logger.ts'
-      export { createSjClient } from './workers/kb-automation/src/sjClient.ts'
+      export { createSjClient, isUnder14 } from './workers/kb-automation/src/sjClient.ts'
       export { parseCliArgs, processRegistration, runOnce, handleAutoRegisterRow } from './workers/kb-automation/src/index.ts'
       export { REGISTRATION_CONSENT_SLOTS } from './src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts'
     `,
@@ -1492,6 +1492,7 @@ test('KB 화면이 열리지 않으면 다시 접속하고, 그래도 안 되면
     calls.markRegistrationNote.map((n) => n.note),
     [portalRetryMemo({ attempts: 1, nextAt: new Date(nowMs + 90_000), tag: 'KB' })]
   )
+  assert.match(portalRetryMemo({ attempts: 1, nextAt: new Date(nowMs), tag: 'KB', what: '동의서 창' }), /KB 동의서 창이 열리지 않아 다시 시도합니다/)
   await runOnce(ctx, seen, held)
   assert.equal(fake.launches.length, 1, '정한 시각 전에는 다시 접속하지 않는다')
 
@@ -1659,4 +1660,24 @@ test('팩스를 보낸 뒤 10분이 지나야 첫 고객등록을 시도한다',
 test("'가입설계동의서 입력대상 고객' 안내는 실패가 아니라 승인 대기다", () => {
   assert.equal(isConsentPendingMessage('가입설계동의서 입력대상 고객입니다. 가입설계동의서 입력화면으로 이동하시겠습니까?'), true)
   assert.equal(isConsentPendingMessage('정상적으로 등록되었습니다.'), false)
+})
+
+test('앱 메모가 [보류]로 시작하면 사람이 지울 때까지 KB 에 들어가지 않고 메모도 그대로 둔다', async () => {
+  const w = await freshWorkDir('kb-hold-')
+  const fake = installFakeKbChrome()
+  const consent = freshConsent()
+  const { sj, calls } = createFakeSj({ regs: () => [baseReg()], lookup: () => ({ status: 'ok', consent, note: '[보류] 이름 확인 중' }) })
+  const ctx = makeCtx({ cfg: kbWorkerCfg({ downloadDir: w.downloadDir, outDir: w.outDir, logDir: w.logDir }), sj, targets: makeTargets() })
+  await runOnce(ctx, new Set())
+  assert.equal(fake.launches.length, 0)
+  assert.equal(calls.markRegistrationNote.length, 0)
+  assert.equal(calls.sendConsentFaxSolapi.length, 0)
+})
+
+test('만 14세가 되는 날부터는 어른과 같게 본다', () => {
+  const at = new Date('2027-01-01T15:00:00Z') // 한국시간 1월 2일 0시
+  assert.equal(mod.isUnder14('130102-3234567', at), false, '만 14세가 되는 날')
+  assert.equal(mod.isUnder14('130103-4234567', at), true)
+  assert.equal(mod.isUnder14('900101-1234567', at), false)
+  assert.equal(mod.isUnder14('', at), false)
 })

@@ -113,7 +113,8 @@ function hasErrorName(err: unknown, name: string): boolean {
 
 /** 보험사 화면이 열리지 않아 로그인도 하지 못했다 — 아무것도 누르기 전이므로 나중에 처음부터 다시 해도 된다. */
 export class PortalNotOpenedError extends Error {
-  constructor(message: string) {
+  /** what — 열리지 않은 것(메모에 쓴다) */
+  constructor(message: string, readonly what = '화면') {
     super(message)
     this.name = 'PortalNotOpenedError'
   }
@@ -184,9 +185,9 @@ export function autoRegisterOtpRetryMemo(input: { attempts: number; nextAt: Date
 }
 
 /** 보험사 화면이 열리지 않은 메모 — `[KB자동화] KB 화면이 열리지 않아 다시 시도합니다 (재시도 N회 · 다음 확인 HH:mm)` */
-export function portalRetryMemo(input: { attempts: number; nextAt: Date | string; tag?: string }): string {
+export function portalRetryMemo(input: { attempts: number; nextAt: Date | string; tag?: string; what?: string }): string {
   const tag = input.tag ?? 'KB'
-  return `[${tag}자동화] ${tag} 화면이 열리지 않아 다시 시도합니다 (재시도 ${input.attempts}회 · 다음 확인 ${formatHHmm(input.nextAt)})`
+  return `[${tag}자동화] ${tag} ${input.what ?? '화면'}이 열리지 않아 다시 시도합니다 (재시도 ${input.attempts}회 · 다음 확인 ${formatHHmm(input.nextAt)})`
 }
 
 // 멈춤 메모 문구와 판별은 SJ 앱과 함께 쓴다.

@@ -13,10 +13,13 @@ import {
 import { isSignedToday, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import { describeConfig, loadConfig, loadDotEnvFile, type WorkerConfig } from './config'
 import { describeInsurer, enabledInsurers, InsurersConfigInvalidError, type InsurerRuntimeConfig } from './insurerConfig'
+import { checkConsentLayout, describeSignArea } from './consentLayout'
 import { createLogger, maskName, maskSensitive, type Logger } from './logger'
 import {
   connectSjClient,
   consentHoldReason,
+  isUnder14,
+  isOnHold,
   type KbRegistration,
   type MarkResult,
   type PreConsentLookup,
@@ -274,7 +277,7 @@ export type ProcessOutcome =
   /** 인증번호가 늦어 이번 시도만 못 함 — 자동 고객등록은 백오프로 다시 시도한다 */
   | { kind: 'otp_timeout'; message: string }
   /** 보험사 화면이 열리지 않아 아무것도 하지 못함 — 잠시 뒤 처음부터 다시 한다 */
-  | { kind: 'portal_not_opened'; message: string }
+  | { kind: 'portal_not_opened'; message: string; what?: string }
   /** submitUnconfirmed: 최종 제출은 눌렀지만 완료를 확인하지 못함(이미 등록됐을 수 있음) */
   | { kind: 'failed'; message: string; submitUnconfirmed?: boolean; screenReason?: string }
   | { kind: 'skipped'; reason: string }
@@ -448,6 +451,18 @@ async function processRegistration(
             // 처리하는 동안 자정을 넘기면 동의서 발급일과 서명한 날이 달라진다.
             if (!isSignedToday(consent.signedAt)) {
               throw new Error('처리하는 동안 날짜가 바뀌었습니다. SJ 앱에서 [서명 지우고 다시 받기]로 다시 서명받은 뒤 워커를 다시 켜 주세요.')
+            }
+            if (isUnder14(reg.customer?.rrn)) {
+              const diff = await checkConsentLayout({ rawPath: rawPdfPath, outDir: cfg.outDir, insurerName: insurer.name, slots })
+              if (diff.length) {
+                const shown = maskSensitive(diff.join(' / ').split(reg.customerName || '\u0000').join('[고객]'))
+                const signPage = slots.find((s) => s.kind === 'signature')?.page ?? 0
+                const area = await describeSignArea(rawPdfPath, signPage).catch((e) => `위치를 읽지 못함 ${e instanceof Error ? e.message.slice(0, 120) : ''}`)
+                throw Object.assign(new Error(`만 14세 미만 동의서의 칸 배치가 어른 것과 달라 서명을 찍지 않았습니다. 팩스는 보내지 않았습니다 — ${shown.slice(0, 200)}`), {
+                  screenReport: `[동의서 배치] ${shown.slice(0, 1500)}\n${area.split(reg.customerName || '\u0000').join('[고객]')}`
+                })
+              }
+              logger.info(`[${insurer.name}] 만 14세 미만 동의서 — 칸 배치가 어른 동의서와 같은 것을 확인했습니다.`)
             }
             // 최종 제출 전에 보험사 슬롯을 채운 동의서 PDF 를 먼저 만들어 검증한다.
             const outName = `${consentPrefix}${timestampForFile()}${cfg.dryRun ? '_DRYRUN' : ''}.pdf`
@@ -796,7 +811,9 @@ async function processRegistration(
     if (isPortalNotOpenedFailure(e)) {
       logger.warn(`[${insurer.name}] ${msg}`)
       writeSummary(summary)
-      return { kind: 'portal_not_opened', message: msg }
+      const shape = String((e as { screenReport?: unknown }).screenReport ?? '')
+      if (shape && !cfg.dryRun) await sj.saveScreenReport(shape).catch(() => undefined)
+      return { kind: 'portal_not_opened', message: msg, what: (e as { what?: string }).what }
     }
     logger.error(`[${insurer.name}] 처리 실패: ${msg}`)
     const screenReason = String((e as { screenReason?: unknown } | null)?.screenReason ?? '')
@@ -1120,6 +1137,11 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
         held.set(ck, masked)
         continue
       }
+      if (lookup.status === 'ok' && isOnHold(lookup.note)) {
+        if (held.get(ck) !== '보류') logger.info(`${insurer.name} · ${maskName(reg.customerName)} · 등록ID ${reg.id} — 메모가 [보류]라 진행하지 않습니다.`)
+        held.set(ck, '보류')
+        continue
+      }
       if (!(await ctx.lease.begin())) return hadError ? 1 : 0
       seen.add(ck)
       try {
@@ -1133,7 +1155,7 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
           let memo = `[${tag}자동화] 처리 실패 — ${outcome.message} 화면이 정상으로 돌아온 뒤 PC 워커를 다시 켜면 처음부터 다시 시도합니다.`
           if (delaySec !== undefined) {
             const nextAt = new Date(nowFn().getTime() + delaySec * 1000)
-            memo = portalRetryMemo({ attempts, nextAt, tag })
+            memo = portalRetryMemo({ attempts, nextAt, tag, what: outcome.what })
             portalRetries.set(ck, { attempts, nextAtMs: nextAt.getTime() })
             seen.delete(ck)
           }

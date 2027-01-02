@@ -39,7 +39,7 @@ import {
   WrongCustomerError
 } from './autoRegister'
 import type { Logger } from './logger'
-import { createKbScreenHelp, asksToContactCustomer, saveQuestionConfirm, type KbScreenHelp } from './kbScreenHelp'
+import { createKbScreenHelp, asksToContactCustomer, declineContactButton, saveQuestionConfirm, type KbScreenHelp } from './kbScreenHelp'
 import { checkRegisterForm, readRegisterForm, solveRegisterForm, type FormHelper } from './formAgent'
 import type { ScreenHelper } from './screenAgent'
 import { startOzAutoSave } from './ozAutoSave'
@@ -459,6 +459,9 @@ async function readKbMessage(
   }
   return { text, confirm: found.locator }
 }
+
+/** [예]/[아니오]를 묻는 안내 상자의 [예] — [확인] 상자와 단추 이름이 다르다. */
+const ASK_BOX_YES = '[id*="layer_box_gr_"][id$="_btn_yes"]'
 
 /** 안내 상자에 있는 단추 — only: [확인] 하나뿐, no: [아니오]도 있음(표시해 둔다), other: 그 밖 */
 async function boxButtons(confirm: Locator): Promise<'only' | 'no' | 'other'> {
@@ -1010,7 +1013,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
       // [출력]을 누르기 전에 켜야 이번에 새로 뜬 동의서 창만 골라낼 수 있다.
       const autoSave =
         dlStep.manualSave && config.autoSavePdf
-          ? await startOzAutoSave({ targetPath: rawPdfPath, waitMs: manualWaitMs, logger, dialogOnly: dlStep.saveDialogOnly === true, docName })
+          ? await startOzAutoSave({ targetPath: rawPdfPath, waitMs: dlStep.document ? manualWaitMs : Math.min(manualWaitMs, CONSENT_WINDOW_WAIT_MS), logger, dialogOnly: dlStep.saveDialogOnly === true, docName })
           : null
       const dlStartMs = Date.now()
       const downloadPromise = dlStep.manualSave
@@ -1033,11 +1036,28 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         let saved: string | null = null
         let lastMessage = ''
         let retried = false
+        let guardianNotices = 0
+        // 저장하지 못한 이유 — 앱 메모에도 남겨 PC 창을 보지 않아도 알 수 있게 한다.
+        let failReason = ''
+        let said = ''
         do {
           saved = await findNewPdfInDir(config.downloadDir, dlStartMs, fileNameContains, 1500)
           if (saved) break
+          // 모르는 질문에는 답하지 않는다 — 답하기 전에는 창이 뜨지 않으므로 기다리지 않고 질문을 남기고 멈춘다.
+          const ask = await readKbMessage(page, ASK_BOX_YES, frameUrlIncludes)
+          if (ask) {
+            await autoSave?.finish()
+            const text = maskScreenText(ask.text, [customer.name]).replace(/\s+/g, ' ').trim()
+            throw new Error(`[출력]을 누르자 ${insurerName}가 물어 멈췄습니다 — "${text || '문구를 읽지 못했습니다'}" [예]/[아니오]. 팩스는 보내지 않았습니다.`)
+          }
           const autoSaveFailure = autoSaving ? autoSave?.failure() : null
           if (autoSaveFailure) {
+            // 동의서 창이 아예 안 떴고 보험사 안내도 없으면 사람이 저장할 것도 없다 — 팩스 전이므로 처음부터 다시 한다.
+            if (!dlStep.document && !said && !dialogs.slice(dialogsBefore).some(Boolean) && autoSave?.neverOpened() && !(await readKbMessage(page, flow.submit.confirm, frameUrlIncludes))) {
+              await autoSave.finish()
+              throw new PortalNotOpenedError(`[출력]을 눌렀지만 ${insurerName} ${docName} 창이 뜨지 않았습니다.`, `${docName} 창`)
+            }
+            failReason = autoSaveFailure
             // 창은 그대로 두었으므로 사람이 이어서 저장하면 된다. 기다리는 시간은 새로 센다.
             autoSaving = false
             deadline = Date.now() + manualWaitMs
@@ -1051,7 +1071,21 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           }
           if (message.text === lastMessage) continue
           lastMessage = message.text
+          said = hideName(message.text) || '안내창이 떴지만 문구를 읽지 못했습니다'
           logger.warn(`${insurerName} 안내 — ${hideName(message.text) || '(문구를 읽지 못했습니다)'}`)
+          // 만 14세 미만 안내 — 단추가 [확인] 하나뿐이면 닫아야 동의서 창이 이어서 뜬다. 되풀이되면 KB 가 막은 것이다.
+          if (/법정\s*대리인/.test(message.text)) {
+            if (guardianNotices < 2 && (await boxButtons(message.confirm)) === 'only') {
+              guardianNotices += 1
+              await clickWhenLoaded(message.confirm).catch(() => undefined)
+              deadline = Date.now() + manualWaitMs
+              logger.info(`${insurerName} 안내를 확인하고 이어서 진행합니다.`)
+              lastMessage = ''
+              continue
+            }
+            await autoSave?.finish()
+            throw new Error(`${insurerName} 안내: ${said} [확인]을 눌러도 ${docName}가 나오지 않아 멈췄습니다. 팩스는 보내지 않았습니다.`)
+          }
           // 고객 칸이 없는 화면(보장분석)은 다시 누르지 않는다.
           if (!dlStep.fields) continue
           if (!/주민\s*(등록)?\s*번호|고객\s*명|성\s*명|이름/.test(message.text)) continue
@@ -1069,7 +1103,11 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         } while (Date.now() < deadline)
         const viewerClosed = await autoSave?.finish()
         if (saved && autoSaving && viewerClosed === false) logger.warn(`${docName} 창이 남아 있으면 닫아 주세요.`)
-        if (!saved) throw new Error(`시간 안에 ${docName} PDF 가 저장되지 않았습니다. 저장 폴더를 확인해 주세요: ${config.downloadDir}`)
+        if (!saved) {
+          const alerts = dialogs.slice(dialogsBefore).filter(Boolean).slice(-2).join(' / ')
+          const why = [failReason, (said || alerts) && `${insurerName} 안내: ${said || alerts}`].filter(Boolean).join(' · ')
+          throw new Error(`시간 안에 ${docName} PDF 가 저장되지 않았습니다${why ? ` — ${why}` : ''}. 저장 폴더를 확인해 주세요: ${config.downloadDir}`)
+        }
         resolvedPdfPath = saved
         logger.info(`저장된 ${docName} PDF 를 찾았습니다.`)
       } else {
@@ -1425,6 +1463,9 @@ async function settle(page: Page, net: NetWatch): Promise<void> {
 
 /** [저장] 뒤 아무 안내가 없을 때 AI 를 부르기까지 · 저장 요청이 안 나갔는지 확인하기까지 기다리는 시간 */
 const SUBMIT_QUIET_MS = 6000
+/** [출력] 뒤 동의서 창이 뜨기를 기다리는 시간 — 보통 몇 초면 뜬다. */
+const CONSENT_WINDOW_WAIT_MS = 3 * 60_000
+
 /** 보험사 서약서처럼 사람이 직접 해야 하는 화면을 기다리는 시간 */
 const PERSON_WAIT_MS = 10 * 60_000
 /** '정보를 변경하였습니다' 뒤에 다른 안내가 뜨는지 지켜보는 시간 */
@@ -1651,6 +1692,13 @@ async function finishSubmit(args: {
           if (yes) {
             boxClicked = true
             await help.clickItem(top, yes)
+            nextAskAt = Date.now() + SUBMIT_QUIET_MS
+          }
+          const no = completed ? null : declineContactButton(top)
+          if (no && (await help.clickItem(top, no))) {
+            tell('[아니오] 누름(고객에게 문자 안 보냄)')
+            logger.info(`${insurerName} 고객에게 문자를 보낼지 묻는 창 — [아니오]를 눌렀습니다.`)
+            deadline = Math.max(deadline, Date.now() + (flow.submit.timeoutMs ?? 15_000))
             nextAskAt = Date.now() + SUBMIT_QUIET_MS
           }
         }

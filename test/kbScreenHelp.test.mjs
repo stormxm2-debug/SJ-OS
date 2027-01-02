@@ -79,6 +79,17 @@ test('저장을 다시 묻는 창에서만 [확인]을 누른다', () => {
   assert.equal(m.saveQuestionConfirm({ form: true, text: '저장하시겠습니까?', items }), null)
 })
 
+test('고객에게 문자를 보낼지 물으면 [아니오]만 고르고, 뜻이 헷갈리면 누르지 않는다', () => {
+  const items = [{ ref: 1, text: '예' }, { ref: 2, text: '아니오' }]
+  const real = '확인 ※ 소비자보호실태점검 금감원 권고사항 [가입설계를 위한 개인(신용)정보 처리 동의서] 서면 동의 사실에 대한 안내를 [가림] 고객님의 휴대폰번호([번호])로 문자 발송하시겠습니까? (문자 비용 회사 과금)'
+  assert.equal(m.declineContactButton({ form: false, text: real, items })?.ref, 2)
+  for (const text of ['문자를 발송하지 않으시겠습니까?', '문자 발송을 취소하시겠습니까?', '고객에게 문자를 발송합니다.', '저장하시겠습니까?', '문자가 발송되었습니다.']) {
+    assert.equal(m.declineContactButton({ form: false, text, items }), null, text)
+  }
+  assert.equal(m.declineContactButton({ form: false, text: real, items: [{ ref: 1, text: '확인' }] }), null)
+  assert.equal(m.declineContactButton({ form: true, text: real, items }), null)
+})
+
 test('메모에 화면 이유를 붙여도 다시 저장 막기와 확인번호 판별은 그대로다', () => {
   const at = '2026-12-29T01:00:00Z'
   const memo = m.autoRegisterUnconfirmedMemo('KB', at, '직업 칸이 비었습니다 (확인번호 abc)')

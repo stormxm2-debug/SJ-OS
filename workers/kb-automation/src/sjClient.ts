@@ -176,6 +176,20 @@ export function consentHoldReason(
   return `${lookup.reason} 서명을 확인할 때까지 보류합니다.`
 }
 
+/** 만 14세 미만인지(한국 날짜) — 주민번호를 알 수 없으면 false. */
+export function isUnder14(rrn: string | undefined, now: Date = new Date()): boolean {
+  const m = /^(\d{2})(\d{2})(\d{2})([1-8])\d{6}$/.exec(String(rrn ?? '').replace(/\D/g, ''))
+  if (!m) return false
+  const birth = Number(`${/[3478]/.test(m[4]) ? 20 : 19}${m[1]}${m[2]}${m[3]}`)
+  const today = Number(new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, ''))
+  return today - birth < 140_000
+}
+
+/** 앱 메모가 [보류]로 시작하면 사람이 지울 때까지 워커가 진행하지 않는다 */
+export function isOnHold(note: string | null | undefined): boolean {
+  return /^\s*\[보류\]/.test(String(note ?? ''))
+}
+
 /** customer_registrations 원문 행 → 워커 모델 */
 export function mapKbRegistrationRow(r: Record<string, any>): KbRegistration {
   const cust = (r.customer ?? null) as Record<string, any> | null
