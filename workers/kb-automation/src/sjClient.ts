@@ -19,6 +19,7 @@ import {
 import { normalizeKoreanPhoneNumber } from '../../../src/shared/phone'
 import {
   checkPreConsentRow,
+  missingSignatureReason,
   isSignedToday,
   signedDayLabel,
   type PreConsent
@@ -174,15 +175,6 @@ export function consentHoldReason(
     )
   }
   return `${lookup.reason} 서명을 확인할 때까지 보류합니다.`
-}
-
-/** 만 14세 미만인지(한국 날짜) — 주민번호를 알 수 없으면 false. */
-export function isUnder14(rrn: string | undefined, now: Date = new Date()): boolean {
-  const m = /^(\d{2})(\d{2})(\d{2})([1-8])\d{6}$/.exec(String(rrn ?? '').replace(/\D/g, ''))
-  if (!m) return false
-  const birth = Number(`${/[3478]/.test(m[4]) ? 20 : 19}${m[1]}${m[2]}${m[3]}`)
-  const today = Number(new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, ''))
-  return today - birth < 140_000
 }
 
 /** 앱 메모가 [보류]로 시작하면 사람이 지울 때까지 워커가 진행하지 않는다 */
@@ -639,7 +631,7 @@ export function createSjClient(deps: SjClientDeps) {
      * PDF 를 채울 때 slotsForAgreedItems 가 자동으로 건너뛴다.
      * ⚠ 서명 값은 절대 로그에 찍지 않는다.
      */
-    async fetchPreConsent(reg: Pick<KbRegistration, 'id' | 'customerName'>, insurerKey?: string): Promise<PreConsentLookup> {
+    async fetchPreConsent(reg: Pick<KbRegistration, 'id' | 'customerName'> & Partial<Pick<KbRegistration, 'customer'>>, insurerKey?: string): Promise<PreConsentLookup> {
       // insurerKey 는 기존 호출부 호환용 — 일괄 서명은 보험사와 무관하게 같은 상한(12)으로 읽는다.
       void insurerKey
       if (!client) throw new Error('Supabase 클라이언트가 연결되지 않았습니다.')
@@ -682,7 +674,7 @@ export function createSjClient(deps: SjClientDeps) {
       }
       const { data, error } = await client
         .from('registration_pre_consents')
-        .select('registration_id, signer_name, agreed_items, signature_png, signed_at')
+        .select('registration_id, signer_name, agreed_items, signature_png, signed_at, guardian_name, guardian_relation, guardian_signature_png')
         .eq('registration_id', reg.id)
         .limit(1)
       if (error) return failed(error)
@@ -691,6 +683,8 @@ export function createSjClient(deps: SjClientDeps) {
       const checked = checkPreConsentRow(row, reg.customerName)
       if (!checked.ok) return { status: 'invalid', reason: checked.reason }
       const { consent } = checked
+      const missing = missingSignatureReason(consent, reg.customer?.rrn)
+      if (missing) return { status: 'invalid', reason: missing }
       const note = String(stateRow?.note ?? '').trim()
       // 이 서명으로 이미 보냈을 수 있으면 사람이 확인할 때까지 멈춘다 — 재시작·다른 PC 에서도 같은 메모를 본다.
       if (blocksFaxResend(note, consent.signedAt)) return { status: 'fax_unconfirmed' }

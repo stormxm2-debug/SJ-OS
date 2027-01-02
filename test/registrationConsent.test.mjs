@@ -778,3 +778,19 @@ test('미성년 본인 서명 — KB손해보험만 받고, 성인은 선택한 
   assert.deepEqual(mod.selfSignInsurers(specs, false), specs)
   assert.deepEqual(mod.selfSignInsurers(mod.registrationConsentInsurersFor(['DB손해보험']), true), [])
 })
+
+test('만 14세 미만 동의서 — 본인 칸은 비우고 KB 법정대리인 칸에 부모 이름과 서명을 넣는다', async () => {
+  const kb = mod.registrationConsentInsurerFor('KB손해보험')
+  assert.equal(mod.consentSlotsForCustomer(kb, false), kb.slots)
+  const slots = mod.consentSlotsForCustomer(kb, true)
+  const sign = slots.filter((s) => s.kind === 'signature')
+  assert.equal(sign.length, 1)
+  assert.ok(sign[0].xf > 0.469 && sign[0].xf + sign[0].widthF < 0.684, '법정대리인 1번 칸 안')
+  assert.ok(sign[0].yf > 0.688 && sign[0].yf + sign[0].heightF < 0.748, '점선 아래 안내문을 가리지 않는다')
+  // 자리를 재지 않은 보험사는 서명 칸을 비운다
+  assert.equal(mod.consentSlotsForCustomer(mod.registrationConsentInsurerFor('DB손해보험'), true).some((s) => s.kind === 'signature'), false)
+  let items = []
+  await mod.buildRegistrationConsentPdf(new Uint8Array([1]), { slots, guardianName: '김부모', signatureDataUrl: 'data:image/png;base64,AA', fill: async (_, i) => ((items = i), new Uint8Array()) })
+  assert.ok(items.some((i) => i.fieldKey === 'guardianName' && i.text === '김부모'))
+  assert.equal(items.filter((i) => i.kind === 'signature').length, 1)
+})

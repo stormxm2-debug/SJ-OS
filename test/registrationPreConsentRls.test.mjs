@@ -69,7 +69,9 @@ test('KB 고객 서명 — 실제 SQL 엔진에서 저장·조회·삭제 권한
     await assert.rejects(() => insert(REG_A, { items: '{}' }), /check constraint/)
     await assert.rejects(() => insert(REG_A, { items: '{1,13}' }), /check constraint/)
     await insert(REG_A2, { items: '{1,2,3,4,5,6,7,8,9,10,11,12}' })
+    await db.exec('reset role')
     await db.query('delete from public.registration_pre_consents where registration_id = $1', [REG_A2])
+    await as(FC_A)
     await assert.rejects(() => insert(REG_A, { sig: 'https://example.invalid/x.png' }), /check constraint/)
     await assert.rejects(() => insert(REG_A, { name: '  ' }), /check constraint/)
     await insert(REG_A)
@@ -128,6 +130,69 @@ test('KB 고객 서명 — 실제 SQL 엔진에서 저장·조회·삭제 권한
     await db.exec(`update public.customer_registrations set status = 'rejected' where id = '${REG_A2}'`)
     await db.exec(`update public.customer_registrations set status = 'done' where id = '${REG_B}'`)
     assert.deepEqual(await raw(), [])
+  } finally {
+    await db.close()
+  }
+})
+
+test('만 14세 미만 부모 서명 — 저장 규칙과 나중에 더하기 권한', { skip }, async () => {
+  const db = new PGlite()
+  try {
+    await db.exec(`
+      create role authenticated nologin; create role anon nologin;
+      create schema auth;
+      create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+      grant usage on schema auth to authenticated, anon;
+      create table public.profiles (id uuid primary key, role text);
+      create function public.is_owner_or_admin() returns boolean language sql stable security definer as $$ select exists (select 1 from public.profiles where id = auth.uid() and role in ('owner','admin')) $$;
+      create function public.is_backoffice() returns boolean language sql stable security definer as $$ select exists (select 1 from public.profiles where id = auth.uid() and role = 'back-office') $$;
+      create table public.customer_registrations (id uuid primary key, staff_id uuid not null references public.profiles(id), status text not null default 'requested', note text);
+      grant select on public.customer_registrations to authenticated;
+      insert into public.profiles values ('${FC_A}','sales'),('${FC_B}','sales'),('${OFFICE}','back-office'),('${OWNER}','owner');
+      insert into public.customer_registrations(id, staff_id) values ('${REG_A}','${FC_A}'),('${REG_A2}','${FC_A}'),('${REG_B}','${FC_B}');
+    `)
+    for (const f of ['20261223_registration_pre_consents', '20261224_registration_pre_consents_max12']) {
+      await db.exec(await readFile(new URL(`../supabase/migrations/${f}.sql`, import.meta.url), 'utf8'))
+    }
+    const as = (uid, role = 'authenticated') => db.exec(`reset role; set role ${role}; select set_config('request.jwt.claim.sub','${uid}',false);`)
+    // 이 변경 전에 아이 본인 서명만 받아 둔 요청
+    await as(FC_A)
+    await db.query(`insert into public.registration_pre_consents(registration_id, signer_name, agreed_items, signature_png) values ('${REG_A}','김아이','{1,2}','${SIG}')`)
+    await db.exec('reset role')
+    const sql = await readFile(new URL('../supabase/migrations/20270102_registration_guardian_signature.sql', import.meta.url), 'utf8')
+    await db.exec(sql)
+    await db.exec(sql)
+
+    const insert = (reg, { own = null, name = '김부모', rel = '모', sig = SIG } = {}) =>
+      db.query(
+        'insert into public.registration_pre_consents(registration_id, signer_name, agreed_items, signature_png, guardian_name, guardian_relation, guardian_signature_png) values ($1,$2,$3::smallint[],$4,$5,$6,$7)',
+        [reg, '김아이', '{1,2,9}', own, name, rel, sig]
+      )
+    await as(FC_A)
+    for (const bad of [{ name: null }, { name: ' ' }, { rel: null }, { rel: '삼촌' }, { sig: null }, { sig: 'https://example.invalid/x.png' }, { name: null, rel: null, sig: null }]) {
+      await assert.rejects(() => insert(REG_A2, bad), /check constraint/, JSON.stringify(bad))
+    }
+    await insert(REG_A2)
+
+    const add = async (reg, sig = SIG) =>
+      (await db.query('select public.registration_add_guardian_signature($1,$2,$3,$4,$5::smallint[]) ok', [reg, '김부모', '부', sig, '{1,2,3}'])).rows[0].ok
+    await as(FC_B)
+    assert.equal(await add(REG_A), false, '남의 요청')
+    await as('', 'anon')
+    await assert.rejects(() => add(REG_A), /permission denied/)
+    await as(FC_A)
+    await assert.rejects(() => add(REG_A, 'x'), /check constraint/)
+    assert.equal(await add(REG_A), true)
+    assert.equal(await add(REG_A), false, '이미 받은 부모 서명은 바꾸지 못한다')
+    assert.equal(await add(REG_B), false, '서명 기록이 없는 요청')
+    await as(OWNER)
+    const row = (await db.query(`select guardian_name, guardian_relation, agreed_items from public.registration_pre_consents where registration_id = '${REG_A}'`)).rows[0]
+    assert.deepEqual({ ...row, agreed_items: [...row.agreed_items] }, { guardian_name: '김부모', guardian_relation: '부', agreed_items: [1, 2, 3] })
+
+    // 팩스 접수 뒤에는 더할 수 없고, 부모 서명도 함께 지워진다
+    await db.exec('reset role')
+    await db.exec(`update public.customer_registrations set consent_faxed_at = now() where id = '${REG_A}'`)
+    assert.equal((await db.query(`select 1 from public.registration_pre_consents where registration_id = '${REG_A}'`)).rows.length, 0)
   } finally {
     await db.close()
   }

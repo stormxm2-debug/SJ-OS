@@ -4,7 +4,7 @@ import {
   faxSignatureMark,
   humanRegistrationMemo
 } from '@shared/insurance/registrationFaxNote'
-import { checkPreConsentRow, type PreConsentCheck } from '@renderer/services/insurance-claim/registrationPreConsent'
+import { checkPreConsentRow, type GuardianConsent, type PreConsentCheck } from '@renderer/services/insurance-claim/registrationPreConsent'
 
 /**
  * 손해보험 11곳 고객등록 **일괄** 서명 저장소 (registration_pre_consents).
@@ -27,7 +27,10 @@ export interface SavePreConsentInput {
   /** 서명한 고객 이름 — 고객 정보의 이름을 그대로 쓴다 */
   signerName: string
   agreedItems: number[]
-  signatureDataUrl: string
+  /** 본인 서명 — 만 14세 미만은 비우고 guardian 을 준다 */
+  signatureDataUrl?: string
+  /** 만 14세 미만 고객의 법정대리인(부모) 서명 */
+  guardian?: GuardianConsent
 }
 
 export type SavePreConsentCode = 'AGREED_ITEMS_LIMIT'
@@ -52,8 +55,27 @@ export async function savePreConsent(
       registration_id: input.registrationId,
       signer_name: input.signerName.trim(),
       agreed_items: input.agreedItems,
-      signature_png: input.signatureDataUrl
+      signature_png: input.signatureDataUrl ?? null,
+      ...(input.guardian
+        ? {
+            guardian_name: input.guardian.name.trim(),
+            guardian_relation: input.guardian.relation,
+            guardian_signature_png: input.guardian.signatureDataUrl
+          }
+        : {})
     })
+    if (error?.code === '23505' && input.guardian) {
+      // 아이 본인 서명만 받아 둔 요청 — 그 기록에 부모 서명을 더한다.
+      const added = await client.rpc('registration_add_guardian_signature', {
+        p_registration_id: input.registrationId,
+        p_name: input.guardian.name.trim(),
+        p_relation: input.guardian.relation,
+        p_signature_png: input.guardian.signatureDataUrl,
+        p_agreed_items: input.agreedItems
+      })
+      if (added.error) return failed
+      return added.data === true ? { ok: true } : { ok: false, error: '이미 부모 서명을 받은 요청입니다.' }
+    }
     if (error?.code === '23505') return { ok: false, error: '이미 서명을 받은 요청입니다.' }
     if (error?.code === '42501') return { ok: false, error: '이미 팩스가 접수됐거나 처리가 끝난 요청입니다.' }
     // check 제약 위반(23514) — agreed_items 가 1~9(구 제약) 밖이면 어떤 안내를 줄지 구분한다.
@@ -78,13 +100,25 @@ export async function loadPreConsent(
     if (!client) return { ok: false, check: null }
     const { data, error } = await client
       .from(TABLE)
-      .select('registration_id, signer_name, agreed_items, signature_png, signed_at')
+      .select('registration_id, signer_name, agreed_items, signature_png, signed_at, guardian_name, guardian_relation, guardian_signature_png')
       .eq('registration_id', registrationId)
       .maybeSingle()
     if (error) return { ok: false, check: null }
     return { ok: true, check: data ? checkPreConsentRow(data, customerName, maxItems) : null }
   } catch {
     return { ok: false, check: null }
+  }
+}
+
+/** 부모 서명까지 받았는지 — 만 14세 미만 요청에서만 부른다. 조회 실패면 null. */
+export async function loadGuardianSigned(registrationId: string): Promise<boolean | null> {
+  try {
+    const client = await getClient()
+    if (!client) return null
+    const { data, error } = await client.from(TABLE).select('guardian_name').eq('registration_id', registrationId).maybeSingle()
+    return error ? null : Boolean(data?.guardian_name)
+  } catch {
+    return null
   }
 }
 

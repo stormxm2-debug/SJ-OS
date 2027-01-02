@@ -31,6 +31,8 @@ export interface BuildRegistrationConsentOptions extends BuildClaimFormItemsOpti
   agreedItems?: readonly number[] | null
   /** 서명자(고객) 이름 — 슬롯에 fieldKey 'signerName' 칸이 있을 때만 찍힌다. */
   signerName?: string | null
+  /** 만 14세 미만 고객의 법정대리인 이름 — 슬롯 'guardianName' 칸에 찍힌다 */
+  guardianName?: string
 }
 
 export interface BuildRegistrationConsentPdfOptions extends BuildRegistrationConsentOptions {
@@ -146,7 +148,8 @@ export async function buildRegistrationConsentPdf(
   const slots = slotsForAgreedItems(opts.slots ?? REGISTRATION_CONSENT_SLOTS, opts.agreedItems)
   const values = {
     ...buildRegistrationConsentValuesForSlots(opts.date ?? new Date(), slots),
-    signerName: opts.signerName ?? ''
+    signerName: opts.signerName ?? '',
+    guardianName: opts.guardianName ?? ''
   }
   const items = buildRegistrationConsentItems(slots, values, {
     consentChecks: opts.consentChecks,

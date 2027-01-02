@@ -14,7 +14,7 @@ await build({
   entryPoints: [join(root, 'workers/kb-automation/src/consentLayout.ts')],
   outfile: join(work, 'consentLayout.mjs'), bundle: true, format: 'esm', platform: 'node', logLevel: 'silent'
 })
-const { checkConsentLayout, describeSignArea, signAreaImage } = await import(join(work, 'consentLayout.mjs'))
+const { checkConsentLayout, checkChildConsentLayout } = await import(join(work, 'consentLayout.mjs'))
 const fontBytes = await readFile(join(root, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf'))
 
 const slots = [
@@ -60,41 +60,20 @@ test('칸 배치가 같으면 통과하고, 서명 칸이 다르거나 못 읽�
   assert.match((await check(Buffer.from('깨진 파일'))).join(), /읽지 못함/)
 })
 
-test('서명 칸 위치 기록에는 이름·번호가 없고 글자와 선 위치만 있다', async () => {
-  const doc = await PDFDocument.create()
-  doc.registerFontkit(fontkit)
-  const font = await doc.embedFont(fontBytes, { subset: true })
-  const page = doc.addPage([595, 842])
-  page.drawText('법정대리인 성명', { x: 59.5, y: 168.4, size: 9, font })
-  page.drawText('홍길동 010-1234-5678', { x: 297.5, y: 168.4, size: 9, font })
-  page.drawRectangle({ x: 178.5, y: 126.3, width: 238, height: 84.2, borderWidth: 1 })
-  const rawPath = join(work, 'area.pdf')
-  await writeFile(rawPath, await doc.save())
-  const text = await describeSignArea(rawPath, 0)
-  assert.match(text, /0\.100,0\.800~[\d.]+ 법정대리인성명/)
-  assert.doesNotMatch(text, /홍|길동|1234|5678/)
-  assert.match(text, /0\.(300|299),0\.(750|749),0\.(700|701),0\.(850|851)/)
-})
-
-test('양식 그림만 뜨고 그 위에 얹힌 글자는 담지 않는다', async () => {
-  const doc = await PDFDocument.create()
-  doc.registerFontkit(fontkit)
-  const font = await doc.embedFont(fontBytes, { subset: true })
-  const page = doc.addPage([595, 842])
-  // 1x1 검은 점을 법정대리인 칸 자리에 크게 깐다
-  const black = await doc.embedPng(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==', 'base64'))
-  page.drawImage(black, { x: 297.5, y: 168.4, width: 119, height: 84.2 })
-  page.drawText('홍길동', { x: 59.5, y: 200, size: 30, font })
-  const rawPath = join(work, 'image.pdf')
-  await writeFile(rawPath, await doc.save())
-  const url = await signAreaImage(rawPath, 0, 0.5, 1, 100)
-  assert.match(url, /^data:image\/png;base64,/)
-  const { inflateSync } = await import('node:zlib')
-  const png = Buffer.from(url.split(',')[1], 'base64')
-  const at = png.indexOf('IDAT')
-  const raw = inflateSync(png.subarray(at + 4, at + 4 + png.readUInt32BE(at - 4)))
-  const px = (x, y) => raw[Math.round((y - 0.5) * 141.5) * 101 + 1 + Math.round(x * 100)]
-  assert.equal(px(0.6, 0.75), 0, '그림 안쪽')
-  assert.equal(px(0.4, 0.75), 240, '그림 바깥')
-  assert.equal(px(0.12, 0.75), 240, '이름 글자는 담기지 않는다')
+test('아이 동의서 — 본인 칸에 [법정대리인란에 서명]이 있고 나머지가 어른 것과 같을 때만 통과한다', async () => {
+  const outDir = join(work, 'child')
+  await mkdir(outDir)
+  const rawPath = join(work, 'child.pdf')
+  const check = async (lines) => {
+    await writeFile(rawPath, await pdf(lines))
+    return checkChildConsentLayout({ rawPath, outDir, insurerName: 'KB손해보험', slots })
+  }
+  const child = [...form('김아이'), [1, 0.5, 0.74, '법정대리인란에 서명']]
+  await writeFile(join(outDir, 'KB손해보험고객등록동의서_홍길동_20270102_140000.pdf'), await pdf(form('홍길동')))
+  assert.deepEqual(await check(child), [])
+  // 첫째 아이 동의서를 보낸 뒤 둘째 — 견주는 상대는 여전히 어른 동의서다
+  await writeFile(join(outDir, 'KB손해보험고객등록동의서_김첫째_20270102_190000.pdf'), await pdf([...child, [1, 0.5, 0.79, '김부모']]))
+  assert.deepEqual(await check(child), [])
+  assert.match((await check(form('김아이'))).join(), /법정대리인란에 서명.*찾지 못함/, '어른과 똑같은 양식이면 부모 서명을 찍지 않는다')
+  assert.match((await check([...child, [1, 0.1, 0.78, '제3의 서명']])).join(), /제3의서명/)
 })

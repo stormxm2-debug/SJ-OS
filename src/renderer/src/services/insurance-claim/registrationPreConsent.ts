@@ -110,12 +110,42 @@ export function fitsLegacyAgreedItems(agreedItems: readonly (number | string)[] 
   )
 }
 
+/** 동의서 법정대리인 서명을 받을 수 있는 관계 — DB 제약(20270102_registration_guardian_signature.sql)과 같다 */
+export const GUARDIAN_RELATIONS = ['부', '모', '후견인'] as const
+export type GuardianRelation = (typeof GUARDIAN_RELATIONS)[number]
+
+/** 만 14세 미만 고객의 법정대리인(부모) 서명 */
+export interface GuardianConsent {
+  name: string
+  relation: GuardianRelation
+  signatureDataUrl: string
+}
+
+/** 만 14세 미만인지(한국 날짜) — 보험사 동의서에 법정대리인 서명이 필요한 나이. 주민번호를 알 수 없으면 false. */
+export function isUnder14(rrn: string | null | undefined, now: Date = new Date()): boolean {
+  const m = /^(\d{2})(\d{2})(\d{2})([1-8])\d{6}$/.exec(String(rrn ?? '').replace(/\D/g, ''))
+  if (!m) return false
+  const birth = Number(`${/[3478]/.test(m[4]) ? 20 : 19}${m[1]}${m[2]}${m[3]}`)
+  const today = Number(new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, ''))
+  return today - birth < 140_000
+}
+
+/** 이 고객의 동의서에 쓸 수 있는 서명이 있는지 — 없으면 이유. 만 14세 미만은 부모 서명, 그 밖에는 본인 서명만 쓴다. */
+export function missingSignatureReason(consent: PreConsent, rrn: string | null | undefined): string | null {
+  if (isUnder14(rrn)) {
+    return consent.guardian ? null : '만 14세 미만 고객이라 부모 서명이 필요합니다. SJ 앱에서 [부모 서명 받기]를 눌러 주세요.'
+  }
+  return consent.signatureDataUrl ? null : '고객 본인 서명이 없습니다. 대표·총무가 [서명 지우고 다시 받기]를 눌러 주세요.'
+}
+
 export interface PreConsent {
   registrationId: string
   signerName: string
   agreedItems: number[]
+  /** 본인 서명 — 부모 서명만 받은 만 14세 미만이면 빈 글자 */
   signatureDataUrl: string
   signedAt: string
+  guardian?: GuardianConsent
 }
 
 const normName = (s: string | null | undefined): string => String(s ?? '').normalize('NFC').replace(/\s+/g, '')
@@ -197,7 +227,12 @@ export function checkPreConsentRow(
   if (agreed.length === 0 || agreed.some((n) => !Number.isInteger(n) || n < 1 || n > maxItems)) {
     return { ok: false, reason: '동의 항목 기록이 올바르지 않습니다.' }
   }
-  if (!signature.startsWith('data:image/png;base64,') || Number.isNaN(Date.parse(signedAt))) {
+  const isPng = (v: string): boolean => v.startsWith('data:image/png;base64,')
+  const guardianName = String(row.guardian_name ?? '').trim()
+  const guardianSignature = String(row.guardian_signature_png ?? '')
+  const relation = GUARDIAN_RELATIONS.find((r) => r === row.guardian_relation)
+  const guardian = guardianName && relation && isPng(guardianSignature) ? { name: guardianName, relation, signatureDataUrl: guardianSignature } : undefined
+  if (!(isPng(signature) || (signature === '' && guardian)) || Number.isNaN(Date.parse(signedAt))) {
     return { ok: false, reason: '서명 기록이 올바르지 않습니다.' }
   }
   return {
@@ -207,7 +242,8 @@ export function checkPreConsentRow(
       signerName: String(row.signer_name).trim(),
       agreedItems: [...new Set(agreed)].sort((a, b) => a - b),
       signatureDataUrl: signature,
-      signedAt
+      signedAt,
+      ...(guardian ? { guardian } : {})
     }
   }
 }

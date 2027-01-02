@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import KbJobNameBox from '@renderer/components/customer/KbJobNameBox'
 import KbPreConsentDialog from '@renderer/components/customer/KbPreConsentDialog'
-import { loadPreConsentStatus, type PreConsentStatus } from '@renderer/services/commercial/registrationPreConsentService'
+import { loadGuardianSigned, loadPreConsentStatus, type PreConsentStatus } from '@renderer/services/commercial/registrationPreConsentService'
 import {
   requestRegistrationAfterFax,
   requestRegistrationRetry,
@@ -9,7 +9,7 @@ import {
 } from '@renderer/services/commercial/registrationService'
 import { parseRrn } from '@renderer/services/commercial/customerValidation'
 import { registrationConsentInsurersFor, selfSignInsurers } from '@renderer/services/insurance-claim/registrationConsentDefaults'
-import { isSignedToday, showManualFaxRegisterButton } from '@renderer/services/insurance-claim/registrationPreConsent'
+import { isSignedToday, isUnder14, showManualFaxRegisterButton } from '@renderer/services/insurance-claim/registrationPreConsent'
 import { parseRegistrationFaxFailureNote } from '@shared/insurance/registrationFaxNote'
 import { registerStopKind } from '@shared/insurance/registrationRegisterNote'
 import type { CustomerRegistration } from '@renderer/services/commercial/registrationService'
@@ -47,6 +47,10 @@ export default function KbPreConsentStatus({
   const [busy, setBusy] = useState(false)
   const [requestError, setRequestError] = useState<string | null>(null)
   const [manualFaxConfirmOpen, setManualFaxConfirmOpen] = useState(false)
+  // 만 14세 미만은 동의서에 부모 서명이 들어간다 — 본인 서명만 있는 요청은 부모 서명을 더 받는다.
+  const under14 = isUnder14(reg.customer?.rrn)
+  const [guardianSigned, setGuardianSigned] = useState<boolean | null>(null)
+  const needsGuardian = under14 && guardianSigned === false && Boolean(status?.signedAt) && !status?.faxedAt
   const minor = (parseRrn(reg.customer?.rrn)?.age ?? 19) < 19
 
   const asked = registrationConsentInsurersFor(insurers && insurers.length > 0 ? insurers : [insurerName ?? 'KB손해보험'])
@@ -58,7 +62,11 @@ export default function KbPreConsentStatus({
   const isBatch = labels.length > 1
   const label = isBatch ? '일괄 동의서' : labels[0]
 
-  const reload = useCallback(async (): Promise<void> => setStatus(await loadPreConsentStatus(reg.id)), [reg.id])
+  const reload = useCallback(async (): Promise<void> => {
+    const [next, signed] = await Promise.all([loadPreConsentStatus(reg.id), under14 ? loadGuardianSigned(reg.id) : null])
+    setGuardianSigned(signed)
+    setStatus(next)
+  }, [reg.id, under14])
   // reg 는 목록을 새로 읽을 때마다 새 객체라, 실시간 갱신 때 상태도 함께 갱신된다.
   useEffect(() => void reload(), [reload, reg])
 
@@ -176,6 +184,19 @@ export default function KbPreConsentStatus({
             </>
           )}
         </>
+      ) : needsGuardian ? (
+        <>
+          <span className="basis-full rounded-lg bg-[#fef3c7] px-2.5 py-1.5 font-bold text-[#92400e]">
+            ⚠ 만 14세 미만 자녀 — 부모님 서명이 필요합니다. 받으면 PC 워커가 이어서 진행합니다.
+          </span>
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="rounded-lg bg-[#1b64da] px-3 py-2 font-bold text-white hover:bg-[#1557c0]"
+          >
+            부모 서명 받기
+          </button>
+        </>
       ) : status.signedAt && !isSignedToday(status.signedAt) ? (
         <span className="rounded-lg bg-[#fef3c7] px-2.5 py-1.5 font-bold text-[#92400e]">
           ⚠ {label} 다시 서명 필요 · {fmt(status.signedAt)} 서명은 날짜가 지났습니다. 대표·총무가 [서명 지우고 다시 받기]를 누르면 다시
@@ -184,7 +205,7 @@ export default function KbPreConsentStatus({
       ) : status.signedAt ? (
         <>
           <span className="rounded-full bg-[#d1fae5] px-2.5 py-1 font-bold text-[#065f46]">
-            ✓ {isBatch ? `일괄 동의서 서명 받음 (${labels.length}곳)` : `${labels[0]} 고객 서명 받음`} · {fmt(status.signedAt)}
+            ✓ {isBatch ? `일괄 동의서 서명 받음 (${labels.length}곳)` : `${labels[0]} ${under14 ? '부모' : '고객'} 서명 받음`} · {fmt(status.signedAt)}
           </span>
           {faxFailure ? (
             <span className="font-semibold text-[#b45309]">
@@ -205,12 +226,14 @@ export default function KbPreConsentStatus({
             onClick={() => setOpen(true)}
             className="rounded-lg bg-[#1b64da] px-3 py-2 font-bold text-white hover:bg-[#1557c0]"
           >
-            {isBatch ? '일괄 동의서 서명 받기' : `${labels[0]} 고객 서명 받기`}
+            {isBatch ? '일괄 동의서 서명 받기' : under14 ? `${labels[0]} 부모 서명 받기` : `${labels[0]} 고객 서명 받기`}
           </button>
           <span className="text-[#475569]">
             {isBatch
               ? `한 번 서명하면 선택한 ${labels.length}개 손해보험사 동의서에 모두 들어갑니다. 동의서 PDF를 먼저 보여 드린 뒤 서명받으세요.`
-              : '동의서 PDF를 먼저 보여 드린 뒤 서명받으세요.'}
+              : under14
+                ? '만 14세 미만 자녀라 부모님이 서명합니다. 동의서 PDF를 먼저 보여 드린 뒤 서명받으세요.'
+                : '동의서 PDF를 먼저 보여 드린 뒤 서명받으세요.'}
           </span>
         </>
       )}
@@ -282,6 +305,7 @@ export default function KbPreConsentStatus({
           registrationId={reg.id}
           customerName={reg.customerName}
           insurers={labels}
+          guardian={under14 ? {} : undefined}
           onClose={(saved) => {
             setOpen(false)
             void reload()

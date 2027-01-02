@@ -1027,6 +1027,25 @@ test('fetchPreConsent — 서명 있음·없음·팩스 접수됨·이름 바뀜
   assert.equal((await signSj(down.client).fetchPreConsent({ id: 'reg-1', customerName: '홍길동' })).status, 'invalid')
 })
 
+test('fetchPreConsent — 만 14세 미만은 부모 서명이 있어야 하고, 부모 서명만 있는 기록은 어른에게 쓰지 않는다', async () => {
+  const PNG = 'data:image/png;base64,iVBORw0KGgo='
+  const guardian = { guardian_name: '김부모', guardian_relation: '모', guardian_signature_png: PNG }
+  const look = (row, rrn) =>
+    signSj(tableClient({ customer_registrations: { data: [{ consent_faxed_at: null }], error: null }, registration_pre_consents: { data: [{ ...SIGN_ROW, ...row }], error: null } }).client)
+      .fetchPreConsent({ id: 'reg-1', customerName: '홍길동', customer: { rrn } })
+  const child = `${String(new Date().getFullYear() - 5).slice(2)}0101-3000000`
+  const none = await look({}, child)
+  assert.equal(none.status, 'invalid')
+  assert.match(none.reason, /부모 서명/)
+  const ok = await look({ ...guardian, signature_png: null }, child)
+  assert.equal(ok.status, 'ok')
+  assert.deepEqual(ok.consent.guardian, { name: '김부모', relation: '모', signatureDataUrl: PNG })
+  assert.equal(ok.consent.signatureDataUrl, '')
+  assert.equal((await look({ ...guardian, signature_png: null }, '900101-1000000')).status, 'invalid')
+  assert.equal((await look({}, '900101-1000000')).status, 'ok')
+  assert.equal((await look({ ...guardian, guardian_relation: '삼촌' }, child)).status, 'invalid')
+})
+
 test('fetchPreConsent — 일괄 서명 [1..12]는 KB·롯데 어느 보험사 워커든 그대로 쓴다(그 보험사에 없는 번호는 채울 때 무시)', async () => {
   const row12 = { ...SIGN_ROW, agreed_items: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }
   const client = () =>
