@@ -78,6 +78,19 @@ export interface ClaimExportCardProps {
   adminSection?: ReactNode
 }
 
+/** 4단계 안의 작은 소제목 — 번호 동그라미 + 제목 (+ 보조 설명). */
+function StepMini({ n, title, sub }: { n: number; title: string; sub?: string }): JSX.Element {
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#e8f3ff] text-[12px] font-black text-[#2272eb]">{n}</span>
+      <span className="min-w-0">
+        <span className="text-[14.5px] font-extrabold text-[#0e1e3a]">{title}</span>
+        {sub ? <span className="block text-[12.5px] font-semibold leading-4 text-[#64748b] sm:ml-1.5 sm:inline">{sub}</span> : null}
+      </span>
+    </div>
+  )
+}
+
 function monogram(name: string): string {
   const s = name.replace(/[^가-힣A-Za-z0-9]/g, '')
   return (s.slice(0, 2) || '?').toUpperCase()
@@ -647,7 +660,7 @@ export default function ClaimExportCard({
       <ClaimStepHeading
         step={4}
         title="동의 · 서명 · 최종 PDF"
-        desc="동의서 일괄 체크와 서명을 한 번만 넣고, 보험사별 모바일팩스용 PDF를 저장하세요 — 전부 이 기기에서 무료로 만듭니다."
+        desc="동의 체크와 서명을 한 번만 하면 보험사별 청구서 PDF가 만들어집니다."
       />
 
       {/* 0) 담보별 청구 보험사 추천 — 청구비서 분석(analysisCompanies)이 있으면 Step 4 에서도 같은 카드를 쓴다 */}
@@ -667,46 +680,43 @@ export default function ClaimExportCard({
         />
       ) : null}
 
-      {/* 1) 동의서 일괄 V체크 */}
-      <div className="mt-4">
-        <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff] px-3 py-3">
-          <input
-            type="checkbox"
-            checked={ws.consentChecked}
-            onChange={(e) => setClaimConsentChecked(e.target.checked)}
-            className="mt-0.5 h-5 w-5 shrink-0 accent-[#2272eb]"
-          />
-          <span className="text-[14px] leading-5 text-[#334155]">
-            <b className="text-[#0e1e3a]">동의서 일괄 V체크</b>
-            <span className="ml-1 rounded-md bg-[#e8f3ff] px-1.5 py-0.5 text-[11.5px] font-bold text-[#1b64da]">기본 켜짐</span>
-            <span className="mt-0.5 block text-[12.5px] leading-5 text-[#64748b]">
-              하단 동의서의 ‘동의함 □’ 칸을 한 번에 체크합니다. 끄면 동의 칸을 비워 둡니다.
+      {/* 1) 동의서 일괄 V체크 + 2) 서명 패드 — PC 2칸 나란히 (2027-01 새 디자인) */}
+      <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="rounded-2xl border border-[#e2e8f0] p-3.5">
+          <StepMini n={1} title="동의서 체크" />
+          <label className="mt-2.5 flex min-h-[44px] cursor-pointer items-start gap-2.5 rounded-xl border border-[#cfe3ff] bg-[#f5f9ff] px-3 py-3">
+            <input
+              type="checkbox"
+              checked={ws.consentChecked}
+              onChange={(e) => setClaimConsentChecked(e.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[#2272eb]"
+            />
+            <span className="text-[14px] leading-5 text-[#334155]">
+              <b className="text-[#0e1e3a]">동의서 일괄 V체크</b>
+              <span className="ml-1 rounded-md bg-[#e8f3ff] px-1.5 py-0.5 text-[11.5px] font-bold text-[#1b64da]">기본 켜짐</span>
+              <span className="mt-0.5 block text-[12.5px] leading-5 text-[#64748b]">
+                하단 동의서의 ‘동의함 □’ 칸을 한 번에 체크합니다. 끄면 동의 칸을 비워 둡니다.
+              </span>
             </span>
-          </span>
-        </label>
-      </div>
-
-      {/* 2) 서명 패드 */}
-      <div className="mt-4">
-        <h3 className="text-[13.5px] font-extrabold text-[#1b64da]">
-          서명 패드 <span className="font-semibold text-[#64748b]">— 한 번 쓰면 모든 보험사 서명란에 자동 반영</span>
-        </h3>
-        <div className="mt-1.5 max-w-md">
-          <SignaturePad
-            value={ws.signatureDataUrl}
-            onChange={setClaimSignatureDataUrl}
-            hint="본인(서명권자)이 직접 서명한 이미지가 모든 청구서 서명란에 들어갑니다 · 서명·주민번호 뒷자리는 기기에 저장하지 않습니다(새로고침 시 초기화)"
-          />
+          </label>
+        </div>
+        <div className="rounded-2xl border border-[#e2e8f0] p-3.5">
+          <StepMini n={2} title="서명" sub="한 번 쓰면 모든 보험사 서명란에 들어갑니다" />
+          <div className="mt-2.5">
+            <SignaturePad
+              value={ws.signatureDataUrl}
+              onChange={setClaimSignatureDataUrl}
+              hint="본인(서명권자)이 직접 서명한 이미지가 모든 청구서 서명란에 들어갑니다 · 서명·주민번호 뒷자리는 기기에 저장하지 않습니다(새로고침 시 초기화)"
+            />
+          </div>
         </div>
       </div>
 
-      <hr className="my-4 border-[#e2e8f0]" />
-
       {/* 3) 보험사별 원클릭 액션 리스트 */}
-      <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-1">
-        <h3 className="text-[13.5px] font-extrabold text-[#1b64da]">보험사별 원클릭 — 번호 복사 · 모바일팩스용 PDF 저장</h3>
-        <span className="text-[12px] font-semibold text-[#64748b]">
-          첨부 서류 {faxableFiles.length}개{excludedCount > 0 ? ` (증권·약관 ${excludedCount}개 제외)` : ''} · PDF는 이 기기에서 무료로 만듭니다
+      <div className="mb-2.5 mt-5 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+        <StepMini n={3} title="보험사별 보내기" sub="PDF 저장은 이 기기에서 무료 · 엔팩스는 PC 워커가 대신 발송" />
+        <span className="text-[12.5px] font-semibold text-[#64748b]">
+          {targets.length}곳 · 첨부 서류 {faxableFiles.length}개{excludedCount > 0 ? ` (증권·약관 ${excludedCount}개 제외)` : ''}
         </span>
       </div>
 
@@ -740,8 +750,16 @@ export default function ClaimExportCard({
             const enfaxDisp = enfaxReq ? enfaxStatusDisplay(enfaxReq.status, enfaxReq.resultNote) : null
             const enfaxBusyThis = enfaxBusy === name
             const enfaxErr = enfaxErrors[name]
+            const formAsk = canManageForms ? '아래 ‘관리자: 공식 양식 PDF 등록’에서 등록하세요.' : '총무·대표에게 양식 등록을 요청하세요.'
+            const cardNote: { text: string; warn: boolean } | null = !form
+              ? hasFiles
+                ? { text: `공식 양식 미등록 — 지금은 첨부 서류만 PDF로 저장됩니다. ${formAsk}`, warn: true }
+                : { text: `공식 양식 미등록 · 첨부 서류 없음 — 저장할 게 없습니다. 서류를 올리거나 ${formAsk}`, warn: true }
+              : !insuredName
+                ? { text: '성명을 입력하면 자동 채움 청구서가 함께 들어갑니다(첨부 서류만 저장할 수 있습니다).', warn: false }
+                : null
             return (
-              <li key={name} className="rounded-2xl border border-[#e2e8f0] bg-[#f8fafc] p-3 sm:p-3.5">
+              <li key={name} className="rounded-2xl border border-[#e2e8f0] bg-white p-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-4">
                 {/* 헤더 — [로고] 보험사 · 공식 양식 · FAX [번호 복사] */}
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -817,15 +835,19 @@ export default function ClaimExportCard({
 
                 {/* 본문 — 첨부 서류 N개 + 자동 채움 청구서 1장 → 2택: ① PDF 저장(무료) · ② 📠 엔팩스로 보내기(PC 워커)
                     솔라피 유료 팩스 UI 는 PAID_FAX_UI_ENABLED=false 로 계속 OFF. */}
-                <div className="mt-2">
-                  <span className="text-[13px] font-semibold text-[#334155]">{summary}</span>
-                  <div className="mt-2 flex w-full flex-wrap gap-2 sm:w-auto sm:items-center">
+                <div className="mt-3 border-t border-[#f1f5f9] pt-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#334155]">
+                    <FileDown className="h-4 w-4 text-[#64748b]" aria-hidden="true" />
+                    {summary}
+                  </span>
+                  <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:items-center">
                     <button
                       type="button"
                       onClick={() => void onExportPdf(name, form)}
                       disabled={!canExport}
                       className={[
-                        'inline-flex min-h-[44px] flex-1 basis-[calc(50%-0.25rem)] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-[13.5px] font-extrabold transition sm:flex-none sm:basis-auto',
+                        'inline-flex min-h-[44px] flex-1 basis-[calc(50%-0.25rem)] items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 py-2 text-[13px] font-extrabold transition sm:flex-none sm:basis-auto sm:gap-1.5 sm:px-3.5 sm:text-[13.5px]',
                         canExport ? 'bg-[#2272eb] text-white hover:brightness-110' : 'cursor-not-allowed bg-[#e2e8f0] text-[#64748b]'
                       ].join(' ')}
                     >
@@ -839,7 +861,7 @@ export default function ClaimExportCard({
                       aria-disabled={!canExport || !enfaxOk || enfaxBusy !== null || enfaxConfirm !== null}
                       title={enfaxOk ? `${name} 공식 FAX ${fx?.fax} 로 엔팩스 발송을 요청합니다.` : ENFAX_FAX_UNVERIFIED_NOTE}
                       className={[
-                        'inline-flex min-h-[44px] flex-1 basis-[calc(50%-0.25rem)] items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2 text-[13.5px] font-extrabold transition sm:flex-none sm:basis-auto',
+                        'inline-flex min-h-[44px] flex-1 basis-[calc(50%-0.25rem)] items-center justify-center gap-1 whitespace-nowrap rounded-xl border px-2 py-2 text-[13px] font-extrabold transition sm:flex-none sm:basis-auto sm:gap-1.5 sm:px-3.5 sm:text-[13.5px]',
                         canExport && enfaxOk
                           ? 'border-[#2272eb] bg-white text-[#1b64da] hover:bg-[#e8f3ff]'
                           : 'cursor-not-allowed border-[#e2e8f0] bg-[#f1f5f9] text-[#94a3b8]'
@@ -849,9 +871,7 @@ export default function ClaimExportCard({
                       {enfaxBusyThis ? '준비 중…' : '엔팩스로 보내기'}
                     </button>
                   </div>
-                  <p className="mt-1.5 text-[12px] leading-5 text-[#64748b]">
-                    <b className="text-[#334155]">PDF 저장</b>은 이 기기에서 무료로 저장·공유, <b className="text-[#334155]">엔팩스로 보내기</b>는 PC 엔팩스 워커가 대신 발송합니다.
-                  </p>
+                  </div>
                   {!enfaxOk ? (
                     <p className="mt-1 text-[12.5px] font-semibold text-[#92400e]" data-enfax-unverified={name}>
                       {ENFAX_FAX_UNVERIFIED_NOTE}
@@ -908,26 +928,17 @@ export default function ClaimExportCard({
                   </div>
                 ) : null}
 
-                {form && !insuredName ? (
-                  <p className="mt-1.5 text-[12.5px] text-[#64748b]">성명을 입력하면 자동 채움 청구서가 함께 들어갑니다(첨부 서류만 저장할 수 있습니다).</p>
-                ) : null}
-                {!form ? (
-                  <p className="mt-1.5 text-[12.5px] leading-5 text-[#92400e]">
-                    공식 양식 미등록 —{' '}
-                    {canManageForms
-                      ? '아래 ‘관리자: 공식 양식 PDF 등록’에서 이 보험사 청구서 PDF를 등록하세요.'
-                      : '총무·대표에게 양식 등록을 요청하세요.'}{' '}
-                    {hasFiles ? '지금은 첨부 서류만 PDF로 저장됩니다.' : '첨부 서류를 올리면 서류만이라도 PDF로 저장할 수 있습니다.'}
+                {/* 안내는 한 줄만 — 예전에는 양식 미등록·서류 없음 안내가 3~4줄 겹쳐 나왔다 */}
+                {cardNote ? (
+                  <p
+                    className={[
+                      'mt-2 rounded-lg px-2.5 py-1.5 text-[12.5px] font-semibold leading-5',
+                      cardNote.warn ? 'bg-[#fef3c7] text-[#92400e]' : 'bg-[#f1f5f9] text-[#475569]'
+                    ].join(' ')}
+                  >
+                    {cardNote.text}
                   </p>
                 ) : null}
-                {!hasFiles && form && insuredName ? (
-                  <p className="mt-1.5 text-[12.5px] text-[#64748b]">첨부 서류가 없어도 자동 채움 청구서만으로 PDF를 저장할 수 있습니다.</p>
-                ) : null}
-                {canExport || hasFiles || form ? null : (
-                  <p className="mt-1.5 text-[12.5px] font-semibold text-[#92400e]">
-                    저장할 첨부 서류가 없고 공식 양식도 등록되지 않았습니다.
-                  </p>
-                )}
                 {expState ? (
                   <p role="status" className={['mt-1.5 text-[12.5px] font-semibold', expState.ok ? 'text-[#065f46]' : 'text-rose-600'].join(' ')}>
                     {expState.ok ? '✓ ' : ''}
@@ -967,9 +978,7 @@ export default function ClaimExportCard({
       ) : null}
 
       <p className="mt-3 text-[12.5px] leading-5 text-[#64748b]">
-        하단 동의서의 ‘동의함 □’은 ‘동의서 일괄 V체크’가 켜져 있으면 자동으로 체크됩니다. 서명은 서명 패드에 직접 쓴 이미지가 서명란에
-        들어갑니다(서명 이미지·주민번호 뒷자리는 기기에 저장하지 않습니다). PDF 저장은 이 기기에서 바로 만들며 서버로 보내지 않습니다(요금 없음).{' '}
-        엔팩스로 보내기를 고른 경우에만 병합 청구서 PDF를 보관함에 올리고 PC 엔팩스 워커가 발송합니다.
+        서명 이미지·주민번호 뒷자리는 기기에 저장하지 않습니다. PDF는 이 기기에서 바로 만들며, 엔팩스로 보내기를 고른 경우에만 보관함에 올립니다.
       </p>
 
       {adminSection}
@@ -977,7 +986,7 @@ export default function ClaimExportCard({
       <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
         {onPrev ? (
           <button type="button" onClick={onPrev} className={prevBtnCls}>
-            <ArrowLeft className="h-4 w-4" /> 이전: 서류·분석
+            <ArrowLeft className="h-4 w-4" /> 이전: 서류
           </button>
         ) : (
           <span />
@@ -988,7 +997,7 @@ export default function ClaimExportCard({
             onClick={onGoToStep1}
             className="text-[13px] font-bold text-[#1b64da] underline-offset-4 hover:underline"
           >
-            1 정보로 돌아가기
+            1단계 고객·사고로 돌아가기
           </button>
         ) : null}
       </div>
