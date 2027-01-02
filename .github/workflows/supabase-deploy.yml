@@ -9,6 +9,11 @@
 #   SUPABASE_ACCESS_TOKEN  — 필수. Supabase > Account > Access Tokens 에서 발급
 #                            (엣지 함수 배포 + DB 마이그레이션 실행에 같이 쓴다)
 #   SUPABASE_PROJECT_REF   — 선택. 없으면 SJ 운영 프로젝트(kmjnluubjgyxkppxxjel)
+#   SUPABASE_PROJECT_REF_JH — 선택. 없으면 JH FLOW 프로젝트(fzcicfvaupqmukaudjwl)
+#
+# JH FLOW(2027-01-02 대표 지시): SJ 배포가 끝난 뒤 같은 마이그레이션·함수를 JH FLOW 에도 올린다.
+# 같은 SUPABASE_ACCESS_TOKEN 을 쓴다(두 프로젝트가 같은 계정). JH 쪽이 실패해도 SJ 배포는 성공으로 두고
+# 경고만 남긴다 — 실패한 JH 분은 Run workflow 로 그 함수만 다시 올린다.
 #
 # 손으로 돌리기: Actions 탭 → "Supabase 배포" → Run workflow → 함수 이름 또는 all
 #
@@ -221,5 +226,93 @@ jobs:
           done
           if [ -n "$failed" ]; then
             echo "::error::배포에 실패한 함수:$failed"
+            exit 1
+          fi
+
+      - name: JH FLOW DB 마이그레이션
+        id: jhmig
+        # JH FLOW 는 SJ 배포가 끝난 뒤 따로 올린다. 실패해도 SJ 배포는 성공으로 두고 경고만 남긴다
+        # (JH 쪽 실패로 SJ 의 '마지막 성공 배포' 기준이 멈추지 않게).
+        continue-on-error: true
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF_JH || 'fzcicfvaupqmukaudjwl' }}
+          CHANGED: ${{ steps.pick.outputs.migrations }}
+        run: |
+          # 새로 들어온 마이그레이션 파일만 Supabase Management API(database/query)로 실행한다.
+          #  - 이미 엣지 함수 배포에 쓰는 SUPABASE_ACCESS_TOKEN 만 있으면 된다(DB 비밀번호 불필요).
+          #  - 실행 대상은 '직전 성공 배포 이후 새로 추가된 파일'(pick 단계)뿐 — 옛 파일은 다시 돌지 않는다.
+          #  - JH FLOW: 실패해도 전체 실행은 성공으로 두고(경고), 이 경우 JH 함수 배포는 건너뛴다.
+          #    실패한 SQL 은 자동으로 다시 시도하지 않으니 JH FLOW DB 에 손으로 적용한다.
+          if [ -z "$CHANGED" ]; then
+            echo "::notice title=JH FLOW 마이그레이션 없음::이번 배포에 새로 추가된 SQL 파일이 없습니다"
+            printf '### JH FLOW DB 마이그레이션: 새로 추가된 파일 없음\n\n' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          printf '### JH FLOW DB 마이그레이션 (Management API 실행)\n\n| 파일 | 결과 |\n|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+          failed=""
+          for m in $CHANGED; do
+            file="supabase/migrations/$m"
+            if [ ! -f "$file" ]; then
+              echo "::notice::$file 이 저장소에 없습니다(삭제된 파일) — 건너뜁니다"
+              continue
+            fi
+            echo "::group::$m"
+            python3 -c 'import json,sys; print(json.dumps({"query": open(sys.argv[1], encoding="utf-8").read()}))' "$file" > "$RUNNER_TEMP/query.json"
+            code=$(curl -sS --max-time 120 -o "$RUNNER_TEMP/query.out" -w '%{http_code}' \
+              -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data-binary @"$RUNNER_TEMP/query.json" || true)
+            head -c 1000 "$RUNNER_TEMP/query.out"; echo
+            echo "::endgroup::"
+            if [ "$code" = "200" ] || [ "$code" = "201" ]; then
+              echo "| \`$m\` | 완료 |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error title=JH FLOW 마이그레이션 실패::$m (HTTP ${code:-000}) — 엣지 함수는 배포하지 않았습니다"
+              echo "| \`$m\` | **실패** (HTTP ${code:-000}) |" >> "$GITHUB_STEP_SUMMARY"
+              failed="$failed $m"
+            fi
+          done
+
+          if [ -n "$failed" ]; then
+            echo "::error::JH FLOW 마이그레이션에 실패한 파일:$failed"
+            exit 1
+          fi
+          printf '\nJH FLOW DB 반영 완료\n' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: JH FLOW 엣지 함수 배포
+        # JH FLOW 는 SJ 배포가 끝난 뒤 따로 올린다. 실패해도 SJ 배포는 성공으로 두고 경고만 남긴다
+        # (JH 쪽 실패로 SJ 의 '마지막 성공 배포' 기준이 멈추지 않게).
+        continue-on-error: true
+        if: steps.pick.outputs.functions != '' && steps.jhmig.outcome == 'success'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF_JH || 'fzcicfvaupqmukaudjwl' }}
+          FUNCTIONS: ${{ steps.pick.outputs.functions }}
+        run: |
+          printf '### JH FLOW 엣지 함수\n\n| 함수 | JWT 검사 | 결과 |\n|---|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+          failed=""
+          # 하나가 실패해도 나머지는 올리고, 마지막에 실패로 표시한다.
+          for fn in $FUNCTIONS; do
+            args=(--remote="$PROJECT_REF" --use-api --yes)
+            jwt="기존 설정 유지"
+            if [[ " $NO_VERIFY_JWT " == *" $fn "* ]]; then
+              args+=(--no-verify-jwt)
+              jwt="끔"
+            fi
+            echo "::group::$fn (JWT 검사: $jwt)"
+            if supabase functions deploy "$fn" "${args[@]}"; then
+              result="완료"
+            else
+              result="**실패**"
+              failed="$failed $fn"
+            fi
+            echo "::endgroup::"
+            echo "| \`$fn\` | $jwt | $result |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::JH FLOW 배포에 실패한 함수:$failed"
             exit 1
           fi
