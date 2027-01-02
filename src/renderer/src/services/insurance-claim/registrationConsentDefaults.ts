@@ -339,6 +339,27 @@ export function registrationConsentSlotsFor(insurer: string | null | undefined):
   return registrationConsentInsurerFor(insurer)?.slots
 }
 
+/**
+ * 만 14세 미만 동의서의 법정대리인(부모) 칸 — 본인 서명 칸에는 '법정대리인란에 서명'이 인쇄되어 나온다.
+ * 자리를 실제 동의서에서 잰 보험사만 둔다.
+ */
+const GUARDIAN_SLOTS_BY_INSURER: Record<string, ClaimFormTemplateSlot[]> = {
+  // 3쪽 '법정대리인(친권자)1' 칸 — 2027-01-02 실제 동의서에서 쟀다. 점선 아래 안내문은 가리지 않는다.
+  kb손해: [
+    { fieldKey: 'guardianName', page: 2, kind: 'text', xf: 0.478, yf: 0.693, sizePt: 10, maxWidthF: 0.16 },
+    { fieldKey: 'signature', page: 2, kind: 'signature', xf: 0.495, yf: 0.707, widthF: 0.18, heightF: 0.038 }
+  ]
+}
+
+/** 이 고객의 동의서에 쓸 슬롯 — 만 14세 미만이면 본인 서명 칸을 빼고 법정대리인 칸을 쓴다(잰 곳이 없으면 서명 칸 없음). */
+export function consentSlotsForCustomer(
+  insurer: { key: string; slots: ClaimFormTemplateSlot[] },
+  under14: boolean
+): ClaimFormTemplateSlot[] {
+  if (!under14) return insurer.slots
+  return [...insurer.slots.filter((s) => s.kind !== 'signature'), ...(GUARDIAN_SLOTS_BY_INSURER[insurer.key] ?? [])]
+}
+
 /** 고객등록 보험사 목록에 슬롯이 등록된 손해보험사가 있는지 — 요청 순서 유지, 중복 제거. */
 export function registrationConsentInsurersFor(
   insurers: readonly string[] | null | undefined

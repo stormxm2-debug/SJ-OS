@@ -5,8 +5,10 @@ import { savePreConsent } from '@renderer/services/commercial/registrationPreCon
 import {
   agreedItemsRange,
   buildRegistrationConsentChecks,
+  GUARDIAN_RELATIONS,
   KB_CONSENT_CHECKS,
   KB_CONSENT_ITEM_COUNT,
+  type GuardianRelation,
   type RegistrationConsentCheck
 } from '@renderer/services/insurance-claim/registrationPreConsent'
 import {
@@ -24,6 +26,7 @@ import {
  *   각 보험사에 없는 번호는 동의서를 채울 때 자동으로 건너뛴다(agreedItemsForInsurer).
  * - 서명 바로 위에 무엇에 서명하는지 한 문장으로 보여주고, 어느 보험사에 적용되는지 배지로 보여준다.
  * - 동의하지 않는 항목이 있으면 고객이 뺄 수 있고, 뺀 번호는 동의서에 체크되지 않는다.
+ * - 만 14세 미만(guardian)이면 본인 대신 법정대리인(부모)의 이름·관계·서명을 받는다.
  * - PC(마우스)·모바일(터치) 모두 같은 서명 패드를 쓴다. 바깥을 눌러도 닫히지 않는다.
  */
 export default function KbPreConsentDialog({
@@ -31,6 +34,7 @@ export default function KbPreConsentDialog({
   customerName,
   insurers,
   insurerName,
+  guardian,
   onClose
 }: {
   registrationId: string
@@ -39,6 +43,8 @@ export default function KbPreConsentDialog({
   insurers?: string[]
   /** 하위 호환 — 한 곳만 지정할 때(생략하면 KB손해보험) */
   insurerName?: string
+  /** 만 14세 미만 고객이면 준다 — 부모 서명 화면이 된다. 아는 값(세대주 이름 등)이 있으면 미리 채운다 */
+  guardian?: { name?: string; relation?: GuardianRelation }
   onClose: (saved: boolean) => void
 }): JSX.Element {
   const inputNames = insurers && insurers.length > 0 ? insurers : insurerName ? [insurerName] : ['KB손해보험']
@@ -50,7 +56,7 @@ export default function KbPreConsentDialog({
   const itemCount = Math.max(...specs.map((s) => s.checkCount)) || KB_CONSENT_ITEM_COUNT
   const totalChecks = specs.reduce((n, s) => n + s.checkCount, 0)
   const totalPages = specs.reduce((n, s) => n + s.pages, 0)
-  const heading = isBatch ? '일괄 보험사 동의서 서명' : `${first.name} 동의서 서명`
+  const heading = guardian ? `${first.name} 동의서 부모님 서명` : isBatch ? '일괄 보험사 동의서 서명' : `${first.name} 동의서 서명`
 
   // 일괄(여러 보험사)이면 번호(1..12)만 보여주고, 한 곳이면 그 보험사의 쪽·순번 번호표를 쓴다.
   const checks: readonly RegistrationConsentCheck[] = isBatch
@@ -63,11 +69,13 @@ export default function KbPreConsentDialog({
   const [agreed, setAgreed] = useState<number[]>(() => agreedItemsRange(itemCount))
   const [choosing, setChoosing] = useState(false)
   const [signature, setSignature] = useState<string | null>(null)
+  const [guardianName, setGuardianName] = useState(guardian?.name ?? '')
+  const [relation, setRelation] = useState<GuardianRelation | undefined>(guardian?.relation)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   // 고치기 시작하면 지난 안내는 지운다.
-  useEffect(() => setError(null), [agreed, signature])
+  useEffect(() => setError(null), [agreed, signature, guardianName, relation])
 
   const toggle = (no: number): void =>
     setAgreed((prev) => (prev.includes(no) ? prev.filter((n) => n !== no) : [...prev, no].sort((a, b) => a - b)))
@@ -75,14 +83,18 @@ export default function KbPreConsentDialog({
   const submit = async (): Promise<void> => {
     if (busy) return
     if (agreed.length === 0) return setError('동의한 항목이 없습니다.')
-    if (!signature) return setError('서명을 해 주세요.')
+    if (guardian && !guardianName.trim()) return setError('부모님 이름을 적어 주세요.')
+    if (guardian && !relation) return setError('자녀와의 관계를 골라 주세요.')
+    if (!signature) return setError(guardian ? '부모님 서명을 해 주세요.' : '서명을 해 주세요.')
     setBusy(true)
     setError(null)
     const res = await savePreConsent({
       registrationId,
       signerName: customerName,
       agreedItems: agreed,
-      signatureDataUrl: signature
+      ...(guardian && relation
+        ? { guardian: { name: guardianName, relation, signatureDataUrl: signature } }
+        : { signatureDataUrl: signature })
     })
     setBusy(false)
     if (res.ok) onClose(true)
@@ -114,7 +126,15 @@ export default function KbPreConsentDialog({
         </div>
 
         <p className="mt-2 rounded-xl bg-[#e0f2fe] px-3 py-2.5 text-[15px] font-semibold leading-6 text-[#075985]">
-          <b>{customerName || '고객'}</b> 본인은 안내받은{' '}
+          {guardian ? (
+            <>
+              <b>{customerName || '자녀'}</b>의 법정대리인 <b>{guardianName.trim() || '부모님'}</b>은(는) 안내받은{' '}
+            </>
+          ) : (
+            <>
+              <b>{customerName || '고객'}</b> 본인은 안내받은{' '}
+            </>
+          )}
           {isBatch ? (
             <>
               손해보험 {specs.length}곳 고객등록 동의서(총 {totalPages}쪽 · 동의함 {totalChecks}곳)를 확인했고,{' '}
@@ -136,9 +156,51 @@ export default function KbPreConsentDialog({
           </p>
         ) : null}
 
+        {guardian ? (
+          <div className="mt-3 rounded-xl border border-[#fcd34d] bg-[#fffbeb] p-3 text-[#0e1e3a]">
+            <p className="text-[13.5px] font-bold text-[#92400e]">
+              만 14세 미만 자녀입니다. 자녀 대신 부모님이 직접 서명해 주세요.
+            </p>
+            <label className="mt-2.5 block text-[12.5px] font-bold text-[#334155]">
+              부모님 이름
+              <input
+                value={guardianName}
+                onChange={(e) => setGuardianName(e.target.value)}
+                maxLength={50}
+                disabled={busy}
+                placeholder="서명하는 분 성함"
+                className="mt-1 w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2.5 text-[16px] font-medium text-[#0e1e3a] placeholder:text-[#64748b] focus:border-[#1b64da] focus:outline-none"
+              />
+            </label>
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="자녀와의 관계">
+              <span className="mr-1 text-[12.5px] font-bold text-[#334155]">자녀와의 관계</span>
+              {GUARDIAN_RELATIONS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  role="radio"
+                  aria-checked={relation === r}
+                  disabled={busy}
+                  onClick={() => setRelation(r)}
+                  className={[
+                    'min-h-11 min-w-14 rounded-lg border px-3 text-[14px] font-bold',
+                    relation === r ? 'border-[#1b64da] bg-[#1b64da] text-white' : 'border-[#cbd5e1] bg-white text-[#334155]'
+                  ].join(' ')}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2.5 text-[12.5px] leading-5 text-[#334155]">
+              서명은 동의서의 법정대리인(친권자) 칸에 들어갑니다. 이 칸에는 “본인은 다른 친권자와 합의 하에 공동으로 친권을
+              행사합니다”라는 확인 문구가 있습니다.
+            </p>
+          </div>
+        ) : null}
+
         <div className="mt-3 rounded-xl border border-[#e2e8f0] p-2.5">
           <div className="mb-1.5 flex items-center gap-1.5 text-[12.5px] font-bold text-[#334155]">
-            <PenLine className="h-3.5 w-3.5" /> 고객 서명 — 마우스·손가락으로 그려 주세요
+            <PenLine className="h-3.5 w-3.5" /> {guardian ? '부모님 서명' : '고객 서명'} — 마우스·손가락으로 그려 주세요
           </div>
           <SignaturePad
             value={signature}

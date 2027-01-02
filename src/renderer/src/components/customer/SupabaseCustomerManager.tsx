@@ -63,6 +63,7 @@ import {
   type CreateRegistrationResult
 } from '@renderer/services/commercial/registrationService'
 import { loadPreConsentStatus } from '@renderer/services/commercial/registrationPreConsentService'
+import { isUnder14, type GuardianRelation } from '@renderer/services/insurance-claim/registrationPreConsent'
 import { useRealtimeSync } from '@renderer/services/commercial/useRealtimeSync'
 import { Send, ShieldCheck, ShieldQuestion } from 'lucide-react'
 import { useNavigation } from '@renderer/navigation/NavigationContext'
@@ -94,6 +95,28 @@ import { PhoneLink } from '../ui/PhoneLink'
  */
 
 const RT_TABLES = ['customers']
+
+/** 부모 서명 창에 미리 채울 값 — 세대주의 자녀로 등록할 때만 세대주를 부모로 본다(창에서 고칠 수 있다). */
+type GuardianHint = { name?: string; relation?: GuardianRelation }
+function guardianHintFrom(head: { name: string; rrn?: string } | undefined, relation: string | undefined): GuardianHint {
+  const info = head && relation === '자녀' ? parseRrn(head.rrn) : null
+  if (!head || !info || info.age < 19) return {}
+  return { name: head.name.trim(), relation: info.gender === '남' ? '부' : '모' }
+}
+
+/** 만 14세 미만 자녀 주민번호를 넣으면 바로 보이는 알림 */
+function GuardianNotice({ requesting, className = '' }: { requesting: boolean; className?: string }): JSX.Element {
+  return (
+    <div role="status" className={`mt-2 rounded-xl border border-[#fcd34d] bg-[#fef3c7] px-3 py-2.5 text-[#92400e] ${className}`}>
+      <p className="text-[14px] font-bold">만 14세 미만 자녀입니다 — 부모님 서명이 필요합니다.</p>
+      <p className="mt-0.5 text-[13px] font-medium">
+        {requesting
+          ? '저장하거나 고객등록을 요청하면 부모님 서명 창이 바로 열립니다. 부모님이 옆에 계실 때 진행해 주세요.'
+          : '아래에서 KB손해보험을 고르면 등록할 때 부모님 서명까지 한 번에 받습니다.'}
+      </p>
+    </div>
+  )
+}
 
 interface FamilyDraft {
   relation: string
@@ -269,15 +292,24 @@ export default function SupabaseCustomerManager(): JSX.Element {
     const missing = regHasKb ? missingKbRegisterInfo(c) : []
     return missing.length ? [`${who}KB손해보험 등록에는 ${missing.join('·')}이(가) 필요합니다. 입력한 뒤 다시 눌러 주세요.`] : []
   }
-  // 방금 만든 요청 중 고객 서명을 받을 차례(가족도 각자 1건). 미성년도 KB손해보험은 본인 서명만으로 받는다.
+  // 방금 만든 요청 중 고객 서명을 받을 차례(가족도 각자 1건). 만 14세 이상 미성년은 KB손해보험만 본인 서명으로 받는다.
   // 슬롯이 등록된 손해보험사(KB·삼성·DB·현대·메리츠·한화·롯데·NH농협·흥국·하나·라이나) 전부를 넘겨
   // 그 요청에 포함된 손해보험사 전체가 서명 1개를 함께 쓴다.
-  const [consentQueue, setConsentQueue] = useState<{ registrationId: string; customerName: string; insurers: string[] }[]>([])
-  const askPreConsent = (registrationId: string | undefined, customerName: string, rrn?: string, insurers = regNames()): boolean => {
+  // 만 14세 미만은 같은 창에서 부모 서명을 받는다.
+  const [consentQueue, setConsentQueue] = useState<
+    { registrationId: string; customerName: string; insurers: string[]; guardian?: GuardianHint }[]
+  >([])
+  const askPreConsent = (
+    registrationId: string | undefined,
+    customerName: string,
+    rrn?: string,
+    insurers = regNames(),
+    guardian: GuardianHint = {}
+  ): boolean => {
     if (!registrationId) return false
     const specs = selfSignInsurers(registrationConsentInsurersFor(insurers), (parseRrn(rrn)?.age ?? 19) < 19)
     if (!specs.length) return false
-    setConsentQueue((q) => [...q, { registrationId, customerName, insurers: specs.map((s) => s.name) }])
+    setConsentQueue((q) => [...q, { registrationId, customerName, insurers: specs.map((s) => s.name), guardian: isUnder14(rrn) ? guardian : undefined }])
     return true
   }
   const [regMsg, setRegMsg] = useState<{ ok: boolean; text: string } | undefined>()
@@ -440,7 +472,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
     const rest = names.length - open.insurers.length
     setRegMsg({
       ok: false,
-      text: `${text}${signing ? ' 아직 고객 서명 전이라 서명 창을 열었습니다.' : ''}${rest > 0 ? ` 나머지 ${rest}곳은 [고객등록 요청]을 다시 눌러 주세요.` : ''}`
+      text: `${text}${signing ? ' 아직 서명 전이라 서명 창을 열었습니다.' : ''}${rest > 0 ? ` 나머지 ${rest}곳은 [고객등록 요청]을 다시 눌러 주세요.` : ''}`
     })
   }
 
@@ -715,7 +747,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
       // 기존 세대에 가족으로 추가할 때도, 체크한 보험사가 있으면 그 가족을 총무에게 등록 요청
       if (regPick.length > 0 && res.customer) {
         const rr = await createRegistration(res.customer.id, regNames())
-        if (rr.ok) askPreConsent(rr.id, res.customer.name, form.rrn)
+        if (rr.ok) askPreConsent(rr.id, res.customer.name, form.rrn, regNames(), guardianHintFrom(head, form.relation))
         setRegMsg(rr.ok ? { ok: true, text: `${regPick.length}개 보험사 고객등록을 총무에게 요청했습니다.` } : { ok: false, text: rr.error ?? '보험사 등록 요청에 실패했습니다.' })
         setRegPick([]); setRegOther('')
       }
@@ -733,7 +765,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
       const headId = headRes.customer.id
       await updateCustomer(headId, { householdId: headId })
       // 가족 생성 (주소 미입력 시 세대주 주소 상속). 각 가족의 id를 모아 등록 요청에 함께 쓴다.
-      const targets = [{ id: headId, name: form.name, rrn: form.rrn }]
+      const targets: { id: string; name: string; rrn: string; relation?: string }[] = [{ id: headId, name: form.name, rrn: form.rrn }]
       for (const fam of form.family) {
         const famRes = await createCustomer({
           name: fam.name,
@@ -748,7 +780,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
           relation: fam.relation,
           attachments: []
         }, assignOwner)
-        if (famRes.ok && famRes.customer) targets.push({ id: famRes.customer.id, name: fam.name, rrn: fam.rrn })
+        if (famRes.ok && famRes.customer) targets.push({ id: famRes.customer.id, name: fam.name, rrn: fam.rrn, relation: fam.relation })
       }
       // 체크한 보험사가 있으면 세대주 + 가족 전원을 총무에게 등록 요청 (가족도 '고객등록 현황'에 뜨게)
       if (regPick.length > 0) {
@@ -757,7 +789,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
           const rr = await createRegistration(t.id, regNames())
           if (rr.ok) {
             ok += 1
-            askPreConsent(rr.id, t.name, t.rrn)
+            askPreConsent(rr.id, t.name, t.rrn, regNames(), guardianHintFrom(form, t.relation))
           }
         }
         setRegMsg(
@@ -786,6 +818,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
           registrationId={consentQueue[0].registrationId}
           customerName={consentQueue[0].customerName}
           insurers={consentQueue[0].insurers}
+          guardian={consentQueue[0].guardian}
           onClose={() => setConsentQueue((q) => q.slice(1))}
         />
       ) : null}
@@ -917,6 +950,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                   <span className="text-[13px] text-[#475569]">13자리 입력 시 나이·성별 자동 계산</span>
                 ) : null}
               </div>
+              {isUnder14(form.rrn) ? <GuardianNotice requesting={regHasKb} /> : null}
               {existingCustomer ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-[#fef3c7] px-3 py-2.5 text-[#92400e]">
                   <p className="min-w-0 flex-1 basis-[220px] text-[14px] font-semibold">
@@ -1348,6 +1382,7 @@ export default function SupabaseCustomerManager(): JSX.Element {
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
+                      {isUnder14(fam.rrn) ? <GuardianNotice requesting={regHasKb} className="sm:col-span-4" /> : null}
                       {findCustomerByRrn(customers, fam.rrn) ? (
                         <p className="rounded-lg bg-[#fef3c7] px-2.5 py-1.5 text-[13px] font-semibold text-[#92400e] sm:col-span-4">
                           ⚠ 이미 있는 고객입니다. 여기서 빼고, 고객 목록에서 그분을 열어 재등록해 주세요.

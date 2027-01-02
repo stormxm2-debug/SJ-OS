@@ -42,6 +42,7 @@ import {
   buildRegistrationConsentValuesForSlots
 } from '@renderer/services/insurance-claim/registrationConsentForm'
 import {
+  consentSlotsForCustomer,
   REGISTRATION_CONSENT_KB_TARGET,
   registrationConsentInsurersFor,
   type RegistrationConsentInsurer
@@ -50,6 +51,8 @@ import {
   agreedItemsForInsurer,
   isAllAgreedForInsurer,
   isSignedToday,
+  isUnder14,
+  missingSignatureReason,
   signedDayLabel,
   type PreConsent
 } from '@renderer/services/insurance-claim/registrationPreConsent'
@@ -109,6 +112,9 @@ export default function KbRegistrationConsentPanel({
   allowPostFaxRegister?: boolean
 }): JSX.Element | null {
   const { id: registrationId, customerId, customerName } = reg
+  const rrn = reg.customer?.rrn
+  // 만 14세 미만은 본인 칸을 비우고 법정대리인 칸에 부모 서명을 넣는다.
+  const under14 = isUnder14(rrn)
   const insurers = registrationConsentInsurersFor(reg.insurers)
   const [pickedKey, setPickedKey] = useState('')
   const current = insurers.find((i) => i.key === pickedKey) ?? insurers[0]
@@ -146,9 +152,10 @@ export default function KbRegistrationConsentPanel({
   const reloadPreConsent = useCallback(async (): Promise<void> => {
     if (!insurerCount) return
     const res = await loadPreConsent(registrationId, customerName)
-    setPreConsent(res.check?.ok ? res.check.consent : null)
-    setPreConsentNotice(res.check && !res.check.ok ? `받아 둔 서명을 쓸 수 없습니다 — ${res.check.reason}` : null)
-  }, [registrationId, customerName, insurerCount])
+    const reason = !res.check ? null : res.check.ok ? missingSignatureReason(res.check.consent, rrn) : res.check.reason
+    setPreConsent(res.check?.ok && !reason ? res.check.consent : null)
+    setPreConsentNotice(reason ? `받아 둔 서명을 쓸 수 없습니다 — ${reason}` : null)
+  }, [registrationId, customerName, insurerCount, rrn])
   useEffect(() => void reloadPreConsent(), [reloadPreConsent, reg])
 
   // 이 고객·보험사의 최근 동의서 팩스 제출을 찾아 발송 상태(결과불명 잠금 포함)를 보여 준다.
@@ -208,7 +215,10 @@ export default function KbRegistrationConsentPanel({
   const coversCurrent = preConsent ? isAllAgreedForInsurer(preConsent.agreedItems, checkCount) : false
   // 이 화면에서 새로 그린 서명이 있으면 저장된 서명보다 우선한다(모든 보험사 탭 공용).
   const usingPreConsent = Boolean(preConsent) && !signatureDataUrl
-  const effectiveSignature = usingPreConsent ? preConsent!.signatureDataUrl : signatureDataUrl
+  const savedSignature = (under14 ? preConsent?.guardian?.signatureDataUrl : preConsent?.signatureDataUrl) ?? null
+  const fillSlots = consentSlotsForCustomer(current, under14)
+  const canSign = fillSlots.some((s) => s.kind === 'signature')
+  const effectiveSignature = !canSign ? null : usingPreConsent ? savedSignature : signatureDataUrl
   // 워커가 남긴 팩스 실패 메모 — 팩스 접수 전이면 화면에 '아직 안 나감 / 확인 필요' 상태와 재시도 안내를 띄운다.
   const faxFailureNote =
     reg.status === 'requested' && !reg.consentFaxedAt ? parseRegistrationFaxFailureNote(reg.note) : null
@@ -299,13 +309,14 @@ export default function KbRegistrationConsentPanel({
       const original = await pdfFile.arrayBuffer()
       const bytes = await buildRegistrationConsentPdf(original, {
         date: consentDate,
-        slots: current.slots,
+        slots: fillSlots,
+        guardianName: under14 ? preConsent?.guardian?.name : undefined,
         ...(usingPreConsent
           ? {
               // 일괄 서명 1건이 탭을 바꿔도 그대로 — 그 보험사 개수에 맞춰 매핑한 항목만 V체크
               agreedItems: mappedAgreed,
               signerName: preConsent!.signerName,
-              signatureDataUrl: preConsent!.signatureDataUrl
+              signatureDataUrl: savedSignature
             }
           : { consentChecks, signatureDataUrl })
       })
@@ -561,12 +572,14 @@ export default function KbRegistrationConsentPanel({
         {preConsent ? (
           <div className="mt-2 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-2.5 rounded-lg border border-[#a7f3d0] bg-[#d1fae5] p-2 text-[12px] text-[#065f46]">
             <img
-              src={preConsent.signatureDataUrl}
+              src={savedSignature ?? ''}
               alt="고객 일괄 서명"
               className="h-12 max-w-[140px] rounded-lg border border-[#e2e8f0] bg-white object-contain p-1"
             />
             <div className="w-full min-w-0 flex-1">
-              <div className="break-words font-extrabold">고객 일괄 서명을 받아 두었습니다 — {preConsent.signerName}</div>
+              <div className="break-words font-extrabold">{under14 ? '부모 서명' : '고객 일괄 서명'}을 받아 두었습니다 — {preConsent.signerName}
+                {preConsent.guardian && under14 ? ` (${preConsent.guardian.relation} ${preConsent.guardian.name})` : ''}
+              </div>
               <div className="break-words">
                 {new Date(preConsent.signedAt).toLocaleString('ko-KR')} · 동의함 {savedAgreedCount}/{maxCheckCount}번 항목 ·
                 팩스 접수 후 저장된 서명은 지워집니다
@@ -729,7 +742,17 @@ export default function KbRegistrationConsentPanel({
       </div>
 
       <div className="mt-2.5">
-        {usingPreConsent && !padOpen ? (
+        {under14 && !usingPreConsent ? (
+          <p className="rounded-lg bg-[#fef3c7] px-2.5 py-2 text-[12.5px] font-semibold text-[#92400e]">
+            만 14세 미만 자녀입니다. 위의 [부모 서명 받기]로 부모님 서명을 받으면 법정대리인 칸에 들어갑니다.
+          </p>
+        ) : under14 ? (
+          <span className="text-[12px] font-bold text-[#334155]">
+            {canSign
+              ? '저장된 부모 서명을 법정대리인 칸에 쓰는 중'
+              : `${insurerLabel} 동의서는 법정대리인 칸 위치가 아직 확인되지 않아 서명을 비워 둡니다. 저장한 PDF에 부모님 서명을 직접 받아 주세요.`}
+          </span>
+        ) : usingPreConsent && !padOpen ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[12px] font-bold text-[#334155]">서명(인) — 저장된 일괄 서명을 모든 보험사 탭에 쓰는 중</span>
             <button

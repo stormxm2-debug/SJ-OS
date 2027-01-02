@@ -10,15 +10,15 @@ import {
   humanRegistrationMemo,
   withPreviousMemo
 } from '../../../src/shared/insurance/registrationFaxNote'
-import { isSignedToday, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
+import { consentSlotsForCustomer } from '../../../src/renderer/src/services/insurance-claim/registrationConsentDefaults'
+import { isSignedToday, isUnder14, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import { describeConfig, loadConfig, loadDotEnvFile, type WorkerConfig } from './config'
 import { describeInsurer, enabledInsurers, InsurersConfigInvalidError, type InsurerRuntimeConfig } from './insurerConfig'
-import { checkConsentLayout, describeSignArea, signAreaImage } from './consentLayout'
+import { checkChildConsentLayout } from './consentLayout'
 import { createLogger, maskName, maskSensitive, type Logger } from './logger'
 import {
   connectSjClient,
   consentHoldReason,
-  isUnder14,
   isOnHold,
   type KbRegistration,
   type MarkResult,
@@ -452,29 +452,33 @@ async function processRegistration(
             if (!isSignedToday(consent.signedAt)) {
               throw new Error('처리하는 동안 날짜가 바뀌었습니다. SJ 앱에서 [서명 지우고 다시 받기]로 다시 서명받은 뒤 워커를 다시 켜 주세요.')
             }
-            if (isUnder14(reg.customer?.rrn)) {
-              const diff = await checkConsentLayout({ rawPath: rawPdfPath, outDir: cfg.outDir, insurerName: insurer.name, slots })
+            const under14 = isUnder14(reg.customer?.rrn)
+            const fillSlots = consentSlotsForCustomer({ key: insurer.key, slots }, under14)
+            const signature = under14 ? consent.guardian?.signatureDataUrl : consent.signatureDataUrl
+            if (!signature || !fillSlots.some((s) => s.kind === 'signature')) {
+              throw new Error(under14 ? '만 14세 미만 고객의 부모 서명을 넣을 수 없어 멈췄습니다. 팩스는 보내지 않았습니다.' : '고객 서명이 없어 동의서를 채울 수 없습니다.')
+            }
+            if (under14) {
+              const diff = await checkChildConsentLayout({ rawPath: rawPdfPath, outDir: cfg.outDir, insurerName: insurer.name, slots })
               if (diff.length) {
                 const shown = maskSensitive(diff.join(' / ').split(reg.customerName || '\u0000').join('[고객]'))
-                const signPage = slots.find((s) => s.kind === 'signature')?.page ?? 0
-                const area = await describeSignArea(rawPdfPath, signPage).catch((e) => `위치를 읽지 못함 ${e instanceof Error ? e.message.slice(0, 120) : ''}`)
-                const form = await signAreaImage(rawPdfPath, signPage).catch((e) => `그림을 읽지 못함 ${e instanceof Error ? e.message.slice(0, 120) : ''}`)
-                throw Object.assign(new Error(`만 14세 미만 동의서의 칸 배치가 어른 것과 달라 서명을 찍지 않았습니다. 팩스는 보내지 않았습니다 — ${shown.slice(0, 200)}`), {
-                  screenReport: `[동의서 배치] ${shown.slice(0, 1500)}\n${area.split(reg.customerName || '\u0000').join('[고객]')}\n# 양식 그림\n${form}`
+                throw Object.assign(new Error(`만 14세 미만 동의서의 칸 배치가 알던 것과 달라 서명을 찍지 않았습니다. 팩스는 보내지 않았습니다 — ${shown.slice(0, 200)}`), {
+                  screenReport: `[동의서 배치] ${shown.slice(0, 6000)}`
                 })
               }
-              logger.info(`[${insurer.name}] 만 14세 미만 동의서 — 칸 배치가 어른 동의서와 같은 것을 확인했습니다.`)
+              logger.info(`[${insurer.name}] 만 14세 미만 동의서 — 법정대리인 칸에 부모 서명을 넣습니다.`)
             }
             // 최종 제출 전에 보험사 슬롯을 채운 동의서 PDF 를 먼저 만들어 검증한다.
             const outName = `${consentPrefix}${timestampForFile()}${cfg.dryRun ? '_DRYRUN' : ''}.pdf`
             stampedPath = join(cfg.outDir, outName)
             const stamp = await stampConsentPdfFile(rawPdfPath, stampedPath, {
-              slots,
+              slots: fillSlots,
               // 고객이 서명한 날짜·동의한 항목·본인 서명만 넣는다.
               date: new Date(consent.signedAt),
               agreedItems: consent.agreedItems,
               signerName: consent.signerName,
-              signaturePng: new Uint8Array(Buffer.from(consent.signatureDataUrl.split(',')[1], 'base64')),
+              signaturePng: new Uint8Array(Buffer.from(signature.split(',')[1], 'base64')),
+              extraValues: under14 && consent.guardian ? { guardianName: consent.guardian.name } : null,
               customer: {
                 name: reg.customerName || reg.customer?.name,
                 rrn: reg.customer?.rrn,

@@ -19,7 +19,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, writeFile, readFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, symlink, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,7 +35,8 @@ const bundled = await build({
       export * from './workers/kb-automation/src/kbFlow.ts'
       export * from './workers/kb-automation/src/kbRunner.ts'
       export * from './workers/kb-automation/src/logger.ts'
-      export { createSjClient, isUnder14 } from './workers/kb-automation/src/sjClient.ts'
+      export { createSjClient } from './workers/kb-automation/src/sjClient.ts'
+      export { isUnder14 } from './src/renderer/src/services/insurance-claim/registrationPreConsent.ts'
       export { parseCliArgs, processRegistration, runOnce, handleAutoRegisterRow } from './workers/kb-automation/src/index.ts'
       export { REGISTRATION_CONSENT_SLOTS } from './src/renderer/src/services/insurance-claim/registrationConsentDefaults.ts'
     `,
@@ -77,6 +78,8 @@ const bundled = await build({
   ]
 })
 const bundleDir = await mkdtemp(join(tmpdir(), 'sj-kb-autoreg-'))
+// 아이 동의서 확인은 pdfjs-dist 를 실행할 때 불러온다
+await symlink(resolve(import.meta.dirname, '../node_modules'), join(bundleDir, 'node_modules'), 'junction')
 const bundleFile = join(bundleDir, 'mod.mjs')
 await writeFile(bundleFile, bundled.outputFiles[0].text, 'utf8')
 const mod = await import(bundleFile)
@@ -1680,4 +1683,50 @@ test('만 14세가 되는 날부터는 어른과 같게 본다', () => {
   assert.equal(mod.isUnder14('130103-4234567', at), true)
   assert.equal(mod.isUnder14('900101-1234567', at), false)
   assert.equal(mod.isUnder14('', at), false)
+})
+
+test('만 14세 미만 — 부모 서명을 법정대리인 칸에 넣어 팩스를 보내고, 양식이 다르면 보내지 않는다', async () => {
+  const fontkit = (await import('@pdf-lib/fontkit')).default
+  const { readFile } = await import('node:fs/promises')
+  const fontBytes = await readFile(resolve(root, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf'))
+  const consentPdf = async (path, name, child) => {
+    const doc = await PDFDocument.create()
+    doc.registerFontkit(fontkit)
+    const font = await doc.embedFont(fontBytes, { subset: true })
+    for (let i = 0; i < 3; i += 1) doc.addPage([595, 842])
+    const put = (x, y, text) => doc.getPage(2).drawText(text, { x: x * 595, y: (1 - y) * 842, size: 9, font })
+    put(0.192, 0.742, name)
+    put(0.31, 0.66, '서명(인)')
+    if (child) put(0.308, 0.738, '법정대리인란에 서명')
+    await writeFile(path, await doc.save())
+  }
+  const run = async ({ childForm = true, guardian = true } = {}) => {
+    const w = await freshWorkDir('kb-child-')
+    const chrome = installFakeKbChrome()
+    await consentPdf(join(w.downloadDir, 'kb-consent-raw-test.pdf'), '김아이', childForm)
+    await consentPdf(join(w.outDir, 'KB손해보험고객등록동의서_홍길동_20270102_140000.pdf'), '홍길동', false)
+    const consent = {
+      ...freshConsent(),
+      signatureDataUrl: '',
+      ...(guardian ? { guardian: { name: '김부모', relation: '모', signatureDataUrl: `data:image/png;base64,${SIG_PNG_B64}` } } : {})
+    }
+    const year = String(new Date().getFullYear() - 5).slice(2)
+    const reg = baseReg({ customer: { ...KB_TEST_CUSTOMER, rrn: `${year}0101-3000000` } })
+    const { sj, calls } = createFakeSj({ regs: () => [reg], lookup: () => ({ status: 'ok', consent }), faxResult: { ok: true, submissionId: 's', fax: '0505-136-4943', target: 'x' } })
+    sj.saveScreenReport = async () => undefined
+    await runOnce(
+      makeCtx({ cfg: kbWorkerCfg({ downloadDir: w.downloadDir, outDir: w.outDir, logDir: w.logDir, autoRegisterAfterFax: false }), sj, targets: makeTargets() }),
+      new Set()
+    )
+    return { calls, launches: chrome.launches.length }
+  }
+  const ok = await run()
+  assert.equal(ok.calls.sendConsentFaxSolapi.length, 1, JSON.stringify(ok.calls.markRegistrationNote))
+  const sent = await PDFDocument.load(ok.calls.sendConsentFaxSolapi[0].pdfBytes)
+  assert.equal(sent.getPageCount(), 3)
+  for (const bad of [{ childForm: false }, { guardian: false }]) {
+    const r = await run(bad)
+    assert.equal(r.calls.sendConsentFaxSolapi.length, 0, JSON.stringify(bad))
+    assert.match(JSON.stringify(r.calls.markRegistrationNote), /팩스는 보내지 않았습니다/)
+  }
 })
