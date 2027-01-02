@@ -176,6 +176,19 @@ export function consentHoldReason(
   return `${lookup.reason} 서명을 확인할 때까지 보류합니다.`
 }
 
+/** 만 14세 미만인지(한국 날짜) — 주민번호를 알 수 없으면 false. */
+export function isUnder14(rrn: string | undefined, now: Date = new Date()): boolean {
+  const m = /^(\d{2})(\d{2})(\d{2})([1-8])\d{6}$/.exec(String(rrn ?? '').replace(/\D/g, ''))
+  if (!m) return false
+  const birth = Number(`${/[3478]/.test(m[4]) ? 20 : 19}${m[1]}${m[2]}${m[3]}`)
+  const today = Number(new Date(now.getTime() + 9 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, ''))
+  return today - birth < 140_000
+}
+
+/** KB 가 동의서 [출력]에서 막는다(2027-01-02 확인: "만 14세 미만 아동은 법정대리인이 반드시 서명해야 합니다"). */
+export const KB_GUARDIAN_MEMO =
+  '[KB자동화] 만 14세 미만 고객 — KB 동의서에 법정대리인(부모) 서명이 꼭 있어야 해서 진행하지 않았습니다. 팩스는 보내지 않았습니다. 총무가 직접 등록해 주세요.'
+
 /** customer_registrations 원문 행 → 워커 모델 */
 export function mapKbRegistrationRow(r: Record<string, any>): KbRegistration {
   const cust = (r.customer ?? null) as Record<string, any> | null

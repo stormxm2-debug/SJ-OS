@@ -1072,6 +1072,10 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           lastMessage = message.text
           said = hideName(message.text) || '안내창이 떴지만 문구를 읽지 못했습니다'
           logger.warn(`${insurerName} 안내 — ${hideName(message.text) || '(문구를 읽지 못했습니다)'}`)
+          if (/법정\s*대리인/.test(message.text)) {
+            await autoSave?.finish()
+            throw new Error(`${insurerName} 안내: ${said} 본인 서명만으로는 진행할 수 없어 멈췄습니다. 팩스는 보내지 않았습니다.`)
+          }
           // 고객 칸이 없는 화면(보장분석)은 다시 누르지 않는다.
           if (!dlStep.fields) continue
           if (!/주민\s*(등록)?\s*번호|고객\s*명|성\s*명|이름/.test(message.text)) continue

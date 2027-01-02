@@ -17,6 +17,8 @@ import { createLogger, maskName, maskSensitive, type Logger } from './logger'
 import {
   connectSjClient,
   consentHoldReason,
+  isUnder14,
+  KB_GUARDIAN_MEMO,
   type KbRegistration,
   type MarkResult,
   type PreConsentLookup,
@@ -1120,6 +1122,15 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
           logger.info(`${insurer.name} · ${maskName(reg.customerName)} · 등록ID ${reg.id} — ${masked}`)
         }
         held.set(ck, masked)
+        continue
+      }
+      // 본인 서명만으로는 KB 가 막는 건 — 로그인하지 않고 이유만 남겨 뒤 고객이 기다리지 않게 한다.
+      if (insurer.key === 'kb손해' && lookup.status === 'ok' && isUnder14(reg.customer?.rrn, nowFn())) {
+        seen.add(ck)
+        logger.warn(`${KB_GUARDIAN_MEMO} (등록ID ${reg.id})`)
+        if (!cfg.dryRun && !lookup.note?.includes(KB_GUARDIAN_MEMO)) {
+          await sj.markRegistrationNote(reg.id, withPreviousMemo(KB_GUARDIAN_MEMO, humanRegistrationMemo(lookup.note))).catch(() => undefined)
+        }
         continue
       }
       if (!(await ctx.lease.begin())) return hadError ? 1 : 0

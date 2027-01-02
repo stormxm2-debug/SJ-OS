@@ -253,6 +253,9 @@ test('동의서 창 — 아예 안 뜨면 처음부터 다시 하고, 보험사 
   assert.notEqual(asked.name, 'PortalNotOpenedError')
   assert.match(asked.message, /물어 멈췄습니다 — "\[가림\] 입력되었습니다\. 재입력 하시겠습니까\?" \[예\]\/\[아니오\]/)
 
+  const child = await run({ code: 'none', message: '만 14세 미만 아동은 법정대리인이 반드시 서명해야 합니다.' })
+  assert.match(child.message, /본인 서명만으로는 진행할 수 없어 멈췄습니다/)
+
   const stuck = await run({ code: 'no-dialog' })
   assert.match(stuck.message, /저장되지 않았습니다 — 이유-no-dialog\. 저장 폴더/)
 })
