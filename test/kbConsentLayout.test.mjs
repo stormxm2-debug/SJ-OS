@@ -14,7 +14,7 @@ await build({
   entryPoints: [join(root, 'workers/kb-automation/src/consentLayout.ts')],
   outfile: join(work, 'consentLayout.mjs'), bundle: true, format: 'esm', platform: 'node', logLevel: 'silent'
 })
-const { checkConsentLayout } = await import(join(work, 'consentLayout.mjs'))
+const { checkConsentLayout, describeSignArea } = await import(join(work, 'consentLayout.mjs'))
 const fontBytes = await readFile(join(root, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf'))
 
 const slots = [
@@ -58,4 +58,20 @@ test('칸 배치가 같으면 통과하고, 서명 칸이 다르거나 못 읽�
   assert.match((await check(await pdf(form('김아이'), 3))).join(), /쪽수 2→3/)
   assert.match((await check(await pdf([]))).join(), /서명 칸 글자를 읽지 못함/, '그림으로만 된 PDF')
   assert.match((await check(Buffer.from('깨진 파일'))).join(), /읽지 못함/)
+})
+
+test('서명 칸 위치 기록에는 이름·번호가 없고 글자와 선 위치만 있다', async () => {
+  const doc = await PDFDocument.create()
+  doc.registerFontkit(fontkit)
+  const font = await doc.embedFont(fontBytes, { subset: true })
+  const page = doc.addPage([595, 842])
+  page.drawText('법정대리인 성명', { x: 59.5, y: 168.4, size: 9, font })
+  page.drawText('홍길동 010-1234-5678', { x: 297.5, y: 168.4, size: 9, font })
+  page.drawRectangle({ x: 178.5, y: 126.3, width: 238, height: 84.2, borderWidth: 1 })
+  const rawPath = join(work, 'area.pdf')
+  await writeFile(rawPath, await doc.save())
+  const text = await describeSignArea(rawPath, 0)
+  assert.match(text, /0\.100,0\.800~[\d.]+ 법정대리인성명/)
+  assert.doesNotMatch(text, /홍|길동|1234|5678/)
+  assert.match(text, /0\.(300|299),0\.(750|749),0\.(700|701),0\.(850|851)/)
 })

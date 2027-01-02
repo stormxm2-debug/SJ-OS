@@ -13,7 +13,7 @@ import {
 import { isSignedToday, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import { describeConfig, loadConfig, loadDotEnvFile, type WorkerConfig } from './config'
 import { describeInsurer, enabledInsurers, InsurersConfigInvalidError, type InsurerRuntimeConfig } from './insurerConfig'
-import { checkConsentLayout } from './consentLayout'
+import { checkConsentLayout, describeSignArea } from './consentLayout'
 import { createLogger, maskName, maskSensitive, type Logger } from './logger'
 import {
   connectSjClient,
@@ -456,8 +456,10 @@ async function processRegistration(
               const diff = await checkConsentLayout({ rawPath: rawPdfPath, outDir: cfg.outDir, insurerName: insurer.name, slots })
               if (diff.length) {
                 const shown = maskSensitive(diff.join(' / ').split(reg.customerName || '\u0000').join('[고객]'))
+                const signPage = slots.find((s) => s.kind === 'signature')?.page ?? 0
+                const area = await describeSignArea(rawPdfPath, signPage).catch((e) => `위치를 읽지 못함 ${e instanceof Error ? e.message.slice(0, 120) : ''}`)
                 throw Object.assign(new Error(`만 14세 미만 동의서의 칸 배치가 어른 것과 달라 서명을 찍지 않았습니다. 팩스는 보내지 않았습니다 — ${shown.slice(0, 200)}`), {
-                  screenReport: `[동의서 배치] ${shown.slice(0, 6000)}`
+                  screenReport: `[동의서 배치] ${shown.slice(0, 1500)}\n${area.split(reg.customerName || '\u0000').join('[고객]')}`
                 })
               }
               logger.info(`[${insurer.name}] 만 14세 미만 동의서 — 칸 배치가 어른 동의서와 같은 것을 확인했습니다.`)
