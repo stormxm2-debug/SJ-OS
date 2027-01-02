@@ -500,67 +500,50 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[860px] space-y-5">
+    <div className="w-full space-y-4">
       <InsuranceHubBar current="claim-assistant" />
-      {/* ── 히어로 (압축) ──────────────────────────────────────── */}
-      <div className="overflow-hidden rounded-[22px] bg-[#2272eb]">
-        <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 py-4 sm:px-6">
-          <div className="pointer-events-none absolute -right-10 -top-16 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/15 px-2.5 py-1 text-[11px] font-bold tracking-wide text-white">
-            <Gem className="h-3 w-3" /> 보상전문가 AI · Claude
-          </span>
-          <h1 className="text-xl font-extrabold text-white sm:text-2xl">보험금 청구비서</h1>
-          {result && phase === 'result' ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white">
-              <BadgeCheck className="h-3 w-3" /> 분석 완료
-            </span>
-          ) : null}
-          <p className="w-full max-w-2xl text-[12.5px] leading-5 text-white/90">
-            병원 서류와 보장분석표(또는 증권)를 같이 올리면, 어느 회사에 무엇을 청구할지 알려 주고 그 회사에 낼 서류만 파일로 묶어 드립니다.
-          </p>
+      {/* ── 제목 + 단계 칩 한 줄 (2027-01 새 디자인 — ③ 보험금 청구와 같은 머리 카드) ── */}
+      <div className="flex flex-wrap items-center gap-3 rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-3.5 text-[#0e1e3a] sm:px-5">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e8f3ff]">
+          <Sparkles className="h-5 w-5 text-[#2272eb]" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-[19px] font-extrabold leading-tight text-[#0e1e3a]">보험금 청구비서</h1>
+            {result && phase === 'result' ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#d1fae5] px-2 py-0.5 text-[11.5px] font-bold text-[#065f46]">
+                <BadgeCheck className="h-3 w-3" /> 분석 완료
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 text-[12.5px] text-[#64748b]">병원 서류 + 보장분석표를 올리면 어느 회사에 얼마 청구할지 알려 드립니다</p>
         </div>
-      </div>
-
-      {/* ── 3단계 한눈에 안내 카드 ─────────────────────────────── */}
-      <div className="rounded-[22px] border border-[#e2e8f0] bg-white px-4 py-3.5 text-[#0e1e3a]" data-testid="claim-assistant-steps">
-        <ol className="flex items-stretch" aria-label="청구비서 3단계">
+        <ol className="flex w-full flex-wrap gap-1.5 lg:w-auto" aria-label="청구비서 3단계" data-testid="claim-assistant-steps">
           {[
-            { n: 1, label: '서류 올리기', sub: '병원 서류 + 보장분석표' },
-            { n: 2, label: 'AI 계산', sub: '한 번 누르면 끝' },
-            { n: 3, label: '회사별 서류 파일', sub: '필요한 서류만 묶기' }
-          ].map((s, i) => {
-            const done = stepNow > s.n
-            const active = stepNow === s.n
+            { n: 1, label: '서류 올리기' },
+            { n: 2, label: 'AI 계산' },
+            { n: 3, label: '결과·서류' }
+          ].map((st) => {
+            const done = stepNow > st.n
+            const active = stepNow === st.n
             return (
-              <li key={s.n} className={['flex min-w-0 items-center gap-2', i < 2 ? 'flex-1' : 'flex-[1.15]'].join(' ')} aria-current={active ? 'step' : undefined}>
-                <div className="flex min-w-0 items-center gap-2">
-                  <span
-                    className={[
-                      'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[15px] font-black',
-                      done
-                        ? 'bg-[#d1fae5] text-[#065f46]'
-                        : active
-                          ? 'bg-[#2272eb] text-white shadow-[0_2px_8px_rgba(34,114,235,0.35)]'
-                          : 'bg-[#f1f5f9] text-[#64748b]'
-                    ].join(' ')}
-                  >
-                    {done ? <Check className="h-4 w-4" strokeWidth={3} /> : s.n}
-                  </span>
-                  <div className="min-w-0">
-                    <div
-                      className={[
-                        'truncate text-[13px] font-extrabold sm:text-[15px]',
-                        done ? 'text-[#065f46]' : active ? 'text-[#1b64da]' : 'text-[#64748b]'
-                      ].join(' ')}
-                    >
-                      {s.n}. {s.label}
-                    </div>
-                    <div className="hidden truncate text-[11px] text-[#64748b] sm:block">{s.sub}</div>
-                  </div>
-                </div>
-                {i < 2 ? (
-                  <div className={['mx-1 hidden h-0.5 min-w-[14px] flex-1 rounded-full sm:block', done ? 'bg-[#6ee7b7]' : 'bg-[#e2e8f0]'].join(' ')} />
-                ) : null}
+              <li
+                key={st.n}
+                aria-current={active ? 'step' : undefined}
+                className={[
+                  'inline-flex min-h-[34px] items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12.5px] font-extrabold sm:min-h-[36px] sm:gap-1.5 sm:px-3 sm:text-[13px]',
+                  active ? 'bg-[#2272eb] text-white' : done ? 'bg-[#d1fae5] text-[#065f46]' : 'bg-[#f1f5f9] text-[#475569]'
+                ].join(' ')}
+              >
+                <span
+                  className={[
+                    'flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-black',
+                    active ? 'bg-white text-[#2272eb]' : done ? 'bg-[#059669] text-white' : 'bg-white text-[#64748b]'
+                  ].join(' ')}
+                >
+                  {done ? <Check className="h-3 w-3" strokeWidth={3} /> : st.n}
+                </span>
+                {st.label}
               </li>
             )
           })}
@@ -688,7 +671,8 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
             </div>
           ) : null}
 
-          <div className="rounded-[22px] border border-[#e2e8f0] bg-white text-[#0e1e3a] p-4 sm:p-5" data-testid="claim-assistant-upload">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] sm:p-5" data-testid="claim-assistant-upload">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <UploadCloud className="h-4 w-4 text-[#1b64da]" />
@@ -889,7 +873,9 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
 
           </div>
 
-          {/* 접이식 보조 블록 — 첫 화면 시선 분산 없이, 열면 기존 기능 그대로 동작한다 */}
+          {/* 오른쪽 칸 — 무엇을 올릴지 체크 + 접이식 보조 블록(열면 기존 기능 그대로) */}
+          <div className="min-w-0 space-y-3 lg:sticky lg:top-4">
+            <UploadChecklist hospitalCount={files.length - coverageCount} coverageCount={coverageCount} />
           <div className="space-y-2" data-testid="claim-assistant-upload-more">
             {/* 약관 보관함 · 지난 분석 이력 */}
             <details className="group rounded-2xl border border-[#e2e8f0] bg-white" data-testid="assistant-advanced-details">
@@ -1020,6 +1006,8 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
                 <FaxUsageCard />
               </div>
             </details>
+          </div>
+          </div>
           </div>
         </>
       ) : null}
@@ -1680,6 +1668,48 @@ export default function InsuranceClaimAssistantPage(): JSX.Element {
  * 파일 목록 — 한 줄에 하나. 오른쪽 두 버튼으로 병원 서류인지 보장분석·증권(가입 내역)인지 고른다.
  * 병원 서류는 보험사에 내는 것, 보장분석·증권은 어느 회사에 청구할지 알아내는 데만 쓰고 보험사에는 보내지 않는다.
  */
+/** 업로드 화면 오른쪽 '무엇을 올리나요' 체크 칸 — 올린 파일 수에 따라 체크가 켜진다. */
+function UploadChecklist({ hospitalCount, coverageCount }: { hospitalCount: number; coverageCount: number }): JSX.Element {
+  const rows = [
+    { done: hospitalCount > 0, title: '병원 서류', desc: '진단서 · 입퇴원/수술확인서 · 진료비영수증', count: hospitalCount, must: true },
+    { done: coverageCount > 0, title: '보장분석표 · 증권', desc: '있어야 어느 회사에 청구할지 알 수 있어요', count: coverageCount, must: false }
+  ]
+  return (
+    <div className="hidden rounded-[22px] border border-[#e2e8f0] bg-white p-4 text-[#0e1e3a] lg:block" data-testid="claim-assistant-checklist">
+      <h2 className="text-[15px] font-extrabold text-[#0e1e3a]">무엇을 올리나요</h2>
+      <ul className="mt-2.5 space-y-2">
+        {rows.map((r) => (
+          <li key={r.title} className="flex items-start gap-2.5 rounded-xl bg-[#f8fafc] px-3 py-2.5">
+            <span
+              className={[
+                'mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full',
+                r.done ? 'bg-[#059669] text-white' : 'border-2 border-[#cbd5e1] bg-white'
+              ].join(' ')}
+              aria-hidden="true"
+            >
+              {r.done ? <Check className="h-3 w-3" strokeWidth={3} /> : null}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-1.5 text-[13.5px] font-extrabold text-[#0e1e3a]">
+                {r.title}
+                {r.done ? (
+                  <span className="rounded-full bg-[#d1fae5] px-1.5 py-0.5 text-[11px] font-bold text-[#065f46]">{r.count}개</span>
+                ) : r.must ? (
+                  <span className="rounded-full bg-[#e8f3ff] px-1.5 py-0.5 text-[11px] font-bold text-[#1b64da]">필수</span>
+                ) : (
+                  <span className="rounded-full bg-[#fef3c7] px-1.5 py-0.5 text-[11px] font-bold text-[#92400e]">추천</span>
+                )}
+              </span>
+              <span className="mt-0.5 block text-[12px] leading-4 text-[#64748b]">{r.desc}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2.5 text-[11.5px] leading-4 text-[#64748b]">서류는 분석 후 바로 폐기되고 서버에 저장되지 않습니다.</p>
+    </div>
+  )
+}
+
 function FileKindList({
   files,
   kindOf,
