@@ -1036,6 +1036,7 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
         let saved: string | null = null
         let lastMessage = ''
         let retried = false
+        let guardianNotices = 0
         // 저장하지 못한 이유 — 앱 메모에도 남겨 PC 창을 보지 않아도 알 수 있게 한다.
         let failReason = ''
         let said = ''
@@ -1072,9 +1073,18 @@ export async function runRegistrationSession(input: RegistrationSessionInput): P
           lastMessage = message.text
           said = hideName(message.text) || '안내창이 떴지만 문구를 읽지 못했습니다'
           logger.warn(`${insurerName} 안내 — ${hideName(message.text) || '(문구를 읽지 못했습니다)'}`)
+          // 만 14세 미만 안내 — 단추가 [확인] 하나뿐이면 닫아야 동의서 창이 이어서 뜬다. 되풀이되면 KB 가 막은 것이다.
           if (/법정\s*대리인/.test(message.text)) {
+            if (guardianNotices < 2 && (await boxButtons(message.confirm)) === 'only') {
+              guardianNotices += 1
+              await clickWhenLoaded(message.confirm).catch(() => undefined)
+              deadline = Date.now() + manualWaitMs
+              logger.info(`${insurerName} 안내를 확인하고 이어서 진행합니다.`)
+              lastMessage = ''
+              continue
+            }
             await autoSave?.finish()
-            throw new Error(`${insurerName} 안내: ${said} 본인 서명만으로는 진행할 수 없어 멈췄습니다. 팩스는 보내지 않았습니다.`)
+            throw new Error(`${insurerName} 안내: ${said} [확인]을 눌러도 ${docName}가 나오지 않아 멈췄습니다. 팩스는 보내지 않았습니다.`)
           }
           // 고객 칸이 없는 화면(보장분석)은 다시 누르지 않는다.
           if (!dlStep.fields) continue

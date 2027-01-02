@@ -13,12 +13,13 @@ import {
 import { isSignedToday, type PreConsent } from '../../../src/renderer/src/services/insurance-claim/registrationPreConsent'
 import { describeConfig, loadConfig, loadDotEnvFile, type WorkerConfig } from './config'
 import { describeInsurer, enabledInsurers, InsurersConfigInvalidError, type InsurerRuntimeConfig } from './insurerConfig'
+import { checkConsentLayout } from './consentLayout'
 import { createLogger, maskName, maskSensitive, type Logger } from './logger'
 import {
   connectSjClient,
   consentHoldReason,
   isUnder14,
-  KB_GUARDIAN_MEMO,
+  isOnHold,
   type KbRegistration,
   type MarkResult,
   type PreConsentLookup,
@@ -450,6 +451,16 @@ async function processRegistration(
             // 처리하는 동안 자정을 넘기면 동의서 발급일과 서명한 날이 달라진다.
             if (!isSignedToday(consent.signedAt)) {
               throw new Error('처리하는 동안 날짜가 바뀌었습니다. SJ 앱에서 [서명 지우고 다시 받기]로 다시 서명받은 뒤 워커를 다시 켜 주세요.')
+            }
+            if (isUnder14(reg.customer?.rrn)) {
+              const diff = await checkConsentLayout({ rawPath: rawPdfPath, outDir: cfg.outDir, insurerName: insurer.name, slots })
+              if (diff.length) {
+                const shown = maskSensitive(diff.join(' / ').split(reg.customerName || '\u0000').join('[고객]'))
+                throw Object.assign(new Error(`만 14세 미만 동의서의 칸 배치가 어른 것과 달라 서명을 찍지 않았습니다. 팩스는 보내지 않았습니다 — ${shown.slice(0, 200)}`), {
+                  screenReport: `[동의서 배치] ${shown.slice(0, 6000)}`
+                })
+              }
+              logger.info(`[${insurer.name}] 만 14세 미만 동의서 — 칸 배치가 어른 동의서와 같은 것을 확인했습니다.`)
             }
             // 최종 제출 전에 보험사 슬롯을 채운 동의서 PDF 를 먼저 만들어 검증한다.
             const outName = `${consentPrefix}${timestampForFile()}${cfg.dryRun ? '_DRYRUN' : ''}.pdf`
@@ -1124,13 +1135,9 @@ async function runOnce(ctx: WorkerContext, seen: Set<string>, held: Map<string, 
         held.set(ck, masked)
         continue
       }
-      // 본인 서명만으로는 KB 가 막는 건 — 로그인하지 않고 이유만 남겨 뒤 고객이 기다리지 않게 한다.
-      if (insurer.key === 'kb손해' && lookup.status === 'ok' && isUnder14(reg.customer?.rrn, nowFn())) {
-        seen.add(ck)
-        logger.warn(`${KB_GUARDIAN_MEMO} (등록ID ${reg.id})`)
-        if (!cfg.dryRun && !lookup.note?.includes(KB_GUARDIAN_MEMO)) {
-          await sj.markRegistrationNote(reg.id, withPreviousMemo(KB_GUARDIAN_MEMO, humanRegistrationMemo(lookup.note))).catch(() => undefined)
-        }
+      if (lookup.status === 'ok' && isOnHold(lookup.note)) {
+        if (held.get(ck) !== '보류') logger.info(`${insurer.name} · ${maskName(reg.customerName)} · 등록ID ${reg.id} — 메모가 [보류]라 진행하지 않습니다.`)
+        held.set(ck, '보류')
         continue
       }
       if (!(await ctx.lease.begin())) return hadError ? 1 : 0

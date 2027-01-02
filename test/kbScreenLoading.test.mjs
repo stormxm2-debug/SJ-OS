@@ -9,7 +9,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -198,15 +198,26 @@ test('로그인 → 인증 → 고객동의 — 로딩이 길어도 단추를 �
 })
 
 test('동의서 창 — 아예 안 뜨면 처음부터 다시 하고, 보험사 안내나 다른 이유로 막히면 그 이유를 남긴다', async () => {
-  const run = async ({ code, message, ask }) => {
+  const run = async ({ code, message, ask, buttons = 'only', savesAfter = 0 }) => {
     let printed = false
+    let confirms = 0
+    const lines = []
+    const downloadDir = join(work, `oz-${code}-${Boolean(message)}-${buttons}-${savesAfter}`)
     const locator = (sel) => {
       const on = () => (sel === '#msg' ? printed && Boolean(message) : /_btn_yes/.test(sel) ? printed && Boolean(ask) : true)
       const loc = {
         count: async () => (on() ? 1 : 0), isVisible: async () => on(), fill: async () => {}, innerText: async () => '',
-        evaluate: async () => (sel === '#msg' ? message : /_btn_yes/.test(sel) ? ask : ''),
+        evaluate: async (fn) => (sel === '#msg' ? (String(fn).includes('data-sj-box-no') ? buttons : message) : /_btn_yes/.test(sel) ? ask : ''),
         click: async () => {
           if (sel === '#print') printed = true
+          if (sel === '#msg') {
+            confirms += 1
+            if (confirms === savesAfter) {
+              message = ''
+              await mkdir(downloadDir, { recursive: true })
+              await writeFile(join(downloadDir, 'kb.pdf'), '%PDF-1.4')
+            }
+          }
           if (/_btn_/.test(sel)) assert.fail('모르는 질문에 답하면 안 된다')
         }
       }
@@ -231,13 +242,13 @@ test('동의서 창 — 아예 안 뜨면 처음부터 다시 하고, 보험사 
         downloadConsentPdf: { beforeRegister: true, manualSave: true, manualSaveTimeoutMs: 400, click: '#print', timeoutMs: 300 },
         openCustomerRegister: { click: '#open' }, fillCustomer: { fields: { name: '#n' } }, submit: { click: '#save', confirm: '#msg' }
       },
-      config: { dryRun: true, downloadDir: join(work, `oz-${code}-${Boolean(message)}`), profileDir: join(work, 'poz'), otpTimeoutMs: 100, autoSavePdf: true },
+      config: { dryRun: true, downloadDir, profileDir: join(work, 'poz'), otpTimeoutMs: 100, autoSavePdf: true },
       customer: { name: '홍길동' },
       otpProvider: async () => '123456',
-      logger: { info() {}, warn() {}, error() {}, debug() {}, secret() {} }
+      logger: { info: (m) => lines.push(m), warn() {}, error() {}, debug() {}, secret() {} }
     }).then(() => null, (e) => e)
     assert.equal(waitMs, 400)
-    return error
+    return Object.assign(error ?? {}, { confirms, lines })
   }
   const gone = await run({ code: 'no-window' })
   assert.equal(gone.name, 'PortalNotOpenedError')
@@ -253,8 +264,15 @@ test('동의서 창 — 아예 안 뜨면 처음부터 다시 하고, 보험사 
   assert.notEqual(asked.name, 'PortalNotOpenedError')
   assert.match(asked.message, /물어 멈췄습니다 — "\[가림\] 입력되었습니다\. 재입력 하시겠습니까\?" \[예\]\/\[아니오\]/)
 
-  const child = await run({ code: 'none', message: '만 14세 미만 아동은 법정대리인이 반드시 서명해야 합니다.' })
-  assert.match(child.message, /본인 서명만으로는 진행할 수 없어 멈췄습니다/)
+  // 만 14세 미만 안내 — [확인]을 눌러야 동의서가 이어서 나온다. 되풀이되거나 고르는 창이면 멈춘다
+  const notice = '만 14세 미만 아동은 법정대리인이 반드시 서명해야 합니다.'
+  const went = await run({ code: 'none', message: notice, savesAfter: 1 })
+  assert.equal(went.confirms, 1)
+  assert.ok(went.lines.some((l) => /저장된 동의서 PDF 를 찾았습니다/.test(l)))
+  const again = await run({ code: 'none', message: notice })
+  assert.equal(again.confirms, 2)
+  assert.match(again.message, /\[확인\]을 눌러도 동의서가 나오지 않아 멈췄습니다/)
+  assert.equal((await run({ code: 'none', message: notice, buttons: 'no' })).confirms, 0)
 
   const stuck = await run({ code: 'no-dialog' })
   assert.match(stuck.message, /저장되지 않았습니다 — 이유-no-dialog\. 저장 폴더/)

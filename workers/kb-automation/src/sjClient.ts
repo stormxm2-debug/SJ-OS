@@ -185,9 +185,10 @@ export function isUnder14(rrn: string | undefined, now: Date = new Date()): bool
   return today - birth < 140_000
 }
 
-/** KB 가 동의서 [출력]에서 막는다(2027-01-02 확인: "만 14세 미만 아동은 법정대리인이 반드시 서명해야 합니다"). */
-export const KB_GUARDIAN_MEMO =
-  '[KB자동화] 만 14세 미만 고객 — KB 동의서에 법정대리인(부모) 서명이 꼭 있어야 해서 진행하지 않았습니다. 팩스는 보내지 않았습니다. 총무가 직접 등록해 주세요.'
+/** 앱 메모가 [보류]로 시작하면 사람이 지울 때까지 워커가 진행하지 않는다 */
+export function isOnHold(note: string | null | undefined): boolean {
+  return /^\s*\[보류\]/.test(String(note ?? ''))
+}
 
 /** customer_registrations 원문 행 → 워커 모델 */
 export function mapKbRegistrationRow(r: Record<string, any>): KbRegistration {
