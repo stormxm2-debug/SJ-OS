@@ -121,3 +121,43 @@ test('날짜 라벨 — PC “2027년 1월 2일 토요일 · 오전 9:12” / �
   const pm = new Date(2027, 0, 2, 15, 5)
   assert.equal(m.formatHomeDate(pm, 'pc'), '2027년 1월 2일 토요일 · 오후 3:05')
 })
+
+test('토스 6색 컬러 아이콘 — 모든 타일에 컬러 톤 배정 누락 0건, 팔레트는 토스 6색 그대로', () => {
+  // build_toss.py 매핑 그대로 (틴트 칩 / 아이콘 잉크)
+  assert.deepEqual(m.HOME_TILE_PALETTE, {
+    blue: { tint: '#e8f3ff', ink: '#3182f6', ring: 'rgba(49,130,246,0.08)' },
+    green: { tint: '#e6f9f1', ink: '#03b26c', ring: 'rgba(3,178,108,0.08)' },
+    amber: { tint: '#fff5e0', ink: '#f59f00', ring: 'rgba(245,159,0,0.08)' },
+    violet: { tint: '#f1effe', ink: '#6b5ce7', ring: 'rgba(107,92,231,0.08)' },
+    coral: { tint: '#ffeff0', ink: '#f04452', ring: 'rgba(240,68,82,0.08)' },
+    slate: { tint: '#eef1f4', ink: '#333d4b', ring: 'rgba(51,61,75,0.08)' }
+  })
+  const expected = {
+    blue: ['청구비서', '출퇴근', '내 일정', '전 직원 일정', '고객관리', '보장분석', 'DB 배정', '설계 요청서', '연락처', 'CEO 대시보드', '앱 설치'],
+    green: ['건강기록 조회', '오늘의 접촉', '보험금 청구', '매출현황', '실적 미달', '승인 센터', '고객등록 관리'],
+    amber: ['인증번호', '즐겨찾기', '생일 챙기기', '증권 보관함', '명함 리드', '메모장', '직원 생일 복지', '알림·지도 설정'],
+    violet: ['AI 자료 정리', 'AI 콘텐츠', 'AI 전화', 'AI 협업방', '경영 비서', '경영 회의실', '개발 요청함'],
+    coral: ['공지사항', '공지 관리', '거절 대응 RP', 'SJ마케팅', '인수·심사'],
+    slate: ['자료실', '보험 백과사전', '증권 표지', '서류 A4 인쇄', '소개 보드', '영업·리쿠르팅', '직원 현황', '계정·팀 관리', '문자 사용량', '서버 설정 상태', '콘텐츠 보드']
+  }
+  for (const k of Object.keys(expected)) expected[k].sort()
+  const got = {}
+  for (const [label, tone] of Object.entries(m.HOME_TILE_TONE)) (got[tone] ??= []).push(label)
+  for (const k of Object.keys(got)) got[k].sort()
+  assert.deepEqual(got, expected)
+
+  // 홈에 있는 모든 타일(라벨 기준)이 빠짐없이 색을 갖는다 — 누락 0건
+  const allLabels = [...new Set(m.HOME_SECTIONS.flatMap((s) => s.tiles.map((t) => t.label)))]
+  assert.deepEqual(allLabels.filter((l) => !(l in m.HOME_TILE_TONE)), [])
+  // 라벨이 있으나 홈에 없는 유령 매핑도 0건
+  assert.deepEqual(Object.keys(m.HOME_TILE_TONE).filter((l) => !allLabels.includes(l)), [])
+
+  // 해석된 타일마다 tone 이 붙는다 (fav 포함 — fav 표시는 컴포넌트에서 꽉 찬 블루 고정)
+  const resolved = m.buildHomeSections('owner', 'ceo').flatMap((s) => s.tiles)
+  assert.deepEqual(resolved.filter((t) => !t.tone).map((t) => t.label), [])
+  assert.equal(resolved.find((t) => t.label === '공지사항').tone, 'coral')
+  assert.equal(resolved.find((t) => t.label === 'CEO 대시보드').tone, 'blue')
+  assert.equal(resolved.find((t) => t.label === '건강기록 조회').tone, 'green')
+  assert.equal(resolved.find((t) => t.label === '경영 회의실').tone, 'violet')
+  assert.equal(resolved.find((t) => t.label === '직원 현황').tone, 'slate')
+})

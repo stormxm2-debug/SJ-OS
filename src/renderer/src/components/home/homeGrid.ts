@@ -82,6 +82,48 @@ export interface HomeTileDef {
 export type HomeSectionId = 'fav' | 'home' | 'cust' | 'sales' | 'admin'
 export type HomeSectionTone = 'fav' | 'plain' | 'admin'
 
+/**
+ * 토스 스타일 6색 컬러 아이콘 — 타일 아이콘 칩의 색 톤 (연한 틴트 칩 + 선명한 단색 아이콘).
+ * 시안: downloads/sjos-home-mockups/A-square-toss.png · 소스 work/sjos-home-mockups/build_toss.py
+ * `자주 쓰는 메뉴(fav)` 타일은 이 톤을 쓰지 않고 꽉 찬 #3182f6 칩 + 흰 아이콘을 그대로 유지한다.
+ */
+export type HomeTileTone = 'blue' | 'green' | 'amber' | 'violet' | 'coral' | 'slate'
+
+export interface HomeTilePalette {
+  /** 연한 틴트 칩 배경 */
+  tint: string
+  /** 선명한 단색 아이콘 잉크 */
+  ink: string
+  /** 칩 안쪽 1px 링 ({ink}14 = 알파 8%) */
+  ring: string
+}
+
+export const HOME_TILE_PALETTE: Record<HomeTileTone, HomeTilePalette> = {
+  blue: { tint: '#e8f3ff', ink: '#3182f6', ring: 'rgba(49,130,246,0.08)' },
+  green: { tint: '#e6f9f1', ink: '#03b26c', ring: 'rgba(3,178,108,0.08)' },
+  amber: { tint: '#fff5e0', ink: '#f59f00', ring: 'rgba(245,159,0,0.08)' },
+  violet: { tint: '#f1effe', ink: '#6b5ce7', ring: 'rgba(107,92,231,0.08)' },
+  coral: { tint: '#ffeff0', ink: '#f04452', ring: 'rgba(240,68,82,0.08)' },
+  slate: { tint: '#eef1f4', ink: '#333d4b', ring: 'rgba(51,61,75,0.08)' }
+}
+
+/** 메뉴 이름(라벨) → 의미별 컬러 (build_toss.py 의 COLOR_OF 와 1:1). */
+export const HOME_TILE_TONE: Record<string, HomeTileTone> = (() => {
+  const out: Record<string, HomeTileTone> = {}
+  const byTone: Record<HomeTileTone, string[]> = {
+    blue: ['청구비서', '출퇴근', '내 일정', '전 직원 일정', '고객관리', '보장분석', 'DB 배정', '설계 요청서', '연락처', 'CEO 대시보드', '앱 설치'],
+    green: ['건강기록 조회', '오늘의 접촉', '보험금 청구', '매출현황', '실적 미달', '승인 센터', '고객등록 관리'],
+    amber: ['인증번호', '즐겨찾기', '생일 챙기기', '증권 보관함', '명함 리드', '메모장', '직원 생일 복지', '알림·지도 설정'],
+    violet: ['AI 자료 정리', 'AI 콘텐츠', 'AI 전화', 'AI 협업방', '경영 비서', '경영 회의실', '개발 요청함'],
+    coral: ['공지사항', '공지 관리', '거절 대응 RP', 'SJ마케팅', '인수·심사'],
+    slate: ['자료실', '보험 백과사전', '증권 표지', '서류 A4 인쇄', '소개 보드', '영업·리쿠르팅', '직원 현황', '계정·팀 관리', '문자 사용량', '서버 설정 상태', '콘텐츠 보드']
+  }
+  for (const [tone, names] of Object.entries(byTone) as [HomeTileTone, string[]][]) {
+    for (const name of names) out[name] = tone
+  }
+  return out
+})()
+
 export interface HomeSectionDef {
   id: HomeSectionId
   title: string
@@ -95,6 +137,8 @@ export interface ResolvedHomeTile {
   label: string
   desc: string
   icon: LucideIcon
+  /** 토스 6색 컬러 톤 (fav 타일은 참고용 — 표시는 꽉 찬 블루 고정) */
+  tone: HomeTileTone | null
   view?: View
   href?: string
   action?: 'birthday-gate' | 'password-gate' | 'jarvis'
@@ -263,6 +307,7 @@ function resolveTile(def: HomeTileDef, role: UserRole): ResolvedHomeTile | null 
     label: def.label,
     desc: def.desc,
     icon: def.icon,
+    tone: HOME_TILE_TONE[def.label] ?? null,
     view: member.view,
     href: member.href,
     action: member.action,

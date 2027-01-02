@@ -6,6 +6,7 @@ import type { View } from '@renderer/navigation/types'
 import {
   ADMIN_ONLY_NOTE,
   FAV_NOTE,
+  HOME_TILE_PALETTE,
   badgeForTile,
   buildHomeSections,
   buildHomeSummary,
@@ -18,13 +19,14 @@ import {
 } from './homeGrid'
 
 /**
- * SJ-OS 홈 A안 — 토스/애플 모노클린 · 꽉 찬 1:1 정사각형 타일 · 실시간 숫자 배지.
- * (시안: downloads/sjos-home-mockups/A-square-monoclean-badges.png · 2027-01-02 대표 승인)
+ * SJ-OS 홈 A안 — 토스 스타일 6색 컬러 아이콘 · 꽉 찬 1:1 정사각형 타일 · 실시간 숫자 배지.
+ * (시안: downloads/sjos-home-mockups/A-square-toss.png · 2027-01-02 대표 승인)
  *
  * 표현 전용 컴포넌트 — 권한 필터·배지 건수·이동 규칙은 밖에서 받는다.
  *  - StaffMvpDashboard (variant="pc") · MobileHome (variant="mobile") 가 홈에 마운트한다.
- *  - 색: 바탕 #f2f4f6 · 카드 #ffffff / #e5e8eb · 타일 #ffffff + #f2f4f6 칩 + #191f28 아이콘
- *        ① 자주 쓰는 메뉴 = #f4f9ff 틴트 + #3182f6 칩(흰 아이콘) · ② 관리·경영 = 대표 전용
+ *  - 색: 바탕 #f2f4f6 · 카드/타일 순백 #ffffff + #e5e8eb (관리·경영 카드도 순백)
+ *        타일 아이콘 칩 = 연한 틴트 + 선명한 토스 6색 아이콘 (homeGrid.HOME_TILE_PALETTE)
+ *        ① 자주 쓰는 메뉴 = #f4f9ff 틴트 + #3182f6 칩(흰 아이콘) 그대로 · ② 관리·경영 = 대표 전용
  *  - 배지: #f04452 원 · 흰 볼드 숫자 · ring-2 ring-white · 0건이면 렌더하지 않음.
  */
 
@@ -93,7 +95,7 @@ function cardCls(tone: HomeSectionTone, pc: boolean): string {
     tone === 'fav'
       ? 'border-[rgba(49,130,246,0.34)] bg-[#f4f9ff] shadow-[0_1px_2px_rgba(49,130,246,0.06),0_10px_22px_-14px_rgba(49,130,246,0.34)]'
       : tone === 'admin'
-        ? 'border-[#e5e8eb] bg-[#f8fafc] shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
+        ? 'border-[#e5e8eb] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
         : 'border-[#e5e8eb] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
   return [shell, skin].join(' ')
 }
@@ -212,6 +214,11 @@ function Tile({
 }): JSX.Element {
   const Icon = tile.icon
   const fav = tone === 'fav'
+  // 토스 스타일 6색: fav 가 아닌 타일은 연한 틴트 칩 + 선명한 단색 아이콘 (fav 는 꽉 찬 #3182f6 + 흰 아이콘 유지)
+  const pal = !fav && tile.tone ? HOME_TILE_PALETTE[tile.tone] : null
+  const chipStyle: CSSProperties | undefined = pal
+    ? { backgroundColor: pal.tint, color: pal.ink, boxShadow: `0 0 0 1px ${pal.ring} inset` }
+    : undefined
   const tileSkin = fav
     ? 'border-[#c3dbfb] bg-white shadow-[0_1px_2px_rgba(49,130,246,0.08)]'
     : 'border-[#e5e8eb] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
@@ -230,10 +237,11 @@ function Tile({
         <span
           className={[
             'flex h-[31px] w-[31px] shrink-0 items-center justify-center rounded-[9px]',
-            fav ? 'bg-[#3182f6] text-white shadow-[0_3px_8px_-2px_rgba(49,130,246,0.32)]' : 'bg-[#f2f4f6] text-[#191f28]'
+            fav ? 'bg-[#3182f6] text-white shadow-[0_3px_8px_-2px_rgba(49,130,246,0.32)]' : ''
           ].join(' ')}
+          style={chipStyle}
         >
-          <Icon className="h-[18px] w-[18px]" strokeWidth={2} />
+          <Icon className="h-[18px] w-[18px]" strokeWidth={fav ? 2 : 2.25} />
         </span>
         <span className="text-[10.4px] font-bold leading-[1.16] tracking-[-0.035em] text-[#191f28] [word-break:keep-all]">{tile.label}</span>
         <TileBadge tileKey={tile.key} counts={counts} pc={false} />
@@ -279,10 +287,11 @@ function Tile({
         className={[
           'flex shrink-0 items-center justify-center',
           chipSize,
-          fav ? 'bg-[#3182f6] text-white shadow-[0_3px_8px_-2px_rgba(49,130,246,0.32)]' : 'bg-[#f2f4f6] text-[#191f28]'
+          fav ? 'bg-[#3182f6] text-white shadow-[0_3px_8px_-2px_rgba(49,130,246,0.32)]' : ''
         ].join(' ')}
+        style={chipStyle}
       >
-        <Icon className={iconSize} strokeWidth={2} />
+        <Icon className={iconSize} strokeWidth={fav ? 2 : 2.25} />
       </span>
       <span className={['font-bold leading-[1.16] tracking-[-0.035em] text-[#191f28] [word-break:keep-all]', labelSize].join(' ')}>
         {tile.label}
