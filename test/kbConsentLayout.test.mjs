@@ -14,7 +14,7 @@ await build({
   entryPoints: [join(root, 'workers/kb-automation/src/consentLayout.ts')],
   outfile: join(work, 'consentLayout.mjs'), bundle: true, format: 'esm', platform: 'node', logLevel: 'silent'
 })
-const { checkConsentLayout, describeSignArea } = await import(join(work, 'consentLayout.mjs'))
+const { checkConsentLayout, describeSignArea, signAreaImage } = await import(join(work, 'consentLayout.mjs'))
 const fontBytes = await readFile(join(root, 'src/renderer/src/assets/fonts/NanumGothic-Regular.ttf'))
 
 const slots = [
@@ -74,4 +74,27 @@ test('서명 칸 위치 기록에는 이름·번호가 없고 글자와 선 위�
   assert.match(text, /0\.100,0\.800~[\d.]+ 법정대리인성명/)
   assert.doesNotMatch(text, /홍|길동|1234|5678/)
   assert.match(text, /0\.(300|299),0\.(750|749),0\.(700|701),0\.(850|851)/)
+})
+
+test('양식 그림만 뜨고 그 위에 얹힌 글자는 담지 않는다', async () => {
+  const doc = await PDFDocument.create()
+  doc.registerFontkit(fontkit)
+  const font = await doc.embedFont(fontBytes, { subset: true })
+  const page = doc.addPage([595, 842])
+  // 1x1 검은 점을 법정대리인 칸 자리에 크게 깐다
+  const black = await doc.embedPng(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNgYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg==', 'base64'))
+  page.drawImage(black, { x: 297.5, y: 168.4, width: 119, height: 84.2 })
+  page.drawText('홍길동', { x: 59.5, y: 200, size: 30, font })
+  const rawPath = join(work, 'image.pdf')
+  await writeFile(rawPath, await doc.save())
+  const url = await signAreaImage(rawPath, 0, 0.5, 1, 100)
+  assert.match(url, /^data:image\/png;base64,/)
+  const { inflateSync } = await import('node:zlib')
+  const png = Buffer.from(url.split(',')[1], 'base64')
+  const at = png.indexOf('IDAT')
+  const raw = inflateSync(png.subarray(at + 4, at + 4 + png.readUInt32BE(at - 4)))
+  const px = (x, y) => raw[Math.round((y - 0.5) * 141.5) * 101 + 1 + Math.round(x * 100)]
+  assert.equal(px(0.6, 0.75), 0, '그림 안쪽')
+  assert.equal(px(0.4, 0.75), 240, '그림 바깥')
+  assert.equal(px(0.12, 0.75), 240, '이름 글자는 담기지 않는다')
 })

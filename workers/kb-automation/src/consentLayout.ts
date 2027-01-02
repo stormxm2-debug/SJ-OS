@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { deflateSync } from 'node:zlib'
 
 /**
  * 만 14세 미만 동의서의 칸 배치가 어른 동의서와 같은지 확인한다.
@@ -172,4 +173,87 @@ export async function describeSignArea(rawPath: string, signPage: number): Promi
     await task.destroy().catch(() => undefined)
   }
   return [`# 글자 (왼쪽,아래~오른쪽)`, ...words.slice(0, 80), '# 선·칸 (왼,위,오른,아래)', ...[...boxes].slice(0, 120)].join('\n')
+}
+
+/** zlib 의 crc32 는 낮은 Node 판에 없어 직접 센다 */
+function crc32(data: Buffer): number {
+  let crc = -1
+  for (const byte of data) {
+    crc ^= byte
+    for (let k = 0; k < 8; k += 1) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0)
+  }
+  return (crc ^ -1) >>> 0
+}
+
+/**
+ * 서명 쪽에 깔린 양식 그림만 흑백 PNG 로 뜬다 — 법정대리인 칸은 글자가 아니라 그림으로 인쇄돼 있어 눈으로 재야 한다.
+ * 고객 이름·번호는 그림 위에 따로 얹힌 글자라 담기지 않고, 발급자·QR 이 있는 맨 아래와 윗부분은 뜨지 않는다.
+ */
+export async function signAreaImage(rawPath: string, signPage: number, top = 0.58, bottom = 0.905, width = 1400): Promise<string> {
+  const name = 'pdfjs-dist/legacy/build/pdf.mjs'
+  const pdfjs = (await import(name)) as { OPS: Record<string, number>; getDocument(o: object): { promise: Promise<any>; destroy(): Promise<void> } }
+  const task = pdfjs.getDocument({ data: new Uint8Array(readFileSync(rawPath)), useSystemFonts: false, isOffscreenCanvasSupported: false, verbosity: 0 })
+  try {
+    const page = await (await task.promise).getPage(signPage + 1)
+    const { width: w, height: h } = page.getViewport({ scale: 1 })
+    const full = Math.round((width * h) / w)
+    const y0 = Math.round(full * top)
+    const rows = Math.round(full * bottom) - y0
+    const gray = new Uint8Array(width * rows).fill(255)
+    const ops = (await page.getOperatorList()) as { fnArray: number[]; argsArray: any[] }
+    let m = [1, 0, 0, 1, 0, 0]
+    const stack: number[][] = []
+    let drawn = 0
+    for (let i = 0; i < ops.fnArray.length; i += 1) {
+      const fn = ops.fnArray[i]
+      const a = ops.argsArray[i]
+      if (fn === pdfjs.OPS.save) stack.push(m)
+      else if (fn === pdfjs.OPS.restore) m = stack.pop() ?? m
+      else if (fn === pdfjs.OPS.transform) {
+        m = [m[0] * a[0] + m[2] * a[1], m[1] * a[0] + m[3] * a[1], m[0] * a[2] + m[2] * a[3], m[1] * a[2] + m[3] * a[3], m[0] * a[4] + m[2] * a[5] + m[4], m[1] * a[4] + m[3] * a[5] + m[5]]
+      } else if (fn === pdfjs.OPS.paintImageXObject || fn === pdfjs.OPS.paintInlineImageXObject) {
+        const img = fn === pdfjs.OPS.paintImageXObject ? await new Promise<any>((done) => (String(a[0]).startsWith('g_') ? page.commonObjs : page.objs).get(a[0], done)) : a[0]
+        // 기울지 않은 그림만 — 양식 그림은 똑바로 놓여 있다.
+        if (!img?.data || Math.abs(m[1]) > 0.01 || Math.abs(m[2]) > 0.01) continue
+        drawn += 1
+        const per = img.kind === 3 ? 4 : img.kind === 2 ? 3 : 0
+        const line = Math.ceil(img.width / 8)
+        for (let r = 0; r < rows; r += 1) {
+          const v = 1 - ((1 - (r + y0 + 0.5) / full) * h - m[5]) / m[3]
+          if (v < 0 || v >= 1) continue
+          for (let c = 0; c < width; c += 1) {
+            const u = (((c + 0.5) / width) * w - m[4]) / m[0]
+            if (u < 0 || u >= 1) continue
+            const px = Math.floor(u * img.width)
+            const py = Math.floor(v * img.height)
+            if (!per) gray[r * width + c] = (img.data[py * line + (px >> 3)] >> (7 - (px & 7))) & 1 ? 255 : 0
+            else {
+              const o = (py * img.width + px) * per
+              if (per === 4 && img.data[o + 3] < 128) continue
+              gray[r * width + c] = (img.data[o] * 3 + img.data[o + 1] * 6 + img.data[o + 2]) / 10
+            }
+          }
+        }
+      }
+    }
+    if (!drawn) return '양식 그림이 없음'
+    const raw = Buffer.alloc((width + 1) * rows)
+    for (let r = 0; r < rows; r += 1) for (let c = 0; c < width; c += 1) raw[r * (width + 1) + 1 + c] = gray[r * width + c] & 0xf0
+    const chunk = (type: string, data: Buffer): Buffer => {
+      const body = Buffer.concat([Buffer.from(type), data])
+      const out = Buffer.alloc(body.length + 8)
+      out.writeUInt32BE(data.length, 0)
+      body.copy(out, 4)
+      out.writeUInt32BE(crc32(body), body.length + 4)
+      return out
+    }
+    const head = Buffer.alloc(13)
+    head.writeUInt32BE(width, 0)
+    head.writeUInt32BE(rows, 4)
+    head[8] = 8
+    const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))])
+    return `data:image/png;base64,${png.toString('base64')}`
+  } finally {
+    await task.destroy().catch(() => undefined)
+  }
 }
