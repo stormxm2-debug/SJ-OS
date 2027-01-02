@@ -92,6 +92,18 @@ export function asksToContactCustomer(text: string): boolean {
   return /(문자|알림톡|카톡|카카오톡|SMS|LMS|메시지|메일|고객(님)?에게).{0,40}(발송|전송|보내|보냅|안내됩)(?!\s*(이|을|를)?\s*(되었|됐|했|하였|완료))/i.test(text.replace(/\s+/g, ' '))
 }
 
+/**
+ * "고객님 휴대폰으로 문자 발송하시겠습니까?"에 대한 [아니오](보내지 않음).
+ * 물음이 거꾸로일 수 있거나('보내지 않으시겠습니까') [아니오]가 하나가 아니면 null — 사람에게 남긴다.
+ */
+export function declineContactButton(top: Pick<TopScreen, 'form' | 'text' | 'items'>): ScreenItem | null {
+  if (top.form || !asksToContactCustomer(top.text)) return null
+  if (!/((발송|전송)\s*(을|를)?\s*(하시겠|할까요)|보내시겠|보낼까요)/.test(top.text)) return null
+  if (/않|안\s*(보내|하시)|거부|제외|생략|취소|중단|중지/.test(top.text)) return null
+  const no = top.items.filter((i) => /^아니[오요]$/.test(i.text.replace(/\s+/g, '')))
+  return no.length === 1 ? no[0] : null
+}
+
 /** [저장]을 누른 뒤 "저장하시겠습니까?"라고 다시 묻는 창의 [확인] — 다른 일을 함께 묻는 창이면 null. */
 export function saveQuestionConfirm(top: Pick<TopScreen, 'form' | 'text' | 'items'>): ScreenItem | null {
   if (top.form || !/(저장|등록)\s*(을|를)?\s*(하시겠|할까요)/.test(top.text)) return null

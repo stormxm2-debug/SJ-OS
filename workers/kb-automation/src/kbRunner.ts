@@ -39,7 +39,7 @@ import {
   WrongCustomerError
 } from './autoRegister'
 import type { Logger } from './logger'
-import { createKbScreenHelp, asksToContactCustomer, saveQuestionConfirm, type KbScreenHelp } from './kbScreenHelp'
+import { createKbScreenHelp, asksToContactCustomer, declineContactButton, saveQuestionConfirm, type KbScreenHelp } from './kbScreenHelp'
 import { checkRegisterForm, readRegisterForm, solveRegisterForm, type FormHelper } from './formAgent'
 import type { ScreenHelper } from './screenAgent'
 import { startOzAutoSave } from './ozAutoSave'
@@ -1682,6 +1682,13 @@ async function finishSubmit(args: {
           if (yes) {
             boxClicked = true
             await help.clickItem(top, yes)
+            nextAskAt = Date.now() + SUBMIT_QUIET_MS
+          }
+          const no = completed ? null : declineContactButton(top)
+          if (no && (await help.clickItem(top, no))) {
+            tell('[아니오] 누름(고객에게 문자 안 보냄)')
+            logger.info(`${insurerName} 고객에게 문자를 보낼지 묻는 창 — [아니오]를 눌렀습니다.`)
+            deadline = Math.max(deadline, Date.now() + (flow.submit.timeoutMs ?? 15_000))
             nextAskAt = Date.now() + SUBMIT_QUIET_MS
           }
         }
